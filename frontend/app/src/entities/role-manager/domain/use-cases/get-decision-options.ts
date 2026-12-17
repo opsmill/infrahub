@@ -3,8 +3,8 @@ import {
   OBJECT_PERMISSION_OBJECT,
 } from "@/entities/permission/domain/model/permission";
 import {
-  globalDecisionOptions,
-  objectDecisionOptions,
+  globalPermissionDecisions,
+  objectPermissionDecisions,
 } from "@/entities/role-manager/domain/model/decision";
 
 export type DecisionOption = { value: number; label: string };
@@ -14,7 +14,7 @@ export function getDecisionOptions(
   attributeName: string
 ): DecisionOption[] | null {
   if (attributeName !== "decision") return null;
-  if (schemaKind === OBJECT_PERMISSION_OBJECT) return objectDecisionOptions;
-  if (schemaKind === GLOBAL_PERMISSION_OBJECT) return globalDecisionOptions;
+  if (schemaKind === OBJECT_PERMISSION_OBJECT) return objectPermissionDecisions;
+  if (schemaKind === GLOBAL_PERMISSION_OBJECT) return globalPermissionDecisions;
   return null;
 }

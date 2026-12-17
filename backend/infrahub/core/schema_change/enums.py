@@ -62,6 +62,9 @@ APPLICATION_STEP_STATUSES = (
 )
 """The statuses that a step of an application can have."""
 
+STAGED_IMPACT_STEP_STATUSES = (SchemaChangeStepStatus.PASSES, SchemaChangeStepStatus.WOULD_FAIL)
+"""The statuses that the step of the impact of a staged schema change can have."""
+
 
 class SchemaChangeLeftOutReason(InfrahubStringEnum):
     ALREADY_REMOVED_ON_DEFAULT_BRANCH = "already_removed_on_default_branch"
@@ -98,6 +101,15 @@ class SchemaChangeInvalidOperationReason(InfrahubStringEnum):
     ELEMENT_REMOVED = "element_removed"
     VALUE_CHANGED = "value_changed"
     ELEMENT_EXISTS = "element_exists"
+
+
+class SchemaChangeMigrationCountUnknownReason(InfrahubStringEnum):
+    """Why the impact does not count what a planned migration would change."""
+
+    KIND_RENAMED = "kind_renamed"
+    ATTRIBUTE_RENAMED = "attribute_renamed"
+    INHERITANCE_CHANGED = "inheritance_changed"
+    KIND_REMOVED = "kind_removed"
 
 
 class SchemaChangeMigrationStatus(InfrahubStringEnum):

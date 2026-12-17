@@ -303,6 +303,18 @@ class GroupAutoCreateCappedEventType(ObjectType):
     payload = Field(GenericScalar, required=True)
 
 
+# ---------------------------------------
+# Schema change events
+# ---------------------------------------
+class SchemaChangeEvent(ObjectType):
+    """An event of a schema change: staged, discarded or applied. Holds no operation and no impact."""
+
+    class Meta:
+        interfaces = (EventNodeInterface,)
+
+    schema_change_id = String(required=True, description="The ID of the schema change.")
+
+
 class StandardEvent(ObjectType):
     class Meta:
         interfaces = (EventNodeInterface,)
@@ -336,5 +348,7 @@ EVENT_TYPES: dict[str, type[ObjectType]] = {
     events.ProposedChangeMergedEvent.event_name: ProposedChangeMergedEvent,
     events.ProposedChangeThreadCreatedEvent.event_name: ProposedChangeThreadEvent,
     events.ProposedChangeThreadUpdatedEvent.event_name: ProposedChangeThreadEvent,
+    events.SchemaChangeStagedEvent.event_name: SchemaChangeEvent,
+    events.SchemaChangeDiscardedEvent.event_name: SchemaChangeEvent,
     "undefined": StandardEvent,
 }

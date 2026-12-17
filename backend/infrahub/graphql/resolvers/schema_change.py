@@ -1,12 +1,14 @@
-"""Resolvers of the fields of a schema change, an operation, an application, a step and a validation that read through the request loaders."""
+"""Resolvers of the fields of a schema change, an operation, an impact, an application, a step, a migration and a validation."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from infrahub import lock
 from infrahub.core.manager import NodeManager
 from infrahub.core.path import SchemaPath
+from infrahub.core.registry import registry
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_FAILING_NODES_DEFAULT_LIMIT,
     SCHEMA_CHANGE_FAILING_NODES_MAX_LIMIT,
@@ -19,12 +21,19 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
 )
+from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeStatus
+from infrahub.core.schema_change.factory import (
+    build_schema_change_version_resolver,
+    build_staged_impact_data_change_reader,
+    build_stored_branch_reader,
+)
 from infrahub.core.schema_change.failing_node_filter import FailingNodeKey, FailingNodeScope, FailingNodeViewFilter
 from infrahub.core.schema_change.history_reader import SchemaOperationKey, StoredSchemaOperation
 from infrahub.core.schema_change.operations import build_schema_change_name
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import InitializationError, PermissionDeniedError, ValidationError
 from infrahub.log import get_logger
+from infrahub.tasks.registry import reload_branch_registry
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -32,14 +41,16 @@ if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
     from pydantic import JsonValue
 
+    from infrahub.core.models import SchemaItemCause
     from infrahub.core.schema_change.failing_node_filter import FailingNodesOfViewer
     from infrahub.core.schema_change.history_reader import SchemaChangeHistoryEntry
     from infrahub.core.schema_change.models import (
+        CausedValidation,
         SchemaChange,
         SchemaChangeApplication,
+        SchemaChangeImpact,
         SchemaChangeMigration,
         SchemaChangeStep,
-        SchemaChangeValidationSummary,
         StoredLeftOutOperation,
     )
     from infrahub.graphql.initialization import GraphqlContext
@@ -170,26 +181,90 @@ def _operation_to_graphql(
     )
 
 
-def _migration_to_graphql(migration: SchemaChangeMigration) -> dict[str, Any]:
+@dataclass(frozen=True)
+class SchemaChangeKindCountNodeValue:
+    """The number of nodes of one kind that a planned migration would change, as its GraphQL node reads it."""
+
+    kind: str
+    node_count: int
+    deleted_count: int
+
+
+@dataclass(frozen=True)
+class SchemaChangeCauseNodeValue:
+    """One operation that caused a migration or a validation, as its GraphQL node reads it."""
+
+    position: int
+    cause: str
+
+
+@dataclass(frozen=True)
+class SchemaChangeInvalidOperationNodeValue:
+    """One operation of a staged schema change that no longer fits its branch, as its GraphQL node reads it."""
+
+    position: int
+    reason: str
+    current_value: JsonValue
+
+
+@dataclass(frozen=True)
+class SchemaChangeMigrationNodeValue:
+    """A migration record as its GraphQL node reads it."""
+
+    id: str
+    position: int
+    migration_name: str
+    path: str
+    path_type: str
+    schema_kind: str
+    field_name: str | None
+    property_name: str | None
+    status: str
+    errors: list[str]
+    updated_at: datetime | None
+    kind_counts: list[SchemaChangeKindCountNodeValue] | None
+    kind_counts_unknown_reason: str | None
+    causes: list[SchemaChangeCauseNodeValue]
+
+
+def _migration_to_graphql(
+    migration: SchemaChangeMigration, causes: tuple[SchemaItemCause, ...]
+) -> SchemaChangeMigrationNodeValue:
     path = SchemaPath(
         path_type=migration.path_type,
         schema_kind=migration.schema_kind,
         field_name=migration.field_name,
         property_name=migration.property_name,
     )
-    return {
-        "id": migration.uuid,
-        "position": migration.position,
-        "migration_name": migration.migration_name,
-        "path": path.get_path(),
-        "path_type": migration.path_type.value,
-        "schema_kind": migration.schema_kind,
-        "field_name": migration.field_name,
-        "property_name": migration.property_name,
-        "status": migration.status.value,
-        "errors": list(migration.errors),
-        "updated_at": _to_datetime(migration.updated_at),
-    }
+    return SchemaChangeMigrationNodeValue(
+        id=migration.uuid,
+        position=migration.position,
+        migration_name=migration.migration_name,
+        path=path.get_path(),
+        path_type=migration.path_type.value,
+        schema_kind=migration.schema_kind,
+        field_name=migration.field_name,
+        property_name=migration.property_name,
+        status=migration.status.value,
+        errors=list(migration.errors),
+        updated_at=_to_datetime(migration.updated_at),
+        kind_counts=None
+        if migration.kind_counts_unknown_reason is not None
+        else [
+            SchemaChangeKindCountNodeValue(
+                kind=entry.kind, node_count=entry.node_count, deleted_count=entry.deleted_count
+            )
+            for entry in migration.kind_counts
+        ],
+        kind_counts_unknown_reason=(
+            migration.kind_counts_unknown_reason.value if migration.kind_counts_unknown_reason is not None else None
+        ),
+        causes=_causes_to_graphql(causes=causes),
+    )
+
+
+def _causes_to_graphql(causes: tuple[SchemaItemCause, ...]) -> list[SchemaChangeCauseNodeValue]:
+    return [SchemaChangeCauseNodeValue(position=cause.operation_position, cause=cause.cause.value) for cause in causes]
 
 
 @dataclass(frozen=True)
@@ -245,6 +320,64 @@ def build_schema_change_application_node(
 
 
 @dataclass(frozen=True)
+class SchemaChangeImpactNodeValue:
+    """An impact as its GraphQL node reads it, with the loaders of its request."""
+
+    impact: SchemaChangeImpact
+    loaders: SchemaChangeLoaders
+
+    @property
+    def id(self) -> str:
+        return self.impact.uuid
+
+    @property
+    def impact_type(self) -> str:
+        return self.impact.impact_type.value
+
+    @property
+    def status(self) -> str:
+        return self.impact.status.value
+
+    @property
+    def calculated_at(self) -> datetime:
+        return Timestamp(self.impact.calculated_at).to_datetime()
+
+    @property
+    def calculated_by(self) -> str:
+        return self.impact.calculated_by
+
+    @property
+    def task_id(self) -> str | None:
+        return self.impact.task_id
+
+    @property
+    def error(self) -> str | None:
+        return self.impact.error
+
+    @property
+    def invalid_operations(self) -> list[SchemaChangeInvalidOperationNodeValue]:
+        return [
+            SchemaChangeInvalidOperationNodeValue(
+                position=problem.position, reason=problem.reason.value, current_value=problem.current_value
+            )
+            for problem in self.impact.invalid_operations
+        ]
+
+    @property
+    def schema_error(self) -> str | None:
+        return self.impact.schema_error
+
+    @property
+    def branch(self) -> str:
+        return self.impact.branch
+
+    @property
+    def failing_node_scope(self) -> FailingNodeScope:
+        """Where the failing nodes of the validations of the impact are read and checked: on its branch only."""
+        return FailingNodeScope(branch=self.branch, permission_branches=(self.branch,))
+
+
+@dataclass(frozen=True)
 class SchemaChangeStepNodeValue:
     """A step as its GraphQL node reads it, with the loaders of its request."""
 
@@ -256,13 +389,13 @@ class SchemaChangeStepNodeValue:
     summary: str
     left_out_operations: tuple[StoredLeftOutOperation, ...]
     error: str | None
-    application: SchemaChangeApplicationNodeValue
-    loaders: SchemaChangeLoaders
+    application: SchemaChangeApplicationNodeValue | None
+    """Not set for a step of an impact."""
 
-    @property
-    def failing_node_scope(self) -> FailingNodeScope:
-        """Where the failing nodes of the validations of the step are read and checked, as for its application."""
-        return self.application.failing_node_scope
+    failing_node_scope: FailingNodeScope
+    """Where the failing nodes of the validations of the step are read and checked: as for its application or its impact."""
+
+    loaders: SchemaChangeLoaders
 
 
 def _step_to_graphql(
@@ -278,7 +411,24 @@ def _step_to_graphql(
         left_out_operations=step.left_out_operations,
         error=step.error,
         application=application,
+        failing_node_scope=application.failing_node_scope,
         loaders=application.loaders,
+    )
+
+
+def _impact_step_to_graphql(step: SchemaChangeStep, impact: SchemaChangeImpactNodeValue) -> SchemaChangeStepNodeValue:
+    return SchemaChangeStepNodeValue(
+        id=step.uuid,
+        position=step.position,
+        direction=step.direction.value,
+        status=step.status.value,
+        at=_to_datetime(step.at),
+        summary=step.summary,
+        left_out_operations=step.left_out_operations,
+        error=step.error,
+        application=None,
+        failing_node_scope=impact.failing_node_scope,
+        loaders=impact.loaders,
     )
 
 
@@ -296,13 +446,15 @@ class SchemaChangeValidationNodeValue:
     property_name: str | None
     result: str
     error: str | None
+    causes: list[SchemaChangeCauseNodeValue]
     failing_node_scope: FailingNodeScope
     loaders: SchemaChangeLoaders
 
 
 def _validation_to_graphql(
-    validation: SchemaChangeValidationSummary, failing_node_scope: FailingNodeScope, loaders: SchemaChangeLoaders
+    caused: CausedValidation, failing_node_scope: FailingNodeScope, loaders: SchemaChangeLoaders
 ) -> SchemaChangeValidationNodeValue:
+    validation = caused.validation
     path = SchemaPath(
         path_type=validation.path_type,
         schema_kind=validation.schema_kind,
@@ -320,6 +472,7 @@ def _validation_to_graphql(
         property_name=validation.property_name,
         result=validation.result.value,
         error=validation.error,
+        causes=_causes_to_graphql(causes=caused.causes),
         failing_node_scope=failing_node_scope,
         loaders=loaders,
     )
@@ -426,6 +579,109 @@ async def schema_change_steps_resolver(
     }
 
 
+async def schema_change_impact_resolver(
+    parent: SchemaChangeNodeValue,
+    info: GraphQLResolveInfo,  # noqa: ARG001
+) -> SchemaChangeImpactNodeValue | None:
+    """Resolve the impact of a schema change, or nothing when it has none."""
+    if parent.status != SchemaChangeStatus.STAGED.value:
+        return None
+    impact = await parent.loaders.impacts().load(parent.id)
+    if impact is None:
+        return None
+    return SchemaChangeImpactNodeValue(impact=impact, loaders=parent.loaders)
+
+
+async def schema_change_expected_version_resolver(
+    parent: SchemaChangeNodeValue,
+    info: GraphQLResolveInfo,
+) -> int | None:
+    """Resolve the version that an apply of a staged schema change would assign now, or nothing when it is not staged.
+
+    The branch is read from the database, because a rebase on another worker changes the `branched_from` that the
+    version of a branch with no applied schema change depends on.
+
+    Raises:
+        BranchNotFoundError: When the database does not hold the branch of the schema change.
+
+    """
+    if parent.status != SchemaChangeStatus.STAGED.value:
+        return None
+    graphql_context: GraphqlContext = info.context
+    async with graphql_context.db.start_session(read_only=True) as db:
+        branch = await build_stored_branch_reader(db=db).get_branch(name=parent.branch)
+        version_resolver = build_schema_change_version_resolver(db=db, default_branch_name=parent.default_branch)
+        next_version = await version_resolver.resolve_next(branch=branch)
+    return next_version.version
+
+
+async def schema_change_impact_out_of_date_resolver(
+    parent: SchemaChangeImpactNodeValue,
+    info: GraphQLResolveInfo,
+) -> bool | None:
+    """Resolve whether the branch of an impact changed its schema or its `branched_from` after the calculation.
+
+    The branch is read from the database, because the branch of the request can be older than the last schema load.
+
+    Raises:
+        BranchNotFoundError: When the database does not hold the branch of the impact.
+
+    """
+    if parent.impact.status != SchemaChangeImpactStatus.DONE:
+        return None
+    graphql_context: GraphqlContext = info.context
+    async with graphql_context.db.start_session(read_only=True) as db:
+        branch = await build_stored_branch_reader(db=db).get_branch(name=parent.branch)
+    return parent.impact.is_out_of_date(
+        schema_hash=branch.active_schema_hash.main, branched_from=branch.get_branched_from()
+    )
+
+
+async def schema_change_impact_data_changed_resolver(
+    parent: SchemaChangeImpactNodeValue,
+    info: GraphQLResolveInfo,
+) -> bool | None:
+    """Resolve whether the branch of an impact changed a node of a kind that a record of the impact names after the calculation.
+
+    An impact whose calculation runs or failed returns `None`.
+    """
+    if parent.impact.status != SchemaChangeImpactStatus.DONE:
+        return None
+    graphql_context: GraphqlContext = info.context
+    async with graphql_context.db.start_session(read_only=True) as db:
+        data_change_reader = build_staged_impact_data_change_reader(
+            db=db, schema_manager=registry.schema, lock_registry=lock.registry, registry_reloader=reload_branch_registry
+        )
+        return await data_change_reader.read(
+            impact_id=parent.id, branch=parent.branch, since=Timestamp(parent.impact.calculated_at)
+        )
+
+
+async def schema_change_impact_steps_resolver(
+    parent: SchemaChangeImpactNodeValue,
+    info: GraphQLResolveInfo,  # noqa: ARG001
+    limit: int | None = None,
+    offset: int | None = None,
+) -> dict[str, Any]:
+    """Resolve one page of the steps of an impact.
+
+    Raises:
+        ValidationError: When the limit or the offset is out of range.
+
+    """
+    page = validate_page_arguments(
+        limit=limit,
+        offset=offset,
+        default_limit=SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT,
+        max_limit=SCHEMA_CHANGE_STEPS_MAX_LIMIT,
+    )
+    step_page = await parent.loaders.impact_steps(limit=page.limit, offset=page.offset).load(parent.id)
+    return {
+        "count": step_page.count,
+        "edges": [{"node": _impact_step_to_graphql(step=step, impact=parent)} for step in step_page.steps],
+    }
+
+
 async def schema_change_application_steps_resolver(
     parent: SchemaChangeApplicationNodeValue,
     info: GraphQLResolveInfo,  # noqa: ARG001
@@ -475,10 +731,10 @@ async def schema_change_final_validations_resolver(
         "edges": [
             {
                 "node": _validation_to_graphql(
-                    validation=validation, failing_node_scope=parent.failing_node_scope, loaders=parent.loaders
+                    caused=caused, failing_node_scope=parent.failing_node_scope, loaders=parent.loaders
                 )
             }
-            for validation in validation_page.validations
+            for caused in validation_page.validations
         ],
     }
 
@@ -488,8 +744,9 @@ async def schema_change_step_validations_resolver(
     info: GraphQLResolveInfo,  # noqa: ARG001
     limit: int | None = None,
     offset: int | None = None,
+    constraint_name: str | None = None,
 ) -> dict[str, Any]:
-    """Resolve one page of the validation records of a step.
+    """Resolve one page of the validation records of a step, of one constraint when its name is given.
 
     Raises:
         ValidationError: When the limit or the offset is out of range.
@@ -501,16 +758,18 @@ async def schema_change_step_validations_resolver(
         default_limit=SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
         max_limit=SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
     )
-    validation_page = await parent.loaders.validations(limit=page.limit, offset=page.offset).load(parent.id)
+    validation_page = await parent.loaders.validations(
+        limit=page.limit, offset=page.offset, constraint_name=constraint_name
+    ).load(parent.id)
     return {
         "count": validation_page.count,
         "edges": [
             {
                 "node": _validation_to_graphql(
-                    validation=validation, failing_node_scope=parent.failing_node_scope, loaders=parent.loaders
+                    caused=caused, failing_node_scope=parent.failing_node_scope, loaders=parent.loaders
                 )
             }
-            for validation in validation_page.validations
+            for caused in validation_page.validations
         ],
     }
 
@@ -598,7 +857,10 @@ async def schema_change_migrations_resolver(
     migration_page = await parent.loaders.migrations(limit=page.limit, offset=page.offset).load(parent.id)
     return {
         "count": migration_page.count,
-        "edges": [{"node": _migration_to_graphql(migration=migration)} for migration in migration_page.migrations],
+        "edges": [
+            {"node": _migration_to_graphql(migration=caused.migration, causes=caused.causes)}
+            for caused in migration_page.migrations
+        ],
     }
 
 
@@ -610,7 +872,8 @@ async def schema_change_operation_migrations_resolver(
 ) -> dict[str, Any]:
     """Resolve one page of the migration records that an operation of a schema change caused, with the cause of each.
 
-    An operation that a step left out has an empty page.
+    The page holds the records of the applications of the schema change, then the planned records of its impact. An
+    operation that a step left out has an empty page.
 
     Raises:
         ValidationError: When the limit or the offset is out of range.
@@ -630,7 +893,7 @@ async def schema_change_operation_migrations_resolver(
     return {
         "count": link_page.count,
         "edges": [
-            {"cause": link.cause.value, "node": _migration_to_graphql(migration=link.migration)}
+            {"cause": link.cause.value, "node": _migration_to_graphql(migration=link.migration, causes=link.causes)}
             for link in link_page.links
         ],
     }

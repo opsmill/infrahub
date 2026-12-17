@@ -10,13 +10,13 @@
 # New in GraphQL: no field returned an impact before this feature.
 "What an impact describes."
 enum SchemaChangeImpactType {
-  "What a merge of the branch would run on the default branch. No query returns it yet."
+  "What a merge of the branch would run on the default branch. No query returns it."
   BEFORE_MERGE
   "The impact of the staged schema change of a branch on that branch's data."
   STAGED
 }
 
-"Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than 30 minutes, the time to live of the calculation lock, did not finish and can be recalculated."
+"Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than 30 minutes can still be running; an impact whose calculation stopped before it could store its result is also left RUNNING."
 enum SchemaChangeImpactStatus {
   RUNNING
   DONE
@@ -58,7 +58,7 @@ extend type InfrahubSchemaChangeNode {
   "The impact of this schema change, or null when it has none. Only a staged schema change has an impact."
   impact: InfrahubSchemaChangeImpact
 
-  "The version an apply would assign when this field is read: the branch's highest applied version plus one. Null when the schema change is not staged."
+  "The version an apply would assign when this field is read. Null when the schema change is not staged."
   expected_version: Int
 }
 
@@ -66,14 +66,14 @@ extend type InfrahubSchemaChangeNode {
 type InfrahubSchemaChangeImpact {
   id: String!
   impact_type: SchemaChangeImpactType!
-  "RUNNING, DONE or FAILED. An impact RUNNING for longer than 30 minutes did not finish: run SchemaChangeStagedImpactCalculate to replace it."
+  "RUNNING, DONE or FAILED. An impact RUNNING for longer than 30 minutes can still be running. An impact is also left RUNNING when its calculation stopped before it could store its result: its worker stopped, or the impact could not be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at most 30 minutes after a worker stopped."
   status: SchemaChangeImpactStatus!
   "The time the calculation started reading the branch, or the time it was requested while it runs."
   calculated_at: DateTime!
   calculated_by: String!
   "The ID of the task that calculates this impact. Its log holds the details of a failed calculation."
   task_id: String
-  "The stage at which the calculation failed. The log of the task task_id holds the details."
+  "Why the calculation failed. When it names a stage, the log of the task task_id holds the details."
   error: String
   "True when the branch's schema or branched_from changed after the calculation. Null while the calculation runs or when it failed."
   out_of_date: Boolean

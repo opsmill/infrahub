@@ -8,9 +8,41 @@ in [data-model.md](data-model.md).
 ## Prerequisites
 
 - A running development stack: `uv run invoke dev.start`, with the API on `http://localhost:8000`.
-- An API token of an account with `manage_schema` and `edit_default_branch`, in `INFRAHUB_API_TOKEN`.
-- A second token of an account without `manage_schema`, in `INFRAHUB_READER_TOKEN`.
-- The `models/base/` schema loaded: `uv run infrahubctl schema load models/base/`.
+- An API token of an account with `manage_schema` and `edit_default_branch`, in `INFRAHUB_API_TOKEN`
+  (the development stack's admin token is `06438eb2-8019-4776-878c-0941b1f1d1ec`).
+- A second token of an account without `manage_schema`, in `INFRAHUB_READER_TOKEN`. An account
+  created with `CoreAccountCreate` and added to no group has no permission; its token is the
+  `access_token` of `POST /api/auth/login`, sent as `Authorization: Bearer`.
+- A device schema loaded on `main`. `models/base/` defines no `DcimDevice` and no `serial` (its
+  device is `InfraDevice`, without a serial), so load this `device.yml` with
+  `uv run infrahubctl schema load device.yml`. `DcimVendor` is the kind that section 3, step 6
+  removes.
+
+  ```yaml
+  ---
+  version: "1.0"
+  nodes:
+    - name: Device
+      namespace: Dcim
+      human_friendly_id: ["name__value"]
+      attributes:
+        - name: name
+          kind: Text
+          unique: true
+        - name: serial
+          kind: Text
+          label: Serial
+          optional: true
+    - name: Vendor
+      namespace: Dcim
+      attributes:
+        - name: name
+          kind: Text
+          unique: true
+  ```
+
+The sections run in order on the same stack: a later section starts from the branch that the
+earlier sections left.
 
 Run the automated tests of each scenario with:
 
@@ -73,10 +105,11 @@ Run Docker-backed suites one at a time when they share a database.
 2. Stage a file equal to the branch's current schema. Expected: `schema_change_id: null`, and the
    staged change of step 1 and its impact unchanged.
 3. Run `SchemaChangeStagedImpactCalculate`. Expected: a task ID, and a new impact `RUNNING`, then
-   `DONE`.
+   `DONE`. The `task_id` of the impact stays `null` until the worker starts the calculation.
 4. Stage again while that calculation runs. Expected: only the new change's impact is stored.
-5. Change 30 devices on `main`. Expected: `data_changed` stays false. Then set a serial on 4
-   devices on `add-serial`. Expected: `data_changed: true`, and `out_of_date` stays false.
+5. `main` holds no device, because section 1 created them on `add-serial`: create 30 `DcimDevice`
+   nodes on `main` and set a serial on each. Expected: `data_changed` stays false. Then set a serial
+   on 4 devices on `add-serial`. Expected: `data_changed: true`, and `out_of_date` stays false.
 6. Load another schema on `add-serial` with `force=true`. Expected: `out_of_date: true`.
 7. Run `SchemaChangeStagedDiscard`. Expected: no staged change, no impact, and the branch's schema
    unchanged.

@@ -20,7 +20,7 @@ import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/crea
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
 import { OBJECT_PERMISSION_OBJECT } from "@/entities/permission/domain/model/permission";
 import { ACCOUNT_ROLE_OBJECT } from "@/entities/role-manager/domain/model/account";
-import { objectDecisionOptions } from "@/entities/role-manager/domain/model/decision";
+import { objectPermissionDecisions } from "@/entities/role-manager/domain/model/decision";
 import { getAttributeSchema } from "@/entities/schema/domain/rules/get-attribute-schema";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
@@ -149,7 +149,7 @@ export const ObjectPermissionForm = ({
         label="Decision"
         defaultValue={defaultValues.decision}
         description={decisionSchema.description}
-        items={objectDecisionOptions}
+        items={objectPermissionDecisions}
         rules={{ required: true, validate: { required: isRequired } }}
       />
 

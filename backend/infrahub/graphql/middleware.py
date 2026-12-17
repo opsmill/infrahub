@@ -7,10 +7,16 @@ from graphql import DocumentNode, GraphQLResolveInfo, OperationDefinitionNode, O
 from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 
-ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH = ["BranchRebase", "BranchDelete", "BranchCreate", "ProposedChangeCreate"]
+ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH = [
+    "BranchRebase",
+    "BranchDelete",
+    "BranchCreate",
+    "ProposedChangeCreate",
+    "SchemaChangeStagedDiscard",
+]
 ALLOWED_MUTATIONS_ON_MERGED_BRANCH = ["BranchDelete"]
 # BranchDelete is expected to verify that it is not deleting the merging branch
-ALLOWED_MUTATIONS_DURING_MERGE = ["BranchCreate", "BranchDelete"]
+ALLOWED_MUTATIONS_DURING_MERGE = ["BranchCreate", "BranchDelete", "SchemaChangeStagedDiscard"]
 
 
 def branch_status_middleware(document: DocumentNode) -> list[Callable[..., Any]] | None:

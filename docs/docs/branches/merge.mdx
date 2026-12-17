@@ -24,7 +24,7 @@ A merge is not one database transaction. It either completes or is rolled back. 
 
 ## Schema changes at merge
 
-Infrahub records each schema load, and each change to the choices of a dropdown or enum attribute, as a schema change with a version number. When the branch or the default branch changed the schema since the branch was created or last rebased, the merge applies each of those schema changes on its own, in the order of their versions. Changes that the two branches made to the same part of the schema can therefore both be applied to the default branch. For example, the default branch renames the attribute `description` of `InfraInterface` to `comment`, and the branch changes the label of `description`: after the merge, `comment` has the label that the branch set.
+Infrahub records each schema load, and each change to the choices of a dropdown or enum attribute, as a schema change with a version number. When the branch or the default branch changed the schema since the branch was created or last rebased, the merge applies each of those schema changes on its own, in the order of their versions. Changes that the two branches made to the same part of the schema can therefore both be applied to the default branch. For example, the default branch renames the attribute `description` of `InfraInterface` to `comment`, and the branch changes the label of `description`: after the merge, `comment` has the label that the branch set. The merge does not apply a [staged schema change](../schema/staged-schema-changes.mdx#actions-that-delete-or-keep-a-staged-schema-change) of the branch.
 
 After it writes the data changes of the branch to the default branch, Infrahub:
 
@@ -93,8 +93,8 @@ Before it writes, Infrahub validates each schema change of the branch against ev
 The message has one line for each validation that fails. The line names the schema change, the validation, the attribute or relationship that it checks, the number of objects that fail and the change that caused the validation. A last line tells you to fix the objects and merge again:
 
 ```text
-Schema change 'infrainterface_speed_update' (version 3): The validation attribute.enum.update of the attribute 'speed' of 'InfraInterface' failed for 2 nodes. Cause: the change of 'enum' on the attribute 'speed' of 'InfraInterface'.
-Fix the nodes that fail these validations, and merge again.
+Schema change 'infrainterface_speed_update' (version 3): The validation attribute.enum.update of the attribute 'speed' of 'InfraInterface' failed for 2 objects. Cause: the change of 'enum' on the attribute 'speed' of 'InfraInterface'.
+Fix the objects that fail these validations, and merge again.
 ```
 
 The message does not list the objects or their values, and the merge application of a refused merge stores this message without the objects. Change or delete the objects on the default branch that do not comply, or change the schema on the branch, then merge again.
@@ -106,7 +106,7 @@ The schema changes of the default branch are not validated before the merge writ
 When the save or a data migration of a schema change fails, or when the check after the last schema change finds an object that does not comply, Infrahub rolls the merge back. The branch returns to `OPEN`, and the schema and the data of the default branch are as they were before the merge. The message names what failed and ends with what to do:
 
 ```text
-Failed to merge branch 'add-interface-speed': the final check failed. The validation attribute.optional.update of the attribute 'speed' of 'InfraInterface' failed for 2 nodes. The merge was rolled back and the default branch is unchanged. Fix the cause and merge again.
+Failed to merge branch 'add-interface-speed': the final check failed. The validation attribute.optional.update of the attribute 'speed' of 'InfraInterface' failed for 2 objects. The merge was rolled back and the default branch is unchanged. Fix the cause and merge again.
 ```
 
 For a failed schema change, the message names the schema change by its summary and its version, and the part that failed, for example the save of the schema, or a data migration and its schema path. When the write of the data changes of the branch fails, the message says that the merge of the branch's data failed and that the task log of the merge holds its error, because the error can hold a value of an object or a message of the database.

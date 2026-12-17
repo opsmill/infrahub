@@ -29,8 +29,8 @@ or discard it:
   deleted values per kind, and validation records with their failing nodes. The counts come from
   the selection of each migration's own queries, run without the write.
 - The impact also lists the operations that no longer fit the branch's current schema, and reads
-  `out_of_date` when the branch's schema or `branched_from` changed, and the number of nodes of
-  each named kind changed since the calculation.
+  `out_of_date` when the branch's schema or `branched_from` changed, and `data_changed` when a
+  node of a named kind changed since the calculation.
 - `InfrahubSchemaChange(status: [STAGED])` returns the staged change with two new fields,
   `impact` and `expected_version`.
 - Three mutations recalculate, apply and discard. The apply recalculates, refuses on a failing node
@@ -99,10 +99,10 @@ No front-end work. `infrahubctl schema load --force` comes with the SDK pull req
 | Principle | Assessment |
 | --- | --- |
 | **I. Schema-Driven Integrity** | Pass. Staging writes no schema and no data. The apply validates every constraint of the candidate on the branch's data immediately before it applies, refuses on any failing node or invalid operation, and applies through `SchemaUpdateCoordinator.execute`, which rolls the schema and the data back on failure. No generated file is edited by hand. |
-| **II. Branch-Safe by Default** | Pass. The records are outside the branching model. Merge behaviour is specified: a merge ignores staged changes (IFC-3623 FR-030), and a merge of a branch with a staged change is refused without `force`. A discard, a replacement and a branch deletion hard-delete standalone records, as the IFC-3623 work already does for its records; the owner decided on 2026-12-04 that the principle covers branch-aware graph data only. The data change count reads the branch and the global branch with the edge `from` and `to` filters of each edge type. |
+| **II. Branch-Safe by Default** | Pass. The records are outside the branching model. Merge behaviour is specified: a merge ignores staged changes (IFC-3623 FR-030), and a merge of a branch with a staged change is refused without `force`. A discard, a replacement and a branch deletion hard-delete standalone records, as the IFC-3623 work already does for its records; the owner decided on 2026-12-04 that the principle covers branch-aware graph data only. The data change check reads the branch and the global branch with the edge `from` and `to` filters of each edge type. |
 | **III. Type Safety & Explicit Contracts** | Pass. The GraphQL, REST and internal contracts are in [contracts/](contracts/) before implementation. Records and values are frozen dataclasses, statuses and reasons are enumerations, every query returns a typed result. |
 | **IV. Test Discipline** | Pass, with two items justified in "Complexity Tracking": no end-to-end test, because the feature has no user interface, and no Integration Docker test, although the apply runs schema migrations (owner, 2026-12-12). Each tier is used for what it can prove (research R15). Existing schema fixtures are reused (`tests/functional/schema_change/shared.py`, `tests/helpers/schema/`). |
-| **V. Query Performance & Efficiency** | Pass. All Cypher is parameterized. The migration counts run at the same time with a bound, each in its own session. The data change count is one query for all kinds, read through the `from` and `to` indexes. Records are created in bulk in one statement. Failing nodes are read in pages and limited to 1,000 per validation. SC-001 and SC-003 are measured. |
+| **V. Query Performance & Efficiency** | Pass. All Cypher is parameterized. The migration counts run at the same time with a bound, each in its own session. The data change check is one query for all kinds, read through the `from` and `to` indexes, and reads at most `SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT` changed edges. Records are created in bulk in one statement. Failing nodes are read in pages and limited to 1,000 per validation. SC-001 and SC-003 are measured. |
 | **VI. Security & Input Boundaries** | Pass. Stage, recalculate, apply and discard need `manage_schema`, plus `edit_default_branch` on the default branch. The staged change and its impact need an authenticated account, as `InfrahubSchemaChange` does. `staged=true` keeps the access rule of the schema endpoints. Failing nodes are filtered by the view permission. Refusal texts hold schema names and counts, not node values. |
 | **VII. Simplicity & Maintainability** | Pass with the items in "Complexity Tracking". The impact builder takes planned steps because the spec requires it for project N (FR-005); nothing else is made general for N. |
 
@@ -161,7 +161,8 @@ backend/infrahub/
 │   │       ├── branch_schema_reader.py   # BranchSchemaReader: the stored schema of a branch
 │   │       ├── apply_recoverer.py        # StagedApplyRecoverer
 │   │       ├── recorder.py               # StagedSchemaChangeRecorder
-│   │       ├── data_change_counter.py    # StagedDataChangeCounter, DataChangeCountQuery
+│   │       ├── data_change_checker.py    # StagedDataChangeChecker, DataChangedQuery
+│   │       ├── impact_data_change_reader.py  # StagedImpactDataChangeReader
 │   │       ├── guard.py                  # StagedSchemaChangeGuard
 │   │       ├── staged_schema.py          # StagedSchemaProvider
 │   │       ├── staged_schema_cache.py    # the per-worker cache, its getter and clear
@@ -230,7 +231,7 @@ next release is cut (owner, 2026-12-12), so no release holds part of the feature
    write. No caller yet, and no user-visible change. (FR-005, FR-019, SC-002)
 2. **The calculation and staging (User Story 1).** The operation checker, the counter, the impact
    builder, the calculator and its flow; `POST /api/schema/stage`; the recalculate and discard
-   mutations; the GraphQL fields, `out_of_date` and `data_changes`; the SC-001 benchmark; the notes
+   mutations; the GraphQL fields, `out_of_date` and `data_changed`; the SC-001 benchmark; the notes
    on the IFC-3623 tasks; the staged and discarded events and their GraphQL event type. (FR-001 to
    FR-011, FR-013, FR-014, FR-020, FR-022, SC-001)
 3. **Apply and the refusals (User Story 2).** The apply recorder, the applier, its flow and
