@@ -99,6 +99,7 @@ core_object_permission = NodeSchema(
         Attr(
             name="applies_to",
             kind="Text",
+            label="Applies to",
             description="The objects of the kind that this permission applies to, by their owners",
             enum=PermissionAppliesTo.available_types(),
             default_value=PermissionAppliesTo.ALL_OBJECTS.value,
