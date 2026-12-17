@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cleanup } from "vitest-browser-react";
 
 import { store } from "@/shared/stores";
@@ -8,7 +8,10 @@ import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
 import { useObjects } from "@/entities/nodes/object/ui/queries/get-objects.query";
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
 import { useGetObjectPermissions } from "@/entities/permission/ui/queries/get-object-permissions.query";
+import { getSchemaHash } from "@/entities/schema/domain/use-cases/get-schema-hash";
+import { loadSchema } from "@/entities/schema/domain/use-cases/load-schema";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
+import { SchemaProvider } from "@/entities/schema/ui/providers/schema-provider";
 
 import { render } from "../../../tests/components/render";
 import { generateConfig } from "../../../tests/fake/config";
@@ -24,6 +27,9 @@ vi.mock("@/entities/nodes/object/ui/queries/get-objects.query", () => ({
 vi.mock("@/entities/nodes/object/ui/queries/get-objects-count.query", () => ({
   useObjectsCount: vi.fn(),
 }));
+
+vi.mock("@/entities/schema/domain/use-cases/get-schema-hash");
+vi.mock("@/entities/schema/domain/use-cases/load-schema");
 
 vi.mock("@/entities/permission/ui/queries/get-object-permissions.query", () => ({
   useGetObjectPermissions: vi.fn(),
@@ -64,7 +70,9 @@ const generatePermissionRow = (id: string, appliesTo: string): NodeObject => ({
 const renderPage = (installationType: string) =>
   render(
     <ConfigContext value={generateConfig({ installation_type: installationType })}>
-      <ObjectPermissionsPage />
+      <SchemaProvider>
+        <ObjectPermissionsPage />
+      </SchemaProvider>
     </ConfigContext>
   );
 
@@ -79,15 +87,20 @@ const getRequestedAttributes = () =>
 const initialNodeSchemas = store.get(nodeSchemasAtom);
 
 describe("Object permissions page", () => {
-  beforeAll(() => {
-    store.set(nodeSchemasAtom, [schemaWithAppliesTo, accountRoleSchema]);
-  });
-
   afterAll(() => {
     store.set(nodeSchemasAtom, initialNodeSchemas);
   });
 
   beforeEach(() => {
+    vi.mocked(getSchemaHash).mockResolvedValue("schema-hash");
+    vi.mocked(loadSchema).mockResolvedValue({
+      main: "schema-hash",
+      nodes: [schemaWithAppliesTo, accountRoleSchema],
+      generics: [],
+      profiles: [],
+      templates: [],
+      namespaces: [],
+    } as unknown as Awaited<ReturnType<typeof loadSchema>>);
     vi.mocked(useGetObjectPermissions).mockReturnValue({
       data: generatePermission(),
       error: null,
