@@ -848,8 +848,9 @@ class SchemaChangeRepository:
         """Delete what a branch loaded, its merges that were not applied and its impacts, and return the number of schema changes deleted.
 
         An applied merge of the branch is kept with its steps. The deletion must run outside a transaction, because it
-        commits each batch of `batch_size` records on its own.
+        commits each batch of `batch_size` records on its own; a transient error runs it again, and the run deletes
+        what the batches already committed did not.
         """
         query = await SchemaChangeDeleteByBranchQuery.init(db=self.db, branch_name=branch, batch_size=batch_size)
-        await query.execute(db=self.db)
+        await self._write(query=query)
         return query.get_data()

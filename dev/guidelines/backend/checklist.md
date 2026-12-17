@@ -47,6 +47,7 @@ Design the feature to ensure:
 - **Relationship cardinality** is enforced (e.g., required relationships exist)
 - **Unique constraints** are respected
 - **Data consistency** is maintained across branches
+- **Lock order** - a write statement locks the vertices that another write statement also writes in the same order, so the two cannot deadlock — see [Write Lock Order](../../knowledge/backend/write-lock-order.md)
 
 ## Performance & Scalability
 
