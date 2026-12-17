@@ -1,0 +1,19 @@
+backend/infrahub/trigger/placeholder_fingerprint_recorder.py
+  s_ae03038a2f95ca::t_a4b015dcbc16e7 50,65,72,82,115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b0c5ee431226073f62160366c1977f63ab422e7f",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
