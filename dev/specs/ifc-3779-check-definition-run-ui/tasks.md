@@ -103,7 +103,7 @@ and 6).
 
 ## Phase 6: User Story 4 - Readable task names for check runs (Priority: P4)
 
-- [ ] T018 [P] [US4] In `src/entities/tasks/domain/model/workflow-labels.ts`, map `request-check-definition-run`, `trigger-check-definition-run` and `user-check-definition-validation` to "Checks", and keep `git-repository-trigger-user-checks` and `git-repository-user-checks-definition-trigger` (FR-022, FR-023). Test first in `src/entities/tasks/domain/rules/get-workflow-label.test.ts`.
+- [X] T018 [P] [US4] In `src/entities/tasks/domain/model/workflow-labels.ts`, map `request-check-definition-run`, `trigger-check-definition-run` and `user-check-definition-validation` to "Checks", and keep `git-repository-trigger-user-checks` and `git-repository-user-checks-definition-trigger` (FR-022, FR-023). Test first in `src/entities/tasks/domain/rules/get-workflow-label.test.ts`.
 
 ---
 

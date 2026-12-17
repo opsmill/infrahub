@@ -26,6 +26,10 @@ export const WORKFLOW_LABELS: Record<string, string> = {
   "git-repository-merge": "Merge",
   "create-branch": "Create branch",
   "branch-delete": "Delete branch",
+  "request-check-definition-run": "Checks",
+  "trigger-check-definition-run": "Checks",
+  "user-check-definition-validation": "Checks",
+  // Removed from the backend; kept so tasks that ran before the removal keep their label.
   "git-repository-trigger-user-checks": "Checks",
   "git-repository-user-checks-definition-trigger": "Checks",
   "git-repository-trigger-internal-checks": "Checks",

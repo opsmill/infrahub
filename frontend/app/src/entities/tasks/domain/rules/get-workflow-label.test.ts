@@ -8,6 +8,21 @@ describe("getWorkflowLabel", () => {
     expect(getWorkflowLabel("git_repositories_sync")).toBe("Sync");
   });
 
+  it.each([
+    "request-check-definition-run",
+    "trigger-check-definition-run",
+    "user-check-definition-validation",
+  ])("labels the check definition run workflow %s as Checks", (workflow) => {
+    expect(getWorkflowLabel(workflow)).toBe("Checks");
+  });
+
+  it.each(["git-repository-trigger-user-checks", "git-repository-user-checks-definition-trigger"])(
+    "keeps the Checks label of the removed workflow %s for past tasks",
+    (workflow) => {
+      expect(getWorkflowLabel(workflow)).toBe("Checks");
+    }
+  );
+
   it("returns an em dash when there is no workflow", () => {
     expect(getWorkflowLabel(null)).toBe("—");
   });
