@@ -154,10 +154,10 @@ the part that changed. A branch that edits the `CoreGraphQLQuery` text through t
 neither, so it keeps the default-branch automations and its reads are answered with the default
 branch's read set.
 
-For Jinja2 computed attributes, these automations exist only for templates that read a peer node.
-A template that reads only its own node gets no automation on any branch: the mutation applies it
-inline, and the setup flow decides the whole-kind recompute from the schema (see
-[computed-attributes.md](computed-attributes.md)).
+For Jinja2 computed attributes, these automations exist only for the peer kinds a template reads
+other than the kind that defines the attribute. The defining kind gets no automation on any branch:
+saving a node applies the template inline, and the setup flow decides the whole-kind recompute from
+the schema (see [computed-attributes.md](computed-attributes.md#self-targeting-trigger-nodes-targets_self)).
 
 The default-branch automation has to exclude the branches that own their own automation.
 **Prefect ORs the patterns of a single label**, so `match["infrahub.branch.name"] = ["!b1", "!b2"]`

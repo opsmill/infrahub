@@ -12,9 +12,9 @@ There are four distinct paths for evaluating computed attributes, depending on w
 
 **When**: A new node is created (`Node.new()` → `_process_fields()` → `_process_macros()`)
 
-All self-targeting Jinja2 computed attributes (both mandatory and optional) are evaluated synchronously during node creation. The method iterates over `_computed_jinja2_attributes`, renders each template with resolved variables, and sets the attribute value via a generator method (`_generate_attribute_default` or a custom `generate_<name>`).
+All Jinja2 computed attributes of the node's kind (both mandatory and optional) are evaluated synchronously during node creation. The method iterates over `_computed_jinja2_attributes`, renders each template with resolved variables, and sets the attribute value via a generator method (`_generate_attribute_default` or a custom `generate_<name>`).
 
-Optional **cross-node** computed attributes (those referencing peer relationships) are handled asynchronously via Prefect (path 3), since the async trigger for optional attrs includes `NodeCreatedEvent`.
+This includes the attributes whose template reads a peer: a relationship the template reads is registered as a field of the owner kind, so `get_local_jinja2_targets()` returns these attributes too, and `_resolve_jinja2_variables()` reads the peer's value at creation. No automation runs for them when the owner is created.
 
 ### 2. Local Update — Inline via `_recompute_local_jinja2()`
 
@@ -33,7 +33,7 @@ This path eliminates background task overhead for local changes and provides imm
 
 **When**: A peer node's attribute changes, affecting a computed attribute on a different node (e.g., changing a device's `role.name` triggers recomputation of the device's `label` which references `{{ role__name__value }}`).
 
-These changes are handled by Prefect background tasks triggered by `NodeCreatedEvent` / attribute change events. The async path uses `ComputedAttrJinja2TriggerDefinition` to match events to affected computed attributes.
+These changes are handled by Prefect background tasks. Each automation built from a `ComputedAttrJinja2TriggerDefinition` matches the `NodeUpdatedEvent` of one peer kind on the peer attributes the template reads and the relationship it reads them through, and also the `NodeCreatedEvent` of that peer kind when the computed attribute is optional. There is no automation for a peer of the attribute's own kind (see [the limit below](#limit-a-peer-of-the-same-kind)).
 
 ### 4. Merge / Rebase — Coalesced via a bulk recompute
 
@@ -41,19 +41,30 @@ These changes are handled by Prefect background tasks triggered by `NodeCreatedE
 
 A merge or rebase runs a single coalesced recompute for the whole change set, writes the results in bulk, and chains any value that reads them. It replaces the per-node path for all four derived-value families: Jinja2 computed attributes, display labels, human-friendly ids and Python transform computed attributes. Their triggers are suppressed for merge/rebase/recompute-origin events, so the change is processed once. See [merge-recompute.md](merge-recompute.md).
 
-## Self-Targeting Filter (`targets_self`)
+## Self-Targeting Trigger Nodes (`targets_self`)
 
-`ComputedAttrJinja2TriggerDefinition` has a `targets_self` property that returns `True` when `trigger_kind == computed_attribute.kind` — meaning the trigger node kind is the same as the node kind owning the computed attribute.
+`get_jinja2_trigger_nodes()` returns, for each Jinja2 computed attribute, one `ComputedAttributeTriggerNode` per kind whose change can affect the value. The trigger node of the attribute's own kind has `ComputedAttributeTriggerNode.targets_self` set; it lists the attributes the template reads on the node and the relationships it reads through.
 
-The async Prefect path creates **no automation** for a self-targeting trigger node: `_recompute_local_jinja2()` already applies those changes during the update mutation. `gather_trigger_computed_attribute_jinja2` skips them, so only the automations of trigger nodes that read a peer exist. A computed attribute that reads its own node and a peer keeps the peer automation.
+`gather_trigger_computed_attribute_jinja2` builds **no automation** for a trigger node with `targets_self`, because saving a node already recomputes the values that read its own fields (`_process_macros()` at creation, `_recompute_local_jinja2()` on update). It builds one automation for every other trigger node, so a computed attribute that reads its own node and a peer of another kind keeps the automation of that peer kind.
 
-The setup flow `computed_attribute_setup_jinja2` reads the recompute candidates from the schema instead of from the automations:
+### Limit: a peer of the same kind
 
-- The candidates are the computed attributes with a self-targeting trigger node in `get_jinja2_trigger_nodes()` of the event branch schema, and only when the event branch is the default branch or owns its schema (`registry.get_altered_schema_branches()`); a `BranchDeletedEvent` gives no candidate.
+Trigger nodes are keyed by kind, so a template that reads a peer of its own kind (for example `{{ parent__name__value }}` where `parent` points to the same kind) puts that peer attribute and the relationship on the `targets_self` trigger node. That trigger node gets no automation, so changing `name` on the peer does not recompute the computed attribute of the nodes that read it through `parent`.
+
+### Setup flow
+
+The setup flow `computed_attribute_setup_jinja2` reads the recompute candidates from the schema, not from the automations:
+
+- The candidates are the computed attributes with a `targets_self` trigger node in `get_jinja2_trigger_nodes()` of the event branch schema. There are candidates only when the event is not a `BranchDeletedEvent` and the event branch is the default branch or owns its schema (`registry.get_altered_schema_branches()`).
 - With a change set, `RecomputeScoper` selects among the candidates; without one, every candidate is submitted.
 - On a branch other than the default branch, a candidate whose template `get_hash()` equals the hash of the same kind and attribute in the default branch schema is not submitted.
 
-The setup flow deletes the placeholder automations of earlier releases (trigger on the `_trigger_placeholder` field) when it reconciles the family, because the gather no longer returns them.
+### Automation reconcile
+
+A reconcile deletes every automation of the family that the gather does not return, including one that matches only the `_trigger_placeholder` field. Two flows reconcile it:
+
+- `computed_attribute_setup_jinja2`, through `setup_triggers_specific`, reconciles the Jinja2 computed attribute family only.
+- `trigger_configure_all`, which `infrahub upgrade` runs, reconciles every family at once and recomputes no value.
 
 ## Extra Filters for Relationship Peers
 
@@ -94,10 +105,9 @@ Key methods:
 
 | Event | Path | Method | Scope |
 |-------|------|--------|-------|
-| Node creation (self-targeting attrs) | Inline | `_process_macros()` | All self-targeting computed attrs (mandatory and optional) |
-| Node creation (cross-node optional attrs) | Async | Prefect task | Optional cross-node computed attrs (via `NodeCreatedEvent`) |
-| Local attribute/relationship change | Inline | `_recompute_local_jinja2()` | Self-targeting computed attrs |
-| Remote peer attribute change | Async | Prefect task | Cross-node computed attrs |
+| Node creation | Inline | `_process_macros()` | All Jinja2 computed attrs of the kind (mandatory and optional), including those that read a peer |
+| Local attribute/relationship change | Inline | `_recompute_local_jinja2()` | Computed attrs of the node that read the changed field |
+| Remote peer attribute change | Async | Prefect task | Computed attrs that read a peer of another kind |
 | Branch merge or rebase | Coalesced | `CoalescedRecomputeBuilder` + `BulkRecomputeWriter` | Affected computed attrs across the whole change set |
 | Template added or changed (schema update), or `InfrahubRecomputeComputedAttribute` without `node_ids` | Coalesced, one flow per chunk of node ids | `trigger_update_jinja2_computed_attributes` | Every node of the kind |
 
@@ -173,8 +183,8 @@ One window survives that. A repository import that repoints a transform submits 
 |------|------|
 | `core/node/__init__.py` | `_process_macros()`, `_recompute_local_jinja2()`, `_collect_extra_filters()` |
 | `core/schema/schema_branch_computed/facade.py` | `ComputedAttributes` facade, `get_local_jinja2_targets()`, `python_attributes_by_transform` |
-| `core/schema/schema_branch_computed/jinja2.py` | `RegisteredNodeComputedAttribute`, dependency ordering |
-| `computed_attribute/models.py` | `ComputedAttrJinja2TriggerDefinition`, `targets_self` property |
+| `core/schema/schema_branch_computed/jinja2.py` | `RegisteredNodeComputedAttribute`, `ComputedAttributeTriggerNode`, dependency ordering |
+| `computed_attribute/models.py` | `ComputedAttrJinja2TriggerDefinition` |
 | `computed_attribute/tasks.py` | Prefect flows: async recomputation, `process_transform_lifecycle`, automation reconcile |
 | `computed_attribute/gather.py` | Gathers computed attribute triggers from schema |
 | `computed_attribute/triggers.py` | `CoreTransformPython` lifecycle triggers (create/update/delete) |
