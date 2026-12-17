@@ -4,6 +4,7 @@ import React from "react";
 export interface InfiniteScrollProps extends ScrollAreaProps {
   hasNextPage: boolean;
   onLoadMore: () => void;
+  isFetchingNextPage?: boolean;
   threshold?: number;
 }
 
@@ -11,6 +12,7 @@ export const InfiniteScroll = ({
   children,
   hasNextPage,
   onLoadMore,
+  isFetchingNextPage,
   threshold = 200,
   ...props
 }: InfiniteScrollProps) => {
@@ -21,7 +23,7 @@ export const InfiniteScroll = ({
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          if (entry.isIntersecting && hasNextPage) {
+          if (entry.isIntersecting && hasNextPage && !isFetchingNextPage) {
             onLoadMore();
           }
         });
@@ -40,7 +42,7 @@ export const InfiniteScroll = ({
     return () => {
       observer.disconnect();
     };
-  }, [onLoadMore, hasNextPage, threshold]);
+  }, [onLoadMore, hasNextPage, isFetchingNextPage, threshold]);
 
   return (
     <ScrollArea {...props} ref={rootRef}>

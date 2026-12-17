@@ -48,6 +48,7 @@ Mark deprecated docs clearly. Don't delete—update with pointers to replacement
 - **Repository Organization**: [guidelines/repository-organization.md](guidelines/repository-organization.md) - How to organize content in dev/
 - **Constants and Literals**: [guidelines/constants.md](guidelines/constants.md) - When to create and reuse named values
 - **Python Backend**: [guidelines/backend/python.md](guidelines/backend/python.md)
+- **Supported Python Versions**: [guidelines/backend/supported-python-versions.md](guidelines/backend/supported-python-versions.md) - Where each package defines its Python versions, and what changes with them
 - **Python Typing**: [guidelines/backend/typing.md](guidelines/backend/typing.md)
 - **Python Exception Handling**: [guidelines/backend/exceptions.md](guidelines/backend/exceptions.md)
 - **ASGI Middleware**: [guidelines/backend/asgi-middleware.md](guidelines/backend/asgi-middleware.md)
@@ -119,6 +120,10 @@ Backend guides in [guides/backend/](guides/backend/):
 - [creating-events.md](guides/backend/creating-events.md) - How to create new events
 - [creating-async-tasks.md](guides/backend/creating-async-tasks.md) - How to create async tasks
 - [creating-messages.md](guides/backend/creating-messages.md) - How to create message bus messages
+
+Local environment guides in [guides/](guides/):
+
+- [running-a-released-version.md](guides/running-a-released-version.md) - Start a released version next to other stacks and remove only that stack
 
 ## Current Commands
 

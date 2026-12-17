@@ -492,7 +492,7 @@ CALL (peer, rl) {
 
 - **Two-edge validation**: Verify both the connecting edge (e.g., IS_RELATED) AND the IS_PART_OF edge to Root
 - **DISTINCT first**: When multiple vertices may match, get DISTINCT nodes first, then validate each
-- **Order then filter**: Always `ORDER BY ... LIMIT 1` first, then `WHERE status = "active"` to handle the case where the latest edge is a deletion
+- **Order then filter**: Always `ORDER BY ... LIMIT 1` first, then `WHERE status = "active"` to handle the case where the latest edge is a deletion. Do not sort on one indexed property alone before the `LIMIT`: see [Cypher Runtimes](cypher-runtimes.md#what-the-pipelined-runtime-can-fail-after-a-write-in-the-same-transaction)
 - **No `to` timestamp**: `to IS NULL` ensures the edge is currently valid (not expired)
 
 These filters apply to *any* query whose contract mentions "active" or "current" state — detection/audit queries and test helpers included; an unfiltered edge match silently counts tombstoned rows as live.
