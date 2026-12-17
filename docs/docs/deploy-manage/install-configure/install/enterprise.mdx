@@ -129,7 +129,7 @@ The following are required for production deployments using Helm:
 
 :::warning
 
-We do not recommend using the included dependencies (Neo4j, PostgreSQL, Redis) for production.
+We do not recommend using the included dependencies (Neo4j, PostgreSQL, Valkey) for production.
 They are present to ease deployment on non-production environments.
 
 :::
@@ -141,7 +141,7 @@ They are present to ease deployment on non-production environments.
 
 :::warning Storage persistence for testing and lab environments
 
-By default, the Helm chart disables storage persistence on all components (Neo4j, the task manager PostgreSQL database, Redis) to enable quicker deployments using `emptyDir` storage and reduce requirements for test installations.
+By default, the Helm chart disables storage persistence on all components (Neo4j, the task manager PostgreSQL database, Valkey) to enable quicker deployments using `emptyDir` storage and reduce requirements for test installations.
 
 However, if pods get rescheduled on the Kubernetes cluster for any reason, all data will be lost. This can happen unexpectedly due to node maintenance, resource pressure, or cluster updates.
 
@@ -156,7 +156,7 @@ The PostgreSQL database is used by the task manager (Prefect) and stores task ex
 
 #### Enable storage persistence
 
-Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `prefect-server` sections are the minimum; the `redis` section is optional but recommended, because Redis also holds the messages of the message bus.
+Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `prefect-server` sections are the minimum; the `redis` section, which sets the volume of the Valkey cache, is optional but recommended, because the cache also holds the messages of the message bus.
 
 ```yaml
 infrahub:
@@ -176,13 +176,14 @@ infrahub:
           size: 20Gi
 
   redis:
-    master:
-      persistence:
-        enabled: true
-        size: 8Gi
+    persistence:
+      enabled: true
+      size: 8Gi
 ```
 
-To use a storage class other than the cluster default, add `storageClass: <name>` to the `persistence` sections of PostgreSQL and Redis, and set Neo4j to `mode: dynamic`, as shown in the example in [Step 1](#step-1-fill-in-the-values-file). See [Task manager database (PostgreSQL) storage](../hardware-requirements.mdx#task-manager-database-postgresql-storage) to size the PostgreSQL volume.
+Helm charts earlier than 5.0.0 install Redis from the Bitnami Redis chart, which reads these settings under `redis.master.persistence` instead.
+
+To use a storage class other than the cluster default, add `storageClass: <name>` to the `persistence` sections of PostgreSQL and Valkey, and set Neo4j to `mode: dynamic`, as shown in the example in [Step 1](#step-1-fill-in-the-values-file). See [Task manager database (PostgreSQL) storage](../hardware-requirements.mdx#task-manager-database-postgresql-storage) to size the PostgreSQL volume.
 
 ### Step 1: Fill in the values file
 
@@ -277,9 +278,9 @@ You can review the configuration values for each sizing preset here:
 <ReferenceLink title="Large size config preset" url="https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub-enterprise/values.large.yaml" openInNewTab />
 <ReferenceLink title="Large (data) size config preset" url="https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub-enterprise/values.large-data.yaml" openInNewTab />
 
-:::info Redis host configuration for flavored charts
+:::info Cache host configuration for flavored charts
 
-When using a flavored chart (sizing preset), you must also configure the Redis host for the Prefect background services. Add the following to your `values.yml`:
+When using a flavored chart (sizing preset), you must also configure the cache host for the Prefect background services. Add the following to your `values.yml`:
 
 ```yaml
 infrahub:
@@ -287,10 +288,10 @@ infrahub:
     backgroundServices:
       messaging:
         redis:
-          host: "infrahub-cache-master"
+          host: "infrahub-cache"
 ```
 
-The `host` value should match your Redis service name. If you deployed Redis using the bundled dependency, this defaults to `infrahub-cache-master`. This configuration is only required when using sizing presets — the base chart (for example, `4.0.0`) does not require it.
+The `host` value should match the Service name of your cache. With the bundled Valkey, this is `<release>-cache`, `infrahub-cache` for a release named `infrahub`. Charts earlier than 5.0.0 bundle Redis, whose Service is `<release>-cache-master`. This configuration is only required when using sizing presets — the base chart (for example, `4.0.0`) does not require it.
 
 :::
 
@@ -300,7 +301,7 @@ If you are upgrading from a Helm chart version earlier than 4.0.0, update your `
 
 1. **Remove old configuration preset values:** Delete any environment variables and settings that were previously copied from sizing presets (for example, `INFRAHUB_CACHE_ADDRESS`, `PREFECT_REDIS_MESSAGING_HOST`, replica counts, resource limits). The flavored charts now handle these automatically.
 
-2. **Add the Redis host configuration:** Add the following to your `values.yml` file:
+2. **Add the cache host configuration:** Add the following to your `values.yml` file:
 
 ```yaml
 infrahub:
@@ -308,7 +309,7 @@ infrahub:
     backgroundServices:
       messaging:
         redis:
-          host: "infrahub-cache-master" # Use the value previously set in INFRAHUB_CACHE_ADDRESS or PREFECT_REDIS_MESSAGING_HOST
+          host: "infrahub-cache" # the Service of the bundled cache; with your own Redis, use the value previously set in INFRAHUB_CACHE_ADDRESS or PREFECT_REDIS_MESSAGING_HOST
 ```
 
 ### Step 2: install the chart

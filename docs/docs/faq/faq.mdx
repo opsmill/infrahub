@@ -98,7 +98,7 @@ If you want to evaluate Infrahub against your own schema and dataset size, reach
 
 ### What does a high-availability Infrahub deployment look like?
 
-Infrahub Enterprise runs every component redundantly, so an individual component failure does not take the platform down. A highly available deployment uses a Neo4j cluster with automatic failover, Redis Sentinel for the failover of the cache and the message bus, PostgreSQL replication for the task manager database, several API server and worker replicas, and redundant load balancers in front of the API layer. Kubernetes is the recommended topology for it, and the [Community vs Enterprise](../overview/community-vs-enterprise.mdx) page describes the HA tiers.
+Infrahub Enterprise runs every component redundantly, so an individual component failure does not take the platform down. A highly available deployment uses a Neo4j cluster with automatic failover, Valkey or Redis with Sentinel for the failover of the cache and the message bus, PostgreSQL replication for the task manager database, several API server and worker replicas, and redundant load balancers in front of the API layer. Kubernetes is the recommended topology for it, and the [Community vs Enterprise](../overview/community-vs-enterprise.mdx) page describes the HA tiers.
 
 A highly available deployment is still one logical instance: one schema, one resource allocation authority for IPs, prefixes, and identifiers, and one target for monitoring and upgrades. See [High availability](../deploy-manage/install-configure/production-deployment/high-availability.mdx) for the architecture and for Terraform and Helm deployment examples.
 
