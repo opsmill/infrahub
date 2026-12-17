@@ -21,8 +21,8 @@ mutation RunCheckDefinition($id: String!, $nodes: [String!]) {
   the branch refuses writes; on the default branch, the account lacks `edit_default_branch`. The UI shows the
   backend's message.
 
-Definitions that target a node (`entities/groups/api/get-definitions-targeting-node-from-api.ts`): one static
-document per kind, same shape.
+Definitions that target a node: one static document per kind, same shape, each in its own entity
+(`entities/checks/api/get-check-definitions-targeting-node-from-api.ts` for checks).
 
 ```graphql
 query GetCheckDefinitionsTargetingNode($nodeId: ID!) {
@@ -32,8 +32,10 @@ query GetCheckDefinitionsTargetingNode($nodeId: ID!) {
 }
 ```
 
-The generator document keeps its current shape on `CoreGeneratorDefinition`. The kind-count query
-(`get-target-group-kind-counts-from-api.ts`) takes its operation name from the definition kind.
+The generator document, `GetGeneratorDefinitionsForNode` in
+`entities/generators/api/get-generator-definitions-for-node-from-api.ts`, keeps its current shape on
+`CoreGeneratorDefinition`. The kind-count query (`entities/groups/api/get-target-group-kind-counts-from-api.ts`)
+takes its operation name from the definition kind, such as `GetTargetGroupKindCountsForCoreCheckDefinition`.
 
 ## Check definition page (FR-001 to FR-006)
 

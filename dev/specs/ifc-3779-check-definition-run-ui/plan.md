@@ -7,9 +7,10 @@
 ## Summary
 
 Add a Run action to a check definition's page and a "Checks" section to a node's Actions menu, both calling the
-`CoreCheckDefinitionRun` mutation that #12068 adds. Share the generator code that answers "which definitions target
-this node" and the target-group popover, so generators and checks use one implementation. Let an enabled menu item
-show a tooltip, and use it to say that a Run item on a node's page covers that node only. In the CI Pipeline tab,
+`CoreCheckDefinitionRun` mutation that #12068 adds. Share the generator code that selects the definitions whose
+target group holds nodes of the node's kind, and the target-group popover, so generators and checks use one
+implementation of each; each entity keeps its own query for its definitions. Let an enabled menu item show a
+tooltip, and use it to say that a Run item on a node's page covers that node only. In the CI Pipeline tab,
 stop pairing user-defined and repository checks, and label every action with what it runs. Add readable task names
 for the new check workflows, and a targeted check to the demo repository for the end-to-end tests.
 
@@ -64,7 +65,7 @@ one file in `frontend/packages/ui`, 3 files in the demo repository fixture, 4 en
 | IV. Test Discipline | Pass | Tests first at the lowest level that proves each requirement (matrix in research.md R8), a characterization test before the refactor, end-to-end tests for the two run actions. |
 | V. Query Performance & Efficiency | Pass | The membership question reuses one aliased count query per definition kind; requests run only when the user can run the action. |
 | VI. Security & Input Boundaries | Pass | The UI mirrors the backend's permission rule; the backend still enforces it, and its refusal is shown. |
-| VII. Simplicity & Maintainability | Pass | Shared code is limited to what generators and checks both use today; mutations, query keys and copy stay in each entity. |
+| VII. Simplicity & Maintainability | Pass | Shared code is limited to what generators and checks both use today; documents, use cases, mutations, query keys and copy stay in each entity. |
 | Documentation Requirements | Pass | User docs: `docs/docs/checks/run-check-definition.mdx` describes both Run actions (task T024). Front-end architecture changes update `dev/knowledge/frontend/shared-components.md` and `design-system.md`. No layer rule changes (research R4). |
 
 ## Project Structure
@@ -95,26 +96,29 @@ frontend/packages/ui/src/components/menu/
 frontend/app/src/
 ├── shared/components/aria/
 │   └── menu-item-tooltip.test.tsx            # new; packages/ui has no test runner
-├── entities/groups/                          # definitions that target a node, shared by generators and checks
+├── entities/groups/                          # shared parts that take plain values; imports neither checks nor generators
 │   ├── api/
-│   │   ├── get-target-group-kind-counts-from-api.ts       # moved from generators
-│   │   └── get-definitions-targeting-node-from-api.ts     # new; generator and check documents
+│   │   └── get-target-group-kind-counts-from-api.ts       # moved from generators; operation named per kind
 │   ├── domain/
 │   │   ├── model/node-targeting-definition.ts             # moved, renamed from NodeGeneratorDefinition
 │   │   ├── rules/select-definitions-targeting-node.ts     # moved, renamed
-│   │   └── use-cases/get-definitions-targeting-node.ts    # moved from generators, takes definitionKind
+│   │   └── use-cases/filter-definitions-targeting-node.ts # keeps the definitions whose group holds the node's kind
 │   └── ui/
 │       ├── target-group-member-selection-form.tsx         # extracted from the generator button
 │       ├── target-group-run-button.tsx                    # extracted popover: All targets / Selected targets
-│       └── run-for-node-menu-item.tsx                     # extracted node-page Run item with scope tooltip
-├── entities/generators/                      # keeps its documents, mutation, query keys and copy
+│       ├── run-for-node-menu-item.tsx                     # extracted node-page Run item with scope tooltip
+│       ├── disabled-run-button.tsx, run-button-label.tsx  # Run button parts
+│       └── run-started-alert.tsx                          # run-started notifications
+├── entities/generators/                      # keeps its document, use case, mutation, query keys and copy
+│   ├── api/get-generator-definitions-for-node-from-api.ts
+│   ├── domain/use-cases/get-node-generator-definitions.ts
 │   └── ui/{generator-definition-run-button,node-generators-menu-section}.tsx
 ├── entities/checks/                          # new
-│   ├── api/run-check-definition-from-api.ts
+│   ├── api/{run-check-definition-from-api,get-check-definitions-targeting-node-from-api}.ts
 │   ├── domain/model/check-definition.ts      # CHECK_DEFINITION_KIND, CHECK_INSTANCE_KIND
 │   ├── domain/rules/can-run-check-definitions.ts
-│   ├── domain/use-cases/run-check-definition.ts
-│   └── ui/{check-definition-run-button,node-checks-menu-section}.tsx, ui/queries/*, ui/hooks/*
+│   ├── domain/use-cases/{run-check-definition,get-node-check-definitions}.ts
+│   └── ui/{check-definition-run-button,node-checks-menu-section,check-not-started-alert}.tsx, ui/queries/*, ui/hooks/*
 ├── entities/nodes/object/ui/object-details/
 │   ├── action-buttons/details-buttons.tsx    # render CheckDefinitionRunButton
 │   └── object-details-menu.tsx               # mount NodeChecksMenuSection after Generators
@@ -135,8 +139,9 @@ tests/e2e/
 ```
 
 **Structure Decision**: front-end changes follow the entity layout (`api/`, `domain/{model,rules,use-cases}`, `ui/`).
-`entities/groups/` owns the question "which definitions target this node" because the answer is about target
-groups and both generators and checks need it (research R4).
+Checks and generators each own the request, use case and query for "which definitions target this node";
+`entities/groups/` holds the target-group parts both use, which take plain values, so imports go one way (research
+R4).
 
 ## Delivery order
 

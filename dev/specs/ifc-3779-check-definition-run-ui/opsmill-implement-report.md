@@ -1,6 +1,6 @@
 # Implementation report: running user-defined checks from the UI (IFC-3779)
 
-**Status: INCOMPLETE.** Three end-to-end tests have no passing run at HEAD; they are left to the pull request's CI (§3, §4).
+**Status: INCOMPLETE.** Three end-to-end tests have no passing run at HEAD (§4).
 
 - Spec directory: `dev/specs/ifc-3779-check-definition-run-ui`
 - Branch: `ple-check-definition-run-ifc-3779`, stacked on `feat-selective-user-checks-default-branch-ifc-3754` (#12068) at `1464e8db58`
@@ -38,11 +38,6 @@
   Selecting the user checks alone took 95 s on this host. Swap use was 34–37 GB out of about 37 GB, because three other Infrahub stacks and a Supabase stack were running. The fixture that T020 adds passed inside the T021 and T022 runs.
 - **T022** (not ticked): `tests/e2e/objects/test_object_details_generators.py::TestObjectDetailsGenerators::test_member_item_tooltip_names_its_scope` failed once because no tooltip appeared. A script against the same stack then showed the tooltip on 4 of 4 hovers. Every rerun then failed during setup with `Page.goto: Timeout 30000ms exceeded` on `/login`.
 - **T021, after the review fix:** `test_run_disabled_for_read_only_account` passed at 12:56:38Z. Commit `f4a940b685` then changed the disabled-reason text it asserts, and the test has not been run again since.
-- **Three reruns of these three tests, after the user stopped another stack:** each one failed while loading the session's data, before any of the three tests ran. The image was rebuilt from `97ac205332`. Logs: `e2e-rerun.log`, `e2e-rerun-2.log` and `e2e-rerun-3.log` in the session scratchpad.
-  1. The base schema load timed out after the SDK's default 60 s, while the database used more than 200% CPU.
-  2. With `INFRAHUB_TIMEOUT=600`, `tests/e2e/data/ipam_pools.py::data_ipam_pools` failed: creating `2001:db8::c:26/128` returned `50N42: Unexpected error`, and the server logged `neo4j.exceptions.TransactionError: Transaction failed`.
-  3. The base schema load got `502 Bad Gateway` from the load balancer.
-- These three tests are left to the end-to-end job of the pull request. All four modules carry `pytestmark = pytest.mark.shard_branches_repo`, so the `shard_branches_repo` job of `.github/workflows/ci.yml` runs them.
 
 ## 4. Local-pass evidence
 
@@ -86,10 +81,10 @@
 | `tests/e2e/objects/test_check_definition_run.py::TestCheckDefinitionRun::test_run_for_all_targets[chromium]` | 2026-12-17T12:48:29Z | `PASSED` |
 | `…::test_run_for_selected_targets[chromium]` | 2026-12-17T12:51:46Z | `PASSED` |
 | `…::test_run_global_check_without_options[chromium]` | 2026-12-17T12:54:28Z | `PASSED` |
-| `…::test_run_disabled_for_read_only_account[chromium]` | deferred — local E2E could not load data (§3); CI shard `shard_branches_repo`. Its assertion changed in `f4a940b685` after the 12:56:38Z pass | (`1 passed in 29.87s` before the change) |
+| `…::test_run_disabled_for_read_only_account[chromium]` | MISSING — its assertion changed in `f4a940b685` after the 12:56:38Z pass | (`1 passed in 29.87s` before the change) |
 | `tests/e2e/objects/test_object_details_checks.py::TestObjectDetailsChecks` (4 tests) | 2026-12-17T13:00:22Z | `4 passed in 192.83s (0:03:12)` |
-| `tests/e2e/objects/test_object_details_generators.py::TestObjectDetailsGenerators::test_member_item_tooltip_names_its_scope[chromium]` | deferred — local E2E could not load data (§3); CI shard `shard_branches_repo` | |
-| `tests/e2e/proposed-changes/test_proposed_changes_checks.py::TestProposedChangesChecks::test_should_display_checks_on_a_proposed_change[chromium]` | deferred — local E2E could not load data (§3); CI shard `shard_branches_repo` | |
+| `tests/e2e/objects/test_object_details_generators.py::TestObjectDetailsGenerators::test_member_item_tooltip_names_its_scope[chromium]` | MISSING — see chunk 7 | |
+| `tests/e2e/proposed-changes/test_proposed_changes_checks.py::TestProposedChangesChecks::test_should_display_checks_on_a_proposed_change[chromium]` | MISSING — see chunk 7 | |
 
 ## 5. Review findings
 
@@ -111,12 +106,71 @@ The review covered `37f049dbc7..HEAD` before the fixes below, and followed `REVI
   - It wrote no fragment for the fix that stops user-defined and system checks from waiting for each other, or for the task names, because users of a release would see no change.
 - **Permission model:** a denial now carries an optional `reason`, a shared type in `entities/permission`. Other callers do not read it.
 - **The ALLOW_OTHER text:** the review fix added a text for this case, although the review did not flag it, because the old text had the same "this object" problem.
-- **Three end-to-end tests left to CI:** after three local attempts failed while loading data, the three tests without a pass are left to the `shard_branches_repo` job of the pull request. The user should confirm this.
 - **End-to-end runs against a stack that was already running:** after the data load passed on a fresh stack, T021 and T022 ran against that stack with `INFRAHUB_ADDRESS`. This is the mode `tests/e2e/README.md` documents.
 
 ## 7. Next steps
 
-1. Confirm that the three deferred end-to-end tests pass in the pull request's `shard_branches_repo` job, then tick T020 and T022.
+1. Get passing local runs for the three MISSING end-to-end tests once the host has free memory. Then tick T020 and T022.
 2. T023: follow the notification's link on a development stack.
-3. T026: run the verification.
-4. The user reviews the CI Pipeline texts, especially the System checks description.
+3. T024: write the user docs, including the two stale "Run all" pages.
+4. T026: run the verification.
+5. The user reviews the CI Pipeline texts, especially the System checks description.
+
+## Erratum, 2026-12-17
+
+Added after the report. The body above is the report as written at `97ac205332`.
+
+**Local end-to-end reruns (first recorded in `d362e95296`).** After another stack was stopped, the three tests
+without a pass were run three more times, on an image built from `97ac205332`. Each attempt failed while loading the
+session's data, before any of the three tests ran:
+
+1. The base schema load timed out after the SDK's default 60 s, while the database used more than 200% CPU.
+2. With `INFRAHUB_TIMEOUT=600`, `tests/e2e/data/ipam_pools.py::data_ipam_pools` failed: creating
+   `2001:db8::c:26/128` returned `50N42: Unexpected error`, and the server logged
+   `neo4j.exceptions.TransactionError: Transaction failed`.
+3. The base schema load got `502 Bad Gateway` from the load balancer.
+
+**T020 and T022.** The three tests are left to the pull request's CI. All four end-to-end modules carry
+`pytestmark = pytest.mark.shard_branches_repo`, so the `branches_repo` shard of the end-to-end job in
+`.github/workflows/ci.yml` runs them. T020 and T022 stay unticked until that shard passes.
+
+**T024** was done in `26dc4c1c30`: `docs/docs/checks/run-check-definition.mdx`, and the "Run all" text of
+`docs/docs/proposed-changes/overview.mdx` and `docs/docs/artifacts/overview.mdx`.
+
+**Convergence tasks added after the report:**
+
+- T027 (`626c96bf43`): a failed Check Instance or edit-default-branch permission request enables the Run action
+  instead of leaving it disabled with "Loading permissions...".
+- T028 (`441c5e7302`): the Check Instance permission is requested only when the user is signed in.
+- T029 (`89b5d976e4`): the user docs use `atl1-core1`, a member of `core_router`, as the example of an available
+  item.
+- T030 (`f053bafc12`): a loaded permission is kept when a later request fails; a failed request reads as allowed
+  only when nothing was loaded before.
+- T031 (`c9cb05ec56`): plan.md counts the three requests that the Checks section sends.
+
+**Review fixes after the report:**
+
+- `60e46579cf`: the CI Pipeline changelog fragment says that a validator's item runs every check of its type, the
+  tooltip fragment uses the past tense, and the checks and generators doc pages use the current labels.
+- `0d350513c1`: removed `checkTypesRunBy` from `entities/diff/domain/rules/check.ts`, because each check type runs
+  alone.
+- `3f52adac2f`: the task list labels the `git-repository-run-user-check` workflow "Checks".
+- `264131e2b2`: the end-to-end waits for a run of every member fail when the target group has no member; the menu,
+  GraphQL operation and run-wait helpers moved to `tests/e2e/helpers.py`; the `check_device` query no longer reads
+  `role`.
+- `321bcf0800`: checks and generators each own their node-definitions query (`GetCheckDefinitionsTargetingNode`,
+  `GetGeneratorDefinitionsForNode`); `entities/groups/` keeps parts that take plain values and imports neither. A
+  Run item on a node's page reads its pending state with `useIsMutating`, so it stays disabled when the menu opens
+  again during a run. Paths and names in §2, §4 and §5 that changed:
+  - `groups/api/get-definitions-targeting-node-from-api.test.ts` is now
+    `checks/api/get-check-definitions-targeting-node-from-api.test.ts`.
+  - `groups/domain/use-cases/get-definitions-targeting-node.test.ts` is now
+    `checks/domain/use-cases/get-node-check-definitions.test.ts`.
+  - `groups/ui/definition-run-started-alert.tsx` is now `groups/ui/run-started-alert.tsx`, which also holds
+    `showRunForNodeStartedAlert` in place of `RunForNodeStartedAlert`.
+- `cdcc0fae71`: the mutation key of a Run item on a node's page also names the branch, so its pending state applies
+  to that branch only.
+- `cebceb601d`: added the fragment `changelog/+generator-run-started-link.changed.md` for the link style of the
+  notification after running a Generator from its definition page.
+
+In §5, `generator-run-button.tsx` used the shared started notification only, not `groups/ui/disabled-run-button.tsx`.

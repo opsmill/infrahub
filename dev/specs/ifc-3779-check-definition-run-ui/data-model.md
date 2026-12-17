@@ -17,6 +17,11 @@ Renamed from `NodeGeneratorDefinition`. One definition that targets a group hold
 Rules (`selectDefinitionsTargetingNode`): a definition without `targets` is dropped (global checks, FR-009); a
 definition is kept when its group holds at least one node of the node's kind, read from the per-group kind count.
 
+Built by `entities/groups/domain/use-cases/filter-definitions-targeting-node.ts::filterDefinitionsTargetingNode`
+from the definitions that each entity's own use case reads: `getNodeCheckDefinitions`
+(`GetCheckDefinitionsTargetingNode`) and `getNodeGeneratorDefinitions` (`GetGeneratorDefinitionsForNode`). The
+query keys of both end in one `{ nodeId, nodeKind }` object.
+
 ## CheckDefinitionRunInput (`entities/checks/domain/use-cases/run-check-definition.ts`)
 
 | Field | Type | Notes |
@@ -48,8 +53,8 @@ Output: `{ isAllowed: boolean, message?: string }`. Denied, in this order:
    - no `reason`, such as on a merged branch: the decision's message
 3. Default branch without `edit_default_branch`.
 
-A failed permission request reads as allowed (research R5), and the backend's refusal is then shown in the error
-notification.
+A failed permission request reads as allowed only when no result was loaded before; a loaded result is kept when a
+later request fails (research R5). The backend's refusal is then shown in the error notification.
 
 ## RunScope labels (`entities/diff/ui/checks/checks-text.ts`)
 
@@ -63,5 +68,6 @@ its run action; see [research.md R6](./research.md) and [contracts/ui-actions.md
 | `request-check-definition-run` | Checks |
 | `trigger-check-definition-run` | Checks |
 | `user-check-definition-validation` | Checks |
+| `git-repository-run-user-check` (runs a check for one member; had no label before) | Checks |
 | `git-repository-trigger-user-checks` (removed by #12068) | Checks (kept) |
 | `git-repository-user-checks-definition-trigger` (removed by #12068) | Checks (kept) |

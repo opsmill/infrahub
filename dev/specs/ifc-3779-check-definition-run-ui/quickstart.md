@@ -11,7 +11,7 @@
 ## Automated checks
 
 ```bash
-cd frontend/app && pnpm test -- entities/groups entities/generators entities/checks entities/diff entities/tasks shared/components/aria
+cd frontend/app && pnpm test entities/groups entities/generators entities/checks entities/diff entities/tasks shared/components/aria
 cd frontend && pnpm biome:fix
 uv run pytest -c tests/e2e/pytest.ini tests/e2e/objects/test_check_definition_run.py tests/e2e/objects/test_object_details_checks.py tests/e2e/objects/test_object_details_generators.py tests/e2e/proposed-changes/test_proposed_changes_checks.py -s --pdb
 ```

@@ -44,16 +44,27 @@ below was checked against the code on this branch.
 
 ## R4. Where "definitions that target this node" lives
 
-- **Decision**: `entities/groups/` owns the whole question. `groups/api` holds the kind-count request (moved from
-  generators) and two static documents, one for `CoreGeneratorDefinition` and one for `CoreCheckDefinition`.
-  `groups/domain/use-cases/get-definitions-targeting-node.ts` takes a `definitionKind` and runs them. Each entity's
-  `ui/queries` calls that use case under its own query key. The selection rule already drops a definition without a
-  target group, which covers FR-009.
-- **Rationale**: `dev/knowledge/frontend/entities-structure.md` lets a `domain/use-cases` file call only its own
-  `api/`, and lets `ui/` import another entity's `domain/`. With the use case in groups, no rule changes and no
-  exception is added.
-- **Alternatives**: each entity's use case calling a groups use case (rejected: breaks the layer rule and needs a
-  documented exception); a copy of the logic in checks (rejected: duplication).
+- **Decision**: each entity owns its request, use case and query. `entities/checks/` sends
+  `GetCheckDefinitionsTargetingNode` (`checks/api/get-check-definitions-targeting-node-from-api.ts`, use case
+  `checks/domain/use-cases/get-node-check-definitions.ts::getNodeCheckDefinitions`, query
+  `checks/ui/queries/get-node-check-definitions.query.ts`). `entities/generators/` sends
+  `GetGeneratorDefinitionsForNode` (`generators/api/get-generator-definitions-for-node-from-api.ts`, use case
+  `getNodeGeneratorDefinitions`). `entities/groups/` keeps only the parts that take plain values: the kind-count
+  request (`groups/api/get-target-group-kind-counts-from-api.ts`, moved from generators), the
+  `NodeTargetingDefinition` model, the selection rule and
+  `groups/domain/use-cases/filter-definitions-targeting-node.ts::filterDefinitionsTargetingNode`, which each
+  entity's use case calls with its definitions and its kind. The kind is a plain string that only names the
+  kind-count GraphQL operation. The selection rule drops a definition without a target group, which covers FR-009.
+- **Rationale**: follows "A new feature's data need gets its own query" in
+  `dev/knowledge/frontend/entities-structure.md`: each entity has its own query, no flag selects the kind, and the
+  dependency goes one way. Checks and generators import groups; groups imports neither.
+- **Layer table**: the use cases call `filterDefinitionsTargetingNode`, another entity's `domain/use-cases`
+  function. The "Cross-Entity Imports" section of `entities-structure.md` allows importing another entity's
+  `domain/` async functions; its layer table lists only the entity's own `api/`, `domain/model` and `rules` for a
+  `domain/use-cases` file.
+- **Alternatives**: groups owning the two documents and one use case that took a `definitionKind` (first version,
+  replaced after review: the flag switched the kind a shared query selected, and groups imported the check and
+  generator kinds while both imported groups); a copy of the selection logic in checks (rejected: duplication).
 - **Operation names**: name the kind-count GraphQL operation per definition kind. Once checks send the same request,
   an end-to-end wait on the shared name `GetTargetGroupKindCounts` could match the wrong request. Update the two
   waits in `tests/e2e/objects/test_object_details_generators.py`.
@@ -66,12 +77,13 @@ below was checked against the code on this branch.
   `EDIT_DEFAULT_BRANCH` (from `useHasGlobalPermission`). A permission that has not loaded yet counts as denied.
 - **Rationale**: mirrors `backend/infrahub/graphql/mutations/check_definition.py::CheckDefinitionRequestRun.mutate`
   and the default-branch check that applies to every mutation.
-- **Failed permission request**: a failed request enables the action. The GraphQL client throws on a failed
-  request, so the query has no data; `checks/ui/hooks/use-can-run-check-definitions.ts` reads the query's error
-  state and passes the allow-all of `entities/permission/domain/rules/get-permission.ts::getPermission` (which
-  keeps the denial on a merged branch) for Check Instance, and `true` for `edit_default_branch`. The backend still
-  refuses the run and FR-004 shows its reason. The rule's table test and the hook's test include this case so the
-  behavior is deliberate (critique E2).
+- **Failed permission request**: a failed request enables the action only when no result was loaded before. The
+  GraphQL client throws on a failed request; `checks/ui/hooks/use-can-run-check-definitions.ts` keeps the query's
+  loaded data when a later request fails. With no loaded data and a failed request, it passes the allow-all of
+  `entities/permission/domain/rules/get-permission.ts::getPermission` (which keeps the denial on a merged branch)
+  for Check Instance, and `true` for `edit_default_branch`. The backend still refuses the run and FR-004 shows its
+  reason. The rule's table test and the hook's test include these cases so the behavior is deliberate (critique
+  E2).
 - **Alternatives**: the generator rule (`EDIT_DEFAULT_BRANCH` only; rejected: does not match the backend for
   checks); no rule (rejected by FR-005).
 
@@ -92,10 +104,11 @@ below was checked against the code on this branch.
   | Groups | "Run all artifact checks", "Run all generator checks", "Run all user-defined checks", "Run all system checks" |
   | Summary | "Run all checks again" (unchanged) |
 
-  `entities/diff/domain/rules/check.ts::checkTypesRunBy` returns the requested type alone, and `checkTypesToRun`
-  only removes duplicates. Fix the descriptions that say one type runs the other (`RUN_KIND_DESCRIPTIONS` for USER
-  and REPOSITORY, the System group description in `use-check-actions.tsx`) and the sentences "Run all in its menu
-  runs it again" in `checks-text.ts::bannerText` and `validator-details.tsx`, which name a label that changes.
+  Each check type runs alone: `entities/diff/domain/rules/check.ts::checkTypesToRun` only removes duplicates, and
+  the function that mapped a type to the types it runs was removed. `checks-text.ts::RUN_TEXTS` replaces
+  `RUN_KIND_DESCRIPTIONS` and the group descriptions of `use-check-actions.tsx`, so no description says that one
+  type runs the other. The sentences "Run all in its menu runs it again" in `checks-text.ts::bannerText` and
+  `validator-details.tsx`, which named a label that changed, name the new labels.
 - **Rationale**: the backend of #12068 runs each check type alone (`proposed_change/tasks.py::repository_checks`
   takes `run_internal_checks` and `run_user_checks`). The user asked for the scope at every level. Today the user row
   notification says `Running all ${name} checks again.` with the definition's name, which names a scope the action
@@ -106,7 +119,7 @@ below was checked against the code on this branch.
 ## R7. Fixture check and end-to-end race
 
 - **Decision**: add `check_device` to `backend/tests/fixtures/repos/infrahub-demo-edge/initial__main/`: a Python
-  check that reports an error only when a device has no platform, a query on `InfraDevice` (name, role, platform; no
+  check that reports an error only when a device has no platform, a query on `InfraDevice` (name and platform; no
   circuits), and an `.infrahub.yml` entry with `targets: core_router`, `parameters: {name: name__value}` and
   `watch: {files: []}`. A new fixture in `tests/e2e/conftest.py`, which depends on `demo_edge_repo`, waits with
   `Deadline` until every member of `core_router` has a `CoreCheckInstance` of `check_device` on main. Only the new
@@ -156,6 +169,9 @@ reload during a run drops `vi.mock` registrations (`dev/guides/frontend/writing-
   `backend/infrahub/git/tasks.py::run_user_check`) is reachable from it. If the task of
   `request-check-definition-run` does not lead to the member results, link the definition-page notification to the
   definition's Tasks tab instead, as the generator definition button does (critique P1).
+- **Link in the code**: on the definition's page, the notification already opens the run's task in the
+  definition's Tasks tab, through `groups/ui/run-started-alert.tsx::useShowDefinitionRunStartedAlert`, which the
+  generator definition button also uses. Following the link on a development stack has not been done (T023).
 - **Rationale**: `CoreCheckInstance` is not in the menu and a results view is out of scope, so the task log is the
   only place a user reads pass or fail.
 - **Not in this work**: a run from a node's page is tagged with the check definition only, so it does not appear in
