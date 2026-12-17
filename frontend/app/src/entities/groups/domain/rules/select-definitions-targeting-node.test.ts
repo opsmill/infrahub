@@ -1,15 +1,15 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  type GeneratorDefinitionTargetData,
-  selectNodeGeneratorDefinitions,
-} from "@/entities/generators/domain/rules/select-node-generator-definitions";
+  type DefinitionTargetData,
+  selectDefinitionsTargetingNode,
+} from "@/entities/groups/domain/rules/select-definitions-targeting-node";
 
 const definition = (
   name: string,
   groupName: string,
   memberCount: number
-): GeneratorDefinitionTargetData => ({
+): DefinitionTargetData => ({
   id: `${name}-id`,
   display_label: name,
   targets: {
@@ -17,13 +17,13 @@ const definition = (
   },
 });
 
-describe("selectNodeGeneratorDefinitions", () => {
+describe("selectDefinitionsTargetingNode", () => {
   test("returns nothing when no generator definition exists", () => {
     // GIVEN
     const kindCountByGroupId = new Map<string, number>();
 
     // WHEN
-    const result = selectNodeGeneratorDefinitions({ definitions: [], kindCountByGroupId });
+    const result = selectDefinitionsTargetingNode({ definitions: [], kindCountByGroupId });
 
     // THEN
     expect(result).toEqual([]);
@@ -35,7 +35,7 @@ describe("selectNodeGeneratorDefinitions", () => {
     const kindCountByGroupId = new Map([["pods-id", 0]]);
 
     // WHEN
-    const result = selectNodeGeneratorDefinitions({ definitions, kindCountByGroupId });
+    const result = selectDefinitionsTargetingNode({ definitions, kindCountByGroupId });
 
     // THEN
     expect(result).toEqual([]);
@@ -47,7 +47,7 @@ describe("selectNodeGeneratorDefinitions", () => {
     const kindCountByGroupId = new Map<string, number>();
 
     // WHEN
-    const result = selectNodeGeneratorDefinitions({ definitions, kindCountByGroupId });
+    const result = selectDefinitionsTargetingNode({ definitions, kindCountByGroupId });
 
     // THEN
     expect(result).toEqual([]);
@@ -59,7 +59,7 @@ describe("selectNodeGeneratorDefinitions", () => {
     const kindCountByGroupId = new Map([["fabrics-id", 4]]);
 
     // WHEN
-    const result = selectNodeGeneratorDefinitions({ definitions, kindCountByGroupId });
+    const result = selectDefinitionsTargetingNode({ definitions, kindCountByGroupId });
 
     // THEN
     expect(result).toEqual([
@@ -79,7 +79,7 @@ describe("selectNodeGeneratorDefinitions", () => {
     const kindCountByGroupId = new Map([["fabrics-id", 4]]);
 
     // WHEN
-    const result = selectNodeGeneratorDefinitions({ definitions, kindCountByGroupId });
+    const result = selectDefinitionsTargetingNode({ definitions, kindCountByGroupId });
 
     // THEN
     expect(result).toEqual([
@@ -102,7 +102,7 @@ describe("selectNodeGeneratorDefinitions", () => {
     const kindCountByGroupId = new Map([["fabrics-id", 4]]);
 
     // WHEN
-    const result = selectNodeGeneratorDefinitions({ definitions, kindCountByGroupId });
+    const result = selectDefinitionsTargetingNode({ definitions, kindCountByGroupId });
 
     // THEN
     expect(result.map(({ label }) => label)).toEqual(["generate-fabric", "cabling-plan"]);
@@ -110,15 +110,30 @@ describe("selectNodeGeneratorDefinitions", () => {
 
   test("skips a definition without a target group", () => {
     // GIVEN
-    const definitions: GeneratorDefinitionTargetData[] = [
+    const definitions: DefinitionTargetData[] = [
       { id: "orphan-id", display_label: "orphan", targets: { node: null } },
     ];
     const kindCountByGroupId = new Map([["fabrics-id", 4]]);
 
     // WHEN
-    const result = selectNodeGeneratorDefinitions({ definitions, kindCountByGroupId });
+    const result = selectDefinitionsTargetingNode({ definitions, kindCountByGroupId });
 
     // THEN
     expect(result).toEqual([]);
+  });
+
+  test("drops a definition without a target group and keeps the others", () => {
+    // GIVEN
+    const definitions: DefinitionTargetData[] = [
+      { id: "validate-all-id", display_label: "validate-all", targets: { node: null } },
+      definition("check-fabric", "fabrics", 1),
+    ];
+    const kindCountByGroupId = new Map([["fabrics-id", 4]]);
+
+    // WHEN
+    const result = selectDefinitionsTargetingNode({ definitions, kindCountByGroupId });
+
+    // THEN
+    expect(result.map(({ label }) => label)).toEqual(["check-fabric"]);
   });
 });

@@ -24,6 +24,7 @@ describe("getTargetGroupKindCountsFromApi", () => {
   it("declares each target group id as a variable instead of inlining it", async () => {
     // WHEN
     await getTargetGroupKindCountsFromApi({
+      definitionKind: "CoreGeneratorDefinition",
       nodeKind: "InfraDevice",
       groupIds: ["group-a", "group-b"],
       branchName: "main",
@@ -38,5 +39,19 @@ describe("getTargetGroupKindCountsFromApi", () => {
     expect(generatedQuery()).not.toContain("group-a");
     expect(generatedQuery()).not.toContain("group-b");
     expect(sentVariables()).toEqual({ group0Ids: ["group-a"], group1Ids: ["group-b"] });
+  });
+
+  it("names the operation after the definition kind", async () => {
+    // WHEN
+    await getTargetGroupKindCountsFromApi({
+      definitionKind: "CoreGeneratorDefinition",
+      nodeKind: "InfraDevice",
+      groupIds: ["group-a"],
+      branchName: "main",
+      atDate: null,
+    });
+
+    // THEN
+    expect(generatedQuery()).toContain("query GetTargetGroupKindCountsForCoreGeneratorDefinition");
   });
 });

@@ -7,9 +7,9 @@ import { store } from "@/shared/stores";
 import { AuthContext, type AuthContextType } from "@/entities/authentication/ui/auth-provider";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { BranchContext } from "@/entities/branches/ui/branches-provider";
-import type { NodeGeneratorDefinition } from "@/entities/generators/domain/model/node-generator-definition";
-import { getNodeGeneratorDefinitions } from "@/entities/generators/domain/use-cases/get-node-generator-definitions";
 import { runGenerator } from "@/entities/generators/domain/use-cases/run-generator";
+import type { NodeTargetingDefinition } from "@/entities/groups/domain/model/node-targeting-definition";
+import { getDefinitionsTargetingNode } from "@/entities/groups/domain/use-cases/get-definitions-targeting-node";
 import { EDIT_DEFAULT_BRANCH } from "@/entities/permission/domain/model/permission";
 import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
@@ -20,8 +20,8 @@ import { generateBranch } from "../../../../tests/fake/branch";
 import { generateNodeSchema } from "../../../../tests/fake/schema";
 import { NodeGeneratorsMenuSection } from "./node-generators-menu-section";
 
-vi.mock("@/entities/generators/domain/use-cases/get-node-generator-definitions");
 vi.mock("@/entities/generators/domain/use-cases/run-generator");
+vi.mock("@/entities/groups/domain/use-cases/get-definitions-targeting-node");
 vi.mock("@/entities/permission/domain/use-cases/has-global-permission");
 
 const signedIn: AuthContextType = {
@@ -33,8 +33,8 @@ const signedIn: AuthContextType = {
 
 const definition = (
   name: string,
-  overrides: Partial<NodeGeneratorDefinition> = {}
-): NodeGeneratorDefinition => ({
+  overrides: Partial<NodeTargetingDefinition> = {}
+): NodeTargetingDefinition => ({
   id: `${name}-id`,
   label: name,
   groupId: "fabrics-id",
@@ -80,7 +80,7 @@ describe("NodeGeneratorsMenuSection", () => {
   describe("running a generator", () => {
     test("lists one run item per generator definition that targets the node", async () => {
       // GIVEN
-      vi.mocked(getNodeGeneratorDefinitions).mockResolvedValue([
+      vi.mocked(getDefinitionsTargetingNode).mockResolvedValue([
         definition("gen-a"),
         definition("gen-b"),
       ]);
@@ -96,7 +96,7 @@ describe("NodeGeneratorsMenuSection", () => {
 
     test("starts the generator for this node only", async () => {
       // GIVEN
-      vi.mocked(getNodeGeneratorDefinitions).mockResolvedValue([definition("gen-a")]);
+      vi.mocked(getDefinitionsTargetingNode).mockResolvedValue([definition("gen-a")]);
       vi.mocked(runGenerator).mockResolvedValue({ taskId: "task-1" });
       const component = await renderSection();
 
@@ -115,7 +115,7 @@ describe("NodeGeneratorsMenuSection", () => {
 
     test("confirms the start with a link to the task", async () => {
       // GIVEN
-      vi.mocked(getNodeGeneratorDefinitions).mockResolvedValue([definition("gen-a")]);
+      vi.mocked(getDefinitionsTargetingNode).mockResolvedValue([definition("gen-a")]);
       vi.mocked(runGenerator).mockResolvedValue({ taskId: "task-1" });
       const component = await renderSection();
 
@@ -133,7 +133,7 @@ describe("NodeGeneratorsMenuSection", () => {
 
     test("reports why the run could not start", async () => {
       // GIVEN
-      vi.mocked(getNodeGeneratorDefinitions).mockResolvedValue([definition("gen-a")]);
+      vi.mocked(getDefinitionsTargetingNode).mockResolvedValue([definition("gen-a")]);
       vi.mocked(runGenerator).mockRejectedValue(new Error("boom"));
       const component = await renderSection();
 
@@ -149,7 +149,7 @@ describe("NodeGeneratorsMenuSection", () => {
 
     test("disables only the generator being started", async () => {
       // GIVEN
-      vi.mocked(getNodeGeneratorDefinitions).mockResolvedValue([
+      vi.mocked(getDefinitionsTargetingNode).mockResolvedValue([
         definition("gen-a"),
         definition("gen-b"),
       ]);
@@ -172,19 +172,19 @@ describe("NodeGeneratorsMenuSection", () => {
   describe("visibility", () => {
     test("stays hidden and reads nothing for a user who is not signed in", async () => {
       // GIVEN
-      vi.mocked(getNodeGeneratorDefinitions).mockResolvedValue([definition("gen-a")]);
+      vi.mocked(getDefinitionsTargetingNode).mockResolvedValue([definition("gen-a")]);
 
       // WHEN
       const component = await renderSection({ auth: signedOut });
 
       // THEN
       expect(component.getByText("Generators").query()).toBeNull();
-      expect(getNodeGeneratorDefinitions).not.toHaveBeenCalled();
+      expect(getDefinitionsTargetingNode).not.toHaveBeenCalled();
     });
 
     test("stays hidden on the default branch for a user who may not edit it", async () => {
       // GIVEN
-      vi.mocked(getNodeGeneratorDefinitions).mockResolvedValue([definition("gen-a")]);
+      vi.mocked(getDefinitionsTargetingNode).mockResolvedValue([definition("gen-a")]);
       vi.mocked(hasGlobalPermission).mockResolvedValue(false);
 
       // WHEN
@@ -195,12 +195,12 @@ describe("NodeGeneratorsMenuSection", () => {
         .poll(() => vi.mocked(hasGlobalPermission).mock.calls)
         .toEqual([[EDIT_DEFAULT_BRANCH]]);
       expect(component.getByText("Generators").query()).toBeNull();
-      expect(getNodeGeneratorDefinitions).not.toHaveBeenCalled();
+      expect(getDefinitionsTargetingNode).not.toHaveBeenCalled();
     });
 
     test("shows on the default branch for a user who may edit it", async () => {
       // GIVEN
-      vi.mocked(getNodeGeneratorDefinitions).mockResolvedValue([definition("gen-a")]);
+      vi.mocked(getDefinitionsTargetingNode).mockResolvedValue([definition("gen-a")]);
       vi.mocked(hasGlobalPermission).mockResolvedValue(true);
 
       // WHEN
@@ -212,7 +212,7 @@ describe("NodeGeneratorsMenuSection", () => {
 
     test("shows on another branch without checking the default branch permission", async () => {
       // GIVEN
-      vi.mocked(getNodeGeneratorDefinitions).mockResolvedValue([definition("gen-a")]);
+      vi.mocked(getDefinitionsTargetingNode).mockResolvedValue([definition("gen-a")]);
 
       // WHEN
       const component = await renderSection();
@@ -224,13 +224,13 @@ describe("NodeGeneratorsMenuSection", () => {
 
     test("stays hidden when no generator definition targets the node", async () => {
       // GIVEN
-      vi.mocked(getNodeGeneratorDefinitions).mockResolvedValue([]);
+      vi.mocked(getDefinitionsTargetingNode).mockResolvedValue([]);
 
       // WHEN
       const component = await renderSection();
 
       // THEN
-      await expect.poll(() => vi.mocked(getNodeGeneratorDefinitions).mock.calls.length).toBe(1);
+      await expect.poll(() => vi.mocked(getDefinitionsTargetingNode).mock.calls.length).toBe(1);
       expect(component.getByText("Generators").query()).toBeNull();
     });
   });
@@ -238,7 +238,7 @@ describe("NodeGeneratorsMenuSection", () => {
   describe("node outside the target group", () => {
     test("disables the generator", async () => {
       // GIVEN
-      vi.mocked(getNodeGeneratorDefinitions).mockResolvedValue([
+      vi.mocked(getDefinitionsTargetingNode).mockResolvedValue([
         definition("gen-a", { isMember: false }),
       ]);
 
@@ -253,7 +253,7 @@ describe("NodeGeneratorsMenuSection", () => {
 
     test("explains which target group the node is missing from", async () => {
       // GIVEN
-      vi.mocked(getNodeGeneratorDefinitions).mockResolvedValue([
+      vi.mocked(getDefinitionsTargetingNode).mockResolvedValue([
         definition("gen-a", { isMember: false }),
       ]);
       const component = await renderSection();
@@ -275,7 +275,7 @@ describe("NodeGeneratorsMenuSection", () => {
 
     test("shows no tooltip for a member", async () => {
       // GIVEN
-      vi.mocked(getNodeGeneratorDefinitions).mockResolvedValue([definition("gen-a")]);
+      vi.mocked(getDefinitionsTargetingNode).mockResolvedValue([definition("gen-a")]);
       const component = await renderSection();
       await initPointerTracking(component.locator);
 

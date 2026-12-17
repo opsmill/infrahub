@@ -1,6 +1,8 @@
 import { graphql, graphqlClient, type VariablesOf } from "@/shared/api/graphql/client";
 import type { ContextParams } from "@/shared/api/types";
 
+import type { TargetingDefinitionKind } from "@/entities/groups/domain/model/node-targeting-definition";
+
 const GET_GENERATOR_DEFINITIONS_FOR_NODE = graphql(`
   query GetGeneratorDefinitionsForNode($nodeId: ID!) {
     CoreGeneratorDefinition {
@@ -23,22 +25,29 @@ const GET_GENERATOR_DEFINITIONS_FOR_NODE = graphql(`
   }
 `);
 
-export interface GetGeneratorDefinitionsForNodeFromApiParams
-  extends ContextParams,
-    VariablesOf<typeof GET_GENERATOR_DEFINITIONS_FOR_NODE> {}
+const DEFINITIONS_TARGETING_NODE_DOCUMENTS = {
+  CoreGeneratorDefinition: GET_GENERATOR_DEFINITIONS_FOR_NODE,
+} as const satisfies Record<TargetingDefinitionKind, unknown>;
 
-export const getGeneratorDefinitionsForNodeFromApi = async ({
+export interface GetDefinitionsTargetingNodeFromApiParams
+  extends ContextParams,
+    VariablesOf<typeof GET_GENERATOR_DEFINITIONS_FOR_NODE> {
+  definitionKind: TargetingDefinitionKind;
+}
+
+export const getDefinitionsTargetingNodeFromApi = async ({
+  definitionKind,
   nodeId,
   branchName,
   atDate,
-}: GetGeneratorDefinitionsForNodeFromApiParams) => {
+}: GetDefinitionsTargetingNodeFromApiParams) => {
   return graphqlClient.query({
-    query: GET_GENERATOR_DEFINITIONS_FOR_NODE,
+    query: DEFINITIONS_TARGETING_NODE_DOCUMENTS[definitionKind],
     variables: { nodeId },
     context: {
       branch: branchName,
       date: atDate,
-      // A failed read only means no generator can be offered, which is not worth an error toast.
+      // A failed read only means no definition can be offered, which is not worth an error toast.
       processErrorMessage: () => {},
     },
   });

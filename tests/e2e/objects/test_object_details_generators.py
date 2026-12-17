@@ -141,7 +141,7 @@ class TestObjectDetailsGenerators:
     ) -> None:
         site = await infrahub_client.get(kind="LocationSite", name__value="atl1", branch=branch)
         await admin_page.goto(f"/objects/LocationSite/{site.id}?branch={branch}")
-        await open_actions_menu(admin_page, after_operation="GetTargetGroupKindCounts")
+        await open_actions_menu(admin_page, after_operation="GetTargetGroupKindCountsForCoreGeneratorDefinition")
         await expect_no_generators_section(admin_page)
 
     async def test_section_hidden_for_kind_of_an_empty_target_group(
@@ -149,7 +149,7 @@ class TestObjectDetailsGenerators:
     ) -> None:
         circuits = await infrahub_client.filters(kind="InfraCircuit", branch=branch, limit=1)
         await admin_page.goto(f"/objects/InfraCircuit/{circuits[0].id}?branch={branch}")
-        await open_actions_menu(admin_page, after_operation="GetTargetGroupKindCounts")
+        await open_actions_menu(admin_page, after_operation="GetTargetGroupKindCountsForCoreGeneratorDefinition")
         await expect_no_generators_section(admin_page)
 
     async def test_section_hidden_without_edit_default_branch(

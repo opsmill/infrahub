@@ -3,14 +3,18 @@ import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 import { graphql, graphqlClient } from "@/shared/api/graphql/client";
 import type { ContextParams } from "@/shared/api/types";
 
+import type { TargetingDefinitionKind } from "@/entities/groups/domain/model/node-targeting-definition";
+
 export const TARGET_GROUP_ALIAS_PREFIX = "group";
 
 export interface GetTargetGroupKindCountsFromApiParams extends ContextParams {
+  definitionKind: TargetingDefinitionKind;
   nodeKind: string;
   groupIds: string[];
 }
 
 export const getTargetGroupKindCountsFromApi = async ({
+  definitionKind,
   nodeKind,
   groupIds,
   branchName,
@@ -25,7 +29,7 @@ export const getTargetGroupKindCountsFromApi = async ({
   const query = graphql(
     jsonToGraphQLQuery({
       query: {
-        __name: "GetTargetGroupKindCounts",
+        __name: `GetTargetGroupKindCountsFor${definitionKind}`,
         __variables: Object.fromEntries(aliasedGroupIds.map(({ variable }) => [variable, "[ID]"])),
         ...Object.fromEntries(
           aliasedGroupIds.map(({ alias, variable }) => [
@@ -49,7 +53,7 @@ export const getTargetGroupKindCountsFromApi = async ({
     context: {
       branch: branchName,
       date: atDate,
-      // A failed read only means no generator can be offered, which is not worth an error toast.
+      // A failed read only means no definition can be offered, which is not worth an error toast.
       processErrorMessage: () => {},
     },
   });

@@ -7,10 +7,10 @@ import { Link } from "@/shared/components/ui/link";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
-import type { NodeGeneratorDefinition } from "@/entities/generators/domain/model/node-generator-definition";
 import { canRunGenerators } from "@/entities/generators/domain/rules/can-run-generators";
 import { useGetNodeGeneratorDefinitions } from "@/entities/generators/ui/queries/get-node-generator-definitions.query";
 import { useRunGeneratorMutation } from "@/entities/generators/ui/queries/run-generator.mutation";
+import type { NodeTargetingDefinition } from "@/entities/groups/domain/model/node-targeting-definition";
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { EDIT_DEFAULT_BRANCH } from "@/entities/permission/domain/model/permission";
@@ -51,7 +51,7 @@ function useCanRunGenerators() {
 }
 
 interface RunGeneratorMenuItemProps {
-  definition: NodeGeneratorDefinition;
+  definition: NodeTargetingDefinition;
   node: NodeCore;
 }
 
