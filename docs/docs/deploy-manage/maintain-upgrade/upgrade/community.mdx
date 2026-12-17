@@ -22,7 +22,7 @@ From this release, Infrahub runs the message bus on Redis by default: `INFRAHUB_
 :::
 
 :::danger Breaking change: the cache moves from Redis to Valkey
-From this release, the Docker Compose file and the Helm chart 5.0.0 run the cache on Valkey 9.2.2 instead of Redis. Valkey cannot read the data files of Redis 7.4 and later, so the cache starts empty, and the Helm chart names the Service of the cache `<release>-cache` instead of `<release>-cache-master`. Before you upgrade, read [Move the cache from Redis to Valkey](./cache-valkey.mdx): it lists the data that the move does not keep, shows how to let running tasks finish first, and shows how to keep Redis.
+From this release, the Docker Compose file and the Helm chart 5.0.0 run the cache on Valkey 9.2.2 instead of Redis. The cache starts empty: the Docker Compose file stores it in a new volume, and Valkey does not load the data files of Redis 7.4 and later. The Helm chart also names the Service of the cache `<release>-cache` instead of `<release>-cache-master`. Before you upgrade, read [Move the cache from Redis to Valkey](./cache-valkey.mdx): it lists the data that the move does not keep, shows how to let running tasks finish first, and shows how to keep Redis.
 :::
 
 :::info

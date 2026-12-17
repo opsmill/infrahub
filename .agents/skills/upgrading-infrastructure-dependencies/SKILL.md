@@ -196,7 +196,7 @@ release can bring a problem that the earlier runs could not show.
     chart of the branch, one member at a time with the writer last, while Infrahub keeps writing
     and reading data. The `ha` job checks the placement of the members, the loss of the writer
     and the recovery.
-- The whole high-availability stack: the workflow does not test the failover of Redis, RabbitMQ
+- The whole high-availability stack: the workflow does not test the failover of Valkey, RabbitMQ
   and PostgreSQL, so also deploy the example of the
   [high-availability guide](../../../docs/docs/deploy-manage/install-configure/production-deployment/high-availability.mdx)
   (`development/deploy.tf` deploys the same) and test it by hand. The example pins an old chart

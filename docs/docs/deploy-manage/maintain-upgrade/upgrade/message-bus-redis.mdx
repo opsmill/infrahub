@@ -201,7 +201,7 @@ INFRAHUB_BROKER_DRIVER: redis
 INFRAHUB_BROKER_URL: redis+sentinel://cache-redis:26379/mymaster
 ```
 
-When Redis requires a password, write it in the URL as [Connecting to a Redis Sentinel that requires a password](../../install-configure/production-deployment/high-availability.mdx#connecting-to-a-redis-sentinel-that-requires-a-password) shows for `INFRAHUB_CACHE_URL`. The Redis of the earlier high-availability guide runs `bitnamilegacy/redis` 8.2.1, which meets the Redis 7.2 requirement. The guide of this release installs Valkey with Sentinel instead: to move to it, see [Move a high-availability deployment to Valkey](./cache-valkey.mdx#move-a-high-availability-deployment-to-valkey).
+When Redis requires a password, write it in the URL as [Connecting to a Sentinel deployment that requires a password](../../install-configure/production-deployment/high-availability.mdx#connecting-to-a-redis-sentinel-that-requires-a-password) shows for `INFRAHUB_CACHE_URL`. The Redis of the earlier high-availability guide runs `bitnamilegacy/redis` 8.2.1, which meets the Redis 7.2 requirement. The guide of this release installs Valkey with Sentinel instead: to move to it, see [Move a high-availability deployment to Valkey](./cache-valkey.mdx#move-a-high-availability-deployment-to-valkey).
 
 After the move, you can uninstall the RabbitMQ release, `helm uninstall messagequeue --namespace infrahub` in the guide. Helm does not delete the volume claims of the RabbitMQ StatefulSet: list them with `kubectl get pvc --namespace infrahub` and delete the ones of the RabbitMQ release when you no longer need its data.
 

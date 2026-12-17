@@ -76,7 +76,7 @@ The examples install Neo4j chart `2026.5.0`, which runs Neo4j `2026.05.0`. When 
   helm install cache valkey/valkey --version 1.1.1 --namespace infrahub --create-namespace --values valkey-values.yaml
   ```
 
-  The chart runs 3 Valkey pods, a master and 2 replicas, in the StatefulSet `cache-valkey`, and 3 Sentinel nodes in pods of their own, in the StatefulSet `cache-valkey-sentinel`. It refuses to install replicas without a persistent volume, and Sentinel without a password. The Valkey pods require no password in this example. Sentinel requires the password of `valkey-values.yaml` from the user `sentinel`, because the chart turns off the `default` user of Sentinel. Replace `sentinel-password` with a password of your choice, in `valkey-values.yaml` and in the URLs of `infrahub-values.yaml`.
+  The chart runs 3 Valkey pods, a master and 2 replicas, in the StatefulSet `cache-valkey`, and 3 Sentinel nodes in pods of their own, in the StatefulSet `cache-valkey-sentinel`. It refuses to install replicas without a persistent volume, and Sentinel without a password. The Valkey pods require no password in this example. Sentinel requires clients to log in as the user `sentinel`, with the password set in `valkey-values.yaml`: the chart turns off the `default` user of Sentinel. Replace `sentinel-password` with a password of your choice, in `valkey-values.yaml` and in the URLs of `infrahub-values.yaml`.
 
   Infrahub connects to the Sentinel nodes directly through its cache connection URL, so it discovers the current master and follows failover with no proxy in between. `infrahub-values.yaml` below sets this URL for the Infrahub server and the task workers, which use it for the cache and the distributed locks:
 
