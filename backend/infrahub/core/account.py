@@ -57,7 +57,9 @@ def _account_groups_query(branch_filter: str, group_tree: bool) -> tuple[str, di
     Args:
         branch_filter: The branch filter of the query, on the variable `r`.
         group_tree: Also bind the account groups above the groups of the account, following only the links from a
-            group to its parent.
+            group to its parent. Each group of the path is an account group, because the hierarchy spans every kind
+            of group and a user who can edit a standard group must not use it to link their account group under
+            another one.
 
     """
     query = """
@@ -84,9 +86,7 @@ def _account_groups_query(branch_filter: str, group_tree: bool) -> tuple[str, di
     if not group_tree:
         return query % {"branch_filter": branch_filter, "account_group_node": InfrahubKind.ACCOUNTGROUP}, {}
 
-    # The hierarchy spans every kind of group, and a user who can edit a standard group must not use it to link their
-    # account group under another one. A branch that removes a parent keeps the active edges of its origin branch, so
-    # a later deleted edge between the same two vertices closes the step of the path.
+    # A branch that removes a parent keeps the active edges of its origin branch, so a later deleted edge closes the step.
     query += """
         CALL (account_group) {
             RETURN account_group AS member_group
