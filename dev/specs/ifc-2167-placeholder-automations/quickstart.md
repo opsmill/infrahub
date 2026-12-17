@@ -15,6 +15,8 @@ These scenarios prove the feature end to end. The rules they check are in [contr
 ```bash
 uv run pytest backend/tests/unit/core/template_fingerprint/            # decision rules, collector
 uv run pytest backend/tests/component/core/template_fingerprint/       # repository queries on Neo4j
+uv run pytest backend/tests/unit/trigger/test_placeholder_fingerprint_recorder.py \
+              backend/tests/component/trigger/test_placeholder_fingerprint_recorder.py  # placeholder parsing and recording
 uv run pytest backend/tests/component/display_labels/ backend/tests/component/hfid/ \
               backend/tests/component/computed_attribute/              # setup flows, submissions recorded
 uv run pytest backend/tests/functional/computed_attributes/test_local_computation.py
