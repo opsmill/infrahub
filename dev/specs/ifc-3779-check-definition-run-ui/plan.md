@@ -33,9 +33,9 @@ definition page's Run button, which no test covers today. Decisions and rejected
 
 **Project Type**: Web application (front end only; the backend comes from #12068)
 
-**Performance Goals**: Opening a node's Actions menu sends at most two more requests (check definitions targeting
-the node, and the CheckInstance permission), and only when the user is signed in. The check definitions request is
-sent only when the permission allows a run. On the default branch, the `edit_default_branch` request is not an extra
+**Performance Goals**: Opening a node's Actions menu sends at most three more requests (the CheckInstance permission,
+`GetCheckDefinitionsTargetingNode` and `GetTargetGroupKindCountsForCoreCheckDefinition`), and only when the user is
+signed in. The two check definition requests are sent only when the permission allows a run. On the default branch, the `edit_default_branch` request is not an extra
 one: the "Generators" section sends the same query, with the same query key.
 
 **Constraints**:
