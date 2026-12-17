@@ -116,9 +116,9 @@ The `tab` argument on each helper is a string-literal union (e.g. `BranchDetails
 ### Object field metadata
 
 `FieldMetadata` in `entities/nodes/object/ui/metadata/` is the whole metadata control of one attribute
-or relationship of a node: the lock icon of a protected field, the info button with its popover, and
-the edit button with the side panel it opens. It keeps the open state of the panel, so a row only
-renders it next to the value. A read-only field gets no title, edit button or panel.
+or cardinality-one relationship of a node: the lock icon of a protected field, the info button with
+its popover, and the edit button with the side panel it opens. It keeps the open state of the panel,
+so a row only renders it next to the value. A read-only field gets no title, edit button or panel.
 
 `FieldMetadataPopover`, in the same folder, is the info button and its popover alone, for metadata that
 users cannot edit where it shows, such as the link to one peer in a list. It shows the source, owner,

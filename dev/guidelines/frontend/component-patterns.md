@@ -68,8 +68,9 @@ or expand a focused change into a repository-wide refactor.
 
 Before finishing, check the diff for the same requirement implemented in several places. A
 future change to that shared behavior should have one implementation to update. For example,
-`FieldMetadata` owns the lock icon, the metadata popover and the edit panel of attribute and
-relationship rows, while callers supply the field and mark the element whose hover reveals the icon.
+`FieldMetadata` owns the lock icon, the metadata popover, the edit button and the edit panel of
+attribute rows and cardinality-one relationship rows, while callers supply the field and mark the
+element whose hover reveals the info button.
 
 ## Early Return Style
 
