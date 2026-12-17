@@ -41,7 +41,7 @@ INFRAHUB_SERVICES: dict[str, ContainerService] = {
 }
 
 PROJECT_ENV_VARIABLES: dict[str, str] = {
-    "CACHE_DOCKER_IMAGE": "redis:8.4.0",
+    "CACHE_DOCKER_IMAGE": "valkey/valkey:9.2.2",
     "NEO4J_DOCKER_IMAGE": "neo4j:2026.10.1-community",
     "INFRAHUB_TESTING_DOCKER_IMAGE": "registry.opsmill.io/opsmill/infrahub",
     "INFRAHUB_TESTING_DOCKER_ENTRYPOINT": f"gunicorn --config backend/infrahub/serve/gunicorn_config.py -w {os.environ.get('INFRAHUB_TESTING_WEB_CONCURRENCY', '4')} --logger-class infrahub.serve.log.GunicornLogger infrahub.server:app",
