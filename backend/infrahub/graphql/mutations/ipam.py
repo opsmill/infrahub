@@ -9,6 +9,11 @@ from graphql import GraphQLResolveInfo
 from infrahub import lock
 from infrahub.core import registry
 from infrahub.core.branch import Branch
+from infrahub.core.changelog.models import (
+    AttributeChangelog,
+    PropertyChangelog,
+    RelationshipCardinalityOneChangelog,
+)
 from infrahub.core.constants import InfrahubKind, MetadataOptions
 from infrahub.core.file_processor import FileUploadProcessor
 from infrahub.core.ipam.reconciler import IpamReconciler
@@ -33,6 +38,77 @@ if TYPE_CHECKING:
     from infrahub.graphql.initialization import GraphqlContext
 
 log = get_logger()
+
+
+def _merge_reconciled_mutation_state(source: Node, reconciled: Node) -> Node:
+    """Preserve create changelog and mutation context when the IPAM reconciler returns a reloaded node."""
+    if source._mutation_context is not None and reconciled._mutation_context is None:
+        reconciled._mutation_context = source._mutation_context
+
+    if not source.has_changelog:
+        return reconciled
+
+    merged = source.node_changelog.model_copy(deep=True)
+    if source.node_changelog.parent is not None:
+        merged.add_parent(source.node_changelog.parent)
+
+    if reconciled.has_changelog:
+        reconciled_changelog = reconciled.node_changelog
+        if reconciled_changelog.display_label:
+            merged.display_label = reconciled_changelog.display_label
+        if reconciled_changelog.hfid is not None:
+            merged.hfid = reconciled_changelog.hfid
+
+        for attr_name, attr_changelog in reconciled_changelog.attributes.items():
+            existing_attr = merged.attributes.get(attr_name)
+            if existing_attr is not None:
+                merged_props = dict(existing_attr.properties)
+                for prop_name, prop_changelog in attr_changelog.properties.items():
+                    existing_prop = existing_attr.properties.get(prop_name)
+                    merged_props[prop_name] = PropertyChangelog(
+                        name=prop_changelog.name,
+                        value=prop_changelog.value,
+                        value_previous=existing_prop.value_previous if existing_prop else prop_changelog.value_previous,
+                    )
+                merged.attributes[attr_name] = AttributeChangelog(
+                    name=attr_changelog.name,
+                    value=attr_changelog.value,
+                    value_previous=existing_attr.value_previous,
+                    properties=merged_props,
+                    kind=attr_changelog.kind,
+                )
+            else:
+                merged.add_attribute(attr_changelog)
+
+        for rel_name, rel_changelog in reconciled_changelog.relationships.items():
+            existing_rel = merged.relationships.get(rel_name)
+            if isinstance(existing_rel, RelationshipCardinalityOneChangelog) and isinstance(
+                rel_changelog, RelationshipCardinalityOneChangelog
+            ):
+                merged_rel = RelationshipCardinalityOneChangelog(
+                    name=rel_changelog.name,
+                    peer_id_previous=existing_rel.peer_id_previous,
+                    peer_kind_previous=existing_rel.peer_kind_previous,
+                    peer_id=rel_changelog.peer_id,
+                    peer_kind=rel_changelog.peer_kind,
+                    peer_display_label=rel_changelog.peer_display_label,
+                    peer_hfid=rel_changelog.peer_hfid,
+                    properties={**existing_rel.properties, **rel_changelog.properties},
+                )
+                if rel_changelog.parent is not None:
+                    merged_rel.set_parent(
+                        parent_id=rel_changelog.parent.node_id,
+                        parent_kind=rel_changelog.parent.node_kind,
+                    )
+                merged.add_relationship(merged_rel)
+            else:
+                merged.add_relationship(rel_changelog)
+
+        if reconciled_changelog.parent is not None:
+            merged.add_parent(reconciled_changelog.parent)
+
+    reconciled._node_changelog = merged
+    return reconciled
 
 
 async def validate_namespace(
@@ -165,7 +241,10 @@ class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
         )
 
         reconciler = IpamReconciler(db=db, branch=branch)
-        return await reconciler.reconcile(ip_value=ip_address, namespace=namespace_id, node_uuid=address.get_id())
+        reconciled_address = await reconciler.reconcile(
+            ip_value=ip_address, namespace=namespace_id, node_uuid=address.get_id()
+        )
+        return _merge_reconciled_mutation_state(source=address, reconciled=reconciled_address)
 
     @classmethod
     @retry_db_transaction(name="ipaddress_create")
@@ -341,9 +420,10 @@ class InfrahubIPPrefixMutation(InfrahubMutationMixin, Mutation):
             branch=branch,
             schema=cls._meta.active_schema,
         )
-        return await cls._reconcile_prefix(
+        reconciled_prefix = await cls._reconcile_prefix(
             branch=branch, db=db, prefix=prefix, namespace_id=namespace_id, is_delete=False
         )
+        return _merge_reconciled_mutation_state(source=prefix, reconciled=reconciled_prefix)
 
     @classmethod
     @retry_db_transaction(name="ipprefix_create")
@@ -380,9 +460,10 @@ class InfrahubIPPrefixMutation(InfrahubMutationMixin, Mutation):
         namespace_id: str,
     ) -> Node:
         prefix = await cls.mutate_update_object(db=db, info=info, data=data, branch=branch, obj=prefix)
-        return await cls._reconcile_prefix(
+        reconciled_prefix = await cls._reconcile_prefix(
             branch=branch, db=db, prefix=prefix, namespace_id=namespace_id, is_delete=False
         )
+        return _merge_reconciled_mutation_state(source=prefix, reconciled=reconciled_prefix)
 
     @classmethod
     @retry_db_transaction(name="ipprefix_update")
