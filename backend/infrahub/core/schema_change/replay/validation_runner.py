@@ -123,7 +123,7 @@ class StepValidationRunner:
             for constraint in constraints
         }
         return [
-            self._outcome(
+            build_validation_outcome(
                 response=response,
                 causes=causes_by_constraint.get(
                     self._key(name=response.constraint_name, path=response.schema_path), ()
@@ -145,41 +145,44 @@ class StepValidationRunner:
         path = response.schema_path
         return path.schema_kind, path.field_name or "", path.property_name or "", response.constraint_name
 
-    def _outcome(
-        self, response: SchemaValidatorPathResponseData, causes: tuple[SchemaItemCause, ...]
-    ) -> ValidationOutcome:
-        if response.error is not None:
-            return ValidationOutcome(
-                constraint_name=response.constraint_name,
-                schema_path=response.schema_path,
-                result=SchemaChangeValidationResult.ERROR,
-                error=response.error,
-                failing_nodes_total=0,
-                failing_node_ids=(),
-                failing_node_details=(),
-                causes=causes,
-            )
 
-        details_by_node = self._details_by_node(violations=response.violations)
-        kept_node_ids = tuple(details_by_node)[:SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES]
+def build_validation_outcome(
+    *, response: SchemaValidatorPathResponseData, causes: tuple[SchemaItemCause, ...]
+) -> ValidationOutcome:
+    """Collect the distinct failing nodes and their details for one constraint, or its validation error."""
+    if response.error is not None:
         return ValidationOutcome(
             constraint_name=response.constraint_name,
             schema_path=response.schema_path,
-            result=SchemaChangeValidationResult.FAILED if details_by_node else SchemaChangeValidationResult.PASSED,
-            error=None,
-            failing_nodes_total=len(details_by_node),
-            failing_node_ids=kept_node_ids,
-            failing_node_details=tuple(
-                FAILING_NODE_DETAIL_SEPARATOR.join(details_by_node[node_id]) for node_id in kept_node_ids
-            ),
+            result=SchemaChangeValidationResult.ERROR,
+            error=response.error,
+            failing_nodes_total=0,
+            failing_node_ids=(),
+            failing_node_details=(),
             causes=causes,
         )
 
-    def _details_by_node(self, violations: Sequence[SchemaViolation]) -> dict[str, list[str]]:
-        """Return what the violations report for each node, each detail once, with the nodes in the order of their first violation."""
-        details_by_node: dict[str, list[str]] = {}
-        for violation in violations:
-            details = details_by_node.setdefault(violation.node_id, [])
-            if violation.detail and violation.detail not in details:
-                details.append(violation.detail)
-        return details_by_node
+    details_by_node = _details_by_node(violations=response.violations)
+    kept_node_ids = tuple(details_by_node)[:SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES]
+    return ValidationOutcome(
+        constraint_name=response.constraint_name,
+        schema_path=response.schema_path,
+        result=SchemaChangeValidationResult.FAILED if details_by_node else SchemaChangeValidationResult.PASSED,
+        error=None,
+        failing_nodes_total=len(details_by_node),
+        failing_node_ids=kept_node_ids,
+        failing_node_details=tuple(
+            FAILING_NODE_DETAIL_SEPARATOR.join(details_by_node[node_id]) for node_id in kept_node_ids
+        ),
+        causes=causes,
+    )
+
+
+def _details_by_node(violations: Sequence[SchemaViolation]) -> dict[str, list[str]]:
+    """Return what the violations report for each node, each detail once, with the nodes in the order of their first violation."""
+    details_by_node: dict[str, list[str]] = {}
+    for violation in violations:
+        details = details_by_node.setdefault(violation.node_id, [])
+        if violation.detail and violation.detail not in details:
+            details.append(violation.detail)
+    return details_by_node
