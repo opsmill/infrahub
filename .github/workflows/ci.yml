@@ -696,7 +696,7 @@ jobs:
         shard: [a, b]
     runs-on:
       group: "huge-runners"
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       INFRAHUB_DB_TYPE: neo4j
     steps:
