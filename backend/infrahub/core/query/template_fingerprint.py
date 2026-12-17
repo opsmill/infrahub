@@ -156,3 +156,19 @@ class TemplateFingerprintDeleteQuery(Query):
             DETACH DELETE f
             """
         )
+
+
+class TemplateFingerprintDeleteBranchQuery(Query):
+    name = "template-fingerprint-delete-branch"
+    type = QueryType.WRITE
+    insert_return = False
+
+    def __init__(self, branch_name: str, **kwargs: Unpack[QueryInitKwargs]) -> None:
+        super().__init__(**kwargs)
+        self.params["branch_name"] = branch_name
+        self.add_to_query(
+            f"""
+            MATCH (f:{TEMPLATE_FINGERPRINT_LABEL} {{ branch: $branch_name }})
+            DETACH DELETE f
+            """
+        )

@@ -34,6 +34,7 @@ from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.attribute_parameters import NumberPoolParameters
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.factory import build_schema_change_repository
+from infrahub.core.template_fingerprint.repository import TemplateFingerprintRepository
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import get_component_registry
@@ -208,7 +209,10 @@ class TestNumberPoolGetUsed:
 
         # Delete the branch and validate that the numbers allocated previously are available
         await BranchDataDeleter(
-            db=db, batch_size=5, schema_change_records=build_schema_change_repository(db=db)
+            db=db,
+            batch_size=5,
+            schema_change_records=build_schema_change_repository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=branch2)
         assert await get_used_numbers_in_pool(db=db, pool=incident_pool, branch=default_branch) == [1, 2, 3]
 
@@ -220,7 +224,10 @@ class TestNumberPoolGetUsed:
 
         # Delete the branch and validate that the numbers allocated previously are available
         await BranchDataDeleter(
-            db=db, batch_size=5, schema_change_records=build_schema_change_repository(db=db)
+            db=db,
+            batch_size=5,
+            schema_change_records=build_schema_change_repository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=branch3)
         assert await get_used_numbers_in_pool(db=db, pool=incident_pool, branch=default_branch) == [1, 2, 3]
 

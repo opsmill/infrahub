@@ -7,6 +7,7 @@ from infrahub.core.branch.data_deleter import BranchDataDeleter
 from infrahub.core.migrations.shared import MigrationInput, MigrationResult
 from infrahub.core.query import Query, QueryType
 from infrahub.core.schema_change.factory import build_schema_change_repository
+from infrahub.core.template_fingerprint.repository import TemplateFingerprintRepository
 from infrahub.log import get_logger
 
 from ..shared import ArbitraryMigration
@@ -89,6 +90,7 @@ class Migration032(ArbitraryMigration):
                 db=db,
                 batch_size=config.SETTINGS.database.query_size_limit,
                 schema_change_records=build_schema_change_repository(db=db),
+                template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
             )
             for branch_name in orphaned_branch_names:
                 log.info(f"Cleaning up branch '{branch_name}'...")

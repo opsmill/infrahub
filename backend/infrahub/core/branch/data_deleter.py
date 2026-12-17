@@ -50,6 +50,10 @@ class SchemaChangeRecordDeleter(Protocol):
     async def delete_branch_schema_changes(self, *, branch: str, batch_size: int) -> int: ...
 
 
+class TemplateFingerprintRecordDeleter(Protocol):
+    async def delete_for_branch(self, branch: str) -> None: ...
+
+
 class LoggerInterface(Protocol):
     """Just enough of a logger for progress reporting."""
 
@@ -69,11 +73,13 @@ class BranchDataDeleter:
         db: InfrahubDatabase,
         batch_size: int,
         schema_change_records: SchemaChangeRecordDeleter,
+        template_fingerprint_deleter: TemplateFingerprintRecordDeleter,
         log: LoggerInterface | None = None,
     ) -> None:
         self.db = db
         self.batch_size = batch_size
         self.schema_change_records = schema_change_records
+        self.template_fingerprint_deleter = template_fingerprint_deleter
         self.log = log or get_logger()
 
     async def delete(self, branch: Branch, user_id: str = SYSTEM_USER_ID) -> BranchDeleteResult:
@@ -107,13 +113,14 @@ class BranchDataDeleter:
         """Remove a branch's data without requiring the branch itself to still exist.
 
         Returns the number of edges removed, so a caller whose own logging is the only thing the
-        operator can see is able to report progress. The schema change records of the branch are
-        deleted too, and their edges are not part of that number.
+        operator can see is able to report progress. The schema change records and the template
+        fingerprints of the branch are deleted too, and their edges are not part of that number.
         """
         agnostic_edges_count = await self._delete_agnostic_peers(branch_name=branch_name)
         await self._retire_agnostic_fields(branch_name=branch_name, user_id=user_id)
         branch_edges_count = await self._delete_edges(branch_name=branch_name)
         await self._delete_schema_changes(branch_name=branch_name)
+        await self.template_fingerprint_deleter.delete_for_branch(branch=branch_name)
         return agnostic_edges_count + branch_edges_count
 
     async def _delete_agnostic_peers(self, branch_name: str) -> int:

@@ -16,6 +16,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.schema_change.factory import build_schema_change_repository
+from infrahub.core.template_fingerprint.repository import TemplateFingerprintRepository
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
@@ -104,7 +105,10 @@ class TestAgnosticRetirementOnBranchDelete:
 
         lower_bound = Timestamp()
         result = await BranchDataDeleter(
-            db=db, batch_size=5, schema_change_records=build_schema_change_repository(db=db)
+            db=db,
+            batch_size=5,
+            schema_change_records=build_schema_change_repository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=branch, user_id=TEST_ACTOR_ID)
         upper_bound = Timestamp()
         assert result.branch_deleted
@@ -146,7 +150,10 @@ class TestAgnosticRetirementOnBranchDelete:
 
         await delete_node(db=db, node_id=widget.id, branch=default_branch, at=Timestamp())
         await BranchDataDeleter(
-            db=db, batch_size=5, schema_change_records=build_schema_change_repository(db=db)
+            db=db,
+            batch_size=5,
+            schema_change_records=build_schema_change_repository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=doomed, user_id=TEST_ACTOR_ID)
 
         assert edge_summary(await attribute_global_edges(db=db, node_id=widget.id, attribute_name="serial")) == (
@@ -157,7 +164,10 @@ class TestAgnosticRetirementOnBranchDelete:
         assert on_retainer.get_attribute(name="serial").value == 3200
 
         await BranchDataDeleter(
-            db=db, batch_size=5, schema_change_records=build_schema_change_repository(db=db)
+            db=db,
+            batch_size=5,
+            schema_change_records=build_schema_change_repository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=retainer, user_id=TEST_ACTOR_ID)
 
         after = await attribute_global_edges(db=db, node_id=widget.id, attribute_name="serial")
@@ -200,7 +210,10 @@ class TestAgnosticRetirementOnBranchDelete:
 
         lower_bound = Timestamp()
         result = await BranchDataDeleter(
-            db=db, batch_size=2, schema_change_records=build_schema_change_repository(db=db)
+            db=db,
+            batch_size=2,
+            schema_change_records=build_schema_change_repository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=branch, user_id=TEST_ACTOR_ID)
         upper_bound = Timestamp()
         assert result.branch_deleted
@@ -256,7 +269,10 @@ class TestAgnosticRetirementOnBranchDelete:
 
         lower_bound = Timestamp()
         result = await BranchDataDeleter(
-            db=db, batch_size=5, schema_change_records=build_schema_change_repository(db=db)
+            db=db,
+            batch_size=5,
+            schema_change_records=build_schema_change_repository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=branch, user_id=TEST_ACTOR_ID)
         upper_bound = Timestamp()
         assert result.branch_deleted
@@ -290,7 +306,10 @@ class TestAgnosticRetirementOnBranchDelete:
         failing_db = FailingBranchRetirementDatabase.from_db(db=db)
         with pytest.raises(RetirementFailureError, match=r"^the retirement run could not complete$"):
             await BranchDataDeleter(
-                db=failing_db, batch_size=5, schema_change_records=build_schema_change_repository(db=failing_db)
+                db=failing_db,
+                batch_size=5,
+                schema_change_records=build_schema_change_repository(db=failing_db),
+                template_fingerprint_deleter=TemplateFingerprintRepository(db=failing_db),
             ).delete(branch=branch)
 
         assert await self._branch_vertex_count(db=db, branch_name=branch.name) == 1, (
@@ -301,7 +320,10 @@ class TestAgnosticRetirementOnBranchDelete:
         ), "the failed run closed nothing"
 
         result = await BranchDataDeleter(
-            db=db, batch_size=5, schema_change_records=build_schema_change_repository(db=db)
+            db=db,
+            batch_size=5,
+            schema_change_records=build_schema_change_repository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=branch, user_id=TEST_ACTOR_ID)
         assert result.branch_deleted
         assert await self._branch_vertex_count(db=db, branch_name=branch.name) == 0

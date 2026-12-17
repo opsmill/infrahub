@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.core.query.template_fingerprint import (
+    TemplateFingerprintDeleteBranchQuery,
     TemplateFingerprintDeleteQuery,
     TemplateFingerprintGetByFamilyQuery,
     TemplateFingerprintInsertMissingQuery,
@@ -81,4 +82,9 @@ class TemplateFingerprintRepository:
         if not keys:
             return
         query = TemplateFingerprintDeleteQuery(keys=[_key_params(key) for key in keys])
+        await query.execute(db=self.db)
+
+    async def delete_for_branch(self, branch: str) -> None:
+        """Delete every record of one branch, across all families."""
+        query = TemplateFingerprintDeleteBranchQuery(branch_name=branch)
         await query.execute(db=self.db)

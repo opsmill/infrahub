@@ -43,6 +43,7 @@ from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConfli
 from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner
+from infrahub.core.template_fingerprint.repository import TemplateFingerprintRepository
 from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.git.sync_status import RepositoryBranchSyncStatus, RepositoryBranchSyncStatusReader
@@ -91,6 +92,7 @@ async def delete_branch(*, db: InfrahubDatabase, branch_name: str) -> None:
         db=db,
         batch_size=config.SETTINGS.database.query_size_limit,
         schema_change_records=build_schema_change_repository(db=db),
+        template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         log=FakeLogger(),
     ).delete(branch=await Branch.get_by_name(db=db, name=branch_name))
     assert result.branch_deleted
