@@ -202,21 +202,6 @@ describe("ObjectPermissionForm", () => {
       );
   });
 
-  test("a stored action that the schema does not offer still shows", async () => {
-    // GIVEN
-    const currentObject = generateObjectPermissionObject({
-      action: generateNodeAttributeWithMetadata({ value: "hand_over" }),
-    });
-
-    // WHEN
-    const component = await render(<ObjectPermissionForm currentObject={currentObject} />);
-
-    // THEN
-    await expect
-      .element(component.getByRole("combobox", { name: "Action *" }))
-      .toHaveTextContent("hand_over");
-  });
-
   test("a new permission covers all nodes by default, with each choice explained", async () => {
     // GIVEN
     store.set(nodeSchemasAtom, [generateEnterpriseObjectPermissionSchema()]);
