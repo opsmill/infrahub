@@ -1,0 +1,35 @@
+backend/infrahub/core/schema_change/before_merge/protocols.py
+  s_129c5035263a30::t_994b2aaa8f4972 1-38
+backend/infrahub/core/schema_change/before_merge/repository.py
+  s_129c5035263a30::t_d722e1a2dfa764 1-152
+backend/infrahub/core/schema_change/cypher_names.py
+  s_129c5035263a30::t_f9a66f5c755c52 16
+backend/infrahub/core/schema_change/factory.py
+  s_129c5035263a30::t_470f909f6fd790 13,176-179
+backend/infrahub/core/schema_change/queries/before_merge.py
+  s_129c5035263a30::t_345c267f45b2d4 1-298
+backend/infrahub/core/schema_change/queries/branch_deletion.py
+  s_129c5035263a30::t_f1cd711d2ff77d 23,100-104
+backend/tests/component/core/schema_change/before_merge/helpers.py
+  s_129c5035263a30::t_b5a7003a091177 1-26
+backend/tests/component/core/schema_change/before_merge/test_repository.py
+  s_129c5035263a30::t_0fb7d7414a4500 1-287
+backend/tests/component/core/schema_change/test_delete_by_branch.py
+  s_129c5035263a30::t_40035777bdddac 10-12,19,22,58,718-744
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "43af1a7c533ad71e93a120a3517100f976879f8e",
+  "prompts": {},
+  "sessions": {
+    "s_129c5035263a30": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28245-e213-7291-95ab-c9f955d1f974",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
