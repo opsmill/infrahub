@@ -98,7 +98,8 @@ describe("countMergeOutcomes", () => {
       WOULD_FAIL: 1,
       WOULD_DELETE_DATA: 1,
       WOULD_CHANGE_DATA: 1,
-      NO_DATA_CHANGE: 1,
+      DATA_NOT_COUNTED: 1,
+      NO_DATA_CHANGE: 0,
       NOT_CHECKED: 3,
     });
     expect(outcomes.total).toBe(7);
@@ -110,7 +111,7 @@ describe("countMergeOutcomes", () => {
       step.id === "step-1" ? 3 : undefined
     );
 
-    expect(countsOf(outcomes)).toMatchObject({ WOULD_FAIL: 1, NO_DATA_CHANGE: 3 });
+    expect(countsOf(outcomes)).toMatchObject({ WOULD_FAIL: 1, NO_DATA_CHANGE: 2 });
     expect(outcomes.total).toBe(9);
   });
 
@@ -120,7 +121,7 @@ describe("countMergeOutcomes", () => {
 
     expect(byOutcome.WOULD_FAIL?.failingNodes).toBe(37);
     expect(byOutcome.WOULD_DELETE_DATA?.migrationCount).toBe(1);
-    expect(byOutcome.NO_DATA_CHANGE?.migrationCount).toBe(1);
+    expect(byOutcome.DATA_NOT_COUNTED?.migrationCount).toBe(1);
     expect(byOutcome.NOT_CHECKED?.stepCount).toBe(2);
   });
 
@@ -145,6 +146,46 @@ describe("countMergeOutcomes", () => {
     );
 
     expect(countsOf(outcomes)).toMatchObject({ WOULD_FAIL: 0, NOT_CHECKED: 4 });
+  });
+
+  test("counts the operations of a passing migration whose objects were not counted apart from those that change no data", () => {
+    // GIVEN
+    const notCounted = result({}, [
+      generateBeforeMergeStepWire({
+        migrations: {
+          count: 1,
+          edges: [{ node: generateBeforeMergeMigrationWire({ kind_counts: null }) }],
+        },
+      }),
+    ]);
+
+    // WHEN
+    const outcomes = countMergeOutcomes(notCounted, () => 1);
+
+    // THEN
+    expect(countsOf(outcomes)).toMatchObject({ DATA_NOT_COUNTED: 1, NO_DATA_CHANGE: 0 });
+  });
+
+  test("leaves out the steps that run a schema change of the default branch on the branch", () => {
+    // GIVEN
+    const withDefaultBranchStep = result({}, [
+      generateBeforeMergeStepWire({ id: "step-1" }),
+      generateBeforeMergeStepWire({
+        id: "step-2",
+        position: 1,
+        direction: "DEFAULT_ON_BRANCH",
+        schema_change: { id: "change-main", branch: "main", version: 9 },
+      }),
+    ]);
+
+    // WHEN
+    const outcomes = countMergeOutcomes(withDefaultBranchStep, () => 2);
+
+    // THEN
+    expect(outcomes.total).toBe(2);
+    expect(
+      outcomes.counts.flatMap(({ operations }) => operations.map(({ step }) => step.id))
+    ).not.toContain("step-2");
   });
 
   test("says when steps on a page the view did not read are left out of the counts", () => {

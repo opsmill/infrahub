@@ -1,3 +1,5 @@
+import { SchemaChangeStepDirection } from "@/shared/api/graphql/generated/types";
+
 import type {
   BeforeMergeResult,
   BeforeMergeStep,
@@ -13,6 +15,7 @@ export const MERGE_OUTCOMES = [
   "WOULD_FAIL",
   "WOULD_DELETE_DATA",
   "WOULD_CHANGE_DATA",
+  "DATA_NOT_COUNTED",
   "NO_DATA_CHANGE",
   "NOT_CHECKED",
 ] as const;
@@ -31,11 +34,14 @@ export function getOperationOutcome(onMain: OperationOnMain): MergeOutcome {
     case "LEFT_OUT":
       return "NOT_CHECKED";
     case "PASSES": {
-      const { changedNodes, deleted } = getDataEffect(
-        onMain.migrations.map(({ migration }) => migration)
-      );
+      const migrations = onMain.migrations.map(({ migration }) => migration);
+      const { changedNodes, deleted } = getDataEffect(migrations);
       if (deleted.object + deleted.value + deleted.peer > 0) return "WOULD_DELETE_DATA";
-      return changedNodes > 0 ? "WOULD_CHANGE_DATA" : "NO_DATA_CHANGE";
+      if (changedNodes > 0) return "WOULD_CHANGE_DATA";
+      // A migration whose objects the check did not count may still change or delete data.
+      return migrations.some(({ kind_counts }) => kind_counts === null)
+        ? "DATA_NOT_COUNTED"
+        : "NO_DATA_CHANGE";
     }
   }
 }
@@ -78,8 +84,9 @@ export interface MergeOutcomes {
 }
 
 /**
- * The operations of every schema change that the merge would apply, by their outcome on the default
- * branch. The counts add up to the operations of the steps that the view read.
+ * The operations of every schema change of the branch that the merge would apply, by their outcome
+ * on the default branch. The counts add up to the operations of the steps of the branch that the
+ * view read; a step that runs a schema change of the default branch on the branch is not counted.
  */
 export function countMergeOutcomes(
   result: BeforeMergeResult,
@@ -94,7 +101,10 @@ export function countMergeOutcomes(
   const failedValidationIds = new Set<string>();
   let failingNodes = 0;
 
-  for (const step of result.steps.items) {
+  const branchSteps = result.steps.items.filter(
+    (step) => step.direction === SchemaChangeStepDirection.BRANCH_ON_DEFAULT
+  );
+  for (const step of branchSteps) {
     const count = countStepOperations(step, getOperationCount(step));
     for (let position = 0; position < count; position++) {
       const onMain = getOperationOnMain(step, position);

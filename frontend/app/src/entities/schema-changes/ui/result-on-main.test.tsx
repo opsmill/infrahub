@@ -522,6 +522,29 @@ describe("the result of the merge into the default branch", () => {
     expect(bar.getByRole("button").elements()).toHaveLength(3);
   });
 
+  test("shows the operations whose migrations the check did not count in their own section", async () => {
+    // GIVEN
+    mockResult(
+      generateBeforeMergeResultWire({}, [
+        generateBeforeMergeStepWire({
+          migrations: {
+            count: 1,
+            edges: [{ node: generateBeforeMergeMigrationWire({ kind_counts: null }) }],
+          },
+        }),
+      ])
+    );
+
+    // WHEN
+    const component = await renderBranchTab();
+
+    // THEN
+    const bar = component.getByRole("list", { name: "Operations of the merge by outcome on main" });
+    await expect
+      .element(bar.getByRole("button", { name: "1 operation not counted on main" }))
+      .toBeVisible();
+  });
+
   test("opens the first revision with an outcome at its operation when its section is pressed", async () => {
     // GIVEN
     mockResult(

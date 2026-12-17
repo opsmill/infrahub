@@ -354,7 +354,9 @@ describe("the attempts that did not change the schema", () => {
     await expect.element(band.getByRole("heading", { name: /^Operations left out/ })).toBeVisible();
     await expect
       .element(band.getByRole("listitem").filter({ hasText: /^Add the attribute asset_tag/ }))
-      .toHaveTextContent("Add the attribute asset_tag to TestingDevice · Already exists on default branch");
+      .toHaveTextContent(
+        "Add the attribute asset_tag to TestingDevice · Already exists on default branch"
+      );
   });
 
   test("shows a failed apply first, with the migrations it did not apply, then the older refused apply", async () => {

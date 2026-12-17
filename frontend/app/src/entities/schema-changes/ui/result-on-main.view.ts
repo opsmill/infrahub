@@ -93,6 +93,12 @@ export function getOperationOnMainText(
           className: "text-foreground-muted",
         };
       }
+      if (outcome === "DATA_NOT_COUNTED") {
+        return {
+          text: `passes on ${main}, its data changes not counted`,
+          className: "text-foreground-muted",
+        };
+      }
       return { text: `passes on ${main}`, className: "text-success" };
     }
   }
@@ -129,6 +135,7 @@ export const MERGE_OUTCOME_LABEL: Record<MergeOutcome, string> = {
   WOULD_FAIL: "would fail",
   WOULD_DELETE_DATA: "would delete data",
   WOULD_CHANGE_DATA: "would change data",
+  DATA_NOT_COUNTED: "not counted",
   NO_DATA_CHANGE: "would change no data",
   NOT_CHECKED: "not checked or left out",
 };
@@ -138,6 +145,7 @@ export const MERGE_OUTCOME_FILL: Record<MergeOutcome, string> = {
   WOULD_FAIL: "bg-danger",
   WOULD_DELETE_DATA: "bg-warning",
   WOULD_CHANGE_DATA: "bg-info",
+  DATA_NOT_COUNTED: "bg-border",
   NO_DATA_CHANGE: "bg-border-strong",
   NOT_CHECKED: "border border-border-strong border-dashed",
 };
@@ -146,6 +154,7 @@ export const MERGE_OUTCOME_TEXT: Record<MergeOutcome, string> = {
   WOULD_FAIL: "text-danger",
   WOULD_DELETE_DATA: "text-warning-strong",
   WOULD_CHANGE_DATA: "text-info",
+  DATA_NOT_COUNTED: "text-foreground-muted",
   NO_DATA_CHANGE: "text-foreground-muted",
   NOT_CHECKED: "text-foreground-muted",
 };

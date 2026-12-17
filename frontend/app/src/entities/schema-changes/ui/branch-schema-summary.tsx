@@ -56,9 +56,7 @@ function SchemaVersionLine({ branchName }: { branchName: string }) {
           Schema version <span className="font-mono">{formatSchemaChangeVersion(version)}</span>
         </span>
       )}
-      <Link to={url}>
-        View the schema migrations
-      </Link>
+      <Link to={url}>View the schema migrations</Link>
     </span>
   );
 }
@@ -82,8 +80,7 @@ function StagedSchemaLine({ branchName }: { branchName: string }) {
           {getStagedStateTitle(state, branchName, staged.applies.at(-1)?.status ?? null)}
         </span>
       </span>
-      <Link to={url}>Review the staged schema
-      </Link>
+      <Link to={url}>Review the staged schema</Link>
     </span>
   );
 }

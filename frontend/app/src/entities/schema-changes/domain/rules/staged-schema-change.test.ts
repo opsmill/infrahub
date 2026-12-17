@@ -66,7 +66,9 @@ describe("getStagedState", () => {
       "apply failed when its last apply failed after it calculated the impact again",
       {
         impact: impactWith(),
-        applies: [{ status: "ROLLED_BACK", at: BEFORE, updated_at: AFTER, error: "Pool exhausted" }],
+        applies: [
+          { status: "ROLLED_BACK", at: BEFORE, updated_at: AFTER, error: "Pool exhausted" },
+        ],
       },
       "APPLY_FAILED",
     ],

@@ -7,9 +7,10 @@ import { classNames } from "@/shared/utils/common";
 import { formatNumberDisplay } from "@/shared/utils/number";
 import { pluralize } from "@/shared/utils/string";
 
-import type {
-  MergeOutcome,
-  MergeOutcomeCount,
+import {
+  MERGE_OUTCOMES,
+  type MergeOutcome,
+  type MergeOutcomeCount,
 } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
 import {
   MERGE_OUTCOME_FILL,
@@ -51,7 +52,8 @@ function useNarrowOutcomes(key: string) {
       for (const item of element.querySelectorAll<HTMLElement>("li[data-outcome]")) {
         const words = item.querySelector<HTMLElement>("[data-words]");
         if (words && words.offsetWidth > item.clientWidth) {
-          next.add(item.dataset.outcome as MergeOutcome);
+          const outcome = MERGE_OUTCOMES.find((known) => known === item.dataset.outcome);
+          if (outcome) next.add(outcome);
         }
       }
       setNarrow((previous) =>

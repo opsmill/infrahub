@@ -629,7 +629,9 @@ describe("the staged schema change", () => {
         detailApiMock.mockImplementation(async ({ schemaChangeId }) =>
           schemaChangeId === STAGED_ID
             ? { data: { InfrahubSchemaChange: { edges: [] } } }
-            : generateSchemaChangeApiResult(generateDetailWire({ ...APPLIED_SUMMARY, branch: BRANCH }))
+            : generateSchemaChangeApiResult(
+                generateDetailWire({ ...APPLIED_SUMMARY, branch: BRANCH })
+              )
         );
         return { data: { SchemaChangeStagedDiscard: { ok: true } } };
       });
