@@ -607,7 +607,7 @@ describe("the staged schema change", () => {
     await expect
       .element(dialog)
       .toMatchTextContent(
-        `The schema and data of ${BRANCH} do not change. To stage it again, load the schema file with --stage.`
+        `The schema and data of ${BRANCH} do not change. To stage it again, send the schema file to POST /api/schema/stage.`
       );
 
     // WHEN
