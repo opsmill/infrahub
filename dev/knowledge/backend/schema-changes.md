@@ -166,7 +166,7 @@ Its `Query` classes are in the `queries/` package, one module for each subject:
 - `queries/rebase.py`: the writes of a rebase, the names in the operations and the `upgrade` schema
   changes that replace the loads of a branch;
 - `queries/staged.py`: the staging, the read and the discard of the staged schema change of a
-  branch, the read the staged schema view starts from, and the subquery that deletes its impact;
+  branch, the read that the staged schema view starts from, and the subquery that deletes its impact;
 - `queries/impact.py`: the impact of the staged schema change, for
   `impact_repository.py::SchemaChangeImpactRepository`;
 - `queries/staged_apply.py`: the application of an apply of a staged schema change, from its start

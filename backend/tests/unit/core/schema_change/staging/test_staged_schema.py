@@ -365,6 +365,31 @@ async def test_branch_that_the_database_no_longer_holds_is_refused_and_drops_the
     assert staged_branch.cache.get(branch=BRANCH_NAME) is None
 
 
+async def test_branch_deleted_before_its_schema_is_read_is_refused_and_drops_the_entry(
+    staged_branch: StagedBranch,
+) -> None:
+    staged_branch.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
+    await staged_branch.provider.get(branch=staged_branch.branch)
+    staged_branch.versions.versions[BRANCH_NAME] = replace(
+        staged_branch.versions.versions[BRANCH_NAME], schema_hash="changed-schema-hash"
+    )
+    provider = StagedSchemaProvider(
+        versions=staged_branch.versions,
+        schema_changes=staged_branch.schema_changes,
+        schema_reader=FixedBranchSchemaReader(
+            states={}, journal=staged_branch.journal, error=BranchNotFoundError(identifier=BRANCH_NAME)
+        ),
+        operation_checker=StagedOperationChecker(applier=SchemaChangeApplier(processor=SavedSchemaProcessor())),
+        cache=staged_branch.cache,
+        default_branch_name=DEFAULT_BRANCH_NAME,
+    )
+
+    with pytest.raises(BranchNotFoundError, match=rf"^Branch: {BRANCH_NAME} not found\.$"):
+        await provider.get(branch=staged_branch.branch)
+
+    assert staged_branch.cache.get(branch=BRANCH_NAME) is None
+
+
 async def test_staged_schema_change_that_ends_between_the_two_reads_is_refused_and_drops_the_entry(
     staged_branch: StagedBranch,
 ) -> None:

@@ -108,7 +108,11 @@ class StagedSchemaProvider:
             raise StagedSchemaChangeNotFoundError(
                 branch_name=branch_name, next_step=STAGED_SCHEMA_VIEW_NOT_FOUND_NEXT_STEP
             )
-        state = await self.schema_reader.read(branch_name=branch_name)
+        try:
+            state = await self.schema_reader.read(branch_name=branch_name)
+        except BranchNotFoundError:
+            self.cache.clear(branch=branch_name)
+            raise
         default_branch_state = (
             state
             if branch_name == self.default_branch_name
