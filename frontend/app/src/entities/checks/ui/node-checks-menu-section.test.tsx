@@ -1,0 +1,381 @@
+import { Menu } from "@infrahub/ui";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
+
+import { store } from "@/shared/stores";
+
+import { AuthContext, type AuthContextType } from "@/entities/authentication/ui/auth-provider";
+import type { BranchListItem } from "@/entities/branches/domain/model/branch";
+import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CHECK_DEFINITION_KIND } from "@/entities/checks/domain/model/check-definition";
+import { runCheckDefinition } from "@/entities/checks/domain/use-cases/run-check-definition";
+import { GENERATOR_DEFINITION_KIND } from "@/entities/generators/domain/model/generator";
+import { NodeGeneratorsMenuSection } from "@/entities/generators/ui/node-generators-menu-section";
+import { getDefinitionsTargetingNodeFromApi } from "@/entities/groups/api/get-definitions-targeting-node-from-api";
+import { getTargetGroupKindCountsFromApi } from "@/entities/groups/api/get-target-group-kind-counts-from-api";
+import type { NodeTargetingDefinition } from "@/entities/groups/domain/model/node-targeting-definition";
+import {
+  type GetDefinitionsTargetingNodeParams,
+  getDefinitionsTargetingNode,
+} from "@/entities/groups/domain/use-cases/get-definitions-targeting-node";
+import { PERMISSION_ALLOW_ALL } from "@/entities/permission/domain/model/permission";
+import { getObjectPermissions } from "@/entities/permission/domain/use-cases/get-object-permissions";
+import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
+import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
+
+import { render } from "../../../../tests/components/render";
+import { initPointerTracking } from "../../../../tests/components/utils";
+import { generateBranch } from "../../../../tests/fake/branch";
+import { generateNodeSchema } from "../../../../tests/fake/schema";
+import { NodeChecksMenuSection } from "./node-checks-menu-section";
+
+vi.mock("@/entities/checks/domain/use-cases/run-check-definition");
+vi.mock("@/entities/groups/domain/use-cases/get-definitions-targeting-node");
+vi.mock("@/entities/groups/api/get-definitions-targeting-node-from-api");
+vi.mock("@/entities/groups/api/get-target-group-kind-counts-from-api", async (importOriginal) => ({
+  ...(await importOriginal()),
+  getTargetGroupKindCountsFromApi: vi.fn(),
+}));
+vi.mock("@/entities/permission/domain/use-cases/get-object-permissions");
+vi.mock("@/entities/permission/domain/use-cases/has-global-permission");
+
+const signedIn: AuthContextType = {
+  accessToken: "token",
+  isAuthenticated: true,
+  setToken: () => {},
+  user: { id: "user-1" },
+};
+
+const signedOut: AuthContextType = {
+  accessToken: "",
+  isAuthenticated: false,
+  setToken: () => {},
+  user: null,
+};
+
+const definition = (
+  name: string,
+  overrides: Partial<NodeTargetingDefinition> = {}
+): NodeTargetingDefinition => ({
+  id: `${name}-id`,
+  label: name,
+  groupId: "core_router-id",
+  groupLabel: "core_router",
+  isMember: true,
+  ...overrides,
+});
+
+const mockDefinitionsByKind = (
+  definitionsByKind: Partial<Record<string, NodeTargetingDefinition[]>>
+) =>
+  vi
+    .mocked(getDefinitionsTargetingNode)
+    .mockImplementation(async ({ definitionKind }: GetDefinitionsTargetingNodeParams) => {
+      return definitionsByKind[definitionKind] ?? [];
+    });
+
+const mockCheckDefinitions = (definitions: NodeTargetingDefinition[]) =>
+  mockDefinitionsByKind({ [CHECK_DEFINITION_KIND]: definitions });
+
+const checkDefinitionRequests = () =>
+  vi
+    .mocked(getDefinitionsTargetingNode)
+    .mock.calls.filter(([{ definitionKind }]) => definitionKind === CHECK_DEFINITION_KIND);
+
+const defaultBranch = generateBranch({ name: "trunk", is_default: true });
+
+const renderSection = ({
+  auth = signedIn,
+  branch = generateBranch(),
+}: {
+  auth?: AuthContextType;
+  branch?: BranchListItem;
+} = {}) =>
+  render(
+    <BranchContext value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
+      <AuthContext value={auth}>
+        <Menu aria-label="Node actions">
+          <NodeChecksMenuSection
+            node={{ id: "router-a", __typename: "InfraDevice", display_label: "atl1-core1" }}
+          />
+        </Menu>
+      </AuthContext>
+    </BranchContext>
+  );
+
+describe("NodeChecksMenuSection", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    store.set(nodeSchemasAtom, [generateNodeSchema({ kind: "InfraDevice" })]);
+    vi.mocked(getObjectPermissions).mockResolvedValue(PERMISSION_ALLOW_ALL);
+  });
+
+  describe("running a check", () => {
+    test("lists one run item per check definition that targets the node", async () => {
+      // GIVEN
+      mockCheckDefinitions([definition("check_device"), definition("check_interfaces")]);
+
+      // WHEN
+      const component = await renderSection();
+
+      // THEN
+      await expect.element(component.getByText("Checks")).toBeVisible();
+      await expect
+        .element(component.getByRole("menuitem", { name: "Run check_device" }))
+        .toBeVisible();
+      await expect
+        .element(component.getByRole("menuitem", { name: "Run check_interfaces" }))
+        .toBeVisible();
+      expect(checkDefinitionRequests()).toEqual([
+        [expect.objectContaining({ nodeId: "router-a", nodeKind: "InfraDevice" })],
+      ]);
+    });
+
+    test("leaves out a global check", async () => {
+      // GIVEN
+      const { getDefinitionsTargetingNode: realGetDefinitionsTargetingNode } =
+        await vi.importActual<
+          typeof import("@/entities/groups/domain/use-cases/get-definitions-targeting-node")
+        >("@/entities/groups/domain/use-cases/get-definitions-targeting-node");
+      vi.mocked(getDefinitionsTargetingNode).mockImplementation(realGetDefinitionsTargetingNode);
+      vi.mocked(getDefinitionsTargetingNodeFromApi).mockResolvedValue({
+        edges: [
+          {
+            node: {
+              id: "check_device-id",
+              display_label: "check_device",
+              targets: {
+                node: { id: "core_router-id", display_label: "core_router", members: { count: 1 } },
+              },
+            },
+          },
+          {
+            node: {
+              id: "backbone_link_redundancy-id",
+              display_label: "backbone_link_redundancy",
+              targets: { node: null },
+            },
+          },
+        ],
+      });
+      vi.mocked(getTargetGroupKindCountsFromApi).mockResolvedValue({
+        data: { group0: { count: 4 } },
+      } as any);
+
+      // WHEN
+      const component = await renderSection();
+
+      // THEN
+      await expect
+        .element(component.getByRole("menuitem", { name: "Run check_device" }))
+        .toBeVisible();
+      expect(
+        component.getByRole("menuitem", { name: "Run backbone_link_redundancy" }).query()
+      ).toBeNull();
+    });
+
+    test("starts the check for this node only", async () => {
+      // GIVEN
+      mockCheckDefinitions([definition("check_device")]);
+      vi.mocked(runCheckDefinition).mockResolvedValue({ taskId: "task-1" });
+      const component = await renderSection();
+
+      // WHEN
+      await component.getByRole("menuitem", { name: "Run check_device" }).click();
+
+      // THEN
+      expect(runCheckDefinition).toHaveBeenCalledWith(
+        expect.objectContaining({
+          checkDefinitionId: "check_device-id",
+          targetNodeIds: ["router-a"],
+        })
+      );
+    });
+
+    test("confirms the start with a link to the task", async () => {
+      // GIVEN
+      mockCheckDefinitions([definition("check_device")]);
+      vi.mocked(runCheckDefinition).mockResolvedValue({ taskId: "task-1" });
+      const component = await renderSection();
+
+      // WHEN
+      await component.getByRole("menuitem", { name: "Run check_device" }).click();
+
+      // THEN
+      await expect
+        .element(component.getByText("Check check_device started for atl1-core1."))
+        .toBeVisible();
+      await expect
+        .element(component.getByRole("link", { name: "View task" }))
+        .toHaveAttribute("href", expect.stringMatching(/\/tasks\/task-1/));
+    });
+
+    test("reports why the run could not start", async () => {
+      // GIVEN
+      mockCheckDefinitions([definition("check_device")]);
+      vi.mocked(runCheckDefinition).mockRejectedValue(new Error("boom"));
+      const component = await renderSection();
+
+      // WHEN
+      await component.getByRole("menuitem", { name: "Run check_device" }).click();
+
+      // THEN
+      await expect
+        .element(component.getByText("Could not start check check_device: boom"))
+        .toBeVisible();
+      expect(component.getByText("Check check_device started for atl1-core1.").query()).toBeNull();
+    });
+
+    test("disables only the check being started", async () => {
+      // GIVEN
+      mockCheckDefinitions([definition("check_device"), definition("check_interfaces")]);
+      vi.mocked(runCheckDefinition).mockReturnValue(new Promise(() => {}));
+      const component = await renderSection();
+
+      // WHEN
+      await component.getByRole("menuitem", { name: "Run check_device" }).click();
+
+      // THEN
+      await expect
+        .element(component.getByRole("menuitem", { name: "Run check_device" }))
+        .toHaveAttribute("aria-disabled", "true");
+      await expect
+        .element(component.getByRole("menuitem", { name: "Run check_interfaces" }))
+        .not.toHaveAttribute("aria-disabled", "true");
+    });
+
+    test("says on hover that the run covers this node only", async () => {
+      // GIVEN
+      mockCheckDefinitions([definition("check_device")]);
+      const component = await renderSection();
+      await initPointerTracking(component.locator);
+
+      // WHEN
+      await component.getByRole("menuitem", { name: "Run check_device" }).hover();
+
+      // THEN
+      await expect
+        .element(
+          component.getByRole("tooltip", {
+            name: "Runs check_device for atl1-core1 only, not for every member of core_router",
+          })
+        )
+        .toBeVisible();
+      await userEvent.unhover(component.getByRole("menuitem", { name: "Run check_device" }));
+    });
+  });
+
+  describe("node outside the target group", () => {
+    test("disables the check and explains which target group the node is missing from", async () => {
+      // GIVEN
+      mockCheckDefinitions([definition("check_device", { isMember: false })]);
+      const component = await renderSection();
+      await initPointerTracking(component.locator);
+      const item = component.getByRole("menuitem", { name: "Run check_device" });
+      await expect.element(item).toHaveAttribute("aria-disabled", "true");
+
+      // WHEN
+      await item.hover();
+
+      // THEN
+      await expect
+        .element(
+          component.getByRole("tooltip", {
+            name: "atl1-core1 is not a member of the target group core_router",
+          })
+        )
+        .toBeVisible();
+      await userEvent.unhover(item);
+    });
+  });
+
+  describe("visibility", () => {
+    test("stays hidden and reads nothing for a user who is not signed in", async () => {
+      // GIVEN
+      mockCheckDefinitions([definition("check_device")]);
+
+      // WHEN
+      const component = await renderSection({ auth: signedOut });
+
+      // THEN
+      expect(component.getByText("Checks").query()).toBeNull();
+      expect(getDefinitionsTargetingNode).not.toHaveBeenCalled();
+    });
+
+    test("stays hidden on the default branch for a user who may not edit it", async () => {
+      // GIVEN
+      mockCheckDefinitions([definition("check_device")]);
+      vi.mocked(hasGlobalPermission).mockResolvedValue(false);
+
+      // WHEN
+      const component = await renderSection({ branch: defaultBranch });
+
+      // THEN
+      await expect.poll(() => vi.mocked(hasGlobalPermission).mock.calls.length).toBe(1);
+      expect(component.getByText("Checks").query()).toBeNull();
+      expect(getDefinitionsTargetingNode).not.toHaveBeenCalled();
+    });
+
+    test("shows on the default branch for a user who may edit it", async () => {
+      // GIVEN
+      mockCheckDefinitions([definition("check_device")]);
+      vi.mocked(hasGlobalPermission).mockResolvedValue(true);
+
+      // WHEN
+      const component = await renderSection({ branch: defaultBranch });
+
+      // THEN
+      await expect
+        .element(component.getByRole("menuitem", { name: "Run check_device" }))
+        .toBeVisible();
+    });
+
+    test("stays hidden when no check definition targets the node", async () => {
+      // GIVEN
+      mockCheckDefinitions([]);
+
+      // WHEN
+      const component = await renderSection();
+
+      // THEN
+      await expect.poll(() => checkDefinitionRequests().length).toBe(1);
+      expect(component.getByText("Checks").query()).toBeNull();
+    });
+
+    test("stays hidden on a branch where check instances are denied, while Generators shows", async () => {
+      // GIVEN
+      mockDefinitionsByKind({
+        [CHECK_DEFINITION_KIND]: [definition("check_device")],
+        [GENERATOR_DEFINITION_KIND]: [definition("generate_config")],
+      });
+      vi.mocked(getObjectPermissions).mockResolvedValue({
+        ...PERMISSION_ALLOW_ALL,
+        create: { isAllowed: false, message: "You don't have permission to create this object." },
+      });
+
+      // WHEN
+      const component = await render(
+        <BranchContext value={{ currentBranch: generateBranch(), setCurrentBranch: () => {} }}>
+          <AuthContext value={signedIn}>
+            <Menu aria-label="Node actions">
+              <NodeGeneratorsMenuSection
+                node={{ id: "router-a", __typename: "InfraDevice", display_label: "atl1-core1" }}
+              />
+              <NodeChecksMenuSection
+                node={{ id: "router-a", __typename: "InfraDevice", display_label: "atl1-core1" }}
+              />
+            </Menu>
+          </AuthContext>
+        </BranchContext>
+      );
+
+      // THEN
+      await expect
+        .element(component.getByRole("menuitem", { name: "Run generate_config" }))
+        .toBeVisible();
+      await expect.poll(() => vi.mocked(getObjectPermissions).mock.calls.length).toBe(1);
+      expect(component.getByText("Checks").query()).toBeNull();
+      expect(checkDefinitionRequests()).toEqual([]);
+    });
+  });
+});

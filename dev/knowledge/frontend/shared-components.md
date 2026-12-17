@@ -126,13 +126,14 @@ without hover, the button stays visible.
 
 ### Running a definition on its target group
 
-Use these parts for a definition that runs on the members of its target group, such as a generator definition. The caller keeps its mutation, its query keys and its notifications.
+Use these parts for a definition that runs on the members of its target group, such as a generator definition or a check definition. The caller keeps its mutation, its query keys and its notifications.
 
 | Need | Use | Location |
 |------|-----|----------|
 | Run button on a definition's page, with an "All targets" and a "Selected targets" option | `TargetGroupRunButton` — `copy` gives the options menu label, the two option descriptions and the submit label. `onRun` receives no node IDs for "All targets" and the chosen IDs for "Selected targets". `isDisabled` with a `disabledReason` shows the reason in a tooltip; without a reason the button is only disabled | `entities/groups/ui/target-group-run-button.tsx` |
 | Choose members of a target group and submit their IDs | `TargetGroupMemberSelectionForm` — searches the group's members, shows the chosen ones as removable badges, and keeps the submit button, named by `submitLabel`, disabled until a member is chosen | `entities/groups/ui/target-group-member-selection-form.tsx` |
-| "Run {definition}" item in a node's Actions menu | `RunForNodeMenuItem` — disabled while `isPending`, and disabled with the tooltip "{node} is not a member of the target group {group}" when `isMember` is false. Render one per definition in a `MenuSection` | `entities/groups/ui/run-for-node-menu-item.tsx` |
+| "Run {definition}" item in a node's Actions menu | `RunForNodeMenuItem` — when `isMember` is true, shows the tooltip "Runs {definition} for {node} only, not for every member of {group}" on hover and on keyboard focus, and is disabled while `isPending`. When `isMember` is false, it is disabled with the tooltip "{node} is not a member of the target group {group}". Render one per definition in a `MenuSection` | `entities/groups/ui/run-for-node-menu-item.tsx` |
+| Notification that a run for one node started | `RunForNodeStartedAlert` — shows `message` and a "View task" link to the task of `taskId` | `entities/groups/ui/run-for-node-started-alert.tsx` |
 
 The definitions of one kind whose target group holds nodes of a node's kind come from `getDefinitionsTargetingNode` (`entities/groups/domain/use-cases/get-definitions-targeting-node.ts`); each entity calls it from its own `ui/queries` with its own query key.
 
