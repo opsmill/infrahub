@@ -12,6 +12,7 @@ describe("getWorkflowLabel", () => {
     "request-check-definition-run",
     "trigger-check-definition-run",
     "user-check-definition-validation",
+    "git-repository-run-user-check",
   ])("labels the check definition run workflow %s as Checks", (workflow) => {
     expect(getWorkflowLabel(workflow)).toBe("Checks");
   });
