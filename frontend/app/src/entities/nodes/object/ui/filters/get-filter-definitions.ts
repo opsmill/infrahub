@@ -36,9 +36,10 @@ import type {
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 import { isRelationshipSchema } from "@/entities/schema/domain/rules/is-relationship-schema";
 
-function mapFieldToDefinition(
-  schemaKind: ModelSchema["kind"],
-  field: AttributeSchema | RelationshipSchema
+export function mapFieldToDefinition(
+  schemaKind: ModelSchema["kind"] | undefined,
+  field: AttributeSchema | RelationshipSchema,
+  isExactMatch?: boolean
 ): FilterDefinition {
   if (isRelationshipSchema(field)) {
     return { type: "relationship", schema: field };
@@ -52,7 +53,7 @@ function mapFieldToDefinition(
 
   return decisionOptions
     ? { type: "permission-decision", schema: field, options: decisionOptions }
-    : { type: "attribute", schema: field };
+    : { type: "attribute", schema: field, isExactMatch };
 }
 
 function getOrderedFieldDefinitions(

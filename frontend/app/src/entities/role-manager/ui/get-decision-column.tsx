@@ -21,13 +21,7 @@ export function getDecisionColumn({
   options,
 }: GetDecisionColumnParams): ColumnDef<NodeObject> {
   return columnHelper.accessor("decision", {
-    header: () => (
-      <TableColumnHeader
-        schema={schema}
-        columnSchema={attributeSchema}
-        filterDefinition={{ type: "permission-decision", schema: attributeSchema, options }}
-      />
-    ),
+    header: () => <TableColumnHeader schema={schema} columnSchema={attributeSchema} />,
     cell: ({ cell }) => {
       const attributeData = cell.getValue() as NodeAttribute | undefined;
       const value = attributeData?.value;

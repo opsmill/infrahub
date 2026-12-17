@@ -22,13 +22,7 @@ export function getAppliesToColumn({
   attributeSchema,
 }: GetAppliesToColumnParams): ColumnDef<NodeObject> {
   return columnHelper.accessor(APPLIES_TO_ATTRIBUTE, {
-    header: () => (
-      <TableColumnHeader
-        schema={schema}
-        columnSchema={attributeSchema}
-        filterDefinition={{ type: "permission-applies-to", schema: attributeSchema }}
-      />
-    ),
+    header: () => <TableColumnHeader schema={schema} columnSchema={attributeSchema} />,
     cell: ({ cell }) => {
       const attributeData = cell.getValue() as NodeAttribute | undefined;
       const option = objectPermissionAppliesTo.find(({ value }) => value === attributeData?.value);
