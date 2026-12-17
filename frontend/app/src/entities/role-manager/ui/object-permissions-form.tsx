@@ -2,10 +2,9 @@ import { Button } from "@infrahub/ui";
 import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 
-import DropdownField from "@/shared/components/form/fields/dropdown.field";
+import EnumField from "@/shared/components/form/fields/enum.field";
 import { RadioCardField } from "@/shared/components/form/fields/radio-card.field";
 import RelationshipManyField from "@/shared/components/form/fields/relationships/relationship-many.field";
-import { NameSelect } from "@/shared/components/form/name-select";
 import type { NodeFormProps } from "@/shared/components/form/node-form";
 import type { FormFieldValue } from "@/shared/components/form/type";
 import { getAttributeDefaultValue } from "@/shared/components/form/utils/getAttributeDefaultValue";
@@ -19,8 +18,8 @@ import type { NodeFieldsWithMetadata } from "@/entities/nodes/object/domain/mode
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
 import { OBJECT_PERMISSION_OBJECT } from "@/entities/permission/domain/model/permission";
-import { ACCOUNT_ROLE_OBJECT } from "@/entities/role-manager/domain/model/account";
 import { objectPermissionDecisions } from "@/entities/role-manager/domain/model/decision";
+import { NamespaceKindFields } from "@/entities/role-manager/ui/namespace-kind-fields";
 import { getAttributeSchema } from "@/entities/schema/domain/rules/get-attribute-schema";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
@@ -43,6 +42,7 @@ export const ObjectPermissionForm = ({
   const nameSchema = getAttributeSchema({ schema, attributeName: "name" })!;
   const actionSchema = getAttributeSchema({ schema, attributeName: "action" })!;
   const decisionSchema = getAttributeSchema({ schema, attributeName: "decision" })!;
+  const rolesSchema = schema.relationships?.find(({ name }) => name === "roles")!;
 
   const defaultValues = {
     namespace: getAttributeDefaultValue({
@@ -59,29 +59,6 @@ export const ObjectPermissionForm = ({
   };
 
   const form = useForm({ defaultValues });
-
-  const actionOptions = [
-    {
-      value: "any",
-      label: "*",
-    },
-    {
-      value: "view",
-      label: "View",
-    },
-    {
-      value: "create",
-      label: "Create",
-    },
-    {
-      value: "update",
-      label: "Update",
-    },
-    {
-      value: "delete",
-      label: "Delete",
-    },
-  ];
 
   async function handleSubmit(data: Record<string, FormFieldValue>) {
     const newObject = getCreateMutationFromFormDataOnly(data, currentObject);
@@ -134,13 +111,16 @@ export const ObjectPermissionForm = ({
 
   return (
     <Form form={form} onSubmit={handleSubmit}>
-      <NameSelect />
+      <NamespaceKindFields
+        namespaceDefaultValue={defaultValues.namespace}
+        kindDefaultValue={defaultValues.name}
+      />
 
-      <DropdownField
+      <EnumField
         name="action"
         label="Action"
         defaultValue={defaultValues.action}
-        items={actionOptions}
+        items={actionSchema.enum ?? []}
         rules={{ required: true, validate: { required: isRequired } }}
       />
 
@@ -154,13 +134,10 @@ export const ObjectPermissionForm = ({
       />
 
       <RelationshipManyField
+        type="relationship"
         name="roles"
         label="Roles"
-        relationship={{
-          name: "roles",
-          peer: ACCOUNT_ROLE_OBJECT,
-          cardinality: "many",
-        }}
+        relationship={rolesSchema}
         defaultValue={defaultValues.roles}
       />
 
