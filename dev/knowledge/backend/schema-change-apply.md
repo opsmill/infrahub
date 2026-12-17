@@ -6,8 +6,8 @@
 
 While a branch holds a staged schema change, a merge of the branch is refused, with no argument
 that overrides the refusal, and a change to its schema is refused unless the request passes
-`force`, so the staged change is not applied to a schema it was not calculated on. The user applies
-or discards the staged change, then merges. `staging/guard.py::StagedSchemaChangeGuard` raises
+`force`, so the schema of the branch does not change under the impact. The user discards the
+staged change, then merges. `staging/guard.py::StagedSchemaChangeGuard` raises
 `StagedSchemaChangeRefusedError` (422) with one text per action, held as constants in
 `core/schema_change/constants.py`. Each text names the branch only, because the refused user may
 not be allowed to view the staged change. A forced request leaves the change staged.
