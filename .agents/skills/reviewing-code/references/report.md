@@ -38,13 +38,9 @@ Skills not installed: <list | none>
 - <Rules and index | Articles | This skill>: `<target>`: <change> (<what shows the need>; <new | proposed in n runs>)
 ```
 
-When the user asks for a prompt for another agent to make the fixes, the prompt:
-
-- lists the files to read before the code: the rule and the article that each finding cites
-- asks for a test of each state or branch that a fix adds, and for the same fix in every copy of
-  the pattern in the change
-- asks the agent to update the docs, changelog fragments and `dev/specs/` files that the fixes make
-  untrue, as the "Always Do" list of `AGENTS.md` requires
+In PR mode, or when the user asks for review comments or a prompt for another agent, write the
+comments and their prompts as `references/comments.md` says, and add them under "Comments", after
+the other sections.
 
 Save the report to `$(git rev-parse --git-common-dir)/reviewing-code/<name>.md`, replacing any earlier
 one, where `<name>` is the branch with each `/` replaced by `-`, or `pr-<n>` in PR mode. It is in

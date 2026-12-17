@@ -2,10 +2,10 @@
 name: reviewing-code
 description: >-
   Reviews a branch before it is pushed, or a pull request after it opens, for bugs and for what reviewers would comment on: the approach, the `.agents/rules/` files, design, cleanup, architecture and the claims of the PR, specs, changelog and docs. Verifies each finding, fixes the approved ones and proposes changes to the rules, the docs and this skill. TRIGGER when: the user asks to review their branch or changes; this session has just opened a PR; the user asks for a review of a PR by URL or number; or a hook reports large pushes to a PR. DO NOT TRIGGER when: answering review threads already on a PR → `opsmill-product-addressing-review`; turning review threads into docs → `harvesting-review`; a bug hunt only → `code-review`; watching CI → `monitoring-pull-requests`.
-argument-hint: "[<PR number or URL> | <base branch>] [<area>] [report] | compare <PR number>"
+argument-hint: "[<PR number or URL> | <base branch>] [<area>] [report] [comment] | compare <PR number>"
 compatibility: A Claude Code or Codex session started at the repository root, with `origin` fetched. PR mode reads the pull request with the `gh` CLI.
 metadata:
-  version: 6.3.0
+  version: 6.4.0
   author: OpsMill
 ---
 
@@ -21,6 +21,8 @@ metadata:
 - an area of the manifest (`frontend`, `backend`, `backend-tests`, `changelog`, `dev-docs`,
   `dev-specs`): review only that area's files
 - `report`: review without fixing
+- `comment`: in PR mode, post the review on the pull request as `references/comments.md`
+  says
 - `compare <PR number>`: follow `references/compare.md` instead of the phases
 
 ## Rules for every phase
@@ -52,6 +54,7 @@ the files read.
 | `references/fix.md` | Phase 3 starts |
 | `references/improve.md` | Phase 4 starts, and at the end of a compare |
 | `references/report.md` | Phase 5 starts |
+| `references/comments.md` | Phase 5 starts in PR mode, or the user asks for comments or a prompt for an agent |
 | `references/compare.md` | the arguments contain `compare <PR number>` |
 
 ## Phase 0: Scope

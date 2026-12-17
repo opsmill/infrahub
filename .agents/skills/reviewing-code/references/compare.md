@@ -7,7 +7,8 @@ missed.
    If there is none, say so and stop.
 2. Collect inline comments with `gh api repos/{owner}/{repo}/pulls/<n>/comments --paginate`, and
    review bodies and conversation comments with `gh pr view <n> --json reviews,comments`. Skip
-   replies, bot status messages, and inline comments on a commit made after the report.
+   replies, bot status messages, the review this skill posted (its body starts with
+   `## Review:`), and inline comments on a commit made after the report.
 3. Classify each comment against the report by file, line and issue:
    - **Caught**: in any report section except Declined.
    - **Declined locally**: in Declined; check that the reason still holds.
