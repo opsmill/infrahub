@@ -948,6 +948,15 @@ APPLIED_RANGE_CASES: list[AppliedRangeCase] = [
 class TestListAppliedSchemaChanges:
     """Every test reads the same schema changes of two branches."""
 
+    async def test_highest_versions_include_only_applied_changes_on_each_requested_branch(
+        self, db: InfrahubDatabase, applied_history: AppliedHistory
+    ) -> None:
+        versions = await build_schema_change_repository(db=db).get_highest_applied_versions(
+            branches=(BRANCH_NAME, OTHER_BRANCH_NAME, BRANCH_WITHOUT_SCHEMA_CHANGE)
+        )
+
+        assert versions == {BRANCH_NAME: 3, OTHER_BRANCH_NAME: 4, BRANCH_WITHOUT_SCHEMA_CHANGE: None}
+
     @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in APPLIED_RANGE_CASES])
     async def test_list_applied_schema_changes_returns_the_applied_ones_of_the_range_and_the_highest_version(
         self, db: InfrahubDatabase, applied_history: AppliedHistory, test_case: AppliedRangeCase
@@ -1376,6 +1385,7 @@ async def test_stage_schema_change_stores_a_staged_change_with_its_operations_an
         "impact_type": SchemaChangeImpactType.STAGED.value,
         "branch": OTHER_BRANCH_NAME,
         "status": SchemaChangeImpactStatus.RUNNING.value,
+        "stage": "Waiting for a worker to start the calculation",
         "calculated_at": at.to_string(),
         "calculated_by": STAGING_USER_ID,
         "resolutions_hash": NO_RESOLUTION_HASH,
