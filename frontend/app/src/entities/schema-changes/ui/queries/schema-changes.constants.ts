@@ -14,7 +14,7 @@ export const SCHEMA_CHANGE_VALIDATIONS_LIMIT = 50;
 
 export const SCHEMA_CHANGE_FAILING_NODES_LIMIT = 10;
 
-// The largest page of schema changes the API serves, so a long history loads in the fewest requests.
+// The largest page of schema changes the API serves, so a long history and the operation counts of its schema changes load in the fewest requests.
 export const SCHEMA_CHANGES_PAGE_SIZE = 50;
 
 // The largest page of migrations the API serves, so the totals of an impact count every planned migration of a step.
