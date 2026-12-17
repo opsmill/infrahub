@@ -161,10 +161,10 @@ Switch both families to the new decision and retire their self placeholders. Inc
 - [X] T021 [P] [US2] In `backend/infrahub/hfid/models.py::HFIDTriggerDefinition.from_schema_hfids`, make the same change as T020
 - [X] T022 [US2] Rewrite the body of `backend/infrahub/display_labels/tasks.py::display_labels_setup_jinja2` after `wait_for_schema_to_converge`, following "Order of execution in the setup flow" in `contracts/recompute-decision.md`, without step 2 (added in T029):
   - build `TemplateFingerprintRepository(db=db)` at the top of the flow;
-  - take the lock with `lock.registry.get(name=f"configure-action-rules-{TriggerType.DISPLAY_LABEL_JINJA2.value}", namespace="trigger-rules", local=False)` and hold it until the records are written;
+  - take the lock with `trigger_configuration_lock(trigger_type=TriggerType.DISPLAY_LABEL_JINJA2)` of `backend/infrahub/trigger/setup.py` (`configure-action-rules-display_label_jinja2`, namespace `trigger-rules`) and hold it until the records are written;
   - inside the lock, gather and call `setup_triggers` (not `setup_triggers_specific`) for the peer automations and keep the report;
   - read the records with `get_by_family`, build `TemplateFingerprintCollector` from the registry and collect the schema fingerprints with `collect(family)`, and build `TemplateFingerprintPlanner` with `branch_deleted=(event_name == BranchDeletedEvent.event_name)`;
-  - delete `to_delete`, submit one `TRIGGER_UPDATE_DISPLAY_LABELS` per kind in `to_recompute` with the parameters `branch_name` and `kind`, then `upsert(to_record)` in one call; a submission that raises skips the write;
+  - pass the plan to `TemplateFingerprintRefresher.apply` (`backend/infrahub/core/template_fingerprint/refresher.py`, built at the top of the flow with the repository, the workflow adapter and `TRIGGER_UPDATE_DISPLAY_LABELS`): it deletes `to_delete`, submits one `TRIGGER_UPDATE_DISPLAY_LABELS` per kind in `to_recompute` with the parameters `branch_name` and `kind`, then calls `upsert(to_record)` once; a submission that raises skips the write;
   - stop submitting from `report.modified_triggers_with_type(...)`, and log the kinds in `skipped_identical` at debug level.
   Make T018 pass (depends on T005, T008, T010, T020)
 - [X] T023 [US2] Make the same change as T022 in `backend/infrahub/hfid/tasks.py::hfid_setup`, with `TriggerType.HUMAN_FRIENDLY_ID`, `TemplateFamily` `human_friendly_id` and `TRIGGER_UPDATE_HFID`. Make T019 pass (depends on T005, T008, T010, T021)
