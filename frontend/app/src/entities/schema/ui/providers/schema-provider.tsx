@@ -67,22 +67,26 @@ export const SchemaProvider = ({ children }: { children?: React.ReactNode }) => 
         if (s.kind === OBJECT_PERMISSION_OBJECT && !isEnterprise) {
           s.attributes = s.attributes
             .filter(({ name }) => name !== APPLIES_TO_ATTRIBUTE)
-            .map((attribute) => {
-              if (attribute.name !== ACTION_ATTRIBUTE) return attribute;
-              return {
-                ...attribute,
-                enum: attribute.enum?.filter((action) => action !== HAND_OVER_ACTION),
-              };
-            });
+            .map((attribute) =>
+              attribute.name === ACTION_ATTRIBUTE
+                ? {
+                    ...attribute,
+                    enum: attribute.enum?.filter((action) => action !== HAND_OVER_ACTION),
+                  }
+                : attribute
+            );
         }
         if (s.kind === GLOBAL_PERMISSION_OBJECT && !isEnterprise) {
-          s.attributes = s.attributes.map((attribute) => {
-            if (attribute.name !== ACTION_ATTRIBUTE) return attribute;
-            return {
-              ...attribute,
-              choices: attribute.choices?.filter(({ name }) => name !== MANAGE_OWNERSHIP_ACTION),
-            };
-          });
+          s.attributes = s.attributes.map((attribute) =>
+            attribute.name === ACTION_ATTRIBUTE
+              ? {
+                  ...attribute,
+                  choices: attribute.choices?.filter(
+                    ({ name }) => name !== MANAGE_OWNERSHIP_ACTION
+                  ),
+                }
+              : attribute
+          );
         }
         s.relationships = sortByOrderWeight(s.relationships || []);
       });
