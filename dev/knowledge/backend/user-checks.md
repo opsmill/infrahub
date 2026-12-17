@@ -192,9 +192,9 @@ The import writes `fingerprint`, `dependencies` and `dependencies_complete` on t
 A check definition gets no fingerprint when it was created through the API, or before the first
 import after the upgrade.
 
-- A definition without a fingerprint runs every member in every proposed change and after every merge
-  (`DEFINITION_MISSING_FINGERPRINT`). It does not force the other definitions of its repository, and
-  an artifact or generator definition without a fingerprint does not force it.
+- A definition with a query and without a fingerprint runs every member in every proposed change and
+  after every merge (`DEFINITION_MISSING_FINGERPRINT`). It does not force the other definitions of its
+  repository, and an artifact or generator definition without a fingerprint does not force it.
 - A definition without a query can only come from the API, because the import always sets the query.
   It still runs, because a check reads its query from the Python class. A proposed change runs every
   member of it. After a merge and after an import it runs nothing, and the task log records one line
