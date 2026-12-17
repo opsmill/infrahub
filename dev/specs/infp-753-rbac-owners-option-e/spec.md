@@ -323,7 +323,7 @@ A customer on Infrahub Enterprise limits changes to the teams that own a node. I
 6. **Given** a delete that cascades to other nodes, **When** the mutation runs, **Then** the change check receives every node that the cascade removes, before anything is deleted.
 7. **Given** a create with a profile and an object template, **When** the mutation runs, **Then** the change check receives the node with the owners that apply after the creation, before the create is committed.
 8. **Given** a site rename that recomputes the names of devices, **When** the rename runs, **Then** the change check receives the site only, not the devices.
-9. **Given** Infrahub Community, **When** an administrator saves an object permission that applies to "owned nodes", or that grants the action for changing owners, **Then** Infrahub refuses it with a message that says that the value needs Infrahub Enterprise.
+9. **Given** Infrahub Community, **When** an administrator saves an object permission that applies to "owned nodes", or that has the action for changing owners, **Then** Infrahub refuses it with a message that says that the value needs Infrahub Enterprise.
 10. **Given** Infrahub Community and an object permission in the database that applies to "owned nodes", **When** a user who has only that permission changes a node, **Then** Infrahub refuses the change, because the permission gives no right.
 11. **Given** a list query that asks for the permissions of the user on each node, **When** the query runs on Infrahub Community, **Then** each node reports the same decision as the kind, as today.
 
@@ -519,7 +519,7 @@ The names of fields, filters and object file keys in this section follow the [en
   - Check: user story 6, scenario 8. A device template with 48 interfaces creates all of them with one call.
 - **FR-047**: Object permissions MUST have an "applies to" setting with three values: all nodes, owned nodes, nodes without owners. "All nodes" MUST be the default, and existing permissions MUST get it. Infrahub MUST also define an action for changing owners, which the `any` action does not include, and a global permission to manage ownership (D-14).
   - Check: an upgrade test, and the existing permission tests pass without changes.
-- **FR-048**: Infrahub Community MUST refuse to save an object permission whose "applies to" is not "all nodes", or that grants the action for changing owners, and MUST refuse to grant the global permission to manage ownership. The message MUST say that the value needs Infrahub Enterprise. If such a permission exists in the database, Infrahub Community MUST give it no right (D-14).
+- **FR-048**: Infrahub Community MUST refuse to save an object permission whose "applies to" is not "all nodes", or whose action is the action for changing owners, and MUST refuse to save the global permission to manage ownership. This refusal applies to a permission that allows and to a permission that denies. The message MUST say that the value needs Infrahub Enterprise. If such a permission exists in the database, Infrahub Community MUST give it no right (D-14).
   - Check: user story 6, scenarios 9 and 10.
 - **FR-049**: Users MUST be able to ask, in a list or a detail query, what they can do to each node (update, delete, change owners) and to each field (update). The answer MUST come from the same decision as the change check. In Infrahub Community, the answer MUST be the decision for the kind, as today.
   - Check: user story 6, scenario 11. For each case, the reported value matches the result of the mutation.
