@@ -15,7 +15,7 @@ from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.context import BranchContext, InfrahubContext
 from infrahub.core.constants import ValidatorConclusion, ValidatorState
-from infrahub.core.validators.checks_runner import run_checks_and_update_validator
+from infrahub.core.validators.checks_runner import run_checks_and_update_validator, run_checks_until_drained
 from infrahub.events.validator_action import ValidatorFailedEvent, ValidatorPassedEvent, ValidatorStartedEvent
 from tests.adapters.event import MemoryInfrahubEvent
 
@@ -142,3 +142,48 @@ async def test_run_checks_and_update_validator_emits_terminal_event_but_never_st
     # The validator did complete — so a completed-successfully validator still emits no started.
     assert validator.state.value == ValidatorState.COMPLETED.value
     assert validator.conclusion.value == case.expected_conclusion
+
+
+class FailingSaveValidator(FakeValidator):
+    async def save(self) -> None:
+        raise RuntimeError("The validator could not be saved")
+
+
+async def test_run_checks_until_drained_starts_the_checks_once_the_validator_is_in_progress() -> None:
+    validator = FakeValidator(validator_id="18b00000-0000-0000-0000-0000000000cc", kind="CoreUserValidator")
+    states_at_check_start: list[object | None] = []
+
+    async def check() -> ValidatorConclusion:
+        states_at_check_start.append(validator.state.value)
+        return ValidatorConclusion.SUCCESS
+
+    await run_checks_until_drained(
+        checks=[check(), check()],
+        validator=cast("CoreValidator", validator),
+        context=_make_context(),
+        event_service=MemoryInfrahubEvent(),
+        proposed_change_id="18b00000-0000-0000-0000-0000000000dd",
+    )
+
+    assert states_at_check_start == [ValidatorState.IN_PROGRESS.value, ValidatorState.IN_PROGRESS.value]
+    assert validator.state.value == ValidatorState.COMPLETED.value
+
+
+async def test_run_checks_until_drained_runs_no_check_when_the_validator_cannot_start() -> None:
+    validator = FailingSaveValidator(validator_id="18b00000-0000-0000-0000-0000000000ee", kind="CoreUserValidator")
+    started: list[str] = []
+
+    async def check() -> ValidatorConclusion:
+        started.append("check")
+        return ValidatorConclusion.SUCCESS
+
+    with pytest.raises(RuntimeError, match=r"^The validator could not be saved$"):
+        await run_checks_until_drained(
+            checks=[check()],
+            validator=cast("CoreValidator", validator),
+            context=_make_context(),
+            event_service=MemoryInfrahubEvent(),
+            proposed_change_id="18b00000-0000-0000-0000-0000000000ff",
+        )
+
+    assert started == []

@@ -29,14 +29,31 @@ async def run_checks_and_update_validator(
     Tasks are retrieved by completion order so as soon as we detect a failing check,
     we set validator conclusion to failure. A check that raises counts as a failing check.
     """
-    event_context = context.to_event_context()
+    await _start_validator(validator=validator)
+    await _complete_validator_from_checks(
+        checks=checks,
+        validator=validator,
+        context=context,
+        event_service=event_service,
+        proposed_change_id=proposed_change_id,
+    )
 
-    # First set validator to in progress, then wait for results
+
+async def _start_validator(validator: CoreValidator) -> None:
     validator.state.value = ValidatorState.IN_PROGRESS.value
     validator.started_at.value = Timestamp().to_string()
     validator.completed_at.value = ""
     await validator.save()
 
+
+async def _complete_validator_from_checks(
+    checks: Sequence[Awaitable[ValidatorConclusion]],
+    validator: CoreValidator,
+    context: InfrahubContext,
+    event_service: InfrahubEventService,
+    proposed_change_id: str,
+) -> None:
+    event_context = context.to_event_context()
     failed_early = False
 
     for earliest_task in asyncio.as_completed(checks):
@@ -113,11 +130,18 @@ async def run_checks_until_drained(
     A caller that holds a lock over the validator keeps it during these bounded waits; a check run that a worker has
     already started is not cancelled and can still write after them.
     """
+    try:
+        await _start_validator(validator=validator)
+    except BaseException:
+        # The checks have not started, so closing them keeps an error or a cancellation here from leaving them unawaited.
+        for check in checks:
+            check.close()
+        raise
     tasks = [asyncio.create_task(check) for check in checks]
 
     async def run_and_drain() -> None:
         try:
-            await run_checks_and_update_validator(
+            await _complete_validator_from_checks(
                 event_service=event_service,
                 checks=tasks,
                 validator=validator,
