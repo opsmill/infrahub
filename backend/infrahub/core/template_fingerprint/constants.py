@@ -1,0 +1,1 @@
+TEMPLATE_FINGERPRINT_LABEL = "TemplateFingerprint"

@@ -4,17 +4,17 @@
 
 ## `TemplateFingerprint` (Neo4j vertex, internal)
 
-One vertex per derived-value family, per kind and per branch that owns its own definitions. It is a `StandardNode` subclass (label = class name), like `Preference` and `Branch`. It is not part of the user schema, has no edges, and is not exposed in GraphQL, REST or the web interface (FR-011).
+One vertex per derived-value family, per kind and per branch that owns its own definitions. Its label is the constant `TEMPLATE_FINGERPRINT_LABEL`, and no Python class maps it: only `TemplateFingerprintRepository` reads and writes it (research Decision 2). It is not part of the user schema, has no edges, and is not exposed in GraphQL, REST or the web interface (FR-011).
 
 | Property | Type | Description |
 |---|---|---|
-| `uuid` | `str` | Set by `StandardNode` on creation. Not used for lookups |
+| `uuid` | `str` | Set by the upsert and insert-missing queries when they create the vertex. Not used for lookups |
 | `family` | `str` (`TemplateFamily` value) | `display_label_jinja2` or `human_friendly_id` |
 | `branch` | `str` | Name of the branch the fingerprint belongs to: the default branch, or a branch returned by `Registry.get_altered_schema_branches()` |
 | `kind` | `str` | Kind that defines the display label template or the HFID |
 | `fingerprint` | `str` | Value of `get_hash()` of the definition that was last applied on that branch (research Decision 11) |
 
-**Identity**: `(family, branch, kind)`. Uniqueness is kept by `MERGE` on these three properties inside the per-family distributed lock held through transaction completion (research Decisions 3 and 6). There is no database constraint.
+**Identity**: `(family, branch, kind)`. Uniqueness is kept by `MERGE` on these three properties inside the per-family distributed lock held through transaction completion, and the write queries lock each record's `Branch` vertex, which also serializes the batches of one branch (research Decisions 3 and 6). There is no database constraint.
 
 **Branch handling**: The branch is a plain property, as on `DiffRoot.diff_branch`. The vertex is not branch-aware and has no temporal history: an update overwrites `fingerprint`, a deletion removes the vertex (see plan.md, Complexity Tracking).
 
@@ -35,6 +35,7 @@ The values match the `TriggerType` values of the two families so that the carry-
 |---|---|---|---|
 | `FingerprintKey` | `family`, `branch`, `kind` | the collector and the repository | the decision and the repository |
 | `RecordedFingerprint` | `key: FingerprintKey`, `fingerprint: str` | `TemplateFingerprintRepository` reads (the `get_data()` of the Query result) | the decision |
+| `InsertMissingResult` | `created: int`, `skipped_branches: tuple[str, ...]` | `TemplateFingerprintRepository.insert_missing` | the carry-over and the first-start seed |
 | `SchemaFingerprints` | `family`, `by_branch: dict[str, dict[str, str]]` (branch → kind → fingerprint) for the default branch and every branch in scope | the collector, from the schema registry | the decision, the first-start seed |
 | `FingerprintDecision` | `to_recompute: list[str]` (kinds on the event branch), `to_record: list[RecordedFingerprint]`, `to_delete: list[FingerprintKey]`, `skipped_identical: list[str]` (for logging) | the decision | the setup flows |
 
