@@ -42,6 +42,7 @@ from .mutations.repository import (
 from .mutations.resource_manager.ip_pools import IPAddressPoolGetResource, IPPrefixPoolGetResource
 from .mutations.schema import SchemaDropdownAdd, SchemaDropdownRemove, SchemaEnumAdd, SchemaEnumRemove
 from .mutations.schema_change import (
+    SchemaChangeBeforeMergeResultCalculate,
     SchemaChangeStagedApply,
     SchemaChangeStagedDiscard,
     SchemaChangeStagedImpactCalculate,
@@ -68,6 +69,7 @@ from .queries import (
     InfrahubResourcePoolAllocated,
     InfrahubResourcePoolUtilization,
     InfrahubSchemaChange,
+    InfrahubSchemaChangeBeforeMergeResult,
     InfrahubSchemaChangeMergeApplication,
     InfrahubSearchAnywhere,
     InfrahubStatus,
@@ -91,6 +93,7 @@ QUERIES_REQUIRING_AUTHENTICATION = frozenset(
         "InfrahubUserPreferences",
         "InfrahubGlobalPreferences",
         "InfrahubSchemaChange",
+        "InfrahubSchemaChangeBeforeMergeResult",
         "InfrahubSchemaChangeMergeApplication",
     }
 )
@@ -123,6 +126,7 @@ class InfrahubBaseQuery(ObjectType):
 
     InfrahubSchemaChange = InfrahubSchemaChange
     InfrahubSchemaChangeMergeApplication = InfrahubSchemaChangeMergeApplication
+    InfrahubSchemaChangeBeforeMergeResult = InfrahubSchemaChangeBeforeMergeResult
 
     InfrahubTask = Task
     InfrahubEvent = Event
@@ -188,6 +192,12 @@ class InfrahubBaseMutation(ObjectType):
 
     RelationshipAdd = RelationshipAdd.Field()
     RelationshipRemove = RelationshipRemove.Field()
+    SchemaChangeBeforeMergeResultCalculate = SchemaChangeBeforeMergeResultCalculate.Field(
+        description=(
+            "Calculate and store the before-merge result for the branch of the request. Requires an authenticated "
+            "account and a non-default branch. Changes neither branch."
+        )
+    )
     SchemaChangeStagedImpactCalculate = SchemaChangeStagedImpactCalculate.Field(
         description="Calculate again the impact of the staged schema change of the branch of the request. Returns the task of the calculation."
     )

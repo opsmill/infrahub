@@ -1,18 +1,21 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from enum import Enum
 from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_NAMESPACE,
     SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_TTL_SECONDS,
+    SCHEMA_CHANGE_BEFORE_MERGE_RESULT_NOT_STARTED_ERROR,
+    SCHEMA_CHANGE_BEFORE_MERGE_RESULT_STOPPED_ERROR,
     SCHEMA_CHANGE_IMPACT_STAGE_WAITING,
 )
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
 
     from infrahub.core.schema_change.models import SchemaChangeImpact
     from infrahub.lock import InfrahubLock, InfrahubLockRegistry
@@ -43,6 +46,30 @@ class BeforeMergeCalculationStateReader:
         self.lock_registry = lock_registry
         self.grace_period_seconds = grace_period_seconds
         self.clock = clock
+
+    async def read_result(
+        self, *, record: SchemaChangeImpact, reread: Callable[[], Awaitable[SchemaChangeImpact | None]]
+    ) -> SchemaChangeImpact | None:
+        """Confirm an apparent interruption on the writer before reporting a failure to a polling client."""
+        state = await self.read(record=record)
+        if state not in {BeforeMergeCalculationState.NOT_STARTED, BeforeMergeCalculationState.STOPPED}:
+            return record
+
+        # A worker can store its result and release its lock between the first read and the lock check.
+        current = await reread()
+        if (
+            current is None
+            or current.uuid != record.uuid
+            or current.status is not SchemaChangeImpactStatus.RUNNING
+            or current.stage != record.stage
+        ):
+            return current
+        error = (
+            SCHEMA_CHANGE_BEFORE_MERGE_RESULT_NOT_STARTED_ERROR
+            if state is BeforeMergeCalculationState.NOT_STARTED
+            else SCHEMA_CHANGE_BEFORE_MERGE_RESULT_STOPPED_ERROR
+        )
+        return replace(current, status=SchemaChangeImpactStatus.FAILED, error=error, stage=None)
 
     async def read(self, *, record: SchemaChangeImpact) -> BeforeMergeCalculationState:
         if record.status is not SchemaChangeImpactStatus.RUNNING:

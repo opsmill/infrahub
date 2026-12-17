@@ -5,25 +5,38 @@ from typing import TYPE_CHECKING, Any
 from graphene import Field, Int, List, NonNull, String
 
 from infrahub.core.registry import registry
-from infrahub.core.schema_change.constants import SCHEMA_CHANGE_HISTORY_DEFAULT_LIMIT, SCHEMA_CHANGE_HISTORY_MAX_LIMIT
+from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_HISTORY_DEFAULT_LIMIT,
+    SCHEMA_CHANGE_HISTORY_MAX_LIMIT,
+)
 from infrahub.core.schema_change.enums import SchemaChangeStatus
-from infrahub.core.schema_change.factory import build_merge_application_repository, build_schema_change_history_reader
+from infrahub.core.schema_change.factory import (
+    build_before_merge_calculation_state_reader,
+    build_before_merge_result_repository,
+    build_schema_change_history_reader,
+)
 from infrahub.exceptions import AuthorizationError
 from infrahub.graphql.field_extractor import extract_graphql_fields
 from infrahub.graphql.loaders.schema_change import SchemaChangeLoaders
 from infrahub.graphql.resolvers.schema_change import (
-    build_schema_change_application_node,
+    build_schema_change_impact_node,
     build_schema_change_node,
+    get_latest_merge_application_node,
     validate_page_arguments,
 )
-from infrahub.graphql.types.schema_change import InfrahubSchemaChangeApplication, InfrahubSchemaChanges
+from infrahub.graphql.types.schema_change import (
+    InfrahubSchemaChangeApplication,
+    InfrahubSchemaChangeImpact,
+    InfrahubSchemaChanges,
+)
 from infrahub.graphql.types.schema_change import SchemaChangeStatus as SchemaChangeStatusType
 
 if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
 
+    from infrahub.core.schema_change.models import SchemaChangeImpact
     from infrahub.graphql.initialization import GraphqlContext
-    from infrahub.graphql.resolvers.schema_change import SchemaChangeApplicationNodeValue
+    from infrahub.graphql.resolvers.schema_change import SchemaChangeApplicationNodeValue, SchemaChangeImpactNodeValue
 
 
 async def infrahub_schema_change_resolver(
@@ -58,16 +71,15 @@ async def infrahub_schema_change_resolver(
     async with graphql_context.db.start_session(read_only=True) as db:
         reader = build_schema_change_history_reader(db=db)
         if "edges" in fields:
-            history_page = await reader.list_schema_changes(
+            entries = await reader.list_schema_change_entries(
                 branch=branch_name, limit=page.limit, offset=page.offset, statuses=statuses, ids=ids
             )
             loaders = SchemaChangeLoaders(open_session=graphql_context.db.start_session)
             result["edges"] = [
                 {"node": build_schema_change_node(entry=entry, loaders=loaders, default_branch=registry.default_branch)}
-                for entry in history_page.entries
+                for entry in entries
             ]
-            result["count"] = history_page.count
-        elif "count" in fields:
+        if "count" in fields:
             result["count"] = await reader.count_schema_changes(branch=branch_name, statuses=statuses, ids=ids)
 
     return result
@@ -122,14 +134,8 @@ async def infrahub_schema_change_merge_application_resolver(
     if graphql_context.account_session is None or not graphql_context.account_session.authenticated:
         raise AuthorizationError("Authentication is required to perform this operation")
 
-    async with graphql_context.db.start_session(read_only=True) as db:
-        merge = await build_merge_application_repository(db=db).get_latest_merge_application(
-            source_branch=source_branch
-        )
-    if merge is None:
-        return None
-    return build_schema_change_application_node(
-        application=merge.application,
+    return await get_latest_merge_application_node(
+        source_branch=source_branch,
         loaders=SchemaChangeLoaders(open_session=graphql_context.db.start_session),
         default_branch=registry.default_branch,
     )
@@ -146,5 +152,53 @@ InfrahubSchemaChangeMergeApplication = Field(
         "account."
     ),
     resolver=infrahub_schema_change_merge_application_resolver,
+    required=False,
+)
+
+
+async def infrahub_schema_change_before_merge_result_resolver(
+    root: dict,  # noqa: ARG001
+    info: GraphQLResolveInfo,
+) -> SchemaChangeImpactNodeValue | None:
+    """Resolve the current result without persisting a change when its worker stopped or never started.
+
+    Raises:
+        AuthorizationError: When the request has no authenticated account.
+
+    """
+    graphql_context: GraphqlContext = info.context
+    if graphql_context.account_session is None or not graphql_context.account_session.authenticated:
+        raise AuthorizationError("Authentication is required to perform this operation")
+
+    if graphql_context.branch.is_default:
+        return None
+
+    async def read_record(*, read_only: bool = False) -> SchemaChangeImpact | None:
+        async with graphql_context.db.start_session(read_only=read_only) as db:
+            return await build_before_merge_result_repository(db=db).get(branch=graphql_context.branch.name)
+
+    record = await read_record(read_only=True)
+    if record is None:
+        return None
+    record = await build_before_merge_calculation_state_reader().read_result(record=record, reread=read_record)
+    if record is None:
+        return None
+    return build_schema_change_impact_node(
+        impact=record,
+        loaders=SchemaChangeLoaders(open_session=graphql_context.db.start_session),
+        default_branch=registry.default_branch,
+    )
+
+
+InfrahubSchemaChangeBeforeMergeResult = Field(
+    InfrahubSchemaChangeImpact,
+    description=(
+        "Retrieve the stored before-merge result of the branch of the request. Null for the default branch or when "
+        "none is stored. Requires an authenticated account. Even when the result is not refused, it does not cover "
+        "data conflicts, which the Data check of the proposed change lists. No validator of a proposed change holds "
+        "the outcome of the schema checks. If the previous result was complete when you requested the pipeline, "
+        "wait for a different result ID. The pipeline can reuse a running calculation."
+    ),
+    resolver=infrahub_schema_change_before_merge_result_resolver,
     required=False,
 )
