@@ -137,8 +137,7 @@ async def gather_trigger_computed_attribute_jinja2(
         for computed_attribute, trigger_nodes in mapping.items():
             for trigger_node in trigger_nodes:
                 if trigger_node.targets_self:
-                    # A change to the node's own fields is recomputed while the node is written, and
-                    # the setup flow reads template changes from the schema.
+                    # Saving a node already recomputes the values that read its own fields.
                     continue
                 trigger = ComputedAttrJinja2TriggerDefinition.from_computed_attribute(
                     branch=branch_scope,

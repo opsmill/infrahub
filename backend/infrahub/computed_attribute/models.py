@@ -107,11 +107,6 @@ class ComputedAttrJinja2TriggerDefinition(TriggerBranchDefinition):
     template_hash: str
     trigger_kind: str
 
-    @property
-    def targets_self(self) -> bool:
-        """Determine if the specific trigger definition targets the actual node kind of the computed attribute."""
-        return self.trigger_kind == self.computed_attribute.kind
-
     def get_description(self) -> str:
         return f"{super().get_description()} | hash:{self.template_hash}"
 

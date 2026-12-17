@@ -22,6 +22,7 @@ from infrahub.events import BranchDeletedEvent
 from infrahub.events.limits import get_submission_chunk_size
 from infrahub.events.models import EventContext  # noqa: TC001  needed for prefect flow
 from infrahub.events.schema_action import ChangedElementsPayload  # noqa: TC001  needed for prefect flow
+from infrahub.exceptions import SchemaNotFoundError
 from infrahub.git.repository import get_initialized_repo
 from infrahub.trigger.models import TriggerSetupReport, TriggerType
 from infrahub.trigger.setup import setup_triggers, setup_triggers_specific
@@ -636,10 +637,13 @@ async def computed_attribute_setup_jinja2(
             gatherer=gather_trigger_computed_attribute_jinja2, trigger_type=TriggerType.COMPUTED_ATTR_JINJA2
         )
 
-        # A branch that shares the default branch schema has no computed attribute of its own to recompute.
-        owns_schema = branch_name == registry.default_branch or branch_name in registry.get_altered_schema_branches()
+        # A deleted branch has nothing left to recompute, and a branch that shares the default branch
+        # schema has no computed attribute of its own to recompute.
+        recomputes_branch = event_name != BranchDeletedEvent.event_name and (
+            branch_name == registry.default_branch or branch_name in registry.get_altered_schema_branches()
+        )
         jinja2_trigger_nodes: dict[ComputedAttributeTarget, list[ComputedAttributeTriggerNode]] = {}
-        if owns_schema:
+        if recomputes_branch:
             schema_branch = registry.schema.get_schema_branch(name=branch_name)
             jinja2_trigger_nodes = schema_branch.computed_attributes.get_jinja2_trigger_nodes()
 
@@ -687,9 +691,6 @@ async def computed_attribute_setup_jinja2(
                 )
             candidates = [targets_by_ref[ref] for ref in scoping_report.selected]
 
-        if event_name == BranchDeletedEvent.event_name:
-            candidates = []
-
         default_schema_branch = registry.schema.get_schema_branch(name=registry.default_branch)
         for candidate in candidates:
             if branch_name != registry.default_branch and _has_default_branch_template(
@@ -716,11 +717,13 @@ async def computed_attribute_setup_jinja2(
 
 def _has_default_branch_template(default_schema_branch: SchemaBranch, target: ComputedAttributeTarget) -> bool:
     """Whether the default branch defines the same computed attribute with the same template."""
-    if target.attribute.computed_attribute is None or not default_schema_branch.has(name=target.kind):
+    if target.attribute.computed_attribute is None:
         return False
-    default_attribute = default_schema_branch.get(name=target.kind, duplicate=False).get_attribute_or_none(
-        name=target.attribute.name
-    )
+    try:
+        default_schema = default_schema_branch.get(name=target.kind, duplicate=False)
+    except SchemaNotFoundError:
+        return False
+    default_attribute = default_schema.get_attribute_or_none(name=target.attribute.name)
     if default_attribute is None or default_attribute.computed_attribute is None:
         return False
     return default_attribute.computed_attribute.get_hash() == target.attribute.computed_attribute.get_hash()

@@ -66,10 +66,9 @@ class TestJinja2ComputedAttributeWithRelationship(TestInfrahubApp):
         """
         triggers = await gather_trigger_computed_attribute_jinja2(db=db)
 
-        remote_triggers = [t for t in triggers if not t.targets_self]
-        assert len(remote_triggers) == 1, "Expected exactly one remote trigger"
+        assert len(triggers) == 1, "Expected exactly one remote trigger"
 
-        trigger_def = remote_triggers[0]
+        trigger_def = triggers[0]
         assert isinstance(trigger_def.trigger.match_related, dict)
         fields = trigger_def.trigger.match_related["infrahub.field.name"]
         assert sorted(fields) == ["color", "description", "name"], (
