@@ -14,6 +14,8 @@ from infrahub_sdk.context import ContextAccount, RequestContext
 from infrahub_sdk.exceptions import GraphQLError
 from infrahub_sdk.protocols import CoreDataCheck, CoreProposedChange, CoreStandardCheck, CoreUserValidator
 
+from infrahub.core.branch import Branch
+from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import SYSTEM_USER_ID, InfrahubKind, ValidatorConclusion
 from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.diff.model.path import BranchTrackingId
@@ -41,7 +43,6 @@ if TYPE_CHECKING:
 
     from infrahub_sdk import InfrahubClient
 
-    from infrahub.core.branch import Branch
     from infrahub.core.diff.coordinator import DiffCoordinator
     from infrahub.core.diff.diff_locker import DiffLocker
     from infrahub.core.merge.schema_gate import MergeSchemaGate
@@ -238,10 +239,13 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
         # Try to merge and ensure the proposed change is back to open state
         # -------------------------------------------------
         proposed_change_create.state.value = ProposedChangeState.MERGED.value
-        with pytest.raises(
-            GraphQLError, match="Data conflicts found on branch and missing decisions about what branch to keep"
-        ):
+        with pytest.raises(GraphQLError) as exc_info:
             await proposed_change_create.save()
+
+        assert [error["message"] for error in exc_info.value.errors] == [
+            "Data conflicts found on branch and missing decisions about what branch to keep"
+        ]
+        assert (await Branch.get_by_name(db=db, name="conflict_data")).status is BranchStatus.OPEN
 
         proposed_change_after = await client.get(kind=CoreProposedChange, id=proposed_change_create.id)
         assert proposed_change_after.state.value == ProposedChangeState.OPEN.value

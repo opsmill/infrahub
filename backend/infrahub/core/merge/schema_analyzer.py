@@ -6,8 +6,6 @@ from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.models import SchemaUpdateValidationResult
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators import CONSTRAINT_VALIDATOR_MAP
-from infrahub.exceptions import DatabaseError, QueryTimeoutError, SchemaNotFoundError, ValidationError
-from infrahub.log import get_logger
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -17,8 +15,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema.manager import SchemaDiff, SchemaManager
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
-
-log = get_logger()
 
 
 class MergeSchemaAnalyzer:
@@ -121,23 +117,6 @@ class MergeSchemaAnalyzer:
             common_ancestor=common_ancestor_schema,
         )
         return candidate_schema
-
-    async def get_candidate_schema_for_check(self) -> SchemaBranch:
-        """Return the candidate schema, keeping the destination's value of each cleared field when a read it needs fails.
-
-        A check reports on the branch without changing it, so it continues without the cleared values instead of failing.
-        """
-        try:
-            return await self.get_candidate_schema()
-        except (ValueError, ValidationError, SchemaNotFoundError, DatabaseError, QueryTimeoutError):
-            log.warning(
-                f"Unable to read the schema changes of branch '{self.source_branch.name}' or the schema of "
-                f"'{self.destination_branch.name}' at its creation, the candidate schema keeps the destination's value "
-                "of each field the branch cleared",
-                branch=self.source_branch.name,
-                exc_info=True,
-            )
-            return self._get_overlaid_schema()
 
     def _get_overlaid_schema(self) -> SchemaBranch:
         # For now, we retrieve the latest schema for each branch from the registry
