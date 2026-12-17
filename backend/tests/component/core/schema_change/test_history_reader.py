@@ -32,6 +32,7 @@ from tests.component.core.schema_change.helpers import (
     seed_application_with_steps,
     seed_impact_with_steps,
     stage_with_completed_impact,
+    store_applied_schema_change,
     store_failed_apply,
 )
 from tests.helpers.planner_statistics import refresh_planner_statistics
@@ -1533,3 +1534,37 @@ async def test_migrations_of_an_operation_list_the_records_of_its_applications_t
     assert _describe_links(whole_page[key]) == (2, [applied_record, planned_record])
     assert _describe_links(first_page[key]) == (2, [applied_record])
     assert _describe_links(second_page[key]) == (2, [planned_record])
+
+
+async def test_list_places_a_staged_schema_change_at_the_time_it_was_applied_and_one_not_applied_at_its_creation(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    repository = build_schema_change_repository(db=db)
+    operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    applied_later = await stage_with_completed_impact(db=db, branch=BRANCH_WITH_CHANGES, operations=operations)
+    loaded = await store_applied_schema_change(
+        repository=repository, branch=BRANCH_WITH_CHANGES, operations=operations, version=1
+    )
+    applied_at = Timestamp()
+    started = await repository.start_staged_apply(
+        schema_change_id=applied_later.schema_change_id,
+        branch=BRANCH_WITH_CHANGES,
+        at=applied_at,
+        branch_schema_changed_at=None,
+        user_id=STAGING_USER_ID,
+    )
+    assert started is not None
+    assert await repository.mark_staged_applied(
+        application_id=started.application_id,
+        version=2,
+        parent_id=loaded.schema_change_id,
+        applied_at=applied_at,
+        user_id=STAGING_USER_ID,
+    )
+    not_applied = await stage_with_completed_impact(db=db, branch=BRANCH_WITH_CHANGES, operations=operations)
+
+    page = await build_schema_change_history_reader(db=db).list_schema_changes(
+        branch=BRANCH_WITH_CHANGES, limit=10, offset=0
+    )
+
+    assert _ids(page) == [not_applied.schema_change_id, applied_later.schema_change_id, loaded.schema_change_id]
