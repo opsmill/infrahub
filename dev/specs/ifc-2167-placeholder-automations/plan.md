@@ -96,7 +96,8 @@ backend/infrahub/
 │   ├── placeholder_fingerprint_recorder.py # NEW: parse eligible placeholder automations into records
 │   ├── constants.py                        # TRIGGER_PLACEHOLDER_FIELD kept: the carry-over matches on it
 │   └── tasks.py                            # trigger_configure_all: commit both families from live automations before setup_triggers
-├── workflows/initialization.py             # setup_task_manager_identifiers: first-start seed
+├── workflows/initialization.py             # seed_template_fingerprints: first-start seed
+├── services/adapters/workflow/worker.py    # initial setup: identifiers and seed under both family locks
 ├── display_labels/
 │   ├── models.py                           # stop emitting the self-targeting placeholder definitions
 │   └── tasks.py                            # display_labels_setup_jinja2: lock, carry-over, decision, submit, record
