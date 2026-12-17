@@ -216,6 +216,28 @@ BUILD_TEST_CASES: list[BuildTestCase] = [
         ],
     ),
     BuildTestCase(
+        name="node_event_with_an_undefined_action_is_ignored",
+        events=[
+            NodeUpdatedEvent(
+                meta=_meta(),
+                kind=PERSON_KIND,
+                node_id=PERSON_ID,
+                action=MutationAction.UNDEFINED,
+                changelog=_changelog(node_id=PERSON_ID, kind=PERSON_KIND, display_label="John", hfid=["John"]),
+            ),
+            updated(node_id=SECOND_PERSON_ID, kind=PERSON_KIND, display_label="Jane", hfid=["Jane"]),
+        ],
+        expected=[
+            AffectedNode(
+                id=SECOND_PERSON_ID,
+                kind=PERSON_KIND,
+                action=MutationAction.UPDATED,
+                display_label="Jane",
+                hfid=("Jane",),
+            )
+        ],
+    ),
+    BuildTestCase(
         name="proposed_change_thread_event_is_ignored",
         events=[thread_created()],
         expected=[],

@@ -53,7 +53,8 @@ class AffectedNodesSource(Protocol):
 @dataclass(frozen=True)
 class _Candidate:
     node: AffectedNode
-    labelled_by_node_event: bool
+    labels_from_node_changelog: bool
+    """True when the labels come from the changelog of a node event, so a known changelog does not replace them."""
 
 
 class AffectedNodesBuilder:
@@ -71,7 +72,7 @@ class AffectedNodesBuilder:
         affected_nodes: list[AffectedNode] = []
         for candidate in candidates.values():
             changelog = changelogs_by_id.get(candidate.node.id)
-            if candidate.labelled_by_node_event or changelog is None:
+            if candidate.labels_from_node_changelog or changelog is None:
                 affected_nodes.append(candidate.node)
                 continue
             affected_nodes.append(
@@ -89,6 +90,9 @@ class AffectedNodesBuilder:
     def _candidates_from_event(event: InfrahubEvent) -> list[_Candidate]:
         match event:
             case NodeCreatedEvent() | NodeUpdatedEvent() | NodeDeletedEvent():
+                # An UNDEFINED action has no rank and no GraphQL value, so the node event lists nothing.
+                if event.action not in ACTION_PRECEDENCE:
+                    return []
                 return [
                     _Candidate(
                         node=AffectedNode(
@@ -98,7 +102,7 @@ class AffectedNodesBuilder:
                             display_label=_display_label(changelog=event.changelog),
                             hfid=_hfid(changelog=event.changelog),
                         ),
-                        labelled_by_node_event=True,
+                        labels_from_node_changelog=True,
                     )
                 ]
             case GroupMutatedEvent():
@@ -108,7 +112,7 @@ class AffectedNodesBuilder:
                         node=AffectedNode(
                             id=node.id, kind=node.kind, action=MutationAction.UPDATED, display_label=None, hfid=None
                         ),
-                        labelled_by_node_event=False,
+                        labels_from_node_changelog=False,
                     )
                     for node in named_nodes
                 ]
@@ -121,7 +125,7 @@ class AffectedNodesBuilder:
         current_rank = ACTION_PRECEDENCE[current.node.action]
         if candidate_rank != current_rank:
             return candidate_rank > current_rank
-        return candidate.labelled_by_node_event and not current.labelled_by_node_event
+        return candidate.labels_from_node_changelog and not current.labels_from_node_changelog
 
 
 def _display_label(changelog: NodeChangelog) -> str | None:
