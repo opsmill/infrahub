@@ -72,8 +72,9 @@ class TestGlobalPermissionsCrud:
         await admin_page.get_by_test_id("create-object-button").click()
         await admin_page.get_by_label("Action *").click()
         await admin_page.get_by_role("option", name="Update Object Hfid Display").click()
-        await admin_page.get_by_label("Decision").click()
-        await admin_page.get_by_role("option", name="Deny").click()
+        decision = admin_page.get_by_role("radiogroup", name="Decision")
+        await expect(decision.get_by_role("radio", name=re.compile(r"^Allow"))).to_be_checked()
+        await decision.get_by_text(re.compile(r"^Deny")).click()
         await admin_page.get_by_label("Roles").click()
         await admin_page.get_by_role("option", name="Anonymous User").click()
         await admin_page.get_by_label("Roles").click()
@@ -90,12 +91,12 @@ class TestGlobalPermissionsCrud:
         await admin_page.get_by_test_id("actions-cell-global:update_object_hfid_display_label:deny").click()
         await admin_page.get_by_role("menuitem", name="Edit").click()
         await expect(admin_page.get_by_label("Action *")).to_contain_text("Update Object Hfid Display")
-        await expect(admin_page.get_by_label("Decision")).to_contain_text("Deny")
+        decision = admin_page.get_by_role("radiogroup", name="Decision")
+        await expect(decision.get_by_role("radio", name=re.compile(r"^Deny"))).to_be_checked()
         await expect(admin_page.get_by_label("Roles").locator("..")).to_contain_text("Anonymous User")
 
         # change decision to Allow and save
-        await admin_page.get_by_label("Decision").click()
-        await admin_page.get_by_role("option", name="Allow").click()
+        await decision.get_by_text(re.compile(r"^Allow")).click()
         await admin_page.get_by_role("button", name="Save").click()
         await expect(admin_page.get_by_text("Global permission updated!")).to_be_visible()
 

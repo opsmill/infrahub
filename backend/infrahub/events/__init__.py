@@ -22,6 +22,7 @@ from .proposed_change_action import (
     ProposedChangeThreadUpdatedEvent,
 )
 from .repository_action import CommitUpdatedEvent
+from .schema_change_action import SchemaChangeDiscardedEvent, SchemaChangeStagedEvent
 from .trace_action import TraceSampleRatioUpdatedEvent
 from .validator_action import ValidatorFailedEvent, ValidatorPassedEvent, ValidatorStartedEvent
 
@@ -54,6 +55,8 @@ __all__ = [
     "ProposedChangeReviewRequestedEvent",
     "ProposedChangeThreadCreatedEvent",
     "ProposedChangeThreadUpdatedEvent",
+    "SchemaChangeDiscardedEvent",
+    "SchemaChangeStagedEvent",
     "TraceSampleRatioUpdatedEvent",
     "ValidatorFailedEvent",
     "ValidatorPassedEvent",

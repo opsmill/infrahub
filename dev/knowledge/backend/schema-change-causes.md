@@ -11,14 +11,15 @@ Setting `unique: true` on `serial` states `attribute.unique.update` on `serial` 
 `node.uniqueness_constraints.update` on the kind, because processing adds `serial__value` to the
 uniqueness constraints.
 
-Four readers use the causes: the stored edge from an operation to the migration records it caused
-(see [Schema Changes](schema-changes.md#the-records-and-their-edges)), the refusal text of a schema
-load and check, the refusal text of a merge by the validations of its schema changes, and a warning
-for a migration without a cause.
+Four readers use the causes: the stored edges from an operation to the migration and validation
+records it caused (see [Schema Changes](schema-changes.md#the-records-and-their-edges)), which the
+GraphQL query returns, the refusal text of a schema load and check, the refusal text of a merge by the
+validations of its schema changes, and a warning for a migration without a cause.
 
-The GraphQL enum `SchemaChangeMigrationCause` holds the values of `SchemaOperationCause` under another
-name: the GraphQL query returns the causes of migrations only, while the Python enum also holds the
-causes of the validations that the refusal text names.
+The GraphQL enums `SchemaChangeMigrationCause` and `SchemaChangeValidationCause` hold the values of
+`SchemaOperationCause` under two names, so that each describes its values for a migration or for a
+validation. The query returns them on the `migrations` of an operation and on the `causes` of a
+migration or a validation record ([Reading the history](schema-changes.md#reading-the-history)).
 
 ## A step of schema processing returns its derivation records
 

@@ -32,11 +32,12 @@ class RecordingLock(InfrahubLock):
         in_multi: bool = False,
         metrics: bool = True,
         ttl: int | None = None,
+        renew: bool = False,
         *,
         timeline: LockTimeline,
         gates: dict[str, LockGate],
     ) -> None:
-        super().__init__(name=name, connection=connection, in_multi=in_multi, metrics=metrics, ttl=ttl)
+        super().__init__(name=name, connection=connection, in_multi=in_multi, metrics=metrics, ttl=ttl, renew=renew)
         self._timeline = timeline
         self._gates = gates
 
@@ -166,13 +167,14 @@ class RecordingLockRegistry(InfrahubLockRegistry):
             gates=self.gates,
         )
 
-    def _create_lock(self, name: str, in_multi: bool, metrics: bool, ttl: int | None) -> InfrahubLock:
+    def _create_lock(self, name: str, in_multi: bool, metrics: bool, ttl: int | None, renew: bool) -> InfrahubLock:
         return RecordingLock(
             name=name,
             connection=self.connection,
             in_multi=in_multi,
             metrics=metrics,
             ttl=ttl,
+            renew=renew,
             timeline=self.timeline,
             gates=self.gates,
         )
