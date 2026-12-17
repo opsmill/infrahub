@@ -1,0 +1,53 @@
+changelog/+merge-constraint-check-error-text.changed.md
+  s_85f9bca5bfed6a::t_89b77cd3f58387 1
+changelog/+pre-merge-schema-checks.added.md
+  s_85f9bca5bfed6a::t_cdfa0aefc08f0f 1
+changelog/+proposed-change-schema-validation-refusal.changed.md
+  s_85f9bca5bfed6a::t_d0788924b7e8fe 1
+changelog/+schema-integrity-check.removed.md
+  s_85f9bca5bfed6a::t_cec1614f9008a9 1
+dev/guidelines/checks-pipeline.md
+  s_85f9bca5bfed6a::t_689c08c207c839 9-10,39-48
+dev/knowledge/backend/branch-status.md
+  s_85f9bca5bfed6a::t_8b8d7153edfe0e 133
+dev/knowledge/backend/merge-schema-checks.md
+  s_85f9bca5bfed6a::t_78d93a61132270 5-6,58,60-64,105-107
+dev/knowledge/backend/schema-change-merge.md
+  s_85f9bca5bfed6a::t_307739018f5052 28-32,111-113,115-116,139,142-153,162-163,317-378
+dev/knowledge/backend/schema-change-recording.md
+  s_85f9bca5bfed6a::t_cf5ea77059cbf2 172-181,193,197-205,209
+dev/knowledge/backend/schema-change-staging.md
+  s_85f9bca5bfed6a::t_a59d27e36a4a2a 107-110,157-160,337,355-358
+dev/knowledge/backend/schema-changes.md
+  s_85f9bca5bfed6a::t_a2472097eda191 33,84-88,92,119-120,168-169,207-208,216-217,280,305-306,336-339,365-368,391-393,395-397
+dev/knowledge/backend/schema-load.md
+  s_85f9bca5bfed6a::t_76b3b0ce9f9c0b 155-158,163,168-170,185-187
+dev/knowledge/backend/telemetry.md
+  s_85f9bca5bfed6a::t_8a315ac633495d 54,269-272
+docs/docs/branches/merge.mdx
+  s_85f9bca5bfed6a::t_281cd496398aa4 13-15,105,181
+docs/docs/branches/parallel-branches.mdx
+  s_85f9bca5bfed6a::t_a3925919b185b0 52
+docs/docs/branches/resolve-conflicts.mdx
+  s_85f9bca5bfed6a::t_caee42bfa5fbab 18,106-107
+docs/docs/learn/tutorials/review-and-merge-a-change.mdx
+  s_85f9bca5bfed6a::t_acde746c9c410b 58,60,62
+docs/docs/proposed-changes/overview.mdx
+  s_85f9bca5bfed6a::t_1ed11111504ab9 39,41,43,45,47-48,52-126,144-146,221,225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9d437c7583e424cbc14a96a6724e2ae0cfd02381",
+  "prompts": {},
+  "sessions": {
+    "s_85f9bca5bfed6a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28356-a95a-77d0-b385-c40de3888768",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
