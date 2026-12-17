@@ -38,6 +38,7 @@ import { useOperationTarget } from "@/entities/schema-changes/ui/operation-targe
 import { useCalculateBeforeMergeResult } from "@/entities/schema-changes/ui/queries/calculate-before-merge-result.mutation";
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
 import { useGetMergeApplication } from "@/entities/schema-changes/ui/queries/get-merge-application.query";
+import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
 import { useGetSchemaChangeOperationCounts } from "@/entities/schema-changes/ui/queries/get-schema-change-operation-counts.query";
 import { useGetSchemaChangeToMergeCount } from "@/entities/schema-changes/ui/queries/get-schema-changes-to-merge.query";
 import {
@@ -49,7 +50,10 @@ import {
   OUT_OF_DATE_LOOK,
 } from "@/entities/schema-changes/ui/result-on-main.view";
 import { STATUS_TONE_TEXT } from "@/entities/schema-changes/ui/schema-change.view";
-import { useLoadedSchemaChanges } from "@/entities/schema-changes/ui/schema-change-history";
+import {
+  useLoadedSchemaChanges,
+  useSchemaChangeHistory,
+} from "@/entities/schema-changes/ui/schema-change-history";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 
 /** The schema change of the branch that a step applies, as the history lists it: by its ID, or by its version. */
@@ -172,9 +176,24 @@ interface MergeOnMainBandProps {
 }
 
 /**
+ * Whether the selected entry of the history is the staged schema change, which the history lists
+ * first and so selects when nothing else is selected.
+ */
+function useIsStagedSchemaChangeSelected(branchName: string, enabled: boolean): boolean {
+  const { scope } = useSchemaChangeHistory();
+  const [selectedId] = useSelectedSchemaChangeId();
+  const { data: staged } = useGetStagedSchemaChange(
+    { branchName },
+    { enabled: enabled && scope === "BRANCH" }
+  );
+  return scope === "BRANCH" && !!staged && (selectedId ?? staged.id) === staged.id;
+}
+
+/**
  * What merging the branch into the default branch would do, under the header of the view: the
  * result of the last check, its time, the button that checks again, and the operations of the merge
- * by their outcome. It does not follow the selected schema change.
+ * by their outcome. A merge never applies the staged schema, so the button that checks again does
+ * not show while the staged schema is selected.
  */
 export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
   const defaultBranch = useDefaultBranch();
@@ -191,6 +210,7 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
     { branchName },
     { enabled: isMergeable && !isMerged }
   );
+  const isStagedSelected = useIsStagedSchemaChangeSelected(branchName, isMergeable && !isMerged);
 
   if (!isMergeable) return null;
   const main = defaultBranch.name;
@@ -298,11 +318,13 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
               />
             </span>
           )}
-          <CheckMergeButton
-            result={result}
-            isPending={calculate.isPending}
-            onPress={() => calculate.mutate({ branch: branchName })}
-          />
+          {!isStagedSelected && (
+            <CheckMergeButton
+              result={result}
+              isPending={calculate.isPending}
+              onPress={() => calculate.mutate({ branch: branchName })}
+            />
+          )}
         </div>
       </div>
       {isChecking ? (

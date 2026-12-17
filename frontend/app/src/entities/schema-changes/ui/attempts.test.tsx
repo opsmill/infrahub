@@ -330,6 +330,30 @@ describe("the attempts that did not change the schema", () => {
     ).toBeTruthy();
   });
 
+  test.each([
+    ["is selected", "", 0],
+    ["is not selected", "?schema_change=change-2", 1],
+  ])(
+    "offers to check the merge again only when the staged schema %s",
+    async (_, search, buttonCount) => {
+      // GIVEN
+      mockBranch({ branchName: "branch-1", staged: generateApplyRefusedWire() });
+      mockMergeAttempt(null);
+      window.history.replaceState(null, "", `${initialPath}${search}`);
+
+      // WHEN
+      const screen = await renderBranchTab("branch-1");
+
+      // THEN
+      const band = screen.getByRole("region", { name: "Merge into main" });
+      await expect.element(band.getByText(/^Merging is not available/)).toBeVisible();
+      await expect
+        .element(screen.getByRole("navigation", { name: "Newer and older schema changes" }))
+        .toBeVisible();
+      expect(band.getByRole("button", { name: /^Check/ }).elements()).toHaveLength(buttonCount);
+    }
+  );
+
   test("lists the operations that the last merge left out of each schema change, with the reason", async () => {
     // GIVEN
     mockBranch({ branchName: "asset-tag-unique" });
