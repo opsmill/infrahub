@@ -5,6 +5,33 @@ import re
 # ruff: noqa: ARG002
 from .base import DatabaseDialect
 
+
+def _explicit_edge_branches(variable: str, following_step: str) -> tuple[re.Pattern[str], str]:
+    """Replace the `WITH *` of the edge branches step inside a `COLLECT { }` by the variables it keeps.
+
+    Memgraph drops the variables matched in a `COLLECT { }` on `WITH *`. `variable` is the vertex the step goes on to
+    read, and `following_step` the start of the step that follows.
+    """
+    pattern = re.compile(
+        r"WITH \*(, edge\.branch AS edge_branch, edge\.from AS edge_from, edge\.to AS edge_to\n\s*)"
+        r"WITH \*(, CASE(?:(?!END AS edge_branches).)*END AS edge_branches\n\s*WHERE [^\n]*\n\s*)"
+        rf"({re.escape(following_step)})",
+        re.DOTALL,
+    )
+    keep_first = f"edge, hidden, branch_windows, {variable}"
+    keep_second = f"hidden, branch_windows, {variable}, edge_branch, edge_from, edge_to"
+    return pattern, rf"WITH {keep_first}\1WITH {keep_second}\2\3"
+
+
+def _carry_outer_variables(vertex: str, variables: str) -> tuple[re.Pattern[str], str]:
+    """Keep the variables of the enclosing query through the first `WITH`s of a `COLLECT { }`.
+
+    Memgraph fails to plan a filter on one of these variables once a `WITH` of the `COLLECT { }` has not listed it.
+    """
+    pattern = re.compile(rf"WITH DISTINCT {vertex}\n(\s*)WITH {vertex}, COLLECT \{{")
+    return pattern, rf"WITH DISTINCT {vertex}, {variables}\n\1WITH {vertex}, {variables}, COLLECT {{"
+
+
 # Memgraph requires a WITH before an ORDER BY that follows a WITH ... WHERE
 MEMGRAPH_REGEX_REPLACEMENTS = (
     (
@@ -18,6 +45,14 @@ MEMGRAPH_REGEX_REPLACEMENTS = (
         ),
         r"\1\2WITH r\n\2\3",
     ),
+    # reverse() only accepts a string on Memgraph
+    (re.compile(r"reverse\(range\(0, ([^()]+)\)\)"), r"range(\1, 0, -1)"),
+    _carry_outer_variables(
+        vertex="element_attr", variables="element, node_branches, deleting_branches, branch_windows"
+    ),
+    _carry_outer_variables(vertex="rel", variables="node, element, node_branches, deleting_branches, branch_windows"),
+    _explicit_edge_branches(variable="peer", following_step="WITH peer.uuid AS element_value"),
+    _explicit_edge_branches(variable="av", following_step='WITH CASE WHEN av.value = $null_value THEN "" ELSE'),
 )
 
 
