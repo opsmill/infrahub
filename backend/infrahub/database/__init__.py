@@ -443,6 +443,10 @@ class InfrahubDatabase:
 
             runtime = self.default_neo4j_runtime
 
+            if self.db_type == DatabaseType.MEMGRAPH:
+                # Memgraph does not parse Neo4j planner hints
+                query = self.dialect.adapt_index_hints(query)
+
             if self.db_type == DatabaseType.NEO4J:
                 query_config = self.queries_names_to_config.get(name, None)
 
