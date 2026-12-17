@@ -128,6 +128,15 @@ RUN_GENERATOR_AS_CHECK = WorkflowDefinition(
     tags=[WorkflowTag.DATABASE_CHANGE],
 )
 
+REQUEST_CHECK_DEFINITION_RUN = WorkflowDefinition(
+    name="request-check-definition-run",
+    type=WorkflowType.CORE,
+    module="infrahub.checks.tasks",
+    function="request_check_definition_run",
+    tags=[WorkflowTag.DATABASE_CHANGE],
+)
+
+
 REQUEST_GENERATOR_DEFINITION_RUN = WorkflowDefinition(
     name="request-generator-definition-run",
     type=WorkflowType.CORE,
@@ -565,6 +574,20 @@ REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS = WorkflowDefinition(
     function="repository_checks",
 )
 
+REQUEST_PROPOSED_CHANGE_USER_CHECKS = WorkflowDefinition(
+    name="proposed-changed-user-checks",
+    type=WorkflowType.INTERNAL,
+    module="infrahub.proposed_change.tasks",
+    function="request_proposed_change_user_checks",
+)
+
+REQUEST_USER_CHECK_DEFINITION_CHECK = WorkflowDefinition(
+    name="user-check-definition-validation",
+    type=WorkflowType.INTERNAL,
+    module="infrahub.proposed_change.tasks",
+    function="validate_user_check_definition",
+)
+
 REQUEST_ARTIFACT_DEFINITION_CHECK = WorkflowDefinition(
     name="artifacts-generation-validation",
     type=WorkflowType.INTERNAL,
@@ -610,25 +633,11 @@ GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE = WorkflowDefinition(
     function="create",
 )
 
-GIT_REPOSITORY_USER_CHECKS_DEFINITIONS_TRIGGER = WorkflowDefinition(
-    name="git-repository-user-checks-definition-trigger",
-    type=WorkflowType.USER,
-    module="infrahub.git.tasks",
-    function="trigger_repository_user_checks_definitions",
-)
-
 GIT_REPOSITORY_USER_CHECK_RUN = WorkflowDefinition(
     name="git-repository-run-user-check",
     type=WorkflowType.USER,
     module="infrahub.git.tasks",
     function="run_user_check",
-)
-
-GIT_REPOSITORY_USER_CHECKS_TRIGGER = WorkflowDefinition(
-    name="git-repository-trigger-user-checks",
-    type=WorkflowType.USER,
-    module="infrahub.git.tasks",
-    function="trigger_user_checks",
 )
 
 GIT_REPOSITORY_IMPORT_STATUS_CHECKS_RUN = WorkflowDefinition(
@@ -792,8 +801,6 @@ WORKFLOWS = [
     GIT_REPOSITORY_IMPORT_STATUS_CHECKS_RUN,
     GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER,
     GIT_REPOSITORY_MERGE_CONFLICTS_CHECKS_RUN,
-    GIT_REPOSITORY_USER_CHECKS_DEFINITIONS_TRIGGER,
-    GIT_REPOSITORY_USER_CHECKS_TRIGGER,
     GIT_REPOSITORY_USER_CHECK_RUN,
     GIT_REPOSITORY_WARM_UP,
     GRAPHQL_QUERY_GROUP_UPDATE,
@@ -811,6 +818,7 @@ WORKFLOWS = [
     REQUEST_ARTIFACT_DEFINITION_CHECK,
     REQUEST_ARTIFACT_DEFINITION_GENERATE,
     REQUEST_ARTIFACT_GENERATE,
+    REQUEST_CHECK_DEFINITION_RUN,
     REQUEST_GENERATOR_DEFINITION_CHECK,
     REQUEST_GENERATOR_DEFINITION_RUN,
     REQUEST_GENERATOR_RUN,
@@ -820,7 +828,9 @@ WORKFLOWS = [
     REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
     REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
     REQUEST_PROPOSED_CHANGE_SCHEMA_INTEGRITY,
+    REQUEST_PROPOSED_CHANGE_USER_CHECKS,
     REQUEST_PROPOSED_CHANGE_USER_TESTS,
+    REQUEST_USER_CHECK_DEFINITION_CHECK,
     RUN_GENERATOR_AS_CHECK,
     SCHEMA_APPLY_MIGRATION,
     SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE,

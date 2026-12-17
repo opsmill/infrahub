@@ -24,12 +24,14 @@ log = logging.getLogger("infrahub.e2e.data")
 # relationship chain is being rewritten. It surfaces either as a peer
 # resolution failure ("Unable to find the node <id> in the database") or as a
 # relationship row dropped from the create read-back (a bare KeyError on the
-# '<relationship_identifier>::<peer_uuid>' key). Both raise inside the create
-# transaction, which rolls back, so retrying the save is safe. Retrying here
-# is a stopgap until the backend handles the anomaly itself.
+# '<relationship_identifier>::<peer_uuid>' key), or Neo4j rejects the read as
+# outdated by a concurrent write and asks for a retry. All of them raise inside
+# the create transaction, which rolls back, so retrying the save is safe.
+# Retrying here is a stopgap until the backend handles the anomaly itself.
 _TRANSIENT_CREATE_PATTERNS = (
     re.compile(r"Unable to find the node"),
     re.compile(r"'[a-z0-9_]+__[a-z0-9_]+::[0-9a-f-]{36}'"),
+    re.compile(r"The transaction read outdated data"),
 )
 _SAVE_ATTEMPTS = 4
 

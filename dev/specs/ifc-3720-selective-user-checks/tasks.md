@@ -62,19 +62,19 @@ quickstart.md and the contracts state them too.
 3. **Check definitions without a query (an exception to FR-004, stated in the spec).** A check run
    reads the query from the Python class, not from `CoreCheckDefinition.query`, and only a
    definition created through the API or the UI can lack the relationship. In a proposed change it
-   runs every member with the reason "no query". After a merge and after an import it runs nothing,
+   is always selected with the definition reason `RegenerationReason.NO_QUERY` and runs every member
+   with the member reason `EVERY_MEMBER` and the detail "the check definition has no query". After a
+   merge and after an import it runs nothing,
    and the task log records one line for it. `CheckSelector` needs no `select` override and
    `HeldDefinitionResolver` needs no change for it.
-4. **Schema check in the import.** The import runs in the Git agent without a database session, so
-   it checks for `CoreCheckInstance` through the SDK client's schema of the imported branch. The
-   flows and the mutation use the `registry` check from research R19.
+4. **Schema check in the import.** Removed by the owner decision of 2026-12-17 below.
 5. **Members chosen by `target_members`.** `MemberRunReason` gains `REQUESTED` for a member that runs
    because a caller named it (a user run of selected members, a narrowed merge request, a held
    release).
 6. **Definition-level reason codes.** `RegenerationReason` gains codes for the reasons that
    `RegenerationTrigger.code` must carry: `DEFINITION_MISSING_FINGERPRINT`,
-   `MEMBERS_WITHOUT_CHECK_INSTANCE`, `MEMBERS_WITHOUT_SUBSCRIPTION`, `MEMBERS_ADDED_TO_TARGET_GROUP`,
-   `NO_QUERY` and `BRANCH_NOT_REBASED`.
+   `MEMBERS_WITHOUT_CHECK_INSTANCE`, `MEMBERS_WITHOUT_SUBSCRIPTION`, `MEMBERS_ADDED_TO_TARGET_GROUP`
+   and `NO_QUERY` (`BRANCH_NOT_REBASED` was removed on 2026-12-17).
 7. **E2E test data.** `tests/e2e/proposed-changes/test_proposed_changes_checks.py` gets test data
    that makes a user check run, whether or not PR #11868 has merged.
 8. **Smaller points:**
@@ -83,9 +83,11 @@ quickstart.md and the contracts state them too.
      explicitly confirmed).
    - The `python_sdk` pointer follows plan.md: the pushed head of the SDK branch while both pull
      requests are open, then the SDK merge commit. One changelog fragment per user-visible change.
-9. **Members added to the target group (FR-003).** A member whose membership of the target group the
-   branch diff adds counts as impacted in every run of the proposed change, so a later full run does
-   not delete its failed result once the first run has created its check instance.
+9. **Members added to the target group (FR-003).** A member that the branch adds to the target group
+   counts as impacted in every run of the proposed change, so a later full run does not delete its
+   failed result once the first run has created its check instance. For each target group whose
+   `members` field the diff summary lists, the added members are the members on the source branch
+   that are not members on the destination branch.
 10. **Cleanup covers every result (FR-006).** A full run deletes every result of a selected
     definition that does not belong to a member it runs, including members that left the target
     group and results from before the upgrade that match no member. Before the member runs start,
@@ -100,21 +102,37 @@ quickstart.md and the contracts state them too.
 
 ---
 
+## Owner decision taken after the implementation (2026-12-17)
+
+No code handles a branch that is not rebased after the upgrade, and no code links a result stored
+before the upgrade to a check instance:
+
+- the branch schema check (`checks/branch_schema.py`), its calls in the pipeline flow, the run
+  workflow, the mutation and the import, the `BRANCH_NOT_REBASED` reasons and the query that leaves
+  the new attributes out are removed; the user checks and the imports of a branch that is not
+  rebased fail until it is rebased (research R19);
+- a result without `check_instance_id` is deleted when its check definition runs, and the lookup of
+  a stored result uses `check_instance_id` only (research R11, FR-010, FR-025).
+
+This supersedes the parts of T018, T028, T030, T038, T045, T048, T055, T057, T058, T078, T080,
+T083, T085, T086 and T098 that cover those paths; their tests are removed or changed with the code.
+Quickstart scenario 9 was removed, and scenario 10 is now scenario 9.
+
 ## Phase 1: Setup (shared)
 
 **Purpose**: start from a current `develop` and a working test environment.
 
-- [ ] T001 Merge the latest `origin/develop` into `feat-selective-user-checks-ifc-3720` (merge, not
+- [X] T001 Merge the latest `origin/develop` into `feat-selective-user-checks-ifc-3720` (merge, not
   rebase), then confirm that `python_sdk` points at `origin/infrahub-develop` of
   `opsmill/infrahub-sdk-python` as `develop` does (`80d5153d` at the time of planning), and that
   `proposed_change/tasks.py::_wait_for_check_run` and `proposed_change/artifact_retry.py::ArtifactRunPlanner`
   from #11724 are present. Report any difference from plan.md, "Key implementation notes", to the
   owner instead of changing the plan.
-- [ ] T002 Run `uv sync --all-groups` and reinstall the editable packages so `infrahub_sdk` imports
+- [X] T002 Run `uv sync --all-groups` and reinstall the editable packages so `infrahub_sdk` imports
   from the submodule; run `uv run invoke backend.test-unit` once to record which tests fail before
   any change (with the local environment overrides for Prefect and Neo4j), so later failures can be
   attributed.
-- [ ] T003 [P] Check whether PR #11868 ("retry failed checks from the CI Pipeline tab") has merged
+- [X] T003 [P] Check whether PR #11868 ("retry failed checks from the CI Pipeline tab") has merged
   into `develop`: look for `frontend/app/src/entities/diff/domain/rules/check.ts::checkTypesRunBy`
   and for the rule "Send `check_type: USER` or `check_type: REPOSITORY`, never both" in
   `dev/guidelines/checks-pipeline.md`. On 2026-12-14 it had not merged. T090 and T112 check again
@@ -133,9 +151,9 @@ also carries the regenerated SDK protocols and schema files.
 `subscribers=[<check instance ID>]` with its query; a check without it sends the same request as
 before.
 
-- [ ] T004 In `python_sdk/`, create a branch from `origin/infrahub-develop` (for example
+- [X] T004 In `python_sdk/`, create a branch from `origin/infrahub-develop` (for example
   `ifc-3720-check-instance-subscriber`).
-- [ ] T005 Unit tests (SDK unit level) in `python_sdk/tests/unit/sdk/checks/test_checks.py`:
+- [X] T005 Unit tests (SDK unit level) in `python_sdk/tests/unit/sdk/checks/test_checks.py`:
   - with `check_instance` set to an ID, `InfrahubCheck.collect_data` sends the query with
     `update_group=true` and `subscribers=[<ID>]`;
   - with `check_instance` left at `None`, the request is unchanged: `update_group=false` (which
@@ -145,12 +163,12 @@ before.
     sets `check_instance` after construction.
 
   Use the SDK's existing HTTP test fixtures for the request assertions, not `unittest.mock`.
-- [ ] T006 Implement in `python_sdk/infrahub_sdk/checks.py::InfrahubCheck`: a class attribute
+- [X] T006 Implement in `python_sdk/infrahub_sdk/checks.py::InfrahubCheck`: a class attribute
   `check_instance: str | None = None`, and in `InfrahubCheck::collect_data` pass
   `update_group=True` and `subscribers=[self.check_instance]` to `query_gql_query` only when it is
   set, following `python_sdk/infrahub_sdk/generator.py::InfrahubGenerator::collect_data`. Do not add
   a constructor argument (plan, Complexity Tracking).
-- [ ] T007 [P] Add an `added` changelog fragment in `python_sdk/changelog/` (towncrier, use the
+- [X] T007 [P] Add an `added` changelog fragment in `python_sdk/changelog/` (towncrier, use the
   `creating-changelog-entries` skill) that says a check run by Infrahub now registers the nodes its
   query reads, so Infrahub can tell which members a change affects, and that a check overriding
   `collect_data` must pass `update_group` and `subscribers` itself.
@@ -173,7 +191,7 @@ repository checks.
 **Independent test**: retry each group in a proposed change and list the workflows that start
 (quickstart scenario 7).
 
-- [ ] T009 [US4] Component test in new module
+- [X] T009 [US4] Component test in new module
   `backend/tests/component/proposed_change/test_repository_checks_retry_split.py`, using
   `WorkflowRecorder`, not mocks:
   - `check_type=REPOSITORY` submits `GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER` for each repository and
@@ -185,22 +203,22 @@ repository checks.
     one other type (for example `ARTIFACT`) still submit internal checks, as today.
 
   Assert the exact list of submitted workflows.
-- [ ] T010 [US4] Add the required fields `run_internal_checks: bool` and `run_user_checks: bool` to
+- [X] T010 [US4] Add the required fields `run_internal_checks: bool` and `run_user_checks: bool` to
   `proposed_change/models.py::RequestProposedChangeRepositoryChecks`, and set them at every caller:
   `(True, False)` for `REPOSITORY` and `(False, True)` for `USER` in
   `proposed_change/tasks.py::run_proposed_change_pipeline`, `(True, True)` in
   `proposed_change/tasks.py::run_generators`.
-- [ ] T011 [US4] In `proposed_change/tasks.py::repository_checks`, guard the submission of
+- [X] T011 [US4] In `proposed_change/tasks.py::repository_checks`, guard the submission of
   `GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER` with `run_internal_checks` and the submission of
   `GIT_REPOSITORY_USER_CHECKS_TRIGGER` with `run_user_checks`. (T088 replaces the user check
   submission with one submission of `REQUEST_PROPOSED_CHANGE_USER_CHECKS` after the loop.)
-- [ ] T012 [US4] In `proposed_change/tasks.py::run_proposed_change_pipeline`, change the early return
+- [X] T012 [US4] In `proposed_change/tasks.py::run_proposed_change_pipeline`, change the early return
   on merge conflicts: for `check_type=USER`, submit nothing and log the reason; for every other
   `check_type`, keep submitting internal checks as today (owner decision 2).
-- [ ] T013 [P] [US4] Extend
+- [X] T013 [P] [US4] Extend
   `backend/tests/integration/message_bus/operations/request/test_proposed_change.py::test_run_generators_validate_requested_jobs`
   to assert that `run_generators` sends `run_internal_checks=True` and `run_user_checks=True`.
-- [ ] T014 [P] [US4] Add a `changed` changelog fragment in `changelog/` (use the
+- [X] T014 [P] [US4] Add a `changed` changelog fragment in `changelog/` (use the
   `creating-changelog-entries` skill): retrying the User checks of a proposed change no longer runs
   the repository checks, and retrying the Repository checks no longer runs the user checks.
 
@@ -215,22 +233,22 @@ checks in Phase 9 (SC-003), plus the reason types that Phases 5 to 9 use. Blocks
 
 **Independent test**: the existing artifact and generator selection tests pass unchanged.
 
-- [ ] T015 [P] Unit tests in `backend/tests/unit/core/regeneration/test_members.py` for
-  `core/regeneration/members.py::member_run_reason(*, member_id, subscriber_id, subscribed,
-  every_member, impacted_ids) -> MemberRunReason`: no subscriber gives `NO_CHECK_INSTANCE`, a
+- [X] T015 [P] Unit tests in `backend/tests/unit/core/regeneration/test_members.py` for
+  `core/regeneration/members.py::member_run_reason(*, subscriber_id, subscribed, every_member,
+  impacted_ids) -> MemberRunReason`: no subscriber gives `NO_CHECK_INSTANCE`, a
   subscriber with `subscribed=False` gives `NO_SUBSCRIPTION`, `every_member` gives `EVERY_MEMBER`, a
   subscriber in `impacted_ids` gives `IMPACTED`, otherwise `NOT_IMPACTED` (dataclass test case
   pattern). Move the cases that cover today's functions to the new function, keeping every scenario:
   `test_generator_predicates.py::test_run_generator_never_under_runs` and
   `backend/tests/unit/core/merge/selective_regen/definition_selector/test_artifact_selector.py::test_should_render_artifact_contract`;
   update the test double in `definition_selector/test_base.py` that calls `run_generator`.
-- [ ] T016 [P] Unit tests in new module `backend/tests/unit/core/regeneration/test_definition_selection.py`
+- [X] T016 [P] Unit tests in new module `backend/tests/unit/core/regeneration/test_definition_selection.py`
   for `core/regeneration/definition_selection.py::DefinitionChangeSelector::select`: query changed,
   definition changed, transform changed, modified kinds read by the query (including a Profile
   change expanded by `SchemaProfileExpander`), and nothing changed. Assert the exact
   `DefinitionSelect` flags and `RegenerationTrigger` reasons. Take the expected values from the
   current behavior of `proposed_change/tasks.py::refresh_artifacts`, written as literals.
-- [ ] T017 [P] Unit tests in new module `backend/tests/unit/core/regeneration/test_member_selection.py`
+- [X] T017 [P] Unit tests in new module `backend/tests/unit/core/regeneration/test_member_selection.py`
   for `core/regeneration/member_selection.py::MemberSelector::select`, with a recording double for
   `FieldLevelImpactResolver` where the resolver needs the database: every member, impacted members
   only, a widening that makes every member run, members without a subscriber, members whose
@@ -238,21 +256,22 @@ checks in Phase 9 (SC-003), plus the reason types that Phases 5 to 9 use. Blocks
   instance and is not otherwise impacted (it gets `IMPACTED`, owner decision 9), and `MemberSelection::counts_by_reason` and
   `MemberSelection::selected_ids` on each. A case that needs real query results goes in a component
   test instead (testing.md, "Test Organization").
-- [ ] T018 Add to `core/regeneration/models.py`:
+- [X] T018 Add to `core/regeneration/models.py`:
   - `MemberRunReason` (enum: `NO_CHECK_INSTANCE`, `NO_SUBSCRIPTION`, `IMPACTED`, `EVERY_MEMBER`,
     `NOT_IMPACTED`, `BRANCH_NOT_REBASED`, `REQUESTED`) (owner decision 5);
   - in `RegenerationReason`: `DEFINITION_MISSING_FINGERPRINT` ("has no fingerprint, every member of
     this definition runs"), `MEMBERS_WITHOUT_CHECK_INSTANCE`, `MEMBERS_WITHOUT_SUBSCRIPTION`,
     `MEMBERS_ADDED_TO_TARGET_GROUP`, `NO_QUERY` and `BRANCH_NOT_REBASED` (owner decision 6);
   - the frozen dataclasses `DefinitionSelection` (`flags: DefinitionSelect`,
-    `reasons: list[RegenerationTrigger]`, property `selected`), `MemberDecision`
+    `reasons: list[RegenerationTrigger]`, properties `selected` and `every_member`), `MemberDecision`
     (`member_id: str`, `runs: bool`, `reason: MemberRunReason`, `detail: str`) and `MemberSelection`
-    (`decisions: list[MemberDecision]`, `widening: Widening | None`, methods `selected_ids()`,
-    `counts_by_reason()`), as listed in data-model.md, "Selection results".
+    (`decisions: list[MemberDecision]`, `widening: Widening | None`,
+    `impacted_subscriber_ids: frozenset[str]`, methods `selected_ids()`, `counts_by_reason()`), as
+    listed in data-model.md, "Selection results".
 
   Place the dataclasses in the module that owns them if `models.py` is the wrong owner under
   `dev/guidelines/backend/component-design.md`.
-- [ ] T019 Implement `core/regeneration/members.py::member_run_reason` and replace
+- [X] T019 Implement `core/regeneration/members.py::member_run_reason` and replace
   `should_render_artifact` and `run_generator` with it at every caller:
   `core/merge/selective_regen/definition_selector/artifact_selector.py::ArtifactSelector::_should_render`,
   `generator_selector.py::GeneratorSelector::_should_render`,
@@ -260,20 +279,20 @@ checks in Phase 9 (SC-003), plus the reason types that Phases 5 to 9 use. Blocks
   `proposed_change/tasks.py::request_generator_definition_check`. Artifact and generator callers
   pass `subscribed=True`, so their behavior does not change; a caller that needs a boolean compares
   the reason with `NOT_IMPACTED`.
-- [ ] T020 Implement `core/regeneration/definition_selection.py::DefinitionChangeSelector` with the
+- [X] T020 Implement `core/regeneration/definition_selection.py::DefinitionChangeSelector` with the
   constructor and `select` signature in contracts/internal-interfaces.md, "Selection components",
   built from `core/regeneration/predicates.py::query_changed`, `definition_changed`,
   `transform_changed` and the modified-kind check that `refresh_artifacts` does today. It takes only
   definitions with a query; callers keep definitions without one out of it (owner decision 3).
-- [ ] T021 Implement `core/regeneration/member_selection.py::MemberSelector` with the signature in
+- [X] T021 Implement `core/regeneration/member_selection.py::MemberSelector` with the signature in
   contracts/internal-interfaces.md (including `added_member_ids`, which artifact callers pass as an
   empty set), built from `get_diff_summary_cache` results passed in,
   `core/regeneration/impact.py::FieldLevelImpactResolver::resolve` and `member_run_reason`.
-- [ ] T022 Move `proposed_change/tasks.py::refresh_artifacts` onto `DefinitionChangeSelector`, and
+- [X] T022 Move `proposed_change/tasks.py::refresh_artifacts` onto `DefinitionChangeSelector`, and
   `proposed_change/tasks.py::_select_artifact_targets` onto `DefinitionChangeSelector` and
   `MemberSelector`. Leave `run_generators` and the body of `request_generator_definition_check` on
   their own code, apart from `member_run_reason` (research R3).
-- [ ] T023 Run the existing artifact and generator tests and confirm they pass with no change to their
+- [X] T023 Run the existing artifact and generator tests and confirm they pass with no change to their
   assertions: `backend/tests/component/proposed_change/test_artifact_regen_selection.py`,
   `test_artifact_regen_edge_cases.py`, `test_artifact_regen_logging.py`,
   `test_validate_artifacts_generation.py`, `test_scoped_artifact_retry.py`,
@@ -300,13 +319,13 @@ definition on a branch and read the check instances and their query group subscr
 
 ### Tests for Phase 5
 
-- [ ] T025 [P] Component test in new module
+- [X] T025 [P] Component test in new module
   `backend/tests/component/core/diff/merge/test_check_instance_merge.py`: a check instance created
   and updated on a branch and on the default branch for the same member is not copied by the merge
   and gives no conflict; a branch and the default branch that store different `fingerprint` values on
   the same `CoreCheckDefinition` give no conflict, while different `dependencies` values still give
   one (research R1). Follow `backend/tests/component/core/diff/merge/test_branch_local_scope.py`.
-- [ ] T026 [P] Component test in new module
+- [X] T026 [P] Component test in new module
   `backend/tests/component/checks/test_check_instance_store.py` (create
   `backend/tests/component/checks/__init__.py`) for the check instance component of T039, against the
   database, on a user branch and on the default branch:
@@ -326,17 +345,17 @@ definition on a branch and read the check instances and their query group subscr
 
   Assert removals on the branch that held the data, before and after (testing.md, "Assert exact
   expectations").
-- [ ] T027 [P] Component test in new module
+- [X] T027 [P] Component test in new module
   `backend/tests/component/checks/test_check_instance_lock.py`: two concurrent creations for the same
   definition on the same branch, each with its own database session, create one instance per member
   (research R8).
-- [ ] T028 [P] Component test in new module
+- [X] T028 [P] Component test in new module
   `backend/tests/component/git/test_user_check_result_lookup.py` for the result lookup in
   `git/graphql_queries.py`, against the database: it finds a result by `check_instance_id`; when
   none matches, it finds a result by display label only among results with no `check_instance_id`
   (D7); two members with the same display label get two results, and a renamed member keeps one
   result (SC-005).
-- [ ] T029 [P] Functional test in new module `backend/tests/functional/checks/test_check_definition_run.py`
+- [X] T029 [P] Functional test in new module `backend/tests/functional/checks/test_check_definition_run.py`
   (create `backend/tests/functional/checks/__init__.py`), async tasks inline, for
   `checks/tasks.py::request_check_definition_run` and `git/tasks.py::run_user_check`:
   - a run over every member writes `conclusion`, `severity`, `message` and `last_run_at` on each
@@ -355,7 +374,7 @@ definition on a branch and read the check instances and their query group subscr
 
   Follow the repository fixtures of
   `backend/tests/integration/proposed_change/test_proposed_change_conflict.py`.
-- [ ] T030 [P] Component test in new module `backend/tests/component/checks/test_branch_not_rebased.py`
+- [X] T030 [P] Component test in new module `backend/tests/component/checks/test_branch_not_rebased.py`
   for the server-side schema check (research R19): a branch whose schema was loaded before the core
   schema update reports no `CoreCheckInstance`, using the steps in testing.md, "Test Schemas", to give
   the branch a divergent schema; a rebased branch reports it; a branch that this process has not
@@ -363,10 +382,10 @@ definition on a branch and read the check instances and their query group subscr
 
 ### Implementation for Phase 5
 
-- [ ] T031 Point `python_sdk` at the pushed head commit of the SDK branch from T008 (an explicit
+- [X] T031 Point `python_sdk` at the pushed head commit of the SDK branch from T008 (an explicit
   submodule commit). Never point it at an unpushed commit. Reinstall the editable SDK.
-- [ ] T032 Add `CHECKINSTANCE = "CoreCheckInstance"` to `core/constants/infrahubkind.py`.
-- [ ] T033 Add `core_check_instance` to `core/schema/definitions/core/check.py` as data-model.md
+- [X] T032 Add `CHECKINSTANCE = "CoreCheckInstance"` to `core/constants/infrahubkind.py`.
+- [X] T033 Add `core_check_instance` to `core/schema/definitions/core/check.py` as data-model.md
   specifies, and register it in the imports and in `core_models_mixed["nodes"]` of
   `core/schema/definitions/core/__init__.py`: branch support `LOCAL`; inherits from `CoreTaskTarget`;
   `include_in_menu` `False` (and no entry in `menu/menu.py`, owner decision 8); display label
@@ -376,22 +395,22 @@ definition on a branch and read the check instances and their query group subscr
   Relationships: `definition` to `CoreCheckDefinition`, cardinality one, not optional, identifier
   `check_instance__check_definition`; `object` to `CoreNode`, cardinality one, optional ("empty for a
   global check"), identifier `check_instance__node`. Follow `core_generator_instance`.
-- [ ] T034 On `CoreCheckDefinition` in `core/schema/definitions/core/check.py`, add the optional
+- [X] T034 On `CoreCheckDefinition` in `core/schema/definitions/core/check.py`, add the optional
   attributes `fingerprint` (Text), `dependencies` (List) and `dependencies_complete` (Boolean), with
   the same definitions as on `CoreGeneratorDefinition`, and the relationship `instances` to
   `CoreCheckInstance`, `kind=RelKind.GENERIC`, cardinality many, optional, identifier
   `check_instance__check_definition`, delete behavior `CASCADE`, as on
   `CoreGeneratorDefinition.instances`.
-- [ ] T035 On `CoreStandardCheck` in `core/schema/definitions/core/propose_change_validator.py`, add
+- [X] T035 On `CoreStandardCheck` in `core/schema/definitions/core/propose_change_validator.py`, add
   the optional Text attribute `check_instance_id`. Add `(InfrahubKind.CHECKDEFINITION, "fingerprint")`
   to `core/diff/conflicts_enricher.py::_IMPORT_COMPUTED_ATTRIBUTES`; leave `dependencies` and
   `dependencies_complete` out (research R1, plan finding 12).
-- [ ] T036 Run `uv run invoke backend.generate` so `core/schema/generated/`, `core/protocols.py`,
+- [X] T036 Run `uv run invoke backend.generate` so `core/schema/generated/`, `core/protocols.py`,
   `backend/tests/protocols.py`, `python_sdk/infrahub_sdk/protocols.py` and
   `python_sdk/infrahub_sdk/schema/generated/` have the new node and attributes for the code below.
   Commit the SDK files on the SDK branch (T008). Never edit generated files by hand. Phase 10
   regenerates every generated file again at the end.
-- [ ] T037 [P] Create the package `backend/infrahub/checks/`, following the package layout of
+- [X] T037 [P] Create the package `backend/infrahub/checks/`, following the package layout of
   `backend/infrahub/generators/` and the package init rules in
   `dev/knowledge/backend/package-init-files.md`, with `models.py`:
   - `CheckDefinitionRunSource` (enum: `IMPORT`, `MERGE`, `USER`); it goes in `models.py` because the
@@ -407,12 +426,14 @@ definition on a branch and read the check instances and their query group subscr
   - a `Literal` discriminator field on `CheckDefinitionModel` and `QuerylessCheckDefinition`, because
     the second has a subset of the first's fields and Prefect decodes the union from JSON;
   - `CheckDefinitionRunSummary` (counts by reason).
-- [ ] T038 Add the server-side schema check for branches that are not rebased (contracts/internal-interfaces.md,
+- [X] T038 Add the server-side schema check for branches that are not rebased (contracts/internal-interfaces.md,
   "Schema check"): `await registry.get_branch(db=db, branch=name)` first, then
   `registry.schema.get_schema_branch(name=name).has(name=InfrahubKind.CHECKINSTANCE)`. Put it in
-  `checks/` so both proposed change flows, `request_check_definition_run` and the mutation call the
-  same function. The import uses its own check (T057, owner decision 4).
-- [ ] T039 Add one component in `checks/` (for example `checks/instances.py::CheckInstanceStore`) that
+  `checks/` so `request_proposed_change_user_checks`, `request_check_definition_run` and the mutation
+  call the same function. `validate_user_check_definition` reads the selection reason
+  `BRANCH_NOT_REBASED` of its request instead. The import uses its own check (T057, owner decision
+  4).
+- [X] T039 Add one component in `checks/` (for example `checks/instances.py::CheckInstanceStore`) that
   owns the check instances of a definition on a branch, so the flows only call it
   (`dev/guidelines/backend/component-design.md`): load them with `subscriber_of_groups` in one
   `client.filters(kind=CoreCheckInstance, definition__ids=[...])`; under
@@ -422,40 +443,44 @@ definition on a branch and read the check instances and their query group subscr
   for a run over every member, delete in one batch the instances of members that left the group, the
   instances that do not match a targeted or global definition, and the duplicates that were not kept.
   Log one line per deleted instance. `request_check_definition_run` and
-  `validate_user_check_definition` both use it.
-- [ ] T040 Add a component in `checks/` (for example `checks/members.py`) that loads the member IDs of
+  `validate_user_check_definition` both use it; only `request_check_definition_run` runs over every
+  member, so a proposed change never deletes a check instance.
+- [X] T040 Add a component in `checks/` (for example `checks/members.py`) that loads the member IDs of
   target groups by reading the group's `members` relationship only, and then loads only the members
   that run, with the attribute values that `definition.parameters` reads, in one request, so
   `UserCheckData.variables` is built with `member.extract(params=definition.parameters.value)` as
   today. `git/utils.py::fetch_check_definition_targets` may serve the second read when every member
   runs.
-- [ ] T041 Change `git/models.py::UserCheckData`: `validator_id`, `validator_execution_id`,
-  `check_execution_id`, `proposed_change` and `branch_diff` become optional; add
-  `check_instance_id: str | None` and `run_reason: str`.
-- [ ] T042 Add a `check_instance_id` parameter to `git/integrator.py::InfrahubRepository::execute_python_check`,
+- [X] T041 Change `git/models.py::UserCheckData`: remove `validator_id`, `validator_execution_id`,
+  `check_execution_id`, `proposed_change` and `branch_diff`; add
+  `validation: UserCheckValidation | None` (a model with `proposed_change_id` and `validator_id`, set
+  only in a proposed change), `check_instance_id: str | None` and `run_reason: MemberRunReason`.
+  `CheckRepositoryImportStatus` and `CheckRepositoryMergeConflicts` keep their required
+  `validator_id`, `validator_execution_id` and `check_execution_id`.
+- [X] T042 Add a `check_instance_id` parameter to `git/integrator.py::InfrahubRepository::execute_python_check`,
   which sets `check.check_instance` after it builds the check and before `run()` (research R10).
-- [ ] T043 Change `git/tasks.py::run_user_check` as contracts/internal-interfaces.md, "`run_user_check`
+- [X] T043 Change `git/tasks.py::run_user_check` as contracts/internal-interfaces.md, "`run_user_check`
   behavior after the change", lists: write the check instance with
   `client.get(..., branch=model.branch_name)` and `save()`, because the instance is `LOCAL`; keep
-  `CoreStandardCheck` on the default-branch client; with no validator, skip `StoredUserCheckQuery`;
+  `CoreStandardCheck` on the default-branch client; without `validation`, skip `StoredUserCheckQuery`;
   pass `add_tags(nodes=[...])` a list without `None` entries, because `add_tags` does not filter
   them; log `run_reason`; keep `WorkflowType.USER`.
-- [ ] T044 Change the result lookup in `git/graphql_queries.py` to two queries in one request: by
+- [X] T044 Change the result lookup in `git/graphql_queries.py` to two queries in one request: by
   `validator__ids` and `check_instance_id__value`, and when nothing is found, by `validator__ids`,
   `name__value` and `check_instance_id__isnull: true` (research R11).
-- [ ] T045 Implement `checks/tasks.py::request_check_definition_run(model: RequestCheckDefinitionRun)`
+- [X] T045 Implement `checks/tasks.py::request_check_definition_run(model: RequestCheckDefinitionRun)`
   with the steps in research R8, using T039 and T040: load the member IDs and the check instances;
   create the missing instances, and when `evaluates_every_member`, delete the obsolete ones; run each
   member through `GIT_REPOSITORY_USER_CHECK_RUN` with reason `REQUESTED` for named members and
   `EVERY_MEMBER` otherwise; return a `CheckDefinitionRunSummary`; log the counts by reason (FR-024).
   Handle a global check with one `UserCheckData` and no variables (research R9). On a branch that is
   not rebased (T038), raise an error that asks for a rebase.
-- [ ] T046 Implement `checks/tasks.py::run_check_definitions(branch, source, include_repository_ids=None,
+- [X] T046 Implement `checks/tasks.py::run_check_definitions(branch, source, include_repository_ids=None,
   exclude_repository_ids=None)`, which submits `REQUEST_CHECK_DEFINITION_RUN` once per check
   definition of the branch that has a query, filtered with
   `core/regeneration/definitions.py::selects_repository`, and logs one line per definition without a
   query that it skips (owner decision 3).
-- [ ] T047 Register `REQUEST_CHECK_DEFINITION_RUN` (`request-check-definition-run`) and
+- [X] T047 Register `REQUEST_CHECK_DEFINITION_RUN` (`request-check-definition-run`) and
   `TRIGGER_CHECK_DEFINITION_RUN` (`trigger-check-definition-run`) as `WorkflowType.CORE` in
   `workflows/catalogue.py`, with the parameters in contracts/internal-interfaces.md, "Workflows".
   Give them the same `tags` as `REQUEST_GENERATOR_DEFINITION_RUN` and
@@ -473,7 +498,7 @@ definition on a branch and read the check instances and their query group subscr
 
 **Independent test**: quickstart scenario 4 and the mutation part of scenario 5b.
 
-- [ ] T048 [P] [US3] Component test in new module
+- [X] T048 [P] [US3] Component test in new module
   `backend/tests/component/graphql/test_mutation_check_definition_run.py`, with `WorkflowRecorder`
   (not `unittest.mock`):
   - with create and update permission on `CoreCheckInstance` (`ALLOW_OTHER`) on branch `feat-x`, the
@@ -488,13 +513,13 @@ definition on a branch and read the check instances and their query group subscr
   - an unknown definition ID returns the exact not-found error;
   - on a branch that is not rebased, the mutation returns the exact error that asks for a rebase;
   - `nodes` is ignored for a global check.
-- [ ] T049 [P] [US3] Functional test in new module
+- [X] T049 [P] [US3] Functional test in new module
   `backend/tests/functional/checks/test_mutation_check_definition_run.py`, following
   `backend/tests/functional/generator/test_mutation_generator.py`: with `wait_until_completion: true`,
   the call returns after both members ran and their check instances on `feat-x` hold the results;
   `wait_until_completion: false` returns a `task` at once; with an open proposed change on `feat-x`,
   its `CoreUserValidator` nodes and results do not change (FR-022).
-- [ ] T050 [US3] Implement `graphql/mutations/check_definition.py::CheckDefinitionRequestRun` with
+- [X] T050 [US3] Implement `graphql/mutations/check_definition.py::CheckDefinitionRequestRun` with
   the input and output in contracts/check-definition-run.graphql, following
   `GeneratorDefinitionRequestRun` for the mutation shape and `api/artifact.py::generate_artifact` for
   the order of checks (owner decision 11). In `mutate`: first call
@@ -507,9 +532,9 @@ definition on a branch and read the check instances and their query group subscr
   `source=USER` and the default workflow priority (not `WorkflowPriority.HIGH`), depending on
   `wait_until_completion` (default true). Do not repeat the branch status check, which the GraphQL
   middleware already applies.
-- [ ] T051 [US3] Register the mutation as `CoreCheckDefinitionRun` in `graphql/schema.py`, next to
+- [X] T051 [US3] Register the mutation as `CoreCheckDefinitionRun` in `graphql/schema.py`, next to
   `CoreGeneratorDefinitionRun` in `InfrahubBaseMutation`.
-- [ ] T052 [P] [US3] Add an `added` changelog fragment in `changelog/`: a check definition can be run
+- [X] T052 [P] [US3] Add an `added` changelog fragment in `changelog/`: a check definition can be run
   on a branch through the GraphQL mutation `CoreCheckDefinitionRun`, for every member or for selected
   members, and each member's last result is stored as a check instance node (`CoreCheckInstance`).
 
@@ -525,7 +550,7 @@ fingerprint.
 
 **Independent test**: quickstart scenario 1.
 
-- [ ] T053 [P] [US2] Unit tests in new module
+- [X] T053 [P] [US2] Unit tests in new module
   `backend/tests/unit/git/fingerprint/test_composer_check_definition.py`, following
   `test_composer_generator_definition.py`: a change to each hashed input (query fingerprint,
   dependency blob SHA, `dependencies_complete`, `watch`, `parameters`, `file_path`, `class_name`,
@@ -535,10 +560,10 @@ fingerprint.
   is rejected in `__post_init__`. Pin literal expected hashes where the existing generator tests do.
   In `backend/tests/unit/git/fingerprint/test_composition_completeness.py`, move `check_definitions`
   from `SECTIONS_NOT_AN_INPUT` to `SECTIONS_WITH_A_DEFINITION_KIND`.
-- [ ] T054 [P] [US2] Unit tests for the closure: `git/closure_builder/python_closure.py::PythonClosure::supports`
+- [X] T054 [P] [US2] Unit tests for the closure: `git/closure_builder/python_closure.py::PythonClosure::supports`
   accepts a check definition config, and the closure of a check includes its Python file and its
   `watch` files. Put them next to the existing closure builder unit tests.
-- [ ] T055 [P] [US2] Import test in new module
+- [X] T055 [P] [US2] Import test in new module
   `backend/tests/integration/git/test_fingerprint_check_definition.py`, following
   `backend/tests/integration/git/fingerprint_base.py` and `test_fingerprint_generator_definition.py`
   (the existing import fingerprint tests live there):
@@ -552,13 +577,13 @@ fingerprint.
   - an import on another branch stores the attributes and submits nothing (D5);
   - an import on a branch that is not rebased neither reads nor writes the three attributes and
     succeeds (research R19).
-- [ ] T056 [US2] Add `CheckDefinitionFingerprintInput` (frozen, `kw_only`, fields as in
+- [X] T056 [US2] Add `CheckDefinitionFingerprintInput` (frozen, `kw_only`, fields as in
   contracts/internal-interfaces.md, "Fingerprint"),
   `git/fingerprint/composer.py::FingerprintComposer::compose_check_definition` and
   `CHECK_DEFINITION` in `git/fingerprint/registry.py::FingerprintKind`, following
   `GeneratorDefinitionFingerprintInput` and `compose_generator_definition`, with `timeout` added and
   `convert_query_response` left out.
-- [ ] T057 [US2] Add the check config to the closure builder and the import plan:
+- [X] T057 [US2] Add the check config to the closure builder and the import plan:
   `InfrahubCheckDefinitionConfig` in `git/closure_builder/protocols.py::TransformConfig` and in
   `PythonClosure::supports`; a pair type like `GeneratorDefinitionWithClosure` that carries the
   check's `CheckDefinitionInformation`, its `watch` block and its closure, used by
@@ -566,19 +591,19 @@ fingerprint.
   `git/integrator.py::InfrahubRepository::_build_python_check_definitions`. Add the import's schema
   check for branches that are not rebased: read the imported branch's schema through the SDK client
   and look for `CoreCheckInstance` (owner decision 4).
-- [ ] T058 [US2] Compose the fingerprint in
+- [X] T058 [US2] Compose the fingerprint in
   `git/integrator.py::InfrahubRepository::_apply_python_check_definitions`, before `check.query` is
   replaced by the query node ID, as `_apply_generator_definitions` composes before it resolves
   references: add a `fingerprint_composer` parameter, passed from `apply_import_plan` (which builds it
   with `_build_fingerprint_composer`) and from `import_python_check_definitions`. Store the three
   attributes in `create_python_check_definition` and `update_python_check_definition`, and compare
   them in `compare_python_check_definition`. Skip all three on a branch that is not rebased.
-- [ ] T059 [US2] Make `_apply_python_check_definitions` return a `CheckDefinitionImportResult` with,
+- [X] T059 [US2] Make `_apply_python_check_definitions` return a `CheckDefinitionImportResult` with,
   for each created or changed definition, its ID and reasons (`CREATED`, `DEFINITION_CHANGED`,
   `DEPENDENCIES_CHANGED`, `FINGERPRINT_CHANGED`, `FIRST_FINGERPRINT`). `compare_python_check_definition`
   returns a `bool`, so compute the reasons in the loop over definitions present in both, where
   `FIRST_FINGERPRINT` is `existing_check.fingerprint.value is None`.
-- [ ] T060 [US2] In `git/integrator.py::InfrahubRepository::apply_import_plan`, after
+- [X] T060 [US2] In `git/integrator.py::InfrahubRepository::apply_import_plan`, after
   `_import_failure_boundary` and next to `announce_commit_update`, when the branch is
   `registry.default_branch`, submit `REQUEST_CHECK_DEFINITION_RUN` with `source=IMPORT` and no
   `target_members` through `get_workflow()` for each entry of the `CheckDefinitionImportResult` that
@@ -600,14 +625,14 @@ generator cascade and held runs.
 
 ### Tests for Phase 8
 
-- [ ] T061 [P] [US2] Unit tests in `backend/tests/unit/git/writeback/test_models.py`: a stored format
+- [X] T061 [P] [US2] Unit tests in `backend/tests/unit/git/writeback/test_models.py`: a stored format
   1 `HeldRegeneration` value reads as format 2 with no held check definitions; a new value writes
   format 2; `check_definitions` takes part in `is_empty`, `with_hold`, `lease_window`,
   `without_window`, `ReleaseLease::over`, `ReleaseLease::window` and `_cleaned_expired_leases`.
   Update `test_widen_marker_stores_the_name_of_its_reason`, which expects `"format": 1`, and in
   `backend/tests/unit/git/writeback/test_store.py` change the `format_of_a_later_release` case from
   format 2 to format 3.
-- [ ] T062 [P] [US2] Unit tests in new module
+- [X] T062 [P] [US2] Unit tests in new module
   `backend/tests/unit/core/merge/selective_regen/definition_selector/test_check_selector.py`,
   following `test_generator_selector.py`: a check definition with no fingerprint is selected with
   every member and reason `DEFINITION_MISSING_FINGERPRINT`; an artifact definition or generator with
@@ -616,7 +641,7 @@ generator cascade and held runs.
   member of a selected definition runs; a merge that does not select a definition with no check
   instances runs nothing for it (FR-018); `consolidate` joins `target_members` with an empty list
   meaning every member; `full_regeneration_parameters` pass `source=MERGE`.
-- [ ] T063 [P] [US2] Unit tests in `backend/tests/unit/core/merge/selective_regen/test_orchestrator.py`
+- [X] T063 [P] [US2] Unit tests in `backend/tests/unit/core/merge/selective_regen/test_orchestrator.py`
   and `test_fallbacks.py`: `_plan` passes only the definitions of participants with
   `follows_repository_fallback` to `repositories_forcing_full_regeneration`; for artifact
   definitions and generators the result is the same as before. In `test_gate.py`: `evaluate` with
@@ -625,7 +650,7 @@ generator cascade and held runs.
   selectors that subclass `DefinitionSelectorBase`:
   `backend/tests/helpers/selective_regen.py::ForcingTemplateSelector`, the stub in
   `test_orchestrator.py` and the stub in `definition_selector/test_base.py`.
-- [ ] T064 [P] [US2] Unit tests in `backend/tests/unit/core/merge/test_regeneration_dispatcher.py`,
+- [X] T064 [P] [US2] Unit tests in `backend/tests/unit/core/merge/test_regeneration_dispatcher.py`,
   `test_regeneration_release.py` and `test_regeneration_barrier.py`: `dispatch_requests` submits
   `check_runs`; `_owned` and `_join_requests` handle `RequestCheckDefinitionRun`;
   `submit_full_regeneration` submits `TRIGGER_CHECK_DEFINITION_RUN`; held check definitions are
@@ -633,11 +658,11 @@ generator cascade and held runs.
   `terminals` mode; `_candidates_by_identifier` includes `held.check_definitions`; the terminal full
   regeneration from `planner.terminal_full_regenerations` (source-failure fallback and `terminals`
   mode) includes `TRIGGER_CHECK_DEFINITION_RUN`.
-- [ ] T065 [P] [US2] Update the tests that expect exactly the two `TRIGGER_*` workflows to also expect
+- [X] T065 [P] [US2] Update the tests that expect exactly the two `TRIGGER_*` workflows to also expect
   `TRIGGER_CHECK_DEFINITION_RUN`: `backend/tests/component/message_bus/operations/event/test_branch.py`,
   `backend/tests/component/core/merge/test_held_regeneration.py` and
   `backend/tests/integration/git/test_git_live_remote.py`.
-- [ ] T066 [P] [US2] Component test in `backend/tests/component/proposed_change/test_merge_selective_regen.py`
+- [X] T066 [P] [US2] Component test in `backend/tests/component/proposed_change/test_merge_selective_regen.py`
   (or a new sibling module for checks), with `WorkflowRecorder`: a merge that changes one member's
   data dispatches `RequestCheckDefinitionRun` with that member in `target_members`; with
   `selective_execution_after_merge` off, `TRIGGER_CHECK_DEFINITION_RUN` is submitted; a check
@@ -648,18 +673,18 @@ generator cascade and held runs.
 
 ### Implementation for Phase 8
 
-- [ ] T067 [US2] Update the docstring of `core/regeneration/models.py::RegenerationDefinition` and the
+- [X] T067 [US2] Update the docstring of `core/regeneration/models.py::RegenerationDefinition` and the
   text of `RegenerationReason.MISSING_FINGERPRINT` to name the definition kinds they cover. Update
   the docstrings that name only artifact and generator definitions:
   `core/merge/regeneration_dispatcher.py::submit_full_regeneration` and the dispatcher class,
   `core/merge/selective_regen/models.py`,
   `core/merge/selective_regen/orchestrator.py::build_merge_selective_regeneration` and
   `core/merge/selective_regen/participant.py::CascadeParticipant::load`.
-- [ ] T068 [US2] In `core/merge/selective_regen/models.py`, add `CheckDefinitionModel` to
+- [X] T068 [US2] In `core/merge/selective_regen/models.py`, add `CheckDefinitionModel` to
   `DefinitionModel` and `RequestCheckDefinitionRun` to `RegenerationRequest`, and change
   `LoadedDefinition.group_id` to `str | None`. In
   `core/merge/selective_regen/gate.py::DefinitionGate::evaluate`, accept `group_id: str | None`.
-- [ ] T069 [US2] In `core/merge/selective_regen/definition_selector/base.py::DefinitionSelectorBase`:
+- [X] T069 [US2] In `core/merge/selective_regen/definition_selector/base.py::DefinitionSelectorBase`:
   add `follows_repository_fallback: ClassVar[bool]` (set to `True` on `ArtifactSelector` and
   `GeneratorSelector`); apply `forced_repositories` only when it is set; add the branch for a
   definition with `group_id is None` before `_map_subscribers_by_member`; add a hook for extra
@@ -669,37 +694,37 @@ generator cascade and held runs.
   `dict[str, str]` of `core/regeneration/members.py::map_subscriber_ids_by_member`; the artifact and
   generator selectors pass `subscribed=True` to `member_run_reason`, so their behavior does not
   change.
-- [ ] T070 [US2] Add a public read-only `follows_repository_fallback` property to
+- [X] T070 [US2] Add a public read-only `follows_repository_fallback` property to
   `core/merge/selective_regen/participant.py::CascadeParticipant`, and in
   `core/merge/selective_regen/orchestrator.py::MergeSelectiveRegeneration::_plan` pass only those
   participants' definitions to `repositories_forcing_full_regeneration`.
-- [ ] T071 [US2] Create `core/merge/selective_regen/definition_selector/check_selector.py::CheckSelector`
+- [X] T071 [US2] Create `core/merge/selective_regen/definition_selector/check_selector.py::CheckSelector`
   with the class attributes in contracts/internal-interfaces.md, "Post-merge selection";
   `load_definitions` returns only definitions with a query and logs one line for each definition
   without one (owner decision 3); the `DEFINITION_MISSING_FINGERPRINT` trigger through the new hook;
   `consolidate`; `full_regeneration_parameters`. Add `CascadeTerminal(CheckSelector(...))` in
   `orchestrator.py::build_merge_selective_regeneration`, and build `CheckSelector` in
   `core/merge/builder.py::build_held_regeneration_releaser`.
-- [ ] T072 [US2] In `core/merge/regeneration_dispatcher.py`: `submit_full_regeneration` also submits
+- [X] T072 [US2] In `core/merge/regeneration_dispatcher.py`: `submit_full_regeneration` also submits
   `TRIGGER_CHECK_DEFINITION_RUN`; `PostMergeRegenerationDispatcher::dispatch_requests` gains
   `check_runs`; `_owned` and `_join_requests` gain the check case in their exhaustive `match`.
-- [ ] T073 [US2] In `git/writeback/models.py`: add `check_definitions: tuple[HeldItem, ...] = ()` to
+- [X] T073 [US2] In `git/writeback/models.py`: add `check_definitions: tuple[HeldItem, ...] = ()` to
   `HeldRegeneration` and `ReleaseLease`; change `HeldRegeneration.format` to `Literal[1, 2] = 2` with
   a `model_validator(mode="before")` that reads format 1 as format 2 (the other `format` fields in
   the module belong to other models and do not change); include the new field in `is_empty`,
   `with_hold`, `lease_window`, `without_window`, `ReleaseLease::over`, `ReleaseLease::window` and
   `_cleaned_expired_leases`; update the docstrings of `HeldItem` and `HeldWiden` (`terminals` covers
   artifact and check definitions). Update the log text in `git/writeback/abandoner.py`.
-- [ ] T074 [US2] In `core/merge/regeneration_barrier.py::_candidates_by_identifier`, add
+- [X] T074 [US2] In `core/merge/regeneration_barrier.py::_candidates_by_identifier`, add
   `held.check_definitions`. In `core/merge/regeneration_release.py`: add `check_requests` to
   `HeldDefinitionSource`, `check_selector` to `HeldDefinitionResolver`, and handle held check
   definitions in `HeldRegenerationReleaser::release` and `_release_repository` (narrowing field
   `target_members`), skipping them one by one in `terminals` mode; change the log line to name
   artifact and check definitions.
-- [ ] T075 [US2] Update the description of `selective_execution_after_merge` in
+- [X] T075 [US2] Update the description of `selective_execution_after_merge` in
   `backend/infrahub/config.py` to name check definitions, then run `uv run invoke docs.generate` to
   regenerate the configuration reference.
-- [ ] T076 [P] [US2] Add a `changed` changelog fragment in `changelog/`: merges into the default
+- [X] T076 [P] [US2] Add a `changed` changelog fragment in `changelog/`: merges into the default
   branch and repository imports on the default branch now run the affected user checks there and
   store their results as check instances; `selective_execution_after_merge` also applies to checks.
 
@@ -716,7 +741,7 @@ members, and the task log states why.
 
 ### Tests for Phase 9
 
-- [ ] T077 [P] [US1] Functional test in new module
+- [X] T077 [P] [US1] Functional test in new module
   `backend/tests/functional/checks/test_selective_user_checks.py`, async tasks inline:
   - with check instances on the default branch, a branch that changes one member that is the root
     node of the query runs that member only, and the definition task log reads "1 member ran:
@@ -738,7 +763,7 @@ members, and the task log states why.
     full run with no other change, with reason `IMPACTED` and the detail "joined the target group on
     this branch", so its failed result stays and the merge stays blocked (owner decision 9,
     quickstart scenario 3b).
-- [ ] T078 [P] [US1] Functional test in new module
+- [X] T078 [P] [US1] Functional test in new module
   `backend/tests/functional/checks/test_user_check_cleanup.py` for
   `proposed_change/tasks.py::validate_user_check_definition` (FR-006, FR-007, FR-009, User Story 1
   scenario 3):
@@ -757,107 +782,115 @@ members, and the task log states why.
     result (owner decision 10, SC-005);
   - each deleted result and validator has a task log line with its reason;
   - a failed check instance on the default branch adds no result to the proposed change.
-- [ ] T079 [P] [US1] Component test in new module
+- [X] T079 [P] [US1] Component test in new module
   `backend/tests/component/proposed_change/test_user_check_validation_lock.py`, following
   `test_artifact_retry_concurrency.py`: two runs of the same definition in the same proposed change
   do not overlap (FR-008), and a cancelled run does not release the lock while member checks still
   write.
-- [ ] T080 [P] [US1] Component test in `backend/tests/component/checks/test_branch_not_rebased.py`
+- [X] T080 [P] [US1] Component test in `backend/tests/component/checks/test_branch_not_rebased.py`
   (from T030), with `WorkflowRecorder`: on a branch that is not rebased,
   `REQUEST_PROPOSED_CHANGE_USER_CHECKS` submits `REQUEST_USER_CHECK_DEFINITION_CHECK` for every
   definition with every member selected and reason `BRANCH_NOT_REBASED`, and logs that the branch must
   be rebased; the definition flow submits member runs with `check_instance_id=None`, creates no check
   instance and deletes no result (quickstart scenario 9).
-- [ ] T081 [P] [US1] Functional test in `backend/tests/functional/checks/test_selective_user_checks.py`
+- [X] T081 [P] [US1] Functional test in `backend/tests/functional/checks/test_selective_user_checks.py`
   (or a sibling module): on a rebased branch, results without `check_instance_id` from before the
   upgrade are updated once by the next full run, get `check_instance_id`, and no duplicate result is
   created (SC-006, FR-025).
 
 ### Implementation for Phase 9
 
-- [ ] T082 [US1] Add `RequestProposedChangeUserChecks`, `RequestUserCheckDefinitionCheck`
+- [X] T082 [US1] Add `RequestProposedChangeUserChecks`, `RequestUserCheckDefinitionCheck`
   (`check_definition: CheckDefinitionModel | QuerylessCheckDefinition`,
   `selection_reasons: list[RegenerationTrigger]`, plus the proposed change fields) and
   `RequestUserCheckValidatorDeletion` (`check_definition_id: str`, `validator_id: str`,
   `proposed_change: str`) to `proposed_change/models.py`. Give the two request models a `Literal`
   discriminator, because the flow takes their union.
-- [ ] T083 [US1] Add `GATHER_CHECK_DEFINITIONS` and a parse function for check definitions in
+- [X] T083 [US1] Add `GATHER_CHECK_DEFINITIONS` and a parse function for check definitions in
   `core/regeneration/definitions.py`, next to `GATHER_ARTIFACT_DEFINITIONS` and
   `parse_artifact_definitions`, plus a variant that leaves out the three new attributes for branches
   that are not rebased. The parse function returns `CheckDefinitionModel` for a definition with a
   query and `QuerylessCheckDefinition` otherwise.
-- [ ] T084 [US1] Move `_wait_for_check_run` and the task-and-drain wrapper `_run_artifact_checks` from
+- [X] T084 [US1] Move `_wait_for_check_run` and the task-and-drain wrapper `_run_artifact_checks` from
   `proposed_change/tasks.py` to `core/validators/checks_runner.py`, next to
-  `run_checks_and_update_validator`, with public names and their timeouts as named constants
+  `run_checks_and_update_validator`, with the public names `wait_for_check_run` and
+  `run_checks_until_drained` and their timeouts as named constants
   (`dev/guidelines/constants.md`). Update the artifact callers and move the tests in
   `backend/tests/unit/proposed_change/test_tasks.py` that import `_wait_for_check_run` (research R2).
-- [ ] T085 [US1] Implement `proposed_change/tasks.py::request_proposed_change_user_checks` with the
+- [X] T085 [US1] Implement `proposed_change/tasks.py::request_proposed_change_user_checks` with the
   seven steps in research R14, using T039, T040 and T083: schema check first, with the path for a
   branch that is not rebased (every definition, every member, reason `BRANCH_NOT_REBASED`); one query
   for every check definition; one read of the member IDs of every target group; one read of the check
   instances of every definition, with `subscriber_of_groups`; `DefinitionChangeSelector` for each
   definition with a query, plus the triggers `DEFINITION_MISSING_FINGERPRINT`,
   `MEMBERS_WITHOUT_CHECK_INSTANCE`, `MEMBERS_WITHOUT_SUBSCRIPTION`, `MEMBERS_ADDED_TO_TARGET_GROUP`
-  when the branch diff adds members to the target group (owner decision 9), and `NO_QUERY` for a
+  when the branch adds members to the target group (owner decision 9), and `NO_QUERY` for a
   definition without a query (owner decision 3); list the `CoreUserValidator` nodes; submit
   `REQUEST_USER_CHECK_DEFINITION_CHECK` for each selected definition and a
   `RequestUserCheckValidatorDeletion` for each unselected definition that has a validator; log each
   definition that does not run, with its reason. Keep the selection loop in a component, not in the
   flow body (`dev/guidelines/backend/component-design.md`).
-- [ ] T086 [US1] Implement `proposed_change/tasks.py::validate_user_check_definition` with the nine
+- [X] T086 [US1] Implement `proposed_change/tasks.py::validate_user_check_definition` with the nine
   steps in research R14, under
   `lock.registry.get(name=f"{proposed_change_id}:{check_definition_id}", namespace="user-check-validation")`,
   taking the `check-instance` lock (inside T039) after it, never the other way round:
   - a deletion request deletes the validator and its results, logs it, and returns;
-  - a definition without a query, or a branch that is not rebased, skips `DefinitionChangeSelector`
-    and `MemberSelector` and runs every member with reason `NO_QUERY` or `BRANCH_NOT_REBASED`; on a
-    branch that is not rebased it also skips the check instance reads and writes, deletes no result
-    and passes `check_instance_id=None`;
-  - a global check skips `MemberSelector` and runs its one instance with the definition-level reason;
+  - a branch that is not rebased, which the request marks with the selection reason
+    `BRANCH_NOT_REBASED`, skips `DefinitionChangeSelector` and `MemberSelector`, runs every member
+    with the member reason `BRANCH_NOT_REBASED`, skips the check instance reads and writes, deletes no
+    result and passes `check_instance_id=None`;
+  - a definition without a query or without a fingerprint skips `DefinitionChangeSelector` and
+    `MemberSelector` and runs every member with the member reason `EVERY_MEMBER` and the detail "the
+    check definition has no query" or "the check definition has no fingerprint"; a member without a
+    check instance or without a subscription gets `NO_CHECK_INSTANCE` or `NO_SUBSCRIPTION`;
+  - a global check skips `MemberSelector`; its one instance gets the member reason
+    `NO_CHECK_INSTANCE`, `EVERY_MEMBER`, `IMPACTED` or `NOT_IMPACTED`, and does not run with
+    `NOT_IMPACTED`;
   - otherwise it calls `DefinitionChangeSelector` for "every member", then `MemberSelector` with
-    `added_member_ids` set to the members whose membership of the target group the branch diff adds
-    (owner decision 9);
+    `added_member_ids` set to the members that the branch adds to the target group (owner decision
+    9);
   - when no member runs, it deletes the validator and its results and logs it;
   - it finds the validator with `client.filters(kind=CoreUserValidator, proposed_change__ids=...,
     check_definition__ids=...)` and passes it to `start_validator`;
+  - it creates the missing check instances of the members that run through T039;
   - before any member runs, it matches each result without `check_instance_id` to the member that
     runs with the same display label, when exactly one does, and sets its `check_instance_id`;
   - it then deletes, in one batch, every result of the validator that does not belong to a member
     that runs: results of unselected members, of members that left the target group, and results
     without `check_instance_id` that matched no member (owner decision 10), with one log line each;
-  - it creates the missing check instances through T039, loads the selected members through T040,
-    and runs them through `GIT_REPOSITORY_USER_CHECK_RUN` and `run_checks_and_update_validator`,
-    passing each `MemberDecision.reason` as `UserCheckData.run_reason`;
-  - it logs the counts by reason.
+  - it loads the selected members through T040 and runs them through `GIT_REPOSITORY_USER_CHECK_RUN`
+    and `run_checks_until_drained`, passing each `MemberDecision.reason` as
+    `UserCheckData.run_reason`;
+  - it logs the members that ran and did not run, counted by the detail of each decision.
 
   Keep the steps in components, as in T085.
-- [ ] T087 [US1] Register `REQUEST_PROPOSED_CHANGE_USER_CHECKS` (`proposed-changed-user-checks`) and
+- [X] T087 [US1] Register `REQUEST_PROPOSED_CHANGE_USER_CHECKS` (`proposed-changed-user-checks`) and
   `REQUEST_USER_CHECK_DEFINITION_CHECK` (`user-check-definition-validation`) as
   `WorkflowType.INTERNAL` in `workflows/catalogue.py`, in alphabetical order in `WORKFLOWS`. Remove
   `GIT_REPOSITORY_USER_CHECKS_TRIGGER` and `GIT_REPOSITORY_USER_CHECKS_DEFINITIONS_TRIGGER` from the
   definitions and from `WORKFLOWS`.
-- [ ] T088 [US1] In `proposed_change/tasks.py::repository_checks`, replace the per-repository
+- [X] T088 [US1] In `proposed_change/tasks.py::repository_checks`, replace the per-repository
   submission of `GIT_REPOSITORY_USER_CHECKS_TRIGGER` with one submission of
   `REQUEST_PROPOSED_CHANGE_USER_CHECKS` after the loop, when `run_user_checks` is set. Extend the
   T009 test to assert it.
-- [ ] T089 [US1] Remove `git/tasks.py::trigger_user_checks`,
+- [X] T089 [US1] Remove `git/tasks.py::trigger_user_checks`,
   `git/tasks.py::trigger_repository_user_checks_definitions`, `git/models.py::TriggerRepositoryUserChecks`
   and `git/models.py::UserCheckDefinitionData`, and their imports in `git/tasks.py` and
   `proposed_change/tasks.py`. No backend test, event, trigger or docs file references them; the
   frontend labels stay until T111. Keep `git/utils.py::fetch_check_definition_targets` if T040 uses
   it, otherwise remove it.
-- [ ] T090 [P] [US1] If PR #11868 has merged by now and added the rule "Send `check_type: USER` or
+- [X] T090 [P] [US1] If PR #11868 has merged by now and added the rule "Send `check_type: USER` or
   `check_type: REPOSITORY`, never both" to `dev/guidelines/checks-pipeline.md`, remove the rule
   (research R13).
-- [ ] T091 [US1] Rewrite the assertions of
-  `backend/tests/integration/proposed_change/test_proposed_change_conflict.py::test_rerun_user_checks_updates_each_existing_check`
+- [X] T091 [US1] Rewrite the assertions of
+  `backend/tests/integration/proposed_change/test_proposed_change_conflict.py::test_rerun_user_checks_runs_the_added_member_and_deletes_the_result_of_a_member_not_selected`
   for the new behavior: the branch adds a member to the group, so on the rerun that member runs again
   (owner decision 9), and the result of a member that is not selected is deleted (FR-006). Update the pinned
   counts in `backend/tests/integration_docker/test_telemetry_usage_counts.py`
   (`git-repository-run-user-check` and `CoreUserValidator`) for default-branch runs and selection,
   and confirm that `backend/tests/component/telemetry/test_task_manager.py` still counts
   `git-repository-run-user-check`.
-- [ ] T092 [P] [US1] Add an `added` or `changed` changelog fragment in `changelog/` (pick the type
+- [X] T092 [P] [US1] Add an `added` or `changed` changelog fragment in `changelog/` (pick the type
   with the `creating-changelog-entries` skill): a proposed change now runs a user check only for the
   check definitions and members the branch affects, deletes the results and validators of what it
   did not select, matches each result to its member instead of its display label, and the task log
@@ -872,7 +905,7 @@ members, and the task log states why.
 **Purpose**: every generated file that CI validates is committed in the right pull request. Runs
 after Phases 5 to 9.
 
-- [ ] T093 Run `uv run invoke backend.generate`, `uv run invoke schema.generate-graphqlschema` and
+- [X] T093 Run `uv run invoke backend.generate`, `uv run invoke schema.generate-graphqlschema` and
   `uv run invoke schema.generate-jsonschema`, then
   `cd frontend/app && pnpm codegen && pnpm codegen:graphql` (and `pnpm codegen:openapi` if
   `schema/openapi.json` changed). Commit in the backend pull request `core/schema/generated/`,
@@ -880,7 +913,7 @@ after Phases 5 to 9.
   `frontend/app/src/shared/api/graphql/generated/`. Commit
   `python_sdk/infrahub_sdk/protocols.py` and `python_sdk/infrahub_sdk/schema/generated/` on the SDK
   branch and move the pointer to its new head (T008). Do not edit generated files by hand.
-- [ ] T094 Run `uv run invoke docs.generate` and `uv run invoke docs.validate` so the schema,
+- [X] T094 Run `uv run invoke docs.generate` and `uv run invoke docs.validate` so the schema,
   configuration and events reference docs are current.
 
 ---
@@ -891,13 +924,13 @@ after Phases 5 to 9.
 `dev/knowledge/` updates. Every change in `docs/docs/` goes through the OpsMill docs writing skill
 (`opsmill-docs-writing-infrahub-docs`); lint alone is not enough.
 
-- [ ] T095 [P] With the OpsMill docs writing skill, update `docs/docs/checks/overview.mdx` to explain
+- [X] T095 [P] With the OpsMill docs writing skill, update `docs/docs/checks/overview.mdx` to explain
   when a check runs:
   - in a proposed change, only the check definitions and members the branch affects run, and the
     task log states why;
   - a member without a stored result (check instance) on the branch always runs, so a check
-    definition runs in a proposed change until the default branch has a result for each of its
-    members (plan finding 4);
+    definition runs in a proposed change until a run on the branch has created a check instance for
+    each of its members (plan finding 4);
   - how to declare `watch` for a check in `.infrahub.yml`, and that a check definition without
     `watch` runs every member whenever the branch imports a commit;
   - that merges and imports on the default branch start check runs;
@@ -907,13 +940,13 @@ after Phases 5 to 9.
     select the check (D11).
 
   Update `docs/docs/git-integration/infrahub-yml.mdx` if it documents check definition keys.
-- [ ] T096 [P] With the OpsMill docs writing skill, document `CoreCheckDefinitionRun` on a new page in
+- [X] T096 [P] With the OpsMill docs writing skill, document `CoreCheckDefinitionRun` on a new page in
   `docs/docs/checks/` (named by the skill; not `overview.mdx`, which T095 edits): inputs (`id` takes
   the ID or the name of the check definition), `wait_until_completion`, reading results from `CoreCheckInstance` (example from
   contracts/check-definition-run.graphql), and the permissions it needs: create and update on
   `CoreCheckInstance` for the branch, plus `edit_default_branch` for a run on the default branch, so
   an external CI pipeline's API token needs both to run checks on the default branch (plan finding 6).
-- [ ] T097 Write the release notes items from plan.md, "Release notes and docs", as a `changed`
+- [X] T097 Write the release notes items from plan.md, "Release notes and docs", as a `changed`
   changelog fragment in `changelog/` and in a "Release notes" section of the backend pull request
   description:
   - the first import on the default branch after the upgrade runs every check once;
@@ -927,16 +960,16 @@ after Phases 5 to 9.
 
   No release notes page for the next release exists on this branch (the latest is
   `docs/docs/release-notes/infrahub/release-1_12_5.mdx`); ask the owner before creating one.
-- [ ] T098 [P] Create a `dev/knowledge/backend/` file for user checks (for example
+- [X] T098 [P] Create a `dev/knowledge/backend/` file for user checks (for example
   `dev/knowledge/backend/user-checks.md`) that covers check instances, the selection in a proposed
   change, the cleanup rules, the locks and their order, default-branch runs, definitions without a
   query and branches that are not rebased. Follow `dev/guidelines/documentation.md`, "Writing Style,
   For Internal Docs" and the "Don't" list. Add it to the "Knowledge" list in `backend/AGENTS.md`.
-- [ ] T099 [P] Update `dev/knowledge/backend/selective-merge-regeneration.md` for the third kind:
+- [X] T099 [P] Update `dev/knowledge/backend/selective-merge-regeneration.md` for the third kind:
   `CheckSelector`, `follows_repository_fallback` and the narrowed missing-fingerprint fallback,
   global definitions without a target group, definitions without a query, held regeneration format 2.
   Update `dev/knowledge/backend/git-push-queue.md` where it describes the held regeneration format.
-- [ ] T100 Grep the diff for every claim in the changelog fragments, the docs pages, the
+- [X] T100 Grep the diff for every claim in the changelog fragments, the docs pages, the
   `dev/knowledge/` files and the pull request description (identifiers, defaults, conditions), as
   AGENTS.md "Always Do" requires. If a later fix changed a value that this spec set states, update
   every file in `dev/specs/ifc-3720-selective-user-checks/` that repeats it.
@@ -947,7 +980,7 @@ after Phases 5 to 9.
 
 **Purpose**: keep the existing suites green, then land both pull requests in the order plan.md sets.
 
-- [ ] T101 Run the backend tests that this feature adds or changes:
+- [X] T101 Run the backend tests that this feature adds or changes:
   `backend/tests/unit/core/regeneration/`, `backend/tests/unit/core/merge/`,
   `backend/tests/unit/git/writeback/`, `backend/tests/unit/git/fingerprint/`,
   `backend/tests/component/checks/`, `backend/tests/component/proposed_change/`,
@@ -957,12 +990,12 @@ after Phases 5 to 9.
   `backend/tests/component/core/merge/test_held_regeneration.py`, `backend/tests/functional/checks/`,
   the changed integration tests, plus `uv run invoke backend.test-unit`. Run component tests with
   `INFRAHUB_USE_TEST_CONTAINERS=true`.
-- [ ] T102 Add test data to `tests/e2e/proposed-changes/test_proposed_changes_checks.py` that makes a
+- [X] T102 Add test data to `tests/e2e/proposed-changes/test_proposed_changes_checks.py` that makes a
   user check run in its proposed change, so the "User" entry it expects is present whether or not PR
   #11868 has merged (owner decision 7). Then run the E2E proposed change suite and keep it green:
   `uv run pytest -c tests/e2e/pytest.ini tests/e2e/proposed-changes -s --pdb`, including
   `TestProposedChangesChecks`.
-- [ ] T103 Run quickstart scenarios 1 to 4 and 5b to 10 by hand on a development stack
+- [ ] T103 Run quickstart scenarios 1 to 4 and 5b to 9 by hand on a development stack
   (`uv run invoke dev.build`, `uv run invoke dev.start`) and record the results in the pull request
   description.
 - [ ] T104 Run `uv run invoke format`, `uv run invoke lint` and `uv run invoke docs.lint`, then
@@ -1021,11 +1054,15 @@ from the backend pull request, so they start after it merges. Follow `frontend/a
   `trigger-check-definition-run` (`proposed-changed-user-checks` already gets "Proposed change"
   through `WORKFLOW_PREFIX_LABELS`). Keep the labels of `git-repository-trigger-user-checks` and
   `git-repository-user-checks-definition-trigger`, so past task runs keep a readable name.
-- [ ] T112 [US4] Only if PR #11868 has merged: change
-  `frontend/app/src/entities/diff/domain/rules/check.ts::checkTypesRunBy` (the file does not exist on
-  this branch on 2026-12-14) to return the requested check type alone, so the CI Pipeline tab no
-  longer marks the User-defined checks and System checks groups busy together, and update its Vitest
-  tests that assert the pairing.
+- [ ] T112 [US4] PR #11868 has merged, so the frontend still assumes that a user check run also
+  runs the repository checks. Update it and the Vitest tests that assert the pairing:
+  - `frontend/app/src/entities/diff/domain/rules/check.ts::checkTypesRunBy`: return the requested
+    check type alone, so the CI Pipeline tab no longer marks the User-defined checks and System
+    checks groups busy together;
+  - `check.ts::checkTypesToRun`: stop dropping `REPOSITORY` when `USER` is also requested, because
+    a `USER` request no longer runs the repository checks;
+  - `frontend/app/src/entities/diff/ui/checks/checks-text.ts`: the descriptions of
+    `CoreUserValidator` and `CoreRepositoryValidator` no longer say that each type runs the other.
 - [ ] T113 [P] [US3] Add an `added` changelog fragment in `changelog/`: a check definition page has a
   Run action that runs the check for all members of its target group or for selected members, and
   the task list shows readable names for the new check workflows.

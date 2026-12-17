@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any
 
-from infrahub.core.regeneration.members import map_subscriber_ids_by_member
+from infrahub.core.regeneration.members import map_subscribers_by_member
 
 from ..fallbacks import dependency_closure_trigger
 from ..models import DefinitionModel
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from infrahub_sdk.client import InfrahubClient
     from infrahub_sdk.diff import NodeDiff
 
-    from infrahub.core.regeneration.models import RegenerationTrigger
+    from infrahub.core.regeneration.models import MemberSubscriber, RegenerationTrigger
     from infrahub.workflows.models import WorkflowDefinition
 
     from ..gate import DefinitionGate
@@ -118,7 +118,7 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
                     diff_summary=diff_summary,
                     query_branch=target_branch,
                     subscriber_kind=self.subscriber_kind,
-                    every_target=list(subscriber_by_member.values()),
+                    every_target=[subscriber.subscriber_id for subscriber in subscriber_by_member.values()],
                 )
                 impacted = set(selection.ids)
                 if selection.widening is not None:
@@ -130,8 +130,8 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
             rendered_members = [
                 member_id
                 for member_id in member_ids
-                if self._should_render(
-                    subscriber_id=subscriber_by_member.get(member_id),
+                if self._should_render_member(
+                    subscriber=subscriber_by_member.get(member_id),
                     regenerate_all_members=regenerate_all_members,
                     impacted=impacted,
                 )
@@ -159,8 +159,20 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
         """
         return requests
 
-    async def _map_subscribers_by_member(self, *, definition: DefinitionT, target_branch: str) -> dict[str, str]:
-        """Map each member to the id of its existing subscriber for this definition on the branch.
+    def _should_render_member(
+        self, *, subscriber: MemberSubscriber | None, regenerate_all_members: bool, impacted: Collection[str]
+    ) -> bool:
+        return self._should_render(
+            subscriber_id=subscriber.subscriber_id if subscriber else None,
+            subscribed=subscriber.subscribed if subscriber else False,
+            regenerate_all_members=regenerate_all_members,
+            impacted=impacted,
+        )
+
+    async def _map_subscribers_by_member(
+        self, *, definition: DefinitionT, target_branch: str
+    ) -> dict[str, MemberSubscriber]:
+        """Map each member to its existing subscriber for this definition on the branch, and whether it is subscribed.
 
         A member with no resolvable existing subscriber is absent from the map, so it is treated as
         new and always regenerated; orphan records whose target no longer resolves are skipped. The
@@ -169,10 +181,10 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
         existing = await self.client.filters(
             kind=self.subscriber_kind,
             definition__ids=[definition.definition_id],
-            include=["object"],
+            include=["object", "subscriber_of_groups"],
             branch=target_branch,
         )
-        return map_subscriber_ids_by_member(
+        return map_subscribers_by_member(
             existing_subscribers=existing, definition_name=definition.definition_name, log=self.log
         )
 
@@ -186,7 +198,7 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
 
     @abstractmethod
     def _should_render(
-        self, *, subscriber_id: str | None, regenerate_all_members: bool, impacted: Collection[str]
+        self, *, subscriber_id: str | None, subscribed: bool, regenerate_all_members: bool, impacted: Collection[str]
     ) -> bool:
         """Whether a single member's subscriber must be regenerated."""
 

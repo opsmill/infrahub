@@ -11,8 +11,14 @@ from infrahub.core.merge.selective_regen.fallbacks import repositories_forcing_f
 from infrahub.core.merge.selective_regen.gate import DefinitionGate
 from infrahub.core.merge.selective_regen.impacted import ImpactedSubscriberResolver
 from infrahub.core.merge.selective_regen.models import GateResult, LoadedDefinition
-from infrahub.core.regeneration.members import run_generator
-from infrahub.core.regeneration.models import TargetSelection, Widening, WideningReason
+from infrahub.core.regeneration.members import member_run_reason
+from infrahub.core.regeneration.models import (
+    MemberRunReason,
+    MemberSubscriber,
+    TargetSelection,
+    Widening,
+    WideningReason,
+)
 from infrahub.generators.models import ProposedChangeGeneratorDefinition, RequestGeneratorDefinitionRun
 from infrahub.graphql.analyzer import GraphQLQueryReport
 
@@ -147,6 +153,8 @@ class _StubSelector(DefinitionSelectorBase[ProposedChangeGeneratorDefinition, Re
         self._definitions = definitions
         self._member_ids = member_ids
         self._subscriber_by_member = subscriber_by_member
+        self.unsubscribed_ids: frozenset[str] = frozenset()
+        self.render_calls: list[tuple[str | None, bool]] = []
 
     async def load_definitions(
         self, *, target_branch: str
@@ -157,8 +165,13 @@ class _StubSelector(DefinitionSelectorBase[ProposedChangeGeneratorDefinition, Re
 
     async def _map_subscribers_by_member(
         self, *, definition: ProposedChangeGeneratorDefinition, target_branch: str
-    ) -> dict[str, str]:
-        return self._subscriber_by_member
+    ) -> dict[str, MemberSubscriber]:
+        return {
+            member_id: MemberSubscriber(
+                subscriber_id=subscriber_id, subscribed=subscriber_id not in self.unsubscribed_ids
+            )
+            for member_id, subscriber_id in self._subscriber_by_member.items()
+        }
 
     async def _fetch_member_ids(
         self, *, definition: ProposedChangeGeneratorDefinition, target_branch: str
@@ -166,11 +179,18 @@ class _StubSelector(DefinitionSelectorBase[ProposedChangeGeneratorDefinition, Re
         return self._member_ids
 
     def _should_render(
-        self, *, subscriber_id: str | None, regenerate_all_members: bool, impacted: Collection[str]
+        self, *, subscriber_id: str | None, subscribed: bool, regenerate_all_members: bool, impacted: Collection[str]
     ) -> bool:
+        self.render_calls.append((subscriber_id, subscribed))
         # Production code behavior
-        return run_generator(
-            instance_id=subscriber_id, regenerate_all_members=regenerate_all_members, impacted_instances=impacted
+        return (
+            member_run_reason(
+                subscriber_id=subscriber_id,
+                subscribed=True,
+                every_member=regenerate_all_members,
+                impacted_ids=impacted,
+            )
+            is not MemberRunReason.NOT_IMPACTED
         )
 
     def _build_request(
@@ -394,3 +414,19 @@ async def test_select_logs_why_every_member_is_processed(
 
     assert [record.getMessage() for record in caplog.records if record.levelno == logging.INFO] == case.expected_info
     assert [request.target_members for request in requests] == case.expected_target_members
+
+
+async def test_should_render_receives_whether_each_member_is_subscribed() -> None:
+    definition = _generator_definition()
+    selector = _StubSelector(
+        gate=_StubGate({definition.definition_name: GateResult(regenerate_all_members=False, selected=True)}),
+        impacted_resolver=_StubImpactedResolver([]),
+        definitions=[definition],
+        member_ids=["m1", "m2", "m3"],
+        subscriber_by_member={"m1": "s1", "m2": "s2"},
+    )
+    selector.unsubscribed_ids = frozenset({"s2"})
+
+    await _run_select(selector)
+
+    assert selector.render_calls == [("s1", True), ("s2", False), (None, False)]

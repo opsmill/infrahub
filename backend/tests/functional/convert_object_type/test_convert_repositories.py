@@ -612,6 +612,11 @@ class TestConvertRepository(TestInfrahubApp):
         self, repository_id: str, client: InfrahubClient, source_branch: str, target_branch: str, db: InfrahubDatabase
     ):
         """Create a proposed change and make sure validators are attached to the input repository."""
+        # A proposed change runs only the user checks that its branch affects, and the owner age check reads `age`.
+        john = await client.get(kind=PERSON, name__value="John", branch=source_branch)
+        john.age.value = 30
+        await john.save()
+
         proposed_change_create = await client.create(
             kind=InfrahubKind.PROPOSEDCHANGE,
             data={"source_branch": source_branch, "destination_branch": target_branch, "name": "test-pc"},

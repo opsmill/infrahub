@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.core.regeneration.members import run_generator
 from infrahub.core.regeneration.predicates import definition_changed, query_changed, transform_changed
 from infrahub.generators.models import ProposedChangeGeneratorDefinition
 from infrahub.message_bus.types import ProposedChangeRepository
@@ -221,65 +219,6 @@ def test_transform_changed_generator_variant(case: TransformChangedCase) -> None
         files_removed=case.files_removed,
     )
     assert transform_changed(definition=definition, repo_diff=repo_diff).matched is case.expected
-
-
-@dataclass(frozen=True, kw_only=True)
-class RunGeneratorCase:
-    name: str
-    instance_id: str | None
-    managed_branch: bool
-    impacted_instances: list[str]
-    expected: bool
-
-
-RUN_GENERATOR_CASES: list[RunGeneratorCase] = [
-    RunGeneratorCase(
-        name="new_member_runs_regardless_of_managed_branch",
-        instance_id=None,
-        managed_branch=False,
-        impacted_instances=[],
-        expected=True,
-    ),
-    RunGeneratorCase(
-        name="data_changed_instance_runs_regardless_of_managed_branch",
-        instance_id="instance-1",
-        managed_branch=False,
-        impacted_instances=["instance-1"],
-        expected=True,
-    ),
-    RunGeneratorCase(
-        name="closure_changed_managed_branch_runs_every_existing_instance",
-        instance_id="instance-1",
-        managed_branch=True,
-        impacted_instances=[],
-        expected=True,
-    ),
-    RunGeneratorCase(
-        name="nothing_relevant_changed_existing_instance_is_skipped",
-        instance_id="instance-1",
-        managed_branch=False,
-        impacted_instances=["instance-other"],
-        expected=False,
-    ),
-]
-
-
-@pytest.mark.parametrize("case", [pytest.param(c, id=c.name) for c in RUN_GENERATOR_CASES])
-def test_run_generator_never_under_runs(case: RunGeneratorCase) -> None:
-    """After the per-member gate swap the three always-run categories are still honored.
-
-    A new member (no prior instance) and an instance whose data changed both run regardless of the
-    closure-derived ``managed_branch``; a closure/query/definition change sets ``managed_branch`` and
-    runs every existing instance; only an existing instance with nothing relevant changed is skipped.
-    """
-    assert (
-        run_generator(
-            instance_id=case.instance_id,
-            regenerate_all_members=case.managed_branch,
-            impacted_instances=case.impacted_instances,
-        )
-        is case.expected
-    )
 
 
 def test_legacy_generator_forces_managed_branch_on_any_file_change() -> None:

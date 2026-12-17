@@ -101,7 +101,10 @@ RENDER_CASES = [
 @pytest.mark.parametrize("case", RENDER_CASES, ids=lambda case: case.name)
 def test_should_render_instance_contract(case: RenderCase, generator_selector: GeneratorSelector) -> None:
     rendered = generator_selector._should_render(
-        subscriber_id=case.subscriber_id, regenerate_all_members=case.regenerate_all_members, impacted=case.impacted
+        subscriber_id=case.subscriber_id,
+        subscribed=False,
+        regenerate_all_members=case.regenerate_all_members,
+        impacted=case.impacted,
     )
 
     assert rendered is case.expected

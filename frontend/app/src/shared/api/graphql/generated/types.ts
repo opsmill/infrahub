@@ -3911,15 +3911,22 @@ export type CoreCheckDefinition = CoreNode & CoreTaskTarget & {
   __typename: 'CoreCheckDefinition';
   /** Name of the Python class implementing the check (required) */
   class_name: Maybe<TextAttribute>;
+  /** Canonical repository paths the check depends on: its Python file and the files under watch */
+  dependencies: Maybe<ListAttribute>;
+  /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
+  dependencies_complete: Maybe<CheckboxAttribute>;
   /** None */
   description: Maybe<TextAttribute>;
   display_label: Maybe<Scalars['String']['output']>;
   /** Path to the Python file containing the check class (required) */
   file_path: Maybe<TextAttribute>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint: Maybe<TextAttribute>;
   /** Human friendly identifier */
   hfid: Maybe<Array<Scalars['String']['output']>>;
   /** Unique identifier */
   id: Scalars['String']['output'];
+  instances: NestedPaginatedCoreCheckInstance;
   member_of_groups: NestedPaginatedCoreGroup;
   /** None (required) */
   name: Maybe<TextAttribute>;
@@ -3933,6 +3940,44 @@ export type CoreCheckDefinition = CoreNode & CoreTaskTarget & {
   /** Maximum execution time in seconds before the check times out */
   timeout: Maybe<NumberAttribute>;
   validators: NestedPaginatedCoreUserValidator;
+};
+
+
+/** Defines a user-defined check that validates data in a proposed change */
+export type CoreCheckDefinitionInstancesArgs = {
+  conclusion__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  conclusion__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  conclusion__source__id?: InputMaybe<Scalars['ID']['input']>;
+  conclusion__value?: InputMaybe<Scalars['String']['input']>;
+  conclusion__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  last_run_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  last_run_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  last_run_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  last_run_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  last_run_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  message__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  message__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  message__source__id?: InputMaybe<Scalars['ID']['input']>;
+  message__value?: InputMaybe<Scalars['String']['input']>;
+  message__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  name__value?: InputMaybe<Scalars['String']['input']>;
+  name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+  severity__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  severity__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  severity__source__id?: InputMaybe<Scalars['ID']['input']>;
+  severity__value?: InputMaybe<Scalars['String']['input']>;
+  severity__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
 };
 
 
@@ -4072,10 +4117,17 @@ export type CoreCheckDefinitionCreate = {
 export type CoreCheckDefinitionCreateInput = {
   /** Name of the Python class implementing the check */
   class_name?: InputMaybe<TextAttributeCreate>;
+  /** Canonical repository paths the check depends on: its Python file and the files under watch */
+  dependencies?: InputMaybe<ListAttributeCreate>;
+  /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
+  dependencies_complete?: InputMaybe<CheckboxAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Path to the Python file containing the check class */
   file_path?: InputMaybe<TextAttributeCreate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
+  instances?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   name?: InputMaybe<TextAttributeCreate>;
   /** Additional parameters to pass to the check */
@@ -4106,11 +4158,18 @@ export type CoreCheckDefinitionUpdate = {
 export type CoreCheckDefinitionUpdateInput = {
   /** Name of the Python class implementing the check */
   class_name?: InputMaybe<TextAttributeUpdate>;
+  /** Canonical repository paths the check depends on: its Python file and the files under watch */
+  dependencies?: InputMaybe<ListAttributeUpdate>;
+  /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
+  dependencies_complete?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Path to the Python file containing the check class */
   file_path?: InputMaybe<TextAttributeUpdate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
+  instances?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Additional parameters to pass to the check */
@@ -4135,11 +4194,18 @@ export type CoreCheckDefinitionUpsert = {
 export type CoreCheckDefinitionUpsertInput = {
   /** Name of the Python class implementing the check */
   class_name?: InputMaybe<TextAttributeUpdate>;
+  /** Canonical repository paths the check depends on: its Python file and the files under watch */
+  dependencies?: InputMaybe<ListAttributeUpdate>;
+  /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
+  dependencies_complete?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Path to the Python file containing the check class */
   file_path?: InputMaybe<TextAttributeUpdate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
+  instances?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Additional parameters to pass to the check */
@@ -4152,6 +4218,176 @@ export type CoreCheckDefinitionUpsertInput = {
   /** Maximum execution time in seconds before the check times out */
   timeout?: InputMaybe<NumberAttributeUpdate>;
   validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+};
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type CoreCheckInstance = CoreNode & CoreTaskTarget & {
+  __typename: 'CoreCheckInstance';
+  /** Outcome of the last run */
+  conclusion: Maybe<TextAttribute>;
+  definition: NestedEdgedCoreCheckDefinition;
+  display_label: Maybe<Scalars['String']['output']>;
+  /** Human friendly identifier */
+  hfid: Maybe<Array<Scalars['String']['output']>>;
+  /** Unique identifier */
+  id: Scalars['String']['output'];
+  /** Time the last run finished */
+  last_run_at: Maybe<TextAttribute>;
+  member_of_groups: NestedPaginatedCoreGroup;
+  /** Message of the last run */
+  message: Maybe<TextAttribute>;
+  /** None (required) */
+  name: Maybe<TextAttribute>;
+  object: NestedEdgedCoreNode;
+  /** Severity of the last run */
+  severity: Maybe<TextAttribute>;
+  subscriber_of_groups: NestedPaginatedCoreGroup;
+};
+
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type CoreCheckInstanceMember_Of_GroupsArgs = {
+  description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  description__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  description__source__id?: InputMaybe<Scalars['ID']['input']>;
+  description__value?: InputMaybe<Scalars['String']['input']>;
+  description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  group_type__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  group_type__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__source__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__value?: InputMaybe<Scalars['String']['input']>;
+  group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  label__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  label__source__id?: InputMaybe<Scalars['ID']['input']>;
+  label__value?: InputMaybe<Scalars['String']['input']>;
+  label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  name__value?: InputMaybe<Scalars['String']['input']>;
+  name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+};
+
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type CoreCheckInstanceSubscriber_Of_GroupsArgs = {
+  description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  description__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  description__source__id?: InputMaybe<Scalars['ID']['input']>;
+  description__value?: InputMaybe<Scalars['String']['input']>;
+  description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  group_type__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  group_type__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__source__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__value?: InputMaybe<Scalars['String']['input']>;
+  group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  label__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  label__source__id?: InputMaybe<Scalars['ID']['input']>;
+  label__value?: InputMaybe<Scalars['String']['input']>;
+  label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  name__value?: InputMaybe<Scalars['String']['input']>;
+  name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+};
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type CoreCheckInstanceCreate = {
+  __typename: 'CoreCheckInstanceCreate';
+  object: Maybe<CoreCheckInstance>;
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type CoreCheckInstanceCreateInput = {
+  /** Outcome of the last run */
+  conclusion?: InputMaybe<TextAttributeCreate>;
+  definition?: InputMaybe<RelatedNodeInput>;
+  id?: InputMaybe<Scalars['String']['input']>;
+  /** Time the last run finished */
+  last_run_at?: InputMaybe<TextAttributeCreate>;
+  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Message of the last run */
+  message?: InputMaybe<TextAttributeCreate>;
+  name?: InputMaybe<TextAttributeCreate>;
+  object?: InputMaybe<RelatedNodeInput>;
+  /** Severity of the last run */
+  severity?: InputMaybe<TextAttributeCreate>;
+  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+};
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type CoreCheckInstanceDelete = {
+  __typename: 'CoreCheckInstanceDelete';
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type CoreCheckInstanceUpdate = {
+  __typename: 'CoreCheckInstanceUpdate';
+  object: Maybe<CoreCheckInstance>;
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type CoreCheckInstanceUpdateInput = {
+  /** Outcome of the last run */
+  conclusion?: InputMaybe<TextAttributeUpdate>;
+  definition?: InputMaybe<RelatedNodeInput>;
+  hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  id?: InputMaybe<Scalars['String']['input']>;
+  /** Time the last run finished */
+  last_run_at?: InputMaybe<TextAttributeUpdate>;
+  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Message of the last run */
+  message?: InputMaybe<TextAttributeUpdate>;
+  name?: InputMaybe<TextAttributeUpdate>;
+  object?: InputMaybe<RelatedNodeInput>;
+  /** Severity of the last run */
+  severity?: InputMaybe<TextAttributeUpdate>;
+  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+};
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type CoreCheckInstanceUpsert = {
+  __typename: 'CoreCheckInstanceUpsert';
+  object: Maybe<CoreCheckInstance>;
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type CoreCheckInstanceUpsertInput = {
+  /** Outcome of the last run */
+  conclusion?: InputMaybe<TextAttributeUpdate>;
+  definition?: InputMaybe<RelatedNodeInput>;
+  hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  id?: InputMaybe<Scalars['String']['input']>;
+  /** Time the last run finished */
+  last_run_at?: InputMaybe<TextAttributeUpdate>;
+  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Message of the last run */
+  message?: InputMaybe<TextAttributeUpdate>;
+  name?: InputMaybe<TextAttributeUpdate>;
+  object?: InputMaybe<RelatedNodeInput>;
+  /** Severity of the last run */
+  severity?: InputMaybe<TextAttributeUpdate>;
+  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
 };
 
 /** A check result within a validator that reports on specific validation outcomes */
@@ -7304,6 +7540,16 @@ export type CoreGenericRepositoryChecksArgs = {
   class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
   class_name__value?: InputMaybe<Scalars['String']['input']>;
   class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -7317,6 +7563,11 @@ export type CoreGenericRepositoryChecksArgs = {
   file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   file_path__value?: InputMaybe<Scalars['String']['input']>;
   file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -12601,6 +12852,16 @@ export type CoreReadOnlyRepositoryChecksArgs = {
   class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
   class_name__value?: InputMaybe<Scalars['String']['input']>;
   class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -12614,6 +12875,11 @@ export type CoreReadOnlyRepositoryChecksArgs = {
   file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   file_path__value?: InputMaybe<Scalars['String']['input']>;
   file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -13146,6 +13412,16 @@ export type CoreRepositoryChecksArgs = {
   class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
   class_name__value?: InputMaybe<Scalars['String']['input']>;
   class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -13159,6 +13435,11 @@ export type CoreRepositoryChecksArgs = {
   file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   file_path__value?: InputMaybe<Scalars['String']['input']>;
   file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -14593,6 +14874,8 @@ export type CoreSchemaValidatorUpsertInput = {
 /** A standard check */
 export type CoreStandardCheck = CoreCheck & CoreNode & {
   __typename: 'CoreStandardCheck';
+  /** ID of the check instance this result belongs to */
+  check_instance_id: Maybe<TextAttribute>;
   /** Outcome of the check */
   conclusion: Maybe<TextAttribute>;
   /** Timestamp when the check was created */
@@ -14691,6 +14974,8 @@ export type CoreStandardCheckCreate = {
 };
 
 export type CoreStandardCheckCreateInput = {
+  /** ID of the check instance this result belongs to */
+  check_instance_id?: InputMaybe<TextAttributeCreate>;
   /** Outcome of the check */
   conclusion?: InputMaybe<TextAttributeCreate>;
   /** Timestamp when the check was created */
@@ -14725,6 +15010,8 @@ export type CoreStandardCheckUpdate = {
 };
 
 export type CoreStandardCheckUpdateInput = {
+  /** ID of the check instance this result belongs to */
+  check_instance_id?: InputMaybe<TextAttributeUpdate>;
   /** Outcome of the check */
   conclusion?: InputMaybe<TextAttributeUpdate>;
   /** Timestamp when the check was created */
@@ -14754,6 +15041,8 @@ export type CoreStandardCheckUpsert = {
 };
 
 export type CoreStandardCheckUpsertInput = {
+  /** ID of the check instance this result belongs to */
+  check_instance_id?: InputMaybe<TextAttributeUpdate>;
   /** Outcome of the check */
   conclusion?: InputMaybe<TextAttributeUpdate>;
   /** Timestamp when the check was created */
@@ -17517,6 +17806,13 @@ export type EdgedCoreCheck = {
 export type EdgedCoreCheckDefinition = {
   __typename: 'EdgedCoreCheckDefinition';
   node: Maybe<CoreCheckDefinition>;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
+};
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type EdgedCoreCheckInstance = {
+  __typename: 'EdgedCoreCheckInstance';
+  node: Maybe<CoreCheckInstance>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
 };
 
@@ -20383,6 +20679,14 @@ export type Mutation = {
   CoreCheckDefinitionUpdate: Maybe<CoreCheckDefinitionUpdate>;
   /** Defines a user-defined check that validates data in a proposed change */
   CoreCheckDefinitionUpsert: Maybe<CoreCheckDefinitionUpsert>;
+  /** The last result of a check definition for one object, or for a global check, on one branch */
+  CoreCheckInstanceCreate: Maybe<CoreCheckInstanceCreate>;
+  /** The last result of a check definition for one object, or for a global check, on one branch */
+  CoreCheckInstanceDelete: Maybe<CoreCheckInstanceDelete>;
+  /** The last result of a check definition for one object, or for a global check, on one branch */
+  CoreCheckInstanceUpdate: Maybe<CoreCheckInstanceUpdate>;
+  /** The last result of a check definition for one object, or for a global check, on one branch */
+  CoreCheckInstanceUpsert: Maybe<CoreCheckInstanceUpsert>;
   /** A check result within a validator that reports on specific validation outcomes */
   CoreCheckUpdate: Maybe<CoreCheckUpdate>;
   /** A comment on a Proposed Change */
@@ -21244,6 +21548,30 @@ export type MutationCoreCheckDefinitionUpdateArgs = {
 export type MutationCoreCheckDefinitionUpsertArgs = {
   context?: InputMaybe<ContextInput>;
   data: CoreCheckDefinitionUpsertInput;
+};
+
+
+export type MutationCoreCheckInstanceCreateArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: CoreCheckInstanceCreateInput;
+};
+
+
+export type MutationCoreCheckInstanceDeleteArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: DeleteInput;
+};
+
+
+export type MutationCoreCheckInstanceUpdateArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: CoreCheckInstanceUpdateInput;
+};
+
+
+export type MutationCoreCheckInstanceUpsertArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: CoreCheckInstanceUpsertInput;
 };
 
 
@@ -22922,6 +23250,15 @@ export type NestedEdgedCoreCheckDefinition = {
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
 
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type NestedEdgedCoreCheckInstance = {
+  __typename: 'NestedEdgedCoreCheckInstance';
+  node: Maybe<CoreCheckInstance>;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
+  properties: Maybe<RelationshipProperty>;
+  relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+};
+
 /** A comment on a Proposed Change */
 export type NestedEdgedCoreComment = {
   __typename: 'NestedEdgedCoreComment';
@@ -23766,6 +24103,14 @@ export type NestedPaginatedCoreCheckDefinition = {
   __typename: 'NestedPaginatedCoreCheckDefinition';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreCheckDefinition>;
+  permissions: PaginatedObjectPermission;
+};
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type NestedPaginatedCoreCheckInstance = {
+  __typename: 'NestedPaginatedCoreCheckInstance';
+  count: Scalars['Int']['output'];
+  edges: Array<NestedEdgedCoreCheckInstance>;
   permissions: PaginatedObjectPermission;
 };
 
@@ -24813,6 +25158,14 @@ export type PaginatedCoreCheckDefinition = {
   __typename: 'PaginatedCoreCheckDefinition';
   count: Scalars['Int']['output'];
   edges: Array<EdgedCoreCheckDefinition>;
+  permissions: PaginatedObjectPermission;
+};
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type PaginatedCoreCheckInstance = {
+  __typename: 'PaginatedCoreCheckInstance';
+  count: Scalars['Int']['output'];
+  edges: Array<EdgedCoreCheckInstance>;
   permissions: PaginatedObjectPermission;
 };
 
@@ -26729,6 +27082,7 @@ export type Query = {
   CoreChangeThread: PaginatedCoreChangeThread;
   CoreCheck: PaginatedCoreCheck;
   CoreCheckDefinition: PaginatedCoreCheckDefinition;
+  CoreCheckInstance: PaginatedCoreCheckInstance;
   CoreComment: PaginatedCoreComment;
   CoreCredential: PaginatedCoreCredential;
   CoreCustomWebhook: PaginatedCoreCustomWebhook;
@@ -29290,6 +29644,18 @@ export type QueryCoreCheckDefinitionArgs = {
   class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
   class_name__value?: InputMaybe<Scalars['String']['input']>;
   class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -29305,8 +29671,44 @@ export type QueryCoreCheckDefinitionArgs = {
   file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   file_path__value?: InputMaybe<Scalars['String']['input']>;
   file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  instances__conclusion__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  instances__conclusion__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__conclusion__source__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__conclusion__value?: InputMaybe<Scalars['String']['input']>;
+  instances__conclusion__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  instances__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  instances__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  instances__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  instances__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  instances__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  instances__last_run_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  instances__last_run_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__last_run_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__last_run_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  instances__last_run_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  instances__message__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  instances__message__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__message__source__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__message__value?: InputMaybe<Scalars['String']['input']>;
+  instances__message__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  instances__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  instances__name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__name__value?: InputMaybe<Scalars['String']['input']>;
+  instances__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  instances__severity__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  instances__severity__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__severity__source__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__severity__value?: InputMaybe<Scalars['String']['input']>;
+  instances__severity__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   member_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
   member_of_groups__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
@@ -29545,6 +29947,141 @@ export type QueryCoreCheckDefinitionArgs = {
   validators__state__source__id?: InputMaybe<Scalars['ID']['input']>;
   validators__state__value?: InputMaybe<Scalars['String']['input']>;
   validators__state__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+};
+
+
+export type QueryCoreCheckInstanceArgs = {
+  any__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  any__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  any__source__id?: InputMaybe<Scalars['ID']['input']>;
+  any__value?: InputMaybe<Scalars['String']['input']>;
+  any__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  conclusion__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  conclusion__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  conclusion__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  conclusion__source__id?: InputMaybe<Scalars['ID']['input']>;
+  conclusion__value?: InputMaybe<Scalars['String']['input']>;
+  conclusion__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__class_name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__class_name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__class_name__value?: InputMaybe<Scalars['String']['input']>;
+  definition__class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  definition__dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  definition__dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
+  definition__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__description__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__description__value?: InputMaybe<Scalars['String']['input']>;
+  definition__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  definition__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__file_path__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__file_path__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__file_path__value?: InputMaybe<Scalars['String']['input']>;
+  definition__file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  definition__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  definition__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__name__value?: InputMaybe<Scalars['String']['input']>;
+  definition__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__parameters__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__parameters__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__parameters__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__parameters__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  definition__parameters__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  definition__timeout__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__timeout__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__timeout__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__timeout__value?: InputMaybe<Scalars['BigInt']['input']>;
+  definition__timeout__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  last_run_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  last_run_at__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  last_run_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  last_run_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  last_run_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  last_run_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  member_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  member_of_groups__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__group_type__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  member_of_groups__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  member_of_groups__label__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__name__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  message__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  message__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  message__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  message__source__id?: InputMaybe<Scalars['ID']['input']>;
+  message__value?: InputMaybe<Scalars['String']['input']>;
+  message__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  name__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  name__value?: InputMaybe<Scalars['String']['input']>;
+  name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  node_metadata__created_at?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__created_at__after?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
+  node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__updated_by__id?: InputMaybe<Scalars['ID']['input']>;
+  node_metadata__updated_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  object__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  object__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+  partial_match?: InputMaybe<Scalars['Boolean']['input']>;
+  severity__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  severity__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  severity__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  severity__source__id?: InputMaybe<Scalars['ID']['input']>;
+  severity__value?: InputMaybe<Scalars['String']['input']>;
+  severity__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  subscriber_of_groups__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__group_type__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  subscriber_of_groups__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  subscriber_of_groups__label__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__name__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
 };
 
 
@@ -31981,6 +32518,16 @@ export type QueryCoreGenericRepositoryArgs = {
   checks__class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
   checks__class_name__value?: InputMaybe<Scalars['String']['input']>;
   checks__class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  checks__dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  checks__dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   checks__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   checks__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   checks__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -31994,6 +32541,11 @@ export type QueryCoreGenericRepositoryArgs = {
   checks__file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   checks__file_path__value?: InputMaybe<Scalars['String']['input']>;
   checks__file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  checks__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   checks__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   checks__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   checks__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -35552,6 +36104,16 @@ export type QueryCoreReadOnlyRepositoryArgs = {
   checks__class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
   checks__class_name__value?: InputMaybe<Scalars['String']['input']>;
   checks__class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  checks__dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  checks__dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   checks__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   checks__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   checks__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -35565,6 +36127,11 @@ export type QueryCoreReadOnlyRepositoryArgs = {
   checks__file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   checks__file_path__value?: InputMaybe<Scalars['String']['input']>;
   checks__file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  checks__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   checks__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   checks__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   checks__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -35928,6 +36495,16 @@ export type QueryCoreRepositoryArgs = {
   checks__class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
   checks__class_name__value?: InputMaybe<Scalars['String']['input']>;
   checks__class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  checks__dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  checks__dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   checks__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   checks__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   checks__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -35941,6 +36518,11 @@ export type QueryCoreRepositoryArgs = {
   checks__file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   checks__file_path__value?: InputMaybe<Scalars['String']['input']>;
   checks__file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  checks__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   checks__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   checks__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   checks__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -37130,6 +37712,12 @@ export type QueryCoreStandardCheckArgs = {
   any__source__id?: InputMaybe<Scalars['ID']['input']>;
   any__value?: InputMaybe<Scalars['String']['input']>;
   any__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  check_instance_id__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  check_instance_id__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  check_instance_id__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  check_instance_id__source__id?: InputMaybe<Scalars['ID']['input']>;
+  check_instance_id__value?: InputMaybe<Scalars['String']['input']>;
+  check_instance_id__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   conclusion__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   conclusion__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   conclusion__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -38701,6 +39289,16 @@ export type QueryCoreUserValidatorArgs = {
   check_definition__class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
   check_definition__class_name__value?: InputMaybe<Scalars['String']['input']>;
   check_definition__class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  check_definition__dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  check_definition__dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  check_definition__dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  check_definition__dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  check_definition__dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  check_definition__dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  check_definition__dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  check_definition__dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  check_definition__dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  check_definition__dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   check_definition__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   check_definition__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   check_definition__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -38714,6 +39312,11 @@ export type QueryCoreUserValidatorArgs = {
   check_definition__file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   check_definition__file_path__value?: InputMaybe<Scalars['String']['input']>;
   check_definition__file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  check_definition__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  check_definition__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  check_definition__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  check_definition__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  check_definition__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   check_definition__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   check_definition__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   check_definition__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;

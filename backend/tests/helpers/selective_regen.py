@@ -11,7 +11,7 @@ from infrahub.core.merge.selective_regen.models import (
     GateResult,
     LoadedDefinition,
 )
-from infrahub.core.regeneration.models import TargetSelection
+from infrahub.core.regeneration.models import MemberSubscriber, TargetSelection
 from infrahub.generators.models import ProposedChangeGeneratorDefinition, RequestGeneratorDefinitionRun
 from infrahub.git.models import RequestArtifactDefinitionGenerate
 from infrahub.graphql.analyzer import GraphQLQueryReport
@@ -108,16 +108,21 @@ class ForcingTemplateSelector[DefinitionT: DefinitionModel, RequestT](Definition
     async def load_definitions(self, *, target_branch: str) -> list[LoadedDefinition[DefinitionT]]:
         return [LoadedDefinition(definition=definition, group_id="grp-1") for definition in self._definitions]
 
-    async def _map_subscribers_by_member(self, *, definition: DefinitionT, target_branch: str) -> dict[str, str]:
-        return self._subscriber_by_member
+    async def _map_subscribers_by_member(
+        self, *, definition: DefinitionT, target_branch: str
+    ) -> dict[str, MemberSubscriber]:
+        return {
+            member_id: MemberSubscriber(subscriber_id=subscriber_id, subscribed=True)
+            for member_id, subscriber_id in self._subscriber_by_member.items()
+        }
 
     async def _fetch_member_ids(self, *, definition: DefinitionT, target_branch: str) -> list[str]:
         return self._member_ids
 
     def _should_render(
-        self, *, subscriber_id: str | None, regenerate_all_members: bool, impacted: Collection[str]
+        self, *, subscriber_id: str | None, subscribed: bool, regenerate_all_members: bool, impacted: Collection[str]
     ) -> bool:
-        return not subscriber_id or regenerate_all_members or subscriber_id in impacted
+        return not subscriber_id or not subscribed or regenerate_all_members or subscriber_id in impacted
 
 
 class GeneratorForcingSelector(

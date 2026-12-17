@@ -73,7 +73,7 @@ class _RecordingSelector[DefinitionT: DefinitionModel, RequestT](DefinitionSelec
         raise NotImplementedError
 
     def _should_render(
-        self, *, subscriber_id: str | None, regenerate_all_members: bool, impacted: Collection[str]
+        self, *, subscriber_id: str | None, subscribed: bool, regenerate_all_members: bool, impacted: Collection[str]
     ) -> bool:
         raise NotImplementedError
 

@@ -279,6 +279,14 @@ core_standard_check = NodeSchema(
     inherit_from=[InfrahubKind.CHECK],
     generate_profile=False,
     branch=BranchSupportType.AGNOSTIC,
+    attributes=[
+        Attr(
+            name="check_instance_id",
+            kind="Text",
+            description="ID of the check instance this result belongs to",
+            optional=True,
+        ),
+    ],
 )
 
 core_schema_check = NodeSchema(

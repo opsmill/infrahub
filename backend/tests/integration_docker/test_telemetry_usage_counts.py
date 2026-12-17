@@ -86,7 +86,8 @@ mutation RunGeneratorDefinition($id: String!) {
 """
 
 # The target group has 2 people, and the repository has 4 generator definitions and 5 artifact definitions
-# that work, and 1 of each that raises.
+# that work, and 1 of each that raises. The import of the repository on the default branch runs the global check
+# definition once and the other check definition once for each of the 2 people.
 RUNS_OUTSIDE_A_PROPOSED_CHANGE: RunCounts = {
     ("generator-run", "COMPLETED"): 8,
     ("generator-run", "FAILED"): 2,
@@ -96,14 +97,15 @@ RUNS_OUTSIDE_A_PROPOSED_CHANGE: RunCounts = {
     ("transform_render_python", "FAILED"): 1,
     ("transform_render_jinja2_template", "COMPLETED"): 1,
     ("transform_render_jinja2_template", "FAILED"): 1,
+    ("git-repository-run-user-check", "COMPLETED"): 3,
 }
-# The proposed change affects 1 person: the 4 generator definitions that run inside a proposed change and
-# the 6 artifact definitions run for that person, and the 2 check definitions run once and once for each
-# of the 2 people.
+# The proposed change affects 1 person and 1 car: the 4 generator definitions that run inside a proposed change
+# and the 6 artifact definitions run for that person, the check definition that targets the people runs for that
+# person only, and the global check definition, whose query reads the cars, runs once.
 RUNS_INSIDE_A_PROPOSED_CHANGE: RunCounts = {
     ("run-generator-as-check", "COMPLETED"): 4,
     ("git-repository-check-artifact-create", "COMPLETED"): 6,
-    ("git-repository-run-user-check", "COMPLETED"): 3,
+    ("git-repository-run-user-check", "COMPLETED"): 2,
 }
 PIPELINE_RUNS: RunCounts = {("proposed-changed-pipeline", "COMPLETED"): 1}
 # One validator starts for each definition that runs inside a proposed change and one for the repository, and
@@ -116,6 +118,15 @@ STARTED_VALIDATORS: dict[str, int | None] = {
     "CoreSchemaValidator": 0,
     "CoreUserValidator": 2,
 }
+
+
+def add_run_counts(*counts: RunCounts) -> RunCounts:
+    """Add up the runs of each workflow and state over ``counts``."""
+    total: RunCounts = {}
+    for count in counts:
+        for key, runs in count.items():
+            total[key] = (total.get(key) or 0) + (runs or 0)
+    return total
 
 
 def read_window() -> tuple[datetime, datetime]:
@@ -338,7 +349,7 @@ class TestTelemetryUsageCounts(TestInfrahubDockerClient, SchemaCarPerson):
             destination_branch=default_branch,
         )
         await proposed_change.save()
-        expected = RUNS_OUTSIDE_A_PROPOSED_CHANGE | RUNS_INSIDE_A_PROPOSED_CHANGE | PIPELINE_RUNS
+        expected = add_run_counts(RUNS_OUTSIDE_A_PROPOSED_CHANGE, RUNS_INSIDE_A_PROPOSED_CHANGE, PIPELINE_RUNS)
 
         rows = await wait_for_run_counts(task_manager_port=task_manager_port, expected=expected)
 
@@ -380,7 +391,7 @@ class TestTelemetryUsageCounts(TestInfrahubDockerClient, SchemaCarPerson):
     async def test_runs_of_a_deleted_branch_leave_the_rows(
         self, client: InfrahubClient, task_manager_port: int
     ) -> None:
-        before = RUNS_OUTSIDE_A_PROPOSED_CHANGE | RUNS_INSIDE_A_PROPOSED_CHANGE | PIPELINE_RUNS
+        before = add_run_counts(RUNS_OUTSIDE_A_PROPOSED_CHANGE, RUNS_INSIDE_A_PROPOSED_CHANGE, PIPELINE_RUNS)
         assert run_counts(await read_run_rows(task_manager_port=task_manager_port)) == before
         expected = RUNS_OUTSIDE_A_PROPOSED_CHANGE | PIPELINE_RUNS
 

@@ -1895,15 +1895,26 @@ interface CoreCheck {
 type CoreCheckDefinition implements CoreNode & CoreTaskTarget {
   """Name of the Python class implementing the check (required)"""
   class_name: TextAttribute
+  """
+  Canonical repository paths the check depends on: its Python file and the files under watch
+  """
+  dependencies: ListAttribute
+  """
+  True when the dependency closure can be trusted. False when auto-detection found unresolved references.
+  """
+  dependencies_complete: CheckboxAttribute
   """None"""
   description: TextAttribute
   display_label: String
   """Path to the Python file containing the check class (required)"""
   file_path: TextAttribute
+  """Content hash of the definition's inputs, recomputed on each import"""
+  fingerprint: TextAttribute
   """Human friendly identifier"""
   hfid: [String!]
   """Unique identifier"""
   id: String!
+  instances(conclusion__is_protected: Boolean, conclusion__owner__id: ID, conclusion__source__id: ID, conclusion__value: String, conclusion__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, last_run_at__is_protected: Boolean, last_run_at__owner__id: ID, last_run_at__source__id: ID, last_run_at__value: DateTime, last_run_at__values: [DateTime], limit: Int, message__is_protected: Boolean, message__owner__id: ID, message__source__id: ID, message__value: String, message__values: [String], name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, severity__is_protected: Boolean, severity__owner__id: ID, severity__source__id: ID, severity__value: String, severity__values: [String]): NestedPaginatedCoreCheckInstance!
   member_of_groups(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], group_type__is_protected: Boolean, group_type__owner__id: ID, group_type__source__id: ID, group_type__value: String, group_type__values: [String], ids: [ID], isnull: Boolean, label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput): NestedPaginatedCoreGroup!
   """None (required)"""
   name: TextAttribute
@@ -1928,10 +1939,21 @@ type CoreCheckDefinitionCreate {
 input CoreCheckDefinitionCreateInput {
   """Name of the Python class implementing the check"""
   class_name: TextAttributeCreate
+  """
+  Canonical repository paths the check depends on: its Python file and the files under watch
+  """
+  dependencies: ListAttributeCreate
+  """
+  True when the dependency closure can be trusted. False when auto-detection found unresolved references.
+  """
+  dependencies_complete: CheckboxAttributeCreate
   description: TextAttributeCreate
   """Path to the Python file containing the check class"""
   file_path: TextAttributeCreate
+  """Content hash of the definition's inputs, recomputed on each import"""
+  fingerprint: TextAttributeCreate
   id: String
+  instances: [RelatedNodeInput]
   member_of_groups: [RelatedNodeInput]
   name: TextAttributeCreate
   """Additional parameters to pass to the check"""
@@ -1960,11 +1982,22 @@ type CoreCheckDefinitionUpdate {
 input CoreCheckDefinitionUpdateInput {
   """Name of the Python class implementing the check"""
   class_name: TextAttributeUpdate
+  """
+  Canonical repository paths the check depends on: its Python file and the files under watch
+  """
+  dependencies: ListAttributeUpdate
+  """
+  True when the dependency closure can be trusted. False when auto-detection found unresolved references.
+  """
+  dependencies_complete: CheckboxAttributeUpdate
   description: TextAttributeUpdate
   """Path to the Python file containing the check class"""
   file_path: TextAttributeUpdate
+  """Content hash of the definition's inputs, recomputed on each import"""
+  fingerprint: TextAttributeUpdate
   hfid: [String]
   id: String
+  instances: [RelatedNodeInput]
   member_of_groups: [RelatedNodeInput]
   name: TextAttributeUpdate
   """Additional parameters to pass to the check"""
@@ -1988,11 +2021,22 @@ type CoreCheckDefinitionUpsert {
 input CoreCheckDefinitionUpsertInput {
   """Name of the Python class implementing the check"""
   class_name: TextAttributeUpdate
+  """
+  Canonical repository paths the check depends on: its Python file and the files under watch
+  """
+  dependencies: ListAttributeUpdate
+  """
+  True when the dependency closure can be trusted. False when auto-detection found unresolved references.
+  """
+  dependencies_complete: CheckboxAttributeUpdate
   description: TextAttributeUpdate
   """Path to the Python file containing the check class"""
   file_path: TextAttributeUpdate
+  """Content hash of the definition's inputs, recomputed on each import"""
+  fingerprint: TextAttributeUpdate
   hfid: [String]
   id: String
+  instances: [RelatedNodeInput]
   member_of_groups: [RelatedNodeInput]
   name: TextAttributeUpdate
   """Additional parameters to pass to the check"""
@@ -2005,6 +2049,115 @@ input CoreCheckDefinitionUpsertInput {
   """Maximum execution time in seconds before the check times out"""
   timeout: NumberAttributeUpdate
   validators: [RelatedNodeInput]
+}
+
+"""
+The last result of a check definition for one object, or for a global check, on one branch
+"""
+type CoreCheckInstance implements CoreNode & CoreTaskTarget {
+  """Outcome of the last run"""
+  conclusion: TextAttribute
+  definition: NestedEdgedCoreCheckDefinition!
+  display_label: String
+  """Human friendly identifier"""
+  hfid: [String!]
+  """Unique identifier"""
+  id: String!
+  """Time the last run finished"""
+  last_run_at: TextAttribute
+  member_of_groups(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], group_type__is_protected: Boolean, group_type__owner__id: ID, group_type__source__id: ID, group_type__value: String, group_type__values: [String], ids: [ID], isnull: Boolean, label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput): NestedPaginatedCoreGroup!
+  """Message of the last run"""
+  message: TextAttribute
+  """None (required)"""
+  name: TextAttribute
+  object: NestedEdgedCoreNode!
+  """Severity of the last run"""
+  severity: TextAttribute
+  subscriber_of_groups(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], group_type__is_protected: Boolean, group_type__owner__id: ID, group_type__source__id: ID, group_type__value: String, group_type__values: [String], ids: [ID], isnull: Boolean, label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput): NestedPaginatedCoreGroup!
+}
+
+"""
+The last result of a check definition for one object, or for a global check, on one branch
+"""
+type CoreCheckInstanceCreate {
+  object: CoreCheckInstance
+  ok: Boolean
+}
+
+input CoreCheckInstanceCreateInput {
+  """Outcome of the last run"""
+  conclusion: TextAttributeCreate
+  definition: RelatedNodeInput
+  id: String
+  """Time the last run finished"""
+  last_run_at: TextAttributeCreate
+  member_of_groups: [RelatedNodeInput]
+  """Message of the last run"""
+  message: TextAttributeCreate
+  name: TextAttributeCreate
+  object: RelatedNodeInput
+  """Severity of the last run"""
+  severity: TextAttributeCreate
+  subscriber_of_groups: [RelatedNodeInput]
+}
+
+"""
+The last result of a check definition for one object, or for a global check, on one branch
+"""
+type CoreCheckInstanceDelete {
+  ok: Boolean
+}
+
+"""
+The last result of a check definition for one object, or for a global check, on one branch
+"""
+type CoreCheckInstanceUpdate {
+  object: CoreCheckInstance
+  ok: Boolean
+}
+
+input CoreCheckInstanceUpdateInput {
+  """Outcome of the last run"""
+  conclusion: TextAttributeUpdate
+  definition: RelatedNodeInput
+  hfid: [String]
+  id: String
+  """Time the last run finished"""
+  last_run_at: TextAttributeUpdate
+  member_of_groups: [RelatedNodeInput]
+  """Message of the last run"""
+  message: TextAttributeUpdate
+  name: TextAttributeUpdate
+  object: RelatedNodeInput
+  """Severity of the last run"""
+  severity: TextAttributeUpdate
+  subscriber_of_groups: [RelatedNodeInput]
+}
+
+"""
+The last result of a check definition for one object, or for a global check, on one branch
+"""
+type CoreCheckInstanceUpsert {
+  object: CoreCheckInstance
+  ok: Boolean
+}
+
+input CoreCheckInstanceUpsertInput {
+  """Outcome of the last run"""
+  conclusion: TextAttributeUpdate
+  definition: RelatedNodeInput
+  hfid: [String]
+  id: String
+  """Time the last run finished"""
+  last_run_at: TextAttributeUpdate
+  member_of_groups: [RelatedNodeInput]
+  """Message of the last run"""
+  message: TextAttributeUpdate
+  name: TextAttributeUpdate
+  object: RelatedNodeInput
+  """Severity of the last run"""
+  severity: TextAttributeUpdate
+  subscriber_of_groups: [RelatedNodeInput]
 }
 
 """
@@ -3708,7 +3861,7 @@ input CoreGenericAccountUpdateInput {
 
 """A Git Repository integrated with Infrahub"""
 interface CoreGenericRepository {
-  checks(class_name__is_protected: Boolean, class_name__owner__id: ID, class_name__source__id: ID, class_name__value: String, class_name__values: [String], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], file_path__is_protected: Boolean, file_path__owner__id: ID, file_path__source__id: ID, file_path__value: String, file_path__values: [String], ids: [ID], isnull: Boolean, limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, parameters__is_protected: Boolean, parameters__owner__id: ID, parameters__source__id: ID, parameters__value: GenericScalar, parameters__values: [GenericScalar], timeout__is_protected: Boolean, timeout__owner__id: ID, timeout__source__id: ID, timeout__value: BigInt, timeout__values: [BigInt]): NestedPaginatedCoreCheckDefinition!
+  checks(class_name__is_protected: Boolean, class_name__owner__id: ID, class_name__source__id: ID, class_name__value: String, class_name__values: [String], dependencies__is_protected: Boolean, dependencies__owner__id: ID, dependencies__source__id: ID, dependencies__value: GenericScalar, dependencies__values: [GenericScalar], dependencies_complete__is_protected: Boolean, dependencies_complete__owner__id: ID, dependencies_complete__source__id: ID, dependencies_complete__value: Boolean, dependencies_complete__values: [Boolean], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], file_path__is_protected: Boolean, file_path__owner__id: ID, file_path__source__id: ID, file_path__value: String, file_path__values: [String], fingerprint__is_protected: Boolean, fingerprint__owner__id: ID, fingerprint__source__id: ID, fingerprint__value: String, fingerprint__values: [String], ids: [ID], isnull: Boolean, limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, parameters__is_protected: Boolean, parameters__owner__id: ID, parameters__source__id: ID, parameters__value: GenericScalar, parameters__values: [GenericScalar], timeout__is_protected: Boolean, timeout__owner__id: ID, timeout__source__id: ID, timeout__value: BigInt, timeout__values: [BigInt]): NestedPaginatedCoreCheckDefinition!
   """Current commit hash being tracked"""
   commit: TextAttribute
   credential: NestedEdgedCoreCredential!
@@ -5948,7 +6101,7 @@ input CoreProposedChangeUpsertInput {
 A Git Repository integrated with Infrahub, Git-side will not be updated
 """
 type CoreReadOnlyRepository implements CoreGenericRepository & CoreNode & CoreTaskTarget & LineageOwner & LineageSource {
-  checks(class_name__is_protected: Boolean, class_name__owner__id: ID, class_name__source__id: ID, class_name__value: String, class_name__values: [String], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], file_path__is_protected: Boolean, file_path__owner__id: ID, file_path__source__id: ID, file_path__value: String, file_path__values: [String], ids: [ID], isnull: Boolean, limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, parameters__is_protected: Boolean, parameters__owner__id: ID, parameters__source__id: ID, parameters__value: GenericScalar, parameters__values: [GenericScalar], timeout__is_protected: Boolean, timeout__owner__id: ID, timeout__source__id: ID, timeout__value: BigInt, timeout__values: [BigInt]): NestedPaginatedCoreCheckDefinition!
+  checks(class_name__is_protected: Boolean, class_name__owner__id: ID, class_name__source__id: ID, class_name__value: String, class_name__values: [String], dependencies__is_protected: Boolean, dependencies__owner__id: ID, dependencies__source__id: ID, dependencies__value: GenericScalar, dependencies__values: [GenericScalar], dependencies_complete__is_protected: Boolean, dependencies_complete__owner__id: ID, dependencies_complete__source__id: ID, dependencies_complete__value: Boolean, dependencies_complete__values: [Boolean], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], file_path__is_protected: Boolean, file_path__owner__id: ID, file_path__source__id: ID, file_path__value: String, file_path__values: [String], fingerprint__is_protected: Boolean, fingerprint__owner__id: ID, fingerprint__source__id: ID, fingerprint__value: String, fingerprint__values: [String], ids: [ID], isnull: Boolean, limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, parameters__is_protected: Boolean, parameters__owner__id: ID, parameters__source__id: ID, parameters__value: GenericScalar, parameters__values: [GenericScalar], timeout__is_protected: Boolean, timeout__owner__id: ID, timeout__source__id: ID, timeout__value: BigInt, timeout__values: [BigInt]): NestedPaginatedCoreCheckDefinition!
   """Current commit hash being tracked"""
   commit: TextAttribute
   credential: NestedEdgedCoreCredential!
@@ -6150,7 +6303,7 @@ input CoreReadOnlyRepositoryUpsertInput {
 
 """A Git Repository integrated with Infrahub"""
 type CoreRepository implements CoreGenericRepository & CoreNode & CoreTaskTarget & LineageOwner & LineageSource {
-  checks(class_name__is_protected: Boolean, class_name__owner__id: ID, class_name__source__id: ID, class_name__value: String, class_name__values: [String], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], file_path__is_protected: Boolean, file_path__owner__id: ID, file_path__source__id: ID, file_path__value: String, file_path__values: [String], ids: [ID], isnull: Boolean, limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, parameters__is_protected: Boolean, parameters__owner__id: ID, parameters__source__id: ID, parameters__value: GenericScalar, parameters__values: [GenericScalar], timeout__is_protected: Boolean, timeout__owner__id: ID, timeout__source__id: ID, timeout__value: BigInt, timeout__values: [BigInt]): NestedPaginatedCoreCheckDefinition!
+  checks(class_name__is_protected: Boolean, class_name__owner__id: ID, class_name__source__id: ID, class_name__value: String, class_name__values: [String], dependencies__is_protected: Boolean, dependencies__owner__id: ID, dependencies__source__id: ID, dependencies__value: GenericScalar, dependencies__values: [GenericScalar], dependencies_complete__is_protected: Boolean, dependencies_complete__owner__id: ID, dependencies_complete__source__id: ID, dependencies_complete__value: Boolean, dependencies_complete__values: [Boolean], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], file_path__is_protected: Boolean, file_path__owner__id: ID, file_path__source__id: ID, file_path__value: String, file_path__values: [String], fingerprint__is_protected: Boolean, fingerprint__owner__id: ID, fingerprint__source__id: ID, fingerprint__value: String, fingerprint__values: [String], ids: [ID], isnull: Boolean, limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, parameters__is_protected: Boolean, parameters__owner__id: ID, parameters__source__id: ID, parameters__value: GenericScalar, parameters__values: [GenericScalar], timeout__is_protected: Boolean, timeout__owner__id: ID, timeout__source__id: ID, timeout__value: BigInt, timeout__values: [BigInt]): NestedPaginatedCoreCheckDefinition!
   """Current commit hash being tracked"""
   commit: TextAttribute
   credential: NestedEdgedCoreCredential!
@@ -6946,6 +7099,8 @@ input CoreSchemaValidatorUpsertInput {
 
 """A standard check"""
 type CoreStandardCheck implements CoreCheck & CoreNode {
+  """ID of the check instance this result belongs to"""
+  check_instance_id: TextAttribute
   """Outcome of the check"""
   conclusion: TextAttribute
   """Timestamp when the check was created"""
@@ -6977,6 +7132,8 @@ type CoreStandardCheckCreate {
 }
 
 input CoreStandardCheckCreateInput {
+  """ID of the check instance this result belongs to"""
+  check_instance_id: TextAttributeCreate
   """Outcome of the check"""
   conclusion: TextAttributeCreate
   """Timestamp when the check was created"""
@@ -7009,6 +7166,8 @@ type CoreStandardCheckUpdate {
 }
 
 input CoreStandardCheckUpdateInput {
+  """ID of the check instance this result belongs to"""
+  check_instance_id: TextAttributeUpdate
   """Outcome of the check"""
   conclusion: TextAttributeUpdate
   """Timestamp when the check was created"""
@@ -7037,6 +7196,8 @@ type CoreStandardCheckUpsert {
 }
 
 input CoreStandardCheckUpsertInput {
+  """ID of the check instance this result belongs to"""
+  check_instance_id: TextAttributeUpdate
   """Outcome of the check"""
   conclusion: TextAttributeUpdate
   """Timestamp when the check was created"""
@@ -8541,6 +8702,14 @@ type EdgedCoreCheck {
 """Defines a user-defined check that validates data in a proposed change"""
 type EdgedCoreCheckDefinition {
   node: CoreCheckDefinition
+  node_metadata: InfrahubNodeMetadata
+}
+
+"""
+The last result of a check definition for one object, or for a global check, on one branch
+"""
+type EdgedCoreCheckInstance {
+  node: CoreCheckInstance
   node_metadata: InfrahubNodeMetadata
 }
 
@@ -10667,6 +10836,22 @@ type Mutation {
   """Defines a user-defined check that validates data in a proposed change"""
   CoreCheckDefinitionUpsert(context: ContextInput, data: CoreCheckDefinitionUpsertInput!): CoreCheckDefinitionUpsert
   """
+  The last result of a check definition for one object, or for a global check, on one branch
+  """
+  CoreCheckInstanceCreate(context: ContextInput, data: CoreCheckInstanceCreateInput!): CoreCheckInstanceCreate
+  """
+  The last result of a check definition for one object, or for a global check, on one branch
+  """
+  CoreCheckInstanceDelete(context: ContextInput, data: DeleteInput!): CoreCheckInstanceDelete
+  """
+  The last result of a check definition for one object, or for a global check, on one branch
+  """
+  CoreCheckInstanceUpdate(context: ContextInput, data: CoreCheckInstanceUpdateInput!): CoreCheckInstanceUpdate
+  """
+  The last result of a check definition for one object, or for a global check, on one branch
+  """
+  CoreCheckInstanceUpsert(context: ContextInput, data: CoreCheckInstanceUpsertInput!): CoreCheckInstanceUpsert
+  """
   A check result within a validator that reports on specific validation outcomes
   """
   CoreCheckUpdate(context: ContextInput, data: CoreCheckUpdateInput!): CoreCheckUpdate
@@ -11385,6 +11570,16 @@ type NestedEdgedCoreCheck {
 """Defines a user-defined check that validates data in a proposed change"""
 type NestedEdgedCoreCheckDefinition {
   node: CoreCheckDefinition
+  node_metadata: InfrahubNodeMetadata
+  properties: RelationshipProperty
+  relationship_metadata: InfrahubRelationshipMetadata
+}
+
+"""
+The last result of a check definition for one object, or for a global check, on one branch
+"""
+type NestedEdgedCoreCheckInstance {
+  node: CoreCheckInstance
   node_metadata: InfrahubNodeMetadata
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
@@ -12169,6 +12364,15 @@ type NestedPaginatedCoreCheck {
 type NestedPaginatedCoreCheckDefinition {
   count: Int!
   edges: [NestedEdgedCoreCheckDefinition!]!
+  permissions: PaginatedObjectPermission!
+}
+
+"""
+The last result of a check definition for one object, or for a global check, on one branch
+"""
+type NestedPaginatedCoreCheckInstance {
+  count: Int!
+  edges: [NestedEdgedCoreCheckInstance!]!
   permissions: PaginatedObjectPermission!
 }
 
@@ -13188,6 +13392,15 @@ type PaginatedCoreCheck {
 type PaginatedCoreCheckDefinition {
   count: Int!
   edges: [EdgedCoreCheckDefinition!]!
+  permissions: PaginatedObjectPermission!
+}
+
+"""
+The last result of a check definition for one object, or for a global check, on one branch
+"""
+type PaginatedCoreCheckInstance {
+  count: Int!
+  edges: [EdgedCoreCheckInstance!]!
   permissions: PaginatedObjectPermission!
 }
 
@@ -17143,6 +17356,18 @@ type Query {
     class_name__source__id: ID
     class_name__value: String
     class_name__values: [String]
+    dependencies__is_protected: Boolean
+    dependencies__isnull: Boolean
+    dependencies__owner__id: ID
+    dependencies__source__id: ID
+    dependencies__value: GenericScalar
+    dependencies__values: [GenericScalar]
+    dependencies_complete__is_protected: Boolean
+    dependencies_complete__isnull: Boolean
+    dependencies_complete__owner__id: ID
+    dependencies_complete__source__id: ID
+    dependencies_complete__value: Boolean
+    dependencies_complete__values: [Boolean]
     description__is_protected: Boolean
     description__isnull: Boolean
     description__owner__id: ID
@@ -17158,8 +17383,44 @@ type Query {
     file_path__source__id: ID
     file_path__value: String
     file_path__values: [String]
+    fingerprint__is_protected: Boolean
+    fingerprint__isnull: Boolean
+    fingerprint__owner__id: ID
+    fingerprint__source__id: ID
+    fingerprint__value: String
+    fingerprint__values: [String]
     hfid: [String]
     ids: [ID]
+    instances__conclusion__is_protected: Boolean
+    instances__conclusion__owner__id: ID
+    instances__conclusion__source__id: ID
+    instances__conclusion__value: String
+    instances__conclusion__values: [String]
+    instances__display_label__isnull: Boolean
+    instances__display_label__value: String
+    instances__display_label__values: [String]
+    instances__ids: [ID]
+    instances__isnull: Boolean
+    instances__last_run_at__is_protected: Boolean
+    instances__last_run_at__owner__id: ID
+    instances__last_run_at__source__id: ID
+    instances__last_run_at__value: DateTime
+    instances__last_run_at__values: [DateTime]
+    instances__message__is_protected: Boolean
+    instances__message__owner__id: ID
+    instances__message__source__id: ID
+    instances__message__value: String
+    instances__message__values: [String]
+    instances__name__is_protected: Boolean
+    instances__name__owner__id: ID
+    instances__name__source__id: ID
+    instances__name__value: String
+    instances__name__values: [String]
+    instances__severity__is_protected: Boolean
+    instances__severity__owner__id: ID
+    instances__severity__source__id: ID
+    instances__severity__value: String
+    instances__severity__values: [String]
     limit: Int
     member_of_groups__description__value: String
     member_of_groups__description__values: [String]
@@ -17409,6 +17670,149 @@ type Query {
     validators__state__value: String
     validators__state__values: [String]
   ): PaginatedCoreCheckDefinition!
+  CoreCheckInstance(
+    any__is_protected: Boolean
+    any__owner__id: ID
+    any__source__id: ID
+    any__value: String
+    any__values: [String]
+    conclusion__is_protected: Boolean
+    conclusion__isnull: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    definition__class_name__is_protected: Boolean
+    definition__class_name__owner__id: ID
+    definition__class_name__source__id: ID
+    definition__class_name__value: String
+    definition__class_name__values: [String]
+    definition__dependencies__is_protected: Boolean
+    definition__dependencies__owner__id: ID
+    definition__dependencies__source__id: ID
+    definition__dependencies__value: GenericScalar
+    definition__dependencies__values: [GenericScalar]
+    definition__dependencies_complete__is_protected: Boolean
+    definition__dependencies_complete__owner__id: ID
+    definition__dependencies_complete__source__id: ID
+    definition__dependencies_complete__value: Boolean
+    definition__dependencies_complete__values: [Boolean]
+    definition__description__is_protected: Boolean
+    definition__description__owner__id: ID
+    definition__description__source__id: ID
+    definition__description__value: String
+    definition__description__values: [String]
+    definition__display_label__isnull: Boolean
+    definition__display_label__value: String
+    definition__display_label__values: [String]
+    definition__file_path__is_protected: Boolean
+    definition__file_path__owner__id: ID
+    definition__file_path__source__id: ID
+    definition__file_path__value: String
+    definition__file_path__values: [String]
+    definition__fingerprint__is_protected: Boolean
+    definition__fingerprint__owner__id: ID
+    definition__fingerprint__source__id: ID
+    definition__fingerprint__value: String
+    definition__fingerprint__values: [String]
+    definition__ids: [ID]
+    definition__isnull: Boolean
+    definition__name__is_protected: Boolean
+    definition__name__owner__id: ID
+    definition__name__source__id: ID
+    definition__name__value: String
+    definition__name__values: [String]
+    definition__parameters__is_protected: Boolean
+    definition__parameters__owner__id: ID
+    definition__parameters__source__id: ID
+    definition__parameters__value: GenericScalar
+    definition__parameters__values: [GenericScalar]
+    definition__timeout__is_protected: Boolean
+    definition__timeout__owner__id: ID
+    definition__timeout__source__id: ID
+    definition__timeout__value: BigInt
+    definition__timeout__values: [BigInt]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    ids: [ID]
+    last_run_at__is_protected: Boolean
+    last_run_at__isnull: Boolean
+    last_run_at__owner__id: ID
+    last_run_at__source__id: ID
+    last_run_at__value: DateTime
+    last_run_at__values: [DateTime]
+    limit: Int
+    member_of_groups__description__value: String
+    member_of_groups__description__values: [String]
+    member_of_groups__display_label__isnull: Boolean
+    member_of_groups__display_label__value: String
+    member_of_groups__display_label__values: [String]
+    member_of_groups__group_type__value: String
+    member_of_groups__group_type__values: [String]
+    member_of_groups__ids: [ID]
+    member_of_groups__isnull: Boolean
+    member_of_groups__label__value: String
+    member_of_groups__label__values: [String]
+    member_of_groups__name__value: String
+    member_of_groups__name__values: [String]
+    message__is_protected: Boolean
+    message__isnull: Boolean
+    message__owner__id: ID
+    message__source__id: ID
+    message__value: String
+    message__values: [String]
+    name__is_protected: Boolean
+    name__isnull: Boolean
+    name__owner__id: ID
+    name__source__id: ID
+    name__value: String
+    name__values: [String]
+    """Filter by exact creation timestamp"""
+    node_metadata__created_at: DateTime
+    """Filter for objects created after this timestamp"""
+    node_metadata__created_at__after: DateTime
+    """Filter for objects created before this timestamp"""
+    node_metadata__created_at__before: DateTime
+    """Filter by exact creator account UUID"""
+    node_metadata__created_by__id: ID
+    """Filter by list of creator account UUIDs"""
+    node_metadata__created_by__ids: [ID]
+    """Filter by exact update timestamp"""
+    node_metadata__updated_at: DateTime
+    """Filter for objects updated after this timestamp"""
+    node_metadata__updated_at__after: DateTime
+    """Filter for objects updated before this timestamp"""
+    node_metadata__updated_at__before: DateTime
+    """Filter by exact updater account UUID"""
+    node_metadata__updated_by__id: ID
+    """Filter by list of updater account UUIDs"""
+    node_metadata__updated_by__ids: [ID]
+    object__ids: [ID]
+    object__isnull: Boolean
+    offset: Int
+    order: OrderInput
+    partial_match: Boolean
+    severity__is_protected: Boolean
+    severity__isnull: Boolean
+    severity__owner__id: ID
+    severity__source__id: ID
+    severity__value: String
+    severity__values: [String]
+    subscriber_of_groups__description__value: String
+    subscriber_of_groups__description__values: [String]
+    subscriber_of_groups__display_label__isnull: Boolean
+    subscriber_of_groups__display_label__value: String
+    subscriber_of_groups__display_label__values: [String]
+    subscriber_of_groups__group_type__value: String
+    subscriber_of_groups__group_type__values: [String]
+    subscriber_of_groups__ids: [ID]
+    subscriber_of_groups__isnull: Boolean
+    subscriber_of_groups__label__value: String
+    subscriber_of_groups__label__values: [String]
+    subscriber_of_groups__name__value: String
+    subscriber_of_groups__name__values: [String]
+  ): PaginatedCoreCheckInstance!
   CoreComment(
     any__is_protected: Boolean
     any__owner__id: ID
@@ -19978,6 +20382,16 @@ type Query {
     checks__class_name__source__id: ID
     checks__class_name__value: String
     checks__class_name__values: [String]
+    checks__dependencies__is_protected: Boolean
+    checks__dependencies__owner__id: ID
+    checks__dependencies__source__id: ID
+    checks__dependencies__value: GenericScalar
+    checks__dependencies__values: [GenericScalar]
+    checks__dependencies_complete__is_protected: Boolean
+    checks__dependencies_complete__owner__id: ID
+    checks__dependencies_complete__source__id: ID
+    checks__dependencies_complete__value: Boolean
+    checks__dependencies_complete__values: [Boolean]
     checks__description__is_protected: Boolean
     checks__description__owner__id: ID
     checks__description__source__id: ID
@@ -19991,6 +20405,11 @@ type Query {
     checks__file_path__source__id: ID
     checks__file_path__value: String
     checks__file_path__values: [String]
+    checks__fingerprint__is_protected: Boolean
+    checks__fingerprint__owner__id: ID
+    checks__fingerprint__source__id: ID
+    checks__fingerprint__value: String
+    checks__fingerprint__values: [String]
     checks__ids: [ID]
     checks__isnull: Boolean
     checks__name__is_protected: Boolean
@@ -23761,6 +24180,16 @@ type Query {
     checks__class_name__source__id: ID
     checks__class_name__value: String
     checks__class_name__values: [String]
+    checks__dependencies__is_protected: Boolean
+    checks__dependencies__owner__id: ID
+    checks__dependencies__source__id: ID
+    checks__dependencies__value: GenericScalar
+    checks__dependencies__values: [GenericScalar]
+    checks__dependencies_complete__is_protected: Boolean
+    checks__dependencies_complete__owner__id: ID
+    checks__dependencies_complete__source__id: ID
+    checks__dependencies_complete__value: Boolean
+    checks__dependencies_complete__values: [Boolean]
     checks__description__is_protected: Boolean
     checks__description__owner__id: ID
     checks__description__source__id: ID
@@ -23774,6 +24203,11 @@ type Query {
     checks__file_path__source__id: ID
     checks__file_path__value: String
     checks__file_path__values: [String]
+    checks__fingerprint__is_protected: Boolean
+    checks__fingerprint__owner__id: ID
+    checks__fingerprint__source__id: ID
+    checks__fingerprint__value: String
+    checks__fingerprint__values: [String]
     checks__ids: [ID]
     checks__isnull: Boolean
     checks__name__is_protected: Boolean
@@ -24145,6 +24579,16 @@ type Query {
     checks__class_name__source__id: ID
     checks__class_name__value: String
     checks__class_name__values: [String]
+    checks__dependencies__is_protected: Boolean
+    checks__dependencies__owner__id: ID
+    checks__dependencies__source__id: ID
+    checks__dependencies__value: GenericScalar
+    checks__dependencies__values: [GenericScalar]
+    checks__dependencies_complete__is_protected: Boolean
+    checks__dependencies_complete__owner__id: ID
+    checks__dependencies_complete__source__id: ID
+    checks__dependencies_complete__value: Boolean
+    checks__dependencies_complete__values: [Boolean]
     checks__description__is_protected: Boolean
     checks__description__owner__id: ID
     checks__description__source__id: ID
@@ -24158,6 +24602,11 @@ type Query {
     checks__file_path__source__id: ID
     checks__file_path__value: String
     checks__file_path__values: [String]
+    checks__fingerprint__is_protected: Boolean
+    checks__fingerprint__owner__id: ID
+    checks__fingerprint__source__id: ID
+    checks__fingerprint__value: String
+    checks__fingerprint__values: [String]
     checks__ids: [ID]
     checks__isnull: Boolean
     checks__name__is_protected: Boolean
@@ -25395,6 +25844,12 @@ type Query {
     any__source__id: ID
     any__value: String
     any__values: [String]
+    check_instance_id__is_protected: Boolean
+    check_instance_id__isnull: Boolean
+    check_instance_id__owner__id: ID
+    check_instance_id__source__id: ID
+    check_instance_id__value: String
+    check_instance_id__values: [String]
     conclusion__is_protected: Boolean
     conclusion__isnull: Boolean
     conclusion__owner__id: ID
@@ -27054,6 +27509,16 @@ type Query {
     check_definition__class_name__source__id: ID
     check_definition__class_name__value: String
     check_definition__class_name__values: [String]
+    check_definition__dependencies__is_protected: Boolean
+    check_definition__dependencies__owner__id: ID
+    check_definition__dependencies__source__id: ID
+    check_definition__dependencies__value: GenericScalar
+    check_definition__dependencies__values: [GenericScalar]
+    check_definition__dependencies_complete__is_protected: Boolean
+    check_definition__dependencies_complete__owner__id: ID
+    check_definition__dependencies_complete__source__id: ID
+    check_definition__dependencies_complete__value: Boolean
+    check_definition__dependencies_complete__values: [Boolean]
     check_definition__description__is_protected: Boolean
     check_definition__description__owner__id: ID
     check_definition__description__source__id: ID
@@ -27067,6 +27532,11 @@ type Query {
     check_definition__file_path__source__id: ID
     check_definition__file_path__value: String
     check_definition__file_path__values: [String]
+    check_definition__fingerprint__is_protected: Boolean
+    check_definition__fingerprint__owner__id: ID
+    check_definition__fingerprint__source__id: ID
+    check_definition__fingerprint__value: String
+    check_definition__fingerprint__values: [String]
     check_definition__ids: [ID]
     check_definition__isnull: Boolean
     check_definition__name__is_protected: Boolean

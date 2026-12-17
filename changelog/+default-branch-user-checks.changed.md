@@ -1,0 +1,1 @@
+Importing a repository on the default branch now runs every member of each check definition that has a query and that the import created or changed, and stores the last result of each member as a check instance object (`CoreCheckInstance`).
