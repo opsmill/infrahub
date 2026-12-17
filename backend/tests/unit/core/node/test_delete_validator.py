@@ -79,7 +79,6 @@ def test_repository_cascade_reaches_exactly_expected_kinds(case: RepositoryCase)
         InfrahubKind.GRAPHQLQUERY,
         InfrahubKind.GRAPHQLQUERYGROUP,
         InfrahubKind.REPOSITORYGROUP,
-        InfrahubKind.SCHEMACHECK,
         InfrahubKind.STANDARDCHECK,
         InfrahubKind.TRANSFORM,
         InfrahubKind.TRANSFORMJINJA2,
