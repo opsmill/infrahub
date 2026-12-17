@@ -115,6 +115,11 @@ class RefusedCase:
             message="The action 'hand_over' needs Infrahub Enterprise",
         ),
         RefusedCase(
+            name="action_for_changing_owners_that_denies",
+            permission=_object_permission(action="hand_over", decision=DENY),
+            message="The action 'hand_over' needs Infrahub Enterprise",
+        ),
+        RefusedCase(
             name="global_permission_to_manage_ownership",
             permission=GlobalPermission(action="manage_ownership", decision=ALLOW_ALL),
             message="The global permission 'manage_ownership' needs Infrahub Enterprise",
