@@ -197,7 +197,13 @@ export function StagedSchemaChangeActions({
   const [confirm, setConfirm] = useState<"apply" | "discard" | null>(null);
   const { denial } = useCanManageStagedSchema(change.branch);
   const apply = useApplyStagedSchemaChange();
-  const discard = useDiscardStagedSchemaChange();
+  const discard = useDiscardStagedSchemaChange({
+    onDiscarded: () => {
+      setConfirm(null);
+      notify(ALERT_TYPES.SUCCESS, "The staged schema was discarded");
+      onDiscarded();
+    },
+  });
   const location = { branchName: change.branch, schemaChangeId: change.id };
   const waitForStart = useRefreshUntilStarted(getProgressMark(change, state));
 
@@ -219,11 +225,6 @@ export function StagedSchemaChangeActions({
 
   const onDiscard = () =>
     discard.mutate(location, {
-      onSuccess: () => {
-        setConfirm(null);
-        notify(ALERT_TYPES.SUCCESS, "The staged schema was discarded");
-        onDiscarded();
-      },
       onError: (error) => {
         setConfirm(null);
         notify(ALERT_TYPES.ERROR, `Could not discard the staged schema: ${error.message}`);

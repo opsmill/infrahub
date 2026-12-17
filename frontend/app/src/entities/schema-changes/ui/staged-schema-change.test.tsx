@@ -613,30 +613,49 @@ describe("the staged schema change", () => {
     expect(discardApiMock).not.toHaveBeenCalled();
   });
 
-  test("discards the reviewed staged schema change once the user confirms, and shows the newest one left", async () => {
-    // GIVEN
-    window.history.replaceState(null, "", `?schema_change=${STAGED_ID}`);
-    mockStaged(stagedDetail());
-    discardApiMock.mockResolvedValue({ data: { SchemaChangeStagedDiscard: { ok: true } } });
-    const component = await render(<SchemaMigrationsPage />);
-
-    // WHEN
-    await component.getByRole("button", { name: /Discard staged schema/ }).click();
-    await component
-      .getByRole("dialog")
-      .getByRole("button", { name: "Discard staged schema" })
-      .click();
-
-    // THEN
-    await expect
-      .poll(() => discardApiMock)
-      .toHaveBeenCalledWith({
-        branchName: BRANCH,
-        schemaChangeId: STAGED_ID,
+  test.each([
+    ["opened by its link", `?schema_change=${STAGED_ID}`],
+    ["selected as the newest", ""],
+  ])(
+    "discards the staged schema change %s once the user confirms, says so and shows the newest one left",
+    async (_, search) => {
+      // GIVEN
+      window.history.replaceState(null, "", search || window.location.pathname);
+      mockStaged(stagedDetail());
+      discardApiMock.mockImplementation(async () => {
+        vi.mocked(getSchemaChangesFromApi).mockResolvedValue(
+          generateSchemaChangesApiResult([APPLIED_SUMMARY])
+        );
+        detailApiMock.mockImplementation(async ({ schemaChangeId }) =>
+          schemaChangeId === STAGED_ID
+            ? { data: { InfrahubSchemaChange: { edges: [] } } }
+            : generateSchemaChangeApiResult(generateDetailWire({ ...APPLIED_SUMMARY, branch: BRANCH }))
+        );
+        return { data: { SchemaChangeStagedDiscard: { ok: true } } };
       });
-    await expect.element(component.getByText("The staged schema was discarded")).toBeVisible();
-    expect(new URLSearchParams(window.location.search).get("schema_change")).toBeNull();
-  });
+      const component = await render(<SchemaMigrationsPage />);
+
+      // WHEN
+      await component.getByRole("button", { name: /Discard staged schema/ }).click();
+      await component
+        .getByRole("dialog")
+        .getByRole("button", { name: "Discard staged schema" })
+        .click();
+
+      // THEN
+      await expect
+        .poll(() => discardApiMock)
+        .toHaveBeenCalledWith({ branchName: BRANCH, schemaChangeId: STAGED_ID });
+      await expect.element(component.getByText("The staged schema was discarded")).toBeVisible();
+      const history = component.getByRole("complementary", { name: `Schema changes of ${BRANCH}` });
+      await expect.element(history.getByRole("button")).toHaveAttribute("aria-current", "true");
+      await expect.element(history.getByRole("button")).not.toMatchTextContent(/Staged/);
+      await expect
+        .element(component.getByText("This branch has no schema change with this ID."))
+        .not.toBeInTheDocument();
+      expect(new URLSearchParams(window.location.search).get("schema_change")).toBeNull();
+    }
+  );
 
   test("tells the user why the apply did not start", async () => {
     // GIVEN

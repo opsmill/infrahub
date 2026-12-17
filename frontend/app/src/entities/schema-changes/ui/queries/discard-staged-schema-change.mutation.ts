@@ -4,13 +4,19 @@ import { discardStagedSchemaChange } from "@/entities/schema-changes/domain/use-
 import { getSchemaChangesQueryOptions } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 
-export function useDiscardStagedSchemaChange() {
+interface UseDiscardStagedSchemaChangeParams {
+  /** Runs first once the discard succeeded, even when the caller has unmounted since. */
+  onDiscarded: () => void;
+}
+
+export function useDiscardStagedSchemaChange({ onDiscarded }: UseDiscardStagedSchemaChangeParams) {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: discardStagedSchemaChange,
     onSuccess: async (_, { branchName, schemaChangeId }) => {
-      // The history drops the discarded schema change first, so the page never reads it again by its ID.
+      // The page leaves the discarded schema change before the caches drop it, so it never reads it again by its ID.
+      onDiscarded();
       queryClient.setQueryData(getSchemaChangesQueryOptions({ branchName }).queryKey, (data) =>
         data
           ? {
@@ -26,6 +32,9 @@ export function useDiscardStagedSchemaChange() {
           : data
       );
       queryClient.setQueryData(schemaChangesQueryKeys.staged({ branchName }), null);
+      queryClient.removeQueries({
+        queryKey: schemaChangesQueryKeys.schemaChange({ branchName, schemaChangeId }),
+      });
       await queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.all });
     },
   });
