@@ -35,6 +35,7 @@ from infrahub.core.schema.derived_kinds import get_object_template_kind, get_pro
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.application_runner import ApplicationRecorder, SchemaUpdateExecutor
 from infrahub.core.schema_change.applier import SchemaChangeApplier
+from infrahub.core.schema_change.enums import SchemaChangeStepStatus
 from infrahub.core.schema_change.operation_builder import (
     LaidOverSchema,
     SchemaOperationBuilder,
@@ -667,7 +668,7 @@ class CombinedLoad:
     """The result of applying the operations built from the same schema files."""
 
 
-CREATE_MIGRATION_RECORDS = "create_migration_records"
+GET_STEP_STATUS = "get_step_status"
 SET_MIGRATION_RECORDS_STATUS = "set_migration_records_status"
 FAILING_STORE_ERROR = "Unable to connect to the database"
 UNREADABLE_STORE_ERROR = "The applied schema change 4f2a has no version"
@@ -679,26 +680,28 @@ class MigrationRecordStoreCall:
     arguments: dict[str, object]
 
 
-class FailingMigrationRecordStore:
-    """A migration record store that records each call, then raises `error` for the methods named in `failing_methods`."""
+class FakeMigrationRecordStore:
+    """A migration record store whose step has the status `step_status`, which a test can change.
+
+    It records each call, then raises `error` for the methods named in `failing_methods`. A status write changes the
+    records only while the step is running.
+    """
 
     def __init__(
         self,
-        failing_methods: frozenset[str] = frozenset({CREATE_MIGRATION_RECORDS, SET_MIGRATION_RECORDS_STATUS}),
+        step_status: SchemaChangeStepStatus | None = SchemaChangeStepStatus.RUNNING,
+        failing_methods: frozenset[str] = frozenset(),
         error: Exception | None = None,
     ) -> None:
+        self.step_status = step_status
         self.failing_methods = failing_methods
         self.error = error or DatabaseError(message=FAILING_STORE_ERROR)
         self.calls: list[MigrationRecordStoreCall] = []
 
-    async def create_migration_records(self, *, step_id: str, migrations: Sequence[SchemaUpdateMigrationInfo]) -> None:
-        self.calls.append(
-            MigrationRecordStoreCall(
-                method=CREATE_MIGRATION_RECORDS,
-                arguments={"step_id": step_id, "migrations": list(migrations)},
-            )
-        )
-        self._raise_if_failing(CREATE_MIGRATION_RECORDS)
+    async def get_step_status(self, *, step_id: str) -> SchemaChangeStepStatus | None:
+        self.calls.append(MigrationRecordStoreCall(method=GET_STEP_STATUS, arguments={"step_id": step_id}))
+        self._raise_if_failing(GET_STEP_STATUS)
+        return self.step_status
 
     async def set_migration_records_status(
         self,
@@ -708,7 +711,7 @@ class FailingMigrationRecordStore:
         status: SchemaChangeMigrationStatus,
         nbr_migrations_executed: int | None,
         errors: Sequence[str],
-    ) -> None:
+    ) -> bool:
         self.calls.append(
             MigrationRecordStoreCall(
                 method=SET_MIGRATION_RECORDS_STATUS,
@@ -722,6 +725,7 @@ class FailingMigrationRecordStore:
             )
         )
         self._raise_if_failing(SET_MIGRATION_RECORDS_STATUS)
+        return self.step_status is SchemaChangeStepStatus.RUNNING
 
     def _raise_if_failing(self, method: str) -> None:
         if method in self.failing_methods:

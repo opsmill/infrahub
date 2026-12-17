@@ -6,10 +6,10 @@ from infrahub.core.query import Query, QueryType
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
-    SchemaChangeMigrationStatus,
     SchemaChangeStatus,
     SchemaChangeStepStatus,
 )
+from infrahub.core.schema_change.queries.migration import CLOSE_MIGRATION_RECORDS_SUBQUERY, MIGRATION_CLOSING_PARAMS
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -156,12 +156,7 @@ class SchemaChangeMarkFailedQuery(Query):
         self.params["schema_change_status"] = SchemaChangeStatus.FAILED.value
         self.params["application_status"] = SchemaChangeApplicationStatus.FAILED.value
         self.params["step_status"] = SchemaChangeStepStatus.FAILED.value
-        self.params["applied_migration_status"] = SchemaChangeMigrationStatus.APPLIED.value
-        self.params["rolled_back_migration_status"] = SchemaChangeMigrationStatus.ROLLED_BACK.value
-        self.params["waiting_migration_status"] = SchemaChangeMigrationStatus.WAITING.value
-        self.params["cancelled_migration_status"] = SchemaChangeMigrationStatus.CANCELLED.value
-        self.params["running_migration_status"] = SchemaChangeMigrationStatus.RUNNING.value
-        self.params["failed_migration_status"] = SchemaChangeMigrationStatus.FAILED.value
+        self.params.update(MIGRATION_CLOSING_PARAMS)
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.add_to_query(
@@ -187,29 +182,9 @@ class SchemaChangeMarkFailedQuery(Query):
         WITH schema_change, step
         """
         )
-        self.add_to_query(self._close_migration_records_query())
+        self.add_to_query(CLOSE_MIGRATION_RECORDS_SUBQUERY)
         self.add_to_query("RETURN schema_change.uuid AS schema_change_id")
         self.return_labels = ["schema_change_id"]
-
-    def _close_migration_records_query(self) -> str:
-        return (
-            """
-        CALL (step) {
-            MATCH (step)-[:%(step_has_migration)s]->(record:%(migration_label)s)
-            WHERE record.status IN [$applied_migration_status, $waiting_migration_status, $running_migration_status]
-            WITH record, record.status = $running_migration_status AS was_running
-            SET record.status = CASE record.status
-                    WHEN $applied_migration_status THEN $rolled_back_migration_status
-                    WHEN $waiting_migration_status THEN $cancelled_migration_status
-                    ELSE $failed_migration_status
-                END,
-                record.errors = CASE WHEN was_running THEN coalesce(record.errors, []) + $error ELSE record.errors END,
-                record.updated_at = $updated_at
-        }
-        WITH schema_change
-        """
-            % CYPHER_NAMES
-        )
 
     def get_data(self) -> bool:
         """Return whether the schema change was set to failed."""
