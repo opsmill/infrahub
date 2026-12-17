@@ -15,6 +15,8 @@ import {
   InternalGroupsFilterTag,
 } from "@/entities/nodes/object/ui/filters/internal-groups-filter-tag";
 import { useObjectTableContext } from "@/entities/nodes/object/ui/object-table/object-table-context";
+import { OBJECT_PERMISSION_OBJECT } from "@/entities/permission/domain/model/permission";
+import { APPLIES_TO_ATTRIBUTE } from "@/entities/role-manager/domain/model/applies-to";
 import { getDecisionOptions } from "@/entities/role-manager/domain/use-cases/get-decision-options";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
@@ -31,6 +33,10 @@ function buildFilterDefinitions(schema: ModelSchema): Record<string, FilterDefin
     definitions[attr.name] = decisionOptions
       ? { type: "permission-decision", schema: attr, options: decisionOptions }
       : { type: "attribute", schema: attr };
+  }
+  const appliesTo = schema?.attributes?.find(({ name }) => name === APPLIES_TO_ATTRIBUTE);
+  if (appliesTo && schema.kind === OBJECT_PERMISSION_OBJECT) {
+    definitions[appliesTo.name] = { type: "permission-applies-to", schema: appliesTo };
   }
   for (const rel of schema?.relationships ?? []) {
     definitions[rel.name] = { type: "relationship", schema: rel };

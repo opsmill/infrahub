@@ -24,6 +24,7 @@ import {
   HIDE_INTERNAL_GROUPS_ID,
   SHOW_INTERNAL_GROUPS_ID,
 } from "@/entities/nodes/object/ui/filters/internal-groups-filter-tag";
+import { objectPermissionAppliesTo } from "@/entities/role-manager/domain/model/applies-to";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
 
@@ -257,6 +258,15 @@ export function getFilterTagDisplay({
   if (fieldKey === "value" || fieldKey === "values") {
     if (filterDefinition.type === "permission-decision") {
       const match = filterDefinition.options.find((option) => option.value === filter.value);
+      return {
+        label: name,
+        condition: "is",
+        value: match ? match.label : filter.value,
+      };
+    }
+
+    if (filterDefinition.type === "permission-applies-to") {
+      const match = objectPermissionAppliesTo.find((option) => option.value === filter.value);
       return {
         label: name,
         condition: "is",

@@ -14,6 +14,7 @@ import {
   ACCOUNT_OBJECT,
   ACCOUNT_ROLE_OBJECT,
 } from "@/entities/role-manager/domain/model/account";
+import { APPLIES_TO_ATTRIBUTE } from "@/entities/role-manager/domain/model/applies-to";
 import {
   ACCOUNT_TABLE_ATTRIBUTES,
   ACCOUNT_TABLE_RELATIONSHIPS,
@@ -41,6 +42,10 @@ function mapFieldToDefinition(
 ): FilterDefinition {
   if (isRelationshipSchema(field)) {
     return { type: "relationship", schema: field };
+  }
+
+  if (field.name === APPLIES_TO_ATTRIBUTE && schemaKind === OBJECT_PERMISSION_OBJECT) {
+    return { type: "permission-applies-to", schema: field };
   }
 
   const decisionOptions = getDecisionOptions(schemaKind, field.name);

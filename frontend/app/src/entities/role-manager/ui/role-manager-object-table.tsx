@@ -18,11 +18,13 @@ import {
 import { useObjects } from "@/entities/nodes/object/ui/queries/get-objects.query";
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
 import { useSort } from "@/entities/nodes/sort/ui/hooks/use-sort";
+import { APPLIES_TO_ATTRIBUTE } from "@/entities/role-manager/domain/model/applies-to";
 import { resolveDecisionFilters } from "@/entities/role-manager/domain/rules/resolve-decision-filters";
 import {
   type DecisionOption,
   getDecisionOptions,
 } from "@/entities/role-manager/domain/use-cases/get-decision-options";
+import { getAppliesToColumn } from "@/entities/role-manager/ui/get-applies-to-column";
 import { getDecisionColumn } from "@/entities/role-manager/ui/get-decision-column";
 import type { ModelSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
 
@@ -118,6 +120,7 @@ function getRoleManagerTableColumns(
   const decisionAttribute = decisionOptions
     ? attributes.find(({ name }) => name === DECISION_ATTRIBUTE)
     : undefined;
+  const appliesToAttribute = attributes.find(({ name }) => name === APPLIES_TO_ATTRIBUTE);
   const relationships = (schema.relationships ?? []).filter(({ name }) =>
     relationshipNames.includes(name)
   );
@@ -127,8 +130,13 @@ function getRoleManagerTableColumns(
     ...getObjectFieldsColumns(
       schema,
       undefined,
-      attributes.filter((attribute) => attribute !== decisionAttribute)
+      attributes.filter(
+        (attribute) => attribute !== decisionAttribute && attribute !== appliesToAttribute
+      )
     ),
+    ...(appliesToAttribute
+      ? [getAppliesToColumn({ schema, attributeSchema: appliesToAttribute })]
+      : []),
     ...(decisionAttribute && decisionOptions
       ? [
           getDecisionColumn({

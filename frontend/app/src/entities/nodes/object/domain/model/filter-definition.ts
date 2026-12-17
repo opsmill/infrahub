@@ -32,9 +32,15 @@ export type PermissionDecisionFilterDefinition = {
   options: DecisionOption[];
 };
 
+export type PermissionAppliesToFilterDefinition = {
+  type: "permission-applies-to";
+  schema: AttributeSchema;
+};
+
 export type FilterDefinition =
   | AttributeFilterDefinition
   | RelationshipFilterDefinition
   | PermissionDecisionFilterDefinition
+  | PermissionAppliesToFilterDefinition
   | MetadataDateFilterDefinition
   | MetadataUserFilterDefinition;
