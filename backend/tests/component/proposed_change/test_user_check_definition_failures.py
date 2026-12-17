@@ -9,7 +9,8 @@ import pytest
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
-from infrahub.checks.members import TargetGroupNotFoundError
+from infrahub.checks.instances import CheckInstanceDefinition
+from infrahub.checks.members import CheckMemberLoader, TargetGroupNotFoundError
 from infrahub.checks.models import CheckDefinitionModel
 from infrahub.checks.repository import RepositoryWithoutCommitError
 from infrahub.context import BranchContext, InfrahubContext
@@ -18,14 +19,21 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.protocols import CoreUserValidator
+from infrahub.core.registry import registry
 from infrahub.message_bus.types import ProposedChangeBranchDiff
 from infrahub.proposed_change.branch_diff import set_diff_summary_cache
 from infrahub.proposed_change.models import RequestUserCheckDefinitionCheck
 from infrahub.proposed_change.tasks import validate_user_check_definition
 from infrahub.workflows.catalogue import GIT_REPOSITORY_USER_CHECK_RUN
-from tests.component.checks._base import CheckInstanceStoreTestBase
+from tests.component.checks._base import CheckInstanceStoreTestBase, build_store
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from infrahub_sdk import InfrahubClient
+    from infrahub_sdk.node import InfrahubNode
+
+    from infrahub.checks.members import GroupMember
     from infrahub.core.branch import Branch
     from infrahub.core.protocols import CoreAccount
     from infrahub.database import InfrahubDatabase
@@ -216,3 +224,78 @@ class TestUserCheckDefinitionFailures(CheckInstanceStoreTestBase):
         )
         assert [node.id for node in validators] == [validator.id]
         assert [node.id for node in results] == [result.id]
+
+    async def test_a_member_whose_node_cannot_be_loaded_runs_no_check_and_loses_its_earlier_result(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        memory_cache: MemoryCache,
+        client: InfrahubClient,
+        dataset: dict[str, Any],
+        failure_dataset: dict[str, Any],
+        workflow_recorder: WorkflowRecorder,
+        context: InfrahubContext,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        name = "member-not-loaded"
+        model = await self.build_request(
+            db=db,
+            default_branch=default_branch,
+            memory_cache=memory_cache,
+            failure_dataset=failure_dataset,
+            name=name,
+            repository=dataset["repository"],
+        )
+        blue_id = dataset["tags"]["blue"].id
+        branch = await registry.get_branch(db=db, branch=name)
+        written = await build_store(client=client, branch=branch).write(
+            definition=CheckInstanceDefinition(
+                definition_id=model.check_definition.definition_id, definition_name=name, targeted=True
+            ),
+            members=self.members(dataset, "blue"),
+            current_member_ids=None,
+        )
+        validator = await Node.init(db=db, schema=InfrahubKind.USERVALIDATOR)
+        await validator.new(
+            db=db,
+            label=f"Check: {name}",
+            proposed_change=model.proposed_change,
+            repository=dataset["repository"],
+            check_definition=model.check_definition.definition_id,
+        )
+        await validator.save(db=db)
+        result = await Node.init(db=db, schema=InfrahubKind.STANDARDCHECK)
+        await result.new(
+            db=db,
+            name="blue",
+            origin=dataset["repository"].id,
+            kind="CheckDefinition",
+            validator=validator,
+            conclusion="failure",
+            severity="critical",
+            check_instance_id=written.kept[blue_id].instance_id,
+        )
+        await result.save(db=db)
+
+        load_member_nodes = CheckMemberLoader.load_member_nodes
+
+        async def load_without_blue(
+            loader: CheckMemberLoader, *, members: Sequence[GroupMember], parameters: Any
+        ) -> dict[str, InfrahubNode]:
+            nodes = await load_member_nodes(loader, members=members, parameters=parameters)
+            return {member_id: node for member_id, node in nodes.items() if member_id != blue_id}
+
+        monkeypatch.setattr(CheckMemberLoader, "load_member_nodes", load_without_blue)
+        workflow_recorder.reset()
+
+        await validate_user_check_definition(model=model, context=context)
+
+        runs = [
+            call["parameters"]["model"]
+            for call in workflow_recorder.get_execute_calls_for(GIT_REPOSITORY_USER_CHECK_RUN)
+        ]
+        results = await NodeManager.query(
+            db=db, schema=InfrahubKind.STANDARDCHECK, filters={"validator__ids": [validator.id]}
+        )
+        assert sorted(run.name for run in runs) == ["green", "red"]
+        assert results == []

@@ -48,6 +48,7 @@ if TYPE_CHECKING:
 
     from infrahub_sdk import InfrahubClient
     from infrahub_sdk.diff import NodeDiff
+    from infrahub_sdk.node import InfrahubNode
 
     from infrahub.checks.instances import CheckInstanceStore
     from infrahub.checks.members import CheckMemberLoader, GroupMember
@@ -652,10 +653,22 @@ class UserCheckDefinitionValidation:
         decisions: Sequence[MemberDecision],
         members: Sequence[GroupMember],
     ) -> list[UserCheckData]:
-        """Write the instances of the running members, reconcile the results, and build the member checks."""
+        """Load the running members, write their instances, reconcile the results, and build the member checks."""
         definition = model.check_definition
+        stored_definition = await self.client.get(
+            kind=CoreCheckDefinition, id=definition.definition_id, branch=model.source_branch
+        )
+        parameters = stored_definition.parameters.value or {}
         running_ids = {decision.member_id for decision in decisions}
         running = [member for member in members if member.member_id in running_ids]
+        nodes: dict[str, InfrahubNode] = {}
+        if definition.group_id is not None:
+            nodes = await self.member_loader.load_member_nodes(members=running, parameters=parameters)
+            for member in running:
+                if member.member_id not in nodes:
+                    self.log.warning(f"{member.member_id} of {definition.definition_name} no longer exists")
+            # A member deleted since the group was read does not run, so its earlier result is deleted below.
+            running = [member for member in running if member.member_id in nodes]
         written = await self.instance_store.write(
             definition=CheckInstanceDefinition(
                 definition_id=definition.definition_id,
@@ -678,7 +691,9 @@ class UserCheckDefinitionValidation:
             model=model,
             validator_id=validator_id,
             decisions=decisions,
+            stored_definition=stored_definition,
             running=running,
+            nodes=nodes,
             instance_ids=instance_ids,
         )
 
@@ -724,13 +739,12 @@ class UserCheckDefinitionValidation:
         model: RequestUserCheckDefinitionCheck,
         validator_id: str,
         decisions: Sequence[MemberDecision],
+        stored_definition: CoreCheckDefinition,
         running: Sequence[GroupMember],
+        nodes: Mapping[str, InfrahubNode],
         instance_ids: Mapping[str | None, str],
     ) -> list[UserCheckData]:
         definition = model.check_definition
-        stored_definition = await self.client.get(
-            kind=CoreCheckDefinition, id=definition.definition_id, branch=model.source_branch
-        )
         repository = await load_repository_at_commit(
             client=self.client, repository_id=definition.repository_id, branch=model.source_branch
         )
@@ -766,22 +780,15 @@ class UserCheckDefinitionValidation:
             ]
 
         parameters = stored_definition.parameters.value or {}
-        nodes = await self.member_loader.load_member_nodes(members=running, parameters=parameters)
-        checks: list[UserCheckData] = []
-        for member in running:
-            node = nodes.get(member.member_id)
-            if node is None:
-                self.log.warning(f"{member.member_id} of {definition.definition_name} no longer exists")
-                continue
-            checks.append(
-                build(
-                    name=member.display_label,
-                    variables=await node.extract(params=parameters),
-                    check_instance_id=instance_ids[member.member_id],
-                    reason=reasons[member.member_id],
-                )
+        return [
+            build(
+                name=member.display_label,
+                variables=await nodes[member.member_id].extract(params=parameters),
+                check_instance_id=instance_ids[member.member_id],
+                reason=reasons[member.member_id],
             )
-        return checks
+            for member in running
+        ]
 
     def _executions(self, *, checks: Sequence[UserCheckData]) -> list[Coroutine[Any, None, ValidatorConclusion]]:
         return [
