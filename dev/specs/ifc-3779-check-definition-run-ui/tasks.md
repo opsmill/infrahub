@@ -154,5 +154,5 @@ Within Phase 2: T002 → T004 → T005, T006 → T007; T003 alongside T002 and T
 
 ## Phase 10: Convergence
 
-- [ ] T030 Keep a loaded Check Instance or edit-default-branch permission when a later refetch fails in `frontend/app/src/entities/checks/ui/hooks/use-can-run-check-definitions.ts::useCanRunCheckDefinitions`, and read a failed request as allowed only when no result was loaded per plan: R5 (contradicts)
+- [X] T030 Keep a loaded Check Instance or edit-default-branch permission when a later refetch fails in `frontend/app/src/entities/checks/ui/hooks/use-can-run-check-definitions.ts::useCanRunCheckDefinitions`, and read a failed request as allowed only when no result was loaded per plan: R5 (contradicts)
 - [ ] T031 Correct plan.md Performance Goals to the three requests a signed-in user's Actions menu sends (the CheckInstance permission, `GetCheckDefinitionsTargetingNode` and `GetTargetGroupKindCountsForCoreCheckDefinition`) per plan: Performance Goals (partial)

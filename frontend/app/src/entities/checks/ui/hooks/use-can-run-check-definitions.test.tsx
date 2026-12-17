@@ -6,6 +6,7 @@ import { renderHook } from "vitest-browser-react";
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import type { CheckRunPermission } from "@/entities/checks/domain/rules/can-run-check-definitions";
 import { useCanRunCheckDefinitions } from "@/entities/checks/ui/hooks/use-can-run-check-definitions";
 import { PERMISSION_ALLOW_ALL } from "@/entities/permission/domain/model/permission";
 import { getObjectPermissions } from "@/entities/permission/domain/use-cases/get-object-permissions";
@@ -17,18 +18,29 @@ vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/permission/domain/use-cases/get-object-permissions");
 vi.mock("@/entities/permission/domain/use-cases/has-global-permission");
 
-const renderOnBranch = (branch: BranchListItem) => {
+const renderOnBranch = async (
+  branch: BranchListItem,
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+) => {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={queryClient}>
       <BranchContext value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
         {children}
       </BranchContext>
     </QueryClientProvider>
   );
 
-  return renderHook(() => useCanRunCheckDefinitions(), { wrapper });
+  const renders: CheckRunPermission[] = [];
+  const rendered = await renderHook(
+    () => {
+      const permission = useCanRunCheckDefinitions();
+      renders.push(permission);
+      return permission;
+    },
+    { wrapper }
+  );
+
+  return { ...rendered, renders };
 };
 
 describe("useCanRunCheckDefinitions", () => {
@@ -72,6 +84,63 @@ describe("useCanRunCheckDefinitions", () => {
 
     // THEN
     await expect.poll(() => result.current).toEqual({ isAllowed: true });
+  });
+
+  test("keeps a loaded Check Instance denial when a later refetch fails", async () => {
+    // GIVEN
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.mocked(getObjectPermissions).mockResolvedValue({
+      ...PERMISSION_ALLOW_ALL,
+      create: { isAllowed: false, message: "Denied", reason: "DENY" },
+      update: { isAllowed: false, message: "Denied", reason: "DENY" },
+    });
+    const { result, renders } = await renderOnBranch(generateBranch(), queryClient);
+    await expect
+      .poll(() => result.current)
+      .toEqual({
+        isAllowed: false,
+        message: "You need permission to create and update Check Instance objects to run checks",
+      });
+
+    // WHEN
+    const rendersBeforeRefetch = renders.length;
+    vi.mocked(getObjectPermissions).mockRejectedValue(new Error("Network error"));
+    await queryClient.refetchQueries();
+
+    // THEN
+    await expect.poll(() => renders.length).toBeGreaterThan(rendersBeforeRefetch);
+    expect(result.current).toEqual({
+      isAllowed: false,
+      message: "You need permission to create and update Check Instance objects to run checks",
+    });
+  });
+
+  test("keeps a loaded edit-default-branch denial when a later refetch fails", async () => {
+    // GIVEN
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.mocked(hasGlobalPermission).mockResolvedValue(false);
+    const { result, renders } = await renderOnBranch(
+      generateBranch({ name: "main", is_default: true }),
+      queryClient
+    );
+    await expect
+      .poll(() => result.current)
+      .toEqual({
+        isAllowed: false,
+        message: "You need permission to edit the default branch to run checks on it",
+      });
+
+    // WHEN
+    const rendersBeforeRefetch = renders.length;
+    vi.mocked(hasGlobalPermission).mockRejectedValue(new Error("Network error"));
+    await queryClient.refetchQueries();
+
+    // THEN
+    await expect.poll(() => renders.length).toBeGreaterThan(rendersBeforeRefetch);
+    expect(result.current).toEqual({
+      isAllowed: false,
+      message: "You need permission to edit the default branch to run checks on it",
+    });
   });
 
   test("keeps the merged-branch denial when the Check Instance permission request fails", async () => {

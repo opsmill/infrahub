@@ -22,15 +22,16 @@ export function useCanRunCheckDefinitions(): CheckRunPermission {
     enabled: isAuthenticated && isDefaultBranch,
   });
 
-  const permission = permissionQuery.isError
-    ? getPermission(undefined, { branch: currentBranch })
-    : permissionQuery.data;
+  const permission =
+    permissionQuery.data ??
+    (permissionQuery.isError ? getPermission(undefined, { branch: currentBranch }) : undefined);
 
   return canRunCheckDefinitions({
     isAuthenticated,
     create: permission?.create,
     update: permission?.update,
     isDefaultBranch,
-    hasEditDefaultBranch: editDefaultBranchQuery.isError || editDefaultBranchQuery.data,
+    hasEditDefaultBranch:
+      editDefaultBranchQuery.data ?? (editDefaultBranchQuery.isError || undefined),
   });
 }
