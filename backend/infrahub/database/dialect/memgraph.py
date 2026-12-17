@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import re
 
+from infrahub.core.constants.database import DatabaseEdgeType
+
 # ruff: noqa: ARG002
 from .base import DatabaseDialect
 
@@ -32,6 +34,34 @@ def _carry_outer_variables(vertex: str, variables: str) -> tuple[re.Pattern[str]
     return pattern, rf"WITH DISTINCT {vertex}, {variables}\n\1WITH {vertex}, {variables}, COLLECT {{"
 
 
+EDGE_TYPES = [edge_type.value for edge_type in DatabaseEdgeType]
+_DYNAMIC_TYPE = r"\$\(([^()\n]+(?:\([^()\n]*\))?)\)"
+
+
+def _create_typed_edge(match: re.Match[str]) -> str:
+    """Create the edge with one statement for each relationship type, as Memgraph has no dynamic relationship type."""
+    start, left, variable, expression, right, end, updates = match.groups()
+    return "\n".join(
+        f"FOREACH (_ IN CASE WHEN {expression} = '{edge_type}' THEN [1] ELSE [] END |\n"
+        f"CREATE {start}{left}[{variable}:{edge_type}]{right}{end}{updates}\n)"
+        for edge_type in EDGE_TYPES
+    )
+
+
+def _match_typed_edge(match: re.Match[str]) -> str:
+    """Match the edge without a type and filter on its type, as Memgraph has no dynamic relationship type."""
+    opening, variable, expression, rest, indentation = match.groups()
+    return f"{opening}{variable}{rest}{indentation}WHERE type({variable}) = {expression} AND "
+
+
+def _move_node_filter(match: re.Match[str]) -> str:
+    """Move the WHERE of a node pattern into the WHERE of its MATCH, as Memgraph has no WHERE inside a node pattern."""
+    variable, labels, node_filter, match_filter = match.groups()
+    if match_filter is None:
+        return f"MATCH ({variable}{labels}) WHERE {node_filter}"
+    return f"MATCH ({variable}{labels}) WHERE ({node_filter}) AND ({match_filter})"
+
+
 # Memgraph requires a WITH before an ORDER BY that follows a WITH ... WHERE
 MEMGRAPH_REGEX_REPLACEMENTS = (
     (
@@ -45,6 +75,34 @@ MEMGRAPH_REGEX_REPLACEMENTS = (
         ),
         r"\1\2WITH r\n\2\3",
     ),
+    # No IN TRANSACTIONS on Memgraph
+    (re.compile(r"\}\s*IN TRANSACTIONS OF [^\n]+ ROWS"), "}"),
+    # No IS :: type check on Memgraph
+    (re.compile(r"(\w+(?:\.\w+)*) IS :: (STRING|INTEGER|FLOAT|BOOLEAN)"), r"valueType(\1) = '\2'"),
+    (
+        re.compile(rf"CREATE (\([^\n]*?\))(<?-)\[(\w+):{_DYNAMIC_TYPE}\](->?)(\([^\n]*\))((?:\n\s*SET \3[^\n]*)*)"),
+        _create_typed_edge,
+    ),
+    (re.compile(rf"(\[\s*)(\w+):{_DYNAMIC_TYPE}([^\]\n]*\][^\n]*\n)(\s*)WHERE "), _match_typed_edge),
+    # Memgraph does not accept a MATCH after an OPTIONAL MATCH, so the OPTIONAL MATCH moves after the next MATCH
+    (
+        re.compile(
+            r"(OPTIONAL MATCH \(source_rel\)[^\n]*\n\s*WHERE [^\n]*\n)"
+            r"((?:\s*//[^\n]*\n)*)"
+            r"(\s*MATCH [^\n]*\n(?:[^\n]*\n)*?\s*WHERE k_ir1[^\n]*\n)"
+        ),
+        r"\2\3\1",
+    ),
+    (
+        re.compile(
+            r"(OPTIONAL MATCH \(:Node \{uuid: node_uuid\}\)\n(?:[^\n]*\n){2}\s*WHERE [^\n]*\n)"
+            r"((?:\s*//[^\n]*\n)*)"
+            r"(\s*MATCH [^\n]*\n(?:[^\n]*\n)*?\s*WHERE k_ir1[^\n]*\n)"
+        ),
+        r"\2\3\1",
+    ),
+    # No WHERE inside a node pattern on Memgraph
+    (re.compile(r"MATCH \((\w+)(:[\w:|]*) WHERE ([^()\n]+)\)(?:\n\s*WHERE ([^\n]+))?"), _move_node_filter),
     # reverse() only accepts a string on Memgraph
     (re.compile(r"reverse\(range\(0, ([^()]+)\)\)"), r"range(\1, 0, -1)"),
     _carry_outer_variables(
