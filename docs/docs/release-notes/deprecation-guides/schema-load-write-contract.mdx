@@ -7,8 +7,7 @@ as field-level errors naming the field and the value that was rejected.
 
 Fields a user may not set are **reported and dropped**. A read-only field — one Infrahub
 returns and computes itself — is reported as a warning, and the load is not rejected because
-of it. Before you load a schema that you read from `GET /api/schema`,
-[remove the inherited attributes and relationships](#load-a-schema-read-from-the-api).
+of it.
 
 This guide explains what changed, who is affected, and how to check a payload before
 submitting it.
@@ -41,9 +40,10 @@ submitted value never takes effect but you are told it was ignored. This happens
 of the payload: on nodes, generics, extensions, and on their nested attributes, relationships,
 parameters and choices.
 
-A schema fetched with `GET /api/schema` has `inherited`, `used_by`, and the derived `kind`.
-When you submit these fields, the response lists one warning per read-only field, naming the
-kinds that have it:
+A schema fetched with `GET /api/schema` carries `inherited`, `used_by`, and the derived `kind`.
+Loading it back unchanged is not supported yet: first remove the attributes and relationships
+that have `inherited: true` from each node, otherwise the node overrides them. For the read-only
+fields that remain, the response lists one warning per field naming the kinds that carried it:
 
 ```text
 'inherited' is a read-only field, the submitted value is ignored [InfraDevice.name, InfraDevice.interfaces]
@@ -81,17 +81,6 @@ attribute.
 
 `infrahubctl schema load` and `infrahubctl schema check` print these warnings after loading;
 `infrahubctl validate schema` prints them without contacting a server.
-
-### Remove inherited elements before you load a schema read from the API {#load-a-schema-read-from-the-api}
-
-`GET /api/schema` returns the attributes and relationships that a node inherits from a generic
-on the node itself, with `inherited: true`. Do not load this response back unchanged. The load
-ignores the submitted `inherited` value, so the node
-[overrides](../../schema/generics-and-inheritance#override) each of these attributes and
-relationships, and later changes to them on the generic do not apply to that node.
-
-Before you load the schema, remove every attribute and relationship that has `inherited: true`
-from each node.
 
 ### Unrecognized fields are rejected
 
@@ -248,8 +237,7 @@ To make a rejected payload submittable:
 5. Re-run `validate_schema()` until it returns `valid = True`, then load.
 
 You do not need to remove read-only fields for the load to be accepted, and the warnings tell
-you which values were ignored. If the payload comes from `GET /api/schema`, first
-[remove the inherited attributes and relationships](#load-a-schema-read-from-the-api).
+you which values had no effect.
 
 Extra fields are only reported once the payload is otherwise valid, because the contract that
 applies at a given place in the payload is resolved from the validated document. A payload
