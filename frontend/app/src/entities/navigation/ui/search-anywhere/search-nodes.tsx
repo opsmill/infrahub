@@ -180,6 +180,7 @@ export const NodesOptions = ({ node }: NodesOptionsProps) => {
   });
 
   const url = getObjectDetailsUrl(objectDetailsData.__typename, objectDetailsData.id);
+  const label = getNodeLabel(objectDetailsData);
 
   return (
     <SearchAnywhereItem to={url} value={url}>
@@ -190,8 +191,8 @@ export const NodesOptions = ({ node }: NodesOptionsProps) => {
 
       <div className="min-w-0 grow text-sm">
         <div className="flex justify-between">
-          <span className="mr-1 min-w-0 truncate font-semibold text-accent">
-            {getNodeLabel(objectDetailsData)}
+          <span className="mr-1 min-w-0 truncate font-semibold text-accent" title={label}>
+            {label}
           </span>
 
           <div className="inline-flex shrink-0 items-center gap-1">
@@ -278,6 +279,7 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
           return (
             <span
               className="inline-block max-w-full truncate rounded-sm px-1.5 align-top font-medium text-foreground"
+              title={value.label}
               style={{ background: `${color}40` }}
             >
               {value.label}
@@ -300,7 +302,11 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
       </span>
       <span
         className="h-4 truncate font-medium text-foreground leading-4"
-        title={typeof formattedValue === "string" ? formattedValue : undefined}
+        title={
+          typeof formattedValue === "string" || typeof formattedValue === "number"
+            ? String(formattedValue)
+            : undefined
+        }
       >
         {formattedValue || "-"}
       </span>

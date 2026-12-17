@@ -1,1 +1,1 @@
-Fixed the properties of object results in the search anywhere dialog not lining up between rows of different kinds: each property now sits in a column of the same width, and a value too long for its column shows in full on hover.
+Fixed the attribute and relationship values of object results in the search anywhere dialog not lining up between rows of different kinds: each value now sits in one of seven columns of equal width, and a result label, text, number, date, dropdown or relationship value too long for its column shows in full on hover.
