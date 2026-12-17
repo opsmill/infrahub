@@ -76,8 +76,8 @@ class ChangeCheckCommunity(ChangeCheck):
         """Refuse a permission with a value that only Infrahub Enterprise applies.
 
         Raises:
-            EnterpriseRequiredError: When the permission applies to other nodes than all nodes, grants the action for
-                changing owners, or is the global permission to manage ownership.
+            EnterpriseRequiredError: When the permission applies to other nodes than all nodes, has the action for
+                changing owners, or is the global permission to manage ownership, with any decision.
 
         """
         if value := _enterprise_value(permission=permission):
