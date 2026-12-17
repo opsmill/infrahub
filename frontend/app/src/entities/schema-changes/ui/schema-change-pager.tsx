@@ -1,5 +1,5 @@
 import { Tooltip } from "@infrahub/ui";
-import { useEffect, useEffectEvent, useRef } from "react";
+import React from "react";
 import { Button as AriaButton } from "react-aria-components";
 
 import { Icon } from "@/shared/components/display/icon";
@@ -118,7 +118,7 @@ export function SchemaChangePager({
   loadNextPage,
   onMove,
 }: SchemaChangePagerProps) {
-  const navRef = useRef<HTMLElement>(null);
+  const navRef = React.useRef<HTMLElement>(null);
   const index = changes.findIndex((change) => change.id === selectedId);
   const isListed = index >= 0;
   const newer = isListed ? changes[index - 1] : undefined;
@@ -160,14 +160,14 @@ export function SchemaChangePager({
     }
   };
 
-  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+  const onKeyDown = React.useEffectEvent((event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
     if (event.key === NEWER_SCHEMA_CHANGE_KEY) move("newer");
     else if (event.key === OLDER_SCHEMA_CHANGE_KEY) move("older");
     else return;
     event.preventDefault();
   });
-  useEffect(() => {
+  React.useEffect(() => {
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, []);

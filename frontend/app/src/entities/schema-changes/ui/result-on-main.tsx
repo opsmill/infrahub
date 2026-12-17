@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, use } from "react";
+import React from "react";
 
 import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
 import type { SchemaChangeSummary } from "@/entities/schema-changes/domain/model/schema-change";
@@ -16,14 +16,14 @@ export interface ResultOnMain {
   mainBranchName: string;
 }
 
-const ResultOnMainContext = createContext<ResultOnMain | null>(null);
+const ResultOnMainContext = React.createContext<ResultOnMain | null>(null);
 
 interface ResultOnMainProviderProps {
   /** The branch whose merge was checked. */
   branchName: string;
   /** Whether the views say that the merge was not checked when no result is stored, as a proposed change does. */
   isShownWhenNotChecked: boolean;
-  children: ReactNode;
+  children: React.ReactNode;
 }
 
 /** The result of the merge of the branch into the default branch, for every view inside. */
@@ -47,7 +47,7 @@ export function ResultOnMainProvider({
 
 /** The result of the merge into the default branch, or null when the view shows none. */
 export function useResultOnMain(): ResultOnMain | null {
-  return use(ResultOnMainContext);
+  return React.use(ResultOnMainContext);
 }
 
 /** What the merge into the default branch would do with a revision of the branch, or null when the view shows nothing. */

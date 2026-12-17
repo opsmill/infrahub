@@ -1,5 +1,5 @@
 import { Tooltip } from "@infrahub/ui";
-import { useLayoutEffect, useRef, useState } from "react";
+import React from "react";
 import { Button as AriaButton } from "react-aria-components";
 
 import { focusVisibleStyle } from "@/shared/components/ui/style";
@@ -41,10 +41,10 @@ function getSectionDetail(count: MergeOutcomeCount): string {
 
 /** The outcomes whose words do not fit under their section, measured again whenever the bar resizes. */
 function useNarrowOutcomes(key: string) {
-  const list = useRef<HTMLUListElement>(null);
-  const [narrow, setNarrow] = useState<ReadonlySet<MergeOutcome>>(new Set());
+  const list = React.useRef<HTMLUListElement>(null);
+  const [narrow, setNarrow] = React.useState<ReadonlySet<MergeOutcome>>(new Set());
 
-  useLayoutEffect(() => {
+  React.useLayoutEffect(() => {
     const element = list.current;
     if (!element || !key) return;
     const measure = () => {

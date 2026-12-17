@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React from "react";
 
 import { CountBadge } from "@/shared/components/display/count-badge";
 import { pluralize } from "@/shared/utils/string";
@@ -41,7 +41,7 @@ function FailingObjectsOnMain({
   location: OnMainLocation;
   validation: BeforeMergeValidation;
 }) {
-  const [page, setPage] = useState(1);
+  const [page, setPage] = React.useState(1);
   const mainBranchParam = useBranchQueryParam(location.mainBranchName);
   const isFirstPage = page === 1;
   const laterPage = useGetBeforeMergeFailingNodes(
@@ -94,7 +94,7 @@ function FailingObjectsOnMain({
 }
 
 function MigrationsOnMain({ onMain, label }: { onMain: OperationOnMain; label: string }) {
-  const [page, setPage] = useState(1);
+  const [page, setPage] = React.useState(1);
   const offset = getOffset(page, SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE);
   const items = onMain.migrations.slice(offset, offset + SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE);
 

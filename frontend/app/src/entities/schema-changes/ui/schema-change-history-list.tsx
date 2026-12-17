@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import React from "react";
 
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { Icon } from "@/shared/components/display/icon";
@@ -89,11 +89,11 @@ export function SchemaChangeHistoryList({
   onSelect,
   mergeCount,
 }: SchemaChangeHistoryListProps) {
-  const selectedRef = useRef<HTMLButtonElement>(null);
+  const selectedRef = React.useRef<HTMLButtonElement>(null);
   const isSelectedListed = changes.some((change) => change.id === selectedId);
 
   // The selection can change from outside the list, or reach a row of a page that loads later.
-  useEffect(() => {
+  React.useEffect(() => {
     if (isSelectedListed) selectedRef.current?.scrollIntoView({ block: "nearest" });
   }, [selectedId, isSelectedListed]);
 

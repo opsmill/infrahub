@@ -3,11 +3,11 @@ import { pluralize } from "@/shared/utils/string";
 
 import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import { getApplyAttempts } from "@/entities/schema-changes/domain/rules/apply-attempts";
-import { getImpactValidationSteps } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import {
   getMigrationErrors,
   getUnrepeatedErrors,
 } from "@/entities/schema-changes/domain/rules/attempt-errors";
+import { getImpactValidationSteps } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import {
   AttemptError,
   AttemptStatusText,

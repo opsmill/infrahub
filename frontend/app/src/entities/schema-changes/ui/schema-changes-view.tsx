@@ -1,5 +1,5 @@
 import { Button, Spinner } from "@infrahub/ui";
-import { type ReactNode, useEffect, useState } from "react";
+import React from "react";
 
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { Col } from "@/shared/components/container";
@@ -29,7 +29,7 @@ import { SchemaChangesBranchProvider } from "@/entities/schema-changes/ui/schema
 interface SchemaChangesViewProps {
   branchName: string;
   /** The line that says what the view lists, above the overview of the merge. */
-  intro: ReactNode;
+  intro: React.ReactNode;
   /** Which schema changes the view lists. Default every schema change of the branch. */
   scope?: SchemaChangeHistoryScope;
 }
@@ -37,7 +37,7 @@ interface SchemaChangesViewProps {
 function SchemaChangesHistory({ branchName }: { branchName: string }) {
   const { selectedId, setSelectedId, showNewest } = useSchemaChangesLocation(branchName);
   // The schema change whose title takes the focus once it shows, after a move with the pager.
-  const [movedToId, setMovedToId] = useState<string | null>(null);
+  const [movedToId, setMovedToId] = React.useState<string | null>(null);
   const { scope, query } = useSchemaChangeHistory();
   const isMergeScope = scope === "MERGE";
   const { data, error, isPending, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = query;
@@ -61,7 +61,7 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
     selected.isSuccess &&
     hasNextPage &&
     !error;
-  useEffect(() => {
+  React.useEffect(() => {
     if (isSelectionToLoad && !isFetchingNextPage) fetchNextPage();
   }, [isSelectionToLoad, isFetchingNextPage, fetchNextPage]);
 

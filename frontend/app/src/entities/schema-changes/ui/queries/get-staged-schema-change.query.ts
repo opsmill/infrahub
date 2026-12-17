@@ -5,8 +5,8 @@ import { isStagedWorkInProgress } from "@/entities/schema-changes/domain/rules/s
 import { getStagedSchemaChange } from "@/entities/schema-changes/domain/use-cases/get-staged-schema-change";
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 import {
-  STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS,
   SCHEMA_CHANGE_STEPS_PAGE_SIZE,
+  STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS,
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 
 function isRunning(staged: StagedSchemaChange | null | undefined): boolean {

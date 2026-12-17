@@ -1,5 +1,4 @@
 import { Card, CardContent, CardHeader, Tooltip } from "@infrahub/ui";
-import type React from "react";
 import {
   BoxIcon,
   CheckIcon,
@@ -10,6 +9,7 @@ import {
   RefreshCwIcon,
   XIcon,
 } from "lucide-react";
+import type React from "react";
 
 import { BranchStatus } from "@/shared/api/graphql/generated/types";
 import { DateDisplay } from "@/shared/components/display/date-display";

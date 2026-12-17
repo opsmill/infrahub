@@ -1,10 +1,10 @@
 import { Button } from "@infrahub/ui";
-import { useId, useState } from "react";
+import React from "react";
 
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { Icon } from "@/shared/components/display/icon";
-import { classNames } from "@/shared/utils/common";
 import { Link } from "@/shared/components/ui/link";
+import { classNames } from "@/shared/utils/common";
 import { formatNumberDisplay } from "@/shared/utils/number";
 import { pluralize } from "@/shared/utils/string";
 
@@ -42,8 +42,10 @@ import {
   AttemptStatusText,
   NotAppliedMigrations,
 } from "@/entities/schema-changes/ui/attempt-parts";
-import { LeftOutOperations } from "@/entities/schema-changes/ui/left-out-operations";
+import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
+import { useSchemaChangeLink } from "@/entities/schema-changes/ui/hooks/use-schema-change-link";
 import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/use-selected-schema-change-id";
+import { LeftOutOperations } from "@/entities/schema-changes/ui/left-out-operations";
 import { useGetMergeApplication } from "@/entities/schema-changes/ui/queries/get-merge-application.query";
 import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
 import {
@@ -52,8 +54,6 @@ import {
   getStatusLook,
   STATUS_TONE_TEXT,
 } from "@/entities/schema-changes/ui/schema-change.view";
-import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
-import { useSchemaChangeLink } from "@/entities/schema-changes/ui/hooks/use-schema-change-link";
 import { useLoadedSchemaChanges } from "@/entities/schema-changes/ui/schema-change-history";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 import { SummaryRow } from "@/entities/schema-changes/ui/schema-change-summary-parts";
@@ -149,7 +149,7 @@ function MergeAttemptDetails({
   changes,
   onOpen,
 }: MergeAttemptDetailsProps) {
-  const [isAllShown, setIsAllShown] = useState(false);
+  const [isAllShown, setIsAllShown] = React.useState(false);
   const failedStep = getFailedStep(application);
   const steps = isAllShown
     ? application.steps.items
@@ -292,8 +292,8 @@ interface BandMergeAttemptProps {
 
 /** Under the band against the default branch: the lock while a schema is staged, then the last merge that did not change it, with its details in place. */
 export function BandMergeAttempt({ branchName, mainBranchName }: BandMergeAttemptProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const detailsId = useId();
+  const [isOpen, setIsOpen] = React.useState(false);
+  const detailsId = React.useId();
   const [, setSelectedId] = useSelectedSchemaChangeId();
   const lastMerge = useGetMergeApplication({ branchName }, { enabled: true });
   const stagedQuery = useGetStagedSchemaChange({ branchName }, { enabled: true });

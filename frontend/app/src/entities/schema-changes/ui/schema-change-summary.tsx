@@ -1,5 +1,5 @@
 import { buttonVariants } from "@infrahub/ui";
-import { type ReactNode, useEffect, useRef } from "react";
+import React from "react";
 
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { CopyToClipboardButton } from "@/shared/components/buttons/copy-to-clipboard-button";
@@ -285,12 +285,12 @@ function ParentRevision({
 
 interface SchemaChangeSummaryFrameProps {
   /** The control that moves to the newer or the older schema change. */
-  navigation: ReactNode;
+  navigation: React.ReactNode;
   /** The first line, before the control. */
-  header?: ReactNode;
+  header?: React.ReactNode;
   /** The lines under the first line. */
-  meta?: ReactNode;
-  children?: ReactNode;
+  meta?: React.ReactNode;
+  children?: React.ReactNode;
   labelledBy?: string;
 }
 
@@ -332,7 +332,7 @@ interface SchemaChangeSummaryProps {
   failures: OperationFailures;
   /** Whether the title takes the focus when the summary shows. */
   isTitleFocused: boolean;
-  navigation: ReactNode;
+  navigation: React.ReactNode;
   /** Called once a staged schema change is discarded, so the page leaves it. */
   onDiscarded: () => void;
 }
@@ -384,9 +384,9 @@ export function SchemaChangeSummary({
   // A staged schema change keeps its status while it is applied, so its badge reads the apply.
   const badgeStatus = stagedState === "APPLYING" ? SchemaChangeStatus.RUNNING : change.status;
   const { icon, tone } = getStatusLook(badgeStatus);
-  const titleRef = useRef<HTMLHeadingElement>(null);
+  const titleRef = React.useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => {
+  React.useEffect(() => {
     if (isTitleFocused) titleRef.current?.focus({ preventScroll: true });
   }, [isTitleFocused]);
 

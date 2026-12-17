@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React from "react";
 
 import { SchemaChangeApplicationType } from "@/shared/api/graphql/generated/types";
 import { CountBadge } from "@/shared/components/display/count-badge";
@@ -37,7 +37,7 @@ function StepMigrations({
   stepOffset: number;
   location: StepLocation;
 }) {
-  const [page, setPage] = useState(1);
+  const [page, setPage] = React.useState(1);
   const isFirstPage = page === 1;
   const laterPage = useGetSchemaChangeStepMigrations(
     {

@@ -26,6 +26,8 @@ import {
   CheckMergeButton,
   CheckMergeStartError,
 } from "@/entities/schema-changes/ui/check-merge-button";
+import { useMergeIntoMain } from "@/entities/schema-changes/ui/hooks/use-merge-into-main";
+import { useRefreshUntilStarted } from "@/entities/schema-changes/ui/hooks/use-refresh-until-started";
 import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/use-selected-schema-change-id";
 import { BandMergeAttempt } from "@/entities/schema-changes/ui/merge-attempt";
 import {
@@ -35,17 +37,15 @@ import {
 import { useOperationTarget } from "@/entities/schema-changes/ui/operation-target";
 import { useCalculateBeforeMergeResult } from "@/entities/schema-changes/ui/queries/calculate-before-merge-result.mutation";
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
-import { useMergeIntoMain } from "@/entities/schema-changes/ui/hooks/use-merge-into-main";
-import { useRefreshUntilStarted } from "@/entities/schema-changes/ui/hooks/use-refresh-until-started";
+import { useGetMergeApplication } from "@/entities/schema-changes/ui/queries/get-merge-application.query";
+import { useGetSchemaChangeOperationCounts } from "@/entities/schema-changes/ui/queries/get-schema-change-operation-counts.query";
+import { useGetSchemaChangeToMergeCount } from "@/entities/schema-changes/ui/queries/get-schema-changes-to-merge.query";
+import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 import {
   BEFORE_MERGE_RESULT_POLL_INTERVAL_MS,
   BEFORE_MERGE_RESULT_START_TIMEOUT_MS,
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
-import { useGetMergeApplication } from "@/entities/schema-changes/ui/queries/get-merge-application.query";
-import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
-import { useGetSchemaChangeOperationCounts } from "@/entities/schema-changes/ui/queries/get-schema-change-operation-counts.query";
-import { useGetSchemaChangeToMergeCount } from "@/entities/schema-changes/ui/queries/get-schema-changes-to-merge.query";
 import {
   getMergeCheckTitle,
   getMergeStopPlace,

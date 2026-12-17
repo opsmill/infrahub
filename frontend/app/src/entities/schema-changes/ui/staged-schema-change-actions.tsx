@@ -1,5 +1,5 @@
 import { Button, Tooltip } from "@infrahub/ui";
-import { type ReactElement, type ReactNode, useState } from "react";
+import React from "react";
 import { toast } from "react-toastify";
 
 import { DateDisplay } from "@/shared/components/display/date-display";
@@ -54,7 +54,7 @@ const RECALCULATE_FIRST: ReadonlySet<StagedState> = new Set([
 ]);
 
 /** A button that stays focusable when it is unavailable, so its tooltip can say why. */
-function WithReason({ reason, children }: { reason: string | null; children: ReactElement }) {
+function WithReason({ reason, children }: { reason: string | null; children: React.ReactElement }) {
   return reason ? <Tooltip message={reason}>{children}</Tooltip> : children;
 }
 
@@ -123,7 +123,7 @@ interface RecalculateImpactButtonProps {
   state: StagedState;
   variant: "primary" | "outline";
   size: "xs" | "sm";
-  children: ReactNode;
+  children: React.ReactNode;
 }
 
 /** Starts a new calculation of the impact, then reads the staged schema change until it starts. */
@@ -182,7 +182,7 @@ export function StagedSchemaChangeActions({
   state,
   onDiscarded,
 }: StagedSchemaChangeActionsProps) {
-  const [confirm, setConfirm] = useState<"apply" | "discard" | null>(null);
+  const [confirm, setConfirm] = React.useState<"apply" | "discard" | null>(null);
   const { denial } = useCanManageStagedSchema(change.branch);
   const apply = useApplyStagedSchemaChange();
   const discard = useDiscardStagedSchemaChange({

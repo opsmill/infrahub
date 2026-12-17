@@ -1,5 +1,5 @@
 import { Button } from "@infrahub/ui";
-import { type ReactNode, useState } from "react";
+import React from "react";
 
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
@@ -20,7 +20,7 @@ interface AttemptStatusTextProps {
   /** Before the status: "Last merge:" as a label, or "Apply" read as one phrase with it ("Apply failed"). */
   prefix?: string;
   /** Words in place of the status's own. */
-  children?: ReactNode;
+  children?: React.ReactNode;
   className?: string;
 }
 
@@ -61,7 +61,7 @@ export function AttemptError({ children, isRaw = false }: { children: string; is
 
 /** The migrations that an attempt did not apply, each with its status and errors. */
 export function NotAppliedMigrations({ migrations }: { migrations: SchemaChangeMigration[] }) {
-  const [isAllShown, setIsAllShown] = useState(false);
+  const [isAllShown, setIsAllShown] = React.useState(false);
   const shown = isAllShown ? migrations : migrations.slice(0, MIGRATIONS_SHOWN);
   const counts = new Map<string, number>();
   for (const { status } of migrations) counts.set(status, (counts.get(status) ?? 0) + 1);

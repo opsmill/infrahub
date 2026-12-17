@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
-import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { useBranchStatus } from "@/entities/branches/ui/hooks/use-branch-status";
+import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
 import { applyStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/apply-staged-schema-change-from-api";
 import { calculateStagedSchemaChangeImpactFromApi } from "@/entities/schema-changes/api/calculate-staged-schema-change-impact-from-api";

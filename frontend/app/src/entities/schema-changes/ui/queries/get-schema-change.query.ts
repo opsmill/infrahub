@@ -14,9 +14,9 @@ import {
   SCHEMA_CHANGE_IMPACT_MIGRATIONS_LIMIT,
   SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE,
   SCHEMA_CHANGE_STEPS_LIMIT,
+  SCHEMA_CHANGE_STEPS_PAGE_SIZE,
   SCHEMA_CHANGE_VALIDATIONS_LIMIT,
   STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS,
-  SCHEMA_CHANGE_STEPS_PAGE_SIZE,
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import { useSchemaChangesBranchName } from "@/entities/schema-changes/ui/schema-changes-branch";
 

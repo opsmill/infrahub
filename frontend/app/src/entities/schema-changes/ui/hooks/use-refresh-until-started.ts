@@ -1,5 +1,5 @@
 import { type QueryKey, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useState } from "react";
+import React from "react";
 
 interface RefreshUntilStartedParams {
   /** What the task that a request starts changes once it records its work, such as a state and a time. */
@@ -22,11 +22,11 @@ export function useRefreshUntilStarted({
   timeoutMs,
 }: RefreshUntilStartedParams) {
   const queryClient = useQueryClient();
-  const [requestedFrom, setRequestedFrom] = useState<string | null>(null);
+  const [requestedFrom, setRequestedFrom] = React.useState<string | null>(null);
   const isWaiting = requestedFrom !== null && requestedFrom === mark;
-  const refreshQueries = useEffectEvent(() => queryClient.invalidateQueries({ queryKey }));
+  const refreshQueries = React.useEffectEvent(() => queryClient.invalidateQueries({ queryKey }));
 
-  useEffect(() => {
+  React.useEffect(() => {
     if (!isWaiting) return;
     const refresh = setInterval(refreshQueries, intervalMs);
     const giveUp = setTimeout(() => setRequestedFrom(null), timeoutMs);

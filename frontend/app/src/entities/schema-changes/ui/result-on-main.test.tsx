@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
-import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { useBranchStatus } from "@/entities/branches/ui/hooks/use-branch-status";
+import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { calculateBeforeMergeResultFromApi } from "@/entities/schema-changes/api/calculate-before-merge-result-from-api";
 import { getBeforeMergeFailingNodesFromApi } from "@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";

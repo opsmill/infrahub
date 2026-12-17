@@ -1,6 +1,6 @@
 import { Button } from "@infrahub/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useRef } from "react";
+import React from "react";
 
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
@@ -39,7 +39,7 @@ interface SchemaChangeDetailsProps {
   /** Whether the title takes the focus once the schema change shows, as after a move to it. */
   isTitleFocused: boolean;
   /** The control that moves to the newer or the older schema change, which every state shows. */
-  navigation: ReactNode;
+  navigation: React.ReactNode;
 }
 
 function getStaged(change: SchemaChangeDetail | undefined): StagedState | null {
@@ -66,10 +66,10 @@ function getFailures(change: SchemaChangeDetail): OperationFailures {
 /** Reads every schema change query again once an apply or a calculation that the page watched ends. */
 function useRefreshWhenStagedSettles(stagedState: StagedState | null) {
   const queryClient = useQueryClient();
-  const wasRunning = useRef(false);
+  const wasRunning = React.useRef(false);
   const isRunning = stagedState !== null && isStagedStateRunning(stagedState);
 
-  useEffect(() => {
+  React.useEffect(() => {
     if (wasRunning.current && !isRunning) {
       queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.all });
     }

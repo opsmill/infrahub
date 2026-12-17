@@ -1,5 +1,5 @@
 import { Button } from "@infrahub/ui";
-import { useEffect, useState } from "react";
+import React from "react";
 
 import {
   SchemaChangeMigrationCause,
@@ -54,10 +54,10 @@ export function SchemaChangeOperations({
   impact,
   onMainLocation,
 }: SchemaChangeOperationsProps) {
-  const [page, setPage] = useState(1);
+  const [page, setPage] = React.useState(1);
   // Undefined until the reader opens or closes a row: the first failed operation opens on its own.
-  const [openPosition, setOpenPosition] = useState<number | null>();
-  const [isNoMigrationShown, setIsNoMigrationShown] = useState(false);
+  const [openPosition, setOpenPosition] = React.useState<number | null>();
+  const [isNoMigrationShown, setIsNoMigrationShown] = React.useState(false);
   const { data, error, refetch } = useGetSchemaChangeOperations({
     schemaChangeId,
     offset: getOffset(page, SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE),
@@ -65,12 +65,12 @@ export function SchemaChangeOperations({
 
   const { target, setTarget } = useOperationTarget();
   // The operation whose row scrolls into view once it renders open.
-  const [scrollPosition, setScrollPosition] = useState<number | null>(null);
+  const [scrollPosition, setScrollPosition] = React.useState<number | null>(null);
   const targetPosition = target?.schemaChangeId === schemaChangeId ? target.position : null;
   const isTargetShown = !!data?.items.some(({ position }) => position === targetPosition);
 
   // The overview of the merge selects an operation: its page loads, its row opens and takes the focus.
-  useEffect(() => {
+  React.useEffect(() => {
     if (targetPosition === null) return;
     const targetPage = Math.floor(targetPosition / SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE) + 1;
     if (page !== targetPage) {
@@ -84,7 +84,7 @@ export function SchemaChangeOperations({
     setTarget(null);
   }, [targetPosition, page, isTargetShown, setTarget]);
 
-  useEffect(() => {
+  React.useEffect(() => {
     if (scrollPosition === null) return;
     const row = document.getElementById(getOperationRowId(scrollPosition));
     row?.scrollIntoView({ block: "start" });

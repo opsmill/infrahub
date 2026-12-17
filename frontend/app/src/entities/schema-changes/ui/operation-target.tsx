@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, use, useState } from "react";
+import React from "react";
 
 /** An operation of a schema change that the view scrolls to once that schema change shows. */
 export interface OperationTarget {
@@ -11,17 +11,17 @@ interface OperationTargetState {
   setTarget: (target: OperationTarget | null) => void;
 }
 
-const OperationTargetContext = createContext<OperationTargetState>({
+const OperationTargetContext = React.createContext<OperationTargetState>({
   target: null,
   setTarget: () => {},
 });
 
 /** Holds the operation to scroll to between the overview that selects it and the list that shows it. */
-export function OperationTargetProvider({ children }: { children: ReactNode }) {
-  const [target, setTarget] = useState<OperationTarget | null>(null);
+export function OperationTargetProvider({ children }: { children: React.ReactNode }) {
+  const [target, setTarget] = React.useState<OperationTarget | null>(null);
   return <OperationTargetContext value={{ target, setTarget }}>{children}</OperationTargetContext>;
 }
 
 export function useOperationTarget(): OperationTargetState {
-  return use(OperationTargetContext);
+  return React.use(OperationTargetContext);
 }

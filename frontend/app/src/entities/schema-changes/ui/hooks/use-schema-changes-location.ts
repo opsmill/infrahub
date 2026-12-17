@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import React from "react";
 
 import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/use-selected-schema-change-id";
 
@@ -9,7 +9,7 @@ import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/us
  */
 export function useSchemaChangesLocation(branchName: string) {
   const [selectedId, setSelectedId] = useSelectedSchemaChangeId();
-  const [located, setLocated] = useState({ branchName, selectedId });
+  const [located, setLocated] = React.useState({ branchName, selectedId });
   const isBranchSwitched = located.branchName !== branchName;
   const isSelectionLeftBehind =
     isBranchSwitched && selectedId !== null && selectedId === located.selectedId;
@@ -18,7 +18,7 @@ export function useSchemaChangesLocation(branchName: string) {
     setLocated({ branchName, selectedId });
   }
 
-  useEffect(() => {
+  React.useEffect(() => {
     if (!isBranchSwitched) return;
     setLocated({ branchName, selectedId: isSelectionLeftBehind ? null : selectedId });
     if (isSelectionLeftBehind) setSelectedId(null);

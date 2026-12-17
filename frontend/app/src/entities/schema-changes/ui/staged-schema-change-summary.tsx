@@ -1,5 +1,5 @@
 import { buttonVariants, LinkButton } from "@infrahub/ui";
-import type { ReactNode } from "react";
+import type React from "react";
 
 import {
   SchemaChangeApplicationStatus,
@@ -93,17 +93,17 @@ interface StagedRowProps {
 }
 
 interface StatusContent {
-  title: ReactNode;
-  sentence: ReactNode;
-  action?: ReactNode;
+  title: React.ReactNode;
+  sentence: React.ReactNode;
+  action?: React.ReactNode;
 }
 
 /** Where a staged schema change stands, in the words of the title of its status row. */
 export function getStagedStateTitle(
   state: StagedState,
-  branch: ReactNode,
+  branch: React.ReactNode,
   lastApplyStatus: SchemaChangeApplicationStatus | null
-): ReactNode {
+): React.ReactNode {
   switch (state) {
     case "APPLYING":
       return <>Running: Apply on {branch}</>;
@@ -356,7 +356,7 @@ export function DataNotCheckedRow({ change, state }: StagedRowProps) {
   );
 }
 
-function joinClauses(clauses: ReactNode[], lastJoin: string): ReactNode {
+function joinClauses(clauses: React.ReactNode[], lastJoin: string): React.ReactNode {
   return clauses.map((clause, index) => (
     <span key={index}>
       {index > 0 && (index === clauses.length - 1 ? lastJoin : ", ")}
@@ -371,7 +371,7 @@ export function ImpactRow({ impact }: { impact: SchemaChangeImpact }) {
   const { changedNodes, deleted } = getDataEffect(getImpactMigrations(impact));
   const deletedUnits = DELETED_UNITS.filter((unit) => deleted[unit] > 0);
 
-  const clauses: ReactNode[] = [];
+  const clauses: React.ReactNode[] = [];
   if (failing > 0) {
     clauses.push(
       <>

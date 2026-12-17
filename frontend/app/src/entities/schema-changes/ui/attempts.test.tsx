@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
-import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { useBranchStatus } from "@/entities/branches/ui/hooks/use-branch-status";
+import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
 import { getMergeApplicationFromApi } from "@/entities/schema-changes/api/get-merge-application-from-api";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
@@ -331,10 +331,10 @@ describe("the attempts that did not change the schema", () => {
     );
     await expect.element(lockLine).toBeVisible();
     await expect.element(lastMerge).toBeVisible();
-    expect(
-      lockLine.element().compareDocumentPosition(lastMerge.element()) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
+    const bandText = band.element().textContent ?? "";
+    expect(bandText.indexOf("Merging is not available")).toBeLessThan(
+      bandText.indexOf("The last merge into main")
+    );
   });
 
   test.each([

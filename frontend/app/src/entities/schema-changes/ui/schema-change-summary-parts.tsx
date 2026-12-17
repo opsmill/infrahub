@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from "react";
+import type React from "react";
 
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
@@ -9,7 +9,7 @@ export function plural(count: number, word: string): string {
 }
 
 /** A value the reader looks for first, such as a branch name, set apart from the sentence. */
-export function Highlight({ children }: { children: ReactNode }) {
+export function Highlight({ children }: { children: React.ReactNode }) {
   return (
     <span className="wrap-anywhere rounded bg-content-strong px-1 py-0.5 font-medium font-mono text-foreground text-xs">
       {children}
@@ -36,9 +36,9 @@ export function JumpLink({
 }: {
   targetId: string;
   className?: string;
-  children: ReactNode;
+  children: React.ReactNode;
 }) {
-  const jump = (event: MouseEvent<HTMLAnchorElement>) => {
+  const jump = (event: React.MouseEvent<HTMLAnchorElement>) => {
     const target = document.getElementById(targetId);
     if (!target) return;
     event.preventDefault();
@@ -65,7 +65,7 @@ export function SummaryRow({
   icon: string;
   iconClassName?: string;
   className?: string;
-  children: ReactNode;
+  children: React.ReactNode;
 }) {
   return (
     <li

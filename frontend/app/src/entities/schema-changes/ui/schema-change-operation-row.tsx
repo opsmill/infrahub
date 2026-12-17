@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React from "react";
 
 import { Icon } from "@/shared/components/display/icon";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
@@ -96,7 +96,7 @@ interface OperationMigrationsProps {
 }
 
 function OperationMigrations({ schemaChangeId, operation }: OperationMigrationsProps) {
-  const [page, setPage] = useState(1);
+  const [page, setPage] = React.useState(1);
   const query = useGetSchemaChangeOperationMigrations({
     schemaChangeId,
     position: operation.position,

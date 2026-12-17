@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, use } from "react";
+import React from "react";
 
 import type { SchemaChangeSummary } from "@/entities/schema-changes/domain/model/schema-change";
 import { getLoadedSchemaChanges } from "@/entities/schema-changes/domain/rules/schema-change-history";
@@ -16,11 +16,11 @@ interface SchemaChangeHistory {
   query: ReturnType<typeof useGetSchemaChanges> | ReturnType<typeof useGetSchemaChangesToMerge>;
 }
 
-const SchemaChangeHistoryContext = createContext<SchemaChangeHistory | null>(null);
+const SchemaChangeHistoryContext = React.createContext<SchemaChangeHistory | null>(null);
 
 interface ProviderProps {
   branchName: string;
-  children: ReactNode;
+  children: React.ReactNode;
 }
 
 function BranchHistoryProvider({ branchName, children }: ProviderProps) {
@@ -54,7 +54,7 @@ export function SchemaChangeHistoryProvider({
 }
 
 export function useSchemaChangeHistory(): SchemaChangeHistory {
-  const history = use(SchemaChangeHistoryContext);
+  const history = React.use(SchemaChangeHistoryContext);
   if (!history)
     throw new Error("useSchemaChangeHistory must be used within SchemaChangeHistoryProvider");
   return history;
