@@ -83,8 +83,12 @@ Inside a flow run, `execute_workflow` creates its run without waiting, then hand
 that flow run's client (`services/adapters/workflow/run_follower.py`), which reads the final states of
 every run it follows at each poll. Creating a run still takes several requests, so a flow run creates
 at most as many runs at a time as the submission window holds; it awaits any number of them. Each flow
-run has its own follower and slots. A call made outside a flow run, from the API server, uses a new
-Prefect client, so it gets a follower and slots of its own and follows only its own run.
+run has its own follower and slots. A call made outside a flow run, from the API server, opens a new
+Prefect client context, so it gets a follower and slots of its own and follows only its own run. It
+also reads the run's result inside that context: Prefect reads a result kept in a storage block, such
+as the Redis block the task workers write results to, through the context's client, and outside a
+context through a new client that it never closes. The call closes its client when it ends, with or
+without an error.
 
 ## Reservations between workers
 

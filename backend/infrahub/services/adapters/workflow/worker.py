@@ -7,7 +7,6 @@ import httpx
 from opentelemetry import trace
 from opentelemetry.instrumentation.utils import is_instrumentation_enabled
 from prefect.client.schemas.objects import StateType
-from prefect.client.utilities import get_or_create_client
 from prefect.context import AsyncClientContext, FlowRunContext, TaskRunContext
 from prefect.deployments import arun_deployment
 from prefect.exceptions import ObjectNotFound
@@ -121,26 +120,32 @@ class WorkflowWorkerExecution(InfrahubWorkflow):
         dispatch_context, work_queue_name = prepare_dispatch(workflow=workflow, context=context, priority=priority)
         inject_context_parameter(func=flow_func, parameters=parameters, context=dispatch_context)
 
-        client, _ = get_or_create_client()
-        try:
-            async with self._creation_slots.slot(client=client):
-                flow_run = await self._create_run(
-                    client=client, workflow=workflow, parameters=parameters, tags=tags, work_queue_name=work_queue_name
+        async with AsyncClientContext.get_or_create() as client_context:
+            client = client_context.client
+            try:
+                async with self._creation_slots.slot(client=client):
+                    flow_run = await self._create_run(
+                        client=client,
+                        workflow=workflow,
+                        parameters=parameters,
+                        tags=tags,
+                        work_queue_name=work_queue_name,
+                    )
+                response = await self._follower(client=client).wait(flow_run_id=flow_run.id)
+            except (httpx.HTTPError, ObjectNotFound, OSError) as exc:
+                raise WorkflowOrchestrationError(
+                    f"The task manager could not start the run of workflow {workflow.name} or follow it to a final state."
+                ) from exc
+            if not response.state:
+                raise WorkflowOrchestrationError(
+                    f"The task manager returned no state for the run of workflow {workflow.name}."
                 )
-            response = await self._follower(client=client).wait(flow_run_id=flow_run.id)
-        except (httpx.HTTPError, ObjectNotFound, OSError) as exc:
-            raise WorkflowOrchestrationError(
-                f"The task manager could not start the run of workflow {workflow.name} or follow it to a final state."
-            ) from exc
-        if not response.state:
-            raise WorkflowOrchestrationError(
-                f"The task manager returned no state for the run of workflow {workflow.name}."
-            )
 
-        if response.state.type == StateType.CRASHED:
-            raise RuntimeError(response.state.message)
+            if response.state.type == StateType.CRASHED:
+                raise RuntimeError(response.state.message)
 
-        return await response.state.result(raise_on_failure=True)
+            # Prefect reads a result from a storage block through the context's client, or else through one it never closes.
+            return await response.state.result(raise_on_failure=True)
 
     async def submit_workflow(
         self,
