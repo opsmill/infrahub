@@ -175,6 +175,7 @@ def test_counted_permissions_keeps_each_deny_with_an_enterprise_value() -> None:
 class StoredValueCase:
     name: str
     decision: int
+    can_update_every_kind: bool
     expected: PermissionDecisionFlag
 
 
@@ -182,22 +183,33 @@ class StoredValueCase:
     "case",
     [
         StoredValueCase(
-            name="deny_refuses_every_node_of_its_kind", decision=DENY, expected=PermissionDecisionFlag.DENY
+            name="deny_refuses_every_node_of_its_kind",
+            decision=DENY,
+            can_update_every_kind=True,
+            expected=PermissionDecisionFlag.DENY,
         ),
         StoredValueCase(
-            name="allow_gives_no_right_and_takes_none",
+            name="allow_takes_no_right",
             decision=ALLOW_ALL,
+            can_update_every_kind=True,
             expected=PermissionDecisionFlag.ALLOW_ALL,
+        ),
+        StoredValueCase(
+            name="allow_gives_no_right",
+            decision=ALLOW_ALL,
+            can_update_every_kind=False,
+            expected=PermissionDecisionFlag.DENY,
         ),
     ],
     ids=lambda case: case.name,
 )
 def test_stored_enterprise_value_never_gives_a_right(case: StoredValueCase) -> None:
-    """The account can update every kind, and has one permission on devices that applies to owned objects."""
+    """The account has one permission on devices that applies to owned objects, and can update every kind or none."""
+    every_kind = [ObjectPermission(namespace="*", name="*", action="update", decision=ALLOW_ALL)]
     permissions = AssignedPermissions(
         global_permissions=[],
         object_permissions=[
-            ObjectPermission(namespace="*", name="*", action="update", decision=ALLOW_ALL),
+            *(every_kind if case.can_update_every_kind else []),
             _object_permission(applies_to="owned_objects", decision=case.decision),
         ],
     )

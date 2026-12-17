@@ -252,6 +252,35 @@ class TestReportObjectPermission:
 
         assert decision == PermissionDecisionFlag.ALLOW_ALL
 
+    def test_any_action_that_denies_does_not_deny_the_action_for_changing_owners(self) -> None:
+        resolver = _make_resolver(
+            object_permissions=[
+                ObjectPermission(
+                    namespace="Infra", name="Device", action="any", decision=PermissionDecision.DENY.value
+                ),
+                ObjectPermission(
+                    namespace="*", name="*", action="hand_over", decision=PermissionDecision.ALLOW_ALL.value
+                ),
+            ]
+        )
+
+        decision = resolver.report_object_permission(namespace="Infra", name="Device", action="hand_over")
+
+        assert decision == PermissionDecisionFlag.ALLOW_ALL
+
+    def test_action_for_changing_owners_does_not_give_an_update(self) -> None:
+        resolver = _make_resolver(
+            object_permissions=[
+                ObjectPermission(
+                    namespace="*", name="*", action="hand_over", decision=PermissionDecision.ALLOW_ALL.value
+                )
+            ]
+        )
+
+        decision = resolver.report_object_permission(namespace="Infra", name="Device", action="update")
+
+        assert decision == PermissionDecisionFlag.DENY
+
 
 class TestResolveObjectPermission:
     def test_allow_all_granted(self) -> None:
