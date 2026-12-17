@@ -16,6 +16,7 @@ type NodeLabelApiResult = Awaited<ReturnType<typeof getNodeLabelFromApi>>;
 
 const NODE_ID = "18efd7f7-bba7-6d28-2ce0-c517da00697a";
 const EVENT_BRANCH = "feature-x";
+const CURRENT_BRANCH = generateBranch().name;
 
 const setBranchList = (names: string[]) =>
   store.set(
@@ -76,7 +77,7 @@ describe("EventDetails", () => {
     // THEN
     await vi.waitFor(() =>
       expect(getNodeLabelFromApi).toHaveBeenCalledWith(
-        expect.objectContaining({ objectId: NODE_ID })
+        expect.objectContaining({ objectId: NODE_ID, branchName: CURRENT_BRANCH })
       )
     );
     expect(getNodeLabelFromApi).not.toHaveBeenCalledWith(

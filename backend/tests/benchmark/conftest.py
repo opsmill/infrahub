@@ -1,10 +1,32 @@
 import asyncio
 import inspect
+import os
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 import pytest
 from pytest_codspeed import BenchmarkFixture
+
+from infrahub.core import registry
+from infrahub.core.branch import Branch
+from infrahub.core.constants import BranchSupportType
+from infrahub.core.initialization import (
+    create_branch,
+    create_default_branch,
+    create_global_branch,
+    create_root_node,
+)
+from infrahub.core.manager import NodeManager
+from infrahub.core.node import Node
+from infrahub.core.schema import SchemaRoot, core_models, internal_schema
+from infrahub.core.schema.manager import SchemaManager
+from infrahub.core.utils import delete_all_nodes
+from infrahub.database import InfrahubDatabase
+from infrahub.graphql.initialization import prepare_graphql_params
+from tests.helpers.graphql import graphql
+
+NBR_WARMUP = int(os.getenv("INFRAHUB_BENCHMARK_NBR_WARMUP", "5"))
 
 
 @pytest.fixture
@@ -36,3 +58,175 @@ async def aio_benchmark(benchmark: BenchmarkFixture) -> Callable[..., Any]:
         return None
 
     return _wrapper
+
+
+CAR_OWNER_COUNT = 10
+CARS_PER_OWNER = 30
+"""A fleet of `CAR_OWNER_COUNT * CARS_PER_OWNER` cars split evenly, so that a filter on one owner is selective."""
+CAR_COLORS = ("red", "blue", "green")
+
+
+@dataclass
+class Fleet:
+    """The default branch and the cars and owners that `fleet` created on it."""
+
+    branch: Branch
+    owner_ids: list[str]
+    owner_names: list[str]
+    car_ids: list[str]
+    car_names: list[str]
+
+    @property
+    def car_count(self) -> int:
+        return len(self.car_ids)
+
+
+async def reset_database(db: InfrahubDatabase) -> Branch:
+    """Empty the database, create the default branch and register the internal and core schemas on it."""
+    registry.delete_all()
+    await delete_all_nodes(db=db)
+    await create_root_node(db=db)
+    branch = await create_default_branch(db=db)
+    await create_global_branch(db=db)
+    registry.schema = SchemaManager()
+
+    schema_branch = registry.schema.get_schema_branch(name=branch.name)
+    schema_branch.load_schema(schema=SchemaRoot(**internal_schema))
+    schema_branch.load_schema(schema=SchemaRoot(**core_models))
+    return branch
+
+
+@pytest.fixture(scope="module")
+async def fleet(db: InfrahubDatabase) -> Fleet:
+    """Create the cars and their owners once for the module, so that its benchmarks measure only their operation.
+
+    A person owns many cars and a car has one owner, and both have a human-friendly ID. The fixture
+    starts from an empty database, so a module that uses it does not see the data of another module.
+    """
+    branch = await reset_database(db=db)
+    schema_branch = registry.schema.get_schema_branch(name=branch.name)
+    schema_branch.load_schema(
+        schema=SchemaRoot(
+            nodes=[
+                {
+                    "name": "Person",
+                    "namespace": "Test",
+                    "default_filter": "name__value",
+                    "human_friendly_id": ["name__value"],
+                    "branch": BranchSupportType.AWARE.value,
+                    "attributes": [{"name": "name", "kind": "Text", "unique": True}],
+                    "relationships": [{"name": "cars", "peer": "TestCar", "cardinality": "many"}],
+                },
+                {
+                    "name": "Car",
+                    "namespace": "Test",
+                    "default_filter": "name__value",
+                    "human_friendly_id": ["name__value"],
+                    "branch": BranchSupportType.AWARE.value,
+                    "attributes": [
+                        {"name": "name", "kind": "Text", "unique": True},
+                        {"name": "color", "kind": "Text", "optional": True},
+                        {"name": "nbr_seats", "kind": "Number", "optional": True},
+                    ],
+                    "relationships": [
+                        {"name": "owner", "peer": "TestPerson", "cardinality": "one"},
+                        {"name": "tags", "peer": "BuiltinTag", "cardinality": "many", "optional": True},
+                    ],
+                },
+            ]
+        )
+    )
+    schema_branch.process()
+    branch.update_schema_hash()
+    await branch.save(db=db)
+
+    data = Fleet(branch=branch, owner_ids=[], owner_names=[], car_ids=[], car_names=[])
+    for owner_index in range(CAR_OWNER_COUNT):
+        owner_name = f"owner-{owner_index}"
+        owner = await Node.init(db=db, schema="TestPerson", branch=branch)
+        await owner.new(db=db, name=owner_name)
+        await owner.save(db=db)
+        data.owner_ids.append(owner.id)
+        data.owner_names.append(owner_name)
+
+        for car_index in range(CARS_PER_OWNER):
+            car_name = f"car-{owner_index}-{car_index}"
+            car = await Node.init(db=db, schema="TestCar", branch=branch)
+            await car.new(
+                db=db,
+                name=car_name,
+                color=CAR_COLORS[car_index % len(CAR_COLORS)],
+                nbr_seats=2 + car_index % 5,
+                owner=owner,
+            )
+            await car.save(db=db)
+            data.car_ids.append(car.id)
+            data.car_names.append(car_name)
+
+    return data
+
+
+@pytest.fixture
+def benchmark_branch(fleet: Fleet) -> Branch:
+    """The branch that `run_graphql` reads from. A module with its own dataset overrides this fixture."""
+    return fleet.branch
+
+
+@pytest.fixture
+async def run_graphql(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    db: InfrahubDatabase,
+    benchmark_branch: Branch,
+) -> Callable[..., Any]:
+    """Run a GraphQL operation once to check it, warm it up, then measure it.
+
+    The first run must return data and no error, so that a benchmark whose operation is rejected
+    fails instead of timing the error path. `check` receives the data of that first run.
+    """
+
+    def _run(source: str, check: Callable[[dict[str, Any]], None], variables: dict[str, Any] | None = None) -> None:
+        benchmark_branch.update_schema_hash()
+        gql_params = exec_async(prepare_graphql_params, db=db, branch=benchmark_branch)
+        arguments: dict[str, Any] = {
+            "schema": gql_params.schema,
+            "source": source,
+            "context_value": gql_params.context,
+            "root_value": None,
+            "variable_values": variables or {},
+        }
+
+        result = exec_async(graphql, **arguments)
+        assert result.errors is None, result.errors
+        assert result.data
+        check(result.data)
+
+        for _ in range(NBR_WARMUP):
+            exec_async(graphql, **arguments)
+
+        aio_benchmark(graphql, **arguments)
+
+    return _run
+
+
+CHANGED_CARS = 20
+NEW_CARS = 10
+CHANGED_COLOR = "purple"
+
+
+async def create_changed_branch(
+    db: InfrahubDatabase, fleet: Fleet, branch_name: str, color: str = CHANGED_COLOR
+) -> Branch:
+    """Create a branch that recolors `CHANGED_CARS` cars of the default branch and adds `NEW_CARS` cars."""
+    branch = await create_branch(db=db, branch_name=branch_name)
+    for car_id in fleet.car_ids[:CHANGED_CARS]:
+        car = await NodeManager.get_one(db=db, id=car_id, branch=branch, raise_on_error=True)
+        car.get_attribute("color").value = color
+        await car.save(db=db)
+
+    for index in range(NEW_CARS):
+        car = await Node.init(db=db, schema="TestCar", branch=branch)
+        await car.new(db=db, name=f"{branch_name}-car-{index}", color=color, owner=fleet.owner_ids[0])
+        await car.save(db=db)
+
+    return branch
