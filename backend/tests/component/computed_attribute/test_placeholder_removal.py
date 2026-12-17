@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from prefect.client.orchestration import get_client
+from prefect.events.schemas.automations import AutomationCore
 
 from infrahub.computed_attribute.gather import gather_trigger_computed_attribute_jinja2
 from infrahub.computed_attribute.models import ComputedAttrJinja2TriggerDefinition
@@ -19,7 +20,10 @@ from tests.component.computed_attribute._base import ScopedRecomputeTestBase
 from tests.helpers.schema import COLOR, TSHIRT, load_schema
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
     from prefect.client.orchestration import PrefectClient
+    from prefect.events.schemas.automations import Automation
 
     from infrahub.core.branch import Branch
     from infrahub.core.protocols import CoreAccount
@@ -37,9 +41,24 @@ class TestPlaceholderRemoval(ScopedRecomputeTestBase):
     async def tshirt_schema(self, db: InfrahubDatabase, default_branch: Branch) -> None:
         await load_schema(db=db, schema=SchemaRoot(nodes=[COLOR, TSHIRT]), update_db=True)
 
+    @pytest.fixture
+    async def restore_jinja2_automations(self) -> AsyncGenerator[None]:
+        """The Prefect server outlives the test, so the family's automations are put back as they were."""
+        async with get_client(sync_client=False) as prefect_client:
+            before = await self._jinja2_automation_models(prefect_client=prefect_client)
+        yield
+        async with get_client(sync_client=False) as prefect_client:
+            for automation in (await self._jinja2_automation_models(prefect_client=prefect_client)).values():
+                await prefect_client.delete_automation(automation_id=automation.id)
+            for automation in before.values():
+                await prefect_client.create_automation(
+                    automation=AutomationCore.model_validate(automation.model_dump(exclude={"id"}))
+                )
+
     async def test_setup_deletes_placeholder_and_keeps_peer_automation(
         self,
         tshirt_schema: None,
+        restore_jinja2_automations: None,
         workflow_recorder: WorkflowRecorder,
         default_branch: Branch,
         admin_account: CoreAccount,
@@ -79,11 +98,18 @@ class TestPlaceholderRemoval(ScopedRecomputeTestBase):
         assert TRIGGER_PLACEHOLDER_FIELD not in after[PEER_AUTOMATION]
         assert self._submitted_attribute_names(workflow_recorder) == {"description"}
 
-    @staticmethod
-    async def _jinja2_automations(prefect_client: PrefectClient) -> dict[str, str]:
+    @classmethod
+    async def _jinja2_automations(cls, prefect_client: PrefectClient) -> dict[str, str]:
         """The serialized trigger of each automation of the Jinja2 computed attribute family, by name."""
         return {
-            automation.name: automation.trigger.model_dump_json()
+            name: automation.trigger.model_dump_json()
+            for name, automation in (await cls._jinja2_automation_models(prefect_client=prefect_client)).items()
+        }
+
+    @staticmethod
+    async def _jinja2_automation_models(prefect_client: PrefectClient) -> dict[str, Automation]:
+        return {
+            automation.name: automation
             for automation in await gather_all_automations(client=prefect_client)
             if automation.name.startswith(f"{TriggerType.COMPUTED_ATTR_JINJA2.value}::")
         }
