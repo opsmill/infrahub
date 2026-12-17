@@ -15,7 +15,7 @@
     "storybook": "storybook dev -p 6006"
   },
   "dependencies": {
-    "@radix-ui/react-scroll-area": "^1.4.0",
+    "@radix-ui/react-scroll-area": "^1.4.2",
     "lucide-react": "catalog:",
     "react-aria-components": "catalog:",
     "react-resizable-panels": "^4.18.1",
