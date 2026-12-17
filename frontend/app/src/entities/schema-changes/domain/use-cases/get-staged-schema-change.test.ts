@@ -192,15 +192,37 @@ describe("reading a staged schema change by its ID", () => {
     );
   });
 
-  test("reads only the first page of steps of an applied schema change", async () => {
+  test("reads every page of steps of an applied schema change", async () => {
     // GIVEN
+    const steps = Array.from({ length: APPLY_COUNT }, (_, index) => ({
+      node: generateStepWire({ id: `step-${index}` }),
+    }));
     vi.mocked(getSchemaChangeFromApi).mockResolvedValue(
       generateSchemaChangeApiResult(
         generateDetailWire({
           id: "change-1",
-          steps: { count: APPLY_COUNT, edges: [{ node: generateStepWire() }] },
+          steps: { count: APPLY_COUNT, edges: steps.slice(0, PAGE_SIZE) },
         })
       )
+    );
+    vi.mocked(getSchemaChangeStepsFromApi).mockImplementation(
+      async ({ stepsOffset, stepsLimit }) => ({
+        data: {
+          InfrahubSchemaChange: {
+            edges: [
+              {
+                node: {
+                  id: "change-1",
+                  steps: {
+                    count: APPLY_COUNT,
+                    edges: steps.slice(stepsOffset ?? 0, (stepsOffset ?? 0) + (stepsLimit ?? 0)),
+                  },
+                },
+              },
+            ],
+          },
+        },
+      })
     );
 
     // WHEN
@@ -213,7 +235,7 @@ describe("reading a staged schema change by its ID", () => {
     });
 
     // THEN
-    expect(change.steps).toMatchObject({ count: APPLY_COUNT, items: [{ id: "step-1" }] });
-    expect(getSchemaChangeStepsFromApi).not.toHaveBeenCalled();
+    expect(change.steps.items.map(({ id }) => id)).toEqual(steps.map(({ node }) => node.id));
+    expect(getSchemaChangeStepsFromApi).toHaveBeenCalledTimes(1);
   });
 });

@@ -17,7 +17,7 @@ import {
   SCHEMA_CHANGE_STEPS_LIMIT,
   SCHEMA_CHANGE_VALIDATIONS_LIMIT,
   STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS,
-  STAGED_SCHEMA_CHANGE_STEPS_PAGE_SIZE,
+  SCHEMA_CHANGE_STEPS_PAGE_SIZE,
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import { useSchemaChangesBranchName } from "@/entities/schema-changes/ui/schema-changes-branch";
 
@@ -45,7 +45,7 @@ export function getSchemaChangeQueryOptions({
         branchName,
         schemaChangeId,
         stepsLimit: SCHEMA_CHANGE_STEPS_LIMIT,
-        stepsPageSize: STAGED_SCHEMA_CHANGE_STEPS_PAGE_SIZE,
+        stepsPageSize: SCHEMA_CHANGE_STEPS_PAGE_SIZE,
         stepMigrationsLimit: SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE,
         impactMigrationsLimit: SCHEMA_CHANGE_IMPACT_MIGRATIONS_LIMIT,
         validationsLimit: SCHEMA_CHANGE_VALIDATIONS_LIMIT,

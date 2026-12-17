@@ -7,8 +7,8 @@ export const SCHEMA_CHANGE_OPERATION_STATUSES_LIMIT = 50;
 
 export const SCHEMA_CHANGE_STEPS_LIMIT = 10;
 
-// The largest page of steps the API serves, so the applies of a staged schema change load in the fewest requests.
-export const STAGED_SCHEMA_CHANGE_STEPS_PAGE_SIZE = 50;
+// The largest page of steps the API serves, so the steps of a schema change load in the fewest requests.
+export const SCHEMA_CHANGE_STEPS_PAGE_SIZE = 50;
 
 export const SCHEMA_CHANGE_VALIDATIONS_LIMIT = 50;
 

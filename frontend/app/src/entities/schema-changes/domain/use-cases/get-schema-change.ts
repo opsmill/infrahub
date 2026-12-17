@@ -1,5 +1,3 @@
-import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
-
 import {
   type GetSchemaChangeFromApiParams,
   getSchemaChangeFromApi,
@@ -22,8 +20,8 @@ export interface GetSchemaChangeParams extends GetSchemaChangeFromApiParams {
 export type GetSchemaChangeResult = SchemaChangeDetail;
 
 /**
- * The schema change with this ID. Every step of a staged schema change is an apply, its state
- * depends on the newest one and the API lists them oldest first, so all its pages are read.
+ * The schema change with this ID, with every page of its steps: the API lists them oldest first, and
+ * the state of a staged schema change depends on its newest apply.
  */
 export type GetSchemaChange = (params: GetSchemaChangeParams) => Promise<GetSchemaChangeResult>;
 
@@ -32,8 +30,6 @@ export const getSchemaChange: GetSchemaChange = async ({ stepsPageSize, ...param
   throwOnGraphQLErrors(errors);
 
   const node = getSchemaChangeNode(data, params);
-  if (node.status !== SchemaChangeStatus.STAGED) return mapToSchemaChangeDetail(node);
-
   const offsets = getNextPageOffsets(node.steps.count, params.stepsLimit, stepsPageSize);
   const nextPages = await Promise.all(
     offsets.map(async (stepsOffset) => {

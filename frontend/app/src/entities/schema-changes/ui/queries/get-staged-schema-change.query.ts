@@ -9,7 +9,7 @@ import { getStagedSchemaChange } from "@/entities/schema-changes/domain/use-case
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 import {
   STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS,
-  STAGED_SCHEMA_CHANGE_STEPS_PAGE_SIZE,
+  SCHEMA_CHANGE_STEPS_PAGE_SIZE,
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 
 function isRunning(staged: StagedSchemaChange | null | undefined): boolean {
@@ -20,7 +20,7 @@ export function getStagedSchemaChangeQueryOptions({ branchName }: { branchName: 
   return queryOptions({
     queryKey: schemaChangesQueryKeys.staged({ branchName }),
     queryFn: () =>
-      getStagedSchemaChange({ branchName, stepsLimit: STAGED_SCHEMA_CHANGE_STEPS_PAGE_SIZE }),
+      getStagedSchemaChange({ branchName, stepsLimit: SCHEMA_CHANGE_STEPS_PAGE_SIZE }),
     refetchInterval: ({ state }) =>
       isRunning(state.data) ? STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS : false,
   });
