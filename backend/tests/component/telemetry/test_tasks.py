@@ -109,7 +109,6 @@ _VALIDATOR_KINDS = [
     "CoreDataValidator",
     "CoreGeneratorValidator",
     "CoreRepositoryValidator",
-    "CoreSchemaValidator",
     "CoreUserValidator",
 ]
 

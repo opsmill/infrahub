@@ -150,7 +150,7 @@ class ArtifactCheckScope:
     check_ids: list[str]
     other_validator_id: str
     other_check_id: str
-    schema_validator_id: str
+    data_validator_id: str
     standard_check_id: str
 
 
@@ -561,9 +561,9 @@ class TestTriggerProposedChange(TestInfrahubApp):
         other_validator = await Node.init(db=db, schema=InfrahubKind.ARTIFACTVALIDATOR)
         await other_validator.new(db=db, proposed_change=other_proposed_change, definition=definition)
         await other_validator.save(db=db)
-        schema_validator = await Node.init(db=db, schema=InfrahubKind.SCHEMAVALIDATOR)
-        await schema_validator.new(db=db, proposed_change=proposed_change)
-        await schema_validator.save(db=db)
+        data_validator = await Node.init(db=db, schema=InfrahubKind.DATAVALIDATOR)
+        await data_validator.new(db=db, proposed_change=proposed_change)
+        await data_validator.save(db=db)
         check_ids = []
         for index in range(2):
             check = await Node.init(db=db, schema=InfrahubKind.ARTIFACTCHECK)
@@ -585,7 +585,7 @@ class TestTriggerProposedChange(TestInfrahubApp):
             check_ids=check_ids,
             other_validator_id=other_validator.id,
             other_check_id=other_check.id,
-            schema_validator_id=schema_validator.id,
+            data_validator_id=data_validator.id,
             standard_check_id=standard_check.id,
         )
 
@@ -688,7 +688,7 @@ class TestTriggerProposedChange(TestInfrahubApp):
         account_session = AccountSession(
             authenticated=True, account_id=create_test_admin.id, session_id=None, auth_type=AuthType.API
         )
-        for validator_id in (str(uuid4()), scope.other_validator_id, scope.schema_validator_id):
+        for validator_id in (str(uuid4()), scope.other_validator_id, scope.data_validator_id):
             result = await graphql_mutation(
                 query=RUN_SCOPED_CHECK,
                 db=db,
