@@ -15,9 +15,9 @@ import { SchemaProvider } from "@/entities/schema/ui/providers/schema-provider";
 
 import { render } from "../../../tests/components/render";
 import { generateConfig } from "../../../tests/fake/config";
-import { generateObjectPermissionSchema } from "../../../tests/fake/object-permission";
+import { generateEnterpriseObjectPermissionSchema } from "../../../tests/fake/object-permission";
 import { generatePermission } from "../../../tests/fake/permission";
-import { generateAttributeSchema, generateNodeSchema } from "../../../tests/fake/schema";
+import { generateNodeSchema } from "../../../tests/fake/schema";
 import { Component as ObjectPermissionsPage } from "./object-permissions";
 
 vi.mock("@/entities/nodes/object/ui/queries/get-objects.query", () => ({
@@ -34,21 +34,6 @@ vi.mock("@/entities/schema/domain/use-cases/load-schema");
 vi.mock("@/entities/permission/ui/queries/get-object-permissions.query", () => ({
   useGetObjectPermissions: vi.fn(),
 }));
-
-const { attributes = [], ...objectPermissionSchema } = generateObjectPermissionSchema();
-const schemaWithAppliesTo = {
-  ...objectPermissionSchema,
-  attributes: [
-    ...attributes,
-    generateAttributeSchema({
-      name: "applies_to",
-      label: "Applies to",
-      kind: "Text",
-      enum: ["all_objects", "owned_objects", "objects_without_owners"],
-      default_value: "all_objects",
-    }),
-  ],
-};
 
 const accountRoleSchema = generateNodeSchema({
   kind: "CoreAccountRole",
@@ -95,7 +80,7 @@ describe("Object permissions page", () => {
     vi.mocked(getSchemaHash).mockResolvedValue("schema-hash");
     vi.mocked(loadSchema).mockResolvedValue({
       main: "schema-hash",
-      nodes: [schemaWithAppliesTo, accountRoleSchema],
+      nodes: [generateEnterpriseObjectPermissionSchema(), accountRoleSchema],
       generics: [],
       profiles: [],
       templates: [],
