@@ -4,6 +4,7 @@ from infrahub.core.constants import SchemaPathType
 from infrahub.core.diff.model.diff import SchemaConflict
 from infrahub.core.merge.constraints import ConflictedField, build_merge_constraint_result
 from infrahub.core.path import SchemaPath
+from infrahub.core.schema_change.enums import SchemaChangeValidationResult
 from infrahub.core.validators.model import SchemaViolation
 from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
 
@@ -83,6 +84,10 @@ def test_violation_on_a_field_with_a_diff_conflict_is_left_out() -> None:
 
     assert result.violations == [jane]
     assert result.schema_conflicts == [conflict(node_id=JANE_ID, value=JANE_MESSAGE)]
+    (outcome,) = result.validations
+    assert outcome.result is SchemaChangeValidationResult.FAILED
+    assert outcome.failing_nodes_total == 1
+    assert outcome.failing_node_ids == (JANE_ID,)
 
 
 def test_response_with_an_error_gives_one_conflict_with_the_unknown_node_the_kind_of_the_path_and_a_fixed_message() -> (
@@ -99,6 +104,11 @@ def test_response_with_an_error_gives_one_conflict_with_the_unknown_node_the_kin
     )
 
     assert result.schema_conflicts == [conflict(node_id="unknown", value=ERROR_LABEL)]
+    (outcome,) = result.validations
+    assert outcome.result is SchemaChangeValidationResult.ERROR
+    assert outcome.error == CHECKER_ERROR
+    assert outcome.failing_nodes_total == 0
+    assert outcome.failing_node_ids == ()
     assert result.violations == [
         SchemaViolation(
             node_id="unknown",
