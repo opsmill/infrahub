@@ -1,0 +1,391 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from infrahub.core import registry
+from infrahub.core.constants import InfrahubKind
+from tests.helpers.ownership import add_node, create, create_groups, run
+from tests.helpers.schema.ownership import ROUTER_SCHEMA
+
+if TYPE_CHECKING:
+    from infrahub.auth.session import AccountSession
+    from infrahub.core.branch import Branch
+    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.database import InfrahubDatabase
+
+ROUTER, ROUTER_PROFILE = "TestRouter", "ProfileTestRouter"
+
+CREATE_PROFILE = """
+mutation($name: String!, $priority: BigInt, $description: String, $tags: [RelatedNodeInput], $metadata: NodeMetadataInput) {
+    ProfileTestRouterCreate(
+        data: {
+            profile_name: {value: $name}
+            profile_priority: {value: $priority}
+            description: {value: $description}
+            tags: $tags
+            node_metadata: $metadata
+        }
+    ) { object { id } }
+}
+"""
+
+UPDATE_PROFILE = """
+mutation($id: String!, $metadata: NodeMetadataInput) {
+    ProfileTestRouterUpdate(data: {id: $id, node_metadata: $metadata}) { ok }
+}
+"""
+
+CREATE_ROUTER = """
+mutation($name: String!, $profiles: [RelatedNodeInput], $metadata: NodeMetadataInput) {
+    TestRouterCreate(data: {name: {value: $name}, profiles: $profiles, node_metadata: $metadata}) { object { id } }
+}
+"""
+
+UPDATE_ROUTER = """
+mutation($data: TestRouterUpdateInput!) {
+    TestRouterUpdate(data: $data) { ok }
+}
+"""
+
+CHANGE_RELATIONSHIP = """
+mutation($id: String!, $name: String!, $nodes: [RelatedNodeInput]) {
+    %(mutation)s(data: {id: $id, name: $name, nodes: $nodes}) { ok }
+}
+"""
+
+READ_ROUTER = """
+query($ids: [ID]) {
+    TestRouter(ids: $ids) {
+        edges {
+            node_metadata { sources { id } }
+            node {
+                description { value sources { id } }
+                tags { sources { id } edges { node { id } properties { source { id } } } }
+            }
+        }
+    }
+}
+"""
+
+
+def ids(*node_ids: str) -> list[dict[str, str]]:
+    return [{"id": node_id} for node_id in sorted(node_ids)]
+
+
+def field_sources(*fields: tuple[str, list[str]]) -> list[dict[str, Any]]:
+    return [{"field": name, "sources": [{"id": source_id} for source_id in source_ids]} for name, source_ids in fields]
+
+
+async def read_router(db: InfrahubDatabase, branch: Branch, router_id: str) -> dict[str, Any]:
+    data = await run(db=db, branch=branch, query=READ_ROUTER, variables={"ids": [router_id]})
+    edges = data[ROUTER]["edges"]
+    assert len(edges) == 1
+    node = edges[0]["node"]
+    return {
+        "sources": [source["id"] for source in edges[0]["node_metadata"]["sources"]],
+        "description": node["description"]["value"],
+        "description_sources": [source["id"] for source in node["description"]["sources"]],
+        "tags_sources": [source["id"] for source in node["tags"]["sources"]],
+        "tag_link_sources": sorted(
+            (edge["properties"]["source"] or {}).get("id") or "" for edge in node["tags"]["edges"]
+        ),
+    }
+
+
+class TestProfileSources:
+    @pytest.fixture(scope="class")
+    async def dataset(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+    ) -> dict[str, str]:
+        registry.schema.register_schema(schema=ROUTER_SCHEMA, branch=default_branch_scope_class.name)
+        default_branch_scope_class.update_schema_hash()
+        groups = await create_groups(db=db)
+        tags = {name: (await add_node(db=db, kind=InfrahubKind.TAG, name=name)).id for name in ("blue", "red")}
+        return {**groups, **tags}
+
+    async def create_profile(
+        self, db: InfrahubDatabase, branch: Branch, session: AccountSession, name: str, **variables: Any
+    ) -> str:
+        return await create(
+            db=db, branch=branch, query=CREATE_PROFILE, kind=ROUTER_PROFILE, session=session, name=name, **variables
+        )
+
+    async def create_router(
+        self,
+        db: InfrahubDatabase,
+        branch: Branch,
+        session: AccountSession,
+        name: str,
+        *profile_ids: str,
+        **variables: Any,
+    ) -> str:
+        return await create(
+            db=db,
+            branch=branch,
+            query=CREATE_ROUTER,
+            kind=ROUTER,
+            session=session,
+            name=name,
+            profiles=[{"id": profile_id} for profile_id in profile_ids],
+            **variables,
+        )
+
+    async def update_router(
+        self, db: InfrahubDatabase, branch: Branch, session: AccountSession, router_id: str, **data: Any
+    ) -> None:
+        await run(
+            db=db, branch=branch, query=UPDATE_ROUTER, session=session, variables={"data": {"id": router_id, **data}}
+        )
+
+    async def test_attribute_takes_the_given_sources_then_the_profile(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        profile_id = await self.create_profile(
+            db,
+            branch,
+            session,
+            "attribute-sources",
+            description="from profile",
+            metadata={
+                "target_field_sources": [
+                    {"field": "description", "sources": [{"id": dataset["dc-emea"]}, {"id": dataset["security"]}]}
+                ]
+            },
+        )
+        router_id = await self.create_router(db, branch, session, "router-attribute-sources", profile_id)
+
+        router = await read_router(db=db, branch=branch, router_id=router_id)
+        assert router["description"] == "from profile"
+        assert sorted(router["description_sources"]) == sorted([dataset["dc-emea"], dataset["security"], profile_id])
+
+        # A later write of the node gives the sources that the profile gives at that time.
+        await run(
+            db=db,
+            branch=branch,
+            query=UPDATE_PROFILE,
+            session=session,
+            variables={
+                "id": profile_id,
+                "metadata": {
+                    "target_field_sources": [{"field": "description", "sources": [{"id": dataset["network-emea"]}]}]
+                },
+            },
+        )
+        await self.update_router(db, branch, session, router_id, name={"value": "router-attribute-sources-2"})
+        router = await read_router(db=db, branch=branch, router_id=router_id)
+        assert sorted(router["description_sources"]) == sorted([dataset["network-emea"], profile_id])
+
+        await run(
+            db=db,
+            branch=branch,
+            query=UPDATE_PROFILE,
+            session=session,
+            variables={
+                "id": profile_id,
+                "metadata": {"target_field_sources": [{"field": "description", "sources": []}]},
+            },
+        )
+        await self.update_router(db, branch, session, router_id, name={"value": "router-attribute-sources-3"})
+        router = await read_router(db=db, branch=branch, router_id=router_id)
+        assert router["description_sources"] == [profile_id]
+
+    async def test_attribute_without_given_sources_takes_the_profile(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        profile_id = await self.create_profile(db, branch, session, "attribute-no-sources", description="plain")
+        router_id = await self.create_router(db, branch, session, "router-attribute-no-sources", profile_id)
+
+        router = await read_router(db=db, branch=branch, router_id=router_id)
+        assert router["description_sources"] == [profile_id]
+        assert router["sources"] == []
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            pytest.param({"description": {"value": "set by hand"}}, id="value_changed_by_hand"),
+            pytest.param({"profiles": []}, id="profile_removed"),
+        ],
+    )
+    async def test_attribute_loses_the_sources_with_the_value_of_the_profile(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+        change: dict[str, Any],
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        name = "router-loses-" + next(iter(change))
+        profile_id = await self.create_profile(
+            db,
+            branch,
+            session,
+            f"loses-{next(iter(change))}",
+            description="from profile",
+            metadata={"target_field_sources": [{"field": "description", "sources": [{"id": dataset["dc-emea"]}]}]},
+        )
+        router_id = await self.create_router(db, branch, session, name, profile_id)
+
+        await self.update_router(db, branch, session, router_id, **change)
+
+        router = await read_router(db=db, branch=branch, router_id=router_id)
+        assert router["description_sources"] == []
+
+    async def test_relationship_takes_the_list_only_when_the_profile_gives_sources(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        giving_id = await self.create_profile(
+            db,
+            branch,
+            session,
+            "relationship-sources",
+            tags=[{"id": dataset["blue"]}],
+            metadata={"target_field_sources": [{"field": "tags", "sources": [{"id": dataset["dc-emea"]}]}]},
+        )
+        plain_id = await self.create_profile(
+            db, branch, session, "relationship-no-sources", tags=[{"id": dataset["blue"]}]
+        )
+        giving_router = await self.create_router(db, branch, session, "router-relationship-sources", giving_id)
+        plain_router = await self.create_router(db, branch, session, "router-relationship-no-sources", plain_id)
+
+        router = await read_router(db=db, branch=branch, router_id=giving_router)
+        assert sorted(router["tags_sources"]) == sorted([dataset["dc-emea"], giving_id])
+        assert router["tag_link_sources"] == [giving_id]
+        router = await read_router(db=db, branch=branch, router_id=plain_router)
+        assert router["tags_sources"] == []
+        assert router["tag_link_sources"] == [plain_id]
+
+        # The user takes the peers over, so the list that the profile gave goes away.
+        await self.update_router(db, branch, session, giving_router, tags=[{"id": dataset["red"]}])
+        router = await read_router(db=db, branch=branch, router_id=giving_router)
+        assert router["tags_sources"] == []
+        assert router["tag_link_sources"] == [""]
+
+    async def test_node_takes_the_given_sources_unless_the_user_set_its_own(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        profile_id = await self.create_profile(
+            db, branch, session, "node-sources", metadata={"target_sources": [{"id": dataset["dc-emea"]}]}
+        )
+        given_router = await self.create_router(db, branch, session, "router-node-sources", profile_id)
+        own_router = await self.create_router(
+            db,
+            branch,
+            session,
+            "router-own-node-sources",
+            profile_id,
+            metadata={"sources": [{"id": dataset["security"]}]},
+        )
+
+        assert sorted((await read_router(db, branch, given_router))["sources"]) == sorted(
+            [dataset["dc-emea"], profile_id]
+        )
+        assert (await read_router(db, branch, own_router))["sources"] == [dataset["security"]]
+
+        # A later write applies the profile again, and the list that the user set stays.
+        await self.update_router(db, branch, session, own_router, name={"value": "router-own-node-sources-2"})
+        assert (await read_router(db, branch, own_router))["sources"] == [dataset["security"]]
+
+        await self.update_router(db, branch, session, given_router, profiles=[])
+        await self.update_router(db, branch, session, own_router, profiles=[])
+
+        assert (await read_router(db, branch, given_router))["sources"] == []
+        assert (await read_router(db, branch, own_router))["sources"] == [dataset["security"]]
+
+    async def test_profile_that_wins_the_value_gives_the_sources(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        first_id = await self.create_profile(
+            db,
+            branch,
+            session,
+            "wins-the-value",
+            priority=1,
+            description="first",
+            metadata={"target_field_sources": [{"field": "description", "sources": [{"id": dataset["dc-emea"]}]}]},
+        )
+        second_id = await self.create_profile(
+            db,
+            branch,
+            session,
+            "loses-the-value",
+            priority=2,
+            description="second",
+            metadata={"target_field_sources": [{"field": "description", "sources": [{"id": dataset["security"]}]}]},
+        )
+        router_id = await self.create_router(db, branch, session, "router-two-profiles", second_id, first_id)
+
+        router = await read_router(db=db, branch=branch, router_id=router_id)
+        assert router["description"] == "first"
+        assert sorted(router["description_sources"]) == sorted([dataset["dc-emea"], first_id])
+
+    async def test_relationship_mutations_give_and_clear_the_sources_of_the_profile(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        profile_id = await self.create_profile(
+            db,
+            branch,
+            session,
+            "relationship-mutations",
+            tags=[{"id": dataset["blue"]}],
+            metadata={
+                "target_sources": [{"id": dataset["dc-emea"]}],
+                "target_field_sources": [{"field": "tags", "sources": [{"id": dataset["security"]}]}],
+            },
+        )
+        router_id = await self.create_router(db, branch, session, "router-relationship-mutations")
+
+        async def change(mutation: str, name: str, peer_id: str) -> dict[str, Any]:
+            await run(
+                db=db,
+                branch=branch,
+                query=CHANGE_RELATIONSHIP % {"mutation": mutation},
+                variables={"id": router_id, "name": name, "nodes": [{"id": peer_id}]},
+            )
+            return await read_router(db=db, branch=branch, router_id=router_id)
+
+        router = await change(mutation="RelationshipAdd", name="profiles", peer_id=profile_id)
+        assert sorted(router["sources"]) == sorted([dataset["dc-emea"], profile_id])
+        assert sorted(router["tags_sources"]) == sorted([dataset["security"], profile_id])
+
+        # A peer that the user adds takes the relationship over from the profile.
+        router = await change(mutation="RelationshipAdd", name="tags", peer_id=dataset["red"])
+        assert router["tags_sources"] == []
+
+        router = await change(mutation="RelationshipRemove", name="profiles", peer_id=profile_id)
+        assert router["sources"] == []

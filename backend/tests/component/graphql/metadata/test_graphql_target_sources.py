@@ -6,12 +6,12 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from infrahub.core import registry
-from infrahub.core.constants import InfrahubKind, RelationshipCardinality, RelationshipKind
-from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
+from infrahub.core.constants import InfrahubKind
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from tests.helpers.graphql import graphql_query
 from tests.helpers.ownership import create, create_groups, run
+from tests.helpers.schema.ownership import ROUTER_SCHEMA
 
 if TYPE_CHECKING:
     from infrahub.auth.session import AccountSession
@@ -20,31 +20,6 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 ROUTER, ROUTER_PROFILE, ROUTER_TEMPLATE = "TestRouter", "ProfileTestRouter", "TemplateTestRouter"
-
-# A profile or an object template sets the description and the tags of a router, but not its unique name.
-ROUTER_SCHEMA = SchemaRoot(
-    nodes=[
-        NodeSchema(
-            name="Router",
-            namespace="Test",
-            generate_template=True,
-            attributes=[
-                AttributeSchema(name="name", kind="Text", unique=True),
-                AttributeSchema(name="description", kind="Text", optional=True),
-            ],
-            relationships=[
-                RelationshipSchema(
-                    name="tags",
-                    peer=InfrahubKind.TAG,
-                    kind=RelationshipKind.GENERIC,
-                    cardinality=RelationshipCardinality.MANY,
-                    optional=True,
-                    identifier="router__tags",
-                )
-            ],
-        )
-    ]
-)
 
 READ_GIVEN_SOURCES = """
 query($ids: [ID], $fields: [String!]) {

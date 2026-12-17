@@ -27,6 +27,7 @@ from infrahub.core.query.relationship import (
 from infrahub.core.relationship import Relationship
 from infrahub.core.relationship.constraints.profiles_removal import RelationshipProfileRemovalConstraint
 from infrahub.core.schema import NodeSchema, ProfileSchema
+from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase, retry_db_transaction
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.events import EventMeta
@@ -40,7 +41,7 @@ from infrahub.groups.ancestors import collect_ancestors
 from infrahub.log import get_logger
 from infrahub.permissions import get_global_permission_for_kind
 from infrahub.profiles.data_reader import ProfileDataReader
-from infrahub.profiles.node_applier import NodeProfilesApplier
+from infrahub.profiles.node_applier import NodeProfilesApplier, clear_profile_sources
 from infrahub.profiles.submission import submit_profile_refresh
 from infrahub.utils import log_exception_guard
 
@@ -780,10 +781,12 @@ async def _apply_profiles(node: Node, db: InfrahubDatabase, branch: Branch, user
     node_profiles_applier = NodeProfilesApplier(
         db=db, branch=branch, profile_data_reader=ProfileDataReader(db=db, branch=branch)
     )
-    updated_fields = await node_profiles_applier.apply_profiles(node=refreshed_node)
+    updated_fields = await node_profiles_applier.apply_profiles(node=refreshed_node, profiles_changed=True)
     if not updated_fields:
         return None
-    await refreshed_node.save(db=db, fields=updated_fields, user_id=user_id)
+    at = Timestamp()
+    await refreshed_node.save(db=db, fields=updated_fields, user_id=user_id, at=at)
+    await node_profiles_applier.store_sources(node=refreshed_node, user_id=user_id, at=at)
     return refreshed_node.node_changelog
 
 
@@ -820,6 +823,14 @@ async def _detach_relationship_from_profiles(
         rel.load(db=db, data=peer_data)
         rel.clear_source()
         await rel.update(db=db, properties_to_update=["source"], data=peer_data, user_id=user_id)
+    await clear_profile_sources(
+        db=db,
+        branch=branch,
+        node=source,
+        field_name=rel_schema.name,
+        profile_ids={str(peer_data.profile_id) for peer_data in profile_sourced_peers if peer_data.profile_id},
+        user_id=user_id,
+    )
 
 
 async def _validate_profile_removal(

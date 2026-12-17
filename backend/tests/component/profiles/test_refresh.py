@@ -20,8 +20,18 @@ from infrahub.core.merge.recompute_coalescing import (
 )
 from infrahub.core.node import Node
 from infrahub.core.node.create import create_node
+from infrahub.core.ownership.models import (
+    NODE_SOURCES_HOLDER,
+    NODE_TARGET_SOURCES_HOLDER,
+    HolderKey,
+    HolderList,
+    HolderVertex,
+    StoredOwnerState,
+)
+from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.registry import registry
 from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
+from infrahub.core.timestamp import Timestamp
 from infrahub.events.constants import NodeMutationOrigin
 from infrahub.events.models import EventBranchContext, EventContext
 from infrahub.events.node_action import NodeUpdatedEvent
@@ -105,6 +115,7 @@ class ServerDataset:
     room_id: str
     server_ids: list[str]
     port_ids: list[str]
+    profile_id: str
 
 
 @dataclass(frozen=True)
@@ -150,7 +161,7 @@ async def _create_servers(db: InfrahubDatabase, count: int, profile_sets_room: b
         port = await _create(db=db, kind=PORT_KIND, name=f"port-{count}-{idx}", server=server)
         server_ids.append(server.id)
         port_ids.append(port.id)
-    return ServerDataset(room_id=room.id, server_ids=server_ids, port_ids=port_ids)
+    return ServerDataset(room_id=room.id, server_ids=server_ids, port_ids=port_ids, profile_id=profile.id)
 
 
 def _context(branch: Branch) -> EventContext:
@@ -230,6 +241,45 @@ async def test_refresh_applies_the_profiles_and_recomputes_their_readers(
         )
         for call in doubles.workflow.get_submit_calls_for(DISPLAY_LABELS_PROCESS_JINJA2)
     ] == [(SERVER_KIND, PORT_KIND, sorted(dataset.server_ids), 1)]
+
+
+async def test_refresh_gives_the_sources_of_the_profile_and_clears_those_that_it_stops_giving(
+    db: InfrahubDatabase, default_branch: Branch, server_schema: None
+) -> None:
+    """The room stands for a source, because the refresh does not check the kinds of the stored sources."""
+    dataset = await _create_servers(db=db, count=1)
+    server_id, source_id = dataset.server_ids[0], dataset.room_id
+    repository = OwnershipRepository(db=db, branch=default_branch, at=None)
+    given_role = HolderKey(vertex=HolderVertex.TARGET_SET, holds=HolderList.SOURCES, attribute="role")
+    role_sources = given_role.receiving()
+
+    async def give(owner_ids: tuple[str, ...] | None) -> None:
+        for holder in (NODE_TARGET_SOURCES_HOLDER, given_role):
+            await repository.write(
+                node_id=dataset.profile_id,
+                holder=holder,
+                state=StoredOwnerState(owner_ids=owner_ids),
+                write_branch=default_branch,
+                at=Timestamp(),
+                user_id="account-1",
+            )
+
+    async def refresh_and_read() -> tuple[set[str], set[str]]:
+        doubles = _refresher(db=db, branch=default_branch)
+        assert (
+            await doubles.refresher.refresh(
+                branch=default_branch, node_ids=[server_id], context=_context(branch=default_branch)
+            )
+            == []
+        )
+        stored = (await repository.read(node_ids=[server_id], attributes=True))[server_id]
+        return set(stored.get(NODE_SOURCES_HOLDER).owner_ids or ()), set(stored.get(role_sources).owner_ids or ())
+
+    await give(owner_ids=(source_id,))
+    assert await refresh_and_read() == ({source_id, dataset.profile_id}, {source_id, dataset.profile_id})
+
+    await give(owner_ids=None)
+    assert await refresh_and_read() == (set(), {dataset.profile_id})
 
 
 async def test_refresh_of_unchanged_nodes_sends_no_event_and_no_recompute(
@@ -359,8 +409,12 @@ def _failing_applier(failing_node_id: str, error: Exception) -> type[NodeProfile
     class FailingProfilesApplier(NodeProfilesApplier):
         """Raises for one node, after its profile values and relationships are written."""
 
-        async def apply_profiles(self, node: Node) -> list[str]:
-            fields = await super().apply_profiles(node=node)
+        async def apply_profiles(
+            self, node: Node, check_sources: bool = False, profiles_changed: bool = False
+        ) -> list[str]:
+            fields = await super().apply_profiles(
+                node=node, check_sources=check_sources, profiles_changed=profiles_changed
+            )
             if node.get_id() == failing_node_id:
                 raise error
             return fields
@@ -418,8 +472,12 @@ async def test_refresh_does_not_retry_each_node_after_a_chunk_exhausts_its_retri
     raised_for: list[str] = []
 
     class TransientFailingProfilesApplier(NodeProfilesApplier):
-        async def apply_profiles(self, node: Node) -> list[str]:
-            fields = await super().apply_profiles(node=node)
+        async def apply_profiles(
+            self, node: Node, check_sources: bool = False, profiles_changed: bool = False
+        ) -> list[str]:
+            fields = await super().apply_profiles(
+                node=node, check_sources=check_sources, profiles_changed=profiles_changed
+            )
             if node.get_id() == failing_node_id:
                 raised_for.append(failing_node_id)
                 raise TransientError("lock contention")

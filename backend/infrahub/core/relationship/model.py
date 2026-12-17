@@ -932,6 +932,8 @@ class RelationshipManager[RelationshipManagerPeerType]:
         self.branch: Branch = branch
         self.at = at
         self.is_from_profile = is_from_profile
+        self.detached_profile_ids: set[str] = set()
+        """The profiles whose peers a user write replaced, so that the sources that they gave can be cleared."""
 
         # TODO Ideally this information should come from the Schema
         self.rel_class = Relationship
@@ -1416,6 +1418,8 @@ class RelationshipManager[RelationshipManagerPeerType]:
     def _detach_profile_source(self, rel: Relationship) -> None:
         """A peer explicitly provided by the user is no longer sourced from a profile."""
         if rel.is_from_profile:
+            if rel.source_id:
+                self.detached_profile_ids.add(str(rel.source_id))
             rel.is_from_profile = False
             rel.clear_source()
 

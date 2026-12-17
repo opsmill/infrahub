@@ -797,15 +797,19 @@ async def _do_create_node(
         # The owners get the time of the save, but the components do not, because a pool can create their peers later.
         saved_at = Timestamp(at)
         await obj.save(db=db, at=saved_at, user_id=user_id)
-        if owner_write:
-            await store_owner_states(
-                db=db,
-                branch=branch,
-                node=obj,
-                owner_states=owner_write.owner_states,
-                user_id=owner_write.user_id,
-                at=saved_at,
-            )
+        # The sources that the user sends replace the list that a profile gives.
+        owner_states = {
+            **profiles_applier.pop_source_states(node=obj),
+            **(owner_write.owner_states if owner_write else {}),
+        }
+        await store_owner_states(
+            db=db,
+            branch=branch,
+            node=obj,
+            owner_states=owner_states,
+            user_id=owner_write.user_id if owner_write else user_id,
+            at=saved_at,
+        )
 
         if object_template:
             given_owners = await copy_template_owners(

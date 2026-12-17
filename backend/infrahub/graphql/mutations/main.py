@@ -578,8 +578,14 @@ class InfrahubMutationMixin:
             node_profiles_applier = NodeProfilesApplier(
                 db=db, branch=branch, profile_data_reader=ProfileDataReader(db=db, branch=branch)
             )
-            updated_field_names = await node_profiles_applier.apply_profiles(node=obj)
+            updated_field_names = await node_profiles_applier.apply_profiles(
+                node=obj, profiles_changed=PROFILES_RELATIONSHIP_NAME in data
+            )
             fields += updated_field_names
+            # The sources that the user sends replace the list that a profile gives.
+            stored_states = {**node_profiles_applier.pop_source_states(node=obj), **owner_states}
+        else:
+            stored_states = owner_states
         # The values and the owners get one time, so a read at the time of the values finds the new owners.
         at = Timestamp()
         await obj.save(db=db, fields=fields, user_id=graphql_context.assigned_user_id, at=at)
@@ -587,7 +593,7 @@ class InfrahubMutationMixin:
             db=db,
             branch=branch,
             node=obj,
-            owner_states=owner_states,
+            owner_states=stored_states,
             user_id=graphql_context.assigned_user_id,
             at=at,
         )

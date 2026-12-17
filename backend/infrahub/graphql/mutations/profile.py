@@ -10,6 +10,7 @@ from infrahub.core.constants import MetadataOptions
 from infrahub.core.manager import NodeManager
 from infrahub.core.relationship.constraints.profiles_removal import RelationshipProfileRemovalConstraint
 from infrahub.core.schema import ProfileSchema
+from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.exceptions import ValidationError
 from infrahub.graphql.types.context import ContextInput
@@ -255,8 +256,10 @@ class InfrahubProfilesRefresh(Mutation):
         node_profiles_applier = NodeProfilesApplier(
             db=db, branch=branch, profile_data_reader=ProfileDataReader(db=db, branch=branch)
         )
-        updated_fields = await node_profiles_applier.apply_profiles(node=obj)
+        updated_fields = await node_profiles_applier.apply_profiles(node=obj, profiles_changed=True)
         if updated_fields:
-            await obj.save(db=db, fields=updated_fields, user_id=graphql_context.assigned_user_id)
+            at = Timestamp()
+            await obj.save(db=db, fields=updated_fields, user_id=graphql_context.assigned_user_id, at=at)
+            await node_profiles_applier.store_sources(node=obj, user_id=graphql_context.assigned_user_id, at=at)
 
         return cls(ok=True)

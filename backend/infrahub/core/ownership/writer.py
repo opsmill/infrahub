@@ -172,16 +172,23 @@ async def store_owner_states(
     owner_states: Mapping[HolderKey, StoredOwnerState],
     user_id: str,
     at: Timestamp | None = None,
+    stored: Mapping[str, StoredNodeOwnership] | None = None,
 ) -> None:
-    """Store owner states on a saved node. Give the transaction and the time of the save."""
+    """Store owner states on a saved node. Give the transaction and the time of the save.
+
+    Args:
+        stored: The states that the node stores, with the states of its attributes. Without it, the call reads them.
+
+    """
     if not owner_states:
         return
     repository = OwnershipRepository(db=db, branch=branch, at=at)
     writer = OwnershipWriter(repository=repository)
     at = Timestamp(at)
-    stored = await repository.read(
-        node_ids=[node.get_id()], attributes=any(holder.is_attribute for holder in owner_states)
-    )
+    if stored is None:
+        stored = await repository.read(
+            node_ids=[node.get_id()], attributes=any(holder.is_attribute for holder in owner_states)
+        )
     source_ids = [
         source_id
         for holder, state in owner_states.items()

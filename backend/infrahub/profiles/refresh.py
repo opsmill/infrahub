@@ -9,6 +9,7 @@ from neo4j.exceptions import DriverError
 from infrahub.core.constants import SYSTEM_USER_ID, MetadataOptions
 from infrahub.core.manager import NodeManager
 from infrahub.core.recompute.bulk_write import WrittenNode, send_node_updated_event
+from infrahub.core.timestamp import Timestamp
 from infrahub.database import is_retriable_db_error, retry_db_transaction
 from infrahub.events.constants import NodeMutationOrigin
 from infrahub.exceptions import DatabaseError, QueryTimeoutError
@@ -146,11 +147,14 @@ class NodeProfilesRefresher:
                     schema=node.get_schema(), profile_ids=[rel.peer_id for rel in profile_rels if rel.peer_id]
                 )
             applier = self.applier_class(db=dbt, branch=branch, profile_data_reader=reader)
+            await applier.read_stored_sources(node_ids=list(nodes))
             for node in nodes.values():
-                profile_fields = await applier.apply_profiles(node=node)
+                profile_fields = await applier.apply_profiles(node=node, check_sources=True)
                 if not profile_fields:
                     continue
-                await node.save(db=dbt, user_id=user_id, fields=profile_fields)
+                saved_at = Timestamp()
+                await node.save(db=dbt, user_id=user_id, fields=profile_fields, at=saved_at)
+                await applier.store_sources(node=node, user_id=user_id, at=saved_at)
                 fields = tuple(sorted(set(profile_fields) | set(node.node_changelog.updated_fields)))
                 applied.append(AppliedNode(node=node, fields=fields))
 
