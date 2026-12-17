@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from infrahub_sdk.schema.generated.read import (
@@ -63,7 +63,6 @@ from infrahub.core.schema_change.factory import (
 )
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate  # noqa: TC001
 from infrahub.core.schema_change.staging.guard import StagedSchemaChangeGuard  # noqa: TC001
-from infrahub.core.schema_change.staging.staged_schema import StagedSchemaProvider  # noqa: TC001
 from infrahub.core.schema_change.staging.staged_schema_cache_registry import get_staged_schema_cache
 from infrahub.core.schema_change.staging.stager import SchemaChangeStager  # noqa: TC001
 from infrahub.core.schema_change.submitted_candidate import build_candidate_from_submitted_schemas
@@ -92,6 +91,7 @@ if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.candidate import SchemaCandidate
+    from infrahub.core.schema_change.staging.staged_schema import StagedSchemaProvider
     from infrahub.permissions import PermissionManager
     from infrahub.services import InfrahubServices
     from infrahub.services.adapters.event import InfrahubEventService
@@ -261,7 +261,7 @@ def read_submitted_schema_files(
     )
 
 
-async def get_staged_schema_provider(db: InfrahubDatabase = Depends(get_db)) -> StagedSchemaProvider:
+def _build_staged_schema_provider(db: InfrahubDatabase) -> StagedSchemaProvider:
     return build_staged_schema_provider(
         db=db,
         schema_manager=registry.schema,
@@ -272,17 +272,14 @@ async def get_staged_schema_provider(db: InfrahubDatabase = Depends(get_db)) -> 
     )
 
 
-_STAGED_QUERY = Query(
-    default=False,
-    description="Describe the schema that the schema change staged on the branch would produce.",
-)
+StagedQuery = Annotated[
+    bool, Query(description="Describe the schema that the schema change staged on the branch would produce.")
+]
 
 
-async def _read_schema_branch(
-    branch: Branch, staged: bool, staged_schema_provider: StagedSchemaProvider
-) -> SchemaBranch:
+async def _read_schema_branch(branch: Branch, staged: bool, db: InfrahubDatabase) -> SchemaBranch:
     if staged:
-        return await staged_schema_provider.get(branch=branch)
+        return await _build_staged_schema_provider(db=db).get(branch=branch)
     return registry.schema.get_schema_branch(name=branch.name)
 
 
@@ -290,14 +287,12 @@ async def _read_schema_branch(
 async def get_schema(
     branch: Branch = Depends(get_branch_dep),
     namespaces: list[str] | None = Query(default=None),
-    staged: bool = _STAGED_QUERY,
-    staged_schema_provider: StagedSchemaProvider = Depends(get_staged_schema_provider),
+    staged: StagedQuery = False,
+    db: InfrahubDatabase = Depends(get_db),
     _: AccountSession = Depends(get_current_user),
 ) -> SchemaReadAPI:
     log.debug("schema_request", branch=branch.name, staged=staged)
-    schema_branch = await _read_schema_branch(
-        branch=branch, staged=staged, staged_schema_provider=staged_schema_provider
-    )
+    schema_branch = await _read_schema_branch(branch=branch, staged=staged, db=db)
     all_schemas = schema_branch.get_schemas_for_namespaces(namespaces=namespaces)
 
     return SchemaReadAPI(
@@ -329,14 +324,12 @@ async def get_schema(
 @router.get("/summary")
 async def get_schema_summary(
     branch: Branch = Depends(get_branch_dep),
-    staged: bool = _STAGED_QUERY,
-    staged_schema_provider: StagedSchemaProvider = Depends(get_staged_schema_provider),
+    staged: StagedQuery = False,
+    db: InfrahubDatabase = Depends(get_db),
     _: AccountSession = Depends(get_current_user),
 ) -> SchemaBranchHash:
     log.debug("schema_summary_request", branch=branch.name, staged=staged)
-    schema_branch = await _read_schema_branch(
-        branch=branch, staged=staged, staged_schema_provider=staged_schema_provider
-    )
+    schema_branch = await _read_schema_branch(branch=branch, staged=staged, db=db)
     return schema_branch.get_hash_full()
 
 
@@ -360,15 +353,15 @@ async def export_schema(
 async def get_schema_by_kind(
     schema_kind: str,
     branch: Branch = Depends(get_branch_dep),
-    staged: bool = _STAGED_QUERY,
-    staged_schema_provider: StagedSchemaProvider = Depends(get_staged_schema_provider),
+    staged: StagedQuery = False,
+    db: InfrahubDatabase = Depends(get_db),
     _: AccountSession = Depends(get_current_user),
 ) -> ProfileSchemaRead | NodeSchemaRead | GenericSchemaRead | TemplateSchemaRead:
     log.debug("schema_kind_request", branch=branch.name, staged=staged)
 
     if staged:
         # The staged schema holds every kind of the branch, so a kind that it lacks is not read from another branch.
-        staged_schema = await staged_schema_provider.get(branch=branch)
+        staged_schema = await _build_staged_schema_provider(db=db).get(branch=branch)
         schema = staged_schema.get(name=schema_kind, duplicate=False)
     else:
         schema = registry.schema.get(name=schema_kind, branch=branch, duplicate=False)
