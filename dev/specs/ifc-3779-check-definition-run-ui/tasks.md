@@ -145,3 +145,9 @@ Within Phase 2: T002 → T004 → T005, T006 → T007; T003 alongside T002 and T
 1. MVP: Phases 1, 2 and 3 (US1). Stop and validate with quickstart scenarios 1 to 4.
 2. Add US2 (Phase 4), then US3 and US4 (Phases 5 and 6), each validated on its own.
 3. Phase 7 end-to-end, then Phase 8.
+
+## Phase 9: Convergence
+
+- [ ] T027 When the Check Instance permission request or the edit-default-branch permission request fails, treat the result as allowed in `frontend/app/src/entities/checks/ui/hooks/use-can-run-check-definitions.ts::useCanRunCheckDefinitions` instead of showing "Loading permissions..." with no end, and test it through the hook with a failing request per plan: R5 "Failed permission request" and data-model.md CheckRunPermission (contradicts)
+- [ ] T028 Send the Check Instance permission request in `frontend/app/src/entities/checks/ui/hooks/use-can-run-check-definitions.ts::useCanRunCheckDefinitions` only when the user is signed in, and correct the request count in plan.md Performance Goals if it still differs per plan: Performance Goals (partial)
+- [ ] T029 Use a member of `core_router`, such as `atl1-core1`, as the example of an available item in `docs/docs/checks/run-check-definition.mdx` "Run a check for one object" per T024 (partial)
