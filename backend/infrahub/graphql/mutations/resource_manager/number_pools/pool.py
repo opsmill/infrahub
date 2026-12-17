@@ -35,7 +35,7 @@ from infrahub.pools.scope import (
 )
 from infrahub.tasks.registry import update_branch_registry
 
-from ...main import DeleteResult, InfrahubMutation, build_graphql_response, check_delete
+from ...main import DeleteResult, InfrahubMutation, build_graphql_response, check_delete, run_change_check
 from .common import (
     SCHEMA_POOL_RANGES_REFUSED,
     SCHEMA_POOL_SHORTHAND_REFUSED,
@@ -51,7 +51,7 @@ from .common import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Awaitable, Callable, Collection, Sequence
 
     from graphene import InputObjectType
     from graphql import GraphQLResolveInfo
@@ -68,6 +68,8 @@ SHORTHAND_BACKWARDS = "start_range can't be larger than end_range"
 RESOURCE_POOL_TARGET_REFUSED = "A number pool cannot allocate numbers for a resource pool"
 SHORTHAND_WITH_RANGES = "start_range/end_range cannot be combined with ranges"
 RANGES_NOT_NULLABLE = "ranges cannot be null, send an empty list to remove every range"
+RANGE_FIELDS = frozenset({"start", "end", "allocation_weight", "pool"})
+"""The fields of a range that the `ranges` input or the shorthand of a pool declares."""
 
 
 class InfrahubNumberPoolMutation(InfrahubMutation):
@@ -117,13 +119,17 @@ class InfrahubNumberPoolMutation(InfrahubMutation):
                 "start_range": dict(data.get("start_range") or {}) | {"value": start},
                 "end_range": dict(data.get("end_range") or {}) | {"value": end},
             }
-        pool_data = cls._without_ranges(data=data, replacements=mirrored_bounds)
-
         async with (
             pool_target_lock(kind=data["node"].value, attribute_name=attribute.name),
             graphql_context.db.start_transaction() as dbt,
         ):
-            number_pool, _ = await super().mutate_create(info=info, data=pool_data, branch=branch, database=dbt)
+            number_pool, _ = await super().mutate_create(
+                info=info,
+                data=cls._without_ranges(data=data),
+                branch=branch,
+                database=dbt,
+                override_data=mirrored_bounds,
+            )
             pool_id = number_pool.get_id()
             reconciler = NumberPoolRangeReconciler(range_store=NumberPoolRepository(db=dbt))
             if shorthand is None:
@@ -135,6 +141,9 @@ class InfrahubNumberPoolMutation(InfrahubMutation):
                     pool=number_pool, declared=declared_ranges[0], user_id=graphql_context.assigned_user_id
                 )
             cls._raise_for_range_permissions(graphql_context=graphql_context, reconciliation=reconciliation)
+            await cls._check_range_writes(
+                db=dbt, branch=branch, graphql_context=graphql_context, reconciliation=reconciliation
+            )
             await refuse_ranges_overlapping_other_pools(
                 db=dbt, pool=number_pool, attribute=attribute, ranges=range_bounds(reconciliation.ranges)
             )
@@ -206,6 +215,55 @@ class InfrahubNumberPoolMutation(InfrahubMutation):
                 )
 
     @classmethod
+    def _range_deletes_check(
+        cls, db: InfrahubDatabase, branch: Branch, graphql_context: GraphqlContext
+    ) -> Callable[[list[CoreNumberPoolRange]], Awaitable[None]]:
+        """Return the change check of the ranges that a reconciliation deletes, which runs before the first delete."""
+
+        async def check(pool_ranges: list[CoreNumberPoolRange]) -> None:
+            range_ids = [pool_range.get_id() for pool_range in pool_ranges]
+            await run_change_check(
+                db=db,
+                branch=branch,
+                permissions=graphql_context.permissions,
+                collect=lambda collector: collector.delete(
+                    kinds_by_id=dict.fromkeys(range_ids, InfrahubKind.NUMBERPOOLRANGE), requested_ids=range_ids
+                ),
+            )
+
+        return check
+
+    @classmethod
+    async def _check_range_writes(
+        cls,
+        db: InfrahubDatabase,
+        branch: Branch,
+        graphql_context: GraphqlContext,
+        reconciliation: RangeReconciliation[CoreNumberPoolRange],
+    ) -> None:
+        """Run the change check on the ranges that a reconciliation created or updated.
+
+        Raises:
+            ChangeRefusedError: When the change check refuses one of these writes.
+            TypeError: When a written range is not a node.
+
+        """
+        changes = [
+            (_range_node(written_range=pool_range).node_changelog, action)
+            for action, pool_ranges in (
+                (PermissionAction.CREATE, reconciliation.created),
+                (PermissionAction.UPDATE, reconciliation.updated),
+            )
+            for pool_range in pool_ranges
+        ]
+        await run_change_check(
+            db=db,
+            branch=branch,
+            permissions=graphql_context.permissions,
+            collect=lambda collector: collector.nodes_change(changes=changes, fields=RANGE_FIELDS),
+        )
+
+    @classmethod
     def _report_range_writes(
         cls, pool: Node, reconciliation: RangeReconciliation[CoreNumberPoolRange], mirrored_pool: Node
     ) -> None:
@@ -244,14 +302,12 @@ class InfrahubNumberPoolMutation(InfrahubMutation):
             (MutationAction.DELETED, reconciliation.deleted),
         ):
             for written_range in written_ranges:
-                if not isinstance(written_range, Node):
-                    raise TypeError(f"expected a range node, got {type(written_range).__name__}")
-                pool.record_mutation_write(node=written_range, action=range_action)
+                pool.record_mutation_write(node=_range_node(written_range=written_range), action=range_action)
 
     @classmethod
-    def _without_ranges(cls, data: InputObjectType, replacements: dict[str, Any] | None = None) -> InputObjectType:
+    def _without_ranges(cls, data: InputObjectType) -> InputObjectType:
         """Return the payload without `ranges`, which the generic node write would read as references to peers."""
-        return type(data)({key: value for key, value in data.items() if key != "ranges"} | (replacements or {}))
+        return type(data)({key: value for key, value in data.items() if key != "ranges"})
 
     @classmethod
     def _resolve_target_attribute(cls, db: InfrahubDatabase, data: InputObjectType, branch: Branch) -> AttributeSchema:
@@ -465,9 +521,15 @@ class InfrahubNumberPoolMutation(InfrahubMutation):
                 )
                 refuse_ranges_outside_attribute(attribute=attribute, ranges=declared_ranges)
                 reconciliation = await reconciler.reconcile(
-                    pool=number_pool, declared=declared_ranges, user_id=graphql_context.assigned_user_id
+                    pool=number_pool,
+                    declared=declared_ranges,
+                    user_id=graphql_context.assigned_user_id,
+                    before_delete=cls._range_deletes_check(db=dbt, branch=branch, graphql_context=graphql_context),
                 )
             cls._raise_for_range_permissions(graphql_context=graphql_context, reconciliation=reconciliation)
+            await cls._check_range_writes(
+                db=dbt, branch=branch, graphql_context=graphql_context, reconciliation=reconciliation
+            )
             if reconciliation.changed:
                 await refuse_ranges_leaving_held_numbers(
                     db=dbt, pool=number_pool, ranges=range_bounds(reconciliation.ranges), domain=domain
@@ -595,3 +657,15 @@ class InfrahubNumberPoolMutation(InfrahubMutation):
             user_id=graphql_context.assigned_user_id,
             before_delete=check_delete(branch=branch, permissions=graphql_context.permissions, requested=obj),
         )
+
+
+def _range_node(written_range: CoreNumberPoolRange) -> Node:
+    """Return a range that a reconciliation wrote as the node that it is.
+
+    Raises:
+        TypeError: When the range is not a node.
+
+    """
+    if not isinstance(written_range, Node):
+        raise TypeError(f"expected a range node, got {type(written_range).__name__}")
+    return written_range

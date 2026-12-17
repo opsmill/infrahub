@@ -27,9 +27,11 @@ from infrahub.services import InfrahubServices
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.component.graphql.resource_manager.number_pools.helpers import (
     CREATE_NUMBER_POOL,
+    CREATE_NUMBER_POOL_WITH_BOUNDS,
     CREATE_RANGE,
     DELETE_NUMBER_POOL,
     DELETE_RANGE,
+    UPDATE_POOL_RANGES,
 )
 from tests.constants import TestKind
 from tests.helpers.graphql import graphql
@@ -858,6 +860,87 @@ class TestChangeCheckCalls:
         }
         assert pool_call.change_set.cascade_node_ids == (first_range_id,)
         assert (pool_call.in_transaction, pool_call.active_node_ids) == (True, {pool_id, first_range_id})
+
+    async def test_number_pool_create_and_update_give_the_ranges_that_they_write(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        """A deleted range is in a call before the delete, the created and updated ranges in a call after the writes.
+
+        The bounds that the pool create copies from its ranges are not in the set of the pool.
+        """
+        pool_kind, range_kind = InfrahubKind.NUMBERPOOL, InfrahubKind.NUMBERPOOLRANGE
+        pool_data = {
+            "name": {"value": "pool-with-ranges"},
+            "node": {"value": DEVICE},
+            "node_attribute": {"value": "height"},
+            "ranges": [
+                {"start": 100, "end": 110, "allocation_weight": 1000},
+                {"start": 120, "end": 130, "allocation_weight": 1000},
+            ],
+        }
+        created = await _run(db, dataset, CREATE_NUMBER_POOL_WITH_BOUNDS, {"data": pool_data})
+        assert created.errors is None
+        assert created.data
+        pool_id = created.data["CoreNumberPoolCreate"]["object"]["id"]
+        repository = NumberPoolRepository(db=db)
+        first_id, second_id = [pool_range.get_id() for pool_range in await repository.get_ranges(pool_id=pool_id)]
+        create_calls = list(recording_change_check.calls)
+        recording_change_check.calls.clear()
+
+        updated = await _run(
+            db,
+            dataset,
+            UPDATE_POOL_RANGES,
+            {
+                "pool_id": pool_id,
+                "ranges": [
+                    {"start": 100, "end": 110, "allocation_weight": 2000},
+                    {"start": 140, "end": 150, "allocation_weight": 1000},
+                ],
+            },
+        )
+
+        assert updated.errors is None
+        kept_id, new_id = [pool_range.get_id() for pool_range in await repository.get_ranges(pool_id=pool_id)]
+        assert kept_id == first_id
+
+        def range_create(range_id: str) -> set[ItemChange]:
+            return {ItemChange(node_id=range_id, kind=range_kind, action=PermissionAction.CREATE)} | {
+                ItemChange(node_id=range_id, kind=range_kind, action=PermissionAction.CREATE, field=name)
+                for name in ("start", "end", "allocation_weight", "pool")
+            }
+
+        def range_link(range_id: str) -> LinkChange:
+            return LinkChange(
+                identifier="numberpool__range",
+                source=LinkEnd(node_id=range_id, kind=range_kind, field="pool"),
+                peer=LinkEnd(node_id=pool_id, kind=pool_kind, field="ranges"),
+            )
+
+        pool_create, ranges_create = [call.change_set for call in create_calls]
+        assert set(pool_create.items) == {
+            ItemChange(node_id=pool_id, kind=pool_kind, action=PermissionAction.CREATE)
+        } | {
+            ItemChange(node_id=pool_id, kind=pool_kind, action=PermissionAction.CREATE, field=name)
+            for name in ("name", "node", "node_attribute")
+        }
+        assert len(pool_create.items) == 4
+        assert set(ranges_create.items) == range_create(range_id=first_id) | range_create(range_id=second_id)
+        assert len(ranges_create.items) == 10
+        assert ranges_create.links == (range_link(range_id=first_id), range_link(range_id=second_id))
+        assert ranges_create.created_node_ids == (first_id, second_id)
+        delete_call, writes_call = recording_change_check.calls
+        assert delete_call.change_set == ChangeSet(
+            items=(ItemChange(node_id=second_id, kind=range_kind, action=PermissionAction.DELETE),)
+        )
+        assert (delete_call.in_transaction, delete_call.active_node_ids) == (True, {second_id})
+        assert set(writes_call.change_set.items) == range_create(range_id=new_id) | {
+            ItemChange(node_id=kept_id, kind=range_kind, action=PermissionAction.UPDATE, field="allocation_weight")
+        }
+        assert len(writes_call.change_set.items) == 6
+        assert writes_call.change_set.links == (range_link(range_id=new_id),)
+        assert writes_call.change_set.created_node_ids == (new_id,)
+        assert writes_call.in_transaction
 
     async def test_request_without_an_account_session_is_not_checked(
         self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck

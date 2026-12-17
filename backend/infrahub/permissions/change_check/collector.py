@@ -86,6 +86,26 @@ class ChangeSetCollector:
             created_node_ids=(node_id,) if created else (),
         )
 
+    def nodes_change(
+        self, changes: Iterable[tuple[NodeChangelog, PermissionAction]], fields: Collection[str]
+    ) -> ChangeSet:
+        """Return the change of several nodes that one mutation creates or updates from the same input fields.
+
+        Args:
+            changes: What the write changed on each node, with the create action or the update action.
+            fields: The names of the input of each node that the user sent.
+
+        """
+        change_sets = [
+            self.node_change(changelog=changelog, fields=fields, action=action) for changelog, action in changes
+        ]
+        return ChangeSet(
+            items=tuple(item for change_set in change_sets for item in change_set.items),
+            links=tuple(link for change_set in change_sets for link in change_set.links),
+            moves=tuple(move for change_set in change_sets for move in change_set.moves),
+            created_node_ids=tuple(node_id for change_set in change_sets for node_id in change_set.created_node_ids),
+        )
+
     def delete(self, kinds_by_id: Mapping[str, str], requested_ids: Collection[str]) -> ChangeSet:
         """Return the change of a delete.
 
