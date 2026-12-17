@@ -306,16 +306,14 @@ def _kinds_changed_after_they_were_cached(cached: dict[str, MainSchemaTypes]) ->
     return sorted(schema.kind for schema_hash, schema in cached.items() if schema.get_hash() != schema_hash)
 
 
-@pytest.mark.parametrize("context", [pytest.param(context, id=context.name) for context in MATRIX_CONTEXTS])
+@pytest.mark.parametrize("matrix_context", [pytest.param(context, id=context.name) for context in MATRIX_CONTEXTS])
 def test_processing_the_base_schema_of_a_context_changes_no_schema_after_storing_it(
-    cause_matrix_base_schema_build: CauseMatrixBaseSchemas, context: MatrixContext
+    cause_matrix_base_schema_build: CauseMatrixBaseSchemas, matrix_context: MatrixContext
 ) -> None:
     """The schema diff skips a kind that both schemas store under the same hash, so it misses a kind changed in place."""
-    assert len(cause_matrix_base_schema_build.cached_after_processing[context.name]) > 0
-    assert (
-        _kinds_changed_after_they_were_cached(cause_matrix_base_schema_build.cached_after_processing[context.name])
-        == []
-    )
+    cached = cause_matrix_base_schema_build.cached_after_processing[matrix_context.name]
+    assert len(cached) > 0
+    assert _kinds_changed_after_they_were_cached(cached) == []
 
 
 def test_building_the_candidate_of_a_schema_change_changes_no_schema_after_storing_it(matrix_run: MatrixRun) -> None:

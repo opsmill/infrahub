@@ -65,6 +65,9 @@ APPLICATION_STEP_STATUSES = (
 STAGED_IMPACT_STEP_STATUSES = (SchemaChangeStepStatus.PASSES, SchemaChangeStepStatus.WOULD_FAIL)
 """The statuses that the step of the impact of a staged schema change can have."""
 
+BEFORE_MERGE_IMPACT_STEP_STATUSES = (SchemaChangeStepStatus.CONFLICT, SchemaChangeStepStatus.NOT_CHECKED)
+"""The statuses that only a step of a before-merge result can have, besides those of a staged impact."""
+
 
 class SchemaChangeLeftOutReason(InfrahubStringEnum):
     ALREADY_REMOVED_ON_DEFAULT_BRANCH = "already_removed_on_default_branch"
@@ -108,6 +111,7 @@ class SchemaChangeMigrationCountUnknownReason(InfrahubStringEnum):
 
     KIND_RENAMED = "kind_renamed"
     ATTRIBUTE_RENAMED = "attribute_renamed"
+    ATTRIBUTE_ADDED_OR_REMOVED = "attribute_added_or_removed"
     INHERITANCE_CHANGED = "inheritance_changed"
     KIND_REMOVED = "kind_removed"
 
@@ -160,6 +164,9 @@ class SchemaChangeEdgeType(InfrahubStringEnum):
     SCHEMA_CHANGE_HAS_STEP = "SCHEMA_CHANGE_HAS_STEP"
     SCHEMA_APPLICATION_HAS_STEP = "SCHEMA_APPLICATION_HAS_STEP"
     SCHEMA_IMPACT_HAS_STEP = "SCHEMA_IMPACT_HAS_STEP"
+    SCHEMA_IMPACT_HAS_VALIDATION = "SCHEMA_IMPACT_HAS_VALIDATION"
+    """A validation of the data diff belongs to the impact directly and has no operation as a cause."""
+
     SCHEMA_IMPACT_HAS_SCHEMA_CHANGE = "SCHEMA_IMPACT_HAS_SCHEMA_CHANGE"
     """From the impact of a staged schema change to that schema change."""
 

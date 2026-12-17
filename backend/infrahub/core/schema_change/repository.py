@@ -27,6 +27,7 @@ from infrahub.core.schema_change.models import (
 from infrahub.core.schema_change.operations import build_schema_change_summary
 from infrahub.core.schema_change.queries.applied import (
     SchemaChangeAppliedListQuery,
+    SchemaChangeAppliedVersionsQuery,
     SchemaChangeHighestVersionAtQuery,
     SchemaChangeHighestVersionQuery,
     StoredSchemaChangeProperties,
@@ -699,6 +700,12 @@ class SchemaChangeRepository:
         query = await SchemaChangeStepStatusQuery.init(db=self.db, step_id=step_id)
         await query.execute(db=self.db)
         return query.get_data()
+
+    async def get_highest_applied_versions(self, *, branches: Sequence[str]) -> dict[str, int | None]:
+        """Return the highest applied version of each branch, or None where none has been applied."""
+        query = SchemaChangeAppliedVersionsQuery(branches=branches)
+        await query.execute(db=self.db)
+        return {row.branch: row.version for row in query.get_data()}
 
     async def get_highest_applied_version(self, *, branch: str) -> AppliedSchemaChangeVersion | None:
         query = await SchemaChangeHighestVersionQuery.init(db=self.db, branch_name=branch)

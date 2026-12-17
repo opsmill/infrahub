@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pytest
 
@@ -12,8 +12,15 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeInvalidOperationReason,
     SchemaChangeMigrationCountUnknownReason,
     SchemaChangeMigrationStatus,
+    SchemaChangeStepDirection,
+    SchemaChangeStepStatus,
 )
-from infrahub.core.schema_change.models import SchemaChangeImpact, SchemaChangeMigration, StagedOperationProblem
+from infrahub.core.schema_change.models import (
+    SchemaChangeImpact,
+    SchemaChangeMigration,
+    SchemaChangeStep,
+    StagedOperationProblem,
+)
 
 INVALID_OPERATIONS = (
     StagedOperationProblem(position=0, reason=SchemaChangeInvalidOperationReason.ELEMENT_REMOVED, current_value=None),
@@ -23,6 +30,9 @@ SCHEMA_ERROR = "The kind TestCar has no attribute named colour"
 
 BRANCHED_FROM = "2026-11-17T08:00:00.000000Z"
 SCHEMA_HASH = "0f343b0931126a20f133d67c2b018a3b"
+DEFAULT_SCHEMA_HASH = "d1f194fa15779a456d2bf57051a59d07"
+RESOLUTIONS_HASH = "d41d8cd98f00b204e9800998ecf8427e"
+STAGE = "Reading the branch and its schema"
 CALCULATION_ERROR = "The calculation of the impact stopped"
 RUNNING_ERROR = r"^A running impact holds no branched_from, schema hash, invalid operations, schema error or error$"
 DONE_WITHOUT_CALCULATION_ERROR = r"^A done impact holds a branched_from and a schema hash$"
@@ -37,8 +47,11 @@ FAILED_WITH_CALCULATION_ERROR = (
 class ImpactFieldsCase:
     name: str
     status: SchemaChangeImpactStatus
+    impact_type: SchemaChangeImpactType = SchemaChangeImpactType.STAGED
+    stage: str | None = None
     branched_from: str | None = None
     schema_hash: str | None = None
+    default_branch_schema_hash: str | None = None
     invalid_operations: tuple[StagedOperationProblem, ...] = ()
     schema_error: str | None = None
     error: str | None = None
@@ -52,15 +65,17 @@ class ImpossibleImpactCase(ImpactFieldsCase):
 def _build_impact(test_case: ImpactFieldsCase) -> SchemaChangeImpact:
     return SchemaChangeImpact(
         uuid="18a2cd5c-3f0b-4c41-9d3e-6a1d7c2b9e10",
-        impact_type=SchemaChangeImpactType.STAGED,
+        impact_type=test_case.impact_type,
         branch="branch1",
         status=test_case.status,
+        stage=test_case.stage,
         calculated_at="2026-11-18T10:00:00.000000Z",
         calculated_by="a1b2c3d4-0000-4000-8000-000000000001",
-        resolutions_hash="d41d8cd98f00b204e9800998ecf8427e",
+        resolutions_hash=RESOLUTIONS_HASH,
         refusals=(),
         branched_from=test_case.branched_from,
         schema_hash=test_case.schema_hash,
+        default_branch_schema_hash=test_case.default_branch_schema_hash,
         invalid_operations=test_case.invalid_operations,
         schema_error=test_case.schema_error,
         error=test_case.error,
@@ -68,6 +83,7 @@ def _build_impact(test_case: ImpactFieldsCase) -> SchemaChangeImpact:
 
 
 POSSIBLE_IMPACT_CASES: list[ImpactFieldsCase] = [
+    ImpactFieldsCase(name="running_with_a_stage", status=SchemaChangeImpactStatus.RUNNING, stage=STAGE),
     ImpactFieldsCase(name="running_with_no_field_of_a_calculation", status=SchemaChangeImpactStatus.RUNNING),
     ImpactFieldsCase(
         name="done_with_a_built_impact",
@@ -104,7 +120,67 @@ def test_impact_with_the_fields_that_a_write_of_its_status_produces_is_built(tes
     )
 
 
-IMPOSSIBLE_IMPACT_CASES = [
+IMPOSSIBLE_IMPACT_CASES: list[ImpossibleImpactCase] = [
+    ImpossibleImpactCase(
+        name="done_with_a_stage",
+        status=SchemaChangeImpactStatus.DONE,
+        stage=STAGE,
+        branched_from=BRANCHED_FROM,
+        schema_hash=SCHEMA_HASH,
+        message=r"^Only a running impact can have a stage$",
+    ),
+    ImpossibleImpactCase(
+        name="failed_with_a_stage",
+        status=SchemaChangeImpactStatus.FAILED,
+        impact_type=SchemaChangeImpactType.BEFORE_MERGE,
+        stage=STAGE,
+        error=CALCULATION_ERROR,
+        message=r"^Only a running impact can have a stage$",
+    ),
+    ImpossibleImpactCase(
+        name="before_merge_without_branched_from",
+        status=SchemaChangeImpactStatus.DONE,
+        impact_type=SchemaChangeImpactType.BEFORE_MERGE,
+        schema_hash=SCHEMA_HASH,
+        default_branch_schema_hash=DEFAULT_SCHEMA_HASH,
+        message=DONE_WITHOUT_CALCULATION_ERROR,
+    ),
+    ImpossibleImpactCase(
+        name="before_merge_without_branch_schema_hash",
+        status=SchemaChangeImpactStatus.DONE,
+        impact_type=SchemaChangeImpactType.BEFORE_MERGE,
+        branched_from=BRANCHED_FROM,
+        default_branch_schema_hash=DEFAULT_SCHEMA_HASH,
+        message=DONE_WITHOUT_CALCULATION_ERROR,
+    ),
+    ImpossibleImpactCase(
+        name="before_merge_without_default_branch_schema_hash",
+        status=SchemaChangeImpactStatus.DONE,
+        impact_type=SchemaChangeImpactType.BEFORE_MERGE,
+        branched_from=BRANCHED_FROM,
+        schema_hash=SCHEMA_HASH,
+        message=r"^A done before-merge impact requires the default branch schema hash$",
+    ),
+    ImpossibleImpactCase(
+        name="before_merge_with_invalid_operations",
+        status=SchemaChangeImpactStatus.DONE,
+        impact_type=SchemaChangeImpactType.BEFORE_MERGE,
+        branched_from=BRANCHED_FROM,
+        schema_hash=SCHEMA_HASH,
+        default_branch_schema_hash=DEFAULT_SCHEMA_HASH,
+        invalid_operations=INVALID_OPERATIONS,
+        message=r"^A before-merge impact holds no invalid operations or schema error$",
+    ),
+    ImpossibleImpactCase(
+        name="before_merge_with_schema_error",
+        status=SchemaChangeImpactStatus.DONE,
+        impact_type=SchemaChangeImpactType.BEFORE_MERGE,
+        branched_from=BRANCHED_FROM,
+        schema_hash=SCHEMA_HASH,
+        default_branch_schema_hash=DEFAULT_SCHEMA_HASH,
+        schema_error=SCHEMA_ERROR,
+        message=r"^A before-merge impact holds no invalid operations or schema error$",
+    ),
     ImpossibleImpactCase(
         name="running_with_a_branched_from",
         status=SchemaChangeImpactStatus.RUNNING,
@@ -204,6 +280,55 @@ IMPOSSIBLE_IMPACT_CASES = [
 def test_impact_with_fields_that_no_write_of_its_status_produces_is_refused(test_case: ImpossibleImpactCase) -> None:
     with pytest.raises(ValueError, match=test_case.message):
         _build_impact(test_case=test_case)
+
+
+@dataclass(frozen=True)
+class InvalidTargetVersionCase:
+    name: str
+    direction: SchemaChangeStepDirection
+    status: SchemaChangeStepStatus
+
+
+INVALID_TARGET_VERSION_CASES: list[InvalidTargetVersionCase] = [
+    InvalidTargetVersionCase(
+        name="direct",
+        direction=SchemaChangeStepDirection.DIRECT,
+        status=SchemaChangeStepStatus.PASSES,
+    ),
+    InvalidTargetVersionCase(
+        name="default_on_branch",
+        direction=SchemaChangeStepDirection.DEFAULT_ON_BRANCH,
+        status=SchemaChangeStepStatus.PASSES,
+    ),
+    *[
+        InvalidTargetVersionCase(
+            name=status.value,
+            direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT,
+            status=status,
+        )
+        for status in SchemaChangeStepStatus
+        if status not in {SchemaChangeStepStatus.PASSES, SchemaChangeStepStatus.WOULD_FAIL}
+    ],
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in INVALID_TARGET_VERSION_CASES])
+def test_target_version_requires_a_checked_step_applied_to_the_default_branch(
+    test_case: InvalidTargetVersionCase,
+) -> None:
+    with pytest.raises(ValueError, match=r"^Only a checked branch_on_default step can hold a target version$"):
+        SchemaChangeStep(
+            uuid="step",
+            position=0,
+            direction=test_case.direction,
+            status=test_case.status,
+            summary="Require device serial",
+            source_schema_change_id="change",
+            left_out_operations=(),
+            created_at=BRANCHED_FROM,
+            updated_at=BRANCHED_FROM,
+            target_version=2,
+        )
 
 
 def _build_planned_migration(kind_counts: tuple[MigrationKindCount, ...]) -> SchemaChangeMigration:
@@ -341,6 +466,66 @@ def test_impact_is_out_of_date_when_the_schema_hash_or_the_branched_from_of_its_
     )
 
     out_of_date = impact.is_out_of_date(schema_hash=case.schema_hash, branched_from=case.branched_from)
+
+    assert out_of_date is case.expected
+
+
+@dataclass(frozen=True)
+class BeforeMergeOutOfDateCase:
+    name: str
+    expected: bool | None
+    status: SchemaChangeImpactStatus = SchemaChangeImpactStatus.DONE
+    schema_hash: str = SCHEMA_HASH
+    default_branch_schema_hash: str = DEFAULT_SCHEMA_HASH
+    branched_from: str = BRANCHED_FROM
+    staged_schema_change_id: str | None = None
+    recorded_staged_id: str | None = None
+    branch_version: int | None = 1
+    default_branch_version: int | None = 3
+
+
+BEFORE_MERGE_OUT_OF_DATE_CASES = [
+    BeforeMergeOutOfDateCase(name="all_match", expected=False),
+    BeforeMergeOutOfDateCase(name="branch_schema", schema_hash=OTHER_SCHEMA_HASH, expected=True),
+    BeforeMergeOutOfDateCase(name="default_schema", default_branch_schema_hash=OTHER_SCHEMA_HASH, expected=True),
+    BeforeMergeOutOfDateCase(name="rebase", branched_from=CALCULATED_BRANCHED_FROM, expected=True),
+    BeforeMergeOutOfDateCase(name="staging", staged_schema_change_id="new-change", expected=True),
+    BeforeMergeOutOfDateCase(name="discard", recorded_staged_id="discarded", expected=True),
+    BeforeMergeOutOfDateCase(name="branch_version", branch_version=3, expected=True),
+    BeforeMergeOutOfDateCase(name="default_version", default_branch_version=5, expected=True),
+    BeforeMergeOutOfDateCase(name="no_branch_version", branch_version=None, expected=True),
+    BeforeMergeOutOfDateCase(name="running", status=SchemaChangeImpactStatus.RUNNING, expected=None),
+    BeforeMergeOutOfDateCase(name="failed", status=SchemaChangeImpactStatus.FAILED, expected=None),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in BEFORE_MERGE_OUT_OF_DATE_CASES])
+def test_before_merge_out_of_date(case: BeforeMergeOutOfDateCase) -> None:
+    is_done = case.status is SchemaChangeImpactStatus.DONE
+    impact = _build_impact(
+        test_case=ImpactFieldsCase(
+            name=case.name,
+            impact_type=SchemaChangeImpactType.BEFORE_MERGE,
+            status=case.status,
+            branched_from=BRANCHED_FROM if is_done else None,
+            schema_hash=SCHEMA_HASH if is_done else None,
+            default_branch_schema_hash=DEFAULT_SCHEMA_HASH if is_done else None,
+            error=CALCULATION_ERROR if case.status is SchemaChangeImpactStatus.FAILED else None,
+        )
+    )
+
+    if is_done:
+        impact = replace(
+            impact, branch_version=1, default_branch_version=3, staged_schema_change_id=case.recorded_staged_id
+        )
+    out_of_date = impact.before_merge_inputs_changed(
+        schema_hash=case.schema_hash,
+        default_branch_schema_hash=case.default_branch_schema_hash,
+        branched_from=case.branched_from,
+        staged_schema_change_id=case.staged_schema_change_id,
+        branch_version=case.branch_version,
+        default_branch_version=case.default_branch_version,
+    )
 
     assert out_of_date is case.expected
 
