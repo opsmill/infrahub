@@ -75,11 +75,13 @@ class InfrahubGraphQLQueryMutation(InfrahubMutationMixin, Mutation):
     ) -> tuple[Node, Self]:
         graphql_context: GraphqlContext = info.context
 
-        data.update(
-            await cls.extract_query_info(info=info, data=data, branch=graphql_context.branch, db=graphql_context.db)
+        query_info = await cls.extract_query_info(
+            info=info, data=data, branch=graphql_context.branch, db=graphql_context.db
         )
 
-        obj, result = await super().mutate_create(info=info, data=data, branch=branch, override_data=override_data)
+        obj, result = await super().mutate_create(
+            info=info, data=data, branch=branch, override_data=query_info | (override_data or {})
+        )
 
         return obj, result
 
@@ -94,10 +96,11 @@ class InfrahubGraphQLQueryMutation(InfrahubMutationMixin, Mutation):
     ) -> tuple[Node, Self]:
         graphql_context: GraphqlContext = info.context
 
+        sent_fields = set(data.keys())
         data.update(
             await cls.extract_query_info(info=info, data=data, branch=graphql_context.branch, db=graphql_context.db)
         )
 
-        obj, result = await super().mutate_update(info=info, data=data, branch=branch)
+        obj, result = await super().mutate_update(info=info, data=data, branch=branch, sent_fields=sent_fields)
 
         return obj, result

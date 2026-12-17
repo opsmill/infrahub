@@ -22,7 +22,7 @@ from infrahub.utils import log_exception_guard
 from .main import InfrahubMutationMixin, InfrahubMutationOptions
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from graphql import GraphQLResolveInfo
 
@@ -162,6 +162,7 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
         db: InfrahubDatabase,
         obj: Node,
         skip_uniqueness_check: bool = False,
+        sent_fields: Collection[str] | None = None,
     ) -> tuple[Node, Self]:
         cls._validate_no_resource_pools_in_data(data)
 
@@ -171,7 +172,13 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
         original_related_node_ids = await cls._get_profile_related_node_ids(db=db, obj=obj, rel_names=rel_names)
 
         obj, mutation = await super()._call_mutate_update(
-            info=info, data=data, branch=branch, db=db, obj=obj, skip_uniqueness_check=skip_uniqueness_check
+            info=info,
+            data=data,
+            branch=branch,
+            db=db,
+            obj=obj,
+            skip_uniqueness_check=skip_uniqueness_check,
+            sent_fields=sent_fields,
         )
 
         updated_related_node_ids = await cls._get_profile_related_node_ids(db=db, obj=obj, rel_names=rel_names)
