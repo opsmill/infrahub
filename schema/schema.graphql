@@ -6663,287 +6663,6 @@ input CoreResourcePoolUpdateInput {
   subscriber_of_groups: [RelatedNodeInput]
 }
 
-"""A check related to the schema"""
-type CoreSchemaCheck implements CoreCheck & CoreNode {
-  """Outcome of the check"""
-  conclusion: TextAttribute
-  """Details of detected schema conflicts (required)"""
-  conflicts: JSONAttribute
-  """Timestamp when the check was created"""
-  created_at: TextAttribute
-  display_label: String
-  """Unique identifier for the enriched conflict"""
-  enriched_conflict_id: TextAttribute
-  """Human friendly identifier"""
-  hfid: [String!]
-  """Unique identifier"""
-  id: String!
-  """Type of check being performed"""
-  kind: TextAttribute
-  label: TextAttribute
-  member_of_groups(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], group_type__is_protected: Boolean, group_type__owner__id: ID, group_type__source__id: ID, group_type__value: String, group_type__values: [String], ids: [ID], isnull: Boolean, label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput): NestedPaginatedCoreGroup!
-  """Detailed message about the check result"""
-  message: TextAttribute
-  name: TextAttribute
-  """Source that created this check"""
-  origin: TextAttribute
-  """Severity level of any issues found"""
-  severity: TextAttribute
-  subscriber_of_groups(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], group_type__is_protected: Boolean, group_type__owner__id: ID, group_type__source__id: ID, group_type__value: String, group_type__values: [String], ids: [ID], isnull: Boolean, label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput): NestedPaginatedCoreGroup!
-  validator: NestedEdgedCoreValidator!
-}
-
-"""A check related to the schema"""
-type CoreSchemaCheckCreate {
-  object: CoreSchemaCheck
-  ok: Boolean
-}
-
-input CoreSchemaCheckCreateInput {
-  """Outcome of the check"""
-  conclusion: TextAttributeCreate
-  """Details of detected schema conflicts"""
-  conflicts: JSONAttributeCreate
-  """Timestamp when the check was created"""
-  created_at: TextAttributeCreate
-  """Unique identifier for the enriched conflict"""
-  enriched_conflict_id: TextAttributeCreate
-  id: String
-  """Type of check being performed"""
-  kind: TextAttributeCreate
-  label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
-  """Detailed message about the check result"""
-  message: TextAttributeCreate
-  name: TextAttributeCreate
-  """Source that created this check"""
-  origin: TextAttributeCreate
-  """Severity level of any issues found"""
-  severity: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
-}
-
-"""A check related to the schema"""
-type CoreSchemaCheckDelete {
-  ok: Boolean
-}
-
-"""A check related to the schema"""
-type CoreSchemaCheckUpdate {
-  object: CoreSchemaCheck
-  ok: Boolean
-}
-
-input CoreSchemaCheckUpdateInput {
-  """Outcome of the check"""
-  conclusion: TextAttributeUpdate
-  """Details of detected schema conflicts"""
-  conflicts: JSONAttributeUpdate
-  """Timestamp when the check was created"""
-  created_at: TextAttributeUpdate
-  """Unique identifier for the enriched conflict"""
-  enriched_conflict_id: TextAttributeUpdate
-  hfid: [String]
-  id: String
-  """Type of check being performed"""
-  kind: TextAttributeUpdate
-  label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
-  """Detailed message about the check result"""
-  message: TextAttributeUpdate
-  name: TextAttributeUpdate
-  """Source that created this check"""
-  origin: TextAttributeUpdate
-  """Severity level of any issues found"""
-  severity: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
-}
-
-"""A check related to the schema"""
-type CoreSchemaCheckUpsert {
-  object: CoreSchemaCheck
-  ok: Boolean
-}
-
-input CoreSchemaCheckUpsertInput {
-  """Outcome of the check"""
-  conclusion: TextAttributeUpdate
-  """Details of detected schema conflicts"""
-  conflicts: JSONAttributeUpdate
-  """Timestamp when the check was created"""
-  created_at: TextAttributeUpdate
-  """Unique identifier for the enriched conflict"""
-  enriched_conflict_id: TextAttributeUpdate
-  hfid: [String]
-  id: String
-  """Type of check being performed"""
-  kind: TextAttributeUpdate
-  label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
-  """Detailed message about the check result"""
-  message: TextAttributeUpdate
-  name: TextAttributeUpdate
-  """Source that created this check"""
-  origin: TextAttributeUpdate
-  """Severity level of any issues found"""
-  severity: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
-}
-
-"""A validator related to the schema"""
-type CoreSchemaValidator implements CoreNode & CoreValidator {
-  checks(
-    conclusion__is_protected: Boolean
-    conclusion__owner__id: ID
-    conclusion__source__id: ID
-    conclusion__value: String
-    conclusion__values: [String]
-    created_at__is_protected: Boolean
-    created_at__owner__id: ID
-    created_at__source__id: ID
-    created_at__value: DateTime
-    created_at__values: [DateTime]
-    display_label__isnull: Boolean
-    display_label__value: String
-    display_label__values: [String]
-    """
-    Place failed checks first, preserving ID order within failed and other checks. Cannot be combined with an explicit order.
-    """
-    failed_first: Boolean = false
-    ids: [ID]
-    isnull: Boolean
-    kind__is_protected: Boolean
-    kind__owner__id: ID
-    kind__source__id: ID
-    kind__value: String
-    kind__values: [String]
-    label__is_protected: Boolean
-    label__owner__id: ID
-    label__source__id: ID
-    label__value: String
-    label__values: [String]
-    limit: Int
-    message__is_protected: Boolean
-    message__owner__id: ID
-    message__source__id: ID
-    message__value: String
-    message__values: [String]
-    name__is_protected: Boolean
-    name__owner__id: ID
-    name__source__id: ID
-    name__value: String
-    name__values: [String]
-    offset: Int
-    order: OrderInput
-    origin__is_protected: Boolean
-    origin__owner__id: ID
-    origin__source__id: ID
-    origin__value: String
-    origin__values: [String]
-    severity__is_protected: Boolean
-    severity__owner__id: ID
-    severity__source__id: ID
-    severity__value: String
-    severity__values: [String]
-  ): NestedPaginatedCoreCheck!
-  """Timestamp when the validator finished"""
-  completed_at: TextAttribute
-  """Final outcome of the validation"""
-  conclusion: TextAttribute
-  display_label: String
-  """Human friendly identifier"""
-  hfid: [String!]
-  """Unique identifier"""
-  id: String!
-  label: TextAttribute
-  member_of_groups(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], group_type__is_protected: Boolean, group_type__owner__id: ID, group_type__source__id: ID, group_type__value: String, group_type__values: [String], ids: [ID], isnull: Boolean, label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput): NestedPaginatedCoreGroup!
-  proposed_change: NestedEdgedCoreProposedChange!
-  """Timestamp when the validator started"""
-  started_at: TextAttribute
-  """Current execution state of the validator"""
-  state: TextAttribute
-  subscriber_of_groups(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], group_type__is_protected: Boolean, group_type__owner__id: ID, group_type__source__id: ID, group_type__value: String, group_type__values: [String], ids: [ID], isnull: Boolean, label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput): NestedPaginatedCoreGroup!
-}
-
-"""A validator related to the schema"""
-type CoreSchemaValidatorCreate {
-  object: CoreSchemaValidator
-  ok: Boolean
-}
-
-input CoreSchemaValidatorCreateInput {
-  checks: [RelatedNodeInput]
-  """Timestamp when the validator finished"""
-  completed_at: TextAttributeCreate
-  """Final outcome of the validation"""
-  conclusion: TextAttributeCreate
-  id: String
-  label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
-  proposed_change: RelatedNodeInput
-  """Timestamp when the validator started"""
-  started_at: TextAttributeCreate
-  """Current execution state of the validator"""
-  state: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
-}
-
-"""A validator related to the schema"""
-type CoreSchemaValidatorDelete {
-  ok: Boolean
-}
-
-"""A validator related to the schema"""
-type CoreSchemaValidatorUpdate {
-  object: CoreSchemaValidator
-  ok: Boolean
-}
-
-input CoreSchemaValidatorUpdateInput {
-  checks: [RelatedNodeInput]
-  """Timestamp when the validator finished"""
-  completed_at: TextAttributeUpdate
-  """Final outcome of the validation"""
-  conclusion: TextAttributeUpdate
-  hfid: [String]
-  id: String
-  label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
-  proposed_change: RelatedNodeInput
-  """Timestamp when the validator started"""
-  started_at: TextAttributeUpdate
-  """Current execution state of the validator"""
-  state: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-}
-
-"""A validator related to the schema"""
-type CoreSchemaValidatorUpsert {
-  object: CoreSchemaValidator
-  ok: Boolean
-}
-
-input CoreSchemaValidatorUpsertInput {
-  checks: [RelatedNodeInput]
-  """Timestamp when the validator finished"""
-  completed_at: TextAttributeUpdate
-  """Final outcome of the validation"""
-  conclusion: TextAttributeUpdate
-  hfid: [String]
-  id: String
-  label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
-  proposed_change: RelatedNodeInput
-  """Timestamp when the validator started"""
-  started_at: TextAttributeUpdate
-  """Current execution state of the validator"""
-  state: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-}
-
 """A standard check"""
 type CoreStandardCheck implements CoreCheck & CoreNode {
   """Outcome of the check"""
@@ -8856,18 +8575,6 @@ type EdgedCoreResourcePool {
   node_metadata: InfrahubNodeMetadata
 }
 
-"""A check related to the schema"""
-type EdgedCoreSchemaCheck {
-  node: CoreSchemaCheck
-  node_metadata: InfrahubNodeMetadata
-}
-
-"""A validator related to the schema"""
-type EdgedCoreSchemaValidator {
-  node: CoreSchemaValidator
-  node_metadata: InfrahubNodeMetadata
-}
-
 """A standard check"""
 type EdgedCoreStandardCheck {
   node: CoreStandardCheck
@@ -9782,7 +9489,10 @@ type InfrahubSchemaChangeFailingNodes {
 }
 
 """
-What a staged schema change would run on its branch, calculated without applying it.
+What one or more schema changes would run on a branch, calculated without applying them.
+
+With the type BEFORE_MERGE, it is the before-merge result: what a merge of the branch would run on the default
+branch.
 """
 type InfrahubSchemaChangeImpact {
   """
@@ -9791,9 +9501,20 @@ type InfrahubSchemaChangeImpact {
   calculated_at: DateTime!
   calculated_by: String!
   """
-  True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed. The changes made on every branch after the calculation are read up to a limit, so null also when none of the changes read changes an object of these kinds and more changes were made after the calculation.
+  True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed. The changes made on every branch after the calculation are read up to a limit, so null also when none of the changes read changes an object of these kinds and more changes were made after the calculation. Null for BEFORE_MERGE, which a data change does not mark.
   """
   data_changed: Boolean
+  """
+  For BEFORE_MERGE, the validations of constraints raised by data changes on the branch that belong to no schema change. The result is refused when any validation did not pass. Empty for a staged impact.
+  """
+  data_validations(
+    """
+    Number of validation records to return. Default 50, maximum 500, minimum 1.
+    """
+    limit: Int
+    """Number of validation records to skip. Minimum 0."""
+    offset: Int
+  ): InfrahubSchemaChangeValidations!
   """
   Why the calculation failed. When it names a stage, the log of the task task_id holds the details.
   """
@@ -9805,15 +9526,27 @@ type InfrahubSchemaChangeImpact {
   """
   invalid_operations: [InfrahubSchemaChangeInvalidOperation!]!
   """
-  True when the branch's schema or branched_from changed after the calculation. Null while the calculation runs or when it failed.
+  For BEFORE_MERGE: the application of the latest merge of the branch: running, refused, failed, rolled back or applied. Null when the branch was never merged, when its merge had no step, and for an impact of another type.
+  """
+  merge_application: InfrahubSchemaChangeApplication
+  """
+  True after a schema change on the branch or a rebase of the branch. For BEFORE_MERGE, also true after a schema change on the default branch, staging or discarding a schema change on the branch, or changing the selected branch of a conflict on a schema vertex. A data change does not set it. Null while the calculation runs or when it failed.
   """
   out_of_date: Boolean
+  """
+  For BEFORE_MERGE: the refusals of the merge as a whole, which belong to no step. The result is refused when the list is not empty, so read it before the steps. The refusals of one step are on that step. A refusal names a number of nodes and no node ID. Empty for a staged impact.
+  """
+  refusals: [String!]!
   """
   When every operation fits, the error of the schema they produce when that schema is not valid. The staged schema change cannot be applied while it is set.
   """
   schema_error: String
   """
-  RUNNING, DONE or FAILED. An impact RUNNING for longer than 30 minutes can still be running. An impact is also left RUNNING when its calculation stopped before it could store its result: its worker stopped, or the impact could not be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at most 30 minutes after a worker stopped.
+  What a running calculation is doing, for example "Updating the diff of the branch". Null when the calculation is not running.
+  """
+  stage: String
+  """
+  RUNNING, DONE or FAILED. For BEFORE_MERGE, a calculation that stopped or did not start in time returns FAILED. A staged impact RUNNING for longer than 30 minutes can still be running. A staged impact stays RUNNING when its calculation stopped before it could store its result: its worker stopped, or the impact could not be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at most 30 minutes after a worker stopped.
   """
   status: SchemaChangeImpactStatus!
   steps(
@@ -9857,7 +9590,7 @@ type InfrahubSchemaChangeMigration {
   field_name: String
   id: ID!
   """
-  For a planned migration, one entry for each kind of object it would change. Empty for a migration that ran. Null when the count is not known: kind_counts_unknown_reason then says why.
+  For a planned migration, one entry for each kind of object it would change. Empty for a migration that ran. Null when the count is unknown, with the reason in kind_counts_unknown_reason. For BEFORE_MERGE, the count covers the nodes the merge would migrate at calculated_at. It excludes nodes created or changed after the calculation.
   """
   kind_counts: [InfrahubSchemaChangeMigrationKindCount!]
   """
@@ -10041,7 +9774,7 @@ type InfrahubSchemaChangeStep {
   """
   at: DateTime
   direction: SchemaChangeStepDirection!
-  """The error of a FAILED step."""
+  """The refusal reason of a CONFLICT step, or the error of a FAILED step."""
   error: String
   id: ID!
   """
@@ -10065,6 +9798,10 @@ type InfrahubSchemaChangeStep {
   status: SchemaChangeStepStatus!
   """Summary of the schema change. Kept when the schema change is deleted."""
   summary: String!
+  """
+  Version of the schema change on the branch that the step applies it to. For a step of a before-merge result: the version it would get on the default branch if the merge ran now. For an applied step with the direction BRANCH_ON_DEFAULT: the version of the default branch's copy. Null for a skipped step, for a step that is not applied yet, for the other directions, and for a step of a staged impact.
+  """
+  target_version: Int
   """
   The validations of this schema change in an impact. Empty for a step of an application: a merge validates after its last step, in `final_validations`.
   """
@@ -10109,12 +9846,14 @@ type InfrahubSchemaChangeSteps {
 """One constraint validation on one schema path."""
 type InfrahubSchemaChangeValidation {
   """
-  The operations of the schema change of the step that caused the validation, in the order of their position. Empty when no cause is recorded, and for a validation of the final check of a merge.
+  The operations of the schema change of the step that caused the validation, in the order of their position. Empty when no cause is recorded, including for data validations and the final check of a merge.
   """
   causes: [InfrahubSchemaChangeValidationCause!]!
   """Name of the constraint, for example "attribute.optional.update"."""
   constraint_name: String!
-  """Set when the result is ERROR."""
+  """
+  The reason for an ERROR, when available. Pre-merge checks omit checker errors.
+  """
   error: String
   failing_nodes(
     """Number of nodes to return. Default 10, maximum 100, minimum 1."""
@@ -10129,7 +9868,9 @@ type InfrahubSchemaChangeValidation {
   """
   path: String!
   path_type: SchemaPathType!
-  """Order in the list of validations of its step or application, from 0."""
+  """
+  Order in the list of validations of its step, impact or application, from 0.
+  """
   position: Int!
   property_name: String
   result: SchemaChangeValidationResult!
@@ -10148,7 +9889,7 @@ type InfrahubSchemaChangeValidationEdge {
 }
 
 """
-One page of the validation records of a step or of the final check of a merge, in the order of `position`.
+One page of the validation records of a step, an impact or an application, in the order of `position`.
 """
 type InfrahubSchemaChangeValidations {
   """Number of validation records, on all pages."""
@@ -11031,22 +10772,6 @@ type Mutation {
   The resource manager contains pools of resources to allow for automatic assignments.
   """
   CoreResourcePoolUpdate(context: ContextInput, data: CoreResourcePoolUpdateInput!): CoreResourcePoolUpdate
-  """A check related to the schema"""
-  CoreSchemaCheckCreate(context: ContextInput, data: CoreSchemaCheckCreateInput!): CoreSchemaCheckCreate
-  """A check related to the schema"""
-  CoreSchemaCheckDelete(context: ContextInput, data: DeleteInput!): CoreSchemaCheckDelete
-  """A check related to the schema"""
-  CoreSchemaCheckUpdate(context: ContextInput, data: CoreSchemaCheckUpdateInput!): CoreSchemaCheckUpdate
-  """A check related to the schema"""
-  CoreSchemaCheckUpsert(context: ContextInput, data: CoreSchemaCheckUpsertInput!): CoreSchemaCheckUpsert
-  """A validator related to the schema"""
-  CoreSchemaValidatorCreate(context: ContextInput, data: CoreSchemaValidatorCreateInput!): CoreSchemaValidatorCreate
-  """A validator related to the schema"""
-  CoreSchemaValidatorDelete(context: ContextInput, data: DeleteInput!): CoreSchemaValidatorDelete
-  """A validator related to the schema"""
-  CoreSchemaValidatorUpdate(context: ContextInput, data: CoreSchemaValidatorUpdateInput!): CoreSchemaValidatorUpdate
-  """A validator related to the schema"""
-  CoreSchemaValidatorUpsert(context: ContextInput, data: CoreSchemaValidatorUpsertInput!): CoreSchemaValidatorUpsert
   """A standard check"""
   CoreStandardCheckCreate(context: ContextInput, data: CoreStandardCheckCreateInput!): CoreStandardCheckCreate
   """A standard check"""
@@ -11216,6 +10941,10 @@ type Mutation {
   RelationshipAdd(context: ContextInput, data: RelationshipNodesInput!): RelationshipAdd
   RelationshipRemove(context: ContextInput, data: RelationshipNodesInput!): RelationshipRemove
   ResolveDiffConflict(context: ContextInput, data: ResolveDiffConflictInput!): ResolveDiffConflict
+  """
+  Calculate and store the before-merge result for the branch of the request. Requires an authenticated account and a non-default branch. Changes neither branch.
+  """
+  SchemaChangeBeforeMergeResultCalculate: SchemaChangeBeforeMergeResultCalculate
   """
   Apply the staged schema change of the branch of the request. Returns the task of the apply.
   """
@@ -11831,22 +11560,6 @@ The resource manager contains pools of resources to allow for automatic assignme
 """
 type NestedEdgedCoreResourcePool {
   node: CoreResourcePool
-  node_metadata: InfrahubNodeMetadata
-  properties: RelationshipProperty
-  relationship_metadata: InfrahubRelationshipMetadata
-}
-
-"""A check related to the schema"""
-type NestedEdgedCoreSchemaCheck {
-  node: CoreSchemaCheck
-  node_metadata: InfrahubNodeMetadata
-  properties: RelationshipProperty
-  relationship_metadata: InfrahubRelationshipMetadata
-}
-
-"""A validator related to the schema"""
-type NestedEdgedCoreSchemaValidator {
-  node: CoreSchemaValidator
   node_metadata: InfrahubNodeMetadata
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
@@ -12552,20 +12265,6 @@ The resource manager contains pools of resources to allow for automatic assignme
 type NestedPaginatedCoreResourcePool {
   count: Int!
   edges: [NestedEdgedCoreResourcePool!]
-}
-
-"""A check related to the schema"""
-type NestedPaginatedCoreSchemaCheck {
-  count: Int!
-  edges: [NestedEdgedCoreSchemaCheck!]!
-  permissions: PaginatedObjectPermission!
-}
-
-"""A validator related to the schema"""
-type NestedPaginatedCoreSchemaValidator {
-  count: Int!
-  edges: [NestedEdgedCoreSchemaValidator!]!
-  permissions: PaginatedObjectPermission!
 }
 
 """A standard check"""
@@ -13585,20 +13284,6 @@ The resource manager contains pools of resources to allow for automatic assignme
 type PaginatedCoreResourcePool {
   count: Int!
   edges: [EdgedCoreResourcePool!]!
-  permissions: PaginatedObjectPermission!
-}
-
-"""A check related to the schema"""
-type PaginatedCoreSchemaCheck {
-  count: Int!
-  edges: [EdgedCoreSchemaCheck!]!
-  permissions: PaginatedObjectPermission!
-}
-
-"""A validator related to the schema"""
-type PaginatedCoreSchemaValidator {
-  count: Int!
-  edges: [EdgedCoreSchemaValidator!]!
   permissions: PaginatedObjectPermission!
 }
 
@@ -25098,333 +24783,6 @@ type Query {
     subscriber_of_groups__name__value: String
     subscriber_of_groups__name__values: [String]
   ): PaginatedCoreResourcePool!
-  CoreSchemaCheck(
-    any__is_protected: Boolean
-    any__owner__id: ID
-    any__source__id: ID
-    any__value: String
-    any__values: [String]
-    conclusion__is_protected: Boolean
-    conclusion__isnull: Boolean
-    conclusion__owner__id: ID
-    conclusion__source__id: ID
-    conclusion__value: String
-    conclusion__values: [String]
-    conflicts__is_protected: Boolean
-    conflicts__isnull: Boolean
-    conflicts__owner__id: ID
-    conflicts__source__id: ID
-    conflicts__value: GenericScalar
-    conflicts__values: [GenericScalar]
-    created_at__is_protected: Boolean
-    created_at__isnull: Boolean
-    created_at__owner__id: ID
-    created_at__source__id: ID
-    created_at__value: DateTime
-    created_at__values: [DateTime]
-    display_label__isnull: Boolean
-    display_label__value: String
-    display_label__values: [String]
-    enriched_conflict_id__is_protected: Boolean
-    enriched_conflict_id__isnull: Boolean
-    enriched_conflict_id__owner__id: ID
-    enriched_conflict_id__source__id: ID
-    enriched_conflict_id__value: String
-    enriched_conflict_id__values: [String]
-    ids: [ID]
-    kind__is_protected: Boolean
-    kind__isnull: Boolean
-    kind__owner__id: ID
-    kind__source__id: ID
-    kind__value: String
-    kind__values: [String]
-    label__is_protected: Boolean
-    label__isnull: Boolean
-    label__owner__id: ID
-    label__source__id: ID
-    label__value: String
-    label__values: [String]
-    limit: Int
-    member_of_groups__description__value: String
-    member_of_groups__description__values: [String]
-    member_of_groups__display_label__isnull: Boolean
-    member_of_groups__display_label__value: String
-    member_of_groups__display_label__values: [String]
-    member_of_groups__group_type__value: String
-    member_of_groups__group_type__values: [String]
-    member_of_groups__ids: [ID]
-    member_of_groups__isnull: Boolean
-    member_of_groups__label__value: String
-    member_of_groups__label__values: [String]
-    member_of_groups__name__value: String
-    member_of_groups__name__values: [String]
-    message__is_protected: Boolean
-    message__isnull: Boolean
-    message__owner__id: ID
-    message__source__id: ID
-    message__value: String
-    message__values: [String]
-    name__is_protected: Boolean
-    name__isnull: Boolean
-    name__owner__id: ID
-    name__source__id: ID
-    name__value: String
-    name__values: [String]
-    """Filter by exact creation timestamp"""
-    node_metadata__created_at: DateTime
-    """Filter for objects created after this timestamp"""
-    node_metadata__created_at__after: DateTime
-    """Filter for objects created before this timestamp"""
-    node_metadata__created_at__before: DateTime
-    """Filter by exact creator account UUID"""
-    node_metadata__created_by__id: ID
-    """Filter by list of creator account UUIDs"""
-    node_metadata__created_by__ids: [ID]
-    """Filter by exact update timestamp"""
-    node_metadata__updated_at: DateTime
-    """Filter for objects updated after this timestamp"""
-    node_metadata__updated_at__after: DateTime
-    """Filter for objects updated before this timestamp"""
-    node_metadata__updated_at__before: DateTime
-    """Filter by exact updater account UUID"""
-    node_metadata__updated_by__id: ID
-    """Filter by list of updater account UUIDs"""
-    node_metadata__updated_by__ids: [ID]
-    offset: Int
-    order: OrderInput
-    origin__is_protected: Boolean
-    origin__isnull: Boolean
-    origin__owner__id: ID
-    origin__source__id: ID
-    origin__value: String
-    origin__values: [String]
-    partial_match: Boolean
-    severity__is_protected: Boolean
-    severity__isnull: Boolean
-    severity__owner__id: ID
-    severity__source__id: ID
-    severity__value: String
-    severity__values: [String]
-    subscriber_of_groups__description__value: String
-    subscriber_of_groups__description__values: [String]
-    subscriber_of_groups__display_label__isnull: Boolean
-    subscriber_of_groups__display_label__value: String
-    subscriber_of_groups__display_label__values: [String]
-    subscriber_of_groups__group_type__value: String
-    subscriber_of_groups__group_type__values: [String]
-    subscriber_of_groups__ids: [ID]
-    subscriber_of_groups__isnull: Boolean
-    subscriber_of_groups__label__value: String
-    subscriber_of_groups__label__values: [String]
-    subscriber_of_groups__name__value: String
-    subscriber_of_groups__name__values: [String]
-    validator__completed_at__is_protected: Boolean
-    validator__completed_at__owner__id: ID
-    validator__completed_at__source__id: ID
-    validator__completed_at__value: DateTime
-    validator__completed_at__values: [DateTime]
-    validator__conclusion__is_protected: Boolean
-    validator__conclusion__owner__id: ID
-    validator__conclusion__source__id: ID
-    validator__conclusion__value: String
-    validator__conclusion__values: [String]
-    validator__display_label__isnull: Boolean
-    validator__display_label__value: String
-    validator__display_label__values: [String]
-    validator__ids: [ID]
-    validator__isnull: Boolean
-    validator__label__is_protected: Boolean
-    validator__label__owner__id: ID
-    validator__label__source__id: ID
-    validator__label__value: String
-    validator__label__values: [String]
-    validator__started_at__is_protected: Boolean
-    validator__started_at__owner__id: ID
-    validator__started_at__source__id: ID
-    validator__started_at__value: DateTime
-    validator__started_at__values: [DateTime]
-    validator__state__is_protected: Boolean
-    validator__state__owner__id: ID
-    validator__state__source__id: ID
-    validator__state__value: String
-    validator__state__values: [String]
-  ): PaginatedCoreSchemaCheck!
-  CoreSchemaValidator(
-    any__is_protected: Boolean
-    any__owner__id: ID
-    any__source__id: ID
-    any__value: String
-    any__values: [String]
-    checks__conclusion__is_protected: Boolean
-    checks__conclusion__owner__id: ID
-    checks__conclusion__source__id: ID
-    checks__conclusion__value: String
-    checks__conclusion__values: [String]
-    checks__created_at__is_protected: Boolean
-    checks__created_at__owner__id: ID
-    checks__created_at__source__id: ID
-    checks__created_at__value: DateTime
-    checks__created_at__values: [DateTime]
-    checks__display_label__isnull: Boolean
-    checks__display_label__value: String
-    checks__display_label__values: [String]
-    checks__ids: [ID]
-    checks__isnull: Boolean
-    checks__kind__is_protected: Boolean
-    checks__kind__owner__id: ID
-    checks__kind__source__id: ID
-    checks__kind__value: String
-    checks__kind__values: [String]
-    checks__label__is_protected: Boolean
-    checks__label__owner__id: ID
-    checks__label__source__id: ID
-    checks__label__value: String
-    checks__label__values: [String]
-    checks__message__is_protected: Boolean
-    checks__message__owner__id: ID
-    checks__message__source__id: ID
-    checks__message__value: String
-    checks__message__values: [String]
-    checks__name__is_protected: Boolean
-    checks__name__owner__id: ID
-    checks__name__source__id: ID
-    checks__name__value: String
-    checks__name__values: [String]
-    checks__origin__is_protected: Boolean
-    checks__origin__owner__id: ID
-    checks__origin__source__id: ID
-    checks__origin__value: String
-    checks__origin__values: [String]
-    checks__severity__is_protected: Boolean
-    checks__severity__owner__id: ID
-    checks__severity__source__id: ID
-    checks__severity__value: String
-    checks__severity__values: [String]
-    completed_at__is_protected: Boolean
-    completed_at__isnull: Boolean
-    completed_at__owner__id: ID
-    completed_at__source__id: ID
-    completed_at__value: DateTime
-    completed_at__values: [DateTime]
-    conclusion__is_protected: Boolean
-    conclusion__isnull: Boolean
-    conclusion__owner__id: ID
-    conclusion__source__id: ID
-    conclusion__value: String
-    conclusion__values: [String]
-    display_label__isnull: Boolean
-    display_label__value: String
-    display_label__values: [String]
-    ids: [ID]
-    label__is_protected: Boolean
-    label__isnull: Boolean
-    label__owner__id: ID
-    label__source__id: ID
-    label__value: String
-    label__values: [String]
-    limit: Int
-    member_of_groups__description__value: String
-    member_of_groups__description__values: [String]
-    member_of_groups__display_label__isnull: Boolean
-    member_of_groups__display_label__value: String
-    member_of_groups__display_label__values: [String]
-    member_of_groups__group_type__value: String
-    member_of_groups__group_type__values: [String]
-    member_of_groups__ids: [ID]
-    member_of_groups__isnull: Boolean
-    member_of_groups__label__value: String
-    member_of_groups__label__values: [String]
-    member_of_groups__name__value: String
-    member_of_groups__name__values: [String]
-    """Filter by exact creation timestamp"""
-    node_metadata__created_at: DateTime
-    """Filter for objects created after this timestamp"""
-    node_metadata__created_at__after: DateTime
-    """Filter for objects created before this timestamp"""
-    node_metadata__created_at__before: DateTime
-    """Filter by exact creator account UUID"""
-    node_metadata__created_by__id: ID
-    """Filter by list of creator account UUIDs"""
-    node_metadata__created_by__ids: [ID]
-    """Filter by exact update timestamp"""
-    node_metadata__updated_at: DateTime
-    """Filter for objects updated after this timestamp"""
-    node_metadata__updated_at__after: DateTime
-    """Filter for objects updated before this timestamp"""
-    node_metadata__updated_at__before: DateTime
-    """Filter by exact updater account UUID"""
-    node_metadata__updated_by__id: ID
-    """Filter by list of updater account UUIDs"""
-    node_metadata__updated_by__ids: [ID]
-    offset: Int
-    order: OrderInput
-    partial_match: Boolean
-    proposed_change__description__is_protected: Boolean
-    proposed_change__description__owner__id: ID
-    proposed_change__description__source__id: ID
-    proposed_change__description__value: String
-    proposed_change__description__values: [String]
-    proposed_change__destination_branch__is_protected: Boolean
-    proposed_change__destination_branch__owner__id: ID
-    proposed_change__destination_branch__source__id: ID
-    proposed_change__destination_branch__value: String
-    proposed_change__destination_branch__values: [String]
-    proposed_change__display_label__isnull: Boolean
-    proposed_change__display_label__value: String
-    proposed_change__display_label__values: [String]
-    proposed_change__ids: [ID]
-    proposed_change__is_draft__is_protected: Boolean
-    proposed_change__is_draft__owner__id: ID
-    proposed_change__is_draft__source__id: ID
-    proposed_change__is_draft__value: Boolean
-    proposed_change__is_draft__values: [Boolean]
-    proposed_change__isnull: Boolean
-    proposed_change__name__is_protected: Boolean
-    proposed_change__name__owner__id: ID
-    proposed_change__name__source__id: ID
-    proposed_change__name__value: String
-    proposed_change__name__values: [String]
-    proposed_change__source_branch__is_protected: Boolean
-    proposed_change__source_branch__owner__id: ID
-    proposed_change__source_branch__source__id: ID
-    proposed_change__source_branch__value: String
-    proposed_change__source_branch__values: [String]
-    proposed_change__state__is_protected: Boolean
-    proposed_change__state__owner__id: ID
-    proposed_change__state__source__id: ID
-    proposed_change__state__value: String
-    proposed_change__state__values: [String]
-    proposed_change__total_comments__is_protected: Boolean
-    proposed_change__total_comments__owner__id: ID
-    proposed_change__total_comments__source__id: ID
-    proposed_change__total_comments__value: BigInt
-    proposed_change__total_comments__values: [BigInt]
-    started_at__is_protected: Boolean
-    started_at__isnull: Boolean
-    started_at__owner__id: ID
-    started_at__source__id: ID
-    started_at__value: DateTime
-    started_at__values: [DateTime]
-    state__is_protected: Boolean
-    state__isnull: Boolean
-    state__owner__id: ID
-    state__source__id: ID
-    state__value: String
-    state__values: [String]
-    subscriber_of_groups__description__value: String
-    subscriber_of_groups__description__values: [String]
-    subscriber_of_groups__display_label__isnull: Boolean
-    subscriber_of_groups__display_label__value: String
-    subscriber_of_groups__display_label__values: [String]
-    subscriber_of_groups__group_type__value: String
-    subscriber_of_groups__group_type__values: [String]
-    subscriber_of_groups__ids: [ID]
-    subscriber_of_groups__isnull: Boolean
-    subscriber_of_groups__label__value: String
-    subscriber_of_groups__label__values: [String]
-    subscriber_of_groups__name__value: String
-    subscriber_of_groups__name__values: [String]
-  ): PaginatedCoreSchemaValidator!
   CoreStandardCheck(
     any__is_protected: Boolean
     any__owner__id: ID
@@ -27886,6 +27244,10 @@ type Query {
     status: [SchemaChangeStatus!]
   ): InfrahubSchemaChanges!
   """
+  Retrieve the stored before-merge result of the branch of the request. Null for the default branch or when none is stored. Requires an authenticated account. Even when the result is not refused, it does not cover data conflicts, which the Data check of the proposed change lists. No validator of a proposed change holds the outcome of the schema checks. If the previous result was complete when you requested the pipeline, wait for a different result ID. The pipeline can reuse a running calculation.
+  """
+  InfrahubSchemaChangeBeforeMergeResult: InfrahubSchemaChangeImpact
+  """
   Retrieve the latest merge application of a branch: running, refused, failed, rolled back or applied. The result does not depend on the branch of the request. The applied application of a merged branch is returned after the branch is deleted. While a branch with this name exists, an application of an earlier branch with the same name is not returned. Null when no application is stored. Requires an authenticated account.
   """
   InfrahubSchemaChangeMergeApplication(
@@ -29210,6 +28572,18 @@ enum SchemaChangeApplicationType {
   REBASE
 }
 
+type SchemaChangeBeforeMergeResultCalculate {
+  ok: Boolean!
+  """
+  True when this request started a calculation. False when a calculation was already scheduled or running for the branch, or when the branch is merging.
+  """
+  started: Boolean!
+  """
+  The calculation or merge task. Null when its ID is unavailable, including during submission.
+  """
+  task: TaskInfo
+}
+
 """
 An event of a schema change: staged, discarded or applied. Holds no operation and no impact.
 """
@@ -29241,7 +28615,7 @@ type SchemaChangeEvent implements EventNodeInterface {
 }
 
 """
-Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than 30 minutes can still be running; an impact whose calculation stopped before it could store its result is also left RUNNING.
+Whether the calculation is running, completed or failed. An interrupted staged impact can remain RUNNING. A before-merge calculation that stopped or did not start in time returns FAILED.
 """
 enum SchemaChangeImpactStatus {
   DONE
@@ -29252,7 +28626,7 @@ enum SchemaChangeImpactStatus {
 """What an impact describes."""
 enum SchemaChangeImpactType {
   """
-  What a merge of the branch would run on the default branch. No query returns it.
+  What a merge of the branch would run on the default branch. Returned by InfrahubSchemaChangeBeforeMergeResult.
   """
   BEFORE_MERGE
   """
@@ -29314,9 +28688,12 @@ enum SchemaChangeMigrationCause {
 }
 
 """
-Why the impact does not count a planned migration: it selects objects by what an earlier migration of the same schema change writes, and the impact counts every migration before any of them runs.
+Why the impact cannot count a planned migration. It selects objects by what an earlier migration writes, and the impact counts every migration before any of them runs.
 """
 enum SchemaChangeMigrationCountUnknownReason {
+  """
+  An earlier step adds or removes an attribute that this migration selects by name.
+  """
   ATTRIBUTE_ADDED_OR_REMOVED
   """
   An earlier migration renames an attribute of the kind of this migration: the attribute that this migration selects by its new name, the attribute whose previous name this migration selects, or any attribute when this migration updates the kind as a whole.
@@ -29396,7 +28773,15 @@ enum SchemaChangeStepDirection {
 """Status of a step of an application or of an impact."""
 enum SchemaChangeStepStatus {
   APPLIED
+  """
+  A step of a before-merge result that the merge would refuse. `error` holds the reason.
+  """
+  CONFLICT
   FAILED
+  """
+  A step of a before-merge result after a step that the merge would refuse.
+  """
+  NOT_CHECKED
   """The merge was refused, or failed before this step started."""
   NOT_REACHED
   """A step of an impact whose validations all passed."""
@@ -29425,7 +28810,7 @@ enum SchemaChangeValidationCause {
 
 """Result of one constraint validation on one schema path."""
 enum SchemaChangeValidationResult {
-  """The validation could not run. `error` holds the reason."""
+  """The validation could not run."""
   ERROR
   FAILED
   PASSED
