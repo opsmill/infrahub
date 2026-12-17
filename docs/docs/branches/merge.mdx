@@ -10,7 +10,9 @@ The merge process creates a permanent record in the commit history that document
 
 Infrahub implements a **"latest-value wins"** merge strategy that optimizes for clarity and efficiency. During a merge, only the most recent value for each changed attribute transfers to the destination branch. The complete change history within the branch doesn't carry over — instead, the final state becomes a single change at the merge point.
 
-When a merge starts, Infrahub blocks writes to the branch and to the default branch, takes the global graph lock and sets the branch status to `MERGING`. It refreshes the branch's diff and checks the merge again against the current default branch, because another branch may have merged after the Proposed Change ran its checks. These checks run before Infrahub changes the schema or the data of the default branch, in this order, and the first one that fails refuses the merge:
+When a merge starts, Infrahub blocks writes to the branch and to the default branch, takes the global graph lock and sets the branch status to `MERGING`. It refreshes the branch's diff, then runs the [pre-merge schema checks](../proposed-changes/overview.mdx#pre-merge-schema-checks) against the current default branch. The merge calculates the result again, including migration counts, because data can change after the Proposed Change ran its checks. It stores the new result on the source branch even when the schema checks refuse the merge.
+
+If more than one condition fails, Infrahub reports the first failure in the following order before changing the default branch.
 
 1. The branch holds no [staged schema change](../schema/stage-a-schema-change.mdx); see [Merges of the branch](../schema/stage-a-schema-change.mdx#merges-of-the-branch). Infrahub also checks this when it receives the merge request, before the merge starts.
 2. Each schema change made on the branch or on the default branch since the branch was created or last rebased can be applied to the schema of the other branch; see [Schema changes that a merge refuses](#schema-changes-that-a-merge-refuses).
@@ -100,7 +102,7 @@ Schema change 'infrainterface_speed_update' (version 3): The validation attribut
 Fix the objects that fail these validations, and merge again.
 ```
 
-The message does not list the objects or their values, and the merge application of a refused merge stores this message without the objects. Change or delete the objects on the default branch that do not comply, or change the schema on the branch, then merge again.
+The merge message omits the objects and their values. To find the objects, read `failing_nodes` for the failed validation in the [pre-merge result](../proposed-changes/overview.mdx#pre-merge-schema-checks) on the source branch. Change or delete the objects that do not comply, or change the schema on the branch, then merge again.
 
 The schema changes of the default branch are not validated before the merge writes. Infrahub checks them after the last schema change, with the schema changes of the branch.
 
@@ -176,9 +178,7 @@ The `status` of the merge application is `RUNNING`, `REFUSED`, `FAILED`, `ROLLED
 
 The query returns `null` when the branch has no merge application, for example because neither branch changed the schema. A merge refused by a conflict stores no merge application.
 
-### Limits of the schema checks at merge
-
-- The **Schema Integrity** check of a Proposed Change does not run the checks of the merge. It combines the schema of the branch with the schema of the default branch, and checks it against the default branch as it was when the branch was created or last rebased. So the check can fail while the merge succeeds, and pass while the merge is refused, for example when both branches added the same attribute, with the same definition, to a kind.
+A passing pre-merge result can remain on the source branch after a rollback. To see why the merge failed, read `merge_application` on `InfrahubSchemaChangeBeforeMergeResult`. It returns the latest merge application, including `error` and `final_validations`.
 
 ## Before the merge starts: repository imports
 
