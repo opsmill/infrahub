@@ -41,4 +41,4 @@ async def test_report_types_do_not_collide_with_node_kinds_of_the_same_name(
     assert isinstance(node_mutation_action_type, GraphQLObjectType)
     assert isinstance(create_payload, GraphQLObjectType)
     assert str(create_payload.fields["action"].type) == "InfrahubNodeMutationAction"
-    assert str(create_payload.fields["affected_nodes"].type) == "[InfrahubAffectedNode!]"
+    assert str(create_payload.fields["affected_nodes"].type) == "[InfrahubAffectedNode!]!"
