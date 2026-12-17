@@ -124,9 +124,7 @@ class DefaultAccountGatherer:
         self.db = db
 
     async def gather(self) -> TelemetryAccountData:
-        # The database object can be shared by every flow a worker runs at once, and a session serves one caller.
-        async with self.db.start_session(read_only=True) as db:
-            return await gather_account_information(db=db)
+        return await gather_account_information(db=self.db)
 
 
 def list_validator_kinds(db: InfrahubDatabase) -> list[str]:
@@ -156,9 +154,7 @@ class DefaultActiveBranchCounter:
         self.db = db
 
     async def gather(self) -> int:
-        # The database object can be shared by every flow a worker runs at once, and a session serves one caller.
-        async with self.db.start_session(read_only=True) as db:
-            return await count_active_branches(db=db)
+        return await count_active_branches(db=self.db)
 
 
 def _component_data(workers: list[WorkerInfo], readings: list[WorkerResourceReading]) -> TelemetryComponentData:
