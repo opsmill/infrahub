@@ -1,6 +1,7 @@
 import { Autocomplete, ListBox, Popover, Select, SelectItem, SelectTrigger } from "@infrahub/ui";
 import { useAtomValue } from "jotai";
 import { useFormContext, useWatch } from "react-hook-form";
+import * as R from "remeda";
 
 import { Col, Row } from "@/shared/components/container";
 import { LabelFormField } from "@/shared/components/form/fields/common";
@@ -11,8 +12,9 @@ import { Badge } from "@/shared/components/ui/badge";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 
 import { PERMISSION_WILDCARD } from "@/entities/permission/domain/model/permission";
-import type { NodeSchema } from "@/entities/schema/domain/model/schema";
-import { namespacesAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
+import type { ModelSchema } from "@/entities/schema/domain/model/schema";
+import { namespacesAtom } from "@/entities/schema/stores/schema.atom";
+import { useAllSchemas } from "@/entities/schema/ui/hooks/use-all-schemas";
 
 const REQUIRED_RULES = { required: true, validate: { required: isRequired } };
 
@@ -25,7 +27,7 @@ export function NamespaceKindFields({
   namespaceDefaultValue,
   kindDefaultValue,
 }: NamespaceKindFieldsProps) {
-  const nodes = useAtomValue(nodeSchemasAtom);
+  const schemas = useAllSchemas();
   const { getValues, setValue } = useFormContext();
 
   const hasSelectedKind = (namespace: string) => {
@@ -33,7 +35,7 @@ export function NamespaceKindFields({
     return (
       namespace === PERMISSION_WILDCARD ||
       name === PERMISSION_WILDCARD ||
-      nodes.some((node) => node.namespace === namespace && node.name === name)
+      schemas.some((schema) => schema.namespace === namespace && schema.name === name)
     );
   };
 
@@ -57,10 +59,7 @@ export function NamespaceKindFields({
         }}
       />
 
-      <KindField
-        defaultValue={kindDefaultValue}
-        onNodePicked={(node) => setNamespace(node.namespace)}
-      />
+      <KindField defaultValue={kindDefaultValue} onNamespaceChange={setNamespace} />
     </>
   );
 }
@@ -127,27 +126,21 @@ function NamespaceField({ defaultValue, onNamespacePicked }: NamespaceFieldProps
 
 interface KindFieldProps {
   defaultValue: FormAttributeValue;
-  onNodePicked: (node: NodeSchema) => void;
+  onNamespaceChange: (namespace: string) => void;
 }
 
-function KindField({ defaultValue, onNodePicked }: KindFieldProps) {
-  const nodes = useAtomValue(nodeSchemasAtom);
+function KindField({ defaultValue, onNamespaceChange }: KindFieldProps) {
+  const schemas = useAllSchemas();
   const { value: namespace } = useWatch({ name: "namespace" });
-  const isEveryNamespace = namespace === null || namespace === PERMISSION_WILDCARD;
+  const hasNamespace = namespace !== null && namespace !== PERMISSION_WILDCARD;
 
   const items = [
     {
       id: PERMISSION_WILDCARD,
-      label: isEveryNamespace ? "All kinds" : `All kinds in ${namespace}`,
+      label: hasNamespace ? `All kinds in ${namespace}` : "All kinds",
       namespace: null,
     },
-    ...nodes
-      .filter((node) => isEveryNamespace || node.namespace === namespace)
-      .map((node) => ({
-        id: node.kind,
-        label: node.label ?? node.name,
-        namespace: node.namespace,
-      })),
+    ...getKindItems(schemas, namespace),
   ];
 
   return (
@@ -157,10 +150,7 @@ function KindField({ defaultValue, onNodePicked }: KindFieldProps) {
       defaultValue={defaultValue}
       render={({ field }) => {
         const { value: name } = field.value;
-        const selectedNode = nodes.find(
-          (node) => node.namespace === namespace && node.name === name
-        );
-        const isListed = name === null || name === PERMISSION_WILDCARD || !!selectedNode;
+        const isListed = name === null || items.some(({ id }) => id === name);
 
         return (
           <Col>
@@ -169,11 +159,12 @@ function KindField({ defaultValue, onNodePicked }: KindFieldProps) {
             <Select
               aria-label="Kind"
               placeholder=""
-              value={selectedNode?.kind ?? name}
+              value={name}
               onChange={(id) => {
-                const node = nodes.find(({ kind }) => kind === id);
-                field.onChange(updateFormFieldValue(node?.name ?? String(id), defaultValue));
-                if (node) onNodePicked(node);
+                const schema =
+                  namespace === null ? schemas.find(({ kind }) => kind === id) : undefined;
+                field.onChange(updateFormFieldValue(schema?.name ?? String(id), defaultValue));
+                if (schema) onNamespaceChange(schema.namespace);
               }}
             >
               <FormInput>
@@ -209,4 +200,23 @@ function KindField({ defaultValue, onNodePicked }: KindFieldProps) {
       }}
     />
   );
+}
+
+function getKindItems(schemas: ModelSchema[], namespace: string | null) {
+  if (namespace === PERMISSION_WILDCARD) {
+    return R.unique(schemas.map(({ name }) => name)).map((name) => ({
+      id: name,
+      label: name,
+      namespace: null,
+    }));
+  }
+
+  return schemas
+    .filter((schema) => namespace === null || schema.namespace === namespace)
+    .map((schema) => ({
+      // A name is only unique within its namespace.
+      id: namespace === null ? schema.kind : schema.name,
+      label: schema.label ?? schema.name,
+      namespace: schema.namespace,
+    }));
 }

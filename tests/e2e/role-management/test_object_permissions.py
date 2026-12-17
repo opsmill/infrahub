@@ -46,8 +46,6 @@ class TestObjectPermissionsCrud:
         namespace_select = form.get_by_role("button", name=re.compile(r"Namespace$"))
         kind_select = form.get_by_role("button", name=re.compile(r"Kind$"))
         action_select = form.get_by_role("combobox", name="Action *")
-        await namespace_select.click()
-        await admin_page.get_by_role("option", name="All namespaces").click()
         await kind_select.click()
         # The list's search field takes the focus when the list opens.
         await admin_page.keyboard.type("tag")

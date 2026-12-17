@@ -10,6 +10,8 @@ import {
   genericSchemasAtom,
   namespacesAtom,
   nodeSchemasAtom,
+  profileSchemasAtom,
+  templateSchemasAtom,
 } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../tests/components/render";
@@ -22,7 +24,12 @@ import {
   generateObjectPermissionSchema,
   INFRA_NAMESPACE,
 } from "../../../../tests/fake/object-permission";
-import { generateNodeSchema } from "../../../../tests/fake/schema";
+import {
+  generateGenericSchema,
+  generateNodeSchema,
+  generateProfileSchema,
+  generateTemplateSchema,
+} from "../../../../tests/fake/schema";
 import { ObjectPermissionForm } from "./object-permissions-form";
 
 vi.mock("@/entities/nodes/object/domain/use-cases/create-object");
@@ -37,6 +44,13 @@ const DECISION_DESCRIPTIONS = [
 ];
 
 const DCIM_NAMESPACE = { name: "Dcim", user_editable: true };
+
+const DCIM_DEVICE = generateNodeSchema({
+  kind: "DcimDevice",
+  name: "Device",
+  namespace: "Dcim",
+  label: "Device",
+});
 
 const savedPermission = {
   id: "permission-id",
@@ -55,7 +69,9 @@ describe("ObjectPermissionForm", () => {
         label: "Device",
       }),
     ]);
-    store.set(genericSchemasAtom, []);
+    store.set(genericSchemasAtom, [generateGenericSchema()]);
+    store.set(profileSchemasAtom, [generateProfileSchema()]);
+    store.set(templateSchemasAtom, [generateTemplateSchema()]);
     store.set(namespacesAtom, [INFRA_NAMESPACE, DCIM_NAMESPACE]);
     vi.mocked(createObject).mockResolvedValue(savedPermission);
     vi.mocked(updateObject).mockResolvedValue(savedPermission);
@@ -72,6 +88,9 @@ describe("ObjectPermissionForm", () => {
     // The form throws when its schema is missing, so it must be unmounted before the schemas are cleared.
     await cleanup();
     store.set(nodeSchemasAtom, []);
+    store.set(genericSchemasAtom, []);
+    store.set(profileSchemasAtom, []);
+    store.set(templateSchemasAtom, []);
     store.set(namespacesAtom, []);
     vi.resetAllMocks();
   });
@@ -202,20 +221,120 @@ describe("ObjectPermissionForm", () => {
     await expect.poll(() => component.getByText("Required").elements().length).toBe(0);
   });
 
-  test("picking a kind under every namespace narrows the permission to that kind's namespace", async () => {
+  test("without a namespace, kinds that share a name are told apart by their namespace", async () => {
     // GIVEN
+    store.set(nodeSchemasAtom, (nodes) => [...nodes, DCIM_DEVICE]);
+    const component = await render(<ObjectPermissionForm />);
+    await component.getByRole("button", { name: /Kind$/ }).click();
+    await component.getByRole("option", { name: "Device Dcim" }).click();
+
+    // WHEN
+    await component.getByRole("button", { name: "Save" }).click();
+
+    // THEN
+    await expect
+      .poll(() => createObject)
+      .toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            namespace: { value: "Dcim" },
+            name: { value: "Device" },
+          }),
+        })
+      );
+  });
+
+  test("under every namespace, kinds that share a name are one choice that covers them all", async () => {
+    // GIVEN
+    store.set(nodeSchemasAtom, (nodes) => [...nodes, DCIM_DEVICE]);
     const component = await render(<ObjectPermissionForm />);
     await component.getByRole("button", { name: /Namespace$/ }).click();
     await component.getByRole("option", { name: "All namespaces" }).click();
     await component.getByRole("button", { name: /Kind$/ }).click();
+    await component.getByRole("option", { name: /^Device/ }).click();
 
     // WHEN
-    await component.getByRole("option", { name: /^Device/ }).click();
+    await component.getByRole("button", { name: "Save" }).click();
 
     // THEN
     await expect
-      .element(component.getByRole("button", { name: /Namespace$/ }))
-      .toHaveTextContent("Infra");
+      .poll(() => createObject)
+      .toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ namespace: { value: "*" }, name: { value: "Device" } }),
+        })
+      );
+  });
+
+  test("a profile picked in its namespace is not mistaken for the kind it belongs to", async () => {
+    // GIVEN
+    store.set(nodeSchemasAtom, (nodes) => [...nodes, generateNodeSchema({ kind: "BuiltinTag" })]);
+    const component = await render(
+      <ObjectPermissionForm
+        currentObject={generateObjectPermissionObject({
+          namespace: generateNodeAttributeWithMetadata({ value: "Profile" }),
+          name: generateNodeAttributeWithMetadata({ value: "*" }),
+        })}
+      />
+    );
+    await component.getByRole("button", { name: /Kind$/ }).click();
+    await component.getByRole("option", { name: /^Profile Tag/ }).click();
+
+    // WHEN
+    await component.getByRole("button", { name: "Save" }).click();
+
+    // THEN
+    await expect
+      .poll(() => updateObject)
+      .toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ name: { value: "BuiltinTag" } }),
+        })
+      );
+  });
+
+  test.each([
+    { type: "generic", label: /^Interface/, namespace: "Infra", name: "Interface" },
+    { type: "profile", label: /^Profile Tag/, namespace: "Profile", name: "BuiltinTag" },
+    { type: "template", label: /^Object template Tag/, namespace: "Template", name: "BuiltinTag" },
+  ])("a permission can cover a $type", async ({ label, namespace, name }) => {
+    // GIVEN
+    const component = await render(<ObjectPermissionForm />);
+    await component.getByRole("button", { name: /Kind$/ }).click();
+    await component.getByRole("option", { name: label }).click();
+
+    // WHEN
+    await component.getByRole("button", { name: "Save" }).click();
+
+    // THEN
+    await expect
+      .poll(() => createObject)
+      .toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ namespace: { value: namespace }, name: { value: name } }),
+        })
+      );
+  });
+
+  test("narrowing a permission on a generic to its namespace keeps the generic", async () => {
+    // GIVEN
+    const component = await render(
+      <ObjectPermissionForm
+        currentObject={generateObjectPermissionObject({
+          namespace: generateNodeAttributeWithMetadata({ value: "*" }),
+          name: generateNodeAttributeWithMetadata({ value: "Interface" }),
+        })}
+      />
+    );
+    await component.getByRole("button", { name: /Namespace$/ }).click();
+
+    // WHEN
+    await component.getByRole("option", { name: "Infra", exact: true }).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("button", { name: /Kind$/ }))
+      .toHaveTextContent("InterfaceInfra");
   });
 
   test("a namespace that lacks the chosen kind clears the kind", async () => {
@@ -279,6 +398,26 @@ describe("ObjectPermissionForm", () => {
     await expect
       .element(component.getByRole("button", { name: /Kind$/ }))
       .toHaveTextContent("Circuit");
+  });
+
+  test("a stored name equal to another kind's full name stays a separate choice", async () => {
+    // GIVEN
+    const currentObject = generateObjectPermissionObject({
+      namespace: generateNodeAttributeWithMetadata({ value: "*" }),
+      name: generateNodeAttributeWithMetadata({ value: "InfraDevice" }),
+    });
+    const component = await render(<ObjectPermissionForm currentObject={currentObject} />);
+
+    // WHEN
+    await component.getByRole("button", { name: /Kind$/ }).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("option", { name: "InfraDevice", exact: true }))
+      .toHaveAttribute("aria-selected", "true");
+    await expect
+      .element(component.getByRole("option", { name: /^Device/ }))
+      .toHaveAttribute("aria-selected", "false");
   });
 
   test("editing a permission on one kind in every namespace keeps its namespace", async () => {
