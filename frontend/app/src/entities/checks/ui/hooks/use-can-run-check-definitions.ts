@@ -15,7 +15,9 @@ export function useCanRunCheckDefinitions(): CheckRunPermission {
   const { isAuthenticated } = useAuth();
   const { currentBranch } = useCurrentBranch();
   const isDefaultBranch = !!currentBranch.is_default;
-  const permissionQuery = useGetObjectPermissions(CHECK_INSTANCE_KIND);
+  const permissionQuery = useGetObjectPermissions(CHECK_INSTANCE_KIND, {
+    enabled: isAuthenticated,
+  });
   const editDefaultBranchQuery = useHasGlobalPermission(EDIT_DEFAULT_BRANCH, {
     enabled: isAuthenticated && isDefaultBranch,
   });

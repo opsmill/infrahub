@@ -40,6 +40,18 @@ describe("useCanRunCheckDefinitions", () => {
     vi.mocked(hasGlobalPermission).mockResolvedValue(true);
   });
 
+  test("does not request the Check Instance permission for a signed-out user", async () => {
+    // GIVEN
+    vi.mocked(useAuth).mockReturnValue({ isAuthenticated: false } as ReturnType<typeof useAuth>);
+
+    // WHEN
+    const { result } = await renderOnBranch(generateBranch());
+
+    // THEN
+    expect(result.current).toEqual({ isAllowed: false, message: "Sign in to run checks" });
+    expect(getObjectPermissions).not.toHaveBeenCalled();
+  });
+
   test("allows the run when the Check Instance permission request fails", async () => {
     // GIVEN
     vi.mocked(getObjectPermissions).mockRejectedValue(new Error("Network error"));

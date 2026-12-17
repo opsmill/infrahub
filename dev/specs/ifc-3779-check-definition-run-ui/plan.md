@@ -35,7 +35,8 @@ definition page's Run button, which no test covers today. Decisions and rejected
 
 **Performance Goals**: Opening a node's Actions menu sends at most two more requests (check definitions targeting
 the node, and the CheckInstance permission), and only when the user is signed in. The check definitions request is
-sent only when the permission allows a run.
+sent only when the permission allows a run. On the default branch, the `edit_default_branch` request is not an extra
+one: the "Generators" section sends the same query, with the same query key.
 
 **Constraints**:
 - `CoreCheckDefinitionRun` waits for the run by default, so the UI passes `wait_until_completion: false` to get the
