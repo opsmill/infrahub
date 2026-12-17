@@ -558,8 +558,8 @@ update of a proposed change to `merged`, called before the proposed change is se
 ```python
 class StagedSchemaProvider:
     def __init__(
-        self, *, versions: StagedSchemaVersionReader, schema_changes: StagedSchemaChangeReader,
-        schema_reader: BranchSchemaStateReader, operation_checker: StagedOperationFitChecker,
+        self, *, versions: StagedSchemaVersionReader, gate: StagedApplyGate,
+        schema_reader: BranchSchemaOwnCacheReader, operation_checker: StagedOperationFitChecker,
         cache: StagedSchemaCache, default_branch_name: str,
     ) -> None: ...
     async def get(self, *, branch: Branch) -> SchemaBranch: ...
@@ -580,14 +580,18 @@ class StagedSchemaCache:
 ```
 
 `build_staged_schema_provider(*, db, schema_manager, lock_registry, registry_reloader,
-default_branch_name, cache)` builds the provider. `versions` and `schema_changes` are
-`SchemaChangeRepository`: `get_staged_schema_version(*, branch, default_branch) -> StagedSchemaVersion`
+default_branch_name, cache, infrahub_cache, worker_liveness)` builds the provider. `versions` is
+`SchemaChangeRepository`, and `gate` is `build_staged_apply_gate` of the same database, cache and
+worker liveness: `get_staged_schema_version(*, branch, default_branch) -> StagedSchemaVersion`
 (`SchemaChangeStagedVersionQuery`) reads, in one statement that starts from the `Branch(name)` index,
 the `schema_hash.main` that the branch stores, the one that the default branch stores, and the ID of
 the branch's staged change (`None` when it holds none), and raises `BranchNotFoundError` for a branch
 that is not stored or is being deleted. The cache entry is current when both hashes and the ID are
-those it was built from. On a build, the provider reads the staged change, then the copies of the
-schemas of the branch and of the default branch through `schema_reader.read(branch_name=...)`, so
+those it was built from. On a build, the provider reads the staged change through
+`gate.refuse_unfinished_apply(branch_name=...)`, which raises `StagedSchemaChangeApplyUnfinishedError`
+(HTTP 422) while an apply of it runs or after one stopped, because the apply saves the schema of the
+branch before it marks the change applied. It then reads the copies of the schemas of the branch and
+of the default branch through `schema_reader.read_with_own_cache(branch_name=...)`, so
 neither the check nor the processing works on the registry's objects. The operation checker of the
 view, built with `SchemaChangeApplier(processor=SavedSchemaProcessor())`, checks and processes the
 schema once and
@@ -599,7 +603,7 @@ error; both raise `StagedSchemaChangeInvalidError`, and the earlier cache entry 
 Raises `StagedSchemaChangeNotFoundError` (HTTP 404) when the branch has no staged change, with the
 next step `STAGED_SCHEMA_VIEW_NOT_FOUND_NEXT_STEP` ("Stage schema files on the branch with POST
 /api/schema/stage, or read the schema without staged=true."), and drops the branch's entry then and
-when the version read raises `BranchNotFoundError`. When the operations do not fit, it reads the
+when the version read or the schema read raises `BranchNotFoundError`. When the operations do not fit, it reads the
 version again before it raises: a change that is no longer staged gives the 404, and a change that a
 staging replaced is built once more. It raises `StagedSchemaChangeInvalidError` (HTTP 422) with the invalid operations or the schema error. With
 invalid operations, the error holds one entry of `errors` for each, and `error_extensions` holds its

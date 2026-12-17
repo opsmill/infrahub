@@ -747,7 +747,9 @@ they do from the registry schema.
    The default branch's hash is part of the check because processing reads the default branch's
    schema (`validate_attribute_parameters` resolves a number pool through it,
    `core/schema/schema_branch.py`).
-3. Otherwise reads the operations, then the schemas of the branch and of the default branch through
+3. Otherwise reads the operations through `StagedApplyGate.refuse_unfinished_apply`, which refuses
+   them while an apply runs or after one stopped, because the apply saves the schema of the branch
+   before it marks the change applied, then the schemas of the branch and of the default branch through
    `BranchSchemaReader.read_with_own_cache` (R5), which refreshes the branch from the database when the
    registry holds another hash and copies the schema with `SchemaBranch.duplicate_with_own_cache`
    under the schema lock, with no await between the read and the copy. A registry refresh
