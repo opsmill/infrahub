@@ -275,6 +275,9 @@ of an account group count as a member of every account group above it.
   each group of the account up to the groups above it. So the roles of the parent groups and
   `PermissionManager.get_group_ids` follow the same rule.
 - `fetch_permissions` and `PermissionManager.get_group_ids` read the setting and pass it as `group_tree`.
+- The object permissions read the tree on the branch of the request. The global permissions and
+  `PermissionManager.get_group_ids` read it on the default branch. So a change of the tree on another branch
+  changes the object roles on that branch, and gives no owner rights there.
 - The walk follows the `hierarchy` edges from a group to its parent only. A member of a parent group gets nothing
   from its subgroups.
 - The walk stops after `database.max_depth_search_hierarchy` levels.
