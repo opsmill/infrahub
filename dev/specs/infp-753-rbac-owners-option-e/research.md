@@ -250,7 +250,7 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 - Decision (FR-051): a new setting on `config.py::SecuritySettings`, off by default. The earlier draft named it `account_group_tree` (`INFRAHUB_SECURITY_ACCOUNT_GROUP_TREE`).
   - `CoreAccountGroup` inherits the hierarchical `CoreGroup`, so it already has a parent and children.
   - With the setting on, the permission queries of `core/account.py` start from the direct groups of the account and add their ancestors. Membership counts downward only.
-  - The same set of groups identifies the user for owners. The change check receives it.
+  - The groups that identify the user for owners come from the default branch, as for the global permissions. So a change of the groups or of the tree on another branch gives no owner rights on that branch. The object permissions read the groups and the tree on the branch of the request. The change check receives the groups of the default branch. Decision of the maintainer on 2026-12-17, from the review of pull request 3.
   - The groups load one time for each request, with the permissions.
 - Report (FR-052): a command `infrahub db account-group-tree-report` in `cli/db.py`. It lists the users who would gain roles, and the roles. It reads the tree, so it works with the setting off.
 - Sign-in does not change: it creates groups with no parent (spec, "Out of scope").

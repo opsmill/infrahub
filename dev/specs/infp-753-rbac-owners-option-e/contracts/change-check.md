@@ -117,6 +117,7 @@ Call sites of the implementation that the table does not name:
 - `ChangeCheckCommunity.check` does no database read (FR-043, SC-008).
 - The check does not change data.
 - The identity of the user holds the account ID and gives the IDs of its groups through `get_group_ids`, which reads them at its first call. With the group tree setting on, it also gives the groups above them (FR-051).
+- `get_group_ids` reads the groups and the tree on the default branch, as for the global permissions. So a change of the groups on another branch gives no owner rights on that branch (R-17).
 
 ## Known limits
 
