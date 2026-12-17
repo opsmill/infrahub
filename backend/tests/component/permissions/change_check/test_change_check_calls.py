@@ -14,7 +14,14 @@ from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
 from infrahub.graphql.error_formatter import format_graphql_errors
 from infrahub.graphql.initialization import prepare_graphql_params
-from infrahub.permissions.change_check.models import ChangeSet, ItemChange, LinkChange, LinkEnd, OwnerChange
+from infrahub.permissions.change_check.models import (
+    ChangeSet,
+    ItemChange,
+    LinkChange,
+    LinkEnd,
+    MoveChange,
+    OwnerChange,
+)
 from infrahub.pools.number_pool_repository import NumberPoolRepository
 from infrahub.services import InfrahubServices
 from tests.adapters.event import MemoryInfrahubEvent
@@ -150,6 +157,12 @@ mutation($id: String!, $name: String!, $child: String!) {
 UPDATE_CHILDREN = """
 mutation($id: String!, $child: String!) {
     %(kind)sUpdate(data: {id: $id, %(field)s: [{id: $child}]}) { ok }
+}
+"""
+
+SET_GROUP_PARENT = """
+mutation($id: String!, $parent: String!) {
+    CoreStandardGroupUpdate(data: {id: $id, parent: {id: $parent}}) { ok }
 }
 """
 
@@ -530,6 +543,60 @@ class TestChangeCheckCalls:
         assert await _peer_ids(db, dataset.branch, old_parent, case.children_field) == {child.id}
         assert await _peer_ids(db, dataset.branch, new_parent, case.children_field) == set()
         assert recording_change_check.calls == []
+
+    async def test_move_in_a_hierarchy_names_the_field_of_each_end_of_the_link(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        """The `parent` and the `children` of a hierarchy share one identifier."""
+        old_parent, new_parent, child = await _parents_and_child(db=db, kind=GROUP, name="tree-move")
+        orphan = await add_node(db=db, kind=GROUP, name="tree-move-orphan")
+
+        moved = await _run(db, dataset, SET_GROUP_PARENT, {"id": child.id, "parent": new_parent.id})
+        adopted = await _run(
+            db,
+            dataset,
+            UPDATE_CHILDREN % {"kind": GROUP, "field": "children"},
+            {"id": old_parent.id, "child": orphan.id},
+        )
+
+        assert [moved.errors, adopted.errors] == [None, None]
+        assert await _peer_ids(db=db, branch=dataset.branch, node=child, name="parent") == {new_parent.id}
+        assert await _peer_ids(db=db, branch=dataset.branch, node=orphan, name="parent") == {old_parent.id}
+        identifier = "parent__child"
+        child_end = LinkEnd(node_id=child.id, kind=GROUP, field="parent")
+        assert recording_change_check.change_sets == [
+            ChangeSet(
+                items=(ItemChange(node_id=child.id, kind=GROUP, action=PermissionAction.UPDATE, field="parent"),),
+                links=(
+                    LinkChange(
+                        identifier=identifier,
+                        source=child_end,
+                        peer=LinkEnd(node_id=old_parent.id, kind=GROUP, field="children"),
+                    ),
+                    LinkChange(
+                        identifier=identifier,
+                        source=child_end,
+                        peer=LinkEnd(node_id=new_parent.id, kind=GROUP, field="children"),
+                    ),
+                ),
+                moves=(
+                    MoveChange(node_id=child.id, kind=GROUP, old_parent_id=old_parent.id, new_parent_id=new_parent.id),
+                ),
+            ),
+            ChangeSet(
+                items=(
+                    ItemChange(node_id=old_parent.id, kind=GROUP, action=PermissionAction.UPDATE, field="children"),
+                ),
+                links=(
+                    LinkChange(
+                        identifier=identifier,
+                        source=LinkEnd(node_id=old_parent.id, kind=GROUP, field="children"),
+                        peer=LinkEnd(node_id=orphan.id, kind=GROUP, field="parent"),
+                    ),
+                ),
+                moves=(MoveChange(node_id=orphan.id, kind=GROUP, old_parent_id=None, new_parent_id=old_parent.id),),
+            ),
+        ]
 
     async def test_delete_gives_every_node_of_the_cascade_before_the_delete(
         self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
