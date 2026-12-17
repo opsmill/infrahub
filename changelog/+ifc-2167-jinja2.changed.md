@@ -1,0 +1,1 @@
+The task manager no longer lists an automation for a Jinja2 computed attribute that reads only the fields of its own object, and `infrahub upgrade` deletes the existing ones without recomputing any value.
