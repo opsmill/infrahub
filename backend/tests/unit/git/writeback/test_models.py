@@ -444,7 +444,7 @@ def test_widen_marker_stores_the_name_of_its_reason() -> None:
     stored = held.model_dump(mode="json")
 
     assert stored == {
-        "format": 2,
+        "format": 1,
         "next_hold_seq": 1,
         "artifact_definitions": [],
         "generator_definitions": [],
@@ -472,7 +472,26 @@ def test_stored_format_1_reads_as_format_2_with_no_held_check_definitions() -> N
     assert held == HeldRegeneration(next_hold_seq=3, artifact_definitions=_artifacts(("a1", 2)))
     assert held.format == 2
     assert held.check_definitions == ()
-    assert held.model_dump(mode="json")["format"] == 2
+    assert held.model_dump(mode="json")["format"] == 1
+
+
+@pytest.mark.parametrize(
+    ("check_definitions", "expected_format"),
+    [
+        pytest.param((), 1, id="no_held_check_definition_is_stored_as_format_1"),
+        pytest.param(_artifacts(("c1", 1)), 2, id="a_held_check_definition_is_stored_as_format_2"),
+    ],
+)
+def test_stored_format_depends_on_the_held_check_definitions(
+    check_definitions: tuple[HeldItem, ...], expected_format: int
+) -> None:
+    held = HeldRegeneration(next_hold_seq=2, check_definitions=check_definitions)
+
+    stored = held.model_dump(mode="json")
+
+    assert stored["format"] == expected_format
+    assert held.format == 2
+    assert HeldRegeneration.model_validate(stored) == held
 
 
 def test_held_check_definition_makes_the_regeneration_not_empty() -> None:

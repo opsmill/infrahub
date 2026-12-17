@@ -267,6 +267,11 @@ class HeldRegeneration(BaseModel):
             return {**value, "format": 2}
         return value
 
+    @field_serializer("format")
+    def _stored_format(self, value: int) -> int:
+        # The previous release reads only format 1 and ignores the empty list of check definitions.
+        return value if self.check_definitions else 1
+
     @property
     def is_empty(self) -> bool:
         return not (
