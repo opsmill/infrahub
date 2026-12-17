@@ -182,6 +182,12 @@ mutation($id: String!, $value: String!) {
 }
 """
 
+UPDATE_NUMBER_POOL = """
+mutation($data: CoreNumberPoolUpdateInput!) {
+    CoreNumberPoolUpdate(data: $data) { ok }
+}
+"""
+
 
 @dataclass
 class ParentSideAddCase:
@@ -941,6 +947,49 @@ class TestChangeCheckCalls:
         assert writes_call.change_set.links == (range_link(range_id=new_id),)
         assert writes_call.change_set.created_node_ids == (new_id,)
         assert writes_call.in_transaction
+
+    async def test_refused_range_delete_writes_nothing(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        pool_data = {
+            "name": {"value": "pool-with-refused-delete"},
+            "node": {"value": DEVICE},
+            "node_attribute": {"value": "height"},
+            "ranges": [
+                {"start": 300, "end": 310, "allocation_weight": 1000},
+                {"start": 320, "end": 330, "allocation_weight": 1000},
+            ],
+        }
+        created = await _run(db, dataset, CREATE_NUMBER_POOL_WITH_BOUNDS, {"data": pool_data})
+        assert created.errors is None
+        assert created.data
+        pool_id = created.data["CoreNumberPoolCreate"]["object"]["id"]
+        repository = NumberPoolRepository(db=db)
+        first_id, second_id = [pool_range.get_id() for pool_range in await repository.get_ranges(pool_id=pool_id)]
+        recording_change_check.refused_node_actions = {PermissionAction.DELETE}
+
+        result = await _run(
+            db,
+            dataset,
+            UPDATE_NUMBER_POOL,
+            {
+                "data": {
+                    "id": pool_id,
+                    "name": {"value": "pool-with-refused-delete-renamed"},
+                    "ranges": [{"start": 300, "end": 310, "allocation_weight": 2000}],
+                }
+            },
+        )
+
+        assert [error["message"] for error in _formatted_errors(result)] == [
+            "Only the owners can delete a node of CoreNumberPoolRange"
+        ]
+        pool = await NodeManager.get_one(db=db, id=pool_id, branch=dataset.branch, raise_on_error=True)
+        assert pool.get_attribute("name").value == "pool-with-refused-delete"
+        assert [
+            (pool_range.get_id(), pool_range.start.value, pool_range.end.value, pool_range.allocation_weight.value)
+            for pool_range in await repository.get_ranges(pool_id=pool_id)
+        ] == [(first_id, 300, 310, 1000), (second_id, 320, 330, 1000)]
 
     async def test_request_without_an_account_session_is_not_checked(
         self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
