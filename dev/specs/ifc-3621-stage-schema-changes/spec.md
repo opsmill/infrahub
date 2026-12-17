@@ -153,7 +153,7 @@ the schema without it, and compare.
   built against a half-merged schema.
 - A branch merged with `force` while a change is staged: the change stays until the branch is
   deleted, and discard is refused, because a merged branch accepts no changes.
-- Data changes after the calculation: the counts of FR-008 go up. A constraint that
+- Data changes after the calculation: the field of FR-008 returns true. A constraint that
   involves a relationship to a peer of another kind is not covered.
 - A checker raises an exception: the validation is stored as an error. Today the merge
   constraints record it as a failing node with the ID `"unknown"`
@@ -237,7 +237,9 @@ Each requirement is followed by how it is verified.
   today. A new field `impact` on the schema change MUST return its impact, and returns null for a
   schema change that has none. No separate query is added. A new field `expected_version` on the
   schema change MUST return, for a staged change, the version an apply would assign when the field
-  is read: the branch's highest applied version plus one, as for any other apply. It is null for
+  is read, as for any other apply: the branch's highest applied version plus one, or, for a branch
+  with no applied schema change, the highest version of the default branch at its `branched_from`
+  plus one, or 1. It is null for
   a schema change that is not staged. The validations of a step of the impact MUST be read in
   pages, with a new argument that filters them by constraint name, and their failing nodes in
   pages. A failing node MUST be named only to a viewer with `view` permission on its kind; other
@@ -257,28 +259,33 @@ Each requirement is followed by how it is verified.
   the hash of the schema it used (owner, 2026-12-12). *Verify:* a schema load, a rebase and a merge
   into the branch each set it; a data change does not; a calculation on a worker whose registry
   holds an older schema of the branch calculates on the stored schema.
-- **FR-008**: The impact MUST return, in a field separate from `out_of_date`, one count for each
-  kind that a migration or a validation of the impact names: the number of nodes of that kind,
-  including the kinds that inherit from it, that were created, changed or deleted since the
-  calculation on the branch the change is staged on and on the global branch. There is no count for the default branch when the
-  change is staged on a user branch: a user branch reads the default branch only as of
-  `branched_from` (`backend/infrahub/core/branch/models.py:288`), and a rebase already sets
-  `out_of_date`. On the default branch, the count is the default branch's own changes. The
-  field's description MUST state that a constraint involving a peer of another kind is not
-  covered. Example: after the calculation of "make `serial` mandatory" on `add-serial`, someone
-  sets a serial on 4 devices on `add-serial` and changes 30 devices on main; the field returns
-  `DcimDevice` with 4. *Verify:*
-  - a change to a node of a named kind on the branch is counted for that kind, and so are a node
-    of that kind created and one deleted;
-  - a change to a node of another kind is not counted;
-  - for a user branch, a change on main is not counted;
-  - with more changed edges than the limit below, every entry returns `more: true` and a count no
-    higher than the true one.
+- **FR-008**: The impact MUST return, in a Boolean field `data_changed` separate from
+  `out_of_date`, whether a node of a kind that a migration or a validation of the impact names,
+  including the kinds that inherit from it, was created, changed or deleted since the calculation
+  on the branch the change is staged on or on the global branch
+  (`backend/infrahub/core/schema_change/staging/data_change_checker.py`). The changes on the
+  default branch are not read when the change is staged on a user branch: a user branch reads the
+  default branch only as of `branched_from` (`backend/infrahub/core/branch/models.py:288`), and a
+  rebase already sets `out_of_date`. On the default branch, the field reads the default branch's
+  own changes. The field is null while the calculation runs or when it failed. The field's
+  description MUST state that a change to a peer of another kind is not read, although a
+  constraint can involve it. Example: after the calculation of "make `serial` mandatory" on
+  `add-serial`, someone sets a serial on 4 devices on `add-serial`; the field returns true. When
+  the only changes are to 30 devices on main, it returns false. *Verify:*
+  - a change to a node of a named kind on the branch returns true, and so do a node of that kind
+    created and one deleted;
+  - a change to a node of another kind returns false;
+  - for a user branch, a change on main returns false;
+  - with more changed edges than the limit below and none of the edges read changing a node of a
+    named kind, the field returns null.
 
-  The count MUST read at most a fixed number of changed edges (owner, 2026-12-12), so reading it
-  costs the same however old the impact is. When it reaches that number, every entry returns
-  `more: true`, and its count is a lower bound; the field's description says so. The SC-001
-  benchmark also measures this count, with an old impact and many writes on other branches.
+  The check MUST read at most a fixed number of changed edges of every branch,
+  `SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT` (owner, 2026-12-12), so reading it costs the same
+  however old the impact is. It stops at the first edge read that changes a node of a named kind
+  and returns true. When no edge read does and more edges changed after the calculation than that
+  number, the field returns null, because the check cannot tell; the field's description says so.
+  The SC-001 benchmark also measures this check, with an old impact and many writes on other
+  branches.
 - **FR-009**: The impact MUST return a list of invalid operations: one entry for each operation
   that no longer fits the branch's current schema, with the operation's position, a reason and the
   branch's current value. The reasons are:
@@ -319,11 +326,17 @@ Each requirement is followed by how it is verified.
 - **FR-010**: A GraphQL mutation MUST recalculate the impact as a workflow that returns a task ID.
   A recalculation still running when the staged change is replaced MUST NOT store its impact.
   When the workflow of a staging or a recalculation cannot be submitted, the impact MUST be set to
-  `failed` with the text "The calculation could not be started.", and the request returns the
-  error. An impact that stays `running` because its worker stopped is replaced by a
-  recalculation; the description of the impact's status MUST say that an impact `running` for
-  longer than the calculation lock's time to live did not finish and can be recalculated (owner,
-  2026-12-12). *Verify:* replace the change during a recalculation and read only the new change's
+  `failed` with the text "The calculation could not be started."; a recalculation fails with
+  `StagedImpactNotSubmittedError`, raised from the error of the submission. A staging answers 202 with the schema change ID and a null task ID when
+  the impact was set to `failed` (owner, branch 2 review 2.3). When setting the impact to `failed`
+  also raises, the impact stays `running` and the staging fails with `StagedImpactNotSubmittedError`;
+  the schema change stays staged (`stager.py` and `calculation_submitter.py` in
+  `backend/infrahub/core/schema_change/staging/`). An impact that stays `running` because its worker stopped is replaced by a
+  recalculation; the calculation renews its lock while it runs, and the description of the
+  impact's status MUST say that an impact `running` for longer than the calculation lock's time to
+  live can still be running, and that an impact whose calculation stopped before it could store its
+  result is also left `running`
+  (owner, 2026-12-12; branch 2 review 1.1). *Verify:* replace the change during a recalculation and read only the new change's
   impact; a submission that fails leaves the impact `failed`; a recalculation of an impact left
   `running` replaces it.
 - **FR-011**: A GraphQL mutation MUST discard the staged change and its impact. Discard MUST be

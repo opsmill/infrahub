@@ -129,8 +129,8 @@ RENAMED_KIND_NODE_REFUSAL = (
 )
 FAILED_VALIDATION_REFUSAL = (
     "Schema change 'schema_change_101' (version 101): The validation attribute.unique.update of the attribute "
-    "'part_number' of 'TestingDevice' failed for 2 nodes.\n"
-    "Fix the nodes that fail these validations, and merge again."
+    "'part_number' of 'TestingDevice' failed for 2 objects.\n"
+    "Fix the objects that fail these validations, and merge again."
 )
 CONFLICT_REFUSAL = (
     "Unable to merge the branch 'branch-1', conflict resolution missing: "
@@ -553,10 +553,10 @@ def test_refusal_text_describes_each_validation_that_did_not_pass_then_tells_the
 
     assert text == (
         "Schema change 'infradevice_serial_update' (version 4): The validation attribute.optional.update of the "
-        "attribute 'serial' of 'InfraDevice' failed for 12 nodes.\n"
+        "attribute 'serial' of 'InfraDevice' failed for 12 objects.\n"
         "Schema change 'infradevice_rack_remove' (version 6): The validation node.uniqueness_constraints.update of "
         "the kind 'InfraDevice' could not run.\n"
-        "Fix the nodes that fail these validations, and merge again."
+        "Fix the objects that fail these validations, and merge again."
     )
 
 
@@ -594,9 +594,9 @@ def test_refusal_text_names_the_causes_of_a_validation_by_the_operations_of_its_
 
     assert text == (
         "Schema change 'infradevice_serial_update_and_1_more' (version 4): The validation attribute.optional.update "
-        "of the attribute 'serial' of 'InfraDevice' failed for 1 node. Cause: the change of 'optional' on the "
+        "of the attribute 'serial' of 'InfraDevice' failed for 1 object. Cause: the change of 'optional' on the "
         "attribute 'serial' of 'InfraDevice'.\n"
-        "Fix the nodes that fail these validations, and merge again."
+        "Fix the objects that fail these validations, and merge again."
     )
     assert NODE_VALUE not in text
 
@@ -615,8 +615,8 @@ async def test_check_refuses_a_validation_that_failed_without_a_failing_node_or_
     harness = build_harness(plan, outcomes={BRANCH_SCHEMA_CHANGE_ID: [no_failing_node]})
     refusal_text = (
         "Schema change 'schema_change_101' (version 101): The validation attribute.unique.update of the attribute "
-        "'part_number' of 'TestingDevice' failed for 0 nodes.\n"
-        "Fix the nodes that fail these validations, and merge again."
+        "'part_number' of 'TestingDevice' failed for 0 objects.\n"
+        "Fix the objects that fail these validations, and merge again."
     )
 
     with pytest.raises(MergeSchemaChangesRefusedError, match=rf"^{re.escape(refusal_text)}$"):

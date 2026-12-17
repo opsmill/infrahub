@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.core.constants import SchemaPathType
+from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
@@ -15,6 +15,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeImpactType,
     SchemaChangeInvalidOperationReason,
     SchemaChangeLeftOutReason,
+    SchemaChangeMigrationCountUnknownReason,
     SchemaChangeMigrationStatus,
     SchemaChangeSource,
     SchemaChangeStatus,
@@ -1353,6 +1354,23 @@ def test_migration_whose_stored_counts_are_an_empty_list_reads_no_count() -> Non
     assert record.kind_counts == ()
 
 
+def test_planned_migration_that_is_not_counted_stores_and_reads_its_reason() -> None:
+    serializer = SchemaChangeRecordSerializer()
+    record = replace(
+        PLANNED_MIGRATION,
+        kind_counts=(),
+        kind_counts_unknown_reason=SchemaChangeMigrationCountUnknownReason.ATTRIBUTE_RENAMED,
+    )
+
+    expected: dict[str, CypherValue] = {
+        **PLANNED_MIGRATION_PROPERTIES,
+        "kind_counts": "[]",
+        "kind_counts_unknown_reason": "attribute_renamed",
+    }
+    assert serializer.migration_to_properties(record=record) == expected
+    assert serializer.migration_from_properties(properties=expected) == record
+
+
 @dataclass(frozen=True)
 class InvalidKindCountsCase:
     name: str
@@ -1406,8 +1424,53 @@ def test_migration_from_invalid_counts_raises(test_case: InvalidKindCountsCase) 
 def test_link_without_cause_raises() -> None:
     with pytest.raises(ValueError, match=r"^The property cause of a SCHEMA_OPERATION_CAUSED_MIGRATION is not set$"):
         SchemaChangeRecordSerializer().migration_link_from_properties(
-            link_properties={}, migration_properties=WAITING_MIGRATION_PROPERTIES
+            link_properties={}, migration_properties=WAITING_MIGRATION_PROPERTIES, causes=[]
         )
+
+
+def test_causes_of_a_record_keep_the_order_of_the_position_of_their_operation() -> None:
+    causes = SchemaChangeRecordSerializer().causes_from_properties(
+        causes=[{"position": 0, "cause": "derived"}, {"position": 2, "cause": "stated"}]
+    )
+
+    assert [(cause.operation_position, cause.cause) for cause in causes] == [
+        (0, SchemaOperationCause.DERIVED),
+        (2, SchemaOperationCause.STATED),
+    ]
+
+
+@dataclass(frozen=True)
+class CausePositionsCase:
+    name: str
+    positions: tuple[int, ...]
+    message: str
+
+
+CAUSE_POSITIONS_CASES: list[CausePositionsCase] = [
+    CausePositionsCase(
+        name="positions_out_of_order",
+        positions=(2, 0),
+        message="The causes of a record are at the positions [2, 0], not in ascending order",
+    ),
+    CausePositionsCase(
+        name="position_repeated",
+        positions=(1, 1),
+        message="The causes of a record are at the positions [1, 1], not in ascending order",
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in CAUSE_POSITIONS_CASES])
+def test_causes_of_a_record_that_are_not_in_ascending_order_of_position_raise(test_case: CausePositionsCase) -> None:
+    with pytest.raises(ValueError, match=f"^{re.escape(test_case.message)}$"):
+        SchemaChangeRecordSerializer().causes_from_properties(
+            causes=[{"position": position, "cause": "stated"} for position in test_case.positions]
+        )
+
+
+def test_cause_without_position_raises() -> None:
+    with pytest.raises(ValueError, match=r"^The property position of a SchemaItemCause is not set$"):
+        SchemaChangeRecordSerializer().causes_from_properties(causes=[{"cause": "stated"}])
 
 
 def test_operation_record_of_a_stored_operation_keeps_the_record_fields() -> None:

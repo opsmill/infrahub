@@ -249,6 +249,45 @@ class SchemaChangeImpactCompleteQuery(Query):
         return self.get_result() is not None
 
 
+class SchemaChangeImpactTaskQuery(Query):
+    """Store the ID of the task that calculates a running impact.
+
+    An impact that is not stored, that is not running or that is linked to no schema change gives no row.
+    """
+
+    name = "schema-change-impact-task"
+    type = QueryType.WRITE
+    insert_return = False
+    raise_error_if_empty = False
+
+    def __init__(self, impact_id: str, task_id: str, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params["impact_id"] = impact_id
+        self.params["task_id"] = task_id
+        self.params["running_status"] = SchemaChangeImpactStatus.RUNNING.value
+        # The status is read after a write took the lock of the impact, so the second of two statements on one impact
+        # reads the status that the first one committed.
+        query = (
+            """
+        MATCH (impact:%(impact_label)s {uuid: $impact_id})
+            -[:%(impact_has_schema_change)s]->(:%(schema_change_label)s)
+        SET impact._write_lock = true
+        REMOVE impact._write_lock
+        WITH impact
+        WHERE impact.status = $running_status
+        SET impact.task_id = $task_id
+        RETURN impact.uuid AS impact_id
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = ["impact_id"]
+
+    def get_data(self) -> bool:
+        """Return whether the task ID was stored."""
+        return self.get_result() is not None
+
+
 class SchemaChangeImpactFailQuery(Query):
     """Set a running impact to failed with an error.
 

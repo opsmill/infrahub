@@ -4,20 +4,22 @@ import itertools
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
-from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
+from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeMigrationStatus
+from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from infrahub.core.constants import SchemaOperationCause, SchemaPathType
     from infrahub.core.migrations.query.selection import MigrationKindCount
+    from infrahub.core.models import SchemaItemCause
     from infrahub.core.schema_change.enums import (
         SchemaChangeApplicationStatus,
         SchemaChangeApplicationType,
         SchemaChangeImpactType,
         SchemaChangeInvalidOperationReason,
         SchemaChangeLeftOutReason,
-        SchemaChangeMigrationStatus,
+        SchemaChangeMigrationCountUnknownReason,
         SchemaChangeSource,
         SchemaChangeStatus,
         SchemaChangeStepDirection,
@@ -153,9 +155,32 @@ class SchemaChangeMigration:
     kind_counts: tuple[MigrationKindCount, ...] = ()
     """What the migration would change on each kind, ordered by kind; empty for a record that is not planned."""
 
+    kind_counts_unknown_reason: SchemaChangeMigrationCountUnknownReason | None = None
+    """Why a planned migration was not counted; `kind_counts` is then empty. Null for a record that is not planned."""
+
     def __post_init__(self) -> None:
+        """Refuse the counts by kind out of order, and the count fields that no write of the status produces.
+
+        Raises:
+            ValueError: When the counts are not ordered by kind with each kind once, when a record that is not planned
+                holds counts or a reason, or when a record holds both.
+
+        """
         if any(previous.kind >= entry.kind for previous, entry in itertools.pairwise(self.kind_counts)):
             raise ValueError("The counts by kind of a SchemaChangeMigration are not ordered by kind")
+        if self.status is not SchemaChangeMigrationStatus.PLANNED:
+            if self.kind_counts:
+                raise ValueError(
+                    f"A SchemaChangeMigration with the status '{self.status.value}' holds counts by kind; only a "
+                    "planned migration holds them"
+                )
+            if self.kind_counts_unknown_reason is not None:
+                raise ValueError(
+                    f"A SchemaChangeMigration with the status '{self.status.value}' holds a reason why it was not "
+                    "counted; only a planned migration holds one"
+                )
+        if self.kind_counts_unknown_reason is not None and self.kind_counts:
+            raise ValueError("A SchemaChangeMigration holds both counts by kind and a reason why it was not counted")
 
 
 @dataclass(frozen=True)
@@ -290,6 +315,39 @@ class SchemaChangeImpact:
         if self.schema_error is not None and self.invalid_operations:
             raise ValueError("An impact holds no schema error together with invalid operations")
 
+    def is_out_of_date(self, *, schema_hash: str, branched_from: str) -> bool | None:
+        """Return whether the schema hash or the `branched_from` of the branch differs from what the calculation read.
+
+        Args:
+            schema_hash: The hash of the schema of the branch now.
+            branched_from: The `branched_from` of the branch now.
+
+        Returns:
+            None for an impact whose calculation runs or failed, which read neither.
+
+        """
+        if self.status is not SchemaChangeImpactStatus.DONE or self.branched_from is None:
+            return None
+        return schema_hash != self.schema_hash or Timestamp(branched_from) != Timestamp(self.branched_from)
+
+
+@dataclass(frozen=True)
+class CausedMigration:
+    """A migration record with the operations that caused it, as a page of records returns it."""
+
+    migration: SchemaChangeMigration
+    causes: tuple[SchemaItemCause, ...]
+    """In the order of the position of the operation; empty when no operation caused the record."""
+
+
+@dataclass(frozen=True)
+class CausedValidation:
+    """A validation record without its failing nodes, with the operations that caused it, as a page returns it."""
+
+    validation: SchemaChangeValidationSummary
+    causes: tuple[SchemaItemCause, ...]
+    """In the order of the position of the operation; empty when no operation caused the record."""
+
 
 @dataclass(frozen=True)
 class SchemaOperationMigrationLink:
@@ -297,3 +355,5 @@ class SchemaOperationMigrationLink:
 
     cause: SchemaOperationCause
     migration: SchemaChangeMigration
+    causes: tuple[SchemaItemCause, ...]
+    """Every operation that caused the migration record, this one included, in the order of their position."""

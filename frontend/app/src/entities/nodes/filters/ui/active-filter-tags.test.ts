@@ -6,7 +6,7 @@ import {
   formatAttributeFilterValue,
   getFilterTagDisplay,
 } from "@/entities/nodes/filters/ui/active-filter-tags";
-import { objectDecisionOptions } from "@/entities/role-manager/domain/model/decision";
+import { objectPermissionDecisions } from "@/entities/role-manager/domain/model/decision";
 
 import {
   generateAttributeSchema,
@@ -332,7 +332,7 @@ describe("getFilterTagDisplay", () => {
       filterDefinition: {
         type: "permission-decision",
         schema: generateAttributeSchema({ name: "decision", label: "Decision", kind: "Number" }),
-        options: objectDecisionOptions,
+        options: objectPermissionDecisions,
       },
     });
 
@@ -356,7 +356,7 @@ describe("getFilterTagDisplay", () => {
       filterDefinition: {
         type: "permission-decision",
         schema: generateAttributeSchema({ name: "decision", label: "Decision", kind: "Number" }),
-        options: objectDecisionOptions,
+        options: objectPermissionDecisions,
       },
     });
 
