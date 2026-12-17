@@ -3,6 +3,7 @@ import { pluralize } from "@/shared/utils/string";
 
 import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import { getApplyAttempts } from "@/entities/schema-changes/domain/rules/apply-attempts";
+import { getImpactValidationSteps } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import {
   getMigrationErrors,
   getUnrepeatedErrors,
@@ -22,6 +23,8 @@ import {
 /** A row of the staged card: the applies that ended without changing the branch, the newest first. */
 export function ApplyAttemptsRow({ change }: { change: SchemaChangeDetail }) {
   const attempts = getApplyAttempts(change.steps.items, change.impact);
+  // The section of the failing objects shows only when the impact ran validations.
+  const hasValidations = getImpactValidationSteps(change.impact).length > 0;
   if (attempts.length === 0) return null;
 
   return (
@@ -51,7 +54,7 @@ export function ApplyAttemptsRow({ change }: { change: SchemaChangeDetail }) {
                   </AttemptError>
                 )
               )}
-              {attempt.failing_objects === "CURRENT_IMPACT" && (
+              {attempt.failing_objects === "CURRENT_IMPACT" && hasValidations && (
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground-muted text-xs">
                   <span>The impact that refused it is the current one and lists its objects.</span>
                   <JumpLink targetId={IMPACT_VALIDATIONS_ID} className={JUMP_BUTTON}>

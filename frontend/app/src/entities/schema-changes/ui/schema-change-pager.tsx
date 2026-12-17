@@ -99,6 +99,8 @@ interface SchemaChangePagerProps {
   count: number;
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
+  /** Whether the history never lists the selected schema change, however far it loads. */
+  isSelectionUnlisted: boolean;
   /** Loads the next page of the history and gives every schema change loaded then. */
   loadNextPage: () => Promise<SchemaChangeSummary[]>;
   onMove: (schemaChangeId: string) => void;
@@ -112,6 +114,7 @@ export function SchemaChangePager({
   count,
   hasNextPage,
   isFetchingNextPage,
+  isSelectionUnlisted,
   loadNextPage,
   onMove,
 }: SchemaChangePagerProps) {
@@ -121,7 +124,9 @@ export function SchemaChangePager({
   const newer = isListed ? changes[index - 1] : undefined;
   const older = isListed ? changes[index + 1] : undefined;
 
-  const notListedReason = "Loading the place of this schema change in the history";
+  const notListedReason = isSelectionUnlisted
+    ? `This schema change is not in the history of ${branchName}.`
+    : "Loading the place of this schema change in the history";
   const newerTarget: SideTarget = newer
     ? { kind: "change", change: newer }
     : {

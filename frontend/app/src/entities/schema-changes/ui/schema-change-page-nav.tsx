@@ -35,11 +35,12 @@ export function SchemaChangePageNav({
       <span className="tabular-nums">
         {formatNumberDisplay(firstRow)}–{formatNumberDisplay(lastRow)} of {pluralize(count, unit)}
       </span>
+      {/* Focusable when unavailable, so the focus stays on the button that reached the first or the last page. */}
       <span className="flex gap-1">
         <Button
           variant="ghost"
           size="sm"
-          isDisabled={page <= 1}
+          isDisabledAndFocusable={page <= 1}
           onPress={() => onPageChange(page - 1)}
         >
           Previous
@@ -47,7 +48,7 @@ export function SchemaChangePageNav({
         <Button
           variant="ghost"
           size="sm"
-          isDisabled={page >= lastPage}
+          isDisabledAndFocusable={page >= lastPage}
           onPress={() => onPageChange(page + 1)}
         >
           Next

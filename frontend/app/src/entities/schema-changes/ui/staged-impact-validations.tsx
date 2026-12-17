@@ -1,4 +1,5 @@
 import type { SchemaChangeImpact } from "@/entities/schema-changes/domain/model/schema-change";
+import { getImpactValidationSteps } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { SchemaChangeValidations } from "@/entities/schema-changes/ui/schema-change-validations";
 import { IMPACT_VALIDATIONS_ID } from "@/entities/schema-changes/ui/staged-schema-change-summary";
 
@@ -10,7 +11,7 @@ interface StagedImpactValidationsProps {
 
 /** The validations that the impact ran on the data of the branch, with the objects that would fail them. */
 export function StagedImpactValidations({ impact, branchName }: StagedImpactValidationsProps) {
-  const steps = impact.steps.items.filter((step) => step.validations.count > 0);
+  const steps = getImpactValidationSteps(impact);
   if (steps.length === 0) return null;
 
   return (

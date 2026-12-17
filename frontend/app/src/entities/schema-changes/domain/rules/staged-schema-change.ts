@@ -8,6 +8,7 @@ import {
 } from "@/shared/api/graphql/generated/types";
 
 import type {
+  ImpactStep,
   MigrationCounts,
   SchemaChangeImpact,
   SchemaChangeMigration,
@@ -158,4 +159,9 @@ export function getApplyProgress(migrations: { count: number; items: SchemaChang
     ).length,
     total: migrations.count,
   };
+}
+
+/** The steps of the impact that ran validations, which hold the objects that would fail. */
+export function getImpactValidationSteps(impact: SchemaChangeImpact | null): ImpactStep[] {
+  return impact?.steps.items.filter((step) => step.validations.count > 0) ?? [];
 }

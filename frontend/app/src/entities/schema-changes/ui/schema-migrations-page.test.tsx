@@ -324,6 +324,10 @@ describe("SchemaMigrationsPage", () => {
     // THEN
     await expect.element(component.getByText("LocationKind11.shortname.optional")).toBeVisible();
     await expect.element(component.getByText("LocationKind12.shortname.optional")).toBeVisible();
+    // The last page keeps the focus on Next, which says that it leads nowhere.
+    const next = pager.getByRole("button", { name: "Next" });
+    await expect.element(next).toHaveAttribute("aria-disabled", "true");
+    await expect.element(next).toHaveFocus();
     await expect
       .element(component.getByText("LocationKind1.shortname.optional", { exact: true }))
       .not.toBeInTheDocument();
@@ -1058,6 +1062,29 @@ describe("SchemaMigrationsPage", () => {
       ([{ offset }]) => offset === HISTORY_PAGE_SIZE
     );
     expect(nextPageReads).toHaveLength(1);
+  });
+
+  test("says that the history never lists a linked failed schema change, instead of loading its place", async () => {
+    // GIVEN
+    mockThreeChanges({ isPaged: true });
+    detailApiMock.mockImplementation(async ({ schemaChangeId }) =>
+      generateSchemaChangeApiResult(
+        schemaChangeId === "failed-9"
+          ? generateDetailWire({ ...FAILED, id: "failed-9", status: "FAILED" })
+          : null
+      )
+    );
+    window.history.replaceState(null, "", "?schema_change=failed-9");
+
+    // WHEN
+    const component = await render(<SchemaMigrationsPage />);
+
+    // THEN
+    await expect.element(component.getByRole("heading", { name: FAILED_TITLE })).toBeVisible();
+    const { newer, older } = getPager(component);
+    const reason = "This schema change is not in the history of test-branch.";
+    await expect.element(newer).toHaveAccessibleName(`Newer: ${reason}`);
+    await expect.element(older).toHaveAccessibleName(`Older: ${reason}`);
   });
 
   test("keeps the labels and the places of the buttons when it moves", async () => {

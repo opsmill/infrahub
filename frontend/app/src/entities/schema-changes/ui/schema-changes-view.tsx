@@ -49,8 +49,10 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
     { enabled: !!schemaChangeId }
   );
 
-  // A history without the staged schema change never lists it, however far it loads.
-  const isSelectionLeftOut = isMergeScope && selected.data?.status === SchemaChangeStatus.STAGED;
+  // The history never lists a failed schema change, nor a history of the merge the staged one, however far it loads.
+  const isSelectionLeftOut =
+    selected.data?.status === SchemaChangeStatus.FAILED ||
+    (isMergeScope && selected.data?.status === SchemaChangeStatus.STAGED);
   // A link can select a schema change that the loaded pages do not reach yet; the list loads on to show it, until a page fails.
   const isSelectionToLoad =
     !!schemaChangeId &&
@@ -150,6 +152,9 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
               count={count}
               hasNextPage={hasNextPage}
               isFetchingNextPage={isFetchingNextPage}
+              isSelectionUnlisted={
+                !isSelectedListed && (isSelectionLeftOut || !hasNextPage || selected.isError)
+              }
               loadNextPage={async () => {
                 const result = await fetchNextPage({ cancelRefetch: false });
                 return getLoadedSchemaChanges(result.data?.pages ?? []);

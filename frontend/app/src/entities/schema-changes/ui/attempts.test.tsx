@@ -30,6 +30,7 @@ import {
   generateApplyFailedWire,
   generateApplyRefusedWire,
   generateDetailWire,
+  generateImpactWire,
   generateOperationsApiResult,
   generateOperationWire,
   generateSchemaChangeApiResult,
@@ -418,6 +419,56 @@ describe("the attempts that did not change the schema", () => {
     await expect
       .element(screen.getByRole("link", { name: "View the current impact" }))
       .toBeVisible();
+  });
+
+  test("leads to the impact row while the impact is calculated again after a refused apply", async () => {
+    // GIVEN
+    mockBranch({
+      branchName: "branch-1",
+      staged: {
+        ...generateApplyRefusedWire(),
+        impact: generateImpactWire({ status: "RUNNING", calculated_at: "2026-12-15T14:30:00Z" }),
+      },
+    });
+    mockMergeAttempt(null);
+    window.history.replaceState(null, "", `${initialPath}?schema_change=${STAGED.id}`);
+    const screen = await renderBranchTab("branch-1");
+
+    // WHEN
+    await screen.getByRole("link", { name: "View the current impact" }).click();
+
+    // THEN
+    await expect
+      .poll(() => document.activeElement?.textContent)
+      .toMatch(/^Calculating the impact on the data of branch-1/);
+  });
+
+  test("links a schema change of the default branch that the last merge ran to the history of the default branch", async () => {
+    // GIVEN
+    mockBranch({ branchName: "asset-tag-unique" });
+    mockMergeAttempt(
+      generateMergeApplicationWire({ status: "ROLLED_BACK" }, [
+        generateMergeStepWire({
+          id: "merge-step-main",
+          direction: "DEFAULT_ON_BRANCH",
+          status: "APPLIED",
+          summary: "locationsite_city_update",
+          schema_change: { id: "main-change-7", branch: "main", version: 7 },
+        }),
+      ])
+    );
+    const screen = await renderBranchTab("asset-tag-unique");
+    const band = screen.getByRole("region", { name: "Merge into main" });
+
+    // WHEN
+    await band.getByRole("button", { name: "View the details" }).click();
+
+    // THEN
+    const link = band.getByRole("link", { name: "locationsite_city_update · main" });
+    await expect.element(link).toBeVisible();
+    expect(link.element().getAttribute("href")).toBe(
+      "/schema-migrations?schema_change=main-change-7"
+    );
   });
 
   test("says that the last merge could not be loaded, in the band and in the card, and reads it again", async () => {

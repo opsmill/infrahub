@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
+import { Link } from "@/shared/components/ui/link";
 import { formatNumberDisplay } from "@/shared/utils/number";
 import { pluralize } from "@/shared/utils/string";
 
@@ -52,6 +53,7 @@ import {
   STATUS_TONE_TEXT,
 } from "@/entities/schema-changes/ui/schema-change.view";
 import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
+import { useSchemaChangeLink } from "@/entities/schema-changes/ui/hooks/use-schema-change-link";
 import { useLoadedSchemaChanges } from "@/entities/schema-changes/ui/schema-change-history";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 import { SummaryRow } from "@/entities/schema-changes/ui/schema-change-summary-parts";
@@ -111,6 +113,25 @@ function FinalValidation({
         />
       )}
     </li>
+  );
+}
+
+/** A schema change of another branch that the merge ran, such as one of the default branch, linked to its branch's history. */
+function OtherBranchStepLink({
+  summary,
+  schemaChangeId,
+  branchName,
+}: {
+  summary: string;
+  schemaChangeId: string;
+  branchName: string;
+}) {
+  const link = useSchemaChangeLink(schemaChangeId, branchName);
+  return (
+    <Link to={link} className="min-w-0 grow truncate text-xs">
+      {summary}
+      <span className="text-foreground-muted"> · {branchName}</span>
+    </Link>
   );
 }
 
@@ -197,16 +218,14 @@ function MergeAttemptDetails({
                       >
                         {getSchemaChangeTitle(listed)}
                       </button>
+                    ) : step.schema_change && step.schema_change.branch !== branchName ? (
+                      <OtherBranchStepLink
+                        summary={step.summary}
+                        schemaChangeId={step.schema_change.id}
+                        branchName={step.schema_change.branch}
+                      />
                     ) : (
-                      <span className="min-w-0 grow truncate text-xs">
-                        {step.summary}
-                        {step.schema_change && step.schema_change.branch !== branchName && (
-                          <span className="text-foreground-muted">
-                            {" "}
-                            · {step.schema_change.branch}
-                          </span>
-                        )}
-                      </span>
+                      <span className="min-w-0 grow truncate text-xs">{step.summary}</span>
                     )}
                     <AttemptStatusText status={step.status} className="shrink-0" />
                   </span>

@@ -247,7 +247,44 @@ export const generateApplyRefusedWire = (): DetailWire =>
     status: "STAGED",
     version: null,
     branch: "branch-1",
-    impact: generateImpactWire({ calculated_at: "2026-12-15T14:18:51Z" }),
+    impact: generateImpactWire({
+      calculated_at: "2026-12-15T14:18:51Z",
+      steps: {
+        count: 1,
+        edges: [
+          {
+            node: generateImpactStepWire({
+              status: "WOULD_FAIL",
+              validations: {
+                count: 1,
+                edges: [
+                  {
+                    node: generateValidationWire({
+                      constraint_name: "attribute.optional.update",
+                      path: "schema/LocationSite/city/optional",
+                      result: "FAILED",
+                      failing_nodes: {
+                        count: 3,
+                        hidden_count: 0,
+                        total: 3,
+                        edges: [1, 2, 3].map((index) => ({
+                          node: {
+                            id: `site-${index}`,
+                            kind: "LocationSite",
+                            display_label: `site-${index}`,
+                            detail: null,
+                          },
+                        })),
+                      },
+                    }),
+                  },
+                ],
+              },
+            }),
+          },
+        ],
+      },
+    }),
     steps: {
       count: 1,
       edges: [

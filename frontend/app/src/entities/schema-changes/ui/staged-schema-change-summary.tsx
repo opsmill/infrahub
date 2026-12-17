@@ -284,21 +284,21 @@ export function ImpactDataRow({ change, state }: StagedRowProps) {
 
   if (state === "APPLYING") {
     return (
-      <SummaryRow icon="mdi:database-outline">
+      <SummaryRow id={IMPACT_DATA_ROW_ID} icon="mdi:database-outline">
         <span>Runs on the data of {branch}</span>
       </SummaryRow>
     );
   }
   if (state === "CALCULATING") {
     return (
-      <SummaryRow icon="mdi:database-outline">
+      <SummaryRow id={IMPACT_DATA_ROW_ID} icon="mdi:database-outline">
         <span>Calculating the impact on the data of {branch}</span>
       </SummaryRow>
     );
   }
   if (!impact) {
     return (
-      <SummaryRow icon="mdi:database-outline">
+      <SummaryRow id={IMPACT_DATA_ROW_ID} icon="mdi:database-outline">
         <span className="text-foreground-muted">
           No impact was calculated on the data of {branch} yet.
         </span>
@@ -307,7 +307,7 @@ export function ImpactDataRow({ change, state }: StagedRowProps) {
   }
   if (state === "IMPACT_FAILED") {
     return (
-      <SummaryRow icon="mdi:database-outline">
+      <SummaryRow id={IMPACT_DATA_ROW_ID} icon="mdi:database-outline">
         <span>
           The impact calculation on the data of {branch}{" "}
           <span className="text-foreground-muted">
