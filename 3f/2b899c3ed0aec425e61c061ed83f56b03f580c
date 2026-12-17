@@ -1,0 +1,43 @@
+backend/tests/component/core/merge/test_merge_final_check.py
+  s_8985b791d0894a::t_7d322eb608d62a 70,218,225
+backend/tests/component/core/merge/test_merge_of_a_kind_that_inherits_a_human_friendly_id.py
+  s_8985b791d0894a::t_a2352ba54849c7 53
+backend/tests/component/core/merge/test_merge_of_a_unique_value_on_a_kind_that_the_default_branch_renamed.py
+  s_8985b791d0894a::t_14757a9eececf9 74
+backend/tests/component/core/merge/test_merge_of_a_unique_value_on_an_attribute_that_the_default_branch_renamed.py
+  s_8985b791d0894a::t_b13492f7d4b8ae 69
+backend/tests/component/core/merge/test_merge_of_attributes_that_the_branch_renamed.py
+  s_8985b791d0894a::t_16b93a95b6b261 94,171,238-243
+backend/tests/component/core/merge/test_merge_of_changes_to_nodes_of_a_renamed_kind.py
+  s_8985b791d0894a::t_77eb983fc27d37 440,473-478,501-506,573
+backend/tests/component/core/merge/test_merge_of_fields_that_both_branches_change.py
+  s_8985b791d0894a::t_55bd5bec19ef5b 155-160
+backend/tests/component/core/merge/test_merge_of_relationships_of_renamed_kinds.py
+  s_8985b791d0894a::t_c87534eb8dc1f1 104-109
+backend/tests/component/core/merge/test_merge_of_renames_that_reuse_a_name.py
+  s_8985b791d0894a::t_a897e399c240e4 136,239,260
+backend/tests/component/core/merge/test_merge_of_values_changed_on_a_renamed_attribute.py
+  s_8985b791d0894a::t_69d2003962beb6 93,128
+backend/tests/component/core/merge/test_multi_migration.py
+  s_8985b791d0894a::t_5cb0d6b94961db 156
+backend/tests/component/core/merge/test_orchestrator_step_failure.py
+  s_8985b791d0894a::t_de005696b337b5 262
+backend/tests/component/core/merge/test_source_branch_migration.py
+  s_8985b791d0894a::t_9413fd76d49643 151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f2b899c3ed0aec425e61c061ed83f56b03f580c",
+  "prompts": {},
+  "sessions": {
+    "s_8985b791d0894a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2826d-3238-7dd1-96e9-29063eecfeb4",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
