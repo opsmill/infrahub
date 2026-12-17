@@ -34,7 +34,6 @@ import {
   generateSchemaChangesApiResult,
   generateSummaryWire,
 } from "../../../../tests/fake/schema-change";
-import { MergeCheckOnMainSummary } from "./merge-check-on-main-summary";
 import { SchemaMigrationsTabContent } from "./schema-migrations-tab-content";
 
 vi.mock("@/entities/schema-changes/api/get-merge-application-from-api");
@@ -722,25 +721,5 @@ describe("the result of the merge into the default branch", () => {
     expect(resultApiMock).not.toHaveBeenCalled();
     expect(component.getByRole("button", { name: /^Check/ }).elements()).toHaveLength(0);
     expect(component.getByRole("region", { name: "Merge into main" }).elements()).toHaveLength(0);
-  });
-
-  test("sums up the result of the merge on the overview of a proposed change, linked to the Schema migrations tab", async () => {
-    // GIVEN
-    mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
-
-    // WHEN
-    const component = await render(
-      <MergeCheckOnMainSummary
-        branchName={SOURCE_BRANCH}
-        detailsUrl="/proposed-changes/pc-1/schema-migrations"
-      />
-    );
-
-    // THEN
-    const link = component.getByRole("link", {
-      name: "Merging into main would fail · 37 objects",
-    });
-    await expect.element(link).toBeVisible();
-    expect(link.element().getAttribute("href")).toBe("/proposed-changes/pc-1/schema-migrations");
   });
 });

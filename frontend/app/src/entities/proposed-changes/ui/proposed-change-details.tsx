@@ -19,8 +19,6 @@ import { PcReviewButton } from "@/entities/proposed-changes/ui/action-button/pc-
 import { getProposedChangesStateBadgeType } from "@/entities/proposed-changes/ui/get-proposed-changes-state-badge-type";
 import { Overview } from "@/entities/proposed-changes/ui/overview";
 import { ProposedChangeEditTrigger } from "@/entities/proposed-changes/ui/proposed-change-edit-trigger";
-import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
-import { MergeCheckOnMainSummary } from "@/entities/schema-changes/ui/merge-check-on-main-summary";
 import {
   PROPOSED_CHANGE_MERGE_WORKFLOW,
   TASK_ONGOING_STATES,
@@ -96,15 +94,6 @@ export const ProposedChangeDetails = ({
           <Icon icon="mdi:layers-triple" className="mr-1" />
           {proposedChangeData?.destination_branch?.value}
         </Badge>
-      ),
-    },
-    {
-      name: "Schema migrations",
-      value: (
-        <MergeCheckOnMainSummary
-          branchName={proposedChangeData.source_branch?.value ?? ""}
-          detailsUrl={getProposedChangeDetailsUrl(proposedChangeData.id, "schema-migrations")}
-        />
       ),
     },
     {
