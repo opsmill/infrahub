@@ -23,6 +23,7 @@ import {
 import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-schema-change.query";
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 import { useResultOnMain } from "@/entities/schema-changes/ui/result-on-main";
+import { useSchemaChangeHistory } from "@/entities/schema-changes/ui/schema-change-history";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 import { SchemaChangeOperations } from "@/entities/schema-changes/ui/schema-change-operations";
 import { SchemaChangeSteps } from "@/entities/schema-changes/ui/schema-change-steps";
@@ -34,8 +35,6 @@ import { StagedImpactValidations } from "@/entities/schema-changes/ui/staged-imp
 
 interface SchemaChangeDetailsProps {
   schemaChangeId: string;
-  /** Whether a staged schema change shows; when false, it shows as left out of this history. */
-  includeStaged: boolean;
   onShowNewest: () => void;
   /** Whether the title takes the focus once the schema change shows, as after a move to it. */
   isTitleFocused: boolean;
@@ -80,7 +79,6 @@ function useRefreshWhenStagedSettles(stagedState: StagedState | null) {
 
 export function SchemaChangeDetails({
   schemaChangeId,
-  includeStaged,
   onShowNewest,
   isTitleFocused,
   navigation,
@@ -88,6 +86,7 @@ export function SchemaChangeDetails({
   const { data: change, error, isPending, refetch } = useGetSchemaChange({ schemaChangeId });
   const stagedState = getStaged(change);
   const resultOnMain = useResultOnMain();
+  const { scope } = useSchemaChangeHistory();
   useRefreshWhenStagedSettles(stagedState);
 
   if (isPending) {
@@ -129,7 +128,8 @@ export function SchemaChangeDetails({
     );
   }
 
-  if (!includeStaged && change.status === SchemaChangeStatus.STAGED) {
+  // A merge never applies the staged schema change, so a history of the merge leaves it out.
+  if (scope === "MERGE" && change.status === SchemaChangeStatus.STAGED) {
     return (
       <SchemaChangeSummaryFrame
         navigation={navigation}

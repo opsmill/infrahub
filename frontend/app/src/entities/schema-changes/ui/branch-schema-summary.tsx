@@ -15,7 +15,7 @@ import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rule
 import { getStagedState } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
 import { useCanManageStagedSchema } from "@/entities/schema-changes/ui/hooks/use-can-manage-staged-schema";
-import { useGetBranchSchemaVersion } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
+import { useGetBranchSchemaVersion } from "@/entities/schema-changes/ui/queries/get-branch-schema-version.query";
 import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
 import {
   SCHEMA_CHANGE_URL_KEY,
@@ -41,7 +41,7 @@ function useSchemaMigrationsUrl(branchName: string, schemaChangeId?: string): st
 
 function SchemaVersionLine({ branchName }: { branchName: string }) {
   const url = useSchemaMigrationsUrl(branchName);
-  const { data: version, error, isPending } = useGetBranchSchemaVersion(branchName);
+  const { data: version, error, isPending } = useGetBranchSchemaVersion({ branchName });
 
   if (isPending) return <span className="text-foreground-muted">Loading...</span>;
   if (error) {

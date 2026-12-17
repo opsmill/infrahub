@@ -2,6 +2,7 @@ import { Icon } from "@/shared/components/display/icon";
 import { Link } from "@/shared/components/ui/link";
 
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
+import type { SchemaChangeHistoryScope } from "@/entities/schema-changes/ui/schema-change-history";
 import { SchemaChangesView } from "@/entities/schema-changes/ui/schema-changes-view";
 import { SchemaMigrationsIntro } from "@/entities/schema-changes/ui/schema-migrations-intro";
 
@@ -9,17 +10,14 @@ interface SchemaMigrationsTabContentProps {
   branchName: string;
   /** The tab that compares the schema of the branch with the default branch. */
   schemaDiffUrl: string;
-  /** Whether the tab lists the staged schema change of the branch. Default true. */
-  includeStaged?: boolean;
-  /** Whether each schema change says that the merge into the default branch was not checked when no check is stored, as a proposed change does. Default false. */
-  isMergeCheckExpected?: boolean;
+  /** Which schema changes the tab lists. Default every schema change of the branch. */
+  scope?: SchemaChangeHistoryScope;
 }
 
 export function SchemaMigrationsTabContent({
   branchName,
   schemaDiffUrl,
-  includeStaged = true,
-  isMergeCheckExpected = false,
+  scope = "BRANCH",
 }: SchemaMigrationsTabContentProps) {
   const defaultBranch = useDefaultBranch();
 
@@ -28,12 +26,11 @@ export function SchemaMigrationsTabContent({
     <div data-fills-page className="flex min-h-0 grow flex-col overflow-y-auto bg-content">
       <SchemaChangesView
         branchName={branchName}
-        includeStaged={includeStaged}
-        isMergeCheckExpected={isMergeCheckExpected}
+        scope={scope}
         intro={
           <SchemaMigrationsIntro>
             <span>
-              {isMergeCheckExpected
+              {scope === "MERGE"
                 ? `The schema changes of this branch that the merge applies to ${defaultBranch?.name ?? "the default branch"}, with their result there.`
                 : "Each schema change of this branch, with its operations and migrations."}
             </span>

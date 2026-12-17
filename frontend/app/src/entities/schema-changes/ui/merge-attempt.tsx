@@ -29,7 +29,6 @@ import {
 } from "@/entities/schema-changes/domain/rules/merge-application";
 import {
   formatSchemaChangeVersion,
-  getLoadedSchemaChanges,
   getSchemaChangeTitle,
 } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { isFailedValidation } from "@/entities/schema-changes/domain/rules/staged-schema-change";
@@ -45,7 +44,6 @@ import {
 import { LeftOutOperations } from "@/entities/schema-changes/ui/left-out-operations";
 import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/use-selected-schema-change-id";
 import { useGetMergeApplication } from "@/entities/schema-changes/ui/queries/get-merge-application.query";
-import { useGetSchemaChanges } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
 import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
 import {
   formatEnumValue,
@@ -54,6 +52,7 @@ import {
   getStatusLook,
   STATUS_TONE_TEXT,
 } from "@/entities/schema-changes/ui/schema-change.view";
+import { useLoadedSchemaChanges } from "@/entities/schema-changes/ui/schema-change-history";
 import { SummaryRow } from "@/entities/schema-changes/ui/schema-change-summary-parts";
 
 const STEPS_SHOWN = 8;
@@ -280,21 +279,16 @@ function MergeAttemptDetails({
 interface BandMergeAttemptProps {
   branchName: string;
   mainBranchName: string;
-  includeStaged: boolean;
 }
 
 /** Under the band against the default branch: the lock while a schema is staged, then the last merge that did not change it, with its details in place. */
-export function BandMergeAttempt({
-  branchName,
-  mainBranchName,
-  includeStaged,
-}: BandMergeAttemptProps) {
+export function BandMergeAttempt({ branchName, mainBranchName }: BandMergeAttemptProps) {
   const [isOpen, setIsOpen] = useState(false);
   const detailsId = useId();
   const [, setSelectedId] = useSelectedSchemaChangeId();
   const { data: application } = useGetMergeApplication({ branchName }, { enabled: true });
   const { data: staged } = useGetStagedSchemaChange({ branchName }, { enabled: true });
-  const history = useGetSchemaChanges({ branchName, includeStaged });
+  const changes = useLoadedSchemaChanges();
 
   const lockLine = staged && (
     <p className="flex items-center gap-1.5 pt-1 text-sm">
@@ -303,8 +297,6 @@ export function BandMergeAttempt({
     </p>
   );
   if (!isMergeAttemptShown(application)) return lockLine || null;
-
-  const changes = history.data ? getLoadedSchemaChanges(history.data.pages) : [];
 
   return (
     <>

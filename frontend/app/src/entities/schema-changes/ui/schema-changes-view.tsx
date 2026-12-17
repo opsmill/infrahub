@@ -15,9 +15,13 @@ import { useSchemaChangesLocation } from "@/entities/schema-changes/ui/hooks/use
 import { MergeOnMainBand } from "@/entities/schema-changes/ui/merge-on-main-band";
 import { OperationTargetProvider } from "@/entities/schema-changes/ui/operation-target";
 import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-schema-change.query";
-import { useGetSchemaChanges } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
 import { ResultOnMainProvider } from "@/entities/schema-changes/ui/result-on-main";
 import { SchemaChangeDetails } from "@/entities/schema-changes/ui/schema-change-details";
+import {
+  SchemaChangeHistoryProvider,
+  type SchemaChangeHistoryScope,
+  useSchemaChangeHistory,
+} from "@/entities/schema-changes/ui/schema-change-history";
 import { SchemaChangeHistoryList } from "@/entities/schema-changes/ui/schema-change-history-list";
 import { SchemaChangePager } from "@/entities/schema-changes/ui/schema-change-pager";
 import { SchemaChangesBranchProvider } from "@/entities/schema-changes/ui/schema-changes-branch";
@@ -26,25 +30,17 @@ interface SchemaChangesViewProps {
   branchName: string;
   /** The line that says what the view lists, above the overview of the merge. */
   intro: ReactNode;
-  /** Whether the history lists the staged schema change and offers to apply, recalculate or discard it. Default true. */
-  includeStaged?: boolean;
-  /** Whether each revision says that the merge into the default branch was not checked when no result is stored, and its place in the merge, as a proposed change does. Default false. */
-  isMergeCheckExpected?: boolean;
+  /** Which schema changes the view lists. Default every schema change of the branch. */
+  scope?: SchemaChangeHistoryScope;
 }
 
-function SchemaChangesHistory({
-  branchName,
-  includeStaged,
-  isMergeCheckExpected,
-}: Pick<
-  Required<SchemaChangesViewProps>,
-  "branchName" | "includeStaged" | "isMergeCheckExpected"
->) {
+function SchemaChangesHistory({ branchName }: { branchName: string }) {
   const { selectedId, setSelectedId, showNewest } = useSchemaChangesLocation(branchName);
   // The schema change whose title takes the focus once it shows, after a move with the pager.
   const [movedToId, setMovedToId] = useState<string | null>(null);
-  const { data, error, isPending, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
-    useGetSchemaChanges({ branchName, includeStaged });
+  const { scope, query } = useSchemaChangeHistory();
+  const isMergeScope = scope === "MERGE";
+  const { data, error, isPending, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = query;
   const changes = data ? getLoadedSchemaChanges(data.pages) : [];
   const schemaChangeId = selectedId ?? changes[0]?.id ?? null;
   const isSelectedListed = changes.some((change) => change.id === schemaChangeId);
@@ -54,7 +50,7 @@ function SchemaChangesHistory({
   );
 
   // A history without the staged schema change never lists it, however far it loads.
-  const isSelectionLeftOut = !includeStaged && selected.data?.status === SchemaChangeStatus.STAGED;
+  const isSelectionLeftOut = isMergeScope && selected.data?.status === SchemaChangeStatus.STAGED;
   // A link can select a schema change that the loaded pages do not reach yet; the list loads on to show it, until a page fails.
   const isSelectionToLoad =
     !!schemaChangeId &&
@@ -97,7 +93,7 @@ function SchemaChangesHistory({
           <span className="flex max-w-prose flex-col items-center gap-1 text-pretty text-center">
             <span>Branch {branchName} has no schema change yet.</span>
             <span>Each change to the schema of the branch adds one here.</span>
-            {!includeStaged && (
+            {isMergeScope && (
               <span>This list leaves out a staged schema, which applies to the branch only.</span>
             )}
           </span>
@@ -130,7 +126,7 @@ function SchemaChangesHistory({
             changes={changes}
             selectedId={schemaChangeId}
             onSelect={select}
-            mergeCount={isMergeCheckExpected ? count : undefined}
+            mergeCount={isMergeScope ? count : undefined}
           />
           {isFetchingNextPage && (
             <div className="flex justify-center pb-3">
@@ -144,7 +140,6 @@ function SchemaChangesHistory({
         <SchemaChangeDetails
           key={schemaChangeId}
           schemaChangeId={schemaChangeId}
-          includeStaged={includeStaged}
           onShowNewest={showNewest}
           isTitleFocused={movedToId === schemaChangeId}
           navigation={
@@ -172,12 +167,7 @@ function SchemaChangesHistory({
 }
 
 /** The schema changes of a branch, newest first, with the one selected in the URL. */
-export function SchemaChangesView({
-  branchName,
-  intro,
-  includeStaged = true,
-  isMergeCheckExpected = false,
-}: SchemaChangesViewProps) {
+export function SchemaChangesView({ branchName, intro, scope = "BRANCH" }: SchemaChangesViewProps) {
   const { isAuthenticated } = useAuth();
 
   if (!isAuthenticated) {
@@ -191,19 +181,17 @@ export function SchemaChangesView({
 
   return (
     <SchemaChangesBranchProvider branchName={branchName}>
-      <ResultOnMainProvider branchName={branchName} isShownWhenNotChecked={isMergeCheckExpected}>
-        <OperationTargetProvider>
-          <div className="shrink-0 border-b">
-            {intro}
-            <MergeOnMainBand branchName={branchName} includeStaged={includeStaged} />
-          </div>
-          <SchemaChangesHistory
-            branchName={branchName}
-            includeStaged={includeStaged}
-            isMergeCheckExpected={isMergeCheckExpected}
-          />
-        </OperationTargetProvider>
-      </ResultOnMainProvider>
+      <SchemaChangeHistoryProvider branchName={branchName} scope={scope}>
+        <ResultOnMainProvider branchName={branchName} isShownWhenNotChecked={scope === "MERGE"}>
+          <OperationTargetProvider>
+            <div className="shrink-0 border-b">
+              {intro}
+              <MergeOnMainBand branchName={branchName} />
+            </div>
+            <SchemaChangesHistory branchName={branchName} />
+          </OperationTargetProvider>
+        </ResultOnMainProvider>
+      </SchemaChangeHistoryProvider>
     </SchemaChangesBranchProvider>
   );
 }

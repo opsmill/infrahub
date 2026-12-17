@@ -11,6 +11,7 @@ import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema
 import { getSchemaChangeOperationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
 import { getSchemaChangeStepMigrationsFromApi } from "@/entities/schema-changes/api/get-schema-change-step-migrations-from-api";
 import { getSchemaChangesFromApi } from "@/entities/schema-changes/api/get-schema-changes-from-api";
+import { getSchemaChangesToMergeFromApi } from "@/entities/schema-changes/api/get-schema-changes-to-merge-from-api";
 import { getStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/get-staged-schema-change-from-api";
 
 import { render } from "../../../../tests/components/render";
@@ -38,6 +39,7 @@ vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
 vi.mock("@/entities/permission/domain/use-cases/has-global-permission");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-from-api");
+vi.mock("@/entities/schema-changes/api/get-schema-changes-to-merge-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-operations-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-step-migrations-from-api");
@@ -164,6 +166,9 @@ function applyStep(status: "RUNNING" | "ROLLED_BACK", error: string | null = nul
 function mockStaged(detail: DetailWire) {
   vi.mocked(getSchemaChangesFromApi).mockResolvedValue(
     generateSchemaChangesApiResult([STAGED_SUMMARY, APPLIED_SUMMARY])
+  );
+  vi.mocked(getSchemaChangesToMergeFromApi).mockResolvedValue(
+    generateSchemaChangesApiResult([APPLIED_SUMMARY])
   );
   detailApiMock.mockImplementation(async ({ schemaChangeId }) =>
     generateSchemaChangeApiResult(

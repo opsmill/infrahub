@@ -8,8 +8,7 @@ export function Component() {
     // A staged schema applies to its branch, not to the merge that the proposed change makes.
     <SchemaMigrationsTabContent
       branchName={sourceBranch}
-      includeStaged={false}
-      isMergeCheckExpected
+      scope="MERGE"
       schemaDiffUrl={getProposedChangeDetailsUrl(proposedChangeData.id, "schema")}
     />
   );

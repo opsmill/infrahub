@@ -1,7 +1,10 @@
 export interface SchemaChangeListKeyParams {
   branchName: string;
   limit: number;
-  includeStaged: boolean;
+}
+
+export interface BranchKeyParams {
+  branchName: string;
 }
 
 export interface SchemaChangeKeyParams {
@@ -83,6 +86,10 @@ export const schemaChangesQueryKeys = {
     [...schemaChangesQueryKeys.all, "operation-counts", params] as const,
   list: (params: SchemaChangeListKeyParams) =>
     [...schemaChangesQueryKeys.all, "list", params] as const,
+  listToMerge: (params: SchemaChangeListKeyParams) =>
+    [...schemaChangesQueryKeys.all, "list-to-merge", params] as const,
+  schemaVersion: (params: BranchKeyParams) =>
+    [...schemaChangesQueryKeys.all, "schema-version", params] as const,
   schemaChange: (params: SchemaChangeKeyParams) =>
     [...schemaChangesQueryKeys.all, "schema-change", params] as const,
   detail: (params: SchemaChangeKeyParams) =>

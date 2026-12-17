@@ -3,21 +3,17 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
-import { getSchemaChangesFromApi } from "@/entities/schema-changes/api/get-schema-changes-from-api";
+import { getBranchSchemaVersionFromApi } from "@/entities/schema-changes/api/get-branch-schema-version-from-api";
 import { getStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/get-staged-schema-change-from-api";
 
 import { render } from "../../../../tests/components/render";
 import { generateBranch } from "../../../../tests/fake/branch";
-import {
-  generateSchemaChangesApiResult,
-  generateSummaryWire,
-} from "../../../../tests/fake/schema-change";
 import { BranchSchemaSummary } from "./branch-schema-summary";
 
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
 vi.mock("@/entities/permission/domain/use-cases/has-global-permission");
-vi.mock("@/entities/schema-changes/api/get-schema-changes-from-api");
+vi.mock("@/entities/schema-changes/api/get-branch-schema-version-from-api");
 vi.mock("@/entities/schema-changes/api/get-staged-schema-change-from-api");
 
 const BRANCH = "add-serial";
@@ -58,12 +54,9 @@ describe("BranchSchemaSummary", () => {
       user: { id: "user-1" },
     });
     vi.mocked(useDefaultBranch).mockReturnValue(generateBranch({ name: "main", is_default: true }));
-    vi.mocked(getSchemaChangesFromApi).mockResolvedValue(
-      generateSchemaChangesApiResult([
-        generateSummaryWire({ id: "change-10", version: 10 }),
-        generateSummaryWire({ id: "change-9", version: 9 }),
-      ])
-    );
+    vi.mocked(getBranchSchemaVersionFromApi).mockResolvedValue({
+      data: { InfrahubSchemaChange: { edges: [{ node: { version: 10 } }] } },
+    });
     mockStaged();
   });
 
@@ -107,7 +100,9 @@ describe("BranchSchemaSummary", () => {
   test("says when the branch has no applied schema change", async () => {
     // GIVEN
     vi.mocked(hasGlobalPermission).mockResolvedValue(true);
-    vi.mocked(getSchemaChangesFromApi).mockResolvedValue(generateSchemaChangesApiResult([]));
+    vi.mocked(getBranchSchemaVersionFromApi).mockResolvedValue({
+      data: { InfrahubSchemaChange: { edges: [] } },
+    });
 
     // WHEN
     const component = await render(<BranchSchemaSummary branchName={BRANCH} />);
@@ -118,7 +113,7 @@ describe("BranchSchemaSummary", () => {
   test("shows no schema row to a viewer who is not logged in, because reading schema changes requires an account", async () => {
     // GIVEN
     vi.mocked(useAuth).mockReturnValue({
-      accessToken: null,
+      accessToken: "",
       isAuthenticated: false,
       setToken: () => {},
       user: null,
@@ -129,7 +124,7 @@ describe("BranchSchemaSummary", () => {
 
     // THEN
     expect(component.container.textContent).toBe("");
-    expect(getSchemaChangesFromApi).not.toHaveBeenCalled();
+    expect(getBranchSchemaVersionFromApi).not.toHaveBeenCalled();
     expect(getStagedSchemaChangeFromApi).not.toHaveBeenCalled();
   });
 

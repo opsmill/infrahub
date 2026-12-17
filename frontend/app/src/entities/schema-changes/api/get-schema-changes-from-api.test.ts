@@ -19,13 +19,11 @@ describe("getSchemaChangesFromApi", () => {
   });
 
   test("reads every status but failed, and the staged schema change first on the first page", async () => {
+    // GIVEN
+    const params = { branchName: "feature", limit: 20, offset: 0 };
+
     // WHEN
-    await getSchemaChangesFromApi({
-      branchName: "feature",
-      limit: 20,
-      offset: 0,
-      includeStaged: true,
-    });
+    await getSchemaChangesFromApi(params);
 
     // THEN
     expect(mockQuery.mock.lastCall?.[0].variables).toEqual({
@@ -36,21 +34,14 @@ describe("getSchemaChangesFromApi", () => {
     });
   });
 
-  test("leaves the staged schema change out of the page, of its count and of the first page", async () => {
+  test("reads the staged schema change on the first page only", async () => {
+    // GIVEN
+    const params = { branchName: "feature", limit: 20, offset: 20 };
+
     // WHEN
-    await getSchemaChangesFromApi({
-      branchName: "feature",
-      limit: 20,
-      offset: 0,
-      includeStaged: false,
-    });
+    await getSchemaChangesFromApi(params);
 
     // THEN
-    expect(mockQuery.mock.lastCall?.[0].variables).toEqual({
-      limit: 20,
-      offset: 0,
-      status: ["APPLIED", "RUNNING"],
-      withStaged: false,
-    });
+    expect(mockQuery.mock.lastCall?.[0].variables).toMatchObject({ withStaged: false });
   });
 });

@@ -1,19 +1,18 @@
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { ProposedChangeTab } from "@/entities/proposed-changes/ui/tabs/proposed-change-tab";
-import { useGetSchemaChangeCount } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
+import { useGetSchemaChangeToMergeCount } from "@/entities/schema-changes/ui/queries/get-schema-changes-to-merge.query";
 
-export interface SchemaChangesTabProps {
+export interface SchemaMigrationsTabProps {
   sourceBranch: string;
   proposedChangeId: string;
 }
 
-function SchemaChangesTabWithCount({ sourceBranch, proposedChangeId }: SchemaChangesTabProps) {
-  // The tab leaves out the staged schema change, so its count does too.
-  const { isPending, data: count } = useGetSchemaChangeCount({
-    branchName: sourceBranch,
-    includeStaged: false,
-  });
+function SchemaMigrationsTabWithCount({
+  sourceBranch,
+  proposedChangeId,
+}: SchemaMigrationsTabProps) {
+  const { isPending, data: count } = useGetSchemaChangeToMergeCount({ branchName: sourceBranch });
 
   return (
     <ProposedChangeTab
@@ -25,7 +24,7 @@ function SchemaChangesTabWithCount({ sourceBranch, proposedChangeId }: SchemaCha
   );
 }
 
-export function SchemaMigrationsTab(props: SchemaChangesTabProps) {
+export function SchemaMigrationsTab(props: SchemaMigrationsTabProps) {
   const { isAuthenticated } = useAuth();
 
   // Only an authenticated user can read the schema changes, so the tab counts them for no one else.
@@ -37,5 +36,5 @@ export function SchemaMigrationsTab(props: SchemaChangesTabProps) {
       />
     );
   }
-  return <SchemaChangesTabWithCount {...props} />;
+  return <SchemaMigrationsTabWithCount {...props} />;
 }

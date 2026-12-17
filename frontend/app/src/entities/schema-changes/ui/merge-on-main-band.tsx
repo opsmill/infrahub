@@ -23,7 +23,6 @@ import {
   type MergeStop,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { isCheckedAfterAttempt } from "@/entities/schema-changes/domain/rules/merge-application";
-import { getLoadedSchemaChanges } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { getMergeAttemptEnding } from "@/entities/schema-changes/ui/attempt.view";
 import {
   CheckMergeButton,
@@ -40,10 +39,7 @@ import { useCalculateBeforeMergeResult } from "@/entities/schema-changes/ui/quer
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
 import { useGetMergeApplication } from "@/entities/schema-changes/ui/queries/get-merge-application.query";
 import { useGetSchemaChangeOperationCounts } from "@/entities/schema-changes/ui/queries/get-schema-change-operation-counts.query";
-import {
-  useGetSchemaChangeCount,
-  useGetSchemaChanges,
-} from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
+import { useGetSchemaChangeToMergeCount } from "@/entities/schema-changes/ui/queries/get-schema-changes-to-merge.query";
 import {
   getMergeCheckTitle,
   getMergeStopPlace,
@@ -53,6 +49,7 @@ import {
   OUT_OF_DATE_LOOK,
 } from "@/entities/schema-changes/ui/result-on-main.view";
 import { STATUS_TONE_TEXT } from "@/entities/schema-changes/ui/schema-change.view";
+import { useLoadedSchemaChanges } from "@/entities/schema-changes/ui/schema-change-history";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 
 /** The schema change of the branch that a step applies, as the history lists it: by its ID, or by its version. */
@@ -73,20 +70,18 @@ function findListedRevision(
 interface MergeStopTextProps {
   stop: MergeStop;
   branchName: string;
-  includeStaged: boolean;
 }
 
 /** The place where the merge would stop, out of the applied schema changes of the branch as the history counts them. */
 function MergeStopPlace({ stop, branchName }: { stop: MergeStop; branchName: string }) {
-  const { data: count } = useGetSchemaChangeCount({ branchName, includeStaged: false });
+  const { data: count } = useGetSchemaChangeToMergeCount({ branchName });
   return getMergeStopPlace(stop, count ?? stop.total);
 }
 
 /** Where the merge would stop, with the version of that schema change selecting it when the history lists it. */
-function MergeStopText({ stop, branchName, includeStaged }: MergeStopTextProps) {
+function MergeStopText({ stop, branchName }: MergeStopTextProps) {
   const [, setSelectedId] = useSelectedSchemaChangeId();
-  const history = useGetSchemaChanges({ branchName, includeStaged });
-  const changes = history.data ? getLoadedSchemaChanges(history.data.pages) : [];
+  const changes = useLoadedSchemaChanges();
   const listed = findListedRevision(stop.step, changes, branchName);
   const version = getMergeStopVersion(stop);
   const notChecked = getNotCheckedAfterText(stop);
@@ -117,16 +112,13 @@ interface OutcomesProps {
   result: BeforeMergeResult;
   branchName: string;
   mainBranchName: string;
-  includeStaged: boolean;
 }
 
 /** The operations of the merge by their outcome on the default branch, each section leading to its first operation. */
-function MergeOutcomes({ result, branchName, mainBranchName, includeStaged }: OutcomesProps) {
+function MergeOutcomes({ result, branchName, mainBranchName }: OutcomesProps) {
   const [, setSelectedId] = useSelectedSchemaChangeId();
   const { setTarget } = useOperationTarget();
-  // The same pages that the history reads, so the overview adds no request for them.
-  const history = useGetSchemaChanges({ branchName, includeStaged });
-  const changes = history.data ? getLoadedSchemaChanges(history.data.pages) : [];
+  const changes = useLoadedSchemaChanges();
   const schemaChangeIds = result.steps.items.flatMap(({ schema_change: change }) =>
     change?.branch === branchName ? [change.id] : []
   );
@@ -177,8 +169,6 @@ function MergeOutcomes({ result, branchName, mainBranchName, includeStaged }: Ou
 interface MergeOnMainBandProps {
   /** The branch whose merge into the default branch the band describes. */
   branchName: string;
-  /** Whether the history of the view lists the staged schema change, so the band reads the same pages. */
-  includeStaged: boolean;
 }
 
 /**
@@ -186,7 +176,7 @@ interface MergeOnMainBandProps {
  * result of the last check, its time, the button that checks again, and the operations of the merge
  * by their outcome. It does not follow the selected schema change.
  */
-export function MergeOnMainBand({ branchName, includeStaged }: MergeOnMainBandProps) {
+export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
   const defaultBranch = useDefaultBranch();
   // The default branch merges into no other branch.
   const isMergeable = !!defaultBranch && branchName !== defaultBranch.name;
@@ -258,9 +248,7 @@ export function MergeOnMainBand({ branchName, includeStaged }: MergeOnMainBandPr
             )}
             <span>
               {getMergeCheckTitle(state, result, main)}
-              {stop && (
-                <MergeStopText stop={stop} branchName={branchName} includeStaged={includeStaged} />
-              )}
+              {stop && <MergeStopText stop={stop} branchName={branchName} />}
               {state === "PASSES" &&
                 lastMerge &&
                 isCheckedAfterAttempt(result?.calculated_at, lastMerge) &&
@@ -322,19 +310,10 @@ export function MergeOnMainBand({ branchName, includeStaged }: MergeOnMainBandPr
       ) : (
         result &&
         result.status === SchemaChangeImpactStatus.DONE && (
-          <MergeOutcomes
-            result={result}
-            branchName={branchName}
-            mainBranchName={main}
-            includeStaged={includeStaged}
-          />
+          <MergeOutcomes result={result} branchName={branchName} mainBranchName={main} />
         )
       )}
-      <BandMergeAttempt
-        branchName={branchName}
-        mainBranchName={main}
-        includeStaged={includeStaged}
-      />
+      <BandMergeAttempt branchName={branchName} mainBranchName={main} />
     </section>
   );
 }
