@@ -15,7 +15,7 @@ The system automatically detects several types of conflicts:
 
 :::note
 
-A duplicate value in a unique attribute is a constraint violation, not a conflict, so there is no side to choose. A Proposed Change reports it under **Schema Integrity**, and Infrahub refuses a rebase or a merge until you change the value on one of the branches.
+A duplicate value in a unique attribute violates a constraint, so there is no side to choose. If two branches create different objects with the same unique value, the [pre-merge schema checks](../proposed-changes/overview.mdx#pre-merge-schema-checks) report the violation in `data_validations`. Change one value and run the checks again before you rebase or merge.
 
 :::
 
@@ -103,8 +103,8 @@ side you choose"]
   U["Same value in
 a unique attribute
 on two objects"] --> SI["Constraint violation
-Schema Integrity fails
-change one value"]
+Change one value
+and rerun the checks"]
 ```
 
 This also applies to a branch in the `NEED_UPGRADE_REBASE` status after an upgrade, which only a rebase returns to `OPEN`.

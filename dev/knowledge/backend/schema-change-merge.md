@@ -25,10 +25,11 @@ the application of a merge, its steps, its validation records and its copies.
    merge holds the lock until items 3 and 4 and the read of the IPAM details end, and, when the merge
    fails, until its rollback ends, so no schema load and no rebase runs between two steps or before the
    rollback removes what the steps saved.
-3. `GraphMerger.merge` updates the diff and, under the diff lock, runs `MergeSchemaGate.check`, then the
-   constraints of the data diff against the schema that the plan ends with, then
-   `DiffMerger.merge_graph` with `excluded_kinds=INTERNAL_SCHEMA_NODE_KINDS`: the vertices of
-   `SchemaNode`, `SchemaGeneric`, `SchemaAttribute` and `SchemaRelationship` get no edge and no metadata.
+3. `GraphMerger.merge` updates the diff and runs `MergeSchemaGate.check` under the diff lock. If the
+   gate returns violations of data constraints, `GraphMerger` raises `MergeConstraintsViolatedError`.
+   Otherwise it calls `DiffMerger.merge_graph` with `excluded_kinds=INTERNAL_SCHEMA_NODE_KINDS`.
+   The vertices of `SchemaNode`, `SchemaGeneric`, `SchemaAttribute` and `SchemaRelationship` get no
+   edge and no metadata.
    The bulk merge queries skip a vertex by its `kind`, because they read the open edges of the branch
    and not the diff: the diff holds no node for a schema property that the branch changed and then
    set back, and the branch still has an open edge for it.
@@ -54,12 +55,14 @@ A merge that is rolled back leaves no state at any of these times.
 ## The plan
 
 `MergeSchemaPlanBuilder.build` reads, in one query, the applied schema changes of the branch and those
-that the default branch applied after the branch's `branched_from`. When neither side holds one, the
-plan has no step, no schema is read from the database, and the plan ends with the registry schema of
-the default branch. Otherwise it reads the schema of the default branch at `branched_from` from the
-database, reads the conflicts of the branch's diff on schema vertices with their selected branch
-(`SchemaConflictResolutionReader`), and calls `SchemaReplayPlanner.plan`. No schema it receives is
-changed.
+that the default branch applied after the branch's `branched_from`. When neither side holds one,
+the plan has no step and ends with the current schema of the default branch. Otherwise the builder
+loads the ancestor schema at `branched_from` and calls `SchemaReplayPlanner.plan`.
+
+The builder reads conflict selections once. It resolves selections on elements of the ancestor
+schema for replay and hashes selections on elements of either current schema for freshness.
+The background worker uses `BranchSchemaReader` to refresh stale registry entries and copy each
+schema under the local schema lock. The merge uses the registry it refreshed before the diff lock.
 
 The planner plans two directions, each in version order:
 
@@ -107,12 +110,12 @@ The refusals each end with what the user does. Examples from the deciders:
 
 ## The checks before the first write
 
-`MergeSchemaGate.check` runs in this order and raises at the first refusal:
+`MergeSchemaGate.check` deletes the applications of earlier merges of the branch that are not
+`applied`, in batches of `SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE`. It calculates and stores
+[the before-merge result](#the-before-merge-result), then checks for refusals in this order.
 
-1. It deletes the applications of earlier merges of the branch that are not `applied`, in batches of
-   `SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE`.
-2. It builds the plan. A refused step refuses the merge.
-3. `RenamedFieldChangeDetector.detect` refuses the merge when one side renamed an attribute or a
+1. The gate checks for a step that the planner refused.
+2. `RenamedFieldChangeDetector.detect` refuses the merge when one side renamed an attribute or a
    relationship and the other side changed its value, from the stored diff of the branch and with no
    query on the nodes. The text lists the first `SCHEMA_CHANGE_RENAMED_FIELD_REFUSAL_MAX_LISTED_NODES`
    node IDs and the total. `RenamedKindNodeChangeDetector.detect` runs next, and the gate refuses
@@ -135,20 +138,21 @@ The refusals each end with what the user does. Examples from the deciders:
    changed. The query starts from the nodes of the renamed kinds through the `Node(kind)` index, so
    its cost follows the size of those kinds, which the migration of the rename reads anyway, and not
    the number of edges that any branch wrote since `branched_from`.
-4. The data conflict gate of the entry point refuses the merge for a conflict of the diff:
+3. The data conflict gate of the entry point refuses the merge for a conflict of the diff:
    `RefuseEveryConflictGate` for a merge without a proposed change, `RefuseUnresolvedConflictGate` for
    the merge of a proposed change.
-5. When the plan has no step, the gate returns and stores nothing.
-6. `UnstoredBeforeMergeCheck` runs the validations of each `branch_on_default` step and stores
-   nothing. A validation that failed or raised refuses the merge.
-7. The gate creates the application (`running`) with one step for each planned step: `skipped` for a
-   step that applies no operation, `waiting` for the others.
+4. A `would_fail` step refuses the merge.
 
-A refusal of items 2, 3 and 6 raises `MergeSchemaChangesRefusedError`, a `MergeRefusedError`, and
-stores the application as `refused` with the text of the error, its steps `not_reached` and a
-`skipped` step kept `skipped`. Each line of the text names its schema change as
-`Schema change '<summary>' (version <n>):` and a space, except a refusal of item 3, which belongs to no step. A
-failed validation is a sentence with its constraint, the element it checks, its total of failing
+If these checks pass, the gate returns the plan and the data constraint result. For a plan with
+steps, it first creates a `running` merge application with one step per planned step, `skipped` when
+the step applies no operation and `waiting` otherwise. A plan with no steps still has a pre-merge
+result but no merge application.
+
+A refused step, a rename refusal, or a failed step validation raises
+`MergeSchemaChangesRefusedError`, a `MergeRefusedError`. The gate stores the application as `refused`
+with the error text. Steps become `not_reached` and a `skipped` step stays `skipped`. Each line for
+a step starts with `Schema change '<summary>' (version <n>):` and a space. Rename refusals belong to
+no step. A failed validation names its constraint, the element it checks, its total of failing
 nodes and its causes, and the text then ends with
 `Fix the objects that fail these validations, and merge again.`. The text holds no value of a node
 and no error of a validation. The gate builds the text. A database error while the gate stores the refused
@@ -157,8 +161,8 @@ application is logged with its traceback (`merge.schema_gate.refused_application
 create fails after it stored the application, the rollback of the merge reads the application and closes it as
 `refused` with the text of the refusal (see [When a merge fails](#when-a-merge-fails)). When that read or that close
 fails too, the application stays `running` or `failed`, and the next check of the same source branch deletes it, as
-it deletes any application that is not applied. A refusal of item 4 raises the error of the gate as it is and stores
-no application.
+it deletes any application that is not applied. A data conflict raises the error of the conflict gate
+and stores no application.
 
 Which constraints the gate runs, and in which view, is in
 [Schema Checks at Merge and Rebase](merge-schema-checks.md).
@@ -312,8 +316,76 @@ and a cancellation keep their own text: a refusal reaches the user as it is.
 
 ## The before-merge result
 
-The record `SchemaChangeImpact`, its steps (`SCHEMA_IMPACT_HAS_STEP`) and the step statuses `passes`,
-`would_fail`, `conflict` and `not_checked` exist, and the deletion of a branch deletes the impacts of
-the branch with their steps and records. No code writes an impact of type `before_merge`: the check
-before a merge stores nothing. The impact of a staged schema change, the only impact that is
-written, is in [Staged Schema Changes](schema-change-staging.md).
+Read `InfrahubSchemaChangeBeforeMergeResult` on the source branch. Each branch has at most one
+`SchemaChangeImpact` of type `before_merge`, independent of its [staged impact](schema-change-staging.md).
+`BeforeMergeResultRepository` locks the branch vertex when replacing the result. The same statement
+deletes the previous result, its steps, their records, and its data validations. Deleting the branch
+also deletes the result.
+
+Both the merge gate and the background calculation use these components in
+`core/schema_change/before_merge/`.
+
+1. `BeforeMergeReader` gets the plan and its conflict selections from `MergeSchemaPlanBuilder`,
+   then reads the rename refusals, staged schema change and migration scopes. It fetches node IDs
+   only for directions with migrations that use them. If the plan has a final schema, it also reads the
+   constraints of the data diff and the conflicted fields. The result lists rename refusals with
+   counts only. The merge error can list node IDs.
+2. `BeforeMergeStepValidator` validates the `branch_on_default` steps with operations and a candidate,
+   including those before a refused step. A refused step is `conflict`, with its reason in `error`.
+   Later unchecked steps are `not_checked`. A `default_on_branch` step runs no validation. The
+   validator checks the data constraints against the final schema when there is one.
+3. `BeforeMergeMigrationCounter` [counts the migrations](schema-change-recording.md#the-counts-of-a-planned-migration)
+   in both directions, excluding `conflict` and `not_checked` steps.
+
+The merge recalculates all three parts under the global graph lock and the diff lock. It takes no
+calculation lock and writes no stage. `store_done` replaces the result with a completed one before
+the gate raises any refusal. A database error on that write is logged and leaves the merge decision
+unchanged. A data constraint refusal directs reviewers to the stored result or reports that
+the details could not be saved. If a checker returns an error among its outcomes, the gate
+uses those outcomes to decide the refusal. The background calculation reports a failed
+calculation in that case.
+
+### Background calculation
+
+The proposed change pipeline requests a calculation for `ALL` and `SCHEMA` even with an empty diff,
+unless a Git merge conflict on a synchronized branch stops the pipeline at the repository checks.
+The pipeline and `SchemaChangeBeforeMergeResultCalculate` call `BeforeMergeResultRequester`. The
+mutation uses the branch of the GraphQL request. A branch that is merging or already has a running
+calculation gets no new task. Only open branches and branches awaiting a rebase can start a calculation.
+The request locks the branch, checks its status and verifies that the result ID still matches what
+it read, including the case where no result exists. Only the request that reserves the new running
+record submits `calculate_before_merge_result`. A concurrent request that loses the reservation
+reads the winning record. Its task ID can still be null during submission.
+
+`BeforeMergeCalculationRunner` holds a renewable lock named for the branch in
+`schema-change-before-merge-result`. It writes `stage` before updating the diff, reading the branch
+and its schema, validating, counting migrations, and storing the impact. Each write matches only
+the original running ID. If the merge or a later request replaces it, the next stage write returns
+false and the runner stops. Completion and failure clear `stage`.
+
+The runner refreshes the default and source branch schemas before updating the diff so that the
+diff parser recognizes new relationships. The diff update takes its own lock. The runner then takes
+the diff lock for the reader alone and releases it before validation and counting. A merge can wait
+for the update or the read. The diff lock has no expiry. If a worker stops while holding it,
+`clean_up_deadlocks` can remove it once the worker is inactive and the lock is older than
+`cache.clean_up_deadlocks_interval_mins`.
+
+While the record waits for a worker, `BeforeMergeCalculationStateReader` allows
+`main.merge_failure_grace_period_seconds` from the request. A late worker records failure and stops.
+After the waiting stage, the calculation runs while its lock is held. The lock expires after
+`SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_TTL_SECONDS` without renewal. The query reports a missed
+start or a stopped worker as `FAILED` without writing to the record. It first reads the record again
+from the writer in case the worker finished and released the lock between the two checks.
+
+### Reading a completed result
+
+Check `refusals`, the steps, and `data_validations` even when the status is `DONE`. A refusal, a
+`conflict` step, or a validation that did not pass blocks the merge. The result lists a staged
+schema change and rename refusals outside the steps. Data conflicts are a separate check.
+`merge_application` reads the latest merge application of the branch, including its final
+validations. A rollback leaves the pre-merge result intact.
+
+`out_of_date` compares the schema hashes and latest applied versions of both branches,
+`branched_from` and the staged schema change ID. If those still match, it compares the hash of
+the selected sides of schema conflicts. Data changes alone leave it unchanged,
+so a result with `out_of_date` set to false can still have stale counts.

@@ -30,6 +30,7 @@ change, its application, its step or its impact.
 (SchemaChange)-[:SCHEMA_CHANGE_HAS_PARENT]->(SchemaChange)
 (SchemaChange)-[:SCHEMA_CHANGE_HAS_STEP]->(SchemaChangeStep)
 (SchemaChangeApplication)-[:SCHEMA_APPLICATION_HAS_STEP]->(SchemaChangeStep)
+(SchemaChangeImpact)-[:SCHEMA_IMPACT_HAS_VALIDATION]->(SchemaChangeValidation)
 (SchemaChangeImpact)-[:SCHEMA_IMPACT_HAS_STEP]->(SchemaChangeStep)
 (SchemaChangeImpact)-[:SCHEMA_IMPACT_HAS_SCHEMA_CHANGE]->(SchemaChange)
 (SchemaChangeStep)-[:SCHEMA_STEP_HAS_MIGRATION]->(SchemaChangeMigration)
@@ -80,16 +81,15 @@ change, its application, its step or its impact.
 - `SchemaChangeValidation`: one constraint validated on one schema path, with its result (`passed`,
   `failed` or `error`), the error, `failing_nodes_total`, and at most
   `SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES` node IDs, each with the detail that the checker
-  reported. The final check of a merge writes them under its application, and the completion of an
-  impact under the step of the impact.
-- `SchemaChangeImpact`: what schema changes would run on a branch, calculated without applying them,
-  with an `impact_type` (`staged`; `before_merge` exists and no code writes it) and a `status`
-  (`running`, `done`, or `failed`). Its fields and the writes that set them are in [Staged Schema
-  Changes](schema-change-staging.md#the-statements-of-a-staged-schema-change-and-its-impact).
+  reported. A validation belongs to a step, a merge application for its final check, or a
+  pre-merge impact for its data constraints.
+- `SchemaChangeImpact` records what a [staged change](schema-change-staging.md#the-statements-of-a-staged-schema-change-and-its-impact)
+  or [merge](schema-change-merge.md#the-before-merge-result) would run. Its `impact_type` is `staged`
+  or `before_merge` and its `status` is `running`, `done`, or `failed`.
 - `SCHEMA_OPERATION_CAUSED_MIGRATION` and `SCHEMA_OPERATION_CAUSED_VALIDATION`: from an operation to
   a record of a step of the same schema change, with `cause` set to `stated` or `derived`; at most
   one edge for each pair. A record can have several, and one with none has no recorded cause. The
-  validation records of a merge's final check have none. A merge moves the edges of its migration
+  final validations and data validations have none. A merge moves the edges of its migration
   records to the operations of its copies; no other write changes an edge, and the migration records
   of a failed load keep theirs.
 
@@ -116,10 +116,8 @@ migration.
   merges of a branch.
 - `SchemaChangeStep(uuid)`: the status writes of a step, and the pages of its records.
 - `SchemaChangeValidation(uuid)`: the read of the failing nodes of validation records.
-- `SchemaChangeImpact(branch)`: the deletion of a branch, and the replacement of the staged impact
-  of a branch.
-- `SchemaChangeImpact(uuid)`: the read, the completion, the failure, and the task ID write of one
-  impact, and the pages of its steps.
+- `SchemaChangeImpact(branch)` for branch deletion and impact replacement.
+- `SchemaChangeImpact(uuid)` for reads and updates of one impact and its pages of steps and validations.
 - The indexes on `from` of the seven edge types that change a node (`DATA_CHANGE_EDGE_TYPES`), and
   the indexes on `to` of `IS_RELATED`, `HAS_SOURCE` and `HAS_OWNER`:
   `staging/data_change_checker.py::DataChangedQuery`, which tells whether a branch changed a node of
@@ -167,8 +165,8 @@ Its `Query` classes are in the `queries/` package, one module for each subject:
   changes that replace the loads of a branch;
 - `queries/staged.py`: the staging, the read and the discard of the staged schema change of a
   branch, the read that the staged schema view starts from, and the subquery that deletes its impact;
-- `queries/impact.py`: the impact of the staged schema change, for
-  `impact_repository.py::SchemaChangeImpactRepository`;
+- `queries/impact.py` handles staged impacts for `SchemaChangeImpactRepository`.
+- `queries/before_merge.py` handles pre-merge results for `BeforeMergeResultRepository`.
 - `queries/staged_apply.py`: the application of an apply of a staged schema change, from its start
   to its end, and the read of the running applies
   ([Applying a Staged Schema Change](schema-change-apply.md));
@@ -206,8 +204,8 @@ again, because a failed statement aborts the transaction and only its owner can 
 `history_reader.py::SchemaChangeHistoryReader` holds the paged reads of the history query, with
 `SchemaChangeListQuery`, `SchemaChangeCountQuery`, the subclasses of `RecordPageQuery` (one for the
 operations, the steps of a schema change with their applications, the steps of an application, the
-steps of an impact, the migration records, the validation records of a step, and those of an
-application), `SchemaChangeFailingNodesQuery`, `SchemaChangeStepSchemaChangeQuery`,
+steps of an impact, migration records, and validations of a step, application, or impact),
+`SchemaChangeFailingNodesQuery`, `SchemaChangeStepSchemaChangeQuery`,
 `SchemaChangeImpactRecordKindsQuery`, and `SchemaOperationMigrationPageQuery`, which
 `list_operation_migrations` runs for the migration records that operations caused: those under a
 step of an application, then the planned records under the step of the impact that
@@ -215,9 +213,8 @@ step of an application, then the planned records under the step of the impact th
 that is not linked to that schema change is left out. An operation has no ID of its own in these
 reads: `SchemaOperationKey` is the ID of its schema change and its position. `list_validations`
 takes an optional `constraint_name`: with it, the page and the count of each step hold only the
-validation records of that constraint. The reads of an impact are in [Staged Schema
-Changes](schema-change-staging.md#the-impact-and-the-expected-version-in-graphql). The pages of migration and validation records (`list_migrations`,
-`list_validations`, `list_parent_validations`) return each record with its causes
+validation records of that constraint. The pages of migration and validation records (`list_migrations`,
+`list_validations`, `list_parent_validations`, `list_impact_validations`) return each record with its causes
 (`CausedMigration`, `CausedValidation`), and `list_operation_migrations` returns them on each link:
 the causes are `SchemaItemCause` (`core/models.py`), the position of each operation with an edge to
 the record and the `cause` of the edge, in the order of the position. A record with no edge has no
@@ -280,7 +277,7 @@ OF $batch_size ROWS`:
    validation records of their steps, then each application with its steps.
 2. The merges whose `source_branch` is the branch and whose status is not `applied`: the records of
    their steps, their validation records, their steps, then the applications.
-3. The impacts of the branch: the records of their steps, their steps, then the impacts.
+3. Each impact's step records and data validations, then its steps and the impact itself.
 4. The operations of the branch's schema changes, then the schema changes, the staged one included.
 
 An `applied` merge of the branch is kept with its steps, and the
@@ -305,9 +302,8 @@ Other writes delete records:
 - The recovery of a failed merge deletes the copies of that merge in the same way;
 - The rebase of a branch open at the upgrade deletes the schema changes of the branch that are not
   `staged`, with their loads ([What a rebase writes](#what-a-rebase-writes));
-- Staging a schema change on a branch deletes the one the branch holds, and replacing the staged
-  impact of a branch deletes the one before it ([Staged Schema
-  Changes](schema-change-staging.md#the-statements-of-a-staged-schema-change-and-its-impact)).
+- Staging replaces the branch's staged schema change and its impact. Replacing an impact deletes
+  the previous impact of that type on the same branch.
 
 So the applied schema changes of the default branch are deleted only when a merge that wrote them as
 copies does not reach `MERGED`.
@@ -337,12 +333,10 @@ selects only `count` runs the count query alone. The nested fields are paged the
 - `steps` of an application, by position: default 10, maximum 50;
 - a step gives its `application` (null for a step of an impact), its `schema_change` (after a merge,
   the copy for a `branch_on_default` step; none for a skipped step whose branch was deleted) and its
-  `left_out_operations` with their reasons. Its `status` is one of the statuses of a step of an
-  application (`enums.py::APPLICATION_STEP_STATUSES`), or `PASSES` or `WOULD_FAIL` for the step of
-  the impact of a staged schema change (`STAGED_IMPACT_STEP_STATUSES`); the GraphQL enumeration does
-  not hold `conflict` and `not_checked`;
-- `migrations` of a step, and `validations` of a step or `final_validations` of an application, by
-  position: default 50, maximum 500. A page of validation records leaves out their failing nodes.
+  `left_out_operations` with their reasons. Staged steps return `PASSES` or `WOULD_FAIL`. Pre-merge
+  steps can also return `SKIPPED`, `CONFLICT`, or `NOT_CHECKED`.
+- `migrations` and `validations` of a step, `data_validations` of an impact, and `final_validations`
+  of an application, by position (default 50, maximum 500). The loader reads failing nodes separately.
   `validations` of a step takes `constraint_name`, and then pages and counts only the records of
   that constraint. A planned migration gives its `kind_counts`, or null with
   `kind_counts_unknown_reason` when it is not counted; a migration that ran gives an empty list;
@@ -368,10 +362,10 @@ merge deletes from the default branch the nodes that the merged branch created. 
 was deleted is not read. The viewer needs the view permission on the kind on the default branch, on
 the branch of the application and on the branch that holds the node. So for a merge, a node that the
 default branch holds needs the permission on the default branch only, and a node that only the
-merged branch holds needs it on the merged branch too. A failing node of a staged impact is read on
-the impact's branch only, and the viewer needs the view permission on that branch
-(`SchemaChangeImpactNodeValue.failing_node_scope`). Every other stored node, on a kind that the
-viewer cannot view or on no branch that is read, is counted in `hidden_count` and not returned.
+merged branch holds needs it on the merged branch too. A staged impact only reads and checks access
+on its branch. A pre-merge impact reads the source branch first, then the default branch for missing
+nodes, and requires view permission on both (`SchemaChangeImpactNodeValue.failing_node_scope`).
+`hidden_count` includes stored nodes the viewer cannot see and nodes missing from both branches.
 `FailingNodeViewFilter` (`core/schema_change/failing_node_filter.py`) applies this rule; the
 resolver only pages its result. One loader reads the failing nodes of every validation of a request,
 keyed by the validation and the branches that it is read on (`FailingNodeKey`): one query reads the
@@ -394,11 +388,10 @@ own, because graphql-core resolves the nested fields concurrently. The GraphQL t
 `format_version` of a schema change, `source_schema_change_id` of a step or
 `nbr_migrations_executed` of a migration record, which the database holds.
 
-Both queries are in `graphql/schema.py::QUERIES_REQUIRING_AUTHENTICATION`: they need a logged-in
-account and no other permission, and are refused to an anonymous user even when anonymous read
-access is on. The checker pipeline finds the field among the root selections, including a field
+These queries and `InfrahubSchemaChangeBeforeMergeResult` require a logged-in account even with
+anonymous read access enabled (`graphql/schema.py::QUERIES_REQUIRING_AUTHENTICATION`).
+The checker pipeline finds the field among the root selections, including a field
 selected through a top-level fragment, and refuses an anonymous request with a 401 before the query
-runs. The resolvers also raise `AuthorizationError` for a session that is not authenticated. The
-error of a load application and the errors of a migration are the text a load returned to its
-caller, and the error of a validation record is the text of the checker; both can hold the text of a
-database exception.
+runs. The resolvers also raise `AuthorizationError` for an unauthenticated session. Load, migration,
+and validation errors can contain database exceptions. `BeforeMergeRecordBuilder` omits checker
+error text from the validation records of a pre-merge result.
