@@ -5832,6 +5832,8 @@ export interface operations {
         parameters: {
             query?: {
                 namespaces?: string[] | null;
+                /** @description Describe the schema that the schema change staged on the branch would produce. */
+                staged?: boolean;
                 /** @description Name of the branch to use for the query */
                 branch?: string | null;
             };
@@ -5864,6 +5866,8 @@ export interface operations {
     get_schema_summary_api_schema_summary_get: {
         parameters: {
             query?: {
+                /** @description Describe the schema that the schema change staged on the branch would produce. */
+                staged?: boolean;
                 /** @description Name of the branch to use for the query */
                 branch?: string | null;
             };
@@ -5930,6 +5934,8 @@ export interface operations {
     get_schema_by_kind_api_schema__schema_kind__get: {
         parameters: {
             query?: {
+                /** @description Describe the schema that the schema change staged on the branch would produce. */
+                staged?: boolean;
                 /** @description Name of the branch to use for the query */
                 branch?: string | null;
             };

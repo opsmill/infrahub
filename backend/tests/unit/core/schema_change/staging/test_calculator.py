@@ -260,7 +260,8 @@ async def test_valid_change_completes_the_impact_with_one_step_and_what_the_calc
         (ADD_SERIAL, REQUIRE_PART_NUMBER),
         (0, 1),
     )
-    assert (step.saves_schema, step.origin_schema) == (True, equivalence_base_schema)
+    assert step.origin_schema is not None
+    assert (step.saves_schema, step.origin_schema.get_hash()) == (True, equivalence_base_schema.get_hash())
     assert built_step.status is SchemaChangeStepStatus.WOULD_FAIL
     assert built_step.validations == (PART_NUMBER_FAILED,)
     assert [(planned.migration.migration_name, planned.kind_counts) for planned in built_step.migrations] == [

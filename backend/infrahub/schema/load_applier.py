@@ -94,7 +94,12 @@ class SchemaChangeAppliedNotifier(StagedApplyAnnouncer):
     logged, and the schema update event is still sent.
     """
 
-    def __init__(self, *, schema_update_notifier: SchemaUpdateNotifier, event_service: InfrahubEventService) -> None:
+    def __init__(
+        self,
+        *,
+        schema_update_notifier: SchemaUpdateNotifier,
+        event_service: InfrahubEventService,
+    ) -> None:
         self.schema_update_notifier = schema_update_notifier
         self.event_service = event_service
 

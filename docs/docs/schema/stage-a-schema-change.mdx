@@ -6,7 +6,7 @@ title: Stage a schema change
 
 A staged schema change is a set of changes to the schema of a branch that Infrahub stores without applying them. For a staged schema change, Infrahub calculates an impact: the migrations that the changes would run, the number of objects each migration would change, and the objects that would fail a validation.
 
-Stage a schema file when you need these numbers before you change a branch, for example to count the devices that have no serial before you make the `serial` attribute mandatory. For each validation, the impact lists at most 1,000 of the failing objects. Staging changes neither the schema nor the data of the branch, and a branch holds one staged schema change at a time. When the impact is what you expect, apply the staged schema change to update the schema of the branch, or discard it.
+Stage a schema file when you need these numbers before you change a branch, for example to count the devices that have no serial before you make the `serial` attribute mandatory. For each validation, the impact lists at most 1,000 of the failing objects. Staging changes neither the schema nor the data of the branch, and a branch holds one staged schema change at a time. Before you apply, you can also [read the schema that the staged schema change would produce](#view-the-schema-that-the-staged-schema-change-would-produce). When the impact is what you expect, apply the staged schema change to update the schema of the branch, or discard it.
 
 While a schema change is staged on a branch, Infrahub refuses a merge of the branch until you apply or discard the staged schema change, and refuses a schema load and a dropdown or enum change on the branch unless the request forces it. See [Actions refused while a schema change is staged](#actions-refused-while-a-schema-change-is-staged).
 
@@ -262,6 +262,59 @@ To make a failed validation pass, change the failing objects on the branch, then
 Infrahub calculates the impact once, and the branch can change afterwards. Once the impact is `DONE`, read `out_of_date` and `data_changed` in the query of [View the impact](#view-the-impact): both are `null` while the impact is `RUNNING` or `FAILED`.
 
 When `out_of_date` is `true`, or `data_changed` is `true` or `null`, [recalculate the impact](#recalculate-the-impact) before you use its numbers. [When an impact is no longer current](./staged-schema-changes.mdx#when-an-impact-is-no-longer-current) explains which changes to the branch set each field.
+
+## View the schema that the staged schema change would produce
+
+Before you apply a staged schema change, you can read the schema that the branch would have after the apply, for example to check that a script or a GraphQL query still finds every attribute it reads. Add `staged=true` to the schema endpoints of the REST API:
+
+| Endpoint | Returns with `staged=true` |
+| --- | --- |
+| `GET /api/schema` | Every kind of the schema that the staged schema change would produce |
+| `GET /api/schema/summary` | The hashes of that schema |
+| `GET /api/schema/{schema_kind}` | One kind of that schema |
+
+```shell
+curl "http://localhost:8000/api/schema?branch=add-serial&staged=true" \
+  -H "X-INFRAHUB-KEY: $INFRAHUB_API_TOKEN"
+```
+
+The response has the format of the same request without `staged`, and holds what that request returns after the apply, with these differences:
+
+- A kind, an attribute, or a relationship that the staged schema change adds has `"id": null`. Infrahub gives it an ID when the apply stores it.
+- Because of those IDs, the hash of a kind that the staged schema change adds, the hash of a kind that gains an attribute or a relationship, and the `main` hash differ from the hashes after the apply.
+- The order of the attributes and of the relationships of a kind can differ. The response with `staged=true` lists an attribute or a relationship that the staged schema change adds after the others of its kind. After the apply, the order can differ from one API server process to another, because a process that reads the schema from the database does not keep an order. Find an attribute or a relationship by its `name`, and use `order_weight` to sort them.
+- On a branch other than the default branch, `GET /api/schema/{schema_kind}` with `staged=true` returns 422 for a kind that the staged schema change removes. After the apply, the same request without `staged` returns the definition of that kind on the default branch when the default branch has the kind, and 422 when it does not.
+
+A kind that the staged schema change removes is not in the response, and neither are its Profile and Template kinds. An attribute or a relationship that it removes is not in its kind.
+
+The response checks the schema only, not the objects of the branch: a validation that the impact lists can still refuse the apply. Read the impact, as in [View the impact](#view-the-impact), before you apply the staged schema change.
+
+The request needs the same access as the request without `staged`: an authenticated account, or an anonymous request when anonymous read access is on. The first request after a staging, or after a change to the schema of the branch, takes longer than a request without `staged`, because Infrahub checks the operations against the schema of the branch and builds the schema. Each process of an API server keeps the schema it built, and returns it until the staged schema change, the schema of the branch or the schema of the default branch changes.
+
+Infrahub refuses a request with `staged=true` in these cases:
+
+| Status | Situation | Error message |
+| --- | --- | --- |
+| 404 | The branch holds no staged schema change | `No schema change is staged on branch '<branch>'. Stage schema files on the branch with POST /api/schema/stage, or read the schema without staged=true.` |
+| 422 | With `GET /api/schema/{schema_kind}`: the kind is not in the schema that the staged schema change would produce, for example because the staged schema change removes it | `Unable to find the schema '<kind>' in the registry`, as without `staged` |
+| 422 | An operation no longer fits the schema of the branch | One error for each such operation, as in the example below |
+| 422 | The operations produce a schema that is not valid | `The schema change staged on branch '<branch>' would produce a schema that is not valid: <schema error>. Stage the file again against the current schema of the branch, or discard the staged schema change.` |
+
+For an operation that no longer fits, the `extensions` of each error hold the `position` of the operation, the `reason`, and the `current_value` on the branch, as `invalid_operations` of the impact does, with the reason in lowercase. In the example of [Find the operations that no longer fit the schema](#find-the-operations-that-no-longer-fit-the-schema), the response is:
+
+```json
+{
+  "data": null,
+  "errors": [
+    {
+      "message": "The operation at position 0 of the schema change staged on branch 'add-serial' no longer fits the schema of the branch (value_changed). Stage the file again against the current schema of the branch, or discard the staged schema change.",
+      "extensions": { "code": 422, "position": 0, "reason": "value_changed", "current_value": "S/N" }
+    }
+  ]
+}
+```
+
+When an operation no longer fits the schema of the branch, or the operations produce a schema that is not valid, stage the file again so that Infrahub builds the operations from the schema that the branch has now, or [discard the staged schema change](#discard-the-staged-schema-change).
 
 ## Recalculate the impact
 

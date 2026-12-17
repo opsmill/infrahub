@@ -42,7 +42,11 @@ from tests.component.core.schema_change.staging.helpers import STOPPED_WORKER_ID
 from tests.helpers.db_validation import count_branch_edges_since
 from tests.helpers.graphql import graphql
 from tests.helpers.permissions import define_permissions
-from tests.helpers.schema_change import build_seeded_operations, read_schema_change_records, stage_seeded_change
+from tests.helpers.schema_change import (
+    build_seeded_operations,
+    read_schema_change_records,
+    stage_seeded_change,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

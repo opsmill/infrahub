@@ -36,7 +36,12 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.schema_change.repository import StagedSchemaChange, StagedSchemaChangeState, StartedApply
+    from infrahub.core.schema_change.repository import (
+        StagedSchemaChange,
+        StagedSchemaChangeState,
+        StagedSchemaVersion,
+        StartedApply,
+    )
     from infrahub.core.schema_change.staging.apply_state import StagedApplyState
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
@@ -162,6 +167,20 @@ class StagedSchemaChangeReader(Protocol):
 
     async def get_staged_schema_change(self, *, branch: str) -> StagedSchemaChangeState | None:
         """Return the staged schema change of a branch with its operations in their stored order, or none."""
+        ...
+
+
+class StagedSchemaVersionReader(Protocol):
+    """Reads what the staged schema of a branch is built from."""
+
+    async def get_staged_schema_version(self, *, branch: str, default_branch: str) -> StagedSchemaVersion:
+        """Return the schema hashes that the branch and the default branch store, and the ID of its staged schema change.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch, or the branch is being deleted.
+            ValueError: When a stored schema hash cannot be read.
+
+        """
         ...
 
 
@@ -315,7 +334,7 @@ class BranchRegistrySchemaReader(Protocol):
 
 
 class BranchSchemaStateReader(Protocol):
-    """Reads a branch and its schema as the database holds them, with the hash of the schema."""
+    """Reads a branch and a copy of its schema as the database holds them, with the hash of the schema."""
 
     async def read(self, *, branch_name: str) -> BranchSchemaState:
         """Return the stored branch and its schema, with the hash of that schema.
@@ -337,7 +356,7 @@ class StagedOperationFitChecker(Protocol):
         default_branch_schema: SchemaBranch,
         operations: Sequence[SchemaOperation],
     ) -> StagedOperationCheck:
-        """Return the operations that no longer fit `branch_schema`, or the error of the schema they produce."""
+        """Return the operations that no longer fit `branch_schema`, or the error of the schema they produce, or that schema."""
         ...
 
 

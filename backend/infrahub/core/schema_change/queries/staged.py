@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.query import Query, QueryType
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
 from infrahub.core.schema_change.enums import (
@@ -213,6 +214,64 @@ class SchemaChangeStagedQuery(Query):
             schema_change=record_properties(value=result.get(label="schema_change"), label="schema_change"),
             operations=record_property_list(value=result.get(label="operations"), label="operations"),
             running_apply_at=result.get_as_optional_type(label="running_apply_at", return_type=str),
+        )
+
+
+@dataclass(frozen=True)
+class SchemaChangeStagedVersionQueryResult:
+    stored_schema_hash: str
+    """The schema hash that the branch stores, as JSON text."""
+
+    default_branch_schema_hash: str | None
+    """The schema hash that the default branch stores, as JSON text; none when the database does not hold it."""
+
+    schema_change_id: str | None
+
+
+class SchemaChangeStagedVersionQuery(Query):
+    """Return the schema hashes that a branch and the default branch store, and the ID of the branch's staged schema change.
+
+    A branch that is being deleted gives no row. A branch that holds more than one staged schema change gives the one
+    created last, in the order of the read of the staged schema change.
+    """
+
+    name = "schema-change-staged-version"
+    type = QueryType.READ
+    insert_return = False
+
+    def __init__(self, branch_name: str, default_branch_name: str, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params["branch_name"] = branch_name
+        self.params["default_branch_name"] = default_branch_name
+        self.params["deleting_status"] = BranchStatus.DELETING.value
+        self.params["staged_status"] = SchemaChangeStatus.STAGED.value
+        query = (
+            """
+        MATCH (branch:Branch {name: $branch_name})
+        WHERE branch.status <> $deleting_status
+        OPTIONAL MATCH (default_branch:Branch {name: $default_branch_name})
+        RETURN branch.schema_hash AS stored_schema_hash,
+            default_branch.schema_hash AS default_branch_schema_hash,
+            head(COLLECT {
+                MATCH (schema_change:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
+                RETURN schema_change.uuid AS schema_change_id
+                ORDER BY schema_change.created_at DESC, schema_change_id DESC
+                LIMIT 1
+            }) AS schema_change_id
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = ["stored_schema_hash", "default_branch_schema_hash", "schema_change_id"]
+
+    def get_data(self) -> SchemaChangeStagedVersionQueryResult | None:
+        result = self.get_result()
+        if result is None:
+            return None
+        return SchemaChangeStagedVersionQueryResult(
+            stored_schema_hash=result.get_as_type(label="stored_schema_hash", return_type=str),
+            default_branch_schema_hash=result.get_as_optional_type(label="default_branch_schema_hash", return_type=str),
+            schema_change_id=result.get_as_optional_type(label="schema_change_id", return_type=str),
         )
 
 

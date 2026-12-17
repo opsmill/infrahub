@@ -5,7 +5,8 @@ from typing import TYPE_CHECKING
 
 from infrahub_sdk.uuidt import UUIDT
 
-from infrahub.core.constants import SYSTEM_USER_ID
+from infrahub.core.constants import NULL_VALUE, SYSTEM_USER_ID
+from infrahub.core.models import SchemaBranchHash
 from infrahub.core.schema_change.constants import SCHEMA_OPERATION_FORMAT_VERSION
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
@@ -49,6 +50,7 @@ from infrahub.core.schema_change.queries.rebase import (
 from infrahub.core.schema_change.queries.staged import (
     SchemaChangeStagedDiscardQuery,
     SchemaChangeStagedQuery,
+    SchemaChangeStagedVersionQuery,
     SchemaChangeStageQuery,
 )
 from infrahub.core.schema_change.queries.staged_apply import (
@@ -61,6 +63,7 @@ from infrahub.core.schema_change.queries.staged_apply import (
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import retry_db_transaction
+from infrahub.exceptions import BranchNotFoundError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -130,6 +133,20 @@ class StagedSchemaChangeState:
 
 
 @dataclass(frozen=True)
+class StagedSchemaVersion:
+    """What the staged schema of a branch is built from: the branch's schema and its staged schema change."""
+
+    schema_hash: str | None
+    """The hash of the schema that the branch stores; none when the branch stores no hash."""
+
+    default_branch_schema_hash: str | None
+    """The hash of the schema that the default branch stores; none when it stores no hash."""
+
+    schema_change_id: str | None
+    """The ID of the staged schema change of the branch; none when the branch holds none."""
+
+
+@dataclass(frozen=True)
 class AppliedSchemaChangeVersion:
     schema_change_id: str
     version: int
@@ -155,6 +172,13 @@ class AppliedSchemaChanges:
 
 OPERATION_NAME_FIELDS = ("kind", "element_name", "value", "previous_value")
 """The stored fields of an operation that hold the name of a kind, an attribute or a relationship."""
+
+
+def _read_stored_schema_hash(stored: str | None) -> str | None:
+    """Return the main hash of a schema hash that a branch stores as JSON text, or none when it stores none."""
+    if stored is None or stored == NULL_VALUE:
+        return None
+    return SchemaBranchHash.model_validate_json(stored).main
 
 
 class SchemaChangeRepository:
@@ -330,6 +354,27 @@ class SchemaChangeRepository:
             running_apply_started_at=Timestamp(stored.running_apply_at)
             if stored.running_apply_at is not None
             else None,
+        )
+
+    async def get_staged_schema_version(self, *, branch: str, default_branch: str) -> StagedSchemaVersion:
+        """Return the schema hashes that the branch and the default branch store, and the ID of its staged schema change.
+
+        Both are read in one statement.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch, or the branch is being deleted.
+            ValueError: When a stored schema hash cannot be read.
+
+        """
+        query = SchemaChangeStagedVersionQuery(branch_name=branch, default_branch_name=default_branch)
+        await query.execute(db=self.db)
+        stored = query.get_data()
+        if stored is None:
+            raise BranchNotFoundError(identifier=branch)
+        return StagedSchemaVersion(
+            schema_hash=_read_stored_schema_hash(stored.stored_schema_hash),
+            default_branch_schema_hash=_read_stored_schema_hash(stored.default_branch_schema_hash),
+            schema_change_id=stored.schema_change_id,
         )
 
     async def discard_staged_schema_change(self, *, branch: str, schema_change_id: str) -> bool:

@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from infrahub import __version__
-from infrahub.api.dependencies import get_branch_dep, get_current_user
+from infrahub.api.dependencies import get_branch_dep, get_current_user, get_db
 from infrahub.api.schema import get_schema_export_runner, router
 from infrahub.core.branch import Branch
 from infrahub.core.registry import registry
@@ -16,6 +16,7 @@ from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.schema.export.exporter import SchemaExporter, copy_core_schema_baseline
 from infrahub.schema.export.runner import SchemaExportRunner
+from tests.helpers.unusable_database import UnusableDatabase
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -56,6 +57,7 @@ def schema_api_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     app = FastAPI()
     app.include_router(router, prefix="/api")
     app.dependency_overrides[get_branch_dep] = lambda: Branch(name=BRANCH_NAME)
+    app.dependency_overrides[get_db] = UnusableDatabase
     app.dependency_overrides[get_current_user] = lambda: None
     app.dependency_overrides[get_schema_export_runner] = lambda: runner
     yield TestClient(app)

@@ -10,6 +10,7 @@ from infrahub import lock
 from infrahub.core.branch import Branch
 from infrahub.core.initialization import create_branch
 from infrahub.core.registry import registry
+from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_BRANCH_SCHEMA_RELOAD_ATTEMPTS
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader, BranchSchemaUnsettledError
 from infrahub.tasks.registry import reload_branch_registry
@@ -80,6 +81,29 @@ class TestBranchSchemaReader:
             assert widget_attribute_names(state.schema) == ["color", "name"]
         finally:
             registry_schema.set(name=WIDGET_KIND, schema=widget)
+
+    async def test_copy_keeps_its_kinds_when_the_registry_changes_the_schema_of_the_branch_in_place(
+        self, db: InfrahubDatabase, branch: Branch
+    ) -> None:
+        stored_hash = (await Branch.get_by_name(db=db, name=branch.name)).active_schema_hash.main
+        schema_manager = SchemaManager()
+        registry_schema = registry.schema.get_schema_branch(name=branch.name).duplicate_with_own_cache(name=branch.name)
+        schema_manager.set_schema_branch(name=branch.name, schema=registry_schema)
+        reader = BranchSchemaReader(
+            db=db, schema_manager=schema_manager, lock_registry=lock.registry, registry_reloader=reload_branch_registry
+        )
+
+        state = await reader.read(branch_name=branch.name)
+        widget = registry_schema.get(name=WIDGET_KIND, duplicate=False).model_dump()
+        # A refresh of the registry replaces the kinds of its schema in place, and a purge empties its node cache.
+        registry_schema.delete(name=WIDGET_KIND)
+        registry_schema._cache.clear()
+
+        assert state.schema is not registry_schema
+        assert state.schema_hash == stored_hash
+        assert state.schema.get(name=WIDGET_KIND, duplicate=False).model_dump() == widget
+        assert widget_attribute_names(state.schema) == ["color", "name"]
+        assert schema_manager.get_schema_branch(name=branch.name) is registry_schema
 
     async def test_stored_schema_is_loaded_into_the_registry_when_the_registry_holds_an_older_one(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, branch: Branch

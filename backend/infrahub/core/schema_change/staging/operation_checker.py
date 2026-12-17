@@ -38,16 +38,21 @@ class StagedOperationCheck:
     schema_error: str | None
     """Why the schema that the operations produce is not valid; set only when every operation fits."""
 
+    schema: SchemaBranch | None
+    """The processed schema that the operations produce; set only when there is no problem and no schema error."""
+
     def __post_init__(self) -> None:
-        """Refuse a schema error together with operations that no longer fit.
+        """Refuse a check that does not hold exactly one of operations that no longer fit, a schema error and a schema.
 
         Raises:
-            ValueError: When the check holds both operations that no longer fit and a schema error.
+            ValueError: When the check holds none of the three, or more than one.
 
         """
-        if self.problems and self.schema_error is not None:
+        outcomes = (bool(self.problems), self.schema_error is not None, self.schema is not None)
+        if outcomes.count(True) != 1:
             raise ValueError(
-                "The check of a staged schema change holds both operations that no longer fit and a schema error"
+                "The check of a staged schema change holds exactly one of operations that no longer fit, "
+                "a schema error and a schema"
             )
 
 
@@ -64,7 +69,7 @@ class StagedOperationChecker(StagedOperationFitChecker):
         default_branch_schema: SchemaBranch,
         operations: Sequence[SchemaOperation],
     ) -> StagedOperationCheck:
-        """Return the operations that no longer fit `branch_schema`, or the error of the schema they produce.
+        """Return the operations that no longer fit `branch_schema`, or the error of the schema they produce, or that schema.
 
         Each operation is compared with the schema after the operations before it, so an operation that an earlier
         one makes valid is not reported. `branch_schema` is unchanged.
@@ -76,7 +81,8 @@ class StagedOperationChecker(StagedOperationFitChecker):
             The problems, where an operation whose previous value differs is still applied and one whose target or
             property is missing, or whose target already exists, is not. When every operation fits and processing the schema raises a
             `ValueError`, a `ValidationError` or a `SchemaNotFoundError`, the schema error is the text that a
-            schema load shows for it.
+            schema load shows for it. Otherwise the check holds the processed copy of `branch_schema` with the
+            operations applied.
 
         """
         application = self.applier.start(target_schema=branch_schema)
@@ -95,18 +101,18 @@ class StagedOperationChecker(StagedOperationFitChecker):
             if problem is not None:
                 problems.append(problem)
         if problems:
-            return StagedOperationCheck(problems=tuple(problems), schema_error=None)
+            return StagedOperationCheck(problems=tuple(problems), schema_error=None, schema=None)
 
         try:
-            self.applier.finish(application=application, default_branch_schema=default_branch_schema)
+            applied = self.applier.finish(application=application, default_branch_schema=default_branch_schema)
         except SchemaOperationTargetExistsError as exc:
             problem = self._existing(application=application, branch_schema=branch_schema, error=exc)
-            return StagedOperationCheck(problems=(problem,), schema_error=None)
+            return StagedOperationCheck(problems=(problem,), schema_error=None, schema=None)
         except (SchemaNotFoundError, ValidationError) as exc:
-            return StagedOperationCheck(problems=(), schema_error=exc.message)
+            return StagedOperationCheck(problems=(), schema_error=exc.message, schema=None)
         except ValueError as exc:
-            return StagedOperationCheck(problems=(), schema_error=str(exc))
-        return StagedOperationCheck(problems=(), schema_error=None)
+            return StagedOperationCheck(problems=(), schema_error=str(exc), schema=None)
+        return StagedOperationCheck(problems=(), schema_error=None, schema=applied.schema)
 
     def _sets_missing_property(
         self, application: PartialSchemaApplication, position: int, operation: SchemaOperation

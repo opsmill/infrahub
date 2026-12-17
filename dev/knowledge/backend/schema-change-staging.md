@@ -7,8 +7,9 @@ nothing is applied to the schema or the data of the branch. Its impact is a `Sch
 type `staged`, linked to it by `SCHEMA_IMPACT_HAS_SCHEMA_CHANGE`, which holds what the operations
 would migrate and which constraints would fail. A branch holds at most one staged schema change. The
 records are described in [Schema Changes](schema-changes.md#the-records-and-their-edges), and the
-apply in [Applying a Staged Schema Change](schema-change-apply.md). The code is in
-`backend/infrahub/core/schema_change/staging/`.
+apply in [Applying a Staged Schema Change](schema-change-apply.md), and the schema that the staged
+schema change would produce, read with `staged=true`, in [The Staged Schema
+View](schema-change-staged-view.md). The code is in `backend/infrahub/core/schema_change/staging/`.
 
 ## Staging
 
@@ -130,9 +131,10 @@ change", without the branch, and its `branch_name` parameter names the branch.
   in the registry with the stored hash of the branch, because a worker that missed a broadcast holds
   an older schema. When they differ, it reloads the schema, the cached branch, and the GraphQL
   schema together (`tasks/registry.py::reload_branch_registry`), under the local schema lock, so no
-  reader pairs the new schema with the older hash. It returns a copy of the schema
-  (`SchemaBranch.duplicate`), made under that lock, because a later reload in the worker changes
-  the schema of the registry in place while the calculation awaits its validations. It also returns
+  reader pairs the new schema with the older hash. `read` returns a copy of the schema with a node
+  cache of its own (`SchemaBranch.duplicate_with_own_cache`), made under that lock, because a later
+  reload in the worker changes the schema of the registry in place while the calculation awaits its
+  validations. It also returns
   the branch it read under that lock, and the calculation takes `branched_from` from it, so that
   `branched_from` and the hash of the schema come from one read. The local lock does not stop another
   worker from loading a schema during a reload, so the reader reads the branch again after each

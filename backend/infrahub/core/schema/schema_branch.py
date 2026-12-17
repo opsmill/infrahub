@@ -474,6 +474,17 @@ class SchemaBranch:
             up_to_date_inheritance=dict(self._up_to_date_inheritance),
         )
 
+    def purge_unused_cache_entries(self) -> None:
+        """Delete from the node cache every node schema that no kind of this schema uses.
+
+        Only for a schema whose node cache no other schema shares, because a shared cache also holds the node schemas
+        of other branches.
+        """
+        used_hashes = {*self.nodes.values(), *self.generics.values(), *self.profiles.values(), *self.templates.values()}
+        for schema_hash in list(self._cache):
+            if schema_hash not in used_hashes:
+                del self._cache[schema_hash]
+
     def set(self, name: str, schema: MainSchemaTypes) -> str:
         """Store a NodeSchema or GenericSchema associated with a specific name.
 
@@ -2687,10 +2698,11 @@ class SchemaBranch:
             if updated_node:
                 self.set(name=name, schema=updated_node)
 
-    def process_nodes_state(self) -> None:
+    def process_nodes_state(self, include_stored: bool = False) -> None:
+        """Delete the kinds marked absent; a stored kind stays unless `include_stored` is set, because saving the schema deletes it."""
         for name in self.node_names + self.generic_names_without_templates:
             node = self.get(name=name, duplicate=False)
-            if not node.id and node.state == HashableModelState.ABSENT:
+            if node.state == HashableModelState.ABSENT and (include_stored or not node.id):
                 self.delete(name=name)
 
     def _generate_weight_generics(self) -> None:

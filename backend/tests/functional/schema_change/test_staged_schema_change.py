@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import re
 from operator import itemgetter
 from typing import TYPE_CHECKING, Any
@@ -15,6 +16,7 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_history_reader,
     build_schema_change_impact_repository,
 )
+from infrahub.core.schema_change.staging.staged_schema_cache_registry import get_staged_schema_cache
 from infrahub.database.validation import verify_graph
 from infrahub.events.schema_action import SchemaUpdatedEvent
 from infrahub.events.schema_change_action import SchemaChangeAppliedEvent
@@ -30,6 +32,8 @@ from .shared import (
     CARD_KIND,
     RACK_KIND,
     SERIAL_ATTRIBUTE,
+    SERIAL_LABEL,
+    SLOT_KIND,
     AttributeAddFailure,
     SchemaChangeDataset,
     TestSchemaChangeBase,
@@ -53,6 +57,7 @@ if TYPE_CHECKING:
 
 APPLY_BRANCH = "apply-serial"
 SERIAL_BRANCH = "add-serial"
+STAGED_VIEW_BRANCH = "view-serial"
 NBR_CARDS = 12
 
 ASSET_TAG_ATTRIBUTE = "asset_tag"
@@ -64,6 +69,8 @@ ASSET_TAG = {"name": ASSET_TAG_ATTRIBUTE, "kind": "Text", "optional": True}
 CARD_WITH_SERIAL = kind_with("Card", SERIAL)
 CARD_WITH_MANDATORY_SERIAL_AND_ASSET_TAG = kind_with("Card", {**SERIAL, "optional": False}, ASSET_TAG)
 CARD_WITH_ASSET_TAG = kind_with("Card", ASSET_TAG)
+CARD_WITH_SERIAL_LABEL_AND_ASSET_TAG = kind_with("Card", {**SERIAL, "label": SERIAL_LABEL}, ASSET_TAG)
+RACK_WITHOUT_SLOTS = {**kind_with("Rack"), "relationships": [{"name": "slots", "peer": SLOT_KIND, "state": "absent"}]}
 
 
 def asset_tag_definition(order_weight: int) -> dict[str, Any]:
@@ -381,6 +388,25 @@ async def applied_migration_causes(
         )
         for caused in await read_applied_migrations(db=db, schema_change_id=schema_change_id)
     )
+
+
+def with_the_id_that_the_store_gave(
+    *, staged_schema: dict[str, Any], applied_schema: dict[str, Any], kind: str, attribute_name: str
+) -> dict[str, Any]:
+    """Return a copy of a staged schema response with the ID that the apply stored for an added attribute, and the hashes that include it.
+
+    The staged schema cannot hold the ID, which the database gives the attribute when the apply stores it.
+    """
+    expected = copy.deepcopy(staged_schema)
+    [staged_node] = [node for node in expected["nodes"] if node["kind"] == kind]
+    [applied_node] = [node for node in applied_schema["nodes"] if node["kind"] == kind]
+    [staged_attribute] = [attribute for attribute in staged_node["attributes"] if attribute["name"] == attribute_name]
+    [applied_attribute] = [attribute for attribute in applied_node["attributes"] if attribute["name"] == attribute_name]
+    assert staged_attribute["id"] is None
+    staged_attribute["id"] = applied_attribute["id"]
+    staged_node["hash"] = applied_node["hash"]
+    expected["main"] = applied_schema["main"]
+    return expected
 
 
 APPLY_MIGRATION_FAILURE = "The asset tag of the cards could not be added"
@@ -752,3 +778,48 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
             for migration in step["node"]["migrations"]["edges"]
         ] == [("node.attribute.add", f"schema/{CARD_KIND}/{ASSET_TAG_ATTRIBUTE}")]
         assert await impacts.get_impact(impact_id=recalculated_impact_id) is None
+
+    @pytest.mark.usefixtures("card_ids")
+    async def test_staged_schema_read_before_an_apply_is_the_schema_read_after_it_and_the_apply_drops_its_cache_entry(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        test_client: InfrahubTestClient,
+        api_admin_token: str,
+        workflow_local: HoldingWorkflowExecution,
+    ) -> None:
+        await client.branch.create(branch_name=STAGED_VIEW_BRANCH)
+        response = await stage(
+            test_client=test_client,
+            token=api_admin_token,
+            branch_name=STAGED_VIEW_BRANCH,
+            nodes=[CARD_WITH_SERIAL_LABEL_AND_ASSET_TAG, RACK_WITHOUT_SLOTS],
+        )
+        assert response.status_code == 202
+        staged = await read_one_staged(client=client, branch_name=STAGED_VIEW_BRANCH)
+        headers = {"X-INFRAHUB-KEY": api_admin_token}
+        staged_schema = await test_client.get(f"/api/schema?branch={STAGED_VIEW_BRANCH}&staged=true", headers=headers)
+        assert staged_schema.status_code == 200
+        cached_before_the_apply = get_staged_schema_cache().get(branch=STAGED_VIEW_BRANCH)
+        assert cached_before_the_apply is not None
+        assert cached_before_the_apply.schema_change_id == staged["id"]
+        apply = await request_apply(
+            client=client, workflow_local=workflow_local, branch_name=STAGED_VIEW_BRANCH, schema_change_id=staged["id"]
+        )
+
+        await workflow_local.run(apply)
+
+        await verify_graph(db=db, kinds=VERIFIED_KINDS)
+        assert get_staged_schema_cache().get(branch=STAGED_VIEW_BRANCH) is None
+        applied_schema = await test_client.get(f"/api/schema?branch={STAGED_VIEW_BRANCH}", headers=headers)
+        assert applied_schema.status_code == 200
+        assert applied_schema.json() == with_the_id_that_the_store_gave(
+            staged_schema=staged_schema.json(),
+            applied_schema=applied_schema.json(),
+            kind=CARD_KIND,
+            attribute_name=ASSET_TAG_ATTRIBUTE,
+        )
+        rack = registry.schema.get(name=RACK_KIND, branch=STAGED_VIEW_BRANCH, duplicate=False)
+        assert "slots" not in rack.relationship_names
+        card_schema = registry.schema.get(name=CARD_KIND, branch=STAGED_VIEW_BRANCH, duplicate=False)
+        assert card_schema.get_attribute(name=SERIAL_ATTRIBUTE).label == SERIAL_LABEL

@@ -211,9 +211,9 @@ schema until the recurring refresh (`tasks/recurring.py`). The impact would then
 older schema while storing the current hash, and `out_of_date` would read false.
 `core/schema_change/staging/branch_schema_reader.py::BranchSchemaReader.read(branch_name)` reads
 the stored branch and its `schema_hash`, compares it with the registry's hash, refreshes the branch
-from the database when they differ, and returns the stored branch and a copy of the schema
-(`SchemaBranch.duplicate`) with the hash of that schema, because a later refresh changes the
-registry's schema in place. The refresh runs
+from the database when they differ, and returns the stored branch and a copy of the schema with a
+node cache of its own (`SchemaBranch.duplicate_with_own_cache`) with the hash of that schema,
+because a later refresh changes the registry's schema in place. The refresh runs
 under `local_schema_lock()` and calls `tasks/registry.py::reload_branch_registry`, the steps that
 `update_branch_registry` runs for a new hash: it loads the schema, replaces the cached branch and
 builds the GraphQL schema, so no reader pairs the new schema with the older cached hash. The calculation (step 3), the apply (R9) and the staged schema view (R14)
@@ -746,7 +746,7 @@ they do from the registry schema.
    schema (`validate_attribute_parameters` resolves a number pool through it,
    `core/schema/schema_branch.py`).
 3. Otherwise reads the operations, then the schemas of the branch and of the default branch through
-   `BranchSchemaReader.read_copy` (R5), which refreshes the branch from the database when the
+   `BranchSchemaReader.read` (R5), which refreshes the branch from the database when the
    registry holds another hash and copies the schema with `SchemaBranch.duplicate_with_own_cache`
    under the schema lock, with no await between the read and the copy. A registry refresh
    (`SchemaManager.load_schema` with `load_schema_from_db(schema=current_schema)`) changes the
@@ -766,19 +766,22 @@ they do from the registry schema.
    absent, the stored ones included (`SchemaBranch.process_nodes_state(include_stored=True)`).
    Processing alone keeps a removed kind that has an ID, because the apply saves the schema from its
    diff, which deletes the kind (`SchemaManager.update_schema_to_db`); so the view equals the schema
-   read after the apply, with two exceptions. A kind, attribute or relationship that the change adds
+   read after the apply, with three exceptions. A kind, attribute or relationship that the change adds
    has no ID (`id` is `null`) until the apply stores it, and `id` is part of the hash of a kind
    (`BaseNodeSchema._exclude_from_hash` leaves out only `attributes` and `relationships`), so the
    hash of an added kind, the hash of a kind that gains an attribute or relationship, and the branch's
-   `main` hash differ from those after the apply. On a branch other than the default branch,
+   `main` hash differ from those after the apply. The order of `attributes` and `relationships` can
+   differ: the applier appends an element that the change adds to its section, and after the apply a
+   process that reads the kind from the database again lists its elements in no fixed order. On a
+   branch other than the default branch,
    `GET /api/schema/{schema_kind}` for a removed kind returns 422 with `staged=true`, while after the
    apply the call without `staged` returns the default branch's definition of the kind when the
    default branch has it, because `SchemaManager.get` reads a kind that the branch lacks from the
    default branch. A removed attribute or relationship needs nothing more: the applier takes it
    out of its kind. Because the check of the view processes with the same processor, a node that
-   still inherits from a removed generic is a schema error of the view (422). The calculation of the
-   impact keeps its checker with `SchemaBranchProcessor`, which keeps that kind, so the impact and
-   the apply accept such a change (a separate gap, not addressed here).
+   still inherits from a removed generic is a schema error of the view (422). The impact and the
+   apply refuse such a change too, with another error text: the view reports that the generic is
+   missing, and `SchemaBranchProcessor` reports that the removed generic is still referenced.
 
 **No limit on the number of entries** (owner, 2026-12-12): each worker keeps one entry per branch
 whose staged change was read, until the broadcast below or the per-request check removes it. The
@@ -804,8 +807,9 @@ new binding is needed. It is sent as an event sends its messages
 - by `BranchDeletedEvent.get_messages`, next to `RefreshRegistryBranches`
   (`events/branch_action.py:36-46`).
 
-The process that sends the event drops its own entry before, because a handler skips a message of
-its own process (`initiator_id`). A broadcast that fails is dropped and not retried
+The handler also acts on a message of its own process, unlike the other `refresh.registry.*`
+handlers: dropping an entry sends nothing, so it cannot cause a loop, and the sender needs no step of
+its own. A broadcast that fails is dropped and not retried
 (`dev/knowledge/backend/message-bus.md`, "Broadcast Messages"), so the check of the hashes and the ID
 in step 2 stays: a lost message leaves an entry in memory, but never serves it.
 
