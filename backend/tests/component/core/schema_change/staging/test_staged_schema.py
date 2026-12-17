@@ -20,6 +20,8 @@ from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchema
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.tasks.registry import reload_branch_registry
+from tests.adapters.cache import MemoryCache
+from tests.adapters.worker_liveness import StaticWorkerLiveness
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.schema_load import kind_definition, schema_file, store_default_branch_schema, widget_file
 
@@ -62,6 +64,8 @@ def build_provider(db: InfrahubDatabase, cache: StagedSchemaCache) -> StagedSche
         registry_reloader=reload_branch_registry,
         default_branch_name=registry.default_branch,
         cache=cache,
+        infrahub_cache=MemoryCache(),
+        worker_liveness=StaticWorkerLiveness(active_worker_ids=set()),
     )
 
 

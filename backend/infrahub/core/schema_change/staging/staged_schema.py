@@ -17,10 +17,10 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.protocols import (
         BranchSchemaStateReader,
         StagedOperationFitChecker,
-        StagedSchemaChangeReader,
         StagedSchemaVersionReader,
     )
     from infrahub.core.schema_change.repository import StagedSchemaVersion
+    from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
     from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchemaCache
 
 
@@ -31,7 +31,7 @@ class StagedSchemaProvider:
         self,
         *,
         versions: StagedSchemaVersionReader,
-        schema_changes: StagedSchemaChangeReader,
+        gate: StagedApplyGate,
         schema_reader: BranchSchemaStateReader,
         operation_checker: StagedOperationFitChecker,
         cache: StagedSchemaCache,
@@ -40,12 +40,14 @@ class StagedSchemaProvider:
         """Build the provider.
 
         Args:
+            gate: Returns the staged schema change, and refuses it while an apply of it runs or after one stopped,
+                because the apply saves the schema of the branch before it ends the staged schema change.
             operation_checker: Checks the operations and returns the schema they produce, processed as saving it
                 would leave it, without the kinds that the operations remove.
 
         """
         self.versions = versions
-        self.schema_changes = schema_changes
+        self.gate = gate
         self.schema_reader = schema_reader
         self.operation_checker = operation_checker
         self.cache = cache
@@ -66,6 +68,8 @@ class StagedSchemaProvider:
         Raises:
             BranchNotFoundError: When the database does not hold the branch.
             StagedSchemaChangeNotFoundError: When the branch holds no staged schema change.
+            StagedSchemaChangeApplyUnfinishedError: When an apply of the staged schema change runs, or stopped with
+                its worker.
             StagedSchemaChangeInvalidError: When an operation no longer fits the schema of the branch, or the
                 operations produce a schema that is not valid.
 
@@ -102,7 +106,7 @@ class StagedSchemaProvider:
         return version
 
     async def _build(self, branch_name: str) -> StagedSchemaEntry | _RefusedBuild:
-        staged = await self.schema_changes.get_staged_schema_change(branch=branch_name)
+        staged = await self.gate.refuse_unfinished_apply(branch_name=branch_name)
         if staged is None:
             self.cache.clear(branch=branch_name)
             raise StagedSchemaChangeNotFoundError(

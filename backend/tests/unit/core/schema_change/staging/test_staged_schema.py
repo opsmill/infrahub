@@ -25,11 +25,19 @@ from infrahub.core.schema_change.models import StagedOperationProblem
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.repository import StagedSchemaVersion
 from infrahub.core.schema_change.schema_processor import SavedSchemaProcessor
+from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
+from infrahub.core.schema_change.staging.apply_state import StagedApplyState
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.schema_change.staging.staged_schema import StagedSchemaProvider
 from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchemaCache, StagedSchemaEntry
-from infrahub.exceptions import BranchNotFoundError, StagedSchemaChangeInvalidError, StagedSchemaChangeNotFoundError
+from infrahub.core.timestamp import Timestamp
+from infrahub.exceptions import (
+    BranchNotFoundError,
+    StagedSchemaChangeApplyUnfinishedError,
+    StagedSchemaChangeInvalidError,
+    StagedSchemaChangeNotFoundError,
+)
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import (
     build_base_schema_root,
@@ -38,11 +46,13 @@ from tests.unit.core.schema_change.helpers import (
 )
 from tests.unit.core.schema_change.staging.helpers import (
     READ_SCHEMA,
+    FixedApplyStateReader,
     FixedBranchSchemaReader,
     FixedStagedSchemaChangeReader,
     FixedStagedSchemaVersionReader,
     SequencedStagedSchemaChangeReader,
     SequencedStagedSchemaVersionReader,
+    SteppingClock,
     build_staged,
 )
 
@@ -60,6 +70,11 @@ CHANGED_DEFAULT_BRANCH_SCHEMA_HASH = "b5d1e07c9a3f42c68e0d7a19f3c2b864"
 CHANGED_BRANCH_SCHEMA_HASH = "e4a7c2913b6d48f0a5c1d8e27f9b3061"
 SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 REPLACEMENT_SCHEMA_CHANGE_ID = "2a6c9e14-3333-4b7d-8f20-5c1e3a7b9d42"
+APPLY_STARTED_AT = Timestamp("2026-03-03T10:00:00.000000Z")
+APPLY_RUNNING = (
+    f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running. Wait until the apply task ends, "
+    "then retry."
+)
 NOT_FOUND = (
     f"No schema change is staged on branch '{BRANCH_NAME}'. Stage schema files on the branch with POST "
     "/api/schema/stage, or read the schema without staged=true."
@@ -173,7 +188,7 @@ def build_provider(
     """Return a provider whose branch and default branch both hold `schema`, with the hashes of this module."""
     return StagedSchemaProvider(
         versions=versions,
-        schema_changes=schema_changes,
+        gate=build_running_apply_gate(schema_changes=schema_changes),
         schema_reader=FixedBranchSchemaReader(
             states={
                 BRANCH_NAME: BranchSchemaState(
@@ -190,6 +205,15 @@ def build_provider(
         operation_checker=StagedOperationChecker(applier=SchemaChangeApplier(processor=SavedSchemaProcessor())),
         cache=cache,
         default_branch_name=DEFAULT_BRANCH_NAME,
+    )
+
+
+def build_running_apply_gate(schema_changes: StagedSchemaChangeReader) -> StagedApplyGate:
+    """Return a gate for which a staged schema change that records an apply is one whose apply runs."""
+    return StagedApplyGate(
+        schema_changes=schema_changes,
+        apply_state_reader=FixedApplyStateReader(state=StagedApplyState.RUNNING),
+        clock=SteppingClock(start=APPLY_STARTED_AT, step_seconds=0),
     )
 
 
@@ -375,7 +399,7 @@ async def test_branch_deleted_before_its_schema_is_read_is_refused_and_drops_the
     )
     provider = StagedSchemaProvider(
         versions=staged_branch.versions,
-        schema_changes=staged_branch.schema_changes,
+        gate=build_running_apply_gate(schema_changes=staged_branch.schema_changes),
         schema_reader=FixedBranchSchemaReader(
             states={}, journal=staged_branch.journal, error=BranchNotFoundError(identifier=BRANCH_NAME)
         ),
@@ -388,6 +412,22 @@ async def test_branch_deleted_before_its_schema_is_read_is_refused_and_drops_the
         await provider.get(branch=staged_branch.branch)
 
     assert staged_branch.cache.get(branch=BRANCH_NAME) is None
+
+
+async def test_staged_schema_change_whose_apply_saved_the_schema_of_the_branch_is_refused_while_the_apply_runs(
+    staged_branch: StagedBranch,
+) -> None:
+    staged_branch.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
+    await staged_branch.provider.get(branch=staged_branch.branch)
+    staged_branch.schema_changes.staged[BRANCH_NAME] = build_staged(
+        schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL], running_apply_started_at=APPLY_STARTED_AT
+    )
+    staged_branch.versions.versions[BRANCH_NAME] = replace(
+        staged_branch.versions.versions[BRANCH_NAME], schema_hash=CHANGED_BRANCH_SCHEMA_HASH
+    )
+
+    with pytest.raises(StagedSchemaChangeApplyUnfinishedError, match=f"^{re.escape(APPLY_RUNNING)}$"):
+        await staged_branch.provider.get(branch=staged_branch.branch)
 
 
 async def test_staged_schema_change_that_ends_between_the_two_reads_is_refused_and_drops_the_entry(

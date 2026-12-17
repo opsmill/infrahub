@@ -52,6 +52,14 @@ the history.
   the view processes the schema without the removed kinds, a node that still inherits from a removed
   generic is a schema error of the view, as of the impact and the apply, but the view reports that
   the generic is missing.
+- The build reads the staged schema change through
+  `staging/apply_gate.py::StagedApplyGate.refuse_unfinished_apply`, so while an apply of it runs or
+  after one stopped, it raises `StagedSchemaChangeApplyUnfinishedError` (422), as a staging or a
+  discard does ([the states](schema-change-apply.md#refusals-while-an-apply-runs-or-after-it-stopped)).
+  The apply saves the schema of the branch before it marks the change applied, so the operations
+  would otherwise be applied a second time and every one of them would be reported as invalid. An
+  entry built before the apply changed the schema of the branch still matches the version and is
+  returned.
 - An invalid operation or a schema error raises `StagedSchemaChangeInvalidError` (422), with one
   entry of `errors` for each invalid operation, whose extensions hold its position, reason and
   `current_value`, or with the schema error. Each message ends with the next step: stage the file

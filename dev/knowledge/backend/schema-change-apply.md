@@ -111,7 +111,8 @@ task with that error.
 ## Refusals while an apply runs or after it stopped
 
 Staging, `SchemaChangeStagedImpactCalculate`, `SchemaChangeStagedApply`,
-`SchemaChangeStagedDiscard`, and `BranchDelete` call `staging/apply_gate.py::StagedApplyGate.refuse_unfinished_apply`.
+`SchemaChangeStagedDiscard`, `BranchDelete`, and a build of the [staged schema
+view](schema-change-staged-view.md) call `staging/apply_gate.py::StagedApplyGate.refuse_unfinished_apply`.
 It reads the staged schema change of the branch and the state of its apply, and raises
 `StagedSchemaChangeApplyUnfinishedError` (422) with the text of
 `staging/apply_state.py::describe_unfinished_apply`:

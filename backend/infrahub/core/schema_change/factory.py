@@ -366,11 +366,12 @@ def build_staged_schema_provider(
     registry_reloader: BranchRegistryReloader,
     default_branch_name: str,
     cache: StagedSchemaCache,
+    infrahub_cache: InfrahubCache,
+    worker_liveness: WorkerLiveness,
 ) -> StagedSchemaProvider:
-    repository = build_schema_change_repository(db=db)
     return StagedSchemaProvider(
-        versions=repository,
-        schema_changes=repository,
+        versions=build_schema_change_repository(db=db),
+        gate=build_staged_apply_gate(db=db, cache=infrahub_cache, worker_liveness=worker_liveness),
         schema_reader=build_branch_schema_reader(
             db=db, schema_manager=schema_manager, lock_registry=lock_registry, registry_reloader=registry_reloader
         ),
