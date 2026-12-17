@@ -145,13 +145,13 @@ Each setup flow holds the family's `configure-action-rules-<family>` lock (names
 
 1. Configures the peer automations with `setup_triggers`.
 2. Collects the schema fingerprints of the default branch and of every branch that owns its schema (`core/template_fingerprint/collector.py`).
-3. Carries over the fingerprint of every placeholder automation that the automation setup deleted (see below).
+3. Carries over the fingerprint of every placeholder automation that the automation setup deleted, for the default branch and the branches that own their schema (see below).
 4. Compares the schema fingerprints with the recorded ones (`core/template_fingerprint/planner.py`).
 5. Deletes the records of kinds that have no template in the schema of their branch, including every record of a branch that no longer owns its schema.
 6. Submits one recompute per kind of the event branch whose fingerprint changed. On a branch other than the default branch, a template identical to the default branch template is recorded without a recompute.
 7. Writes the records after the submissions, so a submission that raises leaves the records unchanged and the next run submits again.
 
-A `BranchDeletedEvent`, or an event branch that does not own its schema, submits nothing and records nothing. `TemplateFingerprintRefresher` (`core/template_fingerprint/refresher.py`) deletes, submits and records, and `TemplateFingerprintRepository` holds the queries.
+A `BranchDeletedEvent`, or an event branch that does not own its schema, submits nothing and records no fingerprint of its own; step 3 still runs and can record carried-over fingerprints. `TemplateFingerprintRefresher` (`core/template_fingerprint/refresher.py`) deletes, submits and records, and `TemplateFingerprintRepository` holds the queries.
 
 The initial task manager setup (`WorkflowWorkerExecution.initialize` with `is_initial_setup`) writes the missing records through `seed_template_fingerprints` in `workflows/initialization.py` under both family locks, without submitting a recompute, so a first start does not recompute every kind.
 

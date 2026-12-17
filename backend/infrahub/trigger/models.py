@@ -90,20 +90,6 @@ class TriggerSetupReport(BaseModel):
         refreshed = self._refreshed_triggers_with_type(trigger_type=trigger_type)
         return updated + refreshed
 
-    def modified_triggers_with_type(self, trigger_type: type[T]) -> list[T]:
-        """Return all created and updated triggers that match the specified type.
-
-        Args:
-            trigger_type: A TriggerDefinition class or subclass to filter by
-
-        Returns:
-            List of triggers of the specified type from both created and updated lists
-
-        """
-        created = self._created_triggers_with_type(trigger_type=trigger_type)
-        updated = self._updated_triggers_with_type(trigger_type=trigger_type)
-        return created + updated
-
 
 class TriggerType(StrEnum):
     ACTION_TRIGGER_RULE = "action_trigger_rule"

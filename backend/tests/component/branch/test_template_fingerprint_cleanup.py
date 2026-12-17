@@ -108,11 +108,11 @@ class TestCleanupWithSetupFlow(TemplateSetupTestBase):
         await self.create_recorded_branch(db=db, admin_account=admin_account, branch_name="fp-stale")
         assert "fp-stale" in await self.recorded_branches(db=db)
         await self.delete_branch(db=db, branch_name="fp-stale")
-        assert "fp-stale" in registry.get_altered_schema_branches()
-        assert "fp-stale" not in await self.recorded_branches(db=db)
-        workflow_recorder.reset()
-
         try:
+            assert "fp-stale" in registry.get_altered_schema_branches()
+            assert "fp-stale" not in await self.recorded_branches(db=db)
+            workflow_recorder.reset()
+
             await display_labels_setup_jinja2(context=self.context(admin_account, "fp-stale"), branch_name="fp-stale")
 
             assert workflow_recorder.submit_calls == []
