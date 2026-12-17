@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
-import { useIsBranchMerged } from "@/entities/branches/ui/hooks/use-is-branch-merged";
+import { useBranchStatus } from "@/entities/branches/ui/hooks/use-branch-status";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
 import { getMergeApplicationFromApi } from "@/entities/schema-changes/api/get-merge-application-from-api";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
@@ -40,7 +40,7 @@ import { SchemaMigrationsTabContent } from "./schema-migrations-tab-content";
 
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
-vi.mock("@/entities/branches/ui/hooks/use-is-branch-merged");
+vi.mock("@/entities/branches/ui/hooks/use-branch-status");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-to-merge-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-from-api");
@@ -140,7 +140,7 @@ describe("the attempts that did not change the schema", () => {
       user: { id: "user-1" },
     });
     vi.mocked(useDefaultBranch).mockReturnValue(generateBranch({ name: "main", is_default: true }));
-    vi.mocked(useIsBranchMerged).mockReturnValue(false);
+    vi.mocked(useBranchStatus).mockReturnValue("OPEN");
     vi.mocked(getBeforeMergeResultFromApi).mockResolvedValue(
       generateBeforeMergeResultApiResult(null)
     );

@@ -31,7 +31,10 @@ function wrapper({ children }: { children: React.ReactNode }) {
   );
 }
 
-function mockResult({ resultIdAfterFirstPage = "before-merge-1", failAfterFirstPage = false } = {}) {
+function mockResult({
+  resultIdAfterFirstPage = "before-merge-1",
+  failAfterFirstPage = false,
+} = {}) {
   vi.mocked(getBeforeMergeResultFromApi).mockImplementation(async ({ stepsOffset, stepsLimit }) => {
     if (failAfterFirstPage && stepsOffset > 0) throw new Error("The server is unavailable");
     const wire = generateBeforeMergeResultWire(

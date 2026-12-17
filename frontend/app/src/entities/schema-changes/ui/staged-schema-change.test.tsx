@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
+import { useBranchStatus } from "@/entities/branches/ui/hooks/use-branch-status";
 import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
 import { applyStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/apply-staged-schema-change-from-api";
 import { calculateStagedSchemaChangeImpactFromApi } from "@/entities/schema-changes/api/calculate-staged-schema-change-impact-from-api";
@@ -37,6 +38,7 @@ vi.mock("@/entities/schema-changes/api/get-merge-application-from-api");
 vi.mock("@/entities/schema-changes/api/get-staged-schema-change-from-api");
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
+vi.mock("@/entities/branches/ui/hooks/use-branch-status");
 vi.mock("@/entities/permission/domain/use-cases/has-global-permission");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-to-merge-from-api");
@@ -549,6 +551,45 @@ describe("the staged schema change", () => {
     await expect
       .element(component.getByRole("tooltip"))
       .toMatchTextContent("Ask an administrator for the permission to manage the schema.");
+  });
+
+  test.each([
+    [
+      "while the permissions load",
+      () => vi.mocked(hasGlobalPermission).mockReturnValue(new Promise(() => {})),
+      "Checking your permissions…",
+    ],
+    [
+      "when the permissions could not be read",
+      () =>
+        vi.mocked(hasGlobalPermission).mockRejectedValue(new Error("The server is unavailable")),
+      "Could not check your permissions: The server is unavailable",
+    ],
+    [
+      "on a merged branch",
+      () => vi.mocked(useBranchStatus).mockReturnValue("MERGED"),
+      `${BRANCH} is merged, so its staged schema can no longer be applied, recalculated or discarded.`,
+    ],
+  ])("keeps every action unavailable %s, and says why", async (_, arrange, reason) => {
+    // GIVEN
+    arrange();
+    mockStaged(stagedDetail());
+    const component = await render(<SchemaMigrationsPage />);
+    const discard = component.getByRole("button", { name: /Discard staged schema/ });
+    await expect
+      .element(component.getByRole("list", { name: "Operations by effect" }))
+      .toBeVisible();
+    await initPointerTracking(component.locator);
+
+    // WHEN
+    await discard.hover();
+
+    // THEN
+    await expect.element(discard).toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(component.getByRole("button", { name: /Apply to the branch/ }))
+      .toHaveAttribute("aria-disabled", "true");
+    await expect.element(component.getByRole("tooltip")).toMatchTextContent(reason);
   });
 
   test("applies the reviewed staged schema change once the user confirms", async () => {

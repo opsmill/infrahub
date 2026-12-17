@@ -6,8 +6,6 @@ import { Icon } from "@/shared/components/display/icon";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
 
-import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
-import { useIsBranchMerged } from "@/entities/branches/ui/hooks/use-is-branch-merged";
 import type {
   BeforeMergeResult,
   BeforeMergeStep,
@@ -37,6 +35,7 @@ import {
 import { useOperationTarget } from "@/entities/schema-changes/ui/operation-target";
 import { useCalculateBeforeMergeResult } from "@/entities/schema-changes/ui/queries/calculate-before-merge-result.mutation";
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
+import { useMergeIntoMain } from "@/entities/schema-changes/ui/hooks/use-merge-into-main";
 import { useGetMergeApplication } from "@/entities/schema-changes/ui/queries/get-merge-application.query";
 import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
 import { useGetSchemaChangeOperationCounts } from "@/entities/schema-changes/ui/queries/get-schema-change-operation-counts.query";
@@ -196,33 +195,28 @@ function useIsStagedSchemaChangeSelected(branchName: string, enabled: boolean): 
  * not show while the staged schema is selected.
  */
 export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
-  const defaultBranch = useDefaultBranch();
-  // The default branch merges into no other branch.
-  const isMergeable = !!defaultBranch && branchName !== defaultBranch.name;
-  const isMerged = useIsBranchMerged(branchName);
+  const merge = useMergeIntoMain(branchName);
+  const isOpen = merge.state === "OPEN";
   const {
     data: result,
     error,
     refetch,
-  } = useGetBeforeMergeResult({ branchName }, { enabled: isMergeable });
+  } = useGetBeforeMergeResult({ branchName }, { enabled: isOpen });
   const calculate = useCalculateBeforeMergeResult();
-  const { data: lastMerge } = useGetMergeApplication(
-    { branchName },
-    { enabled: isMergeable && !isMerged }
-  );
-  const isStagedSelected = useIsStagedSchemaChangeSelected(branchName, isMergeable && !isMerged);
+  const { data: lastMerge } = useGetMergeApplication({ branchName }, { enabled: isOpen });
+  const isStagedSelected = useIsStagedSchemaChangeSelected(branchName, isOpen);
 
-  if (!isMergeable) return null;
-  const main = defaultBranch.name;
+  if (merge.state === "NONE") return null;
+  const main = merge.mainBranchName;
 
-  if (isMerged) {
+  if (merge.state === "CLOSED") {
     return (
       <section
         aria-label={`Merge into ${main}`}
         className="flex items-center gap-1.5 px-4 pb-3 text-foreground-muted text-sm"
       >
         <Icon icon="mdi:source-merge" aria-hidden="true" className="size-4 shrink-0" />
-        {branchName} is merged into {main}, so its merge cannot be checked again.
+        {merge.reason}
       </section>
     );
   }

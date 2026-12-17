@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
-import { useIsBranchMerged } from "@/entities/branches/ui/hooks/use-is-branch-merged";
+import { useBranchStatus } from "@/entities/branches/ui/hooks/use-branch-status";
 import { calculateBeforeMergeResultFromApi } from "@/entities/schema-changes/api/calculate-before-merge-result-from-api";
 import { getBeforeMergeFailingNodesFromApi } from "@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
@@ -40,7 +40,7 @@ vi.mock("@/entities/schema-changes/api/get-merge-application-from-api");
 vi.mock("@/entities/schema-changes/api/get-staged-schema-change-from-api");
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
-vi.mock("@/entities/branches/ui/hooks/use-is-branch-merged");
+vi.mock("@/entities/branches/ui/hooks/use-branch-status");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-to-merge-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-from-api");
@@ -138,7 +138,7 @@ describe("the result of the merge into the default branch", () => {
       user: { id: "user-1" },
     });
     vi.mocked(useDefaultBranch).mockReturnValue(generateBranch({ name: "main", is_default: true }));
-    vi.mocked(useIsBranchMerged).mockReturnValue(false);
+    vi.mocked(useBranchStatus).mockReturnValue("OPEN");
     mockHistory();
     calculateApiMock.mockResolvedValue({
       data: { SchemaChangeBeforeMergeResultCalculate: { ok: true, started: true, task: null } },
@@ -653,23 +653,39 @@ describe("the result of the merge into the default branch", () => {
       .toHaveTextContent("Could not start the check: The server could not be reached.");
   });
 
-  test("offers no check of the merge for a merged branch, and says why", async () => {
-    // GIVEN
-    vi.mocked(useIsBranchMerged).mockReturnValue(true);
-    mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
+  test.each([
+    ["MERGED" as const, "add-serial is merged into main, so its merge cannot be checked again."],
+    [
+      "NOT_FOUND" as const,
+      "add-serial no longer exists, so its merge into main cannot be checked.",
+    ],
+  ])(
+    "offers no check of the merge and shows no result on main when the branch is %s",
+    async (status, reason) => {
+      // GIVEN
+      vi.mocked(useBranchStatus).mockReturnValue(status);
+      mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
 
-    // WHEN
-    const component = await renderBranchTab();
+      // WHEN
+      const component = await renderBranchTab();
 
-    // THEN
-    await expect
-      .element(component.getByRole("region", { name: "Merge into main" }))
-      .toMatchTextContent("add-serial is merged into main, so its merge cannot be checked again.");
-    await expect
-      .element(component.getByRole("list", { name: "Result of the schema change" }))
-      .toBeVisible();
-    expect(component.getByRole("button", { name: /^Check/ }).elements()).toHaveLength(0);
-  });
+      // THEN
+      await expect
+        .element(component.getByRole("region", { name: "Merge into main" }))
+        .toMatchTextContent(reason);
+      const summary = component.getByRole("list", { name: "Result of the schema change" });
+      await expect.element(summary).toBeVisible();
+      expect(summary.getByText(/on main/).elements()).toHaveLength(0);
+      expect(
+        component
+          .getByRole("complementary")
+          .getByText(/on main/)
+          .elements()
+      ).toHaveLength(0);
+      expect(component.getByRole("button", { name: /^Check/ }).elements()).toHaveLength(0);
+      expect(resultApiMock).not.toHaveBeenCalled();
+    }
+  );
 
   test("offers one check of the merge on a proposed change, above the history", async () => {
     // GIVEN

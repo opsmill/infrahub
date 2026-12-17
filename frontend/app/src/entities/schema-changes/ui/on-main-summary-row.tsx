@@ -6,11 +6,11 @@ import { DateDisplay } from "@/shared/components/display/date-display";
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 
-import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
 import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import { getRevisionOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rules/schema-change-history";
+import { useMergeIntoMain } from "@/entities/schema-changes/ui/hooks/use-merge-into-main";
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
 import {
   getRevisionOnMainText,
@@ -60,20 +60,18 @@ export function CheckTime({
 
 /** A line of the summary of an applied revision: what the merge into the default branch would do with it. */
 export function OnMainSummaryRow({ change }: { change: SchemaChangeDetail }) {
-  const defaultBranch = useDefaultBranch();
-  // The default branch merges into no other branch, so it has nothing to check.
-  const isMergeable = !!defaultBranch && change.branch !== defaultBranch.name;
+  const merge = useMergeIntoMain(change.branch);
   const { data: result } = useGetBeforeMergeResult(
     { branchName: change.branch },
-    { enabled: isMergeable }
+    { enabled: merge.state === "OPEN" }
   );
-  if (!isMergeable || result === undefined) return null;
+  if (merge.state !== "OPEN" || result === undefined) return null;
 
   // Null for a revision that no merge takes, such as a staged one, which has its own impact.
   const onMain = getRevisionOnMain(result, change);
   if (!onMain) return null;
 
-  const mainBranchName = defaultBranch.name;
+  const { mainBranchName } = merge;
   const { step } = onMain;
   const { icon, tone } = REVISION_ON_MAIN_LOOK[onMain.state];
   const isRefusedEarlier = step?.status === SchemaChangeStepStatus.NOT_CHECKED;

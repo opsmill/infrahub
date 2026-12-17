@@ -19,8 +19,7 @@ function isRunning(staged: StagedSchemaChange | null | undefined): boolean {
 export function getStagedSchemaChangeQueryOptions({ branchName }: { branchName: string }) {
   return queryOptions({
     queryKey: schemaChangesQueryKeys.staged({ branchName }),
-    queryFn: () =>
-      getStagedSchemaChange({ branchName, stepsLimit: SCHEMA_CHANGE_STEPS_PAGE_SIZE }),
+    queryFn: () => getStagedSchemaChange({ branchName, stepsLimit: SCHEMA_CHANGE_STEPS_PAGE_SIZE }),
     refetchInterval: ({ state }) =>
       isRunning(state.data) ? STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS : false,
   });

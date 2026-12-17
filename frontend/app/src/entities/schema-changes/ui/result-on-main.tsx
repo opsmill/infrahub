@@ -1,12 +1,12 @@
 import { createContext, type ReactNode, use } from "react";
 
-import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
 import type { SchemaChangeSummary } from "@/entities/schema-changes/domain/model/schema-change";
 import {
   getRevisionOnMain,
   type RevisionOnMain,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import { useMergeIntoMain } from "@/entities/schema-changes/ui/hooks/use-merge-into-main";
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
 
 export interface ResultOnMain {
@@ -32,14 +32,14 @@ export function ResultOnMainProvider({
   isShownWhenNotChecked,
   children,
 }: ResultOnMainProviderProps) {
-  const defaultBranch = useDefaultBranch();
-  // The default branch merges into no other branch, so it has no result.
-  const isMergeable = !!defaultBranch && branchName !== defaultBranch.name;
-  const { data: result } = useGetBeforeMergeResult({ branchName }, { enabled: isMergeable });
+  // A merged branch, like the default branch, has no merge left to check, so it shows no result.
+  const merge = useMergeIntoMain(branchName);
+  const isOpen = merge.state === "OPEN";
+  const { data: result } = useGetBeforeMergeResult({ branchName }, { enabled: isOpen });
 
   const value: ResultOnMain | null =
-    isMergeable && result !== undefined && (result !== null || isShownWhenNotChecked)
-      ? { result, mainBranchName: defaultBranch.name }
+    isOpen && result !== undefined && (result !== null || isShownWhenNotChecked)
+      ? { result, mainBranchName: merge.mainBranchName }
       : null;
 
   return <ResultOnMainContext value={value}>{children}</ResultOnMainContext>;
