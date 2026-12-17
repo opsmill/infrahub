@@ -47,6 +47,7 @@ export function SearchResultNodeContent({ node, schema }: SearchResultNodeConten
   return <SearchResultNodeSummary schema={schema} object={object} />;
 }
 
+// Every row splits its attributes into this many equal columns, so each column lines up across rows of different kinds.
 const MAX_ATTRIBUTES = 7;
 
 interface SearchResultNodeSummaryProps {
@@ -80,8 +81,11 @@ function SearchResultNodeSummary({ schema, object }: SearchResultNodeSummaryProp
           <SearchResultNodeKind schema={schema} />
         </Row>
 
-        {/* A fixed height keeps loaded rows as high as the loading rows, and hides the attributes that wrap. */}
-        <Row className="mt-1 h-7 flex-wrap items-stretch gap-x-5 gap-y-1 overflow-hidden text-foreground-muted">
+        {/* A fixed height keeps loaded rows as high as the loading rows. */}
+        <div
+          className="mt-1 grid h-7 gap-x-5 overflow-hidden text-foreground-muted"
+          style={{ gridTemplateColumns: `repeat(${MAX_ATTRIBUTES}, minmax(0, 1fr))` }}
+        >
           {displayIpNamespace && (
             <NodeAttribute title={"IP Namespace"} value={object.ip_namespace} />
           )}
@@ -96,7 +100,7 @@ function SearchResultNodeSummary({ schema, object }: SearchResultNodeSummaryProp
                 value={object[column.name]}
               />
             ))}
-        </Row>
+        </div>
       </div>
     </>
   );
@@ -235,7 +239,7 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
       : undefined;
 
   return (
-    <Col className="min-w-0 max-w-48 gap-0 overflow-hidden whitespace-nowrap text-xxs leading-3">
+    <Col className="min-w-0 gap-0 overflow-hidden whitespace-nowrap text-xxs leading-3">
       <span title={title} className="truncate">
         {title}
       </span>
