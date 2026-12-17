@@ -272,8 +272,8 @@ stay `waiting` when the flow run is cancelled before it starts, because no code 
 
 ## The order of the locks
 
-The statements that write the records of a schema change lock them in these orders, so that two
-transactions never each wait for a lock that the other holds ([Write Lock Order](write-lock-order.md)):
+The statements that update the records of a schema change write them in these orders, which
+[Write Lock Order](write-lock-order.md) asks a new statement to follow:
 
 - A statement that writes a step and its migration or validation records writes the step first.
 - A statement that writes the application of a load or of an apply and its step writes the schema

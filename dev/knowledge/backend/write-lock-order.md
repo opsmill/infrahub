@@ -12,26 +12,22 @@ again after a delay. Run each write that owns its transaction through `retry_db_
 
 ## What takes a write lock
 
-A transaction takes the write lock of a vertex when it sets or removes a property or a label on the
-vertex, creates or deletes the vertex, or creates or deletes an edge of the vertex; an edge write
-locks both ends of the edge. A read takes no lock. The transaction keeps each lock until it commits
-or rolls back, so the order that counts is the order in which the transaction first writes each
-vertex.
+A transaction takes the write lock of a vertex when it sets or removes a property or a label on it.
+A read takes no lock. The transaction keeps each lock until it commits or rolls back, so the order
+that counts is the order in which the transaction first writes each vertex. Each batch of
+`CALL { ... } IN TRANSACTIONS` is a transaction of its own, which keeps only the locks of its batch.
 
-A `DETACH DELETE` of one vertex does not hold the lock of the vertex or of the other end of an edge
-while it waits for the other one, so it does not deadlock with a statement that writes the two in
-either order. Within a batch, it keeps the locks of the rows that it already deleted.
-
-A statement writes in the order of its clauses: for one row, a `CALL` subquery writes every vertex
-it writes before the next clause runs. Each batch of `CALL { ... } IN TRANSACTIONS` is a transaction
-of its own, which keeps only the locks of its batch.
+Count a statement that creates or deletes a vertex or an edge, `DETACH DELETE` included, as a write
+of the vertex and of the vertex at the other end of each edge it creates or deletes. In which order
+a `DETACH DELETE` takes those locks is not known, so do not rely on the order to rule out a
+deadlock with it: run it through `retry_db_transaction`.
 
 ## Lock a parent before its children
 
 Write a vertex before the vertices that hang from it.
 
 ```cypher
-// ✅ the step, then its records, the order of every statement that ends a step
+// ✅ writes the step first, then its records, as every statement that ends a step does
 MATCH (step:SchemaChangeStep {uuid: $step_id})
 SET step.status = $step_status
 WITH step
@@ -40,7 +36,7 @@ CALL (step) {
     SET record.status = $record_status
 }
 
-// ❌ the records, then the step: deadlocks with a statement that locks the step, then its records
+// ❌ writes the records first: can deadlock with a statement that writes the step, then its records
 MATCH (step:SchemaChangeStep {uuid: $step_id})-[:SCHEMA_STEP_HAS_MIGRATION]->(record:SchemaChangeMigration)
 SET record.status = $record_status
 WITH DISTINCT step
