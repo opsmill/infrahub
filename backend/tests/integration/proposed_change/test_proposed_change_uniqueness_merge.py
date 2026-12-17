@@ -12,9 +12,12 @@ from infrahub.core.constants import InfrahubKind, ValidatorConclusion
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.protocols import BuiltinTag, CoreProposedChange
+from infrahub.core.schema_change.enums import SchemaChangeValidationResult
 from infrahub.proposed_change.constants import ProposedChangeState
 from tests.helpers.constants import PREFECT_EVENT_WAIT_SECONDS
 from tests.helpers.test_app import TestInfrahubApp
+
+from .helpers import read_data_validations
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -26,6 +29,10 @@ if TYPE_CHECKING:
     from tests.adapters.message_bus import BusSimulator
 
 DUPLICATE_TAG_NAME = "orange"
+CONSTRAINT_REFUSAL = (
+    "Cannot merge because data constraints failed. "
+    "See the pre-merge results on the source branch for details you have permission to view."
+)
 
 RUN_CHECKS_MUTATION = """
 mutation($id: String!) {
@@ -68,6 +75,21 @@ async def _count_main_tags(db: InfrahubDatabase, branch: Branch, name: str) -> i
     return len(tags)
 
 
+async def _assert_tag_uniqueness_passed(db: InfrahubDatabase, branch: str) -> None:
+    validations = await read_data_validations(db=db, branch=branch)
+    assert {validation.result for validation in validations} == {SchemaChangeValidationResult.PASSED}
+    assert sorted(
+        (validation.constraint_name, validation.field_name)
+        for validation in validations
+        if validation.constraint_name in {"attribute.unique.update", "node.uniqueness_constraints.update"}
+    ) == [
+        ("attribute.unique.update", "description"),
+        ("attribute.unique.update", "name"),
+        ("node.uniqueness_constraints.update", "uniqueness_constraints"),
+    ]
+
+
+@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestProposedChangeUniquenessMerge(TestInfrahubApp):
     """Two branches independently add an object with the same unique value.
 
@@ -114,6 +136,7 @@ class TestProposedChangeUniquenessMerge(TestInfrahubApp):
         )
         await pc_one.save()
         await _wait_for_validators_success(db=db, proposed_change_id=pc_one.id)
+        await _assert_tag_uniqueness_passed(db=db, branch=branch_one)
 
         pc_two = await client.create(
             kind=SdkCoreProposedChange,
@@ -121,6 +144,7 @@ class TestProposedChangeUniquenessMerge(TestInfrahubApp):
         )
         await pc_two.save()
         await _wait_for_validators_success(db=db, proposed_change_id=pc_two.id)
+        await _assert_tag_uniqueness_passed(db=db, branch=branch_two)
 
         # Merge the first branch: main now has a single "orange" tag.
         pc_one.state.value = ProposedChangeState.MERGED.value
@@ -134,16 +158,19 @@ class TestProposedChangeUniquenessMerge(TestInfrahubApp):
         # Merge the second branch: it collides with the just-merged "orange" tag. The merge-time
         # constraint validation detects the uniqueness violation and rejects the merge.
         pc_two.state.value = ProposedChangeState.MERGED.value
-        with pytest.raises(GraphQLError, match="Unable to merge proposed change containing failing checks"):
+        with pytest.raises(GraphQLError) as exc:
             await pc_two.save()
 
-        # The rejection is recorded on the schema-integrity validator.
-        proposed_change = await NodeManager.get_one(db=db, id=pc_two.id, kind=CoreProposedChange)
-        assert proposed_change
-        peers = await proposed_change.validations.get_peers(db=db)
-        schema_validators = [v for v in peers.values() if v.label.value == "Schema Integrity"]
-        assert schema_validators
-        assert schema_validators[0].conclusion.value.value == ValidatorConclusion.FAILURE.value
+        assert [error["message"] for error in exc.value.errors] == [CONSTRAINT_REFUSAL]
+        validations = await read_data_validations(db=db, branch=branch_two)
+        assert sorted(
+            (validation.constraint_name, validation.result, validation.failing_nodes_total)
+            for validation in validations
+            if validation.result is not SchemaChangeValidationResult.PASSED
+        ) == [
+            ("attribute.unique.update", SchemaChangeValidationResult.FAILED, 2),
+            ("node.uniqueness_constraints.update", SchemaChangeValidationResult.FAILED, 2),
+        ]
 
         # main never ends up with two "orange" tags.
         assert await _count_main_tags(db=db, branch=default_branch, name=DUPLICATE_TAG_NAME) == 1
@@ -163,6 +190,7 @@ class TestProposedChangeUniquenessMerge(TestInfrahubApp):
 
         await client.execute_graphql(query=RUN_CHECKS_MUTATION, variables={"id": pc_two.id})
         await _wait_for_validators_success(db=db, proposed_change_id=pc_two.id)
+        assert await read_data_validations(db=db, branch=branch_two) == []
 
         pc_two.state.value = ProposedChangeState.MERGED.value
         await pc_two.save()
@@ -213,8 +241,10 @@ class TestDirectMergeUniqueness(TestInfrahubApp):
         assert await _count_main_tags(db=db, branch=default_branch, name=DUPLICATE_TAG_NAME) == 1
 
         # Second branch collides with the just-merged tag; the merge-time constraint validation rejects it.
-        with pytest.raises(GraphQLError, match=r"constraint violation on schema 'BuiltinTag'"):
+        with pytest.raises(GraphQLError) as exc:
             await client.execute_graphql(query=BRANCH_MERGE_MUTATION, variables={"branch": branch_two})
+
+        assert [error["message"] for error in exc.value.errors] == [CONSTRAINT_REFUSAL]
 
         # main never ends up with two "orange" tags.
         assert await _count_main_tags(db=db, branch=default_branch, name=DUPLICATE_TAG_NAME) == 1
@@ -246,6 +276,7 @@ async def _wait_for_data_integrity_failure(db: InfrahubDatabase, proposed_change
     raise AssertionError(f"Data Integrity validator for proposed change {proposed_change_id} did not fail")
 
 
+@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestProposedChangeDataConflictMerge(TestInfrahubApp):
     """Two branches edit the same field of the same node; the conflict only appears after one merges.
 
@@ -333,6 +364,7 @@ class TestProposedChangeDataConflictMerge(TestInfrahubApp):
         assert await _get_main_tag_description(db=db, branch=default_branch, tag_id=tag_id) == "from_one"
 
 
+@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestProposedChangeDataConflictMergeBackstop(TestInfrahubApp):
     """Same conflict scenario, but with the post-merge diff refresh disabled.
 

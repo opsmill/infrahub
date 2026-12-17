@@ -7,10 +7,13 @@ import pytest
 from infrahub.core.constants import InfrahubKind, ValidatorConclusion
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.schema_change.enums import SchemaChangeValidationResult
 from tests.constants import TestKind
 from tests.helpers.file_repo import FileRepo
 from tests.helpers.schema import CAR_SCHEMA, load_schema
 from tests.helpers.test_app import TestInfrahubApp
+
+from .helpers import read_data_validations
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,6 +24,7 @@ if TYPE_CHECKING:
     from tests.adapters.message_bus import BusSimulator
 
 
+@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestProposedChangePipelineRepository(TestInfrahubApp):
     @pytest.fixture(scope="class")
     async def initial_dataset(
@@ -102,7 +106,6 @@ class TestProposedChangePipelineRepository(TestInfrahubApp):
 
         expected_validators = [
             "Data Integrity",
-            "Schema Integrity",
             "Repository Validator: car-dealership",
             "Check: car_description_check",
             "Check: owner_age_check",
@@ -115,10 +118,14 @@ class TestProposedChangePipelineRepository(TestInfrahubApp):
             "Artifact Validator: car spec markdown",
             "Artifact Validator: converted-owner",
         ]
+        assert len(peers) == len(expected_validators)
         assert set(expected_validators) == set(validators_per_label.keys())
 
         for validator in validators_per_label.values():
             assert validator.conclusion.value.value == ValidatorConclusion.SUCCESS.value
+
+        validations = await read_data_validations(db=db, branch="branch1")
+        assert {validation.result for validation in validations} == {SchemaChangeValidationResult.PASSED}
 
         tags = await client.all(kind=TestKind.TAG, branch="branch1")
         assert "john-jesko" in [tag.name.value for tag in tags]

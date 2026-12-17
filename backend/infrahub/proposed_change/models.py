@@ -37,10 +37,6 @@ class RequestProposedChangeRepositoryChecks(BaseProposedChangeWithDiffMessage):
     """Sent when a proposed change is created to trigger additional checks."""
 
 
-class RequestProposedChangeSchemaIntegrity(BaseProposedChangeWithDiffMessage):
-    """Sent trigger schema integrity checks for a proposed change."""
-
-
 class RequestProposedChangeUserTests(BaseProposedChangeWithDiffMessage):
     """Sent trigger to run tests (smoke, units, integrations) for a proposed change."""
 
