@@ -18,6 +18,10 @@ import type { NodeFieldsWithMetadata } from "@/entities/nodes/object/domain/mode
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
 import { OBJECT_PERMISSION_OBJECT } from "@/entities/permission/domain/model/permission";
+import {
+  APPLIES_TO_ATTRIBUTE,
+  objectPermissionAppliesTo,
+} from "@/entities/role-manager/domain/model/applies-to";
 import { objectPermissionDecisions } from "@/entities/role-manager/domain/model/decision";
 import { NamespaceKindFields } from "@/entities/role-manager/ui/namespace-kind-fields";
 import { getAttributeSchema } from "@/entities/schema/domain/rules/get-attribute-schema";
@@ -41,6 +45,8 @@ export const ObjectPermissionForm = ({
   const namespaceSchema = getAttributeSchema({ schema, attributeName: "namespace" })!;
   const nameSchema = getAttributeSchema({ schema, attributeName: "name" })!;
   const actionSchema = getAttributeSchema({ schema, attributeName: "action" })!;
+  // Missing in Community, and on a branch that was not rebased since the upgrade.
+  const appliesToSchema = getAttributeSchema({ schema, attributeName: APPLIES_TO_ATTRIBUTE });
   const decisionSchema = getAttributeSchema({ schema, attributeName: "decision" })!;
   const rolesSchema = schema.relationships?.find(({ name }) => name === "roles")!;
 
@@ -51,6 +57,12 @@ export const ObjectPermissionForm = ({
     }),
     name: getAttributeDefaultValue({ attributeSchema: nameSchema, objectData: currentObject }),
     action: getAttributeDefaultValue({ attributeSchema: actionSchema, objectData: currentObject }),
+    ...(appliesToSchema && {
+      applies_to: getAttributeDefaultValue({
+        attributeSchema: appliesToSchema,
+        objectData: currentObject,
+      }),
+    }),
     decision: getAttributeDefaultValue({
       attributeSchema: decisionSchema,
       objectData: currentObject,
@@ -123,6 +135,17 @@ export const ObjectPermissionForm = ({
         items={actionSchema.enum ?? []}
         rules={{ required: true, validate: { required: isRequired } }}
       />
+
+      {appliesToSchema && (
+        <RadioCardField
+          name={APPLIES_TO_ATTRIBUTE}
+          label="Applies to"
+          defaultValue={defaultValues.applies_to}
+          description="Limit the permission to nodes by their owners."
+          items={objectPermissionAppliesTo}
+          rules={{ required: true, validate: { required: isRequired } }}
+        />
+      )}
 
       <RadioCardField
         name="decision"

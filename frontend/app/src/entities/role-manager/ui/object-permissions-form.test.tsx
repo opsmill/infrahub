@@ -20,6 +20,7 @@ import {
   generateRelationshipNode,
 } from "../../../../tests/fake/node";
 import {
+  generateEnterpriseObjectPermissionSchema,
   generateObjectPermissionObject,
   generateObjectPermissionSchema,
   INFRA_NAMESPACE,
@@ -41,6 +42,12 @@ const DECISION_DESCRIPTIONS = [
   "Other branches need another permission",
   "Every branch except the default branch",
   "The default branch and every other branch",
+];
+
+const APPLIES_TO_DESCRIPTIONS = [
+  "Every node of the kind, whatever its owners. Existing permissions use this.",
+  "Nodes whose owners include the account or one of its account groups.",
+  "Nodes that no account or account group owns.",
 ];
 
 const DCIM_NAMESPACE = { name: "Dcim", user_editable: true };
@@ -193,6 +200,104 @@ describe("ObjectPermissionForm", () => {
           data: { namespace: { value: "*" }, name: { value: "*" }, action: { value: "view" } },
         })
       );
+  });
+
+  test("a stored action that the schema does not offer still shows", async () => {
+    // GIVEN
+    const currentObject = generateObjectPermissionObject({
+      action: generateNodeAttributeWithMetadata({ value: "hand_over" }),
+    });
+
+    // WHEN
+    const component = await render(<ObjectPermissionForm currentObject={currentObject} />);
+
+    // THEN
+    await expect
+      .element(component.getByRole("combobox", { name: "Action *" }))
+      .toHaveTextContent("hand_over");
+  });
+
+  test("a new permission covers all nodes by default, with each choice explained", async () => {
+    // GIVEN
+    store.set(nodeSchemasAtom, [generateEnterpriseObjectPermissionSchema()]);
+
+    // WHEN
+    const component = await render(<ObjectPermissionForm />);
+
+    // THEN
+    await expect.element(component.getByRole("radio", { name: "All nodes" })).toBeChecked();
+    for (const description of APPLIES_TO_DESCRIPTIONS) {
+      await expect.element(component.getByText(description)).toBeVisible();
+    }
+  });
+
+  test("a new permission can be limited to the nodes that the user's groups own", async () => {
+    // GIVEN
+    store.set(nodeSchemasAtom, [generateEnterpriseObjectPermissionSchema()]);
+    const component = await render(<ObjectPermissionForm />);
+    await component.getByRole("button", { name: /Namespace$/ }).click();
+    await component.getByRole("option", { name: "All namespaces" }).click();
+    await component.getByRole("button", { name: /Kind$/ }).click();
+    await component.getByRole("option", { name: "All kinds" }).click();
+    await component.getByText("Nodes their groups own").click();
+
+    // WHEN
+    await component.getByRole("button", { name: "Save" }).click();
+
+    // THEN
+    await expect
+      .poll(() => createObject)
+      .toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            namespace: { value: "*" },
+            name: { value: "*" },
+            applies_to: { value: "owned_objects" },
+          },
+        })
+      );
+  });
+
+  test("the limit of an existing permission can be removed", async () => {
+    // GIVEN
+    store.set(nodeSchemasAtom, [generateEnterpriseObjectPermissionSchema()]);
+    const component = await render(
+      <ObjectPermissionForm
+        currentObject={generateObjectPermissionObject({
+          applies_to: generateNodeAttributeWithMetadata({ value: "objects_without_owners" }),
+        })}
+      />
+    );
+    await expect
+      .element(component.getByRole("radio", { name: "Nodes without owners" }))
+      .toBeChecked();
+    await component.getByText("All nodes").click();
+
+    // WHEN
+    await component.getByRole("button", { name: "Save" }).click();
+
+    // THEN
+    await expect
+      .poll(() => updateObject)
+      .toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ applies_to: { value: "all_objects" } }),
+        })
+      );
+  });
+
+  test("a permission can still be created when the schema has no nodes to limit it to", async () => {
+    // GIVEN
+    store.set(nodeSchemasAtom, [generateObjectPermissionSchema()]);
+
+    // WHEN
+    const component = await render(<ObjectPermissionForm />);
+
+    // THEN
+    await expect.element(component.getByRole("radiogroup", { name: "Decision" })).toBeVisible();
+    await expect
+      .element(component.getByRole("radiogroup", { name: "Applies to" }))
+      .not.toBeInTheDocument();
   });
 
   test("a permission needs a namespace and a kind", async () => {
