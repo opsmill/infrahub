@@ -19,6 +19,11 @@ from infrahub.graphql.mutations.report import (
     SelectedReportFields,
     selected_report_fields,
 )
+from infrahub.graphql.types.mutation_report import (
+    MUTATION_ACTION_TO_PAYLOAD,
+    OUTCOME_TO_PAYLOAD,
+    NodeMutationActionValue,
+)
 from tests.unit.graphql.helpers import AffectedNodesBuildCall, RecordingAffectedNodesSource
 
 if TYPE_CHECKING:
@@ -127,6 +132,7 @@ KNOWN_CHANGELOG = NodeChangelog(
 SOURCE_RESULT = [
     AffectedNode(id=PERSON_ID, kind="TestPerson", action=MutationAction.UPDATED, display_label="John", hfid=("John",))
 ]
+REPORTED_NODES = tuple(SOURCE_RESULT)
 
 
 @dataclass
@@ -163,7 +169,7 @@ REPORT_TEST_CASES: list[ReportTestCase] = [
         outcome=RequestedNodeOutcome.UPDATED,
         events=[UPDATED_PERSON],
         known_changelogs=[KNOWN_CHANGELOG],
-        expected=MutationReport(action=None, affected_nodes=SOURCE_RESULT),
+        expected=MutationReport(action=None, affected_nodes=REPORTED_NODES),
         expected_calls=[AffectedNodesBuildCall(events=[UPDATED_PERSON], known_changelogs=[KNOWN_CHANGELOG])],
     ),
     ReportTestCase(
@@ -171,7 +177,7 @@ REPORT_TEST_CASES: list[ReportTestCase] = [
         selected=SelectedReportFields(action=True, affected_nodes=True),
         outcome=RequestedNodeOutcome.CREATED,
         events=[UPDATED_PERSON],
-        expected=MutationReport(action=RequestedNodeOutcome.CREATED, affected_nodes=SOURCE_RESULT),
+        expected=MutationReport(action=RequestedNodeOutcome.CREATED, affected_nodes=REPORTED_NODES),
         expected_calls=[AffectedNodesBuildCall(events=[UPDATED_PERSON], known_changelogs=[])],
     ),
     ReportTestCase(
@@ -179,7 +185,7 @@ REPORT_TEST_CASES: list[ReportTestCase] = [
         selected=SelectedReportFields(action=False, affected_nodes=True),
         outcome=RequestedNodeOutcome.UPDATED,
         events=None,
-        expected=MutationReport(action=None, affected_nodes=[]),
+        expected=MutationReport(action=None, affected_nodes=()),
         expected_calls=[],
     ),
     ReportTestCase(
@@ -187,7 +193,7 @@ REPORT_TEST_CASES: list[ReportTestCase] = [
         selected=SelectedReportFields(action=True, affected_nodes=True),
         outcome=None,
         events=[UPDATED_PERSON],
-        expected=MutationReport(action=None, affected_nodes=SOURCE_RESULT),
+        expected=MutationReport(action=None, affected_nodes=REPORTED_NODES),
         expected_calls=[AffectedNodesBuildCall(events=[UPDATED_PERSON], known_changelogs=[])],
     ),
 ]
@@ -207,3 +213,15 @@ def test_report(test_case: ReportTestCase) -> None:
 
     assert report == test_case.expected
     assert source.calls == test_case.expected_calls
+
+
+def test_mutation_action_mapping_covers_every_action_an_affected_node_holds() -> None:
+    assert set(MUTATION_ACTION_TO_PAYLOAD) == set(MutationAction) - {MutationAction.UNDEFINED}
+
+
+def test_outcome_mapping_covers_every_outcome() -> None:
+    assert set(OUTCOME_TO_PAYLOAD) == set(RequestedNodeOutcome)
+
+
+def test_mappings_together_cover_every_payload_value() -> None:
+    assert set(MUTATION_ACTION_TO_PAYLOAD.values()) | set(OUTCOME_TO_PAYLOAD.values()) == set(NodeMutationActionValue)
