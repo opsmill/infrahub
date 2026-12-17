@@ -1,7 +1,24 @@
 from __future__ import annotations
 
+import re
+
 # ruff: noqa: ARG002
 from .base import DatabaseDialect
+
+# Memgraph requires a WITH before an ORDER BY that follows a WITH ... WHERE
+MEMGRAPH_REGEX_REPLACEMENTS = (
+    (
+        re.compile(r"(WHERE updated_at_val IS NOT NULL\n)(\s*)(ORDER BY updated_at_val DESC)"),
+        r"\1\2WITH updated_at_val, updated_by_val\n\2\3",
+    ),
+    (
+        re.compile(
+            r"(OPTIONAL MATCH [^\n]*\n\s*WHERE [^\n]*\n)"
+            r"(\s*)(ORDER BY r\.branch_level DESC, r\.from DESC, r\.status ASC\n\s*LIMIT 1\n\s*RETURN r IS NOT NULL)"
+        ),
+        r"\1\2WITH r\n\2\3",
+    ),
+)
 
 
 class MemgraphDialect(DatabaseDialect):
@@ -18,7 +35,11 @@ class MemgraphDialect(DatabaseDialect):
         return memgraph
 
     def adapt_index_hints(self, query: str) -> str:
-        return "\n".join(line for line in query.splitlines() if not line.strip().startswith("USING INDEX "))
+        for pattern, replacement in MEMGRAPH_REGEX_REPLACEMENTS:
+            query = pattern.sub(replacement, query)
+        return "\n".join(
+            line for line in query.splitlines() if not line.strip().startswith(("USING INDEX ", "USING SCAN "))
+        )
 
     def bound_edge_match(self, pattern: str) -> str:
         return ""
