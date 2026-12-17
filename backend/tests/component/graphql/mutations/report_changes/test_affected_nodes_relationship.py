@@ -243,6 +243,33 @@ async def test_change_of_a_relationship_declared_back_lists_the_node_and_each_pe
     }
 
 
+async def test_relationship_add_of_an_attached_peer_and_a_new_peer_lists_the_node_and_the_new_peer(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    router_schema: None,
+    editor_session: AccountSession,
+) -> None:
+    attached = await create_node(db=db, branch=default_branch, kind=ROUTER_KIND, name="r1")
+    new = await create_node(db=db, branch=default_branch, kind=ROUTER_KIND, name="r2")
+    site = await create_node(db=db, branch=default_branch, kind=SITE_KIND, name="Lakeside", routers=[attached])
+
+    payload = await run_relationship_mutation(
+        db=db,
+        branch=default_branch,
+        account_session=editor_session,
+        mutation="RelationshipAdd",
+        node_id=site.get_id(),
+        relationship_name="routers",
+        peer_ids=[attached.get_id(), new.get_id()],
+    )
+
+    assert payload["action"] == "UPDATED"
+    assert entries_by_id(affected_nodes=payload["affected_nodes"]) == {
+        site.get_id(): labelled_entry(node_id=site.get_id(), kind=SITE_KIND, name="Lakeside"),
+        new.get_id(): labelled_entry(node_id=new.get_id(), kind=ROUTER_KIND, name="r2"),
+    }
+
+
 async def test_relationship_add_of_profiles_the_node_holds_reports_unchanged(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -295,4 +322,4 @@ async def test_relationship_add_of_a_new_profile_lists_the_node_as_updated(
     )
 
     assert payload["action"] == "UPDATED"
-    assert (router.get_id(), "UPDATED") in response_entries(affected_nodes=payload["affected_nodes"])
+    assert response_entries(affected_nodes=payload["affected_nodes"]) == {(router.get_id(), "UPDATED")}

@@ -141,6 +141,28 @@ async def prepare_upsert_as_update(db: InfrahubDatabase, branch: Branch, suffix:
     return {"name": person.get_attribute(name="name").value, "height": 180}
 
 
+async def prepare_upsert_unchanged(db: InfrahubDatabase, branch: Branch, suffix: str) -> dict[str, Any]:
+    person = await create_person(db=db, branch=branch, name=f"upsert-unchanged-{suffix}", height=180)
+    return {"name": person.get_attribute(name="name").value, "height": 180}
+
+
+async def prepare_member_of_groups_add(db: InfrahubDatabase, branch: Branch, suffix: str) -> dict[str, Any]:
+    person = await create_person(db=db, branch=branch, name=f"member-of-{suffix}")
+    first = await create_group(db=db, branch=branch, name=f"member-of-first-{suffix}", members=[])
+    second = await create_group(db=db, branch=branch, name=f"member-of-second-{suffix}", members=[])
+    return {"id": person.get_id(), "groups": [{"id": first.get_id()}, {"id": second.get_id()}]}
+
+
+async def prepare_driver_change(db: InfrahubDatabase, branch: Branch, suffix: str) -> dict[str, Any]:
+    owner = await create_person(db=db, branch=branch, name=f"owner-{suffix}")
+    old_driver = await create_person(db=db, branch=branch, name=f"old-driver-{suffix}")
+    new_driver = await create_person(db=db, branch=branch, name=f"new-driver-{suffix}")
+    car = await Node.init(db=db, schema="TestCar", branch=branch)
+    await car.new(db=db, name=f"car-{suffix}", owner=owner, driver=old_driver)
+    await car.save(db=db)
+    return {"id": car.get_id(), "driver": new_driver.get_id()}
+
+
 async def prepare_relationship_add(db: InfrahubDatabase, branch: Branch, suffix: str) -> dict[str, Any]:
     group = await create_group(db=db, branch=branch, name=f"add-{suffix}", members=[])
     first = await create_person(db=db, branch=branch, name=f"add-first-{suffix}")
@@ -202,6 +224,33 @@ PERSON_MUTATION_TEST_CASES: list[QueryCountTestCase] = [
         prepare=prepare_upsert_as_update,
     ),
     QueryCountTestCase(
+        name="upsert_unchanged",
+        mutation="""
+        mutation Upsert($name: String!, $height: BigInt!) {
+            TestPersonUpsert(data: {name: {value: $name}, height: {value: $height}}) { SELECTION }
+        }
+        """,
+        prepare=prepare_upsert_unchanged,
+    ),
+    QueryCountTestCase(
+        name="update_of_a_peer_that_declares_the_relationship_back",
+        mutation="""
+        mutation Update($id: String!, $driver: String!) {
+            TestCarUpdate(data: {id: $id, driver: {id: $driver}}) { SELECTION }
+        }
+        """,
+        prepare=prepare_driver_change,
+    ),
+    QueryCountTestCase(
+        name="relationship_add_on_member_of_groups",
+        mutation="""
+        mutation Add($id: String!, $groups: [RelatedNodeInput]!) {
+            RelationshipAdd(data: {id: $id, name: "member_of_groups", nodes: $groups}) { SELECTION }
+        }
+        """,
+        prepare=prepare_member_of_groups_add,
+    ),
+    QueryCountTestCase(
         name="relationship_add",
         mutation="""
         mutation Add($id: String!, $members: [RelatedNodeInput]!) {
@@ -254,7 +303,7 @@ async def test_report_fields_add_no_query(
                 action=PermissionAction.ANY.value,
                 decision=PermissionDecision.ALLOW_ALL.value,
             )
-            for namespace, name in (("Test", "Person"), ("Core", "StandardGroup"))
+            for namespace, name in (("Test", "Person"), ("Test", "Car"), ("Core", "StandardGroup"))
         ],
     )
     default_branch.update_schema_hash()

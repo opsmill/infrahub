@@ -60,6 +60,22 @@ async def run_mutation_and_capture(
     return CapturedMutation(data=result.data, errors=result.errors, events=memory_event.events)
 
 
+async def run_successful_mutation(
+    db: InfrahubDatabase,
+    branch: Branch,
+    account_session: AccountSession,
+    source: str,
+    variables: dict[str, Any],
+) -> tuple[dict[str, Any], list[InfrahubEvent]]:
+    """Run one mutation that must succeed, and return its data and the events it sent."""
+    captured = await run_mutation_and_capture(
+        db=db, branch=branch, account_session=account_session, source=source, variables=variables
+    )
+    assert captured.errors is None
+    assert captured.data
+    return captured.data, captured.events
+
+
 def expected_entries_from_events(events: Sequence[InfrahubEvent]) -> set[tuple[str, str]]:
     """Reduce the events to one `(node_id, action)` pair per node, keeping DELETED over CREATED over UPDATED."""
     actions: dict[str, str] = {}

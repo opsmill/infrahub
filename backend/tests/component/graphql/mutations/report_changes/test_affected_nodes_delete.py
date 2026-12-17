@@ -26,6 +26,7 @@ VEHICLE_KIND = "TestingVehicle"
 PET_KIND = "TestingPet"
 RESIDENCE_KIND = "TestingResidence"
 BADGE_KIND = "TestingBadge"
+DEPOT_KIND = "TestingDepot"
 
 OWNER = NodeSchema(
     name="Owner",
@@ -149,6 +150,25 @@ BADGE = NodeSchema(
     attributes=[AttributeSchema(name="name", kind="Text", unique=True)],
 )
 
+DEPOT = NodeSchema(
+    name="Depot",
+    namespace="Testing",
+    default_filter="name__value",
+    display_label="name__value",
+    human_friendly_id=["name__value"],
+    attributes=[AttributeSchema(name="name", kind="Text", unique=True)],
+    relationships=[
+        RelationshipSchema(
+            name="fleets",
+            peer=InfrahubKind.STANDARDGROUP,
+            identifier="depot__fleets",
+            cardinality=RelationshipCardinality.MANY,
+            optional=True,
+            on_delete=RelationshipDeleteBehavior.CASCADE,
+        ),
+    ],
+)
+
 REPORT_FIELDS = "ok affected_nodes { id kind action display_label hfid }"
 
 DELETE_OWNER = f"""
@@ -163,6 +183,12 @@ mutation DeleteVehicle($id: String!) {{
 }}
 """
 
+DELETE_DEPOT = f"""
+mutation DeleteDepot($id: String!) {{
+    TestingDepotDelete(data: {{id: $id}}) {{ {REPORT_FIELDS} }}
+}}
+"""
+
 DELETE_GROUP = f"""
 mutation DeleteGroup($id: String!) {{
     CoreStandardGroupDelete(data: {{id: $id}}) {{ {REPORT_FIELDS} }}
@@ -172,7 +198,7 @@ mutation DeleteGroup($id: String!) {{
 
 @pytest.fixture
 async def owner_schema(db: InfrahubDatabase, register_core_models_schema: None) -> None:
-    await load_schema(db=db, schema=SchemaRoot(nodes=[OWNER, VEHICLE, PET, RESIDENCE, BADGE]))
+    await load_schema(db=db, schema=SchemaRoot(nodes=[OWNER, VEHICLE, PET, RESIDENCE, BADGE, DEPOT]))
 
 
 async def create_node(db: InfrahubDatabase, branch: Branch, kind: str, **data: Any) -> Node:
@@ -321,6 +347,63 @@ async def test_delete_of_a_group_lists_the_group_and_each_member_with_its_labels
             "action": "UPDATED",
             "display_label": "Bianchi",
             "hfid": ["Bianchi"],
+        },
+    }
+
+
+async def test_delete_that_cascades_to_a_group_lists_each_member_without_labels(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    owner_schema: None,
+    session_first_account: AccountSession,
+) -> None:
+    car = await create_node(db=db, branch=default_branch, kind=VEHICLE_KIND, name="Volvo")
+    bike = await create_node(db=db, branch=default_branch, kind=VEHICLE_KIND, name="Bianchi")
+    group = await create_node(
+        db=db, branch=default_branch, kind=InfrahubKind.STANDARDGROUP, name="fleet", members=[car, bike]
+    )
+    depot = await create_node(db=db, branch=default_branch, kind=DEPOT_KIND, name="North", fleets=[group])
+
+    captured = await run_mutation_and_capture(
+        db=db,
+        branch=default_branch,
+        account_session=session_first_account,
+        source=DELETE_DEPOT,
+        variables={"id": depot.get_id()},
+    )
+
+    assert captured.errors is None
+    assert captured.data
+    affected_nodes = captured.data["TestingDepotDelete"]["affected_nodes"]
+    assert response_entries(affected_nodes=affected_nodes) == expected_entries_from_events(events=captured.events)
+    assert entries_by_id(affected_nodes=affected_nodes) == {
+        depot.get_id(): {
+            "id": depot.get_id(),
+            "kind": DEPOT_KIND,
+            "action": "DELETED",
+            "display_label": "North",
+            "hfid": ["North"],
+        },
+        group.get_id(): {
+            "id": group.get_id(),
+            "kind": InfrahubKind.STANDARDGROUP,
+            "action": "DELETED",
+            "display_label": "fleet",
+            "hfid": ["fleet"],
+        },
+        car.get_id(): {
+            "id": car.get_id(),
+            "kind": VEHICLE_KIND,
+            "action": "UPDATED",
+            "display_label": None,
+            "hfid": None,
+        },
+        bike.get_id(): {
+            "id": bike.get_id(),
+            "kind": VEHICLE_KIND,
+            "action": "UPDATED",
+            "display_label": None,
+            "hfid": None,
         },
     }
 

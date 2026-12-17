@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -11,8 +11,7 @@ from infrahub.core.node import Node
 from infrahub.core.schema import SchemaRoot
 from infrahub.events.node_action import NodeMutatedEvent
 from infrahub.graphql.initialization import prepare_graphql_params
-from infrahub.services import InfrahubServices
-from tests.adapters.event import MemoryInfrahubEvent
+from tests.helpers.affected_nodes import run_successful_mutation
 from tests.helpers.graphql import graphql
 from tests.helpers.permissions import define_permissions
 from tests.helpers.schema import COLOR, TSHIRT, load_schema
@@ -112,31 +111,6 @@ async def color_tshirt_schema(db: InfrahubDatabase, register_core_models_schema:
     await load_schema(db=db, schema=SchemaRoot(nodes=[COLOR, TSHIRT]))
 
 
-async def run_mutation(
-    db: InfrahubDatabase,
-    branch: Branch,
-    account_session: AccountSession,
-    source: str,
-    variables: dict[str, Any],
-) -> tuple[dict[str, Any], list[InfrahubEvent]]:
-    """Run one mutation and return its data and the events it sent."""
-    memory_event = MemoryInfrahubEvent()
-    service = await InfrahubServices.new(event=memory_event)
-    gql_params = await prepare_graphql_params(db=db, branch=branch, service=service, account_session=account_session)
-    result = await graphql(
-        schema=gql_params.schema,
-        source=source,
-        context_value=gql_params.context,
-        root_value=None,
-        variable_values=variables,
-    )
-    assert result.errors is None
-    assert result.data
-    assert gql_params.context.background
-    await gql_params.context.background()
-    return result.data, memory_event.events
-
-
 def node_mutation_events(events: list[InfrahubEvent]) -> list[InfrahubEvent]:
     return [event for event in events if isinstance(event, NodeMutatedEvent)]
 
@@ -160,7 +134,7 @@ async def test_create_reports_created(
     color_tshirt_schema: None,
     session_first_account: AccountSession,
 ) -> None:
-    data, _ = await run_mutation(
+    data, _ = await run_successful_mutation(
         db=db,
         branch=default_branch,
         account_session=session_first_account,
@@ -182,10 +156,10 @@ async def test_same_upsert_sent_twice_reports_created_then_unchanged(
     branch = await target_branch(db=db, default_branch=default_branch, on_user_branch=on_user_branch)
     variables = {"name": "Blue", "description": "A vibrant blue"}
 
-    first, _ = await run_mutation(
+    first, _ = await run_successful_mutation(
         db=db, branch=branch, account_session=session_first_account, source=UPSERT_COLOR, variables=variables
     )
-    second, second_events = await run_mutation(
+    second, second_events = await run_successful_mutation(
         db=db, branch=branch, account_session=session_first_account, source=UPSERT_COLOR, variables=variables
     )
 
@@ -205,7 +179,7 @@ async def test_upsert_of_an_existing_node_with_a_new_description_reports_updated
     await create_color(db=db, name="Blue", description="A vibrant blue")
     branch = await target_branch(db=db, default_branch=default_branch, on_user_branch=on_user_branch)
 
-    data, _ = await run_mutation(
+    data, _ = await run_successful_mutation(
         db=db,
         branch=branch,
         account_session=session_first_account,
@@ -228,10 +202,10 @@ async def test_same_update_sent_twice_reports_updated_then_unchanged(
     branch = await target_branch(db=db, default_branch=default_branch, on_user_branch=on_user_branch)
     variables = {"id": color.get_id(), "description": "A deep blue"}
 
-    first, _ = await run_mutation(
+    first, _ = await run_successful_mutation(
         db=db, branch=branch, account_session=session_first_account, source=UPDATE_COLOR, variables=variables
     )
-    second, second_events = await run_mutation(
+    second, second_events = await run_successful_mutation(
         db=db, branch=branch, account_session=session_first_account, source=UPDATE_COLOR, variables=variables
     )
 
@@ -272,15 +246,16 @@ async def test_same_relationship_add_sent_twice_reports_updated_then_unchanged(
     red = await create_color(db=db, name="Red", description="A bright red")
     variables = {"id": group.get_id(), "members": [{"id": blue.get_id()}, {"id": red.get_id()}]}
 
-    first, _ = await run_mutation(
+    first, _ = await run_successful_mutation(
         db=db, branch=default_branch, account_session=session_first_account, source=ADD_MEMBERS, variables=variables
     )
-    second, _ = await run_mutation(
+    second, second_events = await run_successful_mutation(
         db=db, branch=default_branch, account_session=session_first_account, source=ADD_MEMBERS, variables=variables
     )
 
     assert first["RelationshipAdd"]["action"] == "UPDATED"
     assert second["RelationshipAdd"]["action"] == "UNCHANGED"
+    assert second_events == []
 
 
 async def test_relationship_remove_reports_updated_for_an_attached_peer_and_unchanged_for_a_peer_not_attached(
@@ -298,14 +273,14 @@ async def test_relationship_remove_reports_updated_for_an_attached_peer_and_unch
     await group.new(db=db, name="palette", members=[blue])
     await group.save(db=db)
 
-    attached, _ = await run_mutation(
+    attached, _ = await run_successful_mutation(
         db=db,
         branch=default_branch,
         account_session=session_first_account,
         source=REMOVE_MEMBERS,
         variables={"id": group.get_id(), "members": [{"id": blue.get_id()}]},
     )
-    not_attached, _ = await run_mutation(
+    not_attached, _ = await run_successful_mutation(
         db=db,
         branch=default_branch,
         account_session=session_first_account,
@@ -358,14 +333,14 @@ async def test_update_display_label_reports_updated_with_a_new_value_and_unchang
     tshirt = await create_tshirt(db=db)
     variables = {"id": tshirt.get_id(), "kind": TSHIRT.kind, "value": "very-new-label"}
 
-    new_value, _ = await run_mutation(
+    new_value, _ = await run_successful_mutation(
         db=db,
         branch=default_branch,
         account_session=session_first_account,
         source=UPDATE_DISPLAY_LABEL,
         variables=variables,
     )
-    stored_value, _ = await run_mutation(
+    stored_value, _ = await run_successful_mutation(
         db=db,
         branch=default_branch,
         account_session=session_first_account,
@@ -389,14 +364,14 @@ async def test_update_hfid_reports_updated_with_a_new_value_and_unchanged_with_t
     tshirt = await create_tshirt(db=db)
     variables = {"id": tshirt.get_id(), "kind": TSHIRT.kind, "value": ["Space"]}
 
-    new_value, _ = await run_mutation(
+    new_value, _ = await run_successful_mutation(
         db=db,
         branch=default_branch,
         account_session=session_first_account,
         source=UPDATE_HFID,
         variables=variables,
     )
-    stored_value, _ = await run_mutation(
+    stored_value, _ = await run_successful_mutation(
         db=db,
         branch=default_branch,
         account_session=session_first_account,
@@ -425,14 +400,14 @@ async def test_update_computed_attribute_reports_updated_with_a_new_value_and_un
         "value": "A Blue Ocean t-shirt. A vibrant blue - updated",
     }
 
-    new_value, _ = await run_mutation(
+    new_value, _ = await run_successful_mutation(
         db=db,
         branch=default_branch,
         account_session=session_first_account,
         source=UPDATE_COMPUTED_ATTRIBUTE,
         variables=variables,
     )
-    stored_value, _ = await run_mutation(
+    stored_value, _ = await run_successful_mutation(
         db=db,
         branch=default_branch,
         account_session=session_first_account,
