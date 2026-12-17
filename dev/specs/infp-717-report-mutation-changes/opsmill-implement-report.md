@@ -7,7 +7,7 @@
 | Feature | Report what a mutation changed (`action`, `affected_nodes`, SDK `report_changes`) |
 | Spec directory | `dev/specs/infp-717-report-mutation-changes` |
 | Infrahub branch | `pog-report-mutation-changes-ifc-3763`, on top of `develop` at `76da87a8c3` since the second rebase (2026-12-17). Its first commit is the spec commit, now `e83b8f0f94`; its last commit points `python_sdk` to the SDK branch head. |
-| SDK branch | `pog-report-changes-ihs-328` in `python_sdk/`, on top of `origin/infrahub-develop` at `0f4591f9` since the second rebase, head `eb6c3677` |
+| SDK branch | `pog-report-changes-ihs-328` in `python_sdk/`, on top of `origin/infrahub-develop` at `0f4591f9` since the second rebase, head `a27dca3e` |
 | Wall-clock time | About 2 hours 55 minutes for the implementation and review (12:08 to 15:04 UTC, 2026-12-15), then the rebase onto `develop` (see below) |
 | Status | DONE for every task this run was allowed to do. The commit SHAs in the chunk ledger, the evidence and the first rebase section are from before the second rebase; the section "Follow-up round" lists the current ones. |
 
@@ -164,12 +164,16 @@ All medium findings except the two that the null decision removed, and these low
 
 Commit `6b17790220` updates a unit test to expect the tuple that the next commit `5c1d2ca829` introduces, so that test fails on `6b17790220` alone; the branch head passes.
 
+### Review of both branches before the pull requests
+
+The `reviewing-pull-requests` skill reviewed both branches against their base branches. Its two important findings on the Infrahub branch were accepted as they are: the `python_sdk` pointer targets an SDK commit that is not pushed yet, and `affected_nodes` lists objects of kinds the caller has no `view` permission on (the user's reasoning: a caller who was allowed to make the change can see what it changed; see spec "VI. Security" and research R9). All its other findings, on the docs, the changelog fragment and the SDK error message, were fixed.
+
 ### Commits
 
 | Repository | Commits |
 |------------|---------|
-| SDK | `2046a2d1` (required list, no null handling), `38c0b076` (tests), `eb6c3677` (docs) |
-| Infrahub | `f8801956e0` (non-null field, spec documents), `00faf54f14` (wording), `e73ee41454` (type test), `6b17790220`, `5c1d2ca829`, `897316dc8d` (review fixes), `1619418cca` (`python_sdk` pointer) |
+| SDK | `2046a2d1` (required list, no null handling), `38c0b076` (tests), `eb6c3677` (docs), then the fixes from the review of both branches: `3d342676` and `a27dca3e` (error message), `407c0b74` (docs) |
+| Infrahub | `f8801956e0` (non-null field, spec documents), `00faf54f14` (wording), `e73ee41454` (type test), `6b17790220`, `5c1d2ca829`, `897316dc8d` (review fixes), `b4c38f4c04` (docs fixes from the review of both branches), then a last commit that points `python_sdk` to the SDK head |
 
 ### Second rebase
 
