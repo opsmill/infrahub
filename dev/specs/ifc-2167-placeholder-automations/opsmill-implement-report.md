@@ -339,3 +339,93 @@ Review mode: command (/code-review), at the xhigh level.
 
 1. Run `/pre-ci`, then push `ifc-2167-e` and open the PR on `ifc-2167-d`.
 2. Answer the two questions above in the review of this PR.
+
+# Implementation report: PR F — Display label and HFID activation
+
+- **Status**: DONE, except the live check T041, which goes to the PR description
+- **Branch**: `ifc-2167-f`, stacked on `ifc-2167-e`
+- **Base commit**: `94789b4a7a`
+- **Head commit**: `a847ed9674` before this report
+- **Backend diff**: 14 files, 748 insertions, 179 deletions
+- **Source of the combined implementation**: branch `claude/friendly-goodall-b7a3eu`
+
+## Chunk-by-chunk ledger
+
+| Chunk | Tasks | ✅ | ⚠️ | ❌ | Commits |
+|-------|-------|----|----|----|---------|
+| Phase 6, part 1: code and tests | T017–T023, T029, T031, the PR F parts of T026 and T030, the assertions that Phase 5 moved to PR F, T037 | 10 | 1 | 0 | `3082ca2a37`, `b101b62633`, `70dd1fce1b` |
+| Phase 6, part 2: documentation, changelog and checks | T033, T035, T047, T040, T054 | 5 | 0 | 0 | `379be008dd`, `1b946e1ae8` |
+| Review fixes | — | — | — | — | `a847ed9674` |
+
+Decisions:
+
+- Both setup flows follow the order of `contracts/recompute-decision.md`. Under `trigger_configuration_lock`, each flow:
+  1. gathers its triggers and runs `setup_triggers`;
+  2. builds the collector;
+  3. calls `record_missing` with `report.deleted`;
+  4. reads the records and builds the plan;
+  5. hands the plan to the refresher.
+- `TemplateFingerprintRefresher.apply(plan, branch_name, context)` only carries out a plan: it deletes, submits, then upserts. On the combined branch, `refresh()` also read the records and decided.
+- The tests of PR E that used only the planner now run the setup flows with a `WorkflowRecorder`.
+- A setup flow started for a deleted branch times out while it waits for the schema to converge, refreshes the registry and then submits and writes nothing. The test is named `test_setup_started_for_deleted_branch_writes_no_record`.
+- The changelog fragment of this PR is `changelog/+ifc-2167-activation.changed.md`, for display labels and HFIDs only. `events.md` drops only these two families; the computed attribute family is left for PR G.
+
+## Tasks not completed
+
+- T037 (⚠️): `backend/infrahub/computed_attribute/gather.py` still uses `TRIGGER_PLACEHOLDER_FIELD`. PR G removes that use.
+- T041: the live scenarios and the SC-005 measurement need a stack built from this branch and the previous release. They go to the PR description.
+
+## Local-pass evidence
+
+Environment: local Linux, Python 3.14, Neo4j and the Prefect test server through testcontainers. Commands run from `backend/`.
+
+| Test id | Type | Run command | Passed at (UTC) | Verbatim pass line |
+|---------|------|-------------|-----------------|--------------------|
+| `tests/component/display_labels/test_setup.py::TestDisplayLabelSetup::*` | component | `uv run pytest tests/component/display_labels/ tests/component/hfid/ tests/component/trigger/ tests/component/core/test_initialization.py tests/component/branch/test_template_fingerprint_cleanup.py tests/component/core/template_fingerprint/ -v` | 2026-12-17T18:16:19Z | `PASSED` |
+| `tests/component/hfid/test_setup.py::TestHFIDSetup::*` | component | same | 2026-12-17T18:16:19Z | `PASSED` |
+| `tests/component/display_labels/test_gather.py` (T017 cases) | component | same | 2026-12-17T18:16:19Z | `PASSED` |
+| `tests/component/trigger/test_placeholder_fingerprint_recorder.py::TestGlobalUpgrade::*`, including `test_setup_flows_record_the_placeholders_they_delete` | component | same | 2026-12-17T18:16:19Z | `PASSED` |
+| `tests/component/core/test_initialization.py::TestFirstStartTemplateFingerprints::test_first_start_records_every_template_and_next_update_recomputes_nothing` | component | same | 2026-12-17T18:16:19Z | `PASSED` |
+| `tests/component/branch/test_template_fingerprint_cleanup.py::TestCleanupWithSetupFlow::test_setup_started_for_deleted_branch_writes_no_record` | component | `uv run pytest tests/component/branch/test_template_fingerprint_cleanup.py -v` | 2026-12-17T19:10:27Z | `PASSED [ 75%]` |
+| `tests/component/branch/test_template_fingerprint_cleanup.py::TestCleanupWithSetupFlow::test_recreated_branch_with_same_template_is_recomputed` | component | same | 2026-12-17T19:10:27Z | `PASSED [100%]` |
+
+The first run ended with `1 failed, 52 passed`. The failure was the deleted-branch test before its fix, which then passed alone at 2026-12-17T18:23:58Z and again after the review fix at 2026-12-17T19:10:27Z (`4 passed`). The unit suites of trigger, display_labels, hfid, template_fingerprint, workflows, services and event ended with `627 passed` at 2026-12-17T18:30:08Z, and `tests/functional/display_labels tests/functional/hfid` with `3 passed` at 2026-12-17T18:32:19Z.
+
+Checks that the tests fail when the code is broken:
+
+- before the implementation, 17 of the new or changed tests failed for the expected reasons;
+- without the carry-over call in both flows, `test_setup_flows_record_the_placeholders_they_delete` fails with `assert 5 == 1` submissions;
+- with the refresher writing records before it submits, `TestHFIDSetup::test_failed_submission…` fails.
+
+## Review findings
+
+Review mode: command (/code-review), at the xhigh level.
+
+| Severity | File | Finding | Handling |
+|----------|------|---------|----------|
+| medium | `backend/infrahub/display_labels/tasks.py`, `backend/infrahub/hfid/tasks.py` | The setup flows copy the placeholder fingerprints after `setup_triggers` has deleted the automations. A failure between the deletion and `record_missing` loses those fingerprints, and the next run recomputes the affected kinds in full. `trigger_configure_all` records before it deletes. | Deferred: the contract and Phase 5 put the report-based copy in the setup flows. Question for the maintainers. The values stay correct; the cost is extra recomputes. |
+| medium | `backend/infrahub/core/template_fingerprint/planner.py` | When a branch template goes back to the default-branch template, nothing is submitted, so the values that an earlier recompute wrote on the branch keep the old rendering. | Deferred: spec User Story 2 scenario 5 asks for no submission, and the release before this one behaves the same. Question for the maintainers. |
+| medium | `backend/infrahub/display_labels/tasks.py` | For a kind whose template reads a peer of its own kind, the peer automation has the same name as the old placeholder (`<family>::<branch>::X::by::X`). `setup_triggers` updates it in place, so the setup flow does not copy its fingerprint, and the next run recomputes the kind once. | Deferred. The global upgrade reads the live automations and copies it. |
+| medium | `backend/infrahub/core/template_fingerprint/refresher.py` | The recomputes are submitted one at a time while the family lock is held. | Deferred: the contract requires submission before the write under the lock. |
+| medium | `backend/infrahub/hfid/tasks.py` | The two setup flows repeat about 30 lines of orchestration. | Deferred, as on the combined branch. |
+| low | `backend/infrahub/trigger/models.py` | `TriggerSetupReport.modified_triggers_with_type` has no caller. | Fixed in `a847ed9674`. |
+| low | `backend/infrahub/display_labels/models.py`, `backend/infrahub/hfid/models.py` | Nothing in the application reads `target_kind` any more; only tests do. | Deferred. |
+| low | `backend/infrahub/display_labels/tasks.py` | The collector is built inside the lock because its constructor takes the altered branches, contrary to the component design rule. | Deferred: same shape as PR E. |
+| low | `backend/infrahub/core/template_fingerprint/refresher.py` | The plan does not hold its branch, so `apply()` takes `branch_name` separately and nothing checks that the two match. | Deferred. |
+| medium | `dev/knowledge/backend/display-labels-and-hfid.md` | Two statements were broader than the code: the carry-over is limited to branches in scope, and a `BranchDeletedEvent` run can still record carried-over fingerprints. | Fixed in `a847ed9674`. |
+| low | `backend/tests/component/branch/test_template_fingerprint_cleanup.py` | A failed assertion before the `try` left the deleted branch in the registry for the next tests. | Fixed in `a847ed9674`. |
+
+## Autonomous decisions
+
+- Phase 6 was split into two chunks: code and tests, then documentation, changelog and checks.
+- T037 stays partial until PR G, which starts from the integration branch and removes the last use outside the recorder.
+
+## Questions for the maintainers
+
+- Should the setup flows copy the placeholder fingerprints from the live automations before `setup_triggers`, as the global upgrade does, instead of from the deletion report?
+- Should a branch whose template goes back to the default-branch template be recomputed?
+
+## Suggested next steps
+
+1. Run `/pre-ci` on `ifc-2167-f`, then open the PR on `ifc-2167-e`.
+2. Run T041 on a live stack and record the results in the PR description.
