@@ -1,0 +1,77 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type React from "react";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { renderHook } from "vitest-browser-react";
+
+import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import type { BranchListItem } from "@/entities/branches/domain/model/branch";
+import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { useCanRunCheckDefinitions } from "@/entities/checks/ui/hooks/use-can-run-check-definitions";
+import { PERMISSION_ALLOW_ALL } from "@/entities/permission/domain/model/permission";
+import { getObjectPermissions } from "@/entities/permission/domain/use-cases/get-object-permissions";
+import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
+
+import { generateBranch } from "../../../../../tests/fake/branch";
+
+vi.mock("@/entities/authentication/ui/auth-provider");
+vi.mock("@/entities/permission/domain/use-cases/get-object-permissions");
+vi.mock("@/entities/permission/domain/use-cases/has-global-permission");
+
+const renderOnBranch = (branch: BranchListItem) => {
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <BranchContext value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
+        {children}
+      </BranchContext>
+    </QueryClientProvider>
+  );
+
+  return renderHook(() => useCanRunCheckDefinitions(), { wrapper });
+};
+
+describe("useCanRunCheckDefinitions", () => {
+  beforeEach(() => {
+    vi.mocked(useAuth).mockReturnValue({ isAuthenticated: true } as ReturnType<typeof useAuth>);
+    vi.mocked(getObjectPermissions).mockReset();
+    vi.mocked(getObjectPermissions).mockResolvedValue(PERMISSION_ALLOW_ALL);
+    vi.mocked(hasGlobalPermission).mockReset();
+    vi.mocked(hasGlobalPermission).mockResolvedValue(true);
+  });
+
+  test("allows the run when the Check Instance permission request fails", async () => {
+    // GIVEN
+    vi.mocked(getObjectPermissions).mockRejectedValue(new Error("Network error"));
+
+    // WHEN
+    const { result } = await renderOnBranch(generateBranch());
+
+    // THEN
+    await expect.poll(() => result.current).toEqual({ isAllowed: true });
+  });
+
+  test("allows the run on the default branch when the edit-default-branch permission request fails", async () => {
+    // GIVEN
+    vi.mocked(hasGlobalPermission).mockRejectedValue(new Error("Network error"));
+
+    // WHEN
+    const { result } = await renderOnBranch(generateBranch({ name: "main", is_default: true }));
+
+    // THEN
+    await expect.poll(() => result.current).toEqual({ isAllowed: true });
+  });
+
+  test("keeps the merged-branch denial when the Check Instance permission request fails", async () => {
+    // GIVEN
+    vi.mocked(getObjectPermissions).mockRejectedValue(new Error("Network error"));
+
+    // WHEN
+    const { result } = await renderOnBranch(generateBranch({ status: "MERGED" }));
+
+    // THEN
+    await expect
+      .poll(() => result.current)
+      .toEqual({ isAllowed: false, message: "Cannot edit objects on a merged branch" });
+  });
+});

@@ -66,10 +66,12 @@ below was checked against the code on this branch.
   `EDIT_DEFAULT_BRANCH` (from `useHasGlobalPermission`). A permission that has not loaded yet counts as denied.
 - **Rationale**: mirrors `backend/infrahub/graphql/mutations/check_definition.py::CheckDefinitionRequestRun.mutate`
   and the default-branch check that applies to every mutation.
-- **Failed permission request**: `entities/permission/domain/rules/get-permission.ts::getPermission` returns
-  allow-all when the permissions field is not a list, so a failed request enables the action. The backend still
-  refuses the run and FR-004 shows its reason. The rule's table test includes this case so the behavior is
-  deliberate (critique E2).
+- **Failed permission request**: a failed request enables the action. The GraphQL client throws on a failed
+  request, so the query has no data; `checks/ui/hooks/use-can-run-check-definitions.ts` reads the query's error
+  state and passes the allow-all of `entities/permission/domain/rules/get-permission.ts::getPermission` (which
+  keeps the denial on a merged branch) for Check Instance, and `true` for `edit_default_branch`. The backend still
+  refuses the run and FR-004 shows its reason. The rule's table test and the hook's test include this case so the
+  behavior is deliberate (critique E2).
 - **Alternatives**: the generator rule (`EDIT_DEFAULT_BRANCH` only; rejected: does not match the backend for
   checks); no rule (rejected by FR-005).
 
