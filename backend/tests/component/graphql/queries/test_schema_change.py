@@ -37,15 +37,15 @@ from infrahub.core.schema_change.factory import (
 from infrahub.core.schema_change.history_reader import (
     SchemaOperationMigrationPageQuery,
 )
-from infrahub.core.schema_change.models import StagedOperationProblem
-from infrahub.core.schema_change.operations import SchemaOperation
-from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-from infrahub.core.schema_change.staging.impact_builder import (
+from infrahub.core.schema_change.impact.impact_builder import (
     BuiltImpact,
     BuiltImpactStep,
     ImpactCalculationFacts,
     PlannedMigration,
 )
+from infrahub.core.schema_change.models import StagedOperationProblem
+from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import BranchNotFoundError
 from infrahub.graphql.initialization import prepare_graphql_params

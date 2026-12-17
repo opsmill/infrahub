@@ -24,10 +24,10 @@ from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.update_coordinator import WorkflowMigrations
 from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY,
     SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE,
     SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR,
     SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR,
-    SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
 )
 from infrahub.core.schema_change.enums import SchemaChangeApplicationType, SchemaChangeEdgeType
@@ -38,13 +38,13 @@ from infrahub.core.schema_change.factory import (
     build_staged_apply_state_reader,
     build_staged_schema_change_applier,
 )
+from infrahub.core.schema_change.impact.migration_counter import MigrationImpactCounter
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
 from infrahub.core.schema_change.staging.apply_recoverer import (
     StagedApplyRecoverer,
     StagedApplyRecoveryOutcome,
     StagedApplyRecoveryReport,
 )
-from infrahub.core.schema_change.staging.migration_counter import MigrationImpactCounter
 from infrahub.core.schema_change.submitted_candidate import build_candidate_from_schemas
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
@@ -281,7 +281,7 @@ class TestRecoveryOfStoppedApplies:
             state_before = await _read_branch_state(db=db, branch_name=branch_name)
             staged = await _stage_serial(db=db, branch=branch)
             coordinator = build_direct_coordinator(db=db)
-            counter = MigrationImpactCounter(database=db, concurrency=SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY)
+            counter = MigrationImpactCounter(database=db, concurrency=SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY)
             stops_during_the_update = branch_name == BRANCH_STOPPED_DURING_THE_UPDATE
             await _apply_until_the_worker_stops(
                 db=db,

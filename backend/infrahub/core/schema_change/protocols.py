@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from infrahub.core.schema.cleared_fields import SchemaFieldClears
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeStepDirection
+    from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaState
+    from infrahub.core.schema_change.impact.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.kind_node_change_repository import KindNodeChanges
     from infrahub.core.schema_change.merge_application_repository import (
         CreatedMergeApplication,
@@ -43,9 +45,7 @@ if TYPE_CHECKING:
         StartedApply,
     )
     from infrahub.core.schema_change.staging.apply_state import StagedApplyState
-    from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
-    from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
     from infrahub.core.schema_change.staging.stager import StagingCandidate
     from infrahub.core.timestamp import Timestamp

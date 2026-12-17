@@ -25,11 +25,11 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationType,
 )
 from infrahub.core.schema_change.factory import build_schema_replay_planner
+from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaState
 from infrahub.core.schema_change.impact_repository import build_running_staged_impact
 from infrahub.core.schema_change.models import StagedOperationProblem
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator, StagedImpactOutcome
 from infrahub.core.timestamp import Timestamp
 from infrahub.lock import InfrahubLock, InfrahubLockRegistry

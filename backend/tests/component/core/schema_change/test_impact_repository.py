@@ -17,8 +17,8 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_impact_repository,
     build_schema_change_repository,
 )
+from infrahub.core.schema_change.impact.impact_builder import ImpactCalculationFacts
 from infrahub.core.schema_change.models import SchemaChangeImpact, StagedOperationProblem
-from infrahub.core.schema_change.staging.impact_builder import ImpactCalculationFacts
 from infrahub.core.timestamp import Timestamp
 from tests.component.core.schema_change.helpers import (
     BUILT_IMPACT_NBR_OPERATIONS,
@@ -44,10 +44,10 @@ from tests.helpers.schema_change import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
+    from infrahub.core.schema_change.impact.impact_builder import BuiltImpact
     from infrahub.core.schema_change.impact_repository import SchemaChangeImpactRepository
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.repository import StagedSchemaChange
-    from infrahub.core.schema_change.staging.impact_builder import BuiltImpact
     from infrahub.database import InfrahubDatabase
     from tests.helpers.schema_change import StoredSchemaChangeRecord
 

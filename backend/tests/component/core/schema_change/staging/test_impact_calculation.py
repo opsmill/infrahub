@@ -12,8 +12,8 @@ from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY,
     SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
-    SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY,
 )
 from infrahub.core.schema_change.enums import (
     SchemaChangeImpactStatus,
@@ -27,9 +27,9 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
     build_staged_impact_calculator,
 )
+from infrahub.core.schema_change.impact.migration_counter import MigrationImpactCounter
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
-from infrahub.core.schema_change.staging.migration_counter import MigrationImpactCounter
 from infrahub.core.timestamp import Timestamp
 from infrahub.tasks.registry import reload_branch_registry
 from tests.component.core.schema_change.helpers import load_schema_file
@@ -74,9 +74,7 @@ async def stage_and_calculate(
         registry_reloader=reload_branch_registry,
         default_branch_name=registry.default_branch,
         validation_runner=StepValidationRunner(migration_validator=WorkflowMigrationValidator()),
-        migration_counter=MigrationImpactCounter(
-            database=db, concurrency=SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY
-        ),
+        migration_counter=MigrationImpactCounter(database=db, concurrency=SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY),
     )
     await calculator.calculate(branch_name=branch.name, impact_id=staged.impact_id, task_id=TASK_ID)
     impact = await build_schema_change_impact_repository(db=db).get_impact(impact_id=staged.impact_id)
