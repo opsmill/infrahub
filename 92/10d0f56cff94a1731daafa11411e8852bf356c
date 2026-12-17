@@ -1,0 +1,143 @@
+backend/AGENTS.md
+  s_5835a37a87d0ae::t_7d32f756bd77fd 140
+backend/infrahub/api/exception_handlers.py
+  s_5835a37a87d0ae::t_849ab6ff7c5533 15,36,70
+backend/infrahub/api/schema.py
+  s_5835a37a87d0ae::t_3ac148beafd66a 62,66-67,93,264-288,293-294,297-300,304,331-334,336-339,361-365,367-374
+backend/infrahub/core/schema/schema_branch.py
+  s_5835a37a87d0ae::t_ce21e0655e6c3e 477-487,2701-2702,2705
+backend/infrahub/core/schema_change/factory.py
+  s_5835a37a87d0ae::t_9f534e8e8a8caa 52,73,95,361-382
+backend/infrahub/core/schema_change/protocols.py
+  s_5835a37a87d0ae::t_b0d0b4ca77fe76 39-44,173-186,337,359
+backend/infrahub/core/schema_change/queries/staged.py
+  s_5835a37a87d0ae::t_29f2464557069b 6,220-277
+backend/infrahub/core/schema_change/repository.py
+  s_5835a37a87d0ae::t_cb95e6faeec8fa 8-9,53,66,135-148,177-183,359-379
+backend/infrahub/core/schema_change/schema_processor.py
+  s_5835a37a87d0ae::t_b936bc7b7be311 15-22
+backend/infrahub/core/schema_change/staging/branch_schema_reader.py
+  s_5835a37a87d0ae::t_19d916bfb03019 65-66,78-79
+backend/infrahub/core/schema_change/staging/operation_checker.py
+  s_5835a37a87d0ae::t_fffd2d2ad74a97 41-43,45,48,51-52,54-55,72,84-85,104,107,110,112,114-115
+backend/infrahub/core/schema_change/staging/staged_schema.py
+  s_5835a37a87d0ae::t_dbf81c0062c29b 1-151
+backend/infrahub/core/schema_change/staging/staged_schema_cache.py
+  s_5835a37a87d0ae::t_6efc5599af4f08 1-47
+backend/infrahub/core/schema_change/staging/staged_schema_cache_registry.py
+  s_5835a37a87d0ae::t_c5014b1492722a 1-11
+backend/infrahub/events/branch_action.py
+  s_5835a37a87d0ae::t_a11f35bac7dad4 6,9,46
+backend/infrahub/events/schema_change_action.py
+  s_5835a37a87d0ae::t_3652c6b4b55592 5-7,25-27
+backend/infrahub/exceptions.py
+  s_5835a37a87d0ae::t_b546f7923e78ed 12-13,17,45,639,642-700
+backend/infrahub/message_bus/messages/__init__.py
+  s_5835a37a87d0ae::t_cdd4c055e2e7cd 11,25
+backend/infrahub/message_bus/messages/refresh_registry_staged_schema.py
+  s_5835a37a87d0ae::t_da09bcc2e81ec4 1-9
+backend/infrahub/message_bus/operations/__init__.py
+  s_5835a37a87d0ae::t_6b9501c76d26dc 26
+backend/infrahub/message_bus/operations/refresh/registry.py
+  s_5835a37a87d0ae::t_52c89d84d63153 1,36-40
+backend/infrahub/schema/load_applier.py
+  s_5835a37a87d0ae::t_ee99f6c47e0569 97-102
+backend/tests/benchmark/intensive/staged_schema_files.py
+  s_5835a37a87d0ae::t_216e4f3e943f17 1-62
+backend/tests/benchmark/intensive/test_staged_schema_impact.py
+  s_5835a37a87d0ae::t_04ec352abbc430 24-30
+backend/tests/benchmark/intensive/test_staged_schema_reads.py
+  s_5835a37a87d0ae::t_dab3c886ff4b43 1-393
+backend/tests/component/api/test_schema_staged.py
+  s_5835a37a87d0ae::t_974ea163e75526 1-260
+backend/tests/component/core/schema_change/staging/test_branch_schema_reader.py
+  s_5835a37a87d0ae::t_86a7083c03d7ef 13,85-107
+backend/tests/component/core/schema_change/staging/test_staged_schema.py
+  s_5835a37a87d0ae::t_a713efa70ea201 1-148
+backend/tests/component/core/schema_change/test_repository.py
+  s_5835a37a87d0ae::t_1ee340f2d32e3a 9-10,12,38,42,1525-1629
+backend/tests/component/graphql/mutations/test_schema_change_staged.py
+  s_5835a37a87d0ae::t_f2a623c4c2cc71 45-49
+backend/tests/functional/schema_change/test_staged_schema_change.py
+  s_5835a37a87d0ae::t_99f759d223d482 3,19,35-36,60,72-73,393-411,781-825
+backend/tests/helpers/schema_change.py
+  s_5835a37a87d0ae::t_327fe6466db485 9,25-27,478-487
+backend/tests/unit/api/test_schema_export_route.py
+  s_5835a37a87d0ae::t_c87760f0ae2d4e 11,19,60
+backend/tests/unit/core/schema/test_schema_branch.py
+  s_5835a37a87d0ae::t_926181e2988c8f 61-90
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_5835a37a87d0ae::t_98d81a314250cf 28,37,64,610-612,628-629,636-665
+backend/tests/unit/core/schema_change/staging/test_calculator.py
+  s_5835a37a87d0ae::t_593a38659dd30f 263-264
+backend/tests/unit/core/schema_change/staging/test_operation_checker.py
+  s_5835a37a87d0ae::t_21d0441e79b5ff 9,102-106,215,260,278-280,301-303,315-317,340,634,659,679,702,723,741,745-766,769-773,781,783-795
+backend/tests/unit/core/schema_change/staging/test_staged_schema.py
+  s_5835a37a87d0ae::t_64a4a6a6c3ea01 1-555
+backend/tests/unit/core/schema_change/staging/test_staged_schema_cache.py
+  s_5835a37a87d0ae::t_8e713e8d93bd6f 1-35
+backend/tests/unit/core/schema_change/staging/test_staged_schema_cache_registry.py
+  s_5835a37a87d0ae::t_9747270f1245ca 1-9
+backend/tests/unit/event/test_branch_action.py
+  s_5835a37a87d0ae::t_91a3cb5b6e5426 12-15,22,48-56
+backend/tests/unit/events/test_schema_change_action.py
+  s_5835a37a87d0ae::t_0d875495cfb800 19-20,30,42,97-105
+backend/tests/unit/message_bus/test_mappings.py
+  s_5835a37a87d0ae::t_35056db394e6f5 27
+backend/tests/unit/message_bus/test_refresh_registry_staged_schema.py
+  s_5835a37a87d0ae::t_a59222ab1712ae 1-56
+backend/tests/unit/test_exceptions.py
+  s_5835a37a87d0ae::t_45acf4956e7d4c 13-18,43,519-551
+changelog/+apply-staged-schema-change.added.md
+  s_5835a37a87d0ae::t_74ed8339596d60 1
+changelog/+stage-schema-change.added.md
+  s_5835a37a87d0ae::t_f58cb7fd65089c 1
+changelog/+staged-schema-change-force.changed.md
+  s_5835a37a87d0ae::t_8691a7eed87824 1
+dev/guides/backend/creating-messages.md
+  s_5835a37a87d0ae::t_e782f04f6fc161 223-224
+dev/knowledge/backend/message-bus.md
+  s_5835a37a87d0ae::t_f35285fbbf9bc0 35-38,161-162
+dev/knowledge/backend/schema-change-staged-view.md
+  s_5835a37a87d0ae::t_e9cf78d1fa25cb 1-87
+dev/knowledge/backend/schema-change-staging.md
+  s_5835a37a87d0ae::t_ed47956f43d21d 10-12,134-137
+dev/knowledge/backend/schema-changes.md
+  s_5835a37a87d0ae::t_5e42cbfd1a297b 169
+dev/specs/ifc-3621-stage-schema-changes/contracts/internal-interfaces.md
+  s_5835a37a87d0ae::t_90103e8c271ba2 188-189,243-244,254-259,341-343,345,387-390,560,588-591,593-602,620-623,647
+dev/specs/ifc-3621-stage-schema-changes/contracts/rest-api.md
+  s_5835a37a87d0ae::t_6676d4b62b9678 65-68
+dev/specs/ifc-3621-stage-schema-changes/quickstart.md
+  s_5835a37a87d0ae::t_3c090deb3f83cb 131-133,142-143,194-196,198-207
+dev/specs/ifc-3621-stage-schema-changes/research.md
+  s_5835a37a87d0ae::t_9861497f94b577 214-216,749,769,773-776,782-784,810-812
+dev/specs/ifc-3621-stage-schema-changes/spec.md
+  s_5835a37a87d0ae::t_d91cd24677437b 429-431
+dev/specs/ifc-3621-stage-schema-changes/tasks.md
+  s_5835a37a87d0ae::t_8da170fcf7b4c5 342-343,351,353-354,379-380
+docs/docs/reference/message-bus-events.mdx
+  s_5835a37a87d0ae::t_7b3f6ba7592d72 182-195
+docs/docs/schema/stage-a-schema-change.mdx
+  s_5835a37a87d0ae::t_cba4faf68b5caa 9,266-318
+frontend/app/src/shared/api/rest/types.generated.ts
+  s_5835a37a87d0ae::t_467b3b16c0dd5f 5835-5836,5869-5870,5937-5938
+schema/openapi.json
+  s_5835a37a87d0ae::t_2483d2bda62706 1310-1321,1378-1389,1539-1550
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9210d0f56cff94a1731daafa11411e8852bf356c",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
