@@ -13,6 +13,7 @@ from ..shared import RelationshipSchemaValidatorQuery
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
+    from infrahub.core.schema import MainSchemaTypes
     from infrahub.core.schema.relationship_schema import RelationshipSchema
     from infrahub.database import InfrahubDatabase
 
@@ -290,35 +291,49 @@ class RelationshipPeerParentChecker(ConstraintCheckerInterface):
     def supports(self, request: SchemaConstraintValidatorRequest) -> bool:
         return request.constraint_name == self.name and config.SETTINGS.main.schema_strict_mode
 
+    def _get_schemas_with_parent(self, request: SchemaConstraintValidatorRequest) -> list[MainSchemaTypes]:
+        """Return the schemas whose data is compared against their own parent relationship.
+
+        A generic can define `common_parent` without declaring a parent relationship, in which case each node
+        inheriting from it provides one.
+        """
+        node_schema = request.node_schema
+        if isinstance(node_schema, GenericSchema) and not node_schema.get_relationships_of_kind(
+            relationship_kinds=[RelationshipKind.PARENT]
+        ):
+            return [request.schema_branch.get(name=kind, duplicate=False) for kind in node_schema.used_by]
+        return [node_schema]
+
     async def check(self, request: SchemaConstraintValidatorRequest) -> list[GroupedDataPaths]:
         grouped_data_paths_list: list[GroupedDataPaths] = []
 
         if not request.schema_path.field_name:
             return grouped_data_paths_list
 
-        relationship = request.node_schema.get_relationship(name=request.schema_path.field_name)
-        if not relationship.common_parent:
-            # Should not happen if schema validation was done properly
-            return grouped_data_paths_list
+        for node_schema in self._get_schemas_with_parent(request=request):
+            relationship = node_schema.get_relationship(name=request.schema_path.field_name)
+            if not relationship.common_parent:
+                # Should not happen if schema validation was done properly
+                continue
 
-        parent_relationship = next(
-            iter(request.node_schema.get_relationships_of_kind(relationship_kinds=[RelationshipKind.PARENT]))
-        )
-        peer_parent_relationship = request.schema_branch.get(name=relationship.peer, duplicate=False).get_relationship(
-            name=relationship.common_parent
-        )
-
-        for query_class in self.query_classes:
-            query = await query_class.init(
-                db=self.db,
-                branch=self.branch,
-                node_schema=request.node_schema,
-                schema_path=request.schema_path,
-                relationship=relationship,
-                parent_relationship=parent_relationship,
-                peer_parent_relationship=peer_parent_relationship,
+            parent_relationship = next(
+                iter(node_schema.get_relationships_of_kind(relationship_kinds=[RelationshipKind.PARENT]))
             )
-            await query.execute(db=self.db)
-            grouped_data_paths_list.append(await query.get_paths())
+            peer_parent_relationship = request.schema_branch.get(
+                name=relationship.peer, duplicate=False
+            ).get_relationship(name=relationship.common_parent)
+
+            for query_class in self.query_classes:
+                query = await query_class.init(
+                    db=self.db,
+                    branch=self.branch,
+                    node_schema=node_schema,
+                    schema_path=request.schema_path,
+                    relationship=relationship,
+                    parent_relationship=parent_relationship,
+                    peer_parent_relationship=peer_parent_relationship,
+                )
+                await query.execute(db=self.db)
+                grouped_data_paths_list.append(await query.get_paths())
 
         return grouped_data_paths_list
