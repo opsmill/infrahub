@@ -13,11 +13,29 @@ const ALLOWED = { isAllowed: true };
 const DENIED_CREATE = {
   isAllowed: false,
   message: "You don't have permission to create this object.",
-};
+  reason: "DENY",
+} as const;
 const DENIED_UPDATE = {
   isAllowed: false,
   message: "You don't have permission to update this object.",
-};
+  reason: "DENY",
+} as const;
+const CREATE_ON_DEFAULT_BRANCH_ONLY = {
+  isAllowed: false,
+  message:
+    "This action is only allowed on the default branch. Please switch to the default branch to create this object.",
+  reason: "ALLOW_DEFAULT",
+} as const;
+const UPDATE_OFF_DEFAULT_BRANCH_ONLY = {
+  isAllowed: false,
+  message:
+    "This action is not allowed on the default branch. Please switch to a different branch to update this object.",
+  reason: "ALLOW_OTHER",
+} as const;
+const DENIED_WITHOUT_REASON = { isAllowed: false, message: "Permission data is missing" };
+
+const MISSING_CHECK_INSTANCE_PERMISSION =
+  "You need permission to create and update Check Instance objects to run checks";
 
 const allowedOnBranch: CanRunCheckDefinitionsParams = {
   isAuthenticated: true,
@@ -42,12 +60,27 @@ describe("canRunCheckDefinitions", () => {
     {
       case: "create denied",
       params: { ...allowedOnBranch, create: DENIED_CREATE },
-      message: DENIED_CREATE.message,
+      message: MISSING_CHECK_INSTANCE_PERMISSION,
     },
     {
       case: "update denied",
       params: { ...allowedOnBranch, update: DENIED_UPDATE },
-      message: DENIED_UPDATE.message,
+      message: MISSING_CHECK_INSTANCE_PERMISSION,
+    },
+    {
+      case: "create allowed only on the default branch",
+      params: { ...allowedOnBranch, create: CREATE_ON_DEFAULT_BRANCH_ONLY },
+      message: "Switch to the default branch to run checks",
+    },
+    {
+      case: "update allowed only on branches other than the default",
+      params: { ...allowedOnBranch, update: UPDATE_OFF_DEFAULT_BRANCH_ONLY },
+      message: "Switch to a branch other than the default branch to run checks",
+    },
+    {
+      case: "denied without a reason",
+      params: { ...allowedOnBranch, create: DENIED_WITHOUT_REASON },
+      message: DENIED_WITHOUT_REASON.message,
     },
     {
       case: "create not loaded yet",

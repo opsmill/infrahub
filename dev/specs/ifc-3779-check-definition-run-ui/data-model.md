@@ -34,13 +34,22 @@ Input:
 | Field | Type |
 |---|---|
 | `isAuthenticated` | boolean |
-| `create`, `update` | permission decision on `CoreCheckInstance` for the branch (`{ isAllowed, message? }`), or undefined while loading |
+| `create`, `update` | permission decision on `CoreCheckInstance` for the branch (`{ isAllowed, message?, reason? }`, where `reason` is the stored decision `DENY`, `ALLOW_DEFAULT` or `ALLOW_OTHER`), or undefined while loading |
 | `isDefaultBranch` | boolean |
 | `hasEditDefaultBranch` | boolean or undefined while loading |
 
-Output: `{ isAllowed: boolean, message?: string }`. Denied, in this order: signed out; create or update not loaded or
-denied (the decision's message); default branch without `edit_default_branch`. A failed permission request reads as
-allowed (research R5), and the backend's refusal is then shown in the error notification.
+Output: `{ isAllowed: boolean, message?: string }`. Denied, in this order:
+
+1. Signed out.
+2. Create or update not loaded yet, or denied. A denial shows the message for its `reason`:
+   - `DENY`: "You need permission to create and update Check Instance objects to run checks"
+   - `ALLOW_DEFAULT`: "Switch to the default branch to run checks"
+   - `ALLOW_OTHER`: "Switch to a branch other than the default branch to run checks"
+   - no `reason`, such as on a merged branch: the decision's message
+3. Default branch without `edit_default_branch`.
+
+A failed permission request reads as allowed (research R5), and the backend's refusal is then shown in the error
+notification.
 
 ## RunScope labels (`entities/diff/ui/checks/checks-text.ts`)
 

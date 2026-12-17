@@ -58,10 +58,11 @@ export function getPermission(
       return { isAllowed: true };
     }
 
-    return {
-      isAllowed: false,
-      message: getMessage(action, permission[0]?.node?.[action]),
-    };
+    const decision = permission[0]?.node?.[action];
+    const message = getMessage(action, decision);
+    if (!decision || decision === "ALLOW") return { isAllowed: false, message };
+
+    return { isAllowed: false, message, reason: decision };
   };
 
   const basePermission: Permission = {

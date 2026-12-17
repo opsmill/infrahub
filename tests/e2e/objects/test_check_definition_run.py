@@ -117,5 +117,5 @@ class TestCheckDefinitionRun:
         await read_only_page.locator("body").click(position={"x": 0, "y": 0})
         await run_button.hover()
         await expect(read_only_page.get_by_role("tooltip")).to_have_text(
-            "You don't have permission to create this object."
+            "You need permission to create and update Check Instance objects to run checks"
         )

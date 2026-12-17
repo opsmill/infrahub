@@ -167,7 +167,11 @@ describe("CheckDefinitionRunButton", () => {
       // GIVEN
       vi.mocked(getObjectPermissions).mockResolvedValue({
         ...PERMISSION_ALLOW_ALL,
-        create: { isAllowed: false, message: "You don't have permission to create this object." },
+        create: {
+          isAllowed: false,
+          message: "You don't have permission to create this object.",
+          reason: "DENY",
+        },
       });
       const component = await renderButton({ groupId });
       await initPointerTracking(component.locator);
@@ -181,7 +185,7 @@ describe("CheckDefinitionRunButton", () => {
       await expect
         .element(
           component.getByRole("tooltip", {
-            name: "You don't have permission to create this object.",
+            name: "You need permission to create and update Check Instance objects to run checks",
           })
         )
         .toBeVisible();
