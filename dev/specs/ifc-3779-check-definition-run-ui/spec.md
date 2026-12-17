@@ -42,6 +42,10 @@ change.
 - Q: Do the group menus of the CI Pipeline tab name their scope too? → A: Yes. Each group's action names its group:
   "Run all artifact checks", "Run all generator checks", "Run all user-defined checks" and "Run all system checks".
   The summary's "Run all checks again" stays, because it already says what it runs.
+- Q: (code review) Do the fixes made for checks on a node's page also apply to generators? → A: Yes. A generator
+  item on a node's page had the same gap: reopening the Actions menu while its request was pending enabled it again,
+  so FR-012 now requires it to stay disabled. The run-started notification is one shared component, so the task link
+  in the generator definition and instance pages' notification takes the shared link style.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -199,8 +203,9 @@ task list shows a readable name for each task.
 - **FR-010**: Choosing an item MUST run that check definition for this node only.
 - **FR-011**: An enabled item MUST show a tooltip, on hover and on keyboard focus, saying that the run covers this
   node only and not every member of the target group, and naming the group.
-- **FR-012**: The "Run" items of the Generators section MUST show the same kind of tooltip. Apart from that tooltip,
-  the Generators section MUST NOT change.
+- **FR-012**: The "Run" items of the Generators section MUST show the same kind of tooltip, and each item MUST stay
+  disabled while the request it sent is pending, as FR-013 requires for checks. Apart from these, the Generators
+  section MUST NOT change.
 - **FR-013**: When the backend accepts the request, a notification MUST name the check definition and the node and
   link to the task. When it refuses it, a notification MUST show the reason. Only the item that sent the request
   MUST be disabled while it is sent.
@@ -283,6 +288,8 @@ task list shows a readable name for each task.
   that backend work.
 - Starting the run of FR-001 from the CI Pipeline tab (parent spec FR-022).
 - A view of check instance results.
-- Changes to the Run action on a generator definition's page, apart from sharing its parts with checks. It checks
-  only that the user is signed in; whether it should also check the default branch is not decided.
+- Changes to the Run actions on a generator definition's page and on a generator instance's page, apart from sharing
+  their parts with checks: their run notification uses the shared notification, whose task link has the shared link
+  style. The definition page's Run checks only that the user is signed in; whether it should also check the default
+  branch is not decided.
 - Global checks on a node's page.
