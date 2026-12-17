@@ -760,7 +760,8 @@ they do from the registry schema.
    (`core/schema/manager.py`), and a staged schema is not one.
 4. Runs `StagedOperationChecker`, built with `SchemaChangeApplier(processor=SavedSchemaProcessor())`,
    which checks the operations and processes the result once; an invalid operation or a schema error
-   refuses with HTTP 422 and the reasons or the error (R8), and the earlier cache entry stays. Each
+   refuses with HTTP 422 and the reasons or the error (R8), and the refusal becomes the branch's
+   cache entry, so a repeated request raises it again without a build. Each
    message ends with the next step: stage the file again against the current schema of the branch,
    or discard the staged schema change.
 5. Stores the schema that the check returns as the branch's one cache entry, after
@@ -830,7 +831,7 @@ anonymous sessions are accepted when anonymous read access is on (`api/dependenc
 | Tier | What it proves |
 | --- | --- |
 | Unit (`tests/unit/core/schema_change/staging/`) | `StagedOperationChecker` for each reason, for an operation made valid by an earlier one, and for a schema error when each operation fits; `SchemaChangeImpactBuilder` with the default branch, one `direct` step, doubles of the validation runner and the counter, and no diff read (spec FR-005); the step statuses; the refusal text of an apply |
-| Unit (`tests/unit/core/schema_change/staging/`, `tests/unit/core/schema/`) | `StagedSchemaProvider` with doubles of its readers and the real checker: the cached entry, a build again after a replaced change or a changed default branch hash, two processes, the refusals that keep the earlier entry, and an entry that keeps only the node schemas of its kinds; a copy with its own cache still reads every kind after the original cache is purged |
+| Unit (`tests/unit/core/schema_change/staging/`, `tests/unit/core/schema/`) | `StagedSchemaProvider` with doubles of its readers and the real checker: the cached entry, a build again after a replaced change or a changed default branch hash, two processes, the refusals that become the entry, and an entry that keeps only the node schemas of its kinds; a copy with its own cache still reads every kind after the original cache is purged |
 | Component (`tests/component/core/schema_change/`) | `BranchSchemaReader` refreshes a branch whose registry hash differs from the stored hash, and only then; the staging, impact, apply and discard queries of the repositories; the deletion of a branch with a staged change and its impact (spec FR-019); `StagedDataChangeChecker` for a change on the branch, on the global branch, an inheriting kind, a kind the schema does not hold, a change on main for a user branch, a relationship removed on main, and the node limit; the edges that each change writes |
 | Component (`tests/component/core/migrations/schema/`) | `count_changes` of each migration equals what its write changes, extending `selection_dataset.py::assert_count_matches_write` with the deleted counts |
 | Component (`tests/component/graphql/`) | the three mutations: permissions, branch statuses, refusals; the `impact` and `expected_version` fields; pages and the constraint filter; failing nodes for two viewers; anonymous refusal; the three merge paths refused with no `force` argument; `force` on the dropdown and enum mutations; each refused merge of a proposed change leaves it `open` |

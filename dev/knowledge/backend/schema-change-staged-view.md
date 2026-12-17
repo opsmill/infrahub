@@ -63,8 +63,11 @@ the history.
 - An invalid operation or a schema error raises `StagedSchemaChangeInvalidError` (422), with one
   entry of `errors` for each invalid operation, whose extensions hold its position, reason and
   `current_value`, or with the schema error. Each message ends with the next step: stage the file
-  again against the current schema of the branch, or discard the staged schema change. The cache
-  keeps its earlier entry. Before it raises, the provider reads the version again, because an apply,
+  again against the current schema of the branch, or discard the staged schema change. The refusal
+  (`StagedSchemaRefusal`, which holds the invalid operations or the schema error rather than the
+  error, because raising one stored error again adds to its traceback) becomes the branch's entry,
+  under the hashes and the ID it was built from, so a repeated request raises it again without a
+  build. Before it raises, the provider reads the version again, because an apply,
   a discard or a staging that ends the change during the build can make its operations not fit: a
   change that is no longer staged gives the 404, and a change that a staging replaced is built once
   more, which raises its own 422 when its operations do not fit either.

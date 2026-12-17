@@ -598,7 +598,9 @@ schema once and
 returns it; the provider stores it after `SchemaBranch.purge_unused_cache_entries`, which keeps in
 the copy's node cache only the nodes of its kinds. A `SchemaOperationTargetExistsError` becomes an
 `element_exists` invalid operation, and every other error that the checker catches becomes the schema
-error; both raise `StagedSchemaChangeInvalidError`, and the earlier cache entry stays.
+error; both raise `StagedSchemaChangeInvalidError`, and the refusal (`StagedSchemaRefusal`, with the
+invalid operations or the schema error) becomes the branch's entry under the hashes and the ID it was
+built from, so a repeated request raises it again without a build.
 
 Raises `StagedSchemaChangeNotFoundError` (HTTP 404) when the branch has no staged change, with the
 next step `STAGED_SCHEMA_VIEW_NOT_FOUND_NEXT_STEP` ("Stage schema files on the branch with POST

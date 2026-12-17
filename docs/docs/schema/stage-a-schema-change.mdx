@@ -291,7 +291,7 @@ A kind that the staged schema change removes is not in the response, and neither
 
 For this response, Infrahub checks only the schema, not the objects of the branch: a validation that the impact lists can still refuse the apply. Read the impact, as in [View the impact](#view-the-impact), before you apply the staged schema change.
 
-The request needs the same access as the request without `staged`: an authenticated account, or an anonymous request when anonymous read access is on. The first request to each API server process after a staging, or after a change to the schema of the branch or of the default branch, takes longer than a request without `staged`, because Infrahub checks the operations against the schema of the branch and builds the schema. Each process of an API server keeps the schema it built, and returns it until the staged schema change, the schema of the branch or the schema of the default branch changes.
+The request needs the same access as the request without `staged`: an authenticated account, or an anonymous request when anonymous read access is on. The first request to each API server process after a staging, or after a change to the schema of the branch or of the default branch, takes longer than a request without `staged`, because Infrahub checks the operations against the schema of the branch and builds the schema. Each process of an API server keeps the schema it built, or the error that refused it, and returns it until the staged schema change, the schema of the branch or the schema of the default branch changes.
 
 Infrahub refuses a request with `staged=true` in these cases:
 

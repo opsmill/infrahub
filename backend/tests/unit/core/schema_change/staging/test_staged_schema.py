@@ -30,7 +30,11 @@ from infrahub.core.schema_change.staging.apply_state import StagedApplyState
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.schema_change.staging.staged_schema import StagedSchemaProvider
-from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchemaCache, StagedSchemaEntry
+from infrahub.core.schema_change.staging.staged_schema_cache import (
+    StagedSchemaCache,
+    StagedSchemaEntry,
+    StagedSchemaRefusal,
+)
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import (
     BranchNotFoundError,
@@ -545,12 +549,11 @@ async def test_removed_stored_kinds_are_left_out_of_the_staged_schema(labelled_w
     assert sorted(set(staged_schema.all_names) - set(labelled_widget_schema.all_names)) == []
 
 
-async def test_operation_that_no_longer_fits_is_refused_with_the_operation_and_keeps_the_earlier_entry(
+async def test_operation_that_no_longer_fits_is_refused_with_the_operation_and_stores_the_refusal(
     staged_branch: StagedBranch,
 ) -> None:
     staged_branch.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
     await staged_branch.provider.get(branch=staged_branch.branch)
-    earlier = staged_branch.cache.get(branch=BRANCH_NAME)
     staged_branch.stage(schema_change_id=REPLACEMENT_SCHEMA_CHANGE_ID, operations=[ADD_ASSET_TAG, REMOVE_MISSING])
 
     with pytest.raises(StagedSchemaChangeInvalidError) as raised:
@@ -566,8 +569,32 @@ async def test_operation_that_no_longer_fits_is_refused_with_the_operation_and_k
         ),
     )
     assert raised.value.schema_error is None
-    assert earlier is not None
-    assert staged_branch.cache.get(branch=BRANCH_NAME) is earlier
+    assert staged_branch.cache.get(branch=BRANCH_NAME) == StagedSchemaRefusal(
+        schema_hash=BRANCH_SCHEMA_HASH,
+        default_branch_schema_hash=DEFAULT_BRANCH_SCHEMA_HASH,
+        schema_change_id=REPLACEMENT_SCHEMA_CHANGE_ID,
+        invalid_operations=raised.value.invalid_operations,
+        schema_error=None,
+    )
+
+
+async def test_second_read_of_a_refused_staged_schema_change_raises_the_cached_refusal(
+    staged_branch: StagedBranch,
+) -> None:
+    staged_branch.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_ASSET_TAG, REMOVE_MISSING])
+    with pytest.raises(StagedSchemaChangeInvalidError) as first:
+        await staged_branch.provider.get(branch=staged_branch.branch)
+    reads_after_first = list(staged_branch.journal)
+
+    with pytest.raises(StagedSchemaChangeInvalidError) as second:
+        await staged_branch.provider.get(branch=staged_branch.branch)
+
+    assert second.value is not first.value
+    assert (second.value.message, second.value.invalid_operations) == (
+        first.value.message,
+        first.value.invalid_operations,
+    )
+    assert staged_branch.journal == reads_after_first == [READ_SCHEMA, READ_SCHEMA]
 
 
 @dataclass(frozen=True)
@@ -597,7 +624,7 @@ SCHEMA_ERROR_CASES = [
 
 
 @pytest.mark.parametrize("case", SCHEMA_ERROR_CASES, ids=lambda case: case.name)
-async def test_operations_that_produce_a_schema_that_is_not_valid_are_refused_with_the_error_and_keep_the_earlier_entry(
+async def test_operations_that_produce_a_schema_that_is_not_valid_are_refused_with_the_error_and_store_the_refusal(
     equivalence_base_schema: SchemaBranch, labelled_widget_schema: SchemaBranch, case: SchemaErrorCase
 ) -> None:
     staged_branch = build_staged_branch(
@@ -605,7 +632,6 @@ async def test_operations_that_produce_a_schema_that_is_not_valid_are_refused_wi
     )
     staged_branch.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
     await staged_branch.provider.get(branch=staged_branch.branch)
-    earlier = staged_branch.cache.get(branch=BRANCH_NAME)
     staged_branch.stage(schema_change_id=REPLACEMENT_SCHEMA_CHANGE_ID, operations=case.operations)
 
     with pytest.raises(StagedSchemaChangeInvalidError) as raised:
@@ -616,5 +642,10 @@ async def test_operations_that_produce_a_schema_that_is_not_valid_are_refused_wi
         f"{case.schema_error}. {NEXT_STEP}"
     )
     assert (raised.value.invalid_operations, raised.value.schema_error) == ((), case.schema_error)
-    assert earlier is not None
-    assert staged_branch.cache.get(branch=BRANCH_NAME) is earlier
+    assert staged_branch.cache.get(branch=BRANCH_NAME) == StagedSchemaRefusal(
+        schema_hash=BRANCH_SCHEMA_HASH,
+        default_branch_schema_hash=DEFAULT_BRANCH_SCHEMA_HASH,
+        schema_change_id=REPLACEMENT_SCHEMA_CHANGE_ID,
+        invalid_operations=(),
+        schema_error=case.schema_error,
+    )
