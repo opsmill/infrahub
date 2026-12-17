@@ -1,1 +1,1 @@
-The "Run" items of the "Generators" section in the "Actions" menu of an object's page now show a tooltip saying that they run the Generator for that object only, not for every member of its target group.
+Changed the "Run" items of the "Generators" section in the "Actions" menu of an object's page to show a tooltip saying that they run the Generator for that object only, not for every member of its target group.

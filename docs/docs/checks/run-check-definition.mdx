@@ -25,7 +25,7 @@ A run updates the check instances (`CoreCheckInstance`) of the branch, which sto
 Run a check definition for every member of its target group, or for the members you choose.
 
 <Tabs groupId="method" queryString>
-  <TabItem value="web" label="Web Interface" default>
+  <TabItem value="web" label="Web interface" default>
 
 1. In the main menu, select **Actions** > **Check Definition**, then open the check definition.
 2. Select **Run**.
@@ -89,7 +89,7 @@ After you edit an object, you can run a check definition for that object only, r
 1. Open the page of the object and select **Actions**.
 2. In the **Checks** section, select the item of the check definition, for example **Run `check_device`**.
 
-Before you select the item, its tooltip says what the run covers, for example "Runs `check_device` for `atl1-core1` only, not for every member of `core_router`". Infrahub shows the notification "Check *name* started for *object*." with a **View task** link to the task of the run.
+The tooltip of the item says what the run covers, for example "Runs `check_device` for `atl1-core1` only, not for every member of `core_router`". Infrahub shows the notification "Check *name* started for *object*." with a **View task** link to the task of the run.
 
 The **Checks** section lists the check definitions that have a target group with objects of the same kind as this object:
 
@@ -102,7 +102,7 @@ With GraphQL, send the `CoreCheckDefinitionRun` mutation with the ID of the obje
 
 ## Read the results
 
-The log of the task records how many members ran. The task finishes when every member has run, and fails when the check of a member could not run, with the error of each one in its log. The task is related to the check definition, not to the members, so a run that you start from the page of an object is not listed with the tasks of that object: open it from the notification.
+The log of the task records how many members ran. The task finishes when every member has run. The task fails when the check of a member could not run, and its log contains the error of each member that could not run. The task is related to the check definition, not to the members, so a run that you start from the page of an object is not listed with the tasks of that object: open it from the notification.
 
 Infrahub stores the result of each member, whether it passed or failed and its message, in the member's check instance on the branch. Query the check instances of the check definition on the same branch:
 

@@ -59,7 +59,7 @@ Some members run whatever the branch changes:
 - **A member whose check instance is not subscribed to the query of the check.** Infrahub records which data a member's check reads when the check runs its query. Until that has happened, the member runs every time. See [Checks that override `collect_data`](#checks-that-override-collect_data).
 - **A member that the branch adds to the target group.** It runs in every run of the proposed change, so a failed result for it stays until you fix the data on the branch.
 
-When the pipeline runs, or when you retry the **User** checks, Infrahub also deletes what no longer applies to the branch. It deletes the results of each check definition for the members that did not run, including members that left the target group, and deletes the validator of each check definition that did not run. When a check failed for a device and you then revert the change to that device on the branch, the failed result no longer blocks the merge after the next run.
+When the pipeline runs, or when you select **Run all user-defined checks** in the **CI Pipeline** tab, Infrahub also deletes what no longer applies to the branch. It deletes the results of each check definition for the members that did not run, including members that left the target group, and deletes the validator of each check definition that did not run. When a check failed for a device and you then revert the change to that device on the branch, the failed result no longer blocks the merge after the next run.
 
 The task log of the proposed change records each decision:
 
