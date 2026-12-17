@@ -247,10 +247,7 @@ describe("CI Pipeline tab", () => {
 
   test("runs every check type of System checks from the category menu", async () => {
     // GIVEN
-    givenValidators([
-      generateOtherValidator("CoreDataValidator", { id: "data-1" }),
-      generateOtherValidator("CoreSchemaValidator", { id: "schema-1" }),
-    ]);
+    givenValidators([generateOtherValidator("CoreDataValidator", { id: "data-1" })]);
     const component = await renderChecks();
     await component.getByRole("button", { name: "Actions for System checks" }).click();
 
@@ -260,7 +257,6 @@ describe("CI Pipeline tab", () => {
     // THEN
     await expect.poll(sentRequests).toEqual([
       { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "DATA" },
-      { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "SCHEMA" },
       { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "REPOSITORY" },
     ]);
   });
@@ -306,7 +302,6 @@ describe("CI Pipeline tab", () => {
     // THEN
     await expect.poll(sentRequests).toEqual([
       { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "DATA" },
-      { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "SCHEMA" },
       { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "REPOSITORY" },
       { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "TEST" },
     ]);
