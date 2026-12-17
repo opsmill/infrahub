@@ -986,16 +986,21 @@ TRANSIENT_ERROR = "Deadlock detected while trying to acquire locks"
 class TransientFailingDatabase(InfrahubDatabase):
     """A database that records the name of each write, and fails the first writes of one query with a transient error.
 
-    The first `nbr_failures` writes named `failing_query_name` raise, and the others return one empty row.
+    The first `nbr_failures` writes named `failing_query_name` raise, and the others return one row, `row`.
     Skipping the base __init__ leaves it without a driver, so a read fails with AttributeError.
     """
 
     def __init__(
-        self, failing_query_name: str, nbr_failures: int, mode: InfrahubDatabaseMode = InfrahubDatabaseMode.SESSION
+        self,
+        failing_query_name: str,
+        nbr_failures: int,
+        mode: InfrahubDatabaseMode = InfrahubDatabaseMode.SESSION,
+        row: Mapping[str, object] | None = None,
     ) -> None:
         self._mode = mode
         self.failing_query_name = failing_query_name
         self.nbr_failures = nbr_failures
+        self.row = dict(row or {})
         self.write_names: list[str] = []
 
     @override
@@ -1011,7 +1016,7 @@ class TransientFailingDatabase(InfrahubDatabase):
         self.write_names.append(name)
         if name == self.failing_query_name and self.write_names.count(name) <= self.nbr_failures:
             raise TransientError(TRANSIENT_ERROR)
-        return [Record({})], {}
+        return [Record(self.row)], {}
 
 
 @dataclass(frozen=True)

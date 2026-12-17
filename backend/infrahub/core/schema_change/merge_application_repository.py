@@ -1008,14 +1008,15 @@ class MergeApplicationRepository(MergeApplicationStore):
         """Delete the applications of the merges of a branch that are not applied, with their steps and every record under them.
 
         An applied merge of the branch is kept. The deletion must run outside a transaction, because it commits each
-        batch of `batch_size` records on its own.
+        batch of `batch_size` records on its own; a transient error runs it again, and the run deletes what the
+        batches already committed did not.
 
         Returns:
             The number of applications deleted.
 
         """
         query = MergeApplicationDeleteUnappliedQuery(source_branch=source_branch, batch_size=batch_size)
-        await query.execute(db=self.db)
+        await self._write(query=query)
         return query.get_data()
 
     async def get_merge_application(self, *, source_branch: str, merge_at: Timestamp) -> MergeApplicationRecord | None:
