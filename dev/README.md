@@ -76,6 +76,7 @@ Backend architecture documentation in [knowledge/backend/](knowledge/backend/):
 - [graphql-execution.md](knowledge/backend/graphql-execution.md) - Sync vs async field completion and why middleware must stay synchronous
 - [ownership.md](knowledge/backend/ownership.md) - How owners and sources of nodes and fields are stored, written and inherited
 - [ownership-graphql.md](knowledge/backend/ownership-graphql.md) - The owner and source inputs, reads and list filters of the GraphQL API
+- [ownership-given-sources.md](knowledge/backend/ownership-given-sources.md) - The sources that profiles and object templates give, and when a node takes them
 - [tls.md](knowledge/backend/tls.md) - How the CA bundle of every outbound TLS connection is resolved and where each component applies it
 - [repository-git-state.md](knowledge/backend/repository-git-state.md) - How the API server reads a repository's commit log from a worker's clone
 

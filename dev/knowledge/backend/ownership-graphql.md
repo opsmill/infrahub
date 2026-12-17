@@ -17,6 +17,12 @@ ID that the holder already stores (`GivenOwners.stored_ids`), so a client can se
 that it read. After the write of the owners or the sources of an attribute, `OwnershipWriter` sets the `owner` or the
 `source` property of the attribute in memory, because the response of the mutation reads them there.
 
+A profile or an object template gives sources with `target_sources` and `target_field_sources` in `node_metadata`
+(`_given_target_sources`). The parser refuses them on another kind. `null` and `[]` give no source. A
+`target_field_sources` entry must name an attribute or a relationship that the profile or the template sets, and it
+can name a field only once. How the nodes take these sources is in
+[Sources that Profiles and Object Templates Give](ownership-given-sources.md).
+
 ## Input Checks
 
 - An owner is an account or an account group (`OWNER_KINDS` in `core/ownership/input.py`). A repository is refused.
@@ -45,8 +51,8 @@ that it read. After the write of the owners or the sources of an attribute, `Own
 
 A branch and a repository branch status have no owners and no sources. Their edges keep the `InfrahubNodeMetadata`
 type of the nodes (`STATIC_EDGES_WITH_NODE_METADATA` in `graphql/manager.py`), because a released schema gives it to
-them. So on these edges, `ownership`, `target_ownership` and `target_field_ownership` are always null, and `sources` is
-always empty.
+them. So on these edges, `ownership`, `target_ownership`, `target_field_ownership` and `target_field_sources` are
+always null, and `sources` and `target_sources` are always empty.
 
 The GraphQL `ownership` field of an attribute and of a relationship reads the owners of the field with one data loader
 for the request (`graphql/resolvers/ownership.py`). A relationship of cardinality many gives each edge the reference of
@@ -64,6 +70,10 @@ loader for the request (`StoredOwnershipLoader`). The loader reads the attribute
 attribute. A field without sources, and `ancestors` and `descendants`, give an empty list. The relationship
 resolvers start the read of the sources of the field early with the same rules as for `ownership`.
 
+`target_sources` and `target_field_sources(fields:)` of a profile or an object template read the sources that it
+gives with the same loader. On another kind, `target_sources` is empty and `target_field_sources` is null. `fields`
+refuses a name that is not an attribute or a relationship of the nodes, with an error that names it.
+
 The `sources` of an attribute that a number pool tracks start with the pool, as the deprecated `source` does. The pool
 is not a stored source: the read of the node gives it from the `IS_RESERVED` edge of the pool
 (`MetadataOptions.TRACKING_POOL`), which a selection of `source` or `sources` on the attribute asks for. The
@@ -73,9 +83,14 @@ source. The pool code does not clear that source, so it stays after the pool rel
 tracks the value, `sources` lists it once.
 
 A profile in the `sources` of an attribute also marks its value as set by that profile: the read of the node takes
-any active source edge to a profile as that mark (`is_from_profile`). If no profile of the node sets the attribute,
-the profile applier of the next update resets the value to its default. The deprecated `source` input has the same
-effect.
+any active source edge to a profile as that mark (`is_from_profile`). So the create and the update refuse a `sources`
+list of an attribute that holds a profile, unless that profile sets the value of the attribute in the same write and
+the list is the list that the profile gives: its given sources, then itself (`check_attribute_sources` in
+`profiles/node_applier.py`). The error is a `ValidationError` at `<attribute>.sources`. To find a profile among the
+IDs that are not a profile which sets a value in this write, the check reads their labels with one query. A list
+without a profile takes the value over from the profile. The deprecated `source` input has no such check: a profile
+there marks the value, and if no profile of the node sets the attribute, the profile applier of the next update
+resets the value to its default.
 
 The read of the `owner` property (`NodeListGetAttributeQuery`) gives the own owner of the attribute when it has
 exactly one. It gives nothing when the attribute has several owners, no owner, or a copy from an object template: a
