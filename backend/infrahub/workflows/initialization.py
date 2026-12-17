@@ -8,6 +8,11 @@ from prefect_redis import RedisDatabase
 from pydantic import SecretStr
 
 from infrahub import config
+from infrahub.core.registry import registry
+from infrahub.core.template_fingerprint.collector import TemplateFingerprintCollector
+from infrahub.core.template_fingerprint.models import TemplateFamily
+from infrahub.core.template_fingerprint.repository import TemplateFingerprintRepository
+from infrahub.database import InfrahubDatabase
 from infrahub.display_labels.gather import gather_trigger_display_labels_jinja2
 from infrahub.hfid.gather import gather_trigger_hfid
 from infrahub.redis_connection import build_cache_connection_string
@@ -104,3 +109,19 @@ async def setup_task_manager_identifiers() -> None:
             trigger_type=TriggerType.HUMAN_FRIENDLY_ID,
             force_update=True,
         )
+
+
+async def seed_template_fingerprints(db: InfrahubDatabase) -> None:
+    """Record the template fingerprints of the default branch and of the branches that own their schema.
+
+    A new instance holds no value computed from an older template, so no recompute is submitted, and an existing
+    record is never overwritten.
+    """
+    collector = TemplateFingerprintCollector(
+        schema_manager=registry.schema,
+        default_branch=registry.default_branch,
+        altered_branches=registry.get_altered_schema_branches(),
+    )
+    await TemplateFingerprintRepository(db=db).insert_missing(
+        records=[record for family in TemplateFamily for record in collector.collect(family=family).as_records()]
+    )

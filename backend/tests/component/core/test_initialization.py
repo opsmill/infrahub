@@ -8,7 +8,18 @@ from infrahub.core.initialization import first_time_initialization, get_root_nod
 from infrahub.core.preferences.repository import PreferenceRepository
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.definitions.deprecated import deprecated_models
+from infrahub.core.template_fingerprint.models import TemplateFamily
+from infrahub.core.template_fingerprint.planner import TemplateFingerprintPlanner
 from infrahub.database import InfrahubDatabase
+from infrahub.trigger.setup import template_fingerprint_locks
+from infrahub.workflows.initialization import seed_template_fingerprints, setup_task_manager_identifiers
+from tests.helpers.template_fingerprint import (
+    DEVICE,
+    OWNER,
+    TAG,
+    TemplateFingerprintTestBase,
+    schema_variant,
+)
 
 
 async def test_first_time_initialization(db: InfrahubDatabase, default_branch: Branch) -> None:
@@ -78,3 +89,54 @@ async def test_reset_deployment_id_rejects_unchanged_value(db: InfrahubDatabase,
 
     with pytest.raises(ValueError, match="must be different"):
         await reset_deployment_id(db=db, new_uuid=current)
+
+
+SEED_BRANCHES = ["main", "seed-diverging"]
+
+
+class TestFirstStartTemplateFingerprints(TemplateFingerprintTestBase):
+    @staticmethod
+    def template_kinds(family: TemplateFamily, branch_name: str) -> set[str]:
+        schema_branch = registry.schema.get_schema_branch(name=branch_name)
+        match family:
+            case TemplateFamily.DISPLAY_LABEL_JINJA2:
+                return set(schema_branch.display_labels.get_template_nodes())
+            case TemplateFamily.HUMAN_FRIENDLY_ID:
+                return set(schema_branch.hfids.get_template_nodes())
+
+    async def test_first_start_records_every_template_and_next_update_recomputes_nothing(
+        self, db: InfrahubDatabase, fingerprint_schema: None
+    ) -> None:
+        await self.create_branch_with_schema(
+            db=db, branch_name=SEED_BRANCHES[1], schema=schema_variant(owner_display_label="{{ code__value }}")
+        )
+        await self.delete_all_records(db=db)
+
+        async with template_fingerprint_locks():
+            await setup_task_manager_identifiers()
+            await seed_template_fingerprints(db=db)
+
+        for family in TemplateFamily:
+            records = await self.recorded(db=db, family=family)
+            keys = sorted((record.key.branch, record.key.kind) for record in records)
+            assert keys == sorted(
+                (branch_name, kind)
+                for branch_name in SEED_BRANCHES
+                for kind in self.template_kinds(family=family, branch_name=branch_name)
+            )
+            assert {(branch_name, kind) for branch_name in SEED_BRANCHES for kind in (OWNER, DEVICE)} <= set(keys)
+            assert TAG not in {kind for _, kind in keys}
+
+            for branch_name in SEED_BRANCHES:
+                plan = TemplateFingerprintPlanner(
+                    default_branch="main", event_branch=branch_name, branch_deleted=False
+                ).plan(schema=self.collector().collect(family=family), recorded=records)
+                assert plan.to_recompute == []
+                assert plan.to_record == []
+
+        labels = {
+            (record.key.branch, record.key.kind): record.fingerprint
+            for record in await self.recorded(db=db, family=TemplateFamily.DISPLAY_LABEL_JINJA2)
+        }
+        assert labels[SEED_BRANCHES[1], OWNER] != labels["main", OWNER]
+        assert labels[SEED_BRANCHES[1], DEVICE] == labels["main", DEVICE]
