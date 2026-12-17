@@ -100,7 +100,7 @@ describe("check rules", () => {
     expect(ordered.map((v) => v.id)).toEqual(["failed", "running", "passed"]);
   });
 
-  test("asks for the user-defined checks only, since they also run the repository checks", () => {
+  test("asks for the user-defined and the repository checks separately, once each", () => {
     // GIVEN
     const requested: CheckType[] = ["REPOSITORY", "USER", "USER", "DATA"];
 
@@ -108,7 +108,7 @@ describe("check rules", () => {
     const checkTypes = checkTypesToRun(requested);
 
     // THEN
-    expect(checkTypes).toEqual(["USER", "DATA"]);
+    expect(checkTypes).toEqual(["REPOSITORY", "USER", "DATA"]);
   });
 
   test("runs the repository tests with their own check type, not with the repository checks", () => {
@@ -129,7 +129,7 @@ describe("check rules", () => {
     expect(checkTypes).toEqual(["TEST", "REPOSITORY"]);
   });
 
-  test("counts the user-defined checks among what a repository request runs, since both run together", () => {
+  test("runs only the repository checks for a repository request, not the user-defined checks", () => {
     // GIVEN
     const checkType = "REPOSITORY";
 
@@ -137,7 +137,18 @@ describe("check rules", () => {
     const checkTypes = checkTypesRunBy(checkType);
 
     // THEN
-    expect(checkTypes).toEqual(["USER", "REPOSITORY"]);
+    expect(checkTypes).toEqual(["REPOSITORY"]);
+  });
+
+  test("runs only the user-defined checks for a user-defined request, not the repository checks", () => {
+    // GIVEN
+    const checkType = "USER";
+
+    // WHEN
+    const checkTypes = checkTypesRunBy(checkType);
+
+    // THEN
+    expect(checkTypes).toEqual(["USER"]);
   });
 
   test("puts a validator of a type this page does not know under System checks", () => {
