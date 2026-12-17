@@ -17,6 +17,7 @@ from infrahub.permissions.change_check.collector import ChangeSetCollector, sent
 from infrahub.permissions.change_check.models import ChangeSet, ItemChange, LinkChange, LinkEnd, MoveChange, OwnerChange
 
 SITE, DEVICE, TAG = "TestSite", "TestDevice", "TestTag"
+DEVICE_PROFILE = "ProfileTestDevice"
 NAME_ATTRIBUTE = AttributeSchema(name="name", kind="Text", unique=True)
 DESCRIPTION_ATTRIBUTE = AttributeSchema(name="description", kind="Text", optional=True)
 
@@ -368,6 +369,36 @@ def test_owner_change_of_a_field_names_the_field(collector: ChangeSetCollector) 
             OwnerChange(node_id="device-1", kind=DEVICE, field="name"),
             OwnerChange(node_id="device-1", kind=DEVICE, field="tags"),
         ),
+    )
+
+
+def test_owner_change_that_a_profile_gives_names_the_field_of_its_nodes(collector: ChangeSetCollector) -> None:
+    """A profile gives owners to its nodes, to an attribute and to a relationship of its nodes."""
+    name_holder = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name")
+    tags_holder = HolderKey(vertex=HolderVertex.FIELD_SET, identifier="device__tags", direction="bidirectional")
+    changelog = NodeChangelog(
+        node_id="profile-1",
+        node_kind=DEVICE_PROFILE,
+        display_label="profile-1",
+        attributes={
+            name: AttributeChangelog(name=name, kind="List", value='["group-1"]', value_previous=None)
+            for name in ("node_metadata__target_owners", "name__target_owners", "tags__target_owners")
+        },
+    )
+
+    change_set = collector.node_change(
+        changelog=changelog,
+        fields={"node_metadata"},
+        action=PermissionAction.UPDATE,
+        owner_holders=[NODE_TARGET_HOLDER, name_holder.given(), tags_holder.given()],
+    )
+
+    assert change_set == ChangeSet(
+        owner_changes=(
+            OwnerChange(node_id="profile-1", kind=DEVICE_PROFILE, field="node_metadata__target_owners"),
+            OwnerChange(node_id="profile-1", kind=DEVICE_PROFILE, field="name__target_owners"),
+            OwnerChange(node_id="profile-1", kind=DEVICE_PROFILE, field="tags__target_owners"),
+        )
     )
 
 
