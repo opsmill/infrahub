@@ -2,6 +2,7 @@ import { graphql, graphqlClient, type ResultOf } from "@/shared/api/graphql/clie
 
 import {
   SCHEMA_CHANGE_MIGRATION_FIELDS,
+  SCHEMA_CHANGE_OPERATION_FIELDS,
   SCHEMA_CHANGE_VALIDATION_FIELDS,
 } from "@/entities/schema-changes/api/schema-change-fields-query";
 
@@ -37,6 +38,12 @@ const MERGE_APPLICATION = graphql(
               branch
               version
             }
+            left_out_operations {
+              reason
+              operation {
+                ...SchemaChangeOperationFields
+              }
+            }
             migrations(limit: $migrationsLimit) {
               count
               edges {
@@ -59,7 +66,7 @@ const MERGE_APPLICATION = graphql(
     }
   }
 `,
-  [SCHEMA_CHANGE_MIGRATION_FIELDS, SCHEMA_CHANGE_VALIDATION_FIELDS]
+  [SCHEMA_CHANGE_MIGRATION_FIELDS, SCHEMA_CHANGE_OPERATION_FIELDS, SCHEMA_CHANGE_VALIDATION_FIELDS]
 );
 
 export type MergeApplicationResponse = ResultOf<typeof MERGE_APPLICATION>;

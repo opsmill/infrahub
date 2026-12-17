@@ -15,6 +15,7 @@ export const generateMergeStepWire = (overrides: Partial<StepWire> = {}): StepWi
   error: null,
   summary: "testingdevice_serial_update",
   schema_change: { id: "change-1", branch: "asset-tag-unique", version: 1 },
+  left_out_operations: [],
   migrations: { count: 0, edges: [] },
   ...overrides,
 });

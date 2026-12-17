@@ -5,6 +5,7 @@ import type {
 } from "@/shared/api/graphql/generated/types";
 
 import type {
+  LeftOutOperation,
   Page,
   SchemaChangeMigration,
   SchemaChangeValidation,
@@ -20,6 +21,8 @@ export interface MergeApplicationStep {
   summary: string;
   /** After a successful merge, the copy of the schema change on the default branch. */
   schema_change: { id: string; branch: string; version: number | null } | null;
+  /** The operations of the schema change that the merge did not apply, with the reason. */
+  left_out_operations: LeftOutOperation[];
   migrations: Page<SchemaChangeMigration>;
 }
 

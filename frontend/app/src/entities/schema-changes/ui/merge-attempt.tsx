@@ -42,6 +42,7 @@ import {
   AttemptStatusText,
   NotAppliedMigrations,
 } from "@/entities/schema-changes/ui/attempt-parts";
+import { LeftOutOperations } from "@/entities/schema-changes/ui/left-out-operations";
 import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/use-selected-schema-change-id";
 import { useGetMergeApplication } from "@/entities/schema-changes/ui/queries/get-merge-application.query";
 import { useGetSchemaChanges } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
@@ -196,32 +197,37 @@ function MergeAttemptDetails({
                   ? findListed(version, step.schema_change?.id)
                   : undefined;
               return (
-                <li key={step.id} className="flex min-w-0 items-center gap-2 px-3 py-1.5">
-                  {version !== null && (
-                    <span className="shrink-0 font-mono text-xs tabular-nums">
-                      {formatSchemaChangeVersion(version)}
-                    </span>
+                <li key={step.id} className="flex min-w-0 flex-col gap-1.5 px-3 py-1.5">
+                  <span className="flex min-w-0 items-center gap-2">
+                    {version !== null && (
+                      <span className="shrink-0 font-mono text-xs tabular-nums">
+                        {formatSchemaChangeVersion(version)}
+                      </span>
+                    )}
+                    {listed ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpen(listed.id)}
+                        className="min-w-0 grow truncate text-left text-xs hover:underline"
+                      >
+                        {getSchemaChangeTitle(listed)}
+                      </button>
+                    ) : (
+                      <span className="min-w-0 grow truncate text-xs">
+                        {step.summary}
+                        {step.schema_change && step.schema_change.branch !== branchName && (
+                          <span className="text-foreground-muted">
+                            {" "}
+                            · {step.schema_change.branch}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                    <AttemptStatusText status={step.status} className="shrink-0" />
+                  </span>
+                  {step.left_out_operations.length > 0 && (
+                    <LeftOutOperations leftOut={step.left_out_operations} />
                   )}
-                  {listed ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpen(listed.id)}
-                      className="min-w-0 grow truncate text-left text-xs hover:underline"
-                    >
-                      {getSchemaChangeTitle(listed)}
-                    </button>
-                  ) : (
-                    <span className="min-w-0 grow truncate text-xs">
-                      {step.summary}
-                      {step.schema_change && step.schema_change.branch !== branchName && (
-                        <span className="text-foreground-muted">
-                          {" "}
-                          · {step.schema_change.branch}
-                        </span>
-                      )}
-                    </span>
-                  )}
-                  <AttemptStatusText status={step.status} className="shrink-0" />
                 </li>
               );
             })}
@@ -277,7 +283,7 @@ interface BandMergeAttemptProps {
   includeStaged: boolean;
 }
 
-/** Under the band against the default branch: the last merge that did not change it, with its details in place. */
+/** Under the band against the default branch: the lock while a schema is staged, then the last merge that did not change it, with its details in place. */
 export function BandMergeAttempt({
   branchName,
   mainBranchName,
@@ -290,52 +296,53 @@ export function BandMergeAttempt({
   const { data: staged } = useGetStagedSchemaChange({ branchName }, { enabled: true });
   const history = useGetSchemaChanges({ branchName, includeStaged });
 
-  if (staged) {
-    return (
-      <p className="flex items-center gap-1.5 pt-1 text-sm">
-        <Icon icon="mdi:lock-outline" aria-hidden="true" className="size-4 shrink-0 text-info" />
-        Merging is not available while a schema is staged on this branch. Apply or discard it first.
-      </p>
-    );
-  }
-  if (!isMergeAttemptShown(application)) return null;
+  const lockLine = staged && (
+    <p className="flex items-center gap-1.5 pt-1 text-sm">
+      <Icon icon="mdi:lock-outline" aria-hidden="true" className="size-4 shrink-0 text-info" />
+      Merging is not available while a schema is staged on this branch. Apply or discard it first.
+    </p>
+  );
+  if (!isMergeAttemptShown(application)) return lockLine || null;
 
   const changes = history.data ? getLoadedSchemaChanges(history.data.pages) : [];
 
   return (
-    <div className="flex flex-col gap-2 border-t pt-2">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-        <AttemptStatusText
-          status={application.status}
-          className="min-w-0 grow basis-72 font-medium text-sm"
-        >
-          {getMergeAttemptSentence(application, mainBranchName)}
-        </AttemptStatusText>
-        <span className="ml-auto inline-flex items-center gap-3">
-          <EndedAt date={application.updated_at} />
-          <Button
-            variant="ghost"
-            size="xs"
-            aria-expanded={isOpen}
-            aria-controls={detailsId}
-            onPress={() => setIsOpen(!isOpen)}
+    <>
+      {lockLine}
+      <div className="flex flex-col gap-2 border-t pt-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <AttemptStatusText
+            status={application.status}
+            className="min-w-0 grow basis-72 font-medium text-sm"
           >
-            <Icon icon={isOpen ? "mdi:chevron-up" : "mdi:chevron-down"} aria-hidden="true" />
-            {isOpen ? "Hide the details" : "View the details"}
-          </Button>
-        </span>
-      </div>
-      {isOpen && (
-        <div id={detailsId} className="pb-1 pl-5">
-          <MergeAttemptDetails
-            application={application}
-            branchName={branchName}
-            changes={changes}
-            onOpen={setSelectedId}
-          />
+            {getMergeAttemptSentence(application, mainBranchName)}
+          </AttemptStatusText>
+          <span className="ml-auto inline-flex items-center gap-3">
+            <EndedAt date={application.updated_at} />
+            <Button
+              variant="ghost"
+              size="xs"
+              aria-expanded={isOpen}
+              aria-controls={detailsId}
+              onPress={() => setIsOpen(!isOpen)}
+            >
+              <Icon icon={isOpen ? "mdi:chevron-up" : "mdi:chevron-down"} aria-hidden="true" />
+              {isOpen ? "Hide the details" : "View the details"}
+            </Button>
+          </span>
         </div>
-      )}
-    </div>
+        {isOpen && (
+          <div id={detailsId} className="pb-1 pl-5">
+            <MergeAttemptDetails
+              application={application}
+              branchName={branchName}
+              changes={changes}
+              onOpen={setSelectedId}
+            />
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 

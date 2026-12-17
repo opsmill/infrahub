@@ -1,6 +1,7 @@
 import type { MergeApplicationResponse } from "@/entities/schema-changes/api/get-merge-application-from-api";
 import {
   mapToMigration,
+  mapToSchemaChangeOperation,
   mapToValidation,
   toDateTime,
 } from "@/entities/schema-changes/api/schema-change.mappers";
@@ -34,6 +35,10 @@ export function mapToMergeApplication(wire: ApplicationWire): MergeApplication {
               version: node.schema_change.version ?? null,
             }
           : null,
+        left_out_operations: node.left_out_operations.map(({ reason, operation }) => ({
+          reason,
+          operation: mapToSchemaChangeOperation(operation),
+        })),
         migrations: {
           count: node.migrations.count,
           items: node.migrations.edges.map(({ node: migration }) => mapToMigration(migration)),

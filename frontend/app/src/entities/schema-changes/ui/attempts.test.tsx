@@ -19,6 +19,8 @@ import {
 import { generateBranch } from "../../../../tests/fake/branch";
 import {
   generateMergeApplicationApiResult,
+  generateMergeApplicationWire,
+  generateMergeStepWire,
   REFUSED_BEFORE_FIRST_WRITE,
   ROLLED_BACK_IN_FINAL_CHECK,
   ROLLED_BACK_IN_MIGRATION,
@@ -30,6 +32,7 @@ import {
   generateOperationsApiResult,
   generateOperationWire,
   generateSchemaChangeApiResult,
+  generateSchemaChangeOperation,
   generateSummaryWire,
 } from "../../../../tests/fake/schema-change";
 import { SchemaMigrationsTabContent } from "./schema-migrations-tab-content";
@@ -298,17 +301,60 @@ describe("the attempts that did not change the schema", () => {
       .toBeVisible();
   });
 
-  test("says merging is not available while a schema is staged, without a button to the staged schema it already lists first", async () => {
-    mockBranch({ branchName: "branch-1", staged: generateApplyRefusedWire() });
-    mockMergeAttempt(null);
-    const screen = await renderBranchTab("branch-1");
+  test("says merging is not available while a schema is staged, then still shows the last merge that failed", async () => {
+    // GIVEN
+    mockBranch({ branchName: "asset-tag-unique", staged: generateApplyRefusedWire() });
+    mockMergeAttempt(ROLLED_BACK_IN_FINAL_CHECK);
 
+    // WHEN
+    const screen = await renderBranchTab("asset-tag-unique");
+
+    // THEN
+    const band = screen.getByRole("region", { name: "Merge into main" });
+    const lockLine = band.getByText(/^Merging is not available while a schema is staged/);
+    const lastMerge = band.getByText(
+      "The last merge into main was rolled back in the final check: 3 objects failed"
+    );
+    await expect.element(lockLine).toBeVisible();
+    await expect.element(lastMerge).toBeVisible();
+    expect(
+      lockLine.element().compareDocumentPosition(lastMerge.element()) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  test("lists the operations that the last merge left out of each schema change, with the reason", async () => {
+    // GIVEN
+    mockBranch({ branchName: "asset-tag-unique" });
+    mockMergeAttempt(
+      generateMergeApplicationWire({ status: "ROLLED_BACK" }, [
+        generateMergeStepWire({
+          status: "ROLLED_BACK",
+          left_out_operations: [
+            {
+              reason: "ALREADY_EXISTS_ON_DEFAULT_BRANCH",
+              operation: generateSchemaChangeOperation({
+                operation_type: "ELEMENT_ADD",
+                kind: "TestingDevice",
+                element_name: "asset_tag",
+                property_name: null,
+              }),
+            },
+          ],
+        }),
+      ])
+    );
+    const screen = await renderBranchTab("asset-tag-unique");
+    const band = screen.getByRole("region", { name: "Merge into main" });
+
+    // WHEN
+    await band.getByRole("button", { name: "View the details" }).click();
+
+    // THEN
+    await expect.element(band.getByRole("heading", { name: /^Operations left out/ })).toBeVisible();
     await expect
-      .element(screen.getByText(/^Merging is not available while a schema is staged/))
-      .toBeVisible();
-    await expect
-      .element(screen.getByRole("button", { name: "View the staged schema" }))
-      .not.toBeInTheDocument();
+      .element(band.getByRole("listitem").filter({ hasText: /^Add the attribute asset_tag/ }))
+      .toHaveTextContent("Add the attribute asset_tag to TestingDevice · Already exists on default branch");
   });
 
   test("shows a failed apply first, with the migrations it did not apply, then the older refused apply", async () => {

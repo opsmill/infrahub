@@ -6,16 +6,12 @@ import { DateDisplay } from "@/shared/components/display/date-display";
 import { pluralize } from "@/shared/utils/string";
 import { getOffset } from "@/shared/utils/table-pagination";
 
-import type {
-  LeftOutOperation,
-  Page,
-  SchemaChangeStep,
-} from "@/entities/schema-changes/domain/model/schema-change";
+import type { Page, SchemaChangeStep } from "@/entities/schema-changes/domain/model/schema-change";
 import {
   getMigrationErrors,
   getUnrepeatedErrors,
 } from "@/entities/schema-changes/domain/rules/attempt-errors";
-import { getOperationTitle } from "@/entities/schema-changes/domain/rules/schema-operation";
+import { LeftOutOperations } from "@/entities/schema-changes/ui/left-out-operations";
 import { useGetSchemaChangeStepMigrations } from "@/entities/schema-changes/ui/queries/get-schema-change-step-migrations.query";
 import { SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import {
@@ -30,25 +26,6 @@ import { SchemaChangeValidations } from "@/entities/schema-changes/ui/schema-cha
 
 interface StepLocation {
   schemaChangeId: string;
-}
-
-function LeftOutOperations({ leftOut }: { leftOut: LeftOutOperation[] }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <h4 className="flex items-center gap-2 font-medium text-sm">
-        Operations left out
-        <CountBadge count={leftOut.length} variant="pill" />
-      </h4>
-      <ul className="flex flex-col gap-1 text-sm">
-        {leftOut.map(({ operation, reason }) => (
-          <li key={operation.position}>
-            {getOperationTitle(operation)}
-            <span className="text-foreground-muted"> · {formatEnumValue(reason)}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
 }
 
 function StepMigrations({
