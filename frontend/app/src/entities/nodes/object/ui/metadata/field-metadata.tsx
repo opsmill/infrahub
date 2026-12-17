@@ -58,6 +58,7 @@ export function FieldMetadata({
         onOpenChange={setIsEditSheetOpen}
         objectData={objectData}
         fieldSchema={fieldSchema}
+        fieldLabel={fieldLabel}
         metadata={metadata}
       />
     </>

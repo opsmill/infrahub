@@ -118,11 +118,11 @@ The `tab` argument on each helper is a string-literal union (e.g. `BranchDetails
 `FieldMetadata` in `entities/nodes/object/ui/metadata/` is the whole metadata control of one attribute
 or cardinality-one relationship of a node: the lock icon of a protected field, the info button with
 its popover, and the edit button with the side panel it opens. It keeps the open state of the panel,
-so a row only renders it next to the value. A read-only field gets no title, edit button or panel.
+so a row only renders it next to the value. A read-only field gets no title, edit button, or panel.
 
 `FieldMetadataPopover`, in the same folder, is the info button and its popover alone, for metadata that
 users cannot edit where it shows, such as the link to one peer in a list. It shows the source, owner,
-update time and protected status. Pass the metadata object, and optionally a `title` and an `action`. With
+update time, and protected status. Pass the metadata object, and optionally a `title` and an `action`. With
 `revealOnHover`, the button is inside a `HoverReveal`, so it appears while the pointer is over an
 enclosing element with the `HOVER_REVEAL_AREA` class, or while the keyboard focus is inside that
 element: field rows set the class on the row, and relationship list items set it on each item so
@@ -214,6 +214,6 @@ Before adding a component or changing repeated UI behavior:
 | `<div className="flex items-center gap-2">` | `<Row>` from `shared/components/container` |
 | Hardcoding system namespace lists on the client | Backend is authoritative; surface via schema if needed |
 | Duplicating `useState` between page and selector | Single source of truth — see `dev/guidelines/frontend/page-architecture.md` |
-| Repeating the lock icon, the metadata popover and its edit button in each field renderer | `FieldMetadata` inside a `HOVER_REVEAL_AREA` element |
+| Repeating the lock icon, the metadata popover, and its edit button in each attribute row or cardinality-one relationship row | `FieldMetadata` inside a `HOVER_REVEAL_AREA` element |
 | Hand-rolled tab bar with manual active-state CSS | `LinkTab` + `<nav aria-label="Tabs">` — see `dev/guidelines/frontend/route-architecture.md` |
 | `useParams() as { foo: string }` for guaranteed params | `useRequiredParams("foo")` — runtime-checked, no type lie |

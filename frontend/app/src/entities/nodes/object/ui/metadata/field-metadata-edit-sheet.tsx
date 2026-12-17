@@ -8,10 +8,10 @@ import {
   FieldMetadataForm,
   type FieldMetadataFormProps,
 } from "@/entities/nodes/object/ui/metadata/field-metadata-form";
-import { useFieldLabel } from "@/entities/schema/ui/hooks/use-field-label";
 
 interface FieldMetadataEditSheetProps
   extends Pick<FieldMetadataFormProps, "objectData" | "fieldSchema" | "metadata"> {
+  fieldLabel: string;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
 }
@@ -19,11 +19,11 @@ interface FieldMetadataEditSheetProps
 export function FieldMetadataEditSheet({
   isOpen,
   onOpenChange,
+  fieldLabel,
   fieldSchema,
   ...props
 }: FieldMetadataEditSheetProps) {
   const { currentBranch } = useCurrentBranch();
-  const fieldLabel = useFieldLabel(fieldSchema);
   const close = () => onOpenChange(false);
 
   return (
