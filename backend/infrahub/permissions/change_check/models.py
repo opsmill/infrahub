@@ -49,6 +49,9 @@ class OwnerChange:
     node_id: str
     kind: str
     field: str | None = None
+    """None for the node. On a profile or an object template, the owners that it gives to its nodes are under
+    `node_metadata__target_owners`, and the owners that it gives to a field of its nodes under
+    `<field>__target_owners`."""
 
 
 @dataclass(frozen=True)
