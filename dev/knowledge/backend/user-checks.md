@@ -1,10 +1,11 @@
 # User Checks
 
-> Part of: `dev/knowledge/backend/` | Related: [Git Sync](git-sync.md), [Async Tasks](async-tasks.md)
+> Part of: `dev/knowledge/backend/` | Related: [Selective Post-Merge Regeneration](selective-merge-regeneration.md), [Git Push Queue](git-push-queue.md), [Git Sync](git-sync.md), [Async Tasks](async-tasks.md)
 
 How Infrahub decides which members of a check definition run, where it stores the last result of
-each member, and what it deletes. User checks run in two places: a proposed change and an import on
-the default branch. Both execute a member through `git-repository-run-user-check`
+each member, and what it deletes. User checks run in four places: a proposed change, an import on
+the default branch, a merge into the default branch, and a run through the `CoreCheckDefinitionRun`
+mutation. Every one of them executes a member through `git-repository-run-user-check`
 (`git/tasks.py::run_user_check`).
 
 ## Check instances
@@ -15,7 +16,7 @@ conclusion, severity, message and `last_run_at`. The relationship `definition` i
 
 - The kind is `BranchSupportType.LOCAL`, like `CoreArtifact`. A merge never copies the instances of a
   branch to the default branch and never reports a conflict on them; the default branch gets its own
-  from the runs after an import. A branch sees the instances that the default branch had at its branch
+  from the post-merge runs. A branch sees the instances that the default branch had at its branch
   point, so an instance created on the default branch later is visible on the branch only after a
   rebase.
 - `CoreStandardCheck.check_instance_id` links a proposed change result to its instance. It is a Text
@@ -149,13 +150,17 @@ run that outlasts both waits can still write its result after the lock is releas
 ## Runs outside a proposed change
 
 `request-check-definition-run` (`checks/tasks.py::request_check_definition_run`, `CheckDefinitionRunner`)
-runs one definition on one branch for every member, or for `target_members`, which no caller sets yet. It writes the instances through the store, and runs each member with no validator,
+runs one definition on one branch for every member, or for `target_members`. It writes the instances through the store, and runs each member with no validator,
 so it creates no proposed change result. A member named in `target_members` runs as `REQUESTED`, the
 others as `EVERY_MEMBER`; a named node that is not a member is ignored with a log line. A member run
 that raises makes the flow raise `CheckDefinitionRunError` after every member finished. The flow does
 not read the query of the definition, so a definition without one runs when a caller requests it.
 
-The caller:
+`trigger-check-definition-run` (`run_check_definitions`, `CheckDefinitionRunPlanner`) submits one
+run over every member for each definition with a query whose repository the include and exclude
+lists allow, and logs one line per definition without a query.
+
+The callers:
 
 - **Import on the default branch.** `InfrahubRepository.run_imported_check_definitions` submits a run
   over every member for each definition that the import created, or whose definition, dependency
@@ -171,6 +176,15 @@ The caller:
   import of the same or a later commit would not run them again.
   A failure to submit the runs is logged and changes nothing else: it does not replace the import
   error of a failed import, and a successful import still completes and sends its commit event.
+- **Merge into the default branch.** `CheckSelector` selects the definitions and members, as described
+  in [Selective Post-Merge Regeneration](selective-merge-regeneration.md). A fallback to a full
+  regeneration submits `trigger-check-definition-run`, and the barrier holds the runs of a
+  repository whose merges wait for their push.
+- **The `CoreCheckDefinitionRun` mutation** (`graphql/mutations/check_definition.py`). It checks, in
+  this order: the create and update permissions on `CoreCheckInstance` for the branch (before reading
+  the definition, so the error does not reveal which definitions exist), then resolves `id` as an ID or a name. `nodes` is ignored for a global check. The run uses the
+  default workflow priority. A run on the default branch also needs `edit_default_branch`, which the
+  GraphQL checker chain requires for every mutation there.
 
 ## Definitions without a fingerprint or a query
 
@@ -178,11 +192,12 @@ The import writes `fingerprint`, `dependencies` and `dependencies_complete` on t
 A check definition gets no fingerprint when it was created through the API, or before the first
 import after the upgrade.
 
-- A definition without a fingerprint runs every member in every proposed change
-  (`DEFINITION_MISSING_FINGERPRINT`).
+- A definition with a query and without a fingerprint runs every member in every proposed change and
+  after every merge (`DEFINITION_MISSING_FINGERPRINT`). It does not force the other definitions of its
+  repository, and an artifact or generator definition without a fingerprint does not force it.
 - A definition without a query can only come from the API, because the import always sets the query.
   It still runs, because a check reads its query from the Python class. A proposed change runs every
-  member of it. After an import it runs nothing, and the task log records one line
+  member of it. After a merge and after an import it runs nothing, and the task log records one line
   for it: it never gets a fingerprint, so a run on the default branch would not reduce what a proposed
   change runs.
 
@@ -205,12 +220,14 @@ of each definition until it is rebased again, unless an import on the branch wri
 | File | What |
 |---|---|
 | `checks/instances.py` | `CheckInstanceStore`, `keep_one_instance_per_member` |
-| `checks/runner.py`, `tasks.py` | `request-check-definition-run` |
+| `checks/runner.py`, `planner.py`, `tasks.py` | `request-check-definition-run` and `trigger-check-definition-run` |
 | `checks/repository.py` | The repository and commit a check runs from; raises when the repository has no commit |
 | `checks/members.py` | `CheckMemberLoader`: target group members, member nodes for the parameters |
 | `proposed_change/user_checks.py` | Selection, member planning, result deletion, validator store |
 | `proposed_change/tasks.py` | `request_proposed_change_user_checks`, `validate_user_check_definition` |
 | `core/regeneration/member_selection.py`, `members.py` | `MemberSelector`, `member_run_reason` |
 | `core/regeneration/definitions.py` | `GATHER_CHECK_DEFINITIONS`, `parse_check_definitions` |
+| `core/merge/selective_regen/definition_selector/check_selector.py` | `CheckSelector` |
 | `git/integrator.py` | Check fingerprints at import, `run_imported_check_definitions` |
 | `git/tasks.py` | `run_user_check` |
+| `graphql/mutations/check_definition.py` | `CoreCheckDefinitionRun` |

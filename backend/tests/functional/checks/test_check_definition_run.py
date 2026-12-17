@@ -21,7 +21,7 @@ from prefect.client.schemas.filters import FlowFilter, FlowFilterName, FlowRunFi
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.checks.models import CheckDefinitionRunSource, CheckDefinitionRunSummary, RequestCheckDefinitionRun
-from infrahub.checks.tasks import request_check_definition_run
+from infrahub.checks.tasks import request_check_definition_run, run_check_definitions
 from infrahub.context import BranchContext, InfrahubContext
 from infrahub.core.constants import InfrahubKind, ValidatorConclusion
 from infrahub.core.manager import NodeManager
@@ -529,3 +529,52 @@ class TestCheckDefinitionRun(TestInfrahubApp):
             f"The check instance {paul_instance.id} no longer exists on branch {branch!r}, "
             "so the outcome of this run is not stored on it"
         ) in run_flow_messages(caplog)
+
+    async def test_run_of_every_check_definition(
+        self,
+        client: InfrahubClient,
+        infrahub_context: InfrahubContext,
+        branch_data: dict[str, str],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        branch = branch_data["branch"]
+        without_query = await client.create(
+            kind=CoreCheckDefinition,
+            branch=branch,
+            data={
+                "name": "check_without_query",
+                "file_path": "checks/car_overview.py",
+                "class_name": "CarDescription",
+                "repository": branch_data["repository"],
+            },
+        )
+        await without_query.save()
+        before = await self.read_instances(client=client, definition_id=branch_data["global"], branch=branch)
+
+        await run_check_definitions(
+            branch=branch,
+            source=CheckDefinitionRunSource.USER,
+            context=infrahub_context,
+            exclude_repository_ids=[branch_data["repository"]],
+        )
+        excluded = await self.read_instances(client=client, definition_id=branch_data["global"], branch=branch)
+        with caplog.at_level(logging.INFO, logger="prefect.flow_runs"):
+            await run_check_definitions(
+                branch=branch,
+                source=CheckDefinitionRunSource.USER,
+                context=infrahub_context,
+                include_repository_ids=[branch_data["repository"]],
+            )
+        included = await self.read_instances(client=client, definition_id=branch_data["global"], branch=branch)
+
+        assert excluded[None].last_run_at.value == before[None].last_run_at.value
+        before_run_at = before[None].last_run_at.value
+        included_run_at = included[None].last_run_at.value
+        assert before_run_at is not None
+        assert included_run_at is not None
+        assert included_run_at > before_run_at
+        assert await self.read_instances(client=client, definition_id=without_query.id, branch=branch) == {}
+        messages = run_flow_messages(caplog)
+        assert "Skipped the check definition check_without_query because it has no query" in messages
+        assert f"{GLOBAL_DEFINITION} on {branch}: 1 ran: 1 every member" in messages
+        assert f"{TARGETED_DEFINITION} on {branch}: 1 ran: 1 every member" in messages

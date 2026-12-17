@@ -1,0 +1,99 @@
+---
+title: Run a check definition
+---
+
+You can run a check definition on any branch, for every member of its target group or for the members you name, and read the result of each member afterwards. Run one to validate a branch before you open a proposed change, to give an external CI pipeline a pass or fail result for a branch, or to create the stored results on the default branch for a check definition that no merge or import has run yet.
+
+A run updates the check instances (`CoreCheckInstance`) of the branch, which store the last result of the check definition for each member. It does not change the **Checks** tab of a proposed change, even when the branch has one open. For how Infrahub uses check instances to decide which checks run in a proposed change, see [When a check runs](./overview.mdx#when-a-check-runs).
+
+## Before you start
+
+- The account or API token you use needs the `create` and the `update` permission on the `CoreCheckInstance` kind for the branch:
+  - on a branch other than the default branch: `object:Core:CheckInstance:create:allow_other` and `object:Core:CheckInstance:update:allow_other`;
+  - on the default branch: `object:Core:CheckInstance:create:allow_default` and `object:Core:CheckInstance:update:allow_default`, plus `global:edit_default_branch:allow_all`, which mutations that change data on the default branch require.
+
+  A permission with the `allow_all` decision covers both cases. An external CI pipeline that runs checks on the default branch therefore needs an API token with both the object permissions and `global:edit_default_branch:allow_all`. See [Permissions and roles](../deploy-manage/user-management/permissions-roles/overview.mdx).
+- A branch created before the upgrade to a release with selective checks must be rebased before you run a check definition on it, because its schema has no `CoreCheckInstance` kind until then.
+
+## Run the check definition
+
+Send the `CoreCheckDefinitionRun` mutation on the branch you want to validate:
+
+```graphql
+mutation {
+  CoreCheckDefinitionRun(
+    data: { id: "check_device" }
+    wait_until_completion: true
+  ) {
+    ok
+  }
+}
+```
+
+The mutation runs on the branch of the request, like any other mutation. It accepts these arguments:
+
+| Argument | Required | Description |
+|---|---|---|
+| `data.id` | Yes | The ID or the name of the check definition. |
+| `data.nodes` | No | The IDs of the members of the target group to run. When it is empty or omitted, every member runs. Infrahub ignores IDs that are not members of the target group, and ignores the whole list for a global check, which has no target group. |
+| `wait_until_completion` | No | `true` by default: the call returns after every member has run. With `false`, the call returns at once with the ID of the task in `task { id }`, and you follow the run in the task log. |
+
+To run two devices only:
+
+```graphql
+mutation {
+  CoreCheckDefinitionRun(
+    data: {
+      id: "check_device"
+      nodes: ["18703746-7b4d-4b2c-9fe1-c51c2b6a5a6e", "18703746-8a0c-4e3e-8f0c-c51b9a77ce41"]
+    }
+    wait_until_completion: false
+  ) {
+    ok
+    task {
+      id
+    }
+  }
+}
+```
+
+`ok` never reports whether the checks passed. With `wait_until_completion: true`, it reports that every member has run: a check that finds a problem still completes, and records the failure in its check instance. When a member cannot run, for example because its check times out or its file is missing, Infrahub records the conclusion `failure` and the severity `critical` in its check instance, and the mutation returns an error. With `wait_until_completion: false`, it reports only that Infrahub has submitted the run as a task. The checks run afterwards, so follow the task to know when the results are ready.
+
+## Read the results
+
+Query the check instances of the check definition on the same branch:
+
+```graphql
+query {
+  CoreCheckInstance(definition__name__value: "check_device") {
+    edges {
+      node {
+        name { value }
+        object { node { display_label } }
+        conclusion { value }
+        severity { value }
+        message { value }
+        last_run_at { value }
+      }
+    }
+  }
+}
+```
+
+Each check instance has these fields:
+
+| Field | Description |
+|---|---|
+| `name` | The name of the check definition and the display label of the member, separated by a colon. For a global check, the name of the check definition. Infrahub sets the name when it creates the check instance. |
+| `object` | The member the result is for. Empty for a global check. |
+| `conclusion` | `success`, `failure`, or `unknown` when the check has not completed a run. |
+| `severity` | `info` when the check passed, `critical` when it failed or could not run. |
+| `message` | The message of the last run. |
+| `last_run_at` | The time the last run finished. |
+
+In a CI pipeline, fail the job when any check instance of the check definition has the conclusion `failure`.
+
+## Next
+
+- [When a check runs](./overview.mdx#when-a-check-runs): which checks run in a proposed change, and which runs on the default branch create check instances
+- [Declare the files a check depends on](./overview.mdx#declare-the-files-a-check-depends-on): the `watch` key, which limits when a check definition runs every member

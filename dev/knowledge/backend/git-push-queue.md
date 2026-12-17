@@ -50,7 +50,13 @@ and the generated protocols. The transitions are pure functions of
 - The store writes through the node API, so a write emits no node event.
 - A lock not acquired in time raises `DeliveryStateUnavailableError`. A stored value that does not
   match its model raises `DeliveryStateUnreadableError`, which names the repository and the attribute.
-  The JSON values carry a `format` field for a later change of their shape.
+  The JSON values carry a `format` field for a later change of their shape. Raise it when a field is
+  added that an older release would drop without an error, and read the previous format as the new
+  one: `delivery_held_regeneration` is at format 2, which added held check definitions, and reads a
+  format 1 value as format 2 with none. It stores a value without held check definitions as format 1,
+  which the previous release reads, and a value with held check definitions as format 2, which a
+  process of the previous release refuses with `DeliveryStateUnreadableError` instead of dropping
+  them.
 
 ## From a merge to the queue
 
@@ -290,9 +296,9 @@ follow-ups submit any regeneration, so the barrier sees the pending repository.
 `core/merge/regeneration_barrier.py::RegenerationBarrier` acts on the default branch only, and
 admits everything on another branch:
 
-- A generator or artifact definition, or a Python-transform computed attribute, that a repository
-  with pending pushes owns is held in `delivery_held_regeneration`, under the next hold sequence. The
-  rest runs at once. A Python attribute whose owner is not known is held under every pending
+- A generator, artifact or check definition, or a Python-transform computed attribute, that a
+  repository with pending pushes owns is held in `delivery_held_regeneration`, under the next hold
+  sequence. The rest runs at once. A Python attribute whose owner is not known is held under every pending
   repository.
 - A blanket regeneration holds a marker (`widen`) under each pending repository and excludes those
   repositories from the blanket runs.
@@ -425,10 +431,14 @@ repository shows the nine attributes only when the user selects **Extra**.
 ## Rollback
 
 A revert of this code is safe for the data: the nine attributes are additive, and the older code
-ignores them. Two effects remain after a revert:
+ignores them. Three effects remain after a revert:
 
 - Merges still in a queue are never pushed. Push them by hand, or merge again.
 - Held regeneration is never released. Run a full regeneration of the default branch.
+- A revert to the release before held check definitions cannot read the push state of a repository
+  that holds a check definition, so each transition on that repository fails with
+  `DeliveryStateUnreadableError`. Revert once the pending merges of each repository have reached the
+  remote and its held regeneration has been released.
 
 ## Key Files
 
