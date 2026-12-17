@@ -2,6 +2,9 @@
 title: Queries & mutations
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 # Queries & mutations
 
 In GraphQL, a query is used to fetch data and mutations are used to create/update or delete data. In Infrahub, a GraphQL query and 4 mutations will be generated for each model you define in the schema. The name of the query or mutation is based on the namespace and name of the model.
@@ -205,7 +208,7 @@ The format of the mutation to `Create`, `Update` and `Upsert` an object has some
 To `Create`, `Update` or `Upsert` an object, the mutations will have the following properties.
 
 - The input for the mutation must be provided inside `data`.
-- All mutations will return `ok` and `object` to access some information after the mutation has been executed.
+- All mutations will return `ok` and `object` to access some information after the mutation has been executed. They also return `action` and `affected_nodes` when the request selects them, see [Objects a mutation changed](#objects-a-mutation-changed).
 - `Update` mutations require you to provide an `id` or `hfid` to identify the object you want to update.
 - `Upsert` mutations do not require you to provide the `id` or the `hfid`, but enough information needs to be provided for the back-end to uniquely identify the node. Typically this means that all the attribute or relationship values need to be provided that make up the `hfid` or `uniqueness_constraints` of the node.
 
@@ -229,7 +232,7 @@ mutation {
 
 ### Delete
 
-For a `Delete` mutation, we have to provide the `id` or the `hfid` of the node as part of the `data` argument.
+For a `Delete` mutation, we have to provide the `id` or the `hfid` of the node as part of the `data` argument. A `Delete` mutation returns `ok`, and also `affected_nodes` when the request selects it, see [Objects a mutation changed](#objects-a-mutation-changed). It has no `action` field.
 
 ```graphql
 mutation {
@@ -241,7 +244,10 @@ mutation {
 
 ## Objects a mutation changed
 
-From Infrahub 1.13.0, a mutation can return what it changed. Select `action` to learn what the mutation did to the object you sent, and select `affected_nodes` to get the list of objects it created, updated or deleted. Use them, for example, to log the objects that each upsert of a sync run changed, or to detect that a run changed nothing.
+From Infrahub 1.13.0, a mutation can return what it changed. Select `action` to learn what the mutation did to the object you sent, and select `affected_nodes` to get the list of objects it created, updated or deleted. Use them, for example, to log the objects that each upsert of a synchronization script changed, or to detect that a script run changed nothing.
+
+<Tabs groupId="method" queryString>
+  <TabItem value="graphql" label="GraphQL" default>
 
 ```graphql
 mutation {
@@ -259,20 +265,52 @@ mutation {
 }
 ```
 
-Infrahub sets `action` and builds `affected_nodes` only when the request selects them. A request that selects neither field gets the same response as before.
+</TabItem>
+
+  <TabItem value="sdk" label="Python SDK">
+
+```python
+from infrahub_sdk import InfrahubClientSync
+from infrahub_sdk.node import NodeMutationAction
+
+client = InfrahubClientSync(address="http://localhost:8000")
+
+tag = client.create(kind="BuiltinTag", name="blue")
+result = tag.save(allow_upsert=True, report_changes=True)
+
+if result.outcome == NodeMutationAction.UNCHANGED:
+    print("The tag is already up to date")
+
+for affected_node in result.affected_nodes:
+    print(affected_node.action.value, affected_node.kind, affected_node.id, affected_node.display_label)
+```
+
+`result.outcome` holds the value of `action`, and `result.affected_nodes` holds the entries of `affected_nodes`. See [Reporting what a mutation changed](https://docs.infrahub.app/python-sdk/guides/create_update_delete#reporting-what-a-mutation-changed) in the Python SDK guide.
+
+</TabItem>
+</Tabs>
+
+Infrahub sets `action` and builds `affected_nodes` only when the request selects them. A request that selects neither field gets a response without these fields.
 
 ### Mutations that return `action` and `affected_nodes`
 
 | Mutation | `action` | `affected_nodes` |
 |----------|----------|------------------|
-| `Create` | `CREATED` | yes |
-| `Update` | `UPDATED` or `UNCHANGED` | yes |
-| `Upsert` | `CREATED`, `UPDATED` or `UNCHANGED` | yes |
-| `Delete` | no field | yes |
+| `<Kind>Create`, for example `BuiltinTagCreate` | `CREATED` | yes |
+| `<Kind>Update`, for example `BuiltinTagUpdate` | `UPDATED` or `UNCHANGED` | yes |
+| `<Kind>Upsert`, for example `BuiltinTagUpsert` | `CREATED`, `UPDATED` or `UNCHANGED` | yes |
+| `<Kind>Delete`, for example `BuiltinTagDelete` | no field | yes |
 | `RelationshipAdd`, `RelationshipRemove` | `UPDATED` or `UNCHANGED` | yes |
 | `InfrahubUpdateDisplayLabel`, `InfrahubUpdateHFID`, `InfrahubUpdateComputedAttribute` | `UPDATED` or `UNCHANGED` | no field |
 
 `action` is `UNCHANGED` when the mutation records no change on the object you sent. For example, an update that sends the values the object already holds returns `UNCHANGED`, and so does an upsert that finds an existing object and changes nothing. `InfrahubUpdateDisplayLabel`, `InfrahubUpdateHFID` and `InfrahubUpdateComputedAttribute` return `UPDATED` only when the new value differs from the stored value.
+
+The other mutations have neither field. Examples are:
+
+- the branch mutations `BranchCreate`, `BranchUpdate`, `BranchDelete`, `BranchRebase`, `BranchMerge` and `BranchValidate`;
+- `CoreProposedChangeMerge`, `CoreProposedChangeReview` and `CoreProposedChangeRunCheck`;
+- `InfrahubProfilesRefresh`;
+- `SchemaDropdownAdd`, `SchemaDropdownRemove`, `SchemaEnumAdd` and `SchemaEnumRemove`.
 
 ### Entries of `affected_nodes`
 
@@ -286,7 +324,7 @@ The list holds one entry for each object that the mutation created, updated or d
   - the object is listed only because its group membership changed;
   - Infrahub could not load the labels of the object, for example for a peer that was deleted in the same cascade delete.
 
-`action` and `affected_nodes` both use the `InfrahubNodeMutationAction` enum, whose values are `CREATED`, `UPDATED`, `DELETED` and `UNCHANGED`. Only `action` returns `UNCHANGED`, and only the entries of `affected_nodes` return `DELETED`.
+`action` and `affected_nodes` both use the `InfrahubNodeMutationAction` enum, whose values are `CREATED`, `UPDATED`, `DELETED` and `UNCHANGED`. Only `action` can hold `UNCHANGED`, and only an entry of `affected_nodes` can hold `DELETED`.
 
 The list of a delete holds the deleted object, the objects that Infrahub deleted with it because of a cascade delete, and the peers of the deleted object that the delete updated. A peer is listed only when its schema declares the relationship back to the deleted object. The peers of the objects removed by a cascade delete are not listed.
 
@@ -294,14 +332,14 @@ A change of group membership lists the group and each member whose membership ch
 
 ### Empty `affected_nodes`
 
-`affected_nodes` is never null. An empty list `[]` means that the mutation changed no object. For example, an update that sends the values the object already holds returns `[]`.
+`affected_nodes` is never null. An empty list `[]` usually means that the mutation changed no object. For example, an update that sends the values the object already holds returns `[]`. Some mutations change objects that they do not list, so an empty list does not always mean that nothing changed. See [Limits of `affected_nodes`](#limits-of-affected_nodes).
 
-### What `affected_nodes` does not report
+### Limits of `affected_nodes`
 
 - The list has no size limit and no pagination. A large cascade delete returns a long list.
 - The order of the entries is not guaranteed. Compare lists as sets.
 - The list holds only the changes that the mutation itself makes. Changes that Infrahub makes later, in background tasks, are not reported. Examples are computed attributes, display labels and human-friendly IDs that Infrahub recalculates on related objects, and the values that a Profile refresh applies to other objects.
-- With the Python SDK, a save of an object with no local changes still sends the object to Infrahub. The report shows which objects a sync run changed, but it does not make the run faster.
+- With the Python SDK, `save` sends the object to Infrahub even when the object has no local changes. Reporting changes does not reduce the number of requests that a synchronization script sends.
 - Template components and resources that a pool allocates when an object is created are listed with the action `CREATED`. An update, and an upsert of an existing object, do not record them. So when a relationship with `from_pool` allocates a new resource during an update or an upsert of an existing object, the object you sent reports `UPDATED` and the new resource has no `CREATED` entry.
 - A resource that `RelationshipAdd` allocates through `from_pool` has no `CREATED` entry either. It is listed with the action `UPDATED` only when its schema declares the relationship back to the object you sent.
 - IP prefix and IP address mutations can leave out objects they changed:
@@ -310,7 +348,7 @@ A change of group membership lists the group and each member whose membership ch
   - prefixes and addresses that a create, an update or an IP prefix delete moves under a new parent are not listed, and neither are their old and new parents.
 - An object whose display label is the text `n/a` is listed with `display_label` set to null, because Infrahub uses `n/a` as a placeholder for a peer whose labels could not be loaded.
 
-An Infrahub server older than 1.13.0 rejects a request that selects `action` or `affected_nodes` with a validation error, before it changes any data. To request the same report from the Python SDK, pass `report_changes=True` to `save`, `create`, `update` or `delete`.
+An Infrahub server older than 1.13.0 rejects a request that selects `action` or `affected_nodes` with a validation error, before it changes any data. To request the same report from the Python SDK, pass `report_changes=True` to `save`, `create`, `update` or `delete`, as described in [Reporting what a mutation changed](https://docs.infrahub.app/python-sdk/guides/create_update_delete#reporting-what-a-mutation-changed).
 
 ## Branch management
 
