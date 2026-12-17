@@ -18,7 +18,7 @@ from infrahub.trigger.catalogue import builtin_triggers
 from infrahub.webhook.gather import gather_trigger_webhook
 from infrahub.workers.dependencies import get_database
 
-from .placeholder_fingerprint_recorder import PlaceholderFingerprintRecorder
+from .placeholder_fingerprint_recorder import PlaceholderAutomationParser, PlaceholderFingerprintRecorder
 from .setup import gather_all_automations, setup_triggers, template_fingerprint_locks
 
 
@@ -27,7 +27,9 @@ async def trigger_configure_all() -> None:
     log = get_run_logger()
     database = await get_database()
     async with database.start_session() as db:
-        recorder = PlaceholderFingerprintRecorder(repository=TemplateFingerprintRepository(db=db))
+        recorder = PlaceholderFingerprintRecorder(
+            repository=TemplateFingerprintRepository(db=db), parser=PlaceholderAutomationParser()
+        )
         webhook_trigger = await gather_trigger_webhook(db=db)
         computed_attribute_j2_triggers = await gather_trigger_computed_attribute_jinja2()
         (
