@@ -3,7 +3,7 @@ name: what-is-this-pr
 description: >-
   Explains simply the purpose of a pull request. TRIGGER when: the user shares a pull request URL or
   number and asks what it is for, what it does or why it exists. DO NOT TRIGGER when: the user wants
-  bugs found → reviewing-pull-requests.
+  bugs found → reviewing-code.
 argument-hint: <pull request URL or number>
 ---
 
