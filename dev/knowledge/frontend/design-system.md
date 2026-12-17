@@ -20,7 +20,7 @@ Most components wrap `react-aria-components` primitives with Tailwind styling. C
 | `Sheet` | Side-panel overlay; integrates the dismiss guard (see hooks below). |
 | `Popover` (`PopoverDialog`, `PopoverTrigger`) | React-aria popover. See the app-popover duality note below. |
 | `Tooltip` | Hover/focus tooltip with arrow; supports non-interactive triggers. |
-| `Menu` (`MenuItem`, `MenuSection`, `MenuTrigger`) | Dropdown menu. |
+| `Menu` (`MenuItem`, `MenuSection`, `MenuTrigger`) | Dropdown menu. A `MenuItem` shows its `tooltip` only while disabled. Pass `showTooltipWhenEnabled` when an enabled item needs the message too, for example to say that a run covers this node only: the tooltip then opens on hover after its delay and on keyboard focus, and its text becomes the item's accessible description. |
 | `Breadcrumbs` (`Breadcrumb`, `BreadcrumbItem`, loading/error variants) | Trail of links/buttons with `/` separator. |
 | `Select` (`SelectTrigger`, `SelectList`, `SelectItem`) | Styled select built on `ListBox` + `Popover`. |
 | `ListBox` (`ListBoxItem`, `ListBoxLoadMoreItem`) | Virtualized option list with load-more support. |
