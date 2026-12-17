@@ -15,6 +15,7 @@ from .mutations.branch import (
     BranchUpdate,
     BranchValidate,
 )
+from .mutations.check_definition import CheckDefinitionRequestRun
 from .mutations.computed_attribute import RecomputeComputedAttribute, UpdateComputedAttribute
 from .mutations.convert_object_type import ConvertObjectType
 from .mutations.diff import DiffUpdateMutation
@@ -146,6 +147,7 @@ class InfrahubBaseMutation(ObjectType):
     CoreProposedChangeMerge = ProposedChangeMerge.Field()
     CoreProposedChangeReview = ProposedChangeReview.Field()
     CoreGeneratorDefinitionRun = GeneratorDefinitionRequestRun.Field()
+    CoreCheckDefinitionRun = CheckDefinitionRequestRun.Field()
 
     InfrahubIPPrefixPoolGetResource = IPPrefixPoolGetResource.Field()
     InfrahubIPAddressPoolGetResource = IPAddressPoolGetResource.Field()

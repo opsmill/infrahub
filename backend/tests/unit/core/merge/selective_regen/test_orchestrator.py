@@ -44,6 +44,8 @@ REPOSITORY_ID = "repo-1"
 class _RecordingSelector[DefinitionT: DefinitionModel, RequestT](DefinitionSelectorBase[DefinitionT, RequestT]):
     """A selector that returns a canned list and records the arguments select was called with."""
 
+    follows_repository_fallback = True
+
     def __init__(self, result: list[RequestT], *, workflow: WorkflowDefinition) -> None:
         self.result = result
         self.workflow = workflow
@@ -79,6 +81,12 @@ class _RecordingSelector[DefinitionT: DefinitionModel, RequestT](DefinitionSelec
 
     def _build_request(self, *, definition: DefinitionT, target_branch: str, members: list[str]) -> RequestT:
         raise NotImplementedError
+
+
+class _NonFollowingArtifactSelector(ArtifactForcingSelector):
+    """A terminal whose definitions neither feed nor follow the missing-fingerprint repository fallback."""
+
+    follows_repository_fallback = False
 
 
 def _node_diff(*, node_id: str, kind: str, branch: str = TARGET_BRANCH) -> NodeDiff:
@@ -355,3 +363,51 @@ async def test_missing_generator_fingerprint_escalates_a_sibling_artifact_in_the
     ]
     assert [run.target_members for run in generator_runs] == [[]]
     assert [generate.members for generate in artifact_generates] == [[]]
+
+
+def _members_by_entry(plan: SelectiveRegenerationPlan) -> list[list[list[str]]]:
+    return [
+        [
+            request.members if isinstance(request, RequestArtifactDefinitionGenerate) else request.target_members
+            for request in entry.requests
+            if isinstance(request, RequestArtifactDefinitionGenerate | RequestGeneratorDefinitionRun)
+        ]
+        for entry in plan.entries
+    ]
+
+
+async def test_missing_fingerprint_does_not_escalate_a_participant_that_does_not_follow_the_fallback() -> None:
+    """A null-fingerprint generator escalates its repository only for the participants that follow the fallback."""
+    generator_selector = GeneratorForcingSelector(
+        definitions=[_generator(fingerprint=None)], member_ids=["m1"], subscriber_by_member={"m1": "s1"}
+    )
+    non_following = _NonFollowingArtifactSelector(
+        definitions=[_artifact(fingerprint="fp")], member_ids=["m1"], subscriber_by_member={"m1": "s1"}
+    )
+
+    plan = await MergeSelectiveRegeneration(
+        participants=[
+            CascadeSource(generator_selector, output=StubCascadeSourceOutput()),
+            CascadeTerminal(non_following),
+        ],
+        kinds_expander=PassthroughExpander(),
+    ).build_plan(diff_summary=[], target_branch=TARGET_BRANCH)
+
+    assert _members_by_entry(plan) == [[[]], []]
+
+
+async def test_missing_fingerprint_of_a_participant_that_does_not_follow_the_fallback_escalates_nothing() -> None:
+    """Only the definitions of participants that follow the fallback can escalate their repository."""
+    non_following = _NonFollowingArtifactSelector(
+        definitions=[_artifact(fingerprint=None)], member_ids=["m1"], subscriber_by_member={"m1": "s1"}
+    )
+    following = ArtifactForcingSelector(
+        definitions=[_artifact(fingerprint="fp")], member_ids=["m1"], subscriber_by_member={"m1": "s1"}
+    )
+
+    plan = await MergeSelectiveRegeneration(
+        participants=[CascadeTerminal(non_following), CascadeTerminal(following)],
+        kinds_expander=PassthroughExpander(),
+    ).build_plan(diff_summary=[], target_branch=TARGET_BRANCH)
+
+    assert _members_by_entry(plan) == [[], []]

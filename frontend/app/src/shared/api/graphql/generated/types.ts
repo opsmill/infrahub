@@ -1365,6 +1365,19 @@ export type BuiltinTagUpsertInput = {
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
 };
 
+export type CheckDefinitionRequestRun = {
+  __typename: 'CheckDefinitionRequestRun';
+  ok: Maybe<Scalars['Boolean']['output']>;
+  task: Maybe<TaskInfo>;
+};
+
+export type CheckDefinitionRequestRunInput = {
+  /** ID or name of the check definition to run */
+  id?: InputMaybe<Scalars['String']['input']>;
+  /** IDs of the members of the target group to run. Empty or omitted runs every member. IDs that are not members are ignored. Ignored for a global check. */
+  nodes?: InputMaybe<Array<Scalars['String']['input']>>;
+};
+
 /** An enumeration. */
 export const CheckType = {
   ALL: 'ALL',
@@ -20596,6 +20609,7 @@ export type Mutation = {
   CoreCheckDefinitionCreate: Maybe<CoreCheckDefinitionCreate>;
   /** Defines a user-defined check that validates data in a proposed change */
   CoreCheckDefinitionDelete: Maybe<CoreCheckDefinitionDelete>;
+  CoreCheckDefinitionRun: Maybe<CheckDefinitionRequestRun>;
   /** Defines a user-defined check that validates data in a proposed change */
   CoreCheckDefinitionUpdate: Maybe<CoreCheckDefinitionUpdate>;
   /** Defines a user-defined check that validates data in a proposed change */
@@ -21453,6 +21467,13 @@ export type MutationCoreCheckDefinitionCreateArgs = {
 export type MutationCoreCheckDefinitionDeleteArgs = {
   context?: InputMaybe<ContextInput>;
   data: DeleteInput;
+};
+
+
+export type MutationCoreCheckDefinitionRunArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: CheckDefinitionRequestRunInput;
+  wait_until_completion?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 

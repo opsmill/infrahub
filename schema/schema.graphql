@@ -652,6 +652,20 @@ input BuiltinTagUpsertInput {
   subscriber_of_groups: [RelatedNodeInput]
 }
 
+type CheckDefinitionRequestRun {
+  ok: Boolean
+  task: TaskInfo
+}
+
+input CheckDefinitionRequestRunInput {
+  """ID or name of the check definition to run"""
+  id: String
+  """
+  IDs of the members of the target group to run. Empty or omitted runs every member. IDs that are not members are ignored. Ignored for a global check.
+  """
+  nodes: [String!]
+}
+
 """An enumeration."""
 enum CheckType {
   ALL
@@ -10720,6 +10734,14 @@ type Mutation {
   CoreCheckDefinitionCreate(context: ContextInput, data: CoreCheckDefinitionCreateInput!): CoreCheckDefinitionCreate
   """Defines a user-defined check that validates data in a proposed change"""
   CoreCheckDefinitionDelete(context: ContextInput, data: DeleteInput!): CoreCheckDefinitionDelete
+  CoreCheckDefinitionRun(
+    context: ContextInput
+    data: CheckDefinitionRequestRunInput!
+    """
+    Defaults to true: the call returns after every member has run. False returns the task ID at once.
+    """
+    wait_until_completion: Boolean
+  ): CheckDefinitionRequestRun
   """Defines a user-defined check that validates data in a proposed change"""
   CoreCheckDefinitionUpdate(context: ContextInput, data: CoreCheckDefinitionUpdateInput!): CoreCheckDefinitionUpdate
   """Defines a user-defined check that validates data in a proposed change"""

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from infrahub.core.regeneration.members import map_subscribers_by_member
 
@@ -39,10 +39,13 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
 
     The template gates each definition, reconciles it against the members of its live target group,
     resolves which subscribers the diff actually impacted, and drops any definition whose members all
-    fall away. Subclasses supply the kind-specific steps: loading the definitions with their group,
-    fetching that group, deciding a single member's re-render, and building the run request.
+    fall away. A definition without a target group is selected or dropped as a whole. Subclasses supply
+    the kind-specific steps: loading the definitions with their group, fetching that group, deciding a
+    single member's re-render, and building the run request.
     """
 
+    follows_repository_fallback: ClassVar[bool]
+    """Whether every definition of this kind in a repository runs when a definition of that repository has no fingerprint."""
     subscriber_kind: str
     workflow: WorkflowDefinition
     """The workflow that runs this selector's requests."""
@@ -73,7 +76,8 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
         """Return one regeneration request per definition the merge diff requires be reprocessed.
 
         Each request is narrowed to the members whose inputs the diff actually changed; a definition
-        left with no members to render produces no request. Every uncertain signal widens the
+        left with no members to render produces no request, and a selected definition without a target
+        group produces a request with no members. Every uncertain signal widens the
         selection rather than narrows it, so the result never omits a member the merge may have
         affected.
         """
@@ -93,9 +97,13 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
 
             # A definition whose change signal cannot be trusted regenerates all of its members
             # rather than risk narrowing away one the merge affected.
+            repository_trigger = (
+                forced_repositories.get(definition.repository_id) if self.follows_repository_fallback else None
+            )
             candidate_triggers = (
-                forced_repositories.get(definition.repository_id),
+                repository_trigger,
                 dependency_closure_trigger(definition),
+                *self._definition_triggers(definition),
             )
             forced_triggers = [trigger for trigger in candidate_triggers if trigger is not None]
             for trigger in forced_triggers:
@@ -105,6 +113,10 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
             if not (gate_result.selected or forced):
                 continue
             regenerate_all_members = gate_result.regenerate_all_members or forced
+
+            if loaded.group_id is None:
+                requests.append(self._build_request(definition=definition, target_branch=target_branch, members=[]))
+                continue
 
             subscriber_by_member = await self._map_subscribers_by_member(
                 definition=definition, target_branch=target_branch
@@ -158,6 +170,10 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
         without knowing how to merge them.
         """
         return requests
+
+    def _definition_triggers(self, definition: DefinitionT) -> Sequence[RegenerationTrigger]:  # noqa: ARG002
+        """Triggers of this kind that force every member of the definition; none by default."""
+        return ()
 
     def _should_render_member(
         self, *, subscriber: MemberSubscriber | None, regenerate_all_members: bool, impacted: Collection[str]

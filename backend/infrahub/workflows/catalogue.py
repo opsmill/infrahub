@@ -129,6 +129,13 @@ REQUEST_CHECK_DEFINITION_RUN = WorkflowDefinition(
     tags=[WorkflowTag.DATABASE_CHANGE],
 )
 
+TRIGGER_CHECK_DEFINITION_RUN = WorkflowDefinition(
+    name="trigger-check-definition-run",
+    type=WorkflowType.CORE,
+    module="infrahub.checks.tasks",
+    function="run_check_definitions",
+    tags=[WorkflowTag.DATABASE_CHANGE],
+)
 
 REQUEST_GENERATOR_DEFINITION_RUN = WorkflowDefinition(
     name="request-generator-definition-run",
@@ -831,6 +838,7 @@ WORKFLOWS = [
     TRANSFORM_JINJA2_RENDER,
     TRANSFORM_PYTHON_RENDER,
     TRIGGER_ARTIFACT_DEFINITION_GENERATE,
+    TRIGGER_CHECK_DEFINITION_RUN,
     TRIGGER_CONFIGURE_ALL,
     TRIGGER_GENERATOR_DEFINITION_RUN,
     TRIGGER_UPDATE_DISPLAY_LABELS,
