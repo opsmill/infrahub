@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
-from infrahub.core.account import ObjectPermission
+from infrahub.core.account import ObjectPermission, fetch_permissions, fetch_role_permissions
 from infrahub.core.constants import InfrahubKind, PermissionAction, PermissionAppliesTo, PermissionDecision
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
@@ -24,6 +24,7 @@ from infrahub.permissions.manager import PermissionManager
 from infrahub.workers.dependencies import build_change_check, build_database
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.graphql import graphql
+from tests.helpers.ownership import add_node
 from tests.helpers.permissions import define_permissions
 
 if TYPE_CHECKING:
@@ -302,6 +303,52 @@ async def test_permission_stored_without_applies_to_applies_to_all_nodes(
         for permission in permissions.resolver.permissions["object_permissions"]
     ] == [("Tag", "all_objects")]
     assert permissions.has_permission(permission=update_tags)
+
+
+async def test_each_branch_reads_its_own_value_of_applies_to(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+) -> None:
+    """The branch sets owned nodes, then the default branch sets the nodes without owners.
+
+    The permissions of an account and of the anonymous role read the value with the same rules.
+    """
+    permission = await add_node(
+        db=db,
+        kind=InfrahubKind.OBJECTPERMISSION,
+        namespace="Builtin",
+        name="Tag",
+        action=PermissionAction.UPDATE.value,
+        decision=ALLOW_ALL,
+    )
+    role = await add_node(db=db, kind=InfrahubKind.ACCOUNTROLE, name="tag-editor", permissions=[permission])
+    account = await add_node(db=db, kind=InfrahubKind.ACCOUNT, name="tag-editor", password="a-password")
+    await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="tag-editors", roles=[role], members=[account])
+    branch = await create_branch(db=db, branch_name=BRANCH_NAME)
+    for changed_branch, applies_to in (
+        (branch, PermissionAppliesTo.OWNED_OBJECTS),
+        (default_branch, PermissionAppliesTo.OBJECTS_WITHOUT_OWNERS),
+    ):
+        stored = await NodeManager.get_one(
+            db=db, kind=CoreObjectPermission, id=permission.id, branch=changed_branch, raise_on_error=True
+        )
+        stored.applies_to.value = applies_to.value
+        await stored.save(db=db)
+
+    read: dict[str, list[list[str]]] = {}
+    for read_branch in (default_branch, branch):
+        account_permissions = await fetch_permissions(account_id=account.id, db=db, branch=read_branch)
+        role_permissions = await fetch_role_permissions(role_id=role.id, db=db, branch=read_branch)
+        read[read_branch.name] = [
+            [loaded.applies_to for loaded in permissions["object_permissions"]]
+            for permissions in (account_permissions, role_permissions)
+        ]
+
+    assert read == {
+        default_branch.name: [["objects_without_owners"], ["objects_without_owners"]],
+        BRANCH_NAME: [["owned_objects"], ["owned_objects"]],
+    }
 
 
 async def test_each_node_reports_the_decision_for_its_kind_with_one_report_for_the_page(
