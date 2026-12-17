@@ -7,7 +7,6 @@ import {
   canRetry,
   categoryOf,
   checkTypeOf,
-  checkTypesRunBy,
   checkTypesToRun,
   failedCountOf,
   hasFailedToRun,
@@ -127,28 +126,6 @@ describe("check rules", () => {
 
     // THEN
     expect(checkTypes).toEqual(["TEST", "REPOSITORY"]);
-  });
-
-  test("runs only the repository checks for a repository request, not the user-defined checks", () => {
-    // GIVEN
-    const checkType = "REPOSITORY";
-
-    // WHEN
-    const checkTypes = checkTypesRunBy(checkType);
-
-    // THEN
-    expect(checkTypes).toEqual(["REPOSITORY"]);
-  });
-
-  test("runs only the user-defined checks for a user-defined request, not the repository checks", () => {
-    // GIVEN
-    const checkType = "USER";
-
-    // WHEN
-    const checkTypes = checkTypesRunBy(checkType);
-
-    // THEN
-    expect(checkTypes).toEqual(["USER"]);
   });
 
   test("puts a validator of a type this page does not know under System checks", () => {

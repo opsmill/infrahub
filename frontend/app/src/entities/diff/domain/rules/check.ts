@@ -72,6 +72,3 @@ export const checkTypeOf = (
     : CHECK_TYPES[validator.__typename];
 
 export const checkTypesToRun = (checkTypes: CheckType[]): CheckType[] => [...new Set(checkTypes)];
-
-/** The backend runs each requested check type alone, so a request never runs another type. */
-export const checkTypesRunBy = (checkType: CheckType): CheckType[] => [checkType];

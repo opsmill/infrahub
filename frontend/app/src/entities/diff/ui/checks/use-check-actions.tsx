@@ -11,7 +11,6 @@ import { type Category, CHECK_TYPES } from "@/entities/diff/domain/model/check";
 import {
   canRetry,
   checkTypeOf,
-  checkTypesRunBy,
   checkTypesToRun,
   failedCountOf,
   hasFailedToRun,
@@ -57,7 +56,7 @@ type RunEntry = { request: Omit<RunCheckParams, "proposedChangeId">; scope: RunS
 
 const runOfType = (checkType: CheckType): RunEntry => ({
   request: { checkType },
-  scope: { checkTypes: checkTypesRunBy(checkType), checkCount: 0, failedOnly: false },
+  scope: { checkTypes: [checkType], checkCount: 0, failedOnly: false },
 });
 
 function toastStarted(message: string, proposedChangeId: string) {
@@ -163,10 +162,8 @@ export function useCheckActions({
     return definitions.some(hasFailedToRun) ? NO_FAILED_CHECK : NOTHING_FAILED;
   };
 
-  const isRunBy = (checkTypes: CheckType[]) => {
-    const types = checkTypes.flatMap(checkTypesRunBy);
-    return (v: ValidatorItem) => types.includes(checkTypeOf(v)) && isBusy(v);
-  };
+  const isRunBy = (checkTypes: CheckType[]) => (v: ValidatorItem) =>
+    checkTypes.includes(checkTypeOf(v)) && isBusy(v);
 
   const retryLabel = (failed: number) =>
     failed > 0 ? `Retry ${formatNumberDisplay(failed)} failed` : "Retry failed";

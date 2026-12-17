@@ -15,7 +15,10 @@ type RowScope = Exclude<CheckType, "ALL" | "ARTIFACT">;
 
 export type RunTextScope = RowScope | `group:${CategoryId}`;
 
-/** A validator row other than an artifact definition's runs every check of its type, so its texts name that type. */
+/**
+ * The run texts of each check category, and of each validator row other than an artifact definition's, which runs
+ * every check of its type.
+ */
 export const RUN_TEXTS: Record<RunTextScope, RunText> = {
   GENERATOR: {
     label: "Run all generator checks",
