@@ -8,7 +8,7 @@ from infrahub.core.schema.attribute_parameters import NumberPoolRangeParameters
 from infrahub.pools.number_ranges import allocation_bounds
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Awaitable, Callable, Sequence
 
     from infrahub.core.timestamp import Timestamp
 
@@ -98,16 +98,23 @@ class NumberPoolRangeReconciler[RangeT: StoredRange, PoolT: Identified]:
         declared: Sequence[NumberPoolRangeParameters],
         at: Timestamp | None = None,
         user_id: str = SYSTEM_USER_ID,
+        before_delete: Callable[[list[RangeT]], Awaitable[None]] | None = None,
     ) -> RangeReconciliation[RangeT]:
         """Make the pool hold exactly the declared ranges, leaving the numbers it has handed out untouched.
 
         A stored range declared again with the same bounds is kept, with its weight rewritten when it differs. Every
         other declared range is created and every other stored range is deleted, so a range never changes bounds.
+
+        Args:
+            before_delete: Runs with the ranges to delete before the first write, when there are any.
+
         """
         pool_id = pool.get_id()
         stored_ranges = list(await self.range_store.get_ranges(pool_id=pool_id))
         stored_by_id = {item.get_id(): item for item in stored_ranges}
         changes = self._plan_changes(declared=declared, stored_by_id=stored_by_id)
+        if before_delete is not None and changes.to_delete:
+            await before_delete([stored_by_id[range_id] for range_id in changes.to_delete])
 
         deleted: list[RangeT] = []
         for range_id in changes.to_delete:

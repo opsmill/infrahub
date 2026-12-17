@@ -270,9 +270,13 @@ The helpers are in `graphql/mutations/main.py`:
   through `mutate_update_object()`. For IP addresses and IP prefixes, the call comes before the reconciliation, so
   the parent that the reconciliation sets is not in the set.
 - A mutation that adds values to the input before the write passes the names that the user sent as `sent_fields`,
-  so these values are not in the set: the values that the analysis of a GraphQL query gives, and the default
-  namespace of an IP address or an IP prefix create.
+  so these values are not in the set: the values that the analysis of a GraphQL query gives, the default
+  namespace of an IP address or an IP prefix create, and the bounds that a number pool create copies from its
+  ranges.
 - The deletes of number pools and of number pool ranges pass `check_delete()` to `NodeManager.delete()`.
+- The create and the update of a number pool check the ranges that the reconciliation writes, in their own calls.
+  The ranges that it deletes are in a call before the first delete. The ranges that it creates and updates are in
+  a call after the writes, with `start`, `end`, `allocation_weight` and `pool`.
 - A new mutation that writes a node must call the check in the same way, through `run_change_check()`,
   `check_create()` or `check_delete()`.
 - `create_node()` without `change_check` runs no check, so a create outside a GraphQL mutation is not checked.
