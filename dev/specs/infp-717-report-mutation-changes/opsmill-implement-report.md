@@ -6,10 +6,10 @@
 |------|-------|
 | Feature | Report what a mutation changed (`action`, `affected_nodes`, SDK `report_changes`) |
 | Spec directory | `dev/specs/infp-717-report-mutation-changes` |
-| Infrahub branch | `pog-report-mutation-changes-ifc-3763`, base commit `4570acedd8` (the spec commit on `feat-mutation-idempotency-markers-ifc-3721`, on top of `develop` at `3f64812f26`), head commit before this report `bc42bc6dfa` |
-| SDK branch | `pog-report-changes-ihs-328` in `python_sdk/`, base `origin/infrahub-develop` (`cf7394a6`), head `456eefb5` |
+| Infrahub branch | `pog-report-mutation-changes-ifc-3763`, on top of `develop` at `76da87a8c3` since the second rebase (2026-12-17). Its first commit is the spec commit, now `e83b8f0f94`; its last commit points `python_sdk` to the SDK branch head. |
+| SDK branch | `pog-report-changes-ihs-328` in `python_sdk/`, on top of `origin/infrahub-develop` at `0f4591f9` since the second rebase, head `eb6c3677` |
 | Wall-clock time | About 2 hours 55 minutes for the implementation and review (12:08 to 15:04 UTC, 2026-12-15), then the rebase onto `develop` (see below) |
-| Status | DONE for every task this run was allowed to do. Neither branch is pushed and no pull request is open. |
+| Status | DONE for every task this run was allowed to do. The commit SHAs in the chunk ledger, the evidence and the first rebase section are from before the second rebase; the section "Follow-up round" lists the current ones. |
 
 ## Chunk ledger
 
@@ -109,7 +109,7 @@ Checks after the rebase (UTC):
 
 Review mode: plugin (pr-review-toolkit)
 
-Five reviewers ran in parallel (code-reviewer, pr-test-analyzer, silent-failure-hunter, type-design-analyzer, comment-analyzer), then code-simplifier on its own. None reported a high-severity finding, so no fix was made during the review. Every finding below is deferred.
+Five reviewers ran in parallel (code-reviewer, pr-test-analyzer, silent-failure-hunter, type-design-analyzer, comment-analyzer), then code-simplifier on its own. None reported a high-severity finding, so no fix was made during the review. The section "Follow-up round" says which findings were fixed afterwards.
 
 | Severity | Repository | File | Finding |
 |----------|------------|------|---------|
@@ -145,10 +145,51 @@ Five reviewers ran in parallel (code-reviewer, pr-test-analyzer, silent-failure-
 - **Review finding triage.** No finding was rated high, so nothing was fixed in the review phase. The medium SDK finding on validation errors before the store update is the closest to a spec requirement (the response is applied before an error is raised); it needs a malformed server response to happen.
 - **Upstream tracking removed.** `git switch -c` set the new branches to track `origin/feat-mutation-idempotency-markers-ifc-3721` and `origin/infrahub-develop`. The tracking was removed so that a bare `git push` cannot publish to those branches.
 
+## Follow-up round (2026-12-17)
+
+The user decided the open questions and chose the review findings to fix.
+
+### Decisions
+
+- **`affected_nodes` is never null.** The field is `[InfrahubAffectedNode!]!` on every payload that has it. The server returns `[]` when no object changed, and also when the request built no events, which happens only for internal code without an account session. The SDK reads the field as a required list and has no special handling: the private `_create` and `_update` are gone and `save` calls the public `create` and `update` again. FR-011, both contracts, data-model.md, plan.md, research.md (R5) and quickstart.md were updated in the same commit. This replaces the earlier review finding on validation errors before the store update and the null tests.
+- **"node" or "object".** Each set of docs keeps the term it already uses: "object" in the Infrahub docs page and changelog fragment, "node" in the SDK guides. API names do not change.
+- **Inherited data on a user branch.** Reproduced on `develop` without this feature; filed as [INBOX-550](https://opsmill.atlassian.net/browse/INBOX-550).
+- **`collect_ancestors` in `RelationshipRemove`.** Not dead code: the ancestors are loaded but not passed to `GroupMemberRemovedEvent`. Filed as [INBOX-551](https://opsmill.atlassian.net/browse/INBOX-551).
+- **Optional fields of the GraphQL request context.** Filed as a tech debt item in Notion: [Make the background tasks, the event service and the account session required in the GraphQL request context](https://app.notion.com/p/439228b8302581cb84b7f15438e39f48).
+- **Profiles are not listed.** A `RelationshipAdd` of a new profile lists only the source, because Infrahub sends no `NodeUpdatedEvent` for the profile. The user accepted this as it is.
+
+### Review findings fixed
+
+All medium findings except the two that the null decision removed, and these low findings: the docstrings, the `hfid` note in the docs, the changelog sentence, the older-server test comment and order, the shared test helper and the stricter check in `test_action.py`, the `created` parameter, the renamed flag (`labels_from_node_changelog`), the tuple in `MutationReport`, the enum mapping tests, and a test for the members of a group removed by cascade delete. A report with an invalid `action` now raises `InvalidResponseError` in the SDK. Not fixed: the code-simplifier suggestions, and the builders that the display label, HFID and computed attribute mutations create without calling (data-model.md asks for them).
+
+Commit `6b17790220` updates a unit test to expect the tuple that the next commit `5c1d2ca829` introduces, so that test fails on `6b17790220` alone; the branch head passes.
+
+### Commits
+
+| Repository | Commits |
+|------------|---------|
+| SDK | `2046a2d1` (required list, no null handling), `38c0b076` (tests), `eb6c3677` (docs) |
+| Infrahub | `f8801956e0` (non-null field, spec documents), `00faf54f14` (wording), `e73ee41454` (type test), `6b17790220`, `5c1d2ca829`, `897316dc8d` (review fixes), `1619418cca` (`python_sdk` pointer) |
+
+### Second rebase
+
+Both branches were rebased on 2026-12-17: the SDK branch onto `origin/infrahub-develop` (`0f4591f9`) with no conflict, the Infrahub branch, spec commit included, onto `origin/develop` (`76da87a8c3`). The only conflicts were in `frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts`, resolved at each commit by taking `develop`'s version and running `pnpm codegen` and `pnpm codegen:graphql` again. At the head, regenerating `schema/schema.graphql` and the frontend types changes no file.
+
+### Checks (UTC, 2026-12-17)
+
+| Check | Command | Time | Result |
+|-------|---------|------|--------|
+| SDK unit tests, new tests included | `( cd python_sdk && uv run pytest tests/unit -q -n 4 )` | 10:27Z | `3536 passed, 2 skipped, 1 xfailed` |
+| SDK format, lint, docs | `( cd python_sdk && uv run invoke format lint-code docs-validate )` | 10:27Z | `All checks passed!`, docs exit 0 |
+| SDK against Infrahub 1.12.6, both orders | `( cd python_sdk && uv run pytest tests/integration/test_node_report_changes_older_server.py -v )` | 09:11Z and 09:12Z | `2 passed` each time |
+| Regression (T035 scope), before the second rebase | `INFRAHUB_USE_TEST_CONTAINERS=true uv run pytest -n 2 --dist loadscope -o session_timeout=3600 backend/tests/component/graphql/mutations backend/tests/component/graphql/test_manager.py backend/tests/component/core` | 10:19:32Z | `4061 passed, 21 skipped, 12 xfailed, 1 xpassed` |
+| Feature unit, component and functional tests after the second rebase | `INFRAHUB_USE_TEST_CONTAINERS=true uv run pytest -n 0 backend/tests/unit/events/test_affected_nodes.py backend/tests/unit/graphql/test_mutation_report.py backend/tests/component/graphql/mutations/report_changes/ backend/tests/component/graphql/test_manager.py backend/tests/functional/graphql/test_sdk_report_changes.py` | 10:36:45Z | `106 passed` |
+| Infrahub lint | `uv run invoke lint` | 10:38Z | 34 errors, all in the `develop` files under `dev/specs/ifc-2167-placeholder-automations/benchmark-data/` |
+| Infrahub generated files | `uv run invoke docs.validate` | 10:38Z | exit 0 |
+
 ## Next steps
 
-1. Review both branches.
-2. Decide the questions in "Decisions to revisit", in particular "node" or "object".
-3. Decide which deferred review findings to fix before the pull requests; the medium SDK validation finding and the test gaps are the main candidates.
-4. Approve the pull request descriptions, then push the SDK branch and open its pull request against `infrahub-develop` (T049, T050).
-5. Push the Infrahub branch and open its pull request against `develop` (T052), run `/pre-ci`, and update the `python_sdk` pointer after the SDK pull request merges (T053).
+1. Run `/pre-ci`.
+2. Push the SDK branch and open its draft pull request against `infrahub-develop` (T049).
+3. Push the Infrahub branch and open its draft pull request against `develop` (T052); it replaces #12026, which is closed with a comment once the new pull request is open.
+4. When the SDK pull request merges, point `python_sdk` to the merged commit (T053), and add the pull request link to the Notion tech debt item.
