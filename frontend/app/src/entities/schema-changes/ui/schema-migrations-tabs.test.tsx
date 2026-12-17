@@ -253,10 +253,11 @@ describe("Schema migrations tab", () => {
   });
 
   test("opens the schema change that the URL selects in the branch tab", async () => {
+    // GIVEN
+    const url = `/branches/${SOURCE_BRANCH}/schema-migrations?schema_change=change-1`;
+
     // WHEN
-    const component = await renderBranchDetails(
-      `/branches/${SOURCE_BRANCH}/schema-migrations?schema_change=change-1`
-    );
+    const component = await renderBranchDetails(url);
 
     // THEN
     await expect
@@ -303,8 +304,11 @@ describe("Schema migrations tab", () => {
   });
 
   test("follows the Schema tab of a proposed change and counts the schema changes of its source branch", async () => {
+    // GIVEN
+    const url = "/proposed-changes/pc-1/schema-migrations";
+
     // WHEN
-    const component = await renderProposedChange("/proposed-changes/pc-1/schema-migrations");
+    const component = await renderProposedChange(url);
 
     // THEN
     await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
@@ -374,6 +378,14 @@ describe("Schema migrations tab", () => {
     await expect
       .element(component.getByRole("button", { name: /^Discard/ }))
       .not.toBeInTheDocument();
+  });
+
+  test("leads from a staged schema change selected on a proposed change to the newest schema change", async () => {
+    // GIVEN
+    mockHistoryWithStaged();
+    const component = await renderProposedChange(
+      "/proposed-changes/pc-1/schema-migrations?schema_change=staged-1"
+    );
 
     // WHEN
     await component.getByRole("button", { name: "View the newest schema change" }).click();

@@ -15,34 +15,46 @@ import {
 
 describe("getMergeAttemptSentence", () => {
   test("says how the last merge ended and where it stopped", () => {
-    expect(getMergeAttemptSentence(mapToMergeApplication(REFUSED_BEFORE_FIRST_WRITE), "main")).toBe(
-      "The last merge into main was refused before the first write"
+    // GIVEN
+    const applications = [
+      REFUSED_BEFORE_FIRST_WRITE,
+      ROLLED_BACK_IN_FINAL_CHECK,
+      ROLLED_BACK_IN_MIGRATION,
+      generateMergeApplicationWire({ status: "FAILED" }, []),
+    ].map(mapToMergeApplication);
+
+    // WHEN
+    const sentences = applications.map((application) =>
+      getMergeAttemptSentence(application, "main")
     );
-    expect(getMergeAttemptSentence(mapToMergeApplication(ROLLED_BACK_IN_FINAL_CHECK), "main")).toBe(
-      "The last merge into main was rolled back in the final check: 3 objects failed"
-    );
-    expect(getMergeAttemptSentence(mapToMergeApplication(ROLLED_BACK_IN_MIGRATION), "main")).toBe(
-      "The last merge into main was rolled back in a migration of 00002"
-    );
-    expect(
-      getMergeAttemptSentence(
-        mapToMergeApplication(generateMergeApplicationWire({ status: "FAILED" }, [])),
-        "main"
-      )
-    ).toBe("The last merge into main failed");
+
+    // THEN
+    expect(sentences).toEqual([
+      "The last merge into main was refused before the first write",
+      "The last merge into main was rolled back in the final check: 3 objects failed",
+      "The last merge into main was rolled back in a migration of 00002",
+      "The last merge into main failed",
+    ]);
   });
 });
 
 describe("getMergeStepRowText", () => {
   test("says what happened to the schema change, with a reason when the status needs one", () => {
-    expect(getMergeStepRowText("ROLLED_BACK", "main")).toEqual({
+    // GIVEN
+    const statuses = ["ROLLED_BACK", "NOT_REACHED", "FAILED"] as const;
+
+    // WHEN
+    const [rolledBack, notReached, failed] = statuses.map((status) =>
+      getMergeStepRowText(status, "main")
+    );
+
+    // THEN
+    expect(rolledBack).toEqual({
       title: "Rolled back in the last merge into main",
       reason: "The merge ran this schema change, then undid it: main is unchanged.",
     });
-    expect(getMergeStepRowText("NOT_REACHED", "main").title).toBe(
-      "Not reached in the last merge into main"
-    );
-    expect(getMergeStepRowText("FAILED", "main")).toEqual({
+    expect(notReached?.title).toBe("Not reached in the last merge into main");
+    expect(failed).toEqual({
       title: "Failed in the last merge into main",
       reason: null,
     });

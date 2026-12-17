@@ -183,7 +183,7 @@ describe("the result of the merge into the default branch", () => {
     );
   });
 
-  test("says where the merge would stop, selects that schema change, and gives each row its place in the merge", async () => {
+  test("says where the merge would stop, and gives each row its place in the merge", async () => {
     // GIVEN
     mockResult(
       generateBeforeMergeResultWire({}, [
@@ -211,6 +211,22 @@ describe("the result of the merge into the default branch", () => {
     await expect
       .element(history.getByRole("button", { name: /00001/ }))
       .toMatchTextContent("1 of 2 in the merge");
+  });
+
+  test("selects the schema change where the merge would stop", async () => {
+    // GIVEN
+    mockResult(
+      generateBeforeMergeResultWire({}, [
+        generateWouldFailStepWire({
+          id: "step-1",
+          position: 0,
+          schema_change: { id: "change-1", branch: SOURCE_BRANCH, version: 1 },
+        }),
+        generateBeforeMergeStepWire({ id: "step-2", position: 1 }),
+      ])
+    );
+    const component = await renderProposedChangeTab();
+    const band = component.getByRole("region", { name: "Merge into main" });
 
     // WHEN
     await band.getByRole("button", { name: "00001" }).click();
@@ -384,7 +400,7 @@ describe("the result of the merge into the default branch", () => {
     await expect.element(component.getByText("Out of memory").first()).toBeVisible();
   });
 
-  test("shows the objects of the default branch that an operation would make fail, ten at a time, linked to the default branch", async () => {
+  test("shows the objects of the default branch that an operation would make fail, linked to the default branch", async () => {
     // GIVEN
     mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
     failingNodesApiMock.mockResolvedValue(
@@ -409,6 +425,20 @@ describe("the result of the merge into the default branch", () => {
     await expect
       .element(component.getByText("The check kept 12 of the 37 objects that would fail."))
       .toBeVisible();
+  });
+
+  test("shows the next ten objects of the default branch that an operation would make fail", async () => {
+    // GIVEN
+    mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
+    failingNodesApiMock.mockResolvedValue(
+      generateBeforeMergeFailingNodesApiResult(generateFailingNodeWires(2, 11), 12)
+    );
+    const component = await renderProposedChangeTab();
+    const operations = component.getByRole("region", { name: "2 operations" });
+    await operations
+      .getByRole("button", { name: new RegExp(OPERATION_TITLE) })
+      .first()
+      .click();
 
     // WHEN
     await component
@@ -429,7 +459,34 @@ describe("the result of the merge into the default branch", () => {
     );
   });
 
-  test("shows an operation that the merge leaves out, and the migrations another one would run on the default branch", async () => {
+  test("shows an operation that the merge leaves out, and the objects another one would change on the default branch", async () => {
+    // GIVEN
+    mockResult(
+      generateBeforeMergeResultWire({}, [
+        generateBeforeMergeStepWire({
+          left_out_operations: [
+            {
+              reason: "ALREADY_EXISTS_ON_DEFAULT_BRANCH",
+              operation: generateSchemaChangeOperation({ position: 1 }),
+            },
+          ],
+          migrations: { count: 1, edges: [{ node: generateBeforeMergeMigrationWire() }] },
+        }),
+      ])
+    );
+
+    // WHEN
+    const component = await renderProposedChangeTab();
+
+    // THEN
+    const operations = component.getByRole("region", { name: "2 operations" });
+    await expect
+      .element(operations.getByRole("button", { name: new RegExp(OPERATION_TITLE) }).first())
+      .toMatchTextContent("would change 120 objects on main");
+    await expect.element(operations.getByText("left out on main")).toBeVisible();
+  });
+
+  test("lists the migrations that an operation would run on the default branch", async () => {
     // GIVEN
     mockResult(
       generateBeforeMergeResultWire({}, [
@@ -447,12 +504,6 @@ describe("the result of the merge into the default branch", () => {
     const component = await renderProposedChangeTab();
     const operations = component.getByRole("region", { name: "2 operations" });
 
-    // THEN
-    await expect
-      .element(operations.getByRole("button", { name: new RegExp(OPERATION_TITLE) }).first())
-      .toMatchTextContent("would change 120 objects on main");
-    await expect.element(operations.getByText("left out on main")).toBeVisible();
-
     // WHEN
     await operations
       .getByRole("button", { name: new RegExp(OPERATION_TITLE) })
@@ -464,6 +515,29 @@ describe("the result of the merge into the default branch", () => {
     await expect
       .element(component.getByText("would change 120 objects of InfraDevice"))
       .toBeVisible();
+  });
+
+  test("says why the merge leaves an operation out", async () => {
+    // GIVEN
+    mockResult(
+      generateBeforeMergeResultWire({}, [
+        generateBeforeMergeStepWire({
+          left_out_operations: [
+            {
+              reason: "ALREADY_EXISTS_ON_DEFAULT_BRANCH",
+              operation: generateSchemaChangeOperation({ position: 1 }),
+            },
+          ],
+          migrations: { count: 1, edges: [{ node: generateBeforeMergeMigrationWire() }] },
+        }),
+      ])
+    );
+    const component = await renderProposedChangeTab();
+    const operations = component.getByRole("region", { name: "2 operations" });
+    await operations
+      .getByRole("button", { name: new RegExp(OPERATION_TITLE) })
+      .first()
+      .click();
 
     // WHEN
     await operations.getByText("left out on main").click();
@@ -503,9 +577,7 @@ describe("the result of the merge into the default branch", () => {
     const band = component.getByRole("region", { name: "Merge into trunk" });
     await expect.element(band).toBeVisible();
     await expect
-      .element(
-        component.getByRole("list", { name: "Operations of the merge by outcome on trunk" })
-      )
+      .element(component.getByRole("list", { name: "Operations of the merge by outcome on trunk" }))
       .toBeVisible();
     expect(document.body.textContent).not.toMatch(/\bmain\b/);
   });

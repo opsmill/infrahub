@@ -25,44 +25,73 @@ const map = mapToMergeApplication;
 
 describe("isMergeAttemptShown", () => {
   test("shows a merge that ended without changing the default branch", () => {
-    expect(isMergeAttemptShown(map(REFUSED_BEFORE_FIRST_WRITE))).toBe(true);
-    expect(isMergeAttemptShown(map(ROLLED_BACK_IN_MIGRATION))).toBe(true);
-    expect(isMergeAttemptShown(map(generateMergeApplicationWire({ status: "FAILED" })))).toBe(true);
+    // GIVEN
+    const applications = [
+      map(REFUSED_BEFORE_FIRST_WRITE),
+      map(ROLLED_BACK_IN_MIGRATION),
+      map(generateMergeApplicationWire({ status: "FAILED" })),
+    ];
+
+    // WHEN
+    const shown = applications.map(isMergeAttemptShown);
+
+    // THEN
+    expect(shown).toEqual([true, true, true]);
   });
 
   test("shows nothing when no merge is stored, or the merge runs or applied", () => {
-    expect(isMergeAttemptShown(null)).toBe(false);
-    expect(isMergeAttemptShown(map(generateMergeApplicationWire({ status: "APPLIED" })))).toBe(
-      false
-    );
-    expect(isMergeAttemptShown(map(generateMergeApplicationWire({ status: "RUNNING" })))).toBe(
-      false
-    );
+    // GIVEN
+    const applications = [
+      null,
+      map(generateMergeApplicationWire({ status: "APPLIED" })),
+      map(generateMergeApplicationWire({ status: "RUNNING" })),
+    ];
+
+    // WHEN
+    const shown = applications.map(isMergeAttemptShown);
+
+    // THEN
+    expect(shown).toEqual([false, false, false]);
   });
 });
 
 describe("getMergeAttemptPlace", () => {
   test("a refused merge stopped before its first write, and stores no failing objects", () => {
+    // GIVEN
     const application = map(REFUSED_BEFORE_FIRST_WRITE);
 
-    expect(getMergeAttemptPlace(application)).toBe("BEFORE_FIRST_WRITE");
+    // WHEN
+    const place = getMergeAttemptPlace(application);
+
+    // THEN
+    expect(place).toBe("BEFORE_FIRST_WRITE");
     expect(countFinalCheckFailingObjects(application)).toBe(0);
     expect(countStepsByStatus(application)).toEqual([{ status: "NOT_REACHED", count: 1 }]);
   });
 
   test("a merge rolled back in the final check counts the objects that failed it", () => {
+    // GIVEN
     const application = map(ROLLED_BACK_IN_FINAL_CHECK);
 
-    expect(getMergeAttemptPlace(application)).toBe("FINAL_CHECK");
+    // WHEN
+    const place = getMergeAttemptPlace(application);
+
+    // THEN
+    expect(place).toBe("FINAL_CHECK");
     expect(countFinalCheckFailingObjects(application)).toBe(3);
     expect(getFailedStep(application)).toBeNull();
     expect(countStepsByStatus(application)).toEqual([{ status: "ROLLED_BACK", count: 2 }]);
   });
 
   test("a merge rolled back in a migration names the step that failed", () => {
+    // GIVEN
     const application = map(ROLLED_BACK_IN_MIGRATION);
 
-    expect(getMergeAttemptPlace(application)).toBe("MIGRATION");
+    // WHEN
+    const place = getMergeAttemptPlace(application);
+
+    // THEN
+    expect(place).toBe("MIGRATION");
     expect(getFailedStep(application)?.schema_change?.version).toBe(2);
     expect(countStepsByStatus(application)).toEqual([
       { status: "ROLLED_BACK", count: 1 },
@@ -72,42 +101,50 @@ describe("getMergeAttemptPlace", () => {
   });
 
   test("a rolled back merge with no failed step or validation has no known place", () => {
-    expect(
-      getMergeAttemptPlace(map(generateMergeApplicationWire({ status: "ROLLED_BACK" })))
-    ).toBeNull();
+    // GIVEN
+    const application = map(generateMergeApplicationWire({ status: "ROLLED_BACK" }));
+
+    // WHEN
+    const place = getMergeAttemptPlace(application);
+
+    // THEN
+    expect(place).toBeNull();
   });
 });
 
 describe("getNotAppliedMigrations", () => {
   test("keeps the failed, cancelled and rolled back migrations", () => {
+    // GIVEN
     const migrations = (["APPLIED", "FAILED", "CANCELLED", "ROLLED_BACK", "WAITING"] as const).map(
       (status) => generateSchemaChangeMigration({ id: status, status })
     );
 
-    expect(getNotAppliedMigrations(migrations).map(({ id }) => id)).toEqual([
-      "FAILED",
-      "CANCELLED",
-      "ROLLED_BACK",
-    ]);
+    // WHEN
+    const notApplied = getNotAppliedMigrations(migrations);
+
+    // THEN
+    expect(notApplied.map(({ id }) => id)).toEqual(["FAILED", "CANCELLED", "ROLLED_BACK"]);
   });
 });
 
 describe("findRevisionMergeStep", () => {
   test("finds the step of a revision of the branch by its ID, or by its branch and version", () => {
+    // GIVEN
     const application = map(ROLLED_BACK_IN_FINAL_CHECK);
 
-    expect(
-      findRevisionMergeStep(application, { id: "change-2", version: 2 }, "asset-tag-unique")?.id
-    ).toBe("merge-step-2");
-    expect(
-      findRevisionMergeStep(application, { id: "other-id", version: 1 }, "asset-tag-unique")?.id
-    ).toBe("merge-step-1");
-    expect(
-      findRevisionMergeStep(application, { id: "x", version: 9 }, "asset-tag-unique")
-    ).toBeNull();
+    // WHEN
+    const steps = [
+      findRevisionMergeStep(application, { id: "change-2", version: 2 }, "asset-tag-unique"),
+      findRevisionMergeStep(application, { id: "other-id", version: 1 }, "asset-tag-unique"),
+      findRevisionMergeStep(application, { id: "x", version: 9 }, "asset-tag-unique"),
+    ];
+
+    // THEN
+    expect(steps.map((step) => step?.id ?? null)).toEqual(["merge-step-2", "merge-step-1", null]);
   });
 
   test("does not take a step that applies a schema change of the default branch to the branch", () => {
+    // GIVEN
     const application = map(
       generateMergeApplicationWire({}, [
         generateMergeStepWire({
@@ -117,23 +154,30 @@ describe("findRevisionMergeStep", () => {
       ])
     );
 
-    expect(findRevisionMergeStep(application, { id: "change-1", version: 1 }, "main")).toBeNull();
+    // WHEN
+    const step = findRevisionMergeStep(application, { id: "change-1", version: 1 }, "main");
+
+    // THEN
+    expect(step).toBeNull();
   });
 });
 
 describe("isCheckedAfterAttempt", () => {
   test("is true only for a check that ran after the last merge that did not change main ended", () => {
+    // GIVEN
     const attempt = map(ROLLED_BACK_IN_FINAL_CHECK);
+    const applied = map(generateMergeApplicationWire({ status: "APPLIED" }));
 
-    expect(isCheckedAfterAttempt("2026-12-15T13:00:00Z", attempt)).toBe(true);
-    expect(isCheckedAfterAttempt("2026-12-15T12:31:30Z", attempt)).toBe(false);
-    expect(isCheckedAfterAttempt(null, attempt)).toBe(false);
-    expect(isCheckedAfterAttempt("2026-12-15T13:00:00Z", null)).toBe(false);
-    expect(
-      isCheckedAfterAttempt(
-        "2026-12-15T13:00:00Z",
-        map(generateMergeApplicationWire({ status: "APPLIED" }))
-      )
-    ).toBe(false);
+    // WHEN
+    const results = [
+      isCheckedAfterAttempt("2026-12-15T13:00:00Z", attempt),
+      isCheckedAfterAttempt("2026-12-15T12:31:30Z", attempt),
+      isCheckedAfterAttempt(null, attempt),
+      isCheckedAfterAttempt("2026-12-15T13:00:00Z", null),
+      isCheckedAfterAttempt("2026-12-15T13:00:00Z", applied),
+    ];
+
+    // THEN
+    expect(results).toEqual([true, false, false, false, false]);
   });
 });

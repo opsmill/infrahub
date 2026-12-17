@@ -802,9 +802,7 @@ describe("SchemaMigrationsPage", () => {
       .not.toBeInTheDocument();
   });
 
-  test("lists the failed operations first, opened, then those that deleted or changed data, then the rest", async () => {
-    // GIVEN
-    mockHistory();
+  function mockOperationsOfEachEffect() {
     const noMigration = (position: number, element: string) =>
       generateOperationWire({ position, operation_type: "ELEMENT_ADD", element_name: element });
     operationsApiMock.mockResolvedValue(
@@ -820,6 +818,12 @@ describe("SchemaMigrationsPage", () => {
         generateOperationWire({ position: 5 }, 3, ["APPLIED", "FAILED", "CANCELLED"]),
       ])
     );
+  }
+
+  test("lists the failed operations first, opened, then those that deleted or changed data, then the rest", async () => {
+    // GIVEN
+    mockHistory();
+    mockOperationsOfEachEffect();
 
     // WHEN
     const component = await render(<SchemaMigrationsPage />);
@@ -839,6 +843,14 @@ describe("SchemaMigrationsPage", () => {
     await expect
       .element(operations.getByRole("button", { name: /Add the attribute a to LocationSite/ }))
       .not.toBeInTheDocument();
+  });
+
+  test("shows the operations that changed no data when the reader asks for them", async () => {
+    // GIVEN
+    mockHistory();
+    mockOperationsOfEachEffect();
+    const component = await render(<SchemaMigrationsPage />);
+    const operations = component.getByRole("region", { name: "6 operations" });
 
     // WHEN
     await component.getByRole("button", { name: "Show the 4 operations" }).click();
@@ -934,11 +946,11 @@ describe("SchemaMigrationsPage", () => {
       .toBeVisible();
   });
 
-  test("moves to the older and then the newer schema change, and focuses its title", async () => {
+  test("moves to the older schema change, and focuses its title", async () => {
     // GIVEN
     mockThreeChanges();
     const component = await render(<SchemaMigrationsPage />);
-    const { pager, newer, older } = getPager(component);
+    const { pager, older } = getPager(component);
     await expect.element(pager.getByText("1 / 3", { exact: true })).toBeVisible();
 
     // WHEN
@@ -954,6 +966,15 @@ describe("SchemaMigrationsPage", () => {
     await expect
       .element(component.getByRole("complementary").getByRole("button", { name: /DcimDevice/ }))
       .toHaveAttribute("aria-current", "true");
+  });
+
+  test("moves back to the newer schema change, and focuses its title", async () => {
+    // GIVEN
+    mockThreeChanges();
+    const component = await render(<SchemaMigrationsPage />);
+    const { pager, newer, older } = getPager(component);
+    await older.click();
+    await expect.element(component.getByRole("heading", { name: FAILED_TITLE })).toHaveFocus();
 
     // WHEN
     await newer.click();
@@ -966,7 +987,7 @@ describe("SchemaMigrationsPage", () => {
       .toBe("change-2");
   });
 
-  test("disables the button that leads past either end of the history, and says why", async () => {
+  test("disables the button that leads past the newest schema change, and says why", async () => {
     // GIVEN
     mockThreeChanges();
 
@@ -980,10 +1001,17 @@ describe("SchemaMigrationsPage", () => {
       .element(newer)
       .toHaveAccessibleName("Newer: This is the newest schema change of test-branch.");
     await expect.element(older).not.toHaveAttribute("aria-disabled");
+  });
 
-    // WHEN
+  test("disables the button that leads past the oldest schema change, and says why", async () => {
+    // GIVEN
+    mockThreeChanges();
+    const component = await render(<SchemaMigrationsPage />);
+    const { newer, older } = getPager(component);
     await older.click();
     await expect.element(component.getByRole("heading", { name: FAILED_TITLE })).toBeVisible();
+
+    // WHEN
     await older.click();
 
     // THEN
@@ -995,7 +1023,7 @@ describe("SchemaMigrationsPage", () => {
     await expect.element(newer).not.toHaveAttribute("aria-disabled");
   });
 
-  test("moves with the ] and [ keys", async () => {
+  test("moves to the older schema change with the ] key", async () => {
     // GIVEN
     mockThreeChanges();
     const component = await render(<SchemaMigrationsPage />);
@@ -1006,10 +1034,19 @@ describe("SchemaMigrationsPage", () => {
 
     // THEN
     await expect.element(component.getByRole("heading", { name: FAILED_TITLE })).toBeVisible();
+  });
 
-    // WHEN
+  test("moves to the newer schema change with the [ key", async () => {
+    // GIVEN
+    mockThreeChanges();
+    const component = await render(<SchemaMigrationsPage />);
+    await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
+    await userEvent.keyboard("]");
+    await expect.element(component.getByRole("heading", { name: FAILED_TITLE })).toBeVisible();
     await userEvent.keyboard("]");
     await expect.element(component.getByRole("heading", { name: OLDEST_TITLE })).toBeVisible();
+
+    // WHEN
     await userEvent.keyboard("[[");
 
     // THEN

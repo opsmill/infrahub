@@ -651,7 +651,7 @@ describe("the staged schema change", () => {
     expect(calculateApiMock).toHaveBeenCalledTimes(1);
   });
 
-  test("says what Discard deletes and keeps the schema staged when the user keeps it", async () => {
+  test("says what Discard deletes before the user confirms", async () => {
     // GIVEN
     mockStaged(stagedDetail());
     const component = await render(<SchemaMigrationsPage />);
@@ -669,6 +669,14 @@ describe("the staged schema change", () => {
       .toMatchTextContent(
         `The schema and data of ${BRANCH} do not change. To stage it again, send the schema file to POST /api/schema/stage.`
       );
+  });
+
+  test("keeps the schema staged when the user keeps it", async () => {
+    // GIVEN
+    mockStaged(stagedDetail());
+    const component = await render(<SchemaMigrationsPage />);
+    await component.getByRole("button", { name: /Discard staged schema/ }).click();
+    const dialog = component.getByRole("dialog");
 
     // WHEN
     await dialog.getByRole("button", { name: "Keep it staged" }).click();

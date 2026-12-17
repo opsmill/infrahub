@@ -9,8 +9,11 @@ describe("the words for what an operation did", () => {
     ["CHANGED_DATA" as const, 2, "2 migrations"],
     ["NO_MIGRATION" as const, 0, "no migration"],
   ])("say %s with %i migrations as %s", (effect, migrationCount, expected) => {
+    // GIVEN
+    const input = { effect, migrationCount };
+
     // WHEN
-    const words = getEffectWords(effect, migrationCount);
+    const words = getEffectWords(input.effect, input.migrationCount);
 
     // THEN
     expect(words).toBe(expected);
@@ -22,8 +25,11 @@ describe("plural", () => {
     [1, "object"],
     [2, "objects"],
   ])("gives the word for %i", (count, expected) => {
+    // GIVEN
+    const singular = "object";
+
     // WHEN
-    const word = plural(count, "object");
+    const word = plural(count, singular);
 
     // THEN
     expect(word).toBe(expected);

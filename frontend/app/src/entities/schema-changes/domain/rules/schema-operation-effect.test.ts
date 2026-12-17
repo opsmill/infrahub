@@ -65,8 +65,11 @@ describe("getOperationEffect", () => {
       "NO_MIGRATION",
     ],
   ])("reads %s", (_, operation, failures, expected) => {
+    // GIVEN
+    const input = { operation, failures };
+
     // WHEN
-    const effect = getOperationEffect(operation, failures);
+    const effect = getOperationEffect(input.operation, input.failures);
 
     // THEN
     expect(effect).toBe(expected);
@@ -112,23 +115,39 @@ describe("getOperationFailures", () => {
   };
 
   test("keeps the paths of the validations that failed or could not run", () => {
+    // GIVEN
+    const validations = [
+      { ...validation, path: "schema/A/x/optional", result: "PASSED" as const },
+      { ...validation, path: "schema/B/y/optional", result: "FAILED" as const },
+      { ...validation, path: "schema/C/z/optional", result: "ERROR" as const },
+    ];
+
     // WHEN
-    const failures = getOperationFailures([
-      { ...validation, path: "schema/A/x/optional", result: "PASSED" },
-      { ...validation, path: "schema/B/y/optional", result: "FAILED" },
-      { ...validation, path: "schema/C/z/optional", result: "ERROR" },
-    ]);
+    const failures = getOperationFailures(validations);
 
     // THEN
     expect(failures.paths).toEqual(["schema/B/y/optional", "schema/C/z/optional"]);
   });
 
   test("names the operations that a failed validation gives as its causes, instead of its path", () => {
+    // GIVEN
+    const validations = [
+      {
+        ...validation,
+        path: "schema/A/x/optional",
+        result: "FAILED" as const,
+        cause_positions: [2, 5],
+      },
+      {
+        ...validation,
+        path: "schema/B/y/optional",
+        result: "PASSED" as const,
+        cause_positions: [1],
+      },
+    ];
+
     // WHEN
-    const failures = getOperationFailures([
-      { ...validation, path: "schema/A/x/optional", result: "FAILED", cause_positions: [2, 5] },
-      { ...validation, path: "schema/B/y/optional", result: "PASSED", cause_positions: [1] },
-    ]);
+    const failures = getOperationFailures(validations);
 
     // THEN
     expect(failures).toEqual({ positions: [2, 5], paths: [] });

@@ -35,39 +35,63 @@ function stopOf(steps: StepWire[], count = steps.length) {
 
 describe("the words for where the merge would stop", () => {
   test("give the version and place of the schema change, and the ones after it that are not checked", () => {
+    // GIVEN
     const stop = stopOf([
       step(0, "PASSES", 27),
       step(1, "CONFLICT", 29),
       step(2, "NOT_CHECKED", 30),
     ]);
 
-    expect(getMergeStopVersion(stop)).toBe("00029");
-    expect(getMergeStopPlace(stop, stop.total)).toBe("2 of 3");
-    expect(getNotCheckedAfterText(stop)).toBe("1 schema change after it isn't checked");
+    // WHEN
+    const words = [
+      getMergeStopVersion(stop),
+      getMergeStopPlace(stop, stop.total),
+      getNotCheckedAfterText(stop),
+    ];
+
+    // THEN
+    expect(words).toEqual(["00029", "2 of 3", "1 schema change after it isn't checked"]);
   });
 
   test("count several schema changes that are not checked", () => {
+    // GIVEN
     const stop = stopOf([
       step(0, "CONFLICT", 1),
       step(1, "NOT_CHECKED", 2),
       step(2, "NOT_CHECKED", 3),
     ]);
 
-    expect(getNotCheckedAfterText(stop)).toBe("2 schema changes after it aren't checked");
+    // WHEN
+    const text = getNotCheckedAfterText(stop);
+
+    // THEN
+    expect(text).toBe("2 schema changes after it aren't checked");
   });
 
   test("say nothing about the schema changes after it when the check checked them", () => {
-    expect(
-      getNotCheckedAfterText(stopOf([step(0, "WOULD_FAIL", 1), step(1, "PASSES", 2)]))
-    ).toBeNull();
+    // GIVEN
+    const stop = stopOf([step(0, "WOULD_FAIL", 1), step(1, "PASSES", 2)]);
+
+    // WHEN
+    const text = getNotCheckedAfterText(stop);
+
+    // THEN
+    expect(text).toBeNull();
   });
 
   test("leave out the total when not every step is read, and the version when the step has none", () => {
+    // GIVEN
     const stop = stopOf([step(0, "WOULD_FAIL", null)], 80);
 
-    expect(getMergeStopPlace(stop, stop.total)).toBe("schema change 1");
-    expect(getMergeStopPlace(stop, 80)).toBe("1 of 80");
-    expect(getMergeStopVersion(stop)).toBeNull();
+    // WHEN
+    const words = [
+      getMergeStopPlace(stop, stop.total),
+      getMergeStopPlace(stop, 80),
+      getMergeStopVersion(stop),
+    ];
+
+    // THEN
+    expect(words).toEqual(["schema change 1", "1 of 80", null]);
   });
 });
 
@@ -88,8 +112,11 @@ describe("the words of a section of the bar of outcomes", () => {
   };
 
   test("name its operations and their outcome on the default branch", () => {
+    // GIVEN
+    const defaultBranch = "trunk";
+
     // WHEN
-    const name = getSectionName(COUNT, "trunk");
+    const name = getSectionName(COUNT, defaultBranch);
 
     // THEN
     expect(name).toBe("2 operations would fail on trunk");

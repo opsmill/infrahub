@@ -205,8 +205,11 @@ describe("getOperationChange", () => {
       { type: "removed" },
     ],
   ])("describes %s", (_, operation, expected) => {
+    // GIVEN
+    const input = operation;
+
     // WHEN
-    const change = getOperationChange(operation);
+    const change = getOperationChange(input);
 
     // THEN
     expect(change).toEqual(expected);
@@ -245,8 +248,11 @@ describe("getAddedElementSummary", () => {
     ],
     ["nothing for a property change", generateSchemaChangeOperation(), null],
   ])("gives %s", (_, operation, expected) => {
+    // GIVEN
+    const input = operation;
+
     // WHEN
-    const summary = getAddedElementSummary(operation);
+    const summary = getAddedElementSummary(input);
 
     // THEN
     expect(summary).toBe(expected);
@@ -358,13 +364,14 @@ describe("getInvalidOperationReason", () => {
   ])(
     "says why an operation no longer fits: $expected",
     ({ reason, operation, currentValue, expected }) => {
-      expect(
-        getInvalidOperationReason(operation, {
-          position: operation.position,
-          reason,
-          current_value: currentValue,
-        })
-      ).toBe(expected);
+      // GIVEN
+      const invalid = { position: operation.position, reason, current_value: currentValue };
+
+      // WHEN
+      const text = getInvalidOperationReason(operation, invalid);
+
+      // THEN
+      expect(text).toBe(expected);
     }
   );
 });

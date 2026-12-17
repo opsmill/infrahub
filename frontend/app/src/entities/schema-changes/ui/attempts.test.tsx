@@ -152,18 +152,33 @@ describe("the attempts that did not change the schema", () => {
     window.history.replaceState(null, "", initialPath);
   });
 
-  test("says that the last merge was refused before its first write, which stores no failing objects", async () => {
+  test("says that the last merge was refused before its first write", async () => {
+    // GIVEN
     mockBranch({ branchName: "serial-required" });
     mockMergeAttempt(REFUSED_BEFORE_FIRST_WRITE);
+
+    // WHEN
     const screen = await renderBranchTab("serial-required");
 
+    // THEN
     const band = screen.getByRole("region", { name: "Merge into main" });
     await expect
       .element(band.getByText("The last merge into main was refused before the first write"))
       .toBeVisible();
     await expect.element(band.getByText(/^Ended/)).toBeVisible();
+  });
 
+  test("details a merge refused before its first write, which stores no failing objects", async () => {
+    // GIVEN
+    mockBranch({ branchName: "serial-required" });
+    mockMergeAttempt(REFUSED_BEFORE_FIRST_WRITE);
+    const screen = await renderBranchTab("serial-required");
+    const band = screen.getByRole("region", { name: "Merge into main" });
+
+    // WHEN
     await band.getByRole("button", { name: "View the details" }).click();
+
+    // THEN
     await expect
       .element(band.getByRole("button", { name: "Hide the details" }))
       .toHaveAttribute("aria-expanded", "true");
@@ -180,11 +195,15 @@ describe("the attempts that did not change the schema", () => {
       .toBeVisible();
   });
 
-  test("lists the objects that failed the final check of a rolled back merge, and says what it did with each revision", async () => {
+  test("says that the last merge was rolled back in the final check, and what it did with each revision", async () => {
+    // GIVEN
     mockBranch({ branchName: "asset-tag-unique" });
     mockMergeAttempt(ROLLED_BACK_IN_FINAL_CHECK);
+
+    // WHEN
     const screen = await renderBranchTab("asset-tag-unique");
 
+    // THEN
     const band = screen.getByRole("region", { name: "Merge into main" });
     await expect
       .element(
@@ -202,8 +221,19 @@ describe("the attempts that did not change the schema", () => {
         summary.getByText("The merge ran this schema change, then undid it: main is unchanged.")
       )
       .toBeVisible();
+  });
 
+  test("lists the objects that failed the final check of a rolled back merge", async () => {
+    // GIVEN
+    mockBranch({ branchName: "asset-tag-unique" });
+    mockMergeAttempt(ROLLED_BACK_IN_FINAL_CHECK);
+    const screen = await renderBranchTab("asset-tag-unique");
+    const band = screen.getByRole("region", { name: "Merge into main" });
+
+    // WHEN
     await band.getByRole("button", { name: "View the details" }).click();
+
+    // THEN
     await expect
       .element(band.getByRole("heading", { name: "Final check of the merge: 1 failed validation" }))
       .toBeVisible();
@@ -218,6 +248,7 @@ describe("the attempts that did not change the schema", () => {
   });
 
   test("says that a check after a rolled back merge passes again, and leads each card with the last merge", async () => {
+    // GIVEN
     mockBranch({ branchName: "asset-tag-unique" });
     mockMergeAttempt(ROLLED_BACK_IN_FINAL_CHECK);
     vi.mocked(getBeforeMergeResultFromApi).mockResolvedValue(
@@ -225,8 +256,11 @@ describe("the attempts that did not change the schema", () => {
         generateBeforeMergeResultWire({ calculated_at: "2026-12-15T13:00:00Z" })
       )
     );
+
+    // WHEN
     const screen = await renderBranchTab("asset-tag-unique");
 
+    // THEN
     const band = screen.getByRole("region", { name: "Merge into main" });
     await expect
       .element(
@@ -248,22 +282,30 @@ describe("the attempts that did not change the schema", () => {
   });
 
   test("does not say that the check ran again when it is older than the last merge", async () => {
+    // GIVEN
     mockBranch({ branchName: "asset-tag-unique" });
     mockMergeAttempt(ROLLED_BACK_IN_FINAL_CHECK);
     vi.mocked(getBeforeMergeResultFromApi).mockResolvedValue(
       generateBeforeMergeResultApiResult(generateBeforeMergeResultWire())
     );
+
+    // WHEN
     const screen = await renderBranchTab("asset-tag-unique");
 
+    // THEN
     const band = screen.getByRole("region", { name: "Merge into main" });
     await expect.element(band.getByText("Merging into main passes", { exact: true })).toBeVisible();
   });
 
-  test("names the migration that failed in a rolled back merge, with its error", async () => {
+  test("names the schema change that failed in a rolled back merge, with its error", async () => {
+    // GIVEN
     mockBranch({ branchName: "add-location" });
     mockMergeAttempt(ROLLED_BACK_IN_MIGRATION);
+
+    // WHEN
     const screen = await renderBranchTab("add-location");
 
+    // THEN
     const band = screen.getByRole("region", { name: "Merge into main" });
     await expect
       .element(band.getByText("The last merge into main was rolled back in a migration of 00002"))
@@ -273,8 +315,19 @@ describe("the attempts that did not change the schema", () => {
     await expect
       .element(summary.getByText("The location of the devices could not be added"))
       .toBeVisible();
+  });
 
+  test("details the migration that failed in a rolled back merge, with its error once", async () => {
+    // GIVEN
+    mockBranch({ branchName: "add-location" });
+    mockMergeAttempt(ROLLED_BACK_IN_MIGRATION);
+    const screen = await renderBranchTab("add-location");
+    const band = screen.getByRole("region", { name: "Merge into main" });
+
+    // WHEN
     await band.getByRole("button", { name: "View the details" }).click();
+
+    // THEN
     await expect
       .element(
         band.getByRole("heading", {
@@ -293,11 +346,15 @@ describe("the attempts that did not change the schema", () => {
   });
 
   test("shows a refused apply in the staged card, with its failing objects in the current impact", async () => {
+    // GIVEN
     mockBranch({ branchName: "branch-1", staged: generateApplyRefusedWire() });
     mockMergeAttempt(null);
     window.history.replaceState(null, "", `${initialPath}?schema_change=${STAGED.id}`);
+
+    // WHEN
     const screen = await renderBranchTab("branch-1");
 
+    // THEN
     await expect
       .element(screen.getByText("1 apply attempt that did not change the branch"))
       .toBeVisible();
@@ -398,11 +455,15 @@ describe("the attempts that did not change the schema", () => {
   });
 
   test("shows a failed apply first, with the migrations it did not apply, then the older refused apply", async () => {
+    // GIVEN
     mockBranch({ branchName: "branch-1", staged: generateApplyFailedWire() });
     mockMergeAttempt(null);
     window.history.replaceState(null, "", `${initialPath}?schema_change=${STAGED.id}`);
+
+    // WHEN
     const screen = await renderBranchTab("branch-1");
 
+    // THEN
     await expect
       .element(screen.getByText("2 apply attempts that did not change the branch"))
       .toBeVisible();
@@ -471,7 +532,7 @@ describe("the attempts that did not change the schema", () => {
     );
   });
 
-  test("says that the last merge could not be loaded, in the band and in the card, and reads it again", async () => {
+  test("says that the last merge could not be loaded, in the band and in the card", async () => {
     // GIVEN
     mockBranch({ branchName: "asset-tag-unique" });
     vi.mocked(getMergeApplicationFromApi).mockRejectedValue(new Error("The server is unavailable"));
@@ -484,9 +545,19 @@ describe("the attempts that did not change the schema", () => {
     const message = "Could not load the last merge into main: The server is unavailable";
     await expect.element(band.getByText(message)).toBeVisible();
     await expect.element(screen.getByText(message).nth(1)).toBeVisible();
+  });
+
+  test("reads the last merge again when the user tries again after it could not be loaded", async () => {
+    // GIVEN
+    mockBranch({ branchName: "asset-tag-unique" });
+    vi.mocked(getMergeApplicationFromApi).mockRejectedValue(new Error("The server is unavailable"));
+    const screen = await renderBranchTab("asset-tag-unique");
+    const band = screen.getByRole("region", { name: "Merge into main" });
+    const message = "Could not load the last merge into main: The server is unavailable";
+    await expect.element(screen.getByText(message).nth(1)).toBeVisible();
+    mockMergeAttempt(null);
 
     // WHEN
-    mockMergeAttempt(null);
     await band.getByRole("button", { name: "Try again" }).click();
 
     // THEN
@@ -494,10 +565,14 @@ describe("the attempts that did not change the schema", () => {
   });
 
   test("shows no attempt when the branch never tried to merge and its staged schema was never applied", async () => {
+    // GIVEN
     mockBranch({ branchName: "asset-tag-unique" });
     mockMergeAttempt(null);
+
+    // WHEN
     const screen = await renderBranchTab("asset-tag-unique");
 
+    // THEN
     await expect
       .element(screen.getByRole("list", { name: "Result of the schema change" }))
       .toBeVisible();

@@ -92,7 +92,10 @@ describe("getStagedState", () => {
       },
       "READY",
     ],
-  ])("reads %s", (_, input, expected) => {
+  ])("reads %s", (_, staged, expected) => {
+    // GIVEN
+    const input = staged;
+
     // WHEN
     const state = getStagedState(input);
 
@@ -136,7 +139,10 @@ describe("isStagedWorkInProgress", () => {
       false,
     ],
     ["no running work", { impact: impactWith(), applies: [] }, START, false],
-  ])("%s", (_, input, now, expected) => {
+  ])("%s", (_, staged, now, expected) => {
+    // GIVEN
+    const input = staged;
+
     // WHEN
     const isInProgress = isStagedWorkInProgress(input, now);
 
@@ -180,38 +186,46 @@ describe("getDataEffect", () => {
 });
 
 describe("the staged schema change read by its ID", () => {
-  const STAGED = mapToSchemaChangeDetail(generateApplyRefusedWire());
-
   test("has the state of its last apply, refused after its impact, and an applied one has none", () => {
     // GIVEN
+    const staged = mapToSchemaChangeDetail(generateApplyRefusedWire());
     const applied = mapToSchemaChangeDetail(generateDetailWire());
 
     // WHEN
-    const states = [getStagedStateOf(STAGED), getStagedStateOf(applied)];
+    const states = [getStagedStateOf(staged), getStagedStateOf(applied)];
 
     // THEN
     expect(states).toEqual(["APPLY_FAILED", null]);
   });
 
   test("lists the steps of its applies", () => {
+    // GIVEN
+    const staged = mapToSchemaChangeDetail(generateApplyRefusedWire());
+
     // WHEN
-    const steps = getApplySteps(STAGED);
+    const steps = getApplySteps(staged);
 
     // THEN
     expect(steps.map(({ id }) => id)).toEqual(["apply-step-1"]);
   });
 
   test("marks the operations that its impact would make fail", () => {
+    // GIVEN
+    const staged = mapToSchemaChangeDetail(generateApplyRefusedWire());
+
     // WHEN
-    const failures = getSchemaChangeFailures(STAGED);
+    const failures = getSchemaChangeFailures(staged);
 
     // THEN
     expect(failures.paths).toEqual(["schema/LocationSite/city/optional"]);
   });
 
   test("marks its progress with its state and the time of its impact", () => {
+    // GIVEN
+    const staged = mapToSchemaChangeDetail(generateApplyRefusedWire());
+
     // WHEN
-    const mark = getStagedProgressMark(STAGED, "APPLY_FAILED");
+    const mark = getStagedProgressMark(staged, "APPLY_FAILED");
 
     // THEN
     expect(mark).toBe("APPLY_FAILED 2026-12-15T14:18:51Z");
