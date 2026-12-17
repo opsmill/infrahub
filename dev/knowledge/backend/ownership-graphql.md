@@ -83,12 +83,14 @@ source. The pool code does not clear that source, so it stays after the pool rel
 tracks the value, `sources` lists it once.
 
 A profile in the `sources` of an attribute also marks its value as set by that profile: the read of the node takes
-any active source edge to a profile as that mark (`is_from_profile`). So the create and the update refuse a `sources`
-list of an attribute that holds a profile, unless that profile sets the value of the attribute in the same write and
-the list is the list that the profile gives: its given sources, then itself (`check_attribute_sources` in
-`profiles/node_applier.py`). The error is a `ValidationError` at `<attribute>.sources`. To find a profile among the
-IDs that are not a profile which sets a value in this write, the check reads their labels with one query. A list
-without a profile takes the value over from the profile. The deprecated `source` input has no such check: a profile
+any active source edge to a profile as that mark (`is_from_profile`). A list of the node that holds a profile belongs
+to that profile, so the next apply of the profiles replaces it. So the create and the update refuse a `sources` list
+of an attribute or of the node that holds a profile, unless the list is the list that this profile gives in the same
+write: its given sources and itself (`check_sent_sources` in `profiles/node_applier.py`). For an attribute, that
+profile must set the value. For the node, it must be the profile of highest priority that gives sources to the node.
+The error is a `ValidationError` at `<attribute>.sources` or at `node_metadata.sources`. To find a profile among the
+IDs that are not a profile which gives a list in this write, the check reads their labels with one query. A list
+without a profile stays: for an attribute, it takes the value over from the profile. The deprecated `source` input has no such check: a profile
 there marks the value, and if no profile of the node sets the attribute, the profile applier of the next update
 resets the value to its default.
 

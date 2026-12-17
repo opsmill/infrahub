@@ -581,14 +581,14 @@ class InfrahubMutationMixin:
             updated_field_names = await node_profiles_applier.apply_profiles(
                 node=obj, profiles_changed=PROFILES_RELATIONSHIP_NAME in data
             )
-            await node_profiles_applier.check_attribute_sources(node=obj, owner_states=owner_states)
+            await node_profiles_applier.check_sent_sources(node=obj, owner_states=owner_states)
             fields += updated_field_names
             # The sources that the user sends replace the list that a profile gives.
             stored_states = {**node_profiles_applier.pop_source_states(node=obj), **owner_states}
         else:
             await NodeProfilesApplier(
                 db=db, branch=branch, profile_data_reader=ProfileDataReader(db=db, branch=branch)
-            ).check_attribute_sources(node=obj, owner_states=owner_states)
+            ).check_sent_sources(node=obj, owner_states=owner_states)
             stored_states = owner_states
         # The values and the owners get one time, so a read at the time of the values finds the new owners.
         at = Timestamp()

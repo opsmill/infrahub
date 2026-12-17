@@ -42,7 +42,8 @@ with one more query for the profiles that it did not read before.
   checks the sources: the profile refresh, and a write that changes the profiles of the node. Only a write that
   changes the profiles reads the labels of the stored IDs, so only that write finds a profile that the node lost
   before.
-- A `sources` list that a user sends for an attribute must not hold a profile, unless it is the list of that profile.
+- A `sources` list that a user sends for an attribute or for the node must not hold a profile, unless it is the list
+  of that profile.
   The check is in [Owners and Sources in GraphQL](ownership-graphql.md#input-checks).
 
 The refresh trigger of a profile (`get_profile_trigger_fields` in `profiles/gather.py`) matches the reserved names of

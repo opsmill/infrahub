@@ -7,6 +7,7 @@ from infrahub_sdk.utils import is_valid_uuid
 
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.ownership.fields import stored_holder_field_name
+from infrahub.core.ownership.input import SOURCES_PATH
 from infrahub.core.ownership.models import (
     NODE_SOURCES_HOLDER,
     NODE_TARGET_SOURCES_HOLDER,
@@ -85,7 +86,7 @@ class NodeProfilesApplier:
         self.branch = branch
         self.profile_data_reader = profile_data_reader
         self._source_states: dict[str, dict[HolderKey, StoredOwnerState]] = {}
-        self._attribute_lists: dict[str, dict[str, tuple[str, ...]]] = {}
+        self._given_lists: dict[str, dict[HolderKey, tuple[str, ...]]] = {}
         self._stored: dict[str, StoredNodeOwnership | None] = {}
 
     async def _get_profile_ids(self, node: Node) -> list[str]:
@@ -337,7 +338,7 @@ class NodeProfilesApplier:
 
         """
         self._source_states.pop(node.get_id(), None)
-        self._attribute_lists[node.get_id()] = {}
+        self._given_lists[node.get_id()] = {}
         check_sources = check_sources or profiles_changed
         profile_ids = await self._get_profile_ids(node=node)
         attr_names_for_profiles = await self._get_attr_names_for_profiles(node=node)
@@ -386,6 +387,7 @@ class NodeProfilesApplier:
         giver = next((data for data in sorted_profile_data if given.of(profile_id=data.uuid, field_name=None)), None)
         if giver is not None:
             plan.node_list = (*given.of(profile_id=giver.uuid, field_name=None), giver.uuid)
+            self._given_lists[node.get_id()][NODE_SOURCES_HOLDER] = plan.node_list
         else:
             plan.clears_node = check_sources
         states = await self._source_states_to_write(node=node, plan=plan, reads_labels=profiles_changed)
@@ -419,7 +421,8 @@ class NodeProfilesApplier:
                 if profile_value is not None:
                     has_profile_attr_data = True
                     given_ids = given.of(profile_id=profile_data.uuid, field_name=attr_name)
-                    self._attribute_lists[node.get_id()][attr_name] = (*given_ids, profile_data.uuid)
+                    holder = _sources_holder(schema=node.get_schema(), field_name=attr_name)
+                    self._given_lists[node.get_id()][holder] = (*given_ids, profile_data.uuid)
                     is_changed = self._apply_profile_to_attribute(
                         node_attr=node_attr,
                         profile_value=profile_value,
@@ -427,10 +430,7 @@ class NodeProfilesApplier:
                         sets_source=not given_ids,
                     )
                     if given_ids:
-                        plan.lists[_sources_holder(schema=node.get_schema(), field_name=attr_name)] = (
-                            *given_ids,
-                            profile_data.uuid,
-                        )
+                        plan.lists[holder] = (*given_ids, profile_data.uuid)
                     if is_changed:
                         updated_field_names.append(attr_name)
                     break
@@ -489,37 +489,49 @@ class NodeProfilesApplier:
                 updated_field_names.append(node_rel.name)
         return updated_field_names
 
-    async def check_attribute_sources(self, node: Node, owner_states: Mapping[HolderKey, StoredOwnerState]) -> None:
-        """Refuse sources that a user sends for an attribute when they hold a profile that does not give them.
+    async def check_sent_sources(self, node: Node, owner_states: Mapping[HolderKey, StoredOwnerState]) -> None:
+        """Refuse sources that a user sends for the node or an attribute when they hold a profile that does not give them.
 
-        A stored list that holds a profile gives the attribute to this profile, so the list must be the one that the
-        profile which sets the value in this write gives. A list without a profile takes the value over.
+        A stored list that holds a profile belongs to this profile, so the list must be the one that the profile which
+        sets the value, or which gives sources to the node, gives in this write. A list without a profile stays.
 
         Raises:
-            ValidationError: When the list holds a profile and is not the list that the profile of the value gives.
+            ValidationError: When the list holds a profile and is not the list that this profile gives.
 
         """
         sent = {
-            holder.attribute: set(state.owner_ids)
+            holder: set(state.owner_ids)
             for holder, state in owner_states.items()
-            if holder.vertex == HolderVertex.ATTRIBUTE and holder.holds == HolderList.SOURCES and state.owner_ids
+            if holder.holds == HolderList.SOURCES
+            and holder.vertex in {HolderVertex.NODE, HolderVertex.ATTRIBUTE}
+            and state.owner_ids
         }
         if not sent:
             return
-        lists = self._attribute_lists.get(node.get_id(), {})
+        lists = self._given_lists.get(node.get_id(), {})
         profile_ids = await self._profiles_among(
             ids=set().union(*sent.values()), known={given[-1] for given in lists.values()}, reads_labels=True
         )
-        for name, ids in sent.items():
-            if ids & profile_ids and ids != set(lists.get(name, ())):
+        for holder, ids in sent.items():
+            if not ids & profile_ids or ids == set(lists.get(holder, ())):
+                continue
+            if holder.is_attribute:
                 raise ValidationError(
                     {
-                        f"{name}.sources": (
-                            f"The sources of {name} hold a profile, so they must be the sources that the profile "
-                            "which sets its value gives. Leave the profile out to set other sources"
+                        f"{holder.attribute}.sources": (
+                            f"The sources of {holder.attribute} hold a profile, so they must be the sources that the "
+                            "profile which sets its value gives. Leave the profile out to set other sources"
                         )
                     }
                 )
+            raise ValidationError(
+                {
+                    SOURCES_PATH: (
+                        "The sources of the node hold a profile, so they must be the sources that the profile gives "
+                        "to the node. Leave the profile out to set other sources"
+                    )
+                }
+            )
 
     def pop_source_states(self, node: Node) -> dict[HolderKey, StoredOwnerState]:
         """Return and forget the source lists that the last apply planned for the node and that the node does not store."""
