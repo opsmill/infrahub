@@ -135,7 +135,7 @@ OUTCOME_CASES: list[OutcomeCase] = [
             violations=[
                 violation(ATLANTA_ID, detail="serial='SN-1'"),
                 violation(BOSTON_ID, detail="serial='SN-1'"),
-                violation(ATLANTA_ID, detail="owner.id=17f3"),
+                violation(ATLANTA_ID, detail="owner"),
                 violation(BOSTON_ID),
             ],
         ),
@@ -146,7 +146,7 @@ OUTCOME_CASES: list[OutcomeCase] = [
             error=None,
             failing_nodes_total=2,
             failing_node_ids=(ATLANTA_ID, BOSTON_ID),
-            failing_node_details=("serial='SN-1'; owner.id=17f3", "serial='SN-1'"),
+            failing_node_details=("serial='SN-1'; owner", "serial='SN-1'"),
             causes=(),
         ),
     ),

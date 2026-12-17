@@ -107,7 +107,7 @@ FAILED_APPLICATION_CASES: list[FailedApplicationCase] = [
     ),
     FailedApplicationCase(
         name="refusal_after_the_checks_of_the_schema_changes_gets_the_fixed_text",
-        error=MergeConstraintsViolatedError(violations=[], schema_conflicts=[]),
+        error=MergeConstraintsViolatedError(violations=[], schema_conflicts=[], result_stored=True),
         refused_before_first_write=True,
         expected_status=SchemaChangeApplicationStatus.REFUSED,
         expected_reverted_error=REFUSED_AFTER_THE_SCHEMA_CHECKS_TEXT,

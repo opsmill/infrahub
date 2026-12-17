@@ -84,7 +84,9 @@ class GraphMerger:
             constraints = gate_result.constraint_result
             if constraints.violations:
                 raise MergeConstraintsViolatedError(
-                    violations=constraints.violations, schema_conflicts=constraints.schema_conflicts
+                    violations=constraints.violations,
+                    schema_conflicts=constraints.schema_conflicts,
+                    result_stored=gate_result.result_stored,
                 )
 
             try:

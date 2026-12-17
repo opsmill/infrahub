@@ -81,6 +81,7 @@ class MergeSchemaGateResult:
 
     plan: MergeSchemaPlan
     constraint_result: MergeConstraintValidationResult
+    result_stored: bool
     application_id: str | None
     """The application of the merge, absent when the plan has no step."""
 
@@ -140,6 +141,9 @@ class MergeSchemaGate:
             await self.result_store.store_done(branch=self.source_branch.name, records=records)
         except (*RECORD_WRITE_ERRORS, ValueError):
             log.exception("merge.schema_gate.result_not_stored", **self._branch_names())
+            result_stored = False
+        else:
+            result_stored = True
 
         plan = reading.plan
         steps = (*plan.plan.default_on_branch, *plan.plan.branch_on_default)
@@ -162,17 +166,13 @@ class MergeSchemaGate:
 
         if validation.constraint_result is None:
             raise ValueError("The plan of a merge that its checks accepted holds no schema for the default branch")
-        if not steps:
-            return MergeSchemaGateResult(
-                plan=plan, constraint_result=validation.constraint_result, application_id=None, step_ids=()
-            )
-
-        application = await self._create_application(steps=steps, merge_at=merge_at, user_id=user_id)
+        application = await self._create_application(steps=steps, merge_at=merge_at, user_id=user_id) if steps else None
         return MergeSchemaGateResult(
             plan=plan,
             constraint_result=validation.constraint_result,
-            application_id=application.application_id,
-            step_ids=application.step_ids,
+            result_stored=result_stored,
+            application_id=application.application_id if application else None,
+            step_ids=application.step_ids if application else (),
         )
 
     async def _create_application(

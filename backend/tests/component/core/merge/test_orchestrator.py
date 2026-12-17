@@ -659,7 +659,8 @@ MERGE_FAILED_NOT_ROLLED_BACK_TEXT = (
     "`infrahub recover merge`, or `infrahub recover merge --force` when it finds nothing to recover."
 )
 CONSTRAINT_REFUSAL_TEXT = (
-    f"Node volt (TestCar: car-1) is not compliant. The error relates to field name='{NODE_VALUE}'."
+    "Cannot merge because data constraints failed. "
+    "See the pre-merge results on the source branch for details you have permission to view."
 )
 SCHEMA_CHANGE_REFUSAL_TEXT = "Schema change 'testcar_color_add' (version 2): refused"
 REFUSED_AFTER_THE_SCHEMA_CHECKS_TEXT = (
@@ -718,13 +719,14 @@ def _graph_merge_failure() -> MergeFailedError:
 
 def _constraint_refusal() -> MergeConstraintsViolatedError:
     return MergeConstraintsViolatedError(
+        result_stored=True,
         violations=[
             SchemaViolation(
                 node_id="car-1",
                 node_kind="TestCar",
                 display_label="volt",
                 full_display_label="volt",
-                message=CONSTRAINT_REFUSAL_TEXT,
+                message=f"Node volt (TestCar: car-1) is not compliant. The error relates to field name='{NODE_VALUE}'.",
             )
         ],
         schema_conflicts=[],
