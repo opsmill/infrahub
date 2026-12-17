@@ -121,12 +121,6 @@ SCENARIOS = [
 
 
 @pytest.fixture
-def no_import_sync_filter(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every remote branch is a candidate for import, whatever the environment configures."""
-    monkeypatch.setattr(config.SETTINGS.git, "import_sync_branch_names", [])
-
-
-@pytest.fixture
 def message_bus_recorder(helper: TestHelper) -> Generator[BusRecorder]:
     """Install a recording bus and drop cached singletons so the flow resolves it, restoring on exit."""
     original = config.OVERRIDE.message_bus

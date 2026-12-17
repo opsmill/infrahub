@@ -30,7 +30,7 @@ from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.conftest import BusRPCMock, TestHelper
-from tests.helpers.schema_change import refusal_blocks_with_sorted_messages
+from tests.helpers.schema_change import read_staged_id, refusal_blocks_with_sorted_messages, stage_seeded_change
 from tests.helpers.schema_lock import ActingLockRegistry, SchemaLockAction
 
 
@@ -1120,3 +1120,93 @@ async def test_schema_load_cancelled_while_it_holds_the_schema_lock_releases_the
     stored_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
     assert stored_schema.has(name="TestingWidget")
     assert stored_schema.has(name="TestingGadget")
+
+
+_STAGED_BRANCH = "staged-feature"
+
+
+class _StagingWhileTheLoadWaits:
+    """Stages a schema change on the branch while the load waits for the schema lock, and keeps its ID."""
+
+    def __init__(self) -> None:
+        self.staged_ids: list[str] = []
+
+    async def __call__(self, service: InfrahubServices) -> None:
+        async with service.database.start_session() as db:
+            self.staged_ids.append((await stage_seeded_change(db=db, branch_name=_STAGED_BRANCH)).schema_change_id)
+
+
+async def test_schema_load_refused_when_a_schema_change_is_staged_while_it_waits_for_the_schema_lock(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    admin_headers: dict[str, str],
+    client_acting_on_the_schema_lock: Callable[[SchemaLockAction], TestClient],
+) -> None:
+    """A load without force refuses a branch whose schema change was staged after the load passed its first checks."""
+    branch = await create_branch(branch_name=_STAGED_BRANCH, db=db)
+    registry.branch[branch.name] = branch
+    staging = _StagingWhileTheLoadWaits()
+
+    response = client_acting_on_the_schema_lock(staging).post(
+        f"/api/schema/load?branch={_STAGED_BRANCH}",
+        headers=admin_headers,
+        json={"schemas": [_WIDGET_SCHEMA]},
+    )
+
+    assert response.status_code == 422
+    assert [error["message"] for error in response.json()["errors"]] == [
+        f"A schema change is staged on branch '{_STAGED_BRANCH}'. Apply it with SchemaChangeStagedApply or discard "
+        "it with SchemaChangeStagedDiscard, or retry with force set to true."
+    ]
+    assert not (await registry.schema.load_schema_from_db(db=db, branch=branch)).has(name="TestingWidget")
+    assert len(staging.staged_ids) == 1
+    assert await read_staged_id(db=db, branch_name=_STAGED_BRANCH) == staging.staged_ids[0]
+
+
+async def test_schema_load_that_changes_nothing_is_accepted_while_a_schema_change_is_staged(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    admin_headers: dict[str, str],
+    client: TestClient,
+) -> None:
+    branch = await create_branch(branch_name=_STAGED_BRANCH, db=db)
+    registry.branch[branch.name] = branch
+    staged_id = (await stage_seeded_change(db=db, branch_name=_STAGED_BRANCH)).schema_change_id
+    schema_hash = registry.schema.get_schema_branch(name=_STAGED_BRANCH).get_hash()
+
+    with client:
+        response = client.post(
+            f"/api/schema/load?branch={_STAGED_BRANCH}", headers=admin_headers, json={"schemas": [{"version": "1.0"}]}
+        )
+
+    assert response.status_code == 200
+    assert (response.json()["hash"], response.json()["previous_hash"]) == (schema_hash, schema_hash)
+    assert await read_staged_id(db=db, branch_name=_STAGED_BRANCH) == staged_id
+
+
+async def test_schema_load_with_force_loads_the_schema_and_the_change_stays_staged(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    admin_headers: dict[str, str],
+    prefect_test_fixture: None,
+    workflow_local: WorkflowLocalExecution,
+    client: TestClient,
+) -> None:
+    branch = await create_branch(branch_name=_STAGED_BRANCH, db=db)
+    registry.branch[branch.name] = branch
+    staged_id = (await stage_seeded_change(db=db, branch_name=_STAGED_BRANCH)).schema_change_id
+
+    with client:
+        response = client.post(
+            f"/api/schema/load?branch={_STAGED_BRANCH}&force=true",
+            headers=admin_headers,
+            json={"schemas": [_WIDGET_SCHEMA]},
+        )
+
+    assert response.status_code == 200
+    stored_branch = await Branch.get_by_name(db=db, name=_STAGED_BRANCH)
+    assert (await registry.schema.load_schema_from_db(db=db, branch=stored_branch)).has(name="TestingWidget")
+    assert await read_staged_id(db=db, branch_name=_STAGED_BRANCH) == staged_id

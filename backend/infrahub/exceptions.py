@@ -766,6 +766,10 @@ class RebaseSchemaChangeRecordsError(ValidationError):
     """A rebase could not build the schema changes of its branch from the schema of the branch, or write its records."""
 
 
+class StagedSchemaChangeRefusedError(ValidationError):
+    """A change to the schema of a branch, or a merge of the branch, was refused because a schema change is staged on it."""
+
+
 class DiffError(Error):
     HTTP_CODE = 400
 
