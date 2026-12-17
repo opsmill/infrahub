@@ -4,7 +4,8 @@ import asyncio
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
+from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeSource, SchemaChangeStatus
+from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.protocols import (
     BranchSchemaStateReader,
     BranchStateReader,
@@ -19,6 +20,7 @@ from infrahub.core.schema_change.protocols import (
     StagingCandidateReader,
     StepValidator,
 )
+from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.lock import InfrahubLock, InfrahubLockRegistry
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.workflow import ContextRecordingWorkflow
@@ -41,7 +43,9 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.schema_change.repository import StagedSchemaChange, StagedSchemaChangeState
+    from infrahub.core.schema_change.repository import (
+        StagedSchemaChange,
+    )
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
@@ -55,6 +59,39 @@ if TYPE_CHECKING:
 
 HELD_CALL_WAIT_SECONDS = 30
 """How long a test waits for a held double to receive its call before the test fails."""
+
+BRANCH_NAME = "device-serials"
+SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
+STAGED_AT = "2026-03-02T09:00:00.000000Z"
+USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
+DEFAULT_BRANCH_NAME = "main"
+LOCK_TTL_SECONDS = 60
+IMPACT_CHECK_INTERVAL_SECONDS = 0.01
+
+
+def build_staged(
+    *,
+    operations: Sequence[SchemaOperation] = (),
+    running_apply_started_at: Timestamp | None = None,
+    schema_change_id: str = SCHEMA_CHANGE_ID,
+) -> StagedSchemaChangeState:
+    """Return the schema change staged on `BRANCH_NAME` by `USER_ID` at `STAGED_AT`, with these operations."""
+    return StagedSchemaChangeState(
+        schema_change=SchemaChange(
+            uuid=schema_change_id,
+            branch=BRANCH_NAME,
+            status=SchemaChangeStatus.STAGED,
+            source=SchemaChangeSource.USER,
+            summary="Add the serial of a device",
+            format_version=1,
+            created_at=STAGED_AT,
+            created_by=USER_ID,
+            updated_at=STAGED_AT,
+            updated_by=USER_ID,
+        ),
+        operations=tuple(operations),
+        running_apply_started_at=running_apply_started_at,
+    )
 
 
 @dataclass(frozen=True)
@@ -159,7 +196,22 @@ class ImpactFailure:
     error: str
 
 
+RECALCULATION_REPLACEMENT = "recalculation"
+APPLY_REPLACEMENT = "apply"
+
+
+@dataclass(frozen=True)
+class ImpactReplacement:
+    branch: str
+    schema_change_id: str
+    at: Timestamp
+    user_id: str
+    purpose: str
+    """`RECALCULATION_REPLACEMENT` or `APPLY_REPLACEMENT`, after the method called."""
+
+
 STORE_TASK_ID = "store_task_id"
+REPLACE_IMPACT = "replace_impact"
 READ_BRANCH = "read_branch"
 READ_SCHEMA = "read_schema"
 
@@ -168,6 +220,7 @@ READ_SCHEMA = "read_schema"
 class ImpactStoreErrors:
     """The error that each call of an impact store raises; none for a call that raises nothing."""
 
+    replacement: Exception | None = None
     task: Exception | None = None
     completion: Exception | None = None
     failure: Exception | None = None
@@ -177,8 +230,8 @@ class ImpactStoreErrors:
 class RecordingImpactStore(StagedImpactStore):
     """Holds one impact, or none, and keeps what a calculation writes to it.
 
-    A write to an impact that it does not hold, or that is not running, writes nothing. With an error for a task, a
-    completion, a failure or a read, that call raises it instead.
+    A write to an impact that it does not hold, or that is not running, writes nothing. With an error for a
+    replacement, a task, a completion, a failure or a read, that call raises it instead.
     """
 
     def __init__(
@@ -191,6 +244,7 @@ class RecordingImpactStore(StagedImpactStore):
         self.impact = impact
         self.journal = journal
         self.errors = ImpactStoreErrors() if errors is None else errors
+        self.replacements: list[ImpactReplacement] = []
         self.task_ids: list[str] = []
         self.completions: list[ImpactCompletion] = []
         self.failures: list[ImpactFailure] = []
@@ -205,10 +259,37 @@ class RecordingImpactStore(StagedImpactStore):
             and not self.failures
         )
 
-    async def replace_staged_impact(
+    async def replace_staged_impact_for_recalculation(
         self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
     ) -> str | None:
-        raise NotImplementedError
+        return await self._replace(
+            replacement=ImpactReplacement(
+                branch=branch,
+                schema_change_id=schema_change_id,
+                at=at,
+                user_id=user_id,
+                purpose=RECALCULATION_REPLACEMENT,
+            )
+        )
+
+    async def replace_staged_impact_for_apply(
+        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
+    ) -> str | None:
+        return await self._replace(
+            replacement=ImpactReplacement(
+                branch=branch, schema_change_id=schema_change_id, at=at, user_id=user_id, purpose=APPLY_REPLACEMENT
+            )
+        )
+
+    async def _replace(self, replacement: ImpactReplacement) -> str | None:
+        """Return the ID of the impact it holds, as the running impact that replaces the one of the branch."""
+        if self.errors.replacement is not None:
+            raise self.errors.replacement
+        if self.impact is None:
+            return None
+        self.journal.append(REPLACE_IMPACT)
+        self.replacements.append(replacement)
+        return self.impact.uuid
 
     async def get_impact(self, *, impact_id: str) -> SchemaChangeImpact | None:
         self.reads += 1
@@ -263,30 +344,7 @@ class RecordingImpactStore(StagedImpactStore):
         return True
 
 
-@dataclass(frozen=True)
-class ImpactReplacement:
-    branch: str
-    schema_change_id: str
-    user_id: str
-
-
-class ImpactReplacingStore(RecordingImpactStore):
-    """Keeps each replacement of the staged impact and returns the ID of the impact it holds, or none."""
-
-    def __init__(
-        self, *, impact: SchemaChangeImpact | None, journal: list[str], errors: ImpactStoreErrors | None = None
-    ) -> None:
-        super().__init__(impact=impact, journal=journal, errors=errors)
-        self.replacements: list[ImpactReplacement] = []
-
-    async def replace_staged_impact(
-        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
-    ) -> str | None:
-        self.replacements.append(ImpactReplacement(branch=branch, schema_change_id=schema_change_id, user_id=user_id))
-        return self.impact.uuid if self.impact is not None else None
-
-
-class HeldImpactReplacingStore(ImpactReplacingStore):
+class HeldImpactReplacingStore(RecordingImpactStore):
     """Holds each replacement of the staged impact until a test sets `release`, then replaces as its parent does.
 
     `waiting` is set once a replacement waits.
@@ -297,14 +355,10 @@ class HeldImpactReplacingStore(ImpactReplacingStore):
         self.waiting = asyncio.Event()
         self.release = asyncio.Event()
 
-    async def replace_staged_impact(
-        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
-    ) -> str | None:
+    async def _replace(self, replacement: ImpactReplacement) -> str | None:
         self.waiting.set()
         await self.release.wait()
-        return await super().replace_staged_impact(
-            branch=branch, schema_change_id=schema_change_id, at=at, user_id=user_id
-        )
+        return await super()._replace(replacement=replacement)
 
 
 class FixedStagedSchemaChangeReader(StagedSchemaChangeReader):

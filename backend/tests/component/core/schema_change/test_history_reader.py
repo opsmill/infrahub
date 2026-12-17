@@ -30,9 +30,9 @@ from tests.component.core.schema_change.helpers import (
     ValidationRecordSeed,
     read_load_step_id,
     seed_application_with_steps,
-    seed_apply_of_staged_schema_change,
     seed_impact_with_steps,
     stage_with_completed_impact,
+    store_failed_apply,
 )
 from tests.helpers.planner_statistics import refresh_planner_statistics
 from tests.helpers.query_plan import explain_plan_operators
@@ -1520,9 +1520,7 @@ async def test_migrations_of_an_operation_list_the_records_of_its_applications_t
         branch=BRANCH_WITH_CHANGES,
         operations=build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS),
     )
-    await seed_apply_of_staged_schema_change(
-        db=db, branch=BRANCH_WITH_CHANGES, schema_change_id=staged.schema_change_id, status="failed"
-    )
+    await store_failed_apply(db=db, branch=BRANCH_WITH_CHANGES, schema_change_id=staged.schema_change_id)
     key = SchemaOperationKey(schema_change_id=staged.schema_change_id, position=0)
     reader = build_schema_change_history_reader(db=db)
 
@@ -1530,7 +1528,7 @@ async def test_migrations_of_an_operation_list_the_records_of_its_applications_t
     first_page = await reader.list_operation_migrations(operations=[key], limit=1, offset=0)
     second_page = await reader.list_operation_migrations(operations=[key], limit=1, offset=1)
 
-    applied_record = ("color", "node.attribute.add", 0, "waiting", "stated")
+    applied_record = ("color", "node.attribute.add", 0, "cancelled", "stated")
     planned_record = ("color", "node.attribute.add", 0, "planned", "stated")
     assert _describe_links(whole_page[key]) == (2, [applied_record, planned_record])
     assert _describe_links(first_page[key]) == (2, [applied_record])

@@ -20,6 +20,33 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.record_serializer import RecordProperties
 
 
+DELETE_IMPACT_SUBQUERY = (
+    """
+        CALL (schema_change) {
+            MATCH (schema_change)<-[:%(impact_has_schema_change)s]-(impact:%(impact_label)s)
+            SET impact._write_lock = true
+            REMOVE impact._write_lock
+            WITH impact
+            CALL (impact) {
+                MATCH (impact)-[:%(impact_has_step)s]->(impact_step:%(step_label)s)
+                CALL (impact_step) {
+                    MATCH (impact_step)-[:%(step_has_migration)s|%(step_has_validation)s]->(impact_record)
+                    DETACH DELETE impact_record
+                }
+                DETACH DELETE impact_step
+            }
+            DETACH DELETE impact
+        }
+        """
+    % CYPHER_NAMES
+)
+"""Deletes the impact of the schema change bound to `schema_change`, with its steps and their records.
+
+The impact is written before its steps are matched, because a statement that changes the impact holds its lock until it
+commits and only a match after that wait reads the steps it created.
+"""
+
+
 @dataclass(frozen=True)
 class SchemaChangeStageQueryResult:
     schema_change_id: str

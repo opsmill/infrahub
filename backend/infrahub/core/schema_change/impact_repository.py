@@ -87,7 +87,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
     async def _write_with_retry(self, query: Query) -> None:
         await query.execute(db=self.db)
 
-    async def replace_staged_impact(
+    async def replace_staged_impact_for_recalculation(
         self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
     ) -> str | None:
         """Delete the staged impact of a branch with its step and records, and create a running one at `at`.
@@ -95,15 +95,41 @@ class SchemaChangeImpactRepository(StagedImpactStore):
         The new impact is linked to the staged schema change, and is calculated by `user_id`.
 
         Returns:
+            The ID of the new impact; none when the branch does not hold that staged schema change, or when an apply
+            of it is running, and then nothing is deleted or created.
+
+        """
+        return await self._replace_staged_impact(
+            branch=branch, schema_change_id=schema_change_id, at=at, user_id=user_id, allows_running_apply=False
+        )
+
+    async def replace_staged_impact_for_apply(
+        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
+    ) -> str | None:
+        """Delete the staged impact of a branch with its step and records, and create a running one at `at`.
+
+        The new impact is linked to the staged schema change, and is calculated by `user_id`. The impact is also
+        replaced while an apply of the schema change is running, because an apply replaces the impact of the schema
+        change it applies.
+
+        Returns:
             The ID of the new impact; none when the branch does not hold that staged schema change, and then nothing
             is deleted or created.
 
         """
+        return await self._replace_staged_impact(
+            branch=branch, schema_change_id=schema_change_id, at=at, user_id=user_id, allows_running_apply=True
+        )
+
+    async def _replace_staged_impact(
+        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str, allows_running_apply: bool
+    ) -> str | None:
         impact = build_running_staged_impact(branch=branch, at=at, user_id=user_id)
         query = SchemaChangeImpactReplaceQuery(
             branch_name=branch,
             schema_change_id=schema_change_id,
             impact_properties=self.serializer.impact_to_properties(record=impact),
+            allows_running_apply=allows_running_apply,
         )
         await self._write(query=query)
         return query.get_data()
