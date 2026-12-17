@@ -13,10 +13,7 @@ import {
   generateGlobalPermissionObject,
   generateGlobalPermissionSchema,
 } from "../../../../tests/fake/global-permission";
-import {
-  generateNodeAttributeWithMetadata,
-  generateRelationshipNode,
-} from "../../../../tests/fake/node";
+import { generateRelationshipNode } from "../../../../tests/fake/node";
 import { GlobalPermissionForm } from "./global-permissions-form";
 
 vi.mock("@/entities/nodes/object/domain/use-cases/create-object");
@@ -183,22 +180,6 @@ describe("GlobalPermissionForm", () => {
         data: { id: "global-permission-id", roles: null },
       })
     );
-  });
-
-  test("a stored action that the schema does not offer still shows", async () => {
-    // GIVEN
-    const currentObject = generateGlobalPermissionObject({
-      action: {
-        ...generateNodeAttributeWithMetadata({ value: "manage_ownership" }),
-        label: "Manage Ownership",
-      },
-    });
-
-    // WHEN
-    const component = await render(<GlobalPermissionForm currentObject={currentObject} />);
-
-    // THEN
-    await expect.element(component.getByLabelText("Action")).toHaveTextContent("Manage Ownership");
   });
 
   test("a permission needs an action", async () => {

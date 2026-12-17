@@ -2,7 +2,6 @@ import { Button } from "@infrahub/ui";
 import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 
-import type { Dropdown } from "@/shared/api/graphql/generated/types";
 import DropdownField from "@/shared/components/form/fields/dropdown.field";
 import { RadioCardField } from "@/shared/components/form/fields/radio-card.field";
 import RelationshipManyField from "@/shared/components/form/fields/relationships/relationship-many.field";
@@ -60,15 +59,6 @@ export const GlobalPermissionForm = ({
         value: choice.name,
       };
     }) ?? [];
-
-  const storedAction = currentObject?.action as Dropdown | undefined;
-  if (storedAction?.value && !actionOptions.some(({ value }) => value === storedAction.value)) {
-    actionOptions.push({
-      name: storedAction.value,
-      value: storedAction.value,
-      label: storedAction.label ?? storedAction.value,
-    });
-  }
 
   async function handleSubmit(data: Record<string, FormFieldValue>) {
     const newObject = getCreateMutationFromFormDataOnly(data, currentObject);

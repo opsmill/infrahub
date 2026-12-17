@@ -43,9 +43,7 @@ export function generateGlobalPermissionSchema() {
   });
 }
 
-export function generateGlobalPermissionObject(
-  overrides?: Partial<Record<string, unknown>>
-): NodeFieldsWithMetadata {
+export function generateGlobalPermissionObject(): NodeFieldsWithMetadata {
   return {
     id: "global-permission-id",
     __typename: "CoreGlobalPermission",
@@ -63,6 +61,5 @@ export function generateGlobalPermissionObject(
         }),
       ],
     },
-    ...overrides,
-  } as NodeFieldsWithMetadata;
+  };
 }
