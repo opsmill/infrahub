@@ -54,7 +54,6 @@ class DeleteResult(MutationResult):
 ```
 
 - `outcome` is the payload's `action`.
-- When a server returns null for `affected_nodes` with `report_changes=True`, the SDK raises an error instead of reading it as an empty list (research R5). It raises only after it has applied the response as it does today (the node's ID, the client store, the group context), and the message says that the mutation was applied, so a caller that retries `save` updates the node instead of creating it again.
 - `save` keeps its steps after the mutation: it updates the group context and the client store, then returns the result.
 - `create` and `update` build `SaveResult` in `_process_mutation_result`. `delete` builds `DeleteResult` itself, because the delete payload has no `object` field and `delete` does not call `_process_mutation_result`.
 - Deleted nodes are not removed from the client store.

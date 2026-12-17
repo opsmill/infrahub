@@ -142,8 +142,8 @@ tasks of the request and passes the same list to `MutationReporter`. `Relationsh
   them too. `RelationshipAdd` and `RelationshipRemove` on `members` or `member_of_groups` send group
   member events instead of node events.
 - Building the events returns `None` when the request has no account session, no background tasks
-  or no service, and `[]` when nothing changed. Keep that difference: the payload's
-  `affected_nodes` is null for the first and an empty list for the second.
+  or no service, and `[]` when nothing changed. The payload's `affected_nodes` is non-null, so
+  `MutationReporter` returns an empty list in both cases.
 
 ### The list of affected nodes
 

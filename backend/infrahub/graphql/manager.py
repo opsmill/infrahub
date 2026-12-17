@@ -1043,7 +1043,7 @@ class GraphQLSchemaManager:
                 "ok": graphene.Boolean(),
                 "object": graphene.Field(object_type.reference),
                 "action": graphene.Field(InfrahubNodeMutationAction),
-                "affected_nodes": graphene.List(graphene.NonNull(InfrahubAffectedNode)),
+                "affected_nodes": graphene.NonNull(graphene.List(graphene.NonNull(InfrahubAffectedNode))),
             }
 
             meta_attrs: dict[str, Any] = {"schema": schema, "name": name, "description": schema.description}
@@ -1082,7 +1082,7 @@ class GraphQLSchemaManager:
                 "ok": graphene.Boolean(),
                 "object": graphene.Field(object_type.reference),
                 "action": graphene.Field(InfrahubNodeMutationAction),
-                "affected_nodes": graphene.List(graphene.NonNull(InfrahubAffectedNode)),
+                "affected_nodes": graphene.NonNull(graphene.List(graphene.NonNull(InfrahubAffectedNode))),
             }
 
             meta_attrs: dict[str, Any] = {"schema": schema, "name": name, "description": schema.description}
@@ -1113,7 +1113,7 @@ class GraphQLSchemaManager:
         if not mutation_object:
             main_attrs: dict[str, Any] = {
                 "ok": graphene.Boolean(),
-                "affected_nodes": graphene.List(graphene.NonNull(InfrahubAffectedNode)),
+                "affected_nodes": graphene.NonNull(graphene.List(graphene.NonNull(InfrahubAffectedNode))),
             }
             meta_attrs = {"schema": schema, "name": name, "description": schema.description}
             main_attrs["Meta"] = type("Meta", (object,), meta_attrs)

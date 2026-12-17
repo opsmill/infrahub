@@ -289,10 +289,9 @@ The list of a delete holds the deleted node, the nodes that Infrahub deleted wit
 
 A change of group membership lists the group and each member whose membership changed, with the action `UPDATED`. A node listed only because its group membership changed has `display_label` and `hfid` set to null. A node that the mutation also created, updated or deleted has its display label and human-friendly ID. When you run `RelationshipAdd` or `RelationshipRemove` on `members` or `member_of_groups`, the entry of the node you sent also has its display label and human-friendly ID.
 
-### Null and empty `affected_nodes`
+### Empty `affected_nodes`
 
-- An empty list `[]` means that the mutation changed no node. For example, an update that sends the values the node already holds returns `[]`.
-- `null` means that Infrahub did not build the list. A request sent through the GraphQL API or the Python SDK always gets a list. Only code that runs a mutation inside Infrahub without an account session gets `null`.
+`affected_nodes` is never null. An empty list `[]` means that the mutation changed no node. For example, an update that sends the values the node already holds returns `[]`.
 
 ### What `affected_nodes` does not report
 

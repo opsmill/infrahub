@@ -57,7 +57,7 @@ CREATED, UPDATED, UNCHANGED: what happened to the requested node. The mutation d
 | Field | Type | Meaning |
 |-------|------|---------|
 | `action` | `RequestedNodeOutcome \| None` | null when `action` is not selected or the mutation is a delete |
-| `affected_nodes` | `list[AffectedNode] \| None` | null when `affected_nodes` is not selected or the events were not built |
+| `affected_nodes` | `list[AffectedNode] \| None` | null when `affected_nodes` is not selected; `[]` when it is selected and the events were not built |
 
 ### `MutationReporter` (new, `backend/infrahub/graphql/mutations/report.py`)
 
@@ -68,7 +68,7 @@ report(selected: SelectedReportFields, outcome: RequestedNodeOutcome | None, eve
 ```
 
 - `action` is `outcome` when `selected.action`, else null.
-- `affected_nodes` calls `affected_nodes_source.build(events, known_changelogs)` only when `selected.affected_nodes` and `events` is not `None`; otherwise it is null and the source is not called.
+- `affected_nodes` calls `affected_nodes_source.build(events, known_changelogs)` only when `selected.affected_nodes` and `events` is not `None`. When `selected.affected_nodes` and `events` is `None`, it is `[]` and the source is not called. When `affected_nodes` is not selected, it is null and the source is not called.
 - Each mutation builds one reporter at the top of its `mutate`, with `AffectedNodesBuilder()` as the source, and copies the report onto its payload through `backend/infrahub/graphql/types/mutation_report.py`.
 
 ### Changed functions
@@ -107,6 +107,6 @@ See [contracts/sdk.md](contracts/sdk.md).
 |-------|--------|-------|
 | `NodeMutationAction` (enum) | CREATED, UPDATED, DELETED, UNCHANGED | values match the GraphQL enum |
 | `AffectedNode` | `id`, `kind`, `action`, `display_label`, `hfid` | `display_label` and `hfid` can be `None` |
-| `MutationResult` (base) | `affected_nodes: list[AffectedNode]` | when the server returns null for it, the SDK applies the response first, then raises an error that says the mutation was applied (research R5) |
+| `MutationResult` (base) | `affected_nodes: list[AffectedNode]` | the server never returns null for it (research R5) |
 | `SaveResult(MutationResult)` | `outcome: NodeMutationAction` | CREATED, UPDATED or UNCHANGED |
 | `DeleteResult(MutationResult)` | none | |

@@ -326,7 +326,7 @@ class RelationshipAdd(Mutation):
 
     ok = Boolean()
     action = Field(InfrahubNodeMutationAction)
-    affected_nodes = List(NonNull(InfrahubAffectedNode))
+    affected_nodes = NonNull(List(NonNull(InfrahubAffectedNode)))
 
     @classmethod
     @retry_db_transaction(name="relationship_add")
@@ -451,7 +451,7 @@ class RelationshipRemove(Mutation):
 
     ok = Boolean()
     action = Field(InfrahubNodeMutationAction)
-    affected_nodes = List(NonNull(InfrahubAffectedNode))
+    affected_nodes = NonNull(List(NonNull(InfrahubAffectedNode)))
 
     @classmethod
     @retry_db_transaction(name="relationship_remove")

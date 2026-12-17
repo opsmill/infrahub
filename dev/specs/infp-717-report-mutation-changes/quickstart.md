@@ -59,7 +59,7 @@ INFRAHUB_USE_TEST_CONTAINERS=true uv run pytest -n 0 backend/tests/component/gra
    ( cd python_sdk && uv run ty check tests/unit/sdk/test_node_report_changes_typing.py && uv run mypy tests/unit/sdk/test_node_report_changes_typing.py )
    ```
 
-   Expected: without `report_changes` the rendered mutation equals today's; with it, the selection adds the new fields; a null `affected_nodes` raises after the node's ID is set; the overload test passes the type checkers.
+   Expected: without `report_changes` the rendered mutation equals today's; with it, the selection adds the new fields; the overload test passes the type checkers.
 
 ## Part 2: list on delete
 

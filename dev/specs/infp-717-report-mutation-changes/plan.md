@@ -69,8 +69,7 @@ Post-design re-check: unchanged. `MutationReporter` replaces branching that woul
 All three parts are implemented in one run, with one pull request per repository, so no merged build holds Part 1 without Part 3 (research R5).
 
 - `SaveResult` and `DeleteResult` have their final type from the start: `affected_nodes: list[AffectedNode]`.
-- The GraphQL field stays nullable. Null means the request built no events, which happens only for internal code without an account session.
-- The SDK raises an error when a server returns null for `affected_nodes` with `report_changes=True`, instead of reading it as an empty list, which means "no other node changed".
+- The GraphQL field is non-null. When the request built no events, which happens only for internal code without an account session, the server returns `[]`.
 
 ### SC-002: capturing the events of one request
 
@@ -118,7 +117,7 @@ The parts set the order of work within the run:
 
 | Part | Server | SDK | Tests |
 |------|--------|-----|-------|
-| 1 | whole GraphQL contract; `action` on eight payloads; `build_node_mutation_events` and the relationship mutations return their events; `AffectedNodesBuilder` and `MutationReporter` with unit tests | `report_changes`, overloads, `SaveResult`, `DeleteResult`, error on a null `affected_nodes` | `action` (FR-001, FR-002), FR-006, FR-008, SC-003, SC-004, SDK request equality (FR-010), overload type test (FR-009), SC-005 against an older server image |
+| 1 | whole GraphQL contract; `action` on eight payloads; `build_node_mutation_events` and the relationship mutations return their events; `AffectedNodesBuilder` and `MutationReporter` with unit tests | `report_changes`, overloads, `SaveResult`, `DeleteResult` | `action` (FR-001, FR-002), FR-006, FR-008, SC-003, SC-004, SDK request equality (FR-010), overload type test (FR-009), SC-005 against an older server image |
 | 2 | `affected_nodes` on delete | none | User Story 2, SC-002 for delete, R2 labels |
 | 3 | `affected_nodes` on create, update, upsert, `RelationshipAdd`, `RelationshipRemove` | none | User Story 3, SC-002 for each mutation, SC-001, FR-013, documentation |
 

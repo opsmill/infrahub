@@ -366,7 +366,7 @@ async def test_each_mutation_of_a_document_lists_only_its_own_nodes(
     assert expected_entries_from_events(events=captured.events) == first_expected | second_expected
 
 
-async def test_create_without_an_account_session_reports_no_list(
+async def test_create_without_an_account_session_reports_an_empty_list(
     db: InfrahubDatabase,
     default_branch: Branch,
     router_schema: None,
@@ -386,7 +386,7 @@ async def test_create_without_an_account_session_reports_no_list(
     assert result.errors is None
     assert result.data
     assert result.data["TestingRouterCreate"]["action"] == "CREATED"
-    assert result.data["TestingRouterCreate"]["affected_nodes"] is None
+    assert result.data["TestingRouterCreate"]["affected_nodes"] == []
 
 
 async def test_ip_address_create_outside_every_prefix_reports_an_empty_list(
