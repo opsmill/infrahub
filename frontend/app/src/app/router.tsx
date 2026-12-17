@@ -4,16 +4,12 @@ import { Slide, ToastContainer } from "react-toastify";
 import { ReactAriaRouterProvider } from "@/app/providers/react-aria-router-provider";
 
 import { ErrorBoundaryRouter } from "@/shared/components/errors/error-boundary-router";
-import { NavigateKeepingSearch } from "@/shared/components/utils/navigate-keeping-search";
 
 import { ARTIFACT_OBJECT } from "@/entities/artifacts/domain/model/artifact";
 import { RequireAuth } from "@/entities/authentication/ui/require-auth";
 import { BranchesProvider } from "@/entities/branches/ui/branches-provider";
 import { SchemaProvider } from "@/entities/schema/ui/providers/schema-provider";
-import {
-  LEGACY_SCHEMA_CHANGES_SEGMENT,
-  SCHEMA_MIGRATIONS_PATH,
-} from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
+import { SCHEMA_MIGRATIONS_PATH } from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
 import { SEARCH_RESULTS_PATH } from "@/entities/search/ui/routing/search-results-urls";
 
 export const router = createBrowserRouter([
@@ -88,10 +84,6 @@ export const router = createBrowserRouter([
                       {
                         path: "schema-migrations",
                         lazy: () => import("@/pages/branches/branch-details/schema-migrations-tab"),
-                      },
-                      {
-                        path: LEGACY_SCHEMA_CHANGES_SEGMENT,
-                        element: <NavigateKeepingSearch to="../schema-migrations" />,
                       },
                       {
                         // Redirect /branches/:branchName/<unknown> back to the branch's index tab.
@@ -261,10 +253,6 @@ export const router = createBrowserRouter([
                           ),
                       },
                       {
-                        path: LEGACY_SCHEMA_CHANGES_SEGMENT,
-                        element: <NavigateKeepingSearch to="../schema-migrations" />,
-                      },
-                      {
                         path: "checks",
                         lazy: () =>
                           import("@/pages/proposed-changes/proposed-change-details/checks"),
@@ -372,10 +360,6 @@ export const router = createBrowserRouter([
               {
                 path: SCHEMA_MIGRATIONS_PATH,
                 lazy: () => import("@/pages/schema-migrations"),
-              },
-              {
-                path: `/${LEGACY_SCHEMA_CHANGES_SEGMENT}`,
-                element: <NavigateKeepingSearch to={SCHEMA_MIGRATIONS_PATH} />,
               },
               {
                 path: "ipam",
