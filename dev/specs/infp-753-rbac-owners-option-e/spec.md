@@ -513,7 +513,7 @@ The names of fields, filters and object file keys in this section follow the [en
   - Check: count the database queries of a mutation before and after this work. User story 6, scenario 1.
 - **FR-044**: The change check MUST receive, for a create, the node with the owners that apply after the creation. For a delete, it MUST receive every node that the cascade removes. For a change of parent, it MUST receive the old and the new parent.
   - Check: user story 6, scenarios 6 and 7.
-- **FR-045**: When the change check refuses, the mutation MUST write nothing. The response MUST list every refused node, field or side of a link at once, with the reason that the check gave for each. Other mutations of the same request MUST still run. An object file load MUST stop at the refused node.
+- **FR-045**: When the change check refuses, the mutation MUST write nothing. The response MUST list every refused node, field or side of a link of one call of the change check at once, with the reason that the check gave for each. A mutation that calls the change check more than once stops at the first call that refuses, so the response does not list the refusals of the later calls. Other mutations of the same request MUST still run. An object file load MUST stop at the refused node.
   - Check: user story 6, scenarios 2 to 4.
 - **FR-046**: Changes that follow from the change of a user MUST NOT call the change check: profile values applied to nodes, computed attributes, the components that an object template creates, resource pool allocations, and merges (D-13).
   - Check: user story 6, scenario 8. A device template with 48 interfaces creates all of them with one call.

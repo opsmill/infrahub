@@ -71,7 +71,7 @@ Rules for the content (FR-044, FR-046):
 | `data` | Optional details that the check adds to the error `extensions` |
 
 - When `check` returns one or more refusals, the mutation writes nothing (FR-045).
-- The response lists every refusal at once, as one entry in `errors` for each.
+- The response lists every refusal of the call at once, as one entry in `errors` for each. A mutation that makes more than one call stops at the first call that refuses (see Known limits).
 - Each entry has the code `PERMISSION_DENIED`. Its `extensions.data` keeps the two fields of the error catalogue: `action` and `resource_kind`. The other fields of the refusal are in `extensions.refusal`: `node_id`, `kind`, `node_label`, `field`, `side`, `action` and `data`.
 - The mutation raises `ChangeRefusedError`, which is a `PermissionDeniedError`. Outside the GraphQL response, it is one error with every reason in its message.
 - Other mutations of the same request still run.
@@ -122,4 +122,5 @@ Call sites of the implementation that the table does not name:
 
 ## Known limits
 
+- A mutation that makes more than one call stops at the first call that refuses. So the response does not list the refusals that the later calls would give. The object conversion and the create of a number pool make two calls. The update of a number pool makes up to three: the pool, the ranges that it deletes, and the ranges that it creates and updates.
 - `RelationshipAdd` on the `children` of a hierarchy accepts a node that already has a parent. The node then has two parents, and its `MoveChange` has no old parent, because the write removes no link. The cause: `RelationshipAdd` checks the side of the peer only when the kind of the peer has one relationship with the identifier of the link, and a hierarchy has two, `parent` and `children`. The bug exists on `stable` before this feature, and this feature does not fix it. The test `test_node_that_has_a_parent_gets_no_second_parent_from_the_parent_side` in `backend/tests/component/permissions/change_check/test_change_check_calls.py` holds the correct behavior as an expected failure.
