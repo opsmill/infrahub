@@ -1,4 +1,4 @@
-import { graphql, graphqlClient, type ResultOf } from "@/shared/api/graphql/client";
+import { graphql, graphqlClient } from "@/shared/api/graphql/client";
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import type { BranchContextParams } from "@/shared/api/types";
 
@@ -22,8 +22,6 @@ const SCHEMA_CHANGES_TO_MERGE = graphql(
 `,
   [SCHEMA_CHANGE_SUMMARY_FIELDS]
 );
-
-export type SchemaChangesToMergeResponse = ResultOf<typeof SCHEMA_CHANGES_TO_MERGE>;
 
 // A staged schema change applies to its branch only, so a merge never applies it.
 const STATUSES_TO_MERGE = LISTED_SCHEMA_CHANGE_STATUSES.filter(
