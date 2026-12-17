@@ -45,7 +45,6 @@ export const ObjectPermissionForm = ({
   const namespaceSchema = getAttributeSchema({ schema, attributeName: "namespace" })!;
   const nameSchema = getAttributeSchema({ schema, attributeName: "name" })!;
   const actionSchema = getAttributeSchema({ schema, attributeName: "action" })!;
-  // Missing in Community, and on a branch that was not rebased since the upgrade.
   const appliesToSchema = getAttributeSchema({ schema, attributeName: APPLIES_TO_ATTRIBUTE });
   const decisionSchema = getAttributeSchema({ schema, attributeName: "decision" })!;
   const rolesSchema = schema.relationships?.find(({ name }) => name === "roles")!;
