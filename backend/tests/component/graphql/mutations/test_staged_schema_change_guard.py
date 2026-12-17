@@ -36,15 +36,15 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 REFUSAL = (
-    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
+    "A schema change is staged on branch '{branch}'. Discard it with "
     "SchemaChangeStagedDiscard, or retry with force set to true."
 )
 BRANCH_MERGE_REFUSAL = (
-    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
+    "A schema change is staged on branch '{branch}'. Discard it with "
     "SchemaChangeStagedDiscard before you merge the branch."
 )
 PROPOSED_CHANGE_MERGE_REFUSAL = (
-    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
+    "A schema change is staged on branch '{branch}'. Discard it with "
     "SchemaChangeStagedDiscard before you merge the proposed change."
 )
 KIND = "TestChoice"

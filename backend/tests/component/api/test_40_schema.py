@@ -1156,8 +1156,8 @@ async def test_schema_load_refused_when_a_schema_change_is_staged_while_it_waits
 
     assert response.status_code == 422
     assert [error["message"] for error in response.json()["errors"]] == [
-        f"A schema change is staged on branch '{_STAGED_BRANCH}'. Apply it with SchemaChangeStagedApply or discard "
-        "it with SchemaChangeStagedDiscard, or retry with force set to true."
+        f"A schema change is staged on branch '{_STAGED_BRANCH}'. Discard it with SchemaChangeStagedDiscard, or "
+        "retry with force set to true."
     ]
     assert not (await registry.schema.load_schema_from_db(db=db, branch=branch)).has(name="TestingWidget")
     assert len(staging.staged_ids) == 1

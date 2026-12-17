@@ -45,11 +45,11 @@ if TYPE_CHECKING:
 BRANCH_NAME = "staged-after-the-request"
 USER_ID = "4f7c2d1e-0b3a-4c5d-8e9f-a1b2c3d4e5f6"
 BRANCH_MERGE_REFUSAL = (
-    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
+    "A schema change is staged on branch '{branch}'. Discard it with "
     "SchemaChangeStagedDiscard before you merge the branch."
 )
 PROPOSED_CHANGE_MERGE_REFUSAL = (
-    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
+    "A schema change is staged on branch '{branch}'. Discard it with "
     "SchemaChangeStagedDiscard before you merge the proposed change."
 )
 STAGED_WHILE_THE_MERGE_WAITS_BRANCH_NAME = "staged-while-the-merge-waits"
