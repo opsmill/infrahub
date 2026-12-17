@@ -36,14 +36,14 @@ export const getDefinitionsTargetingNode: GetDefinitionsTargetingNode = async ({
   branchName,
   atDate,
 }) => {
-  const { data } = await getDefinitionsTargetingNodeFromApi({
+  const { edges } = await getDefinitionsTargetingNodeFromApi({
     definitionKind,
     nodeId,
     branchName,
     atDate,
   });
 
-  const definitions = data[definitionKind].edges.flatMap(({ node }) => (node ? [node] : []));
+  const definitions = edges.flatMap(({ node }) => (node ? [node] : []));
   const groupIds = [
     ...new Set(definitions.flatMap(({ targets }) => (targets.node?.id ? [targets.node.id] : []))),
   ];
