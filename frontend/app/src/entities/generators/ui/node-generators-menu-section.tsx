@@ -58,12 +58,14 @@ interface RunGeneratorMenuItemProps {
 
 function RunGeneratorMenuItem({ definition, node }: RunGeneratorMenuItemProps) {
   const nodeLabel = getNodeLabel(node);
+  const { currentBranch } = useCurrentBranch();
 
   // Selecting the item closes the menu and unmounts it before the request returns, so the callbacks
   // are hook options and the pending state is read from the mutation cache.
   const mutationKey = generatorsMutationKeys.runForNode({
     generatorId: definition.id,
     nodeId: node.id,
+    branchName: currentBranch.name,
   });
   const { mutate } = useRunGeneratorMutation({
     mutationKey,

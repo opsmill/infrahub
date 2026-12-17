@@ -11,6 +11,6 @@ export const checksQueryKeys = {
 
 export const checksMutationKeys = {
   run: ["checks", "run"] as const,
-  runForNode: (params: { checkDefinitionId: string; nodeId: string }) =>
+  runForNode: (params: { checkDefinitionId: string; nodeId: string; branchName: string }) =>
     [...checksMutationKeys.run, params] as const,
 } as const;

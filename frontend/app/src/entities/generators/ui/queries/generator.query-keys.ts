@@ -12,6 +12,6 @@ export const generatorsQueryKeys = {
 
 export const generatorsMutationKeys = {
   run: ["generators", "run"] as const,
-  runForNode: (params: { generatorId: string; nodeId: string }) =>
+  runForNode: (params: { generatorId: string; nodeId: string; branchName: string }) =>
     [...generatorsMutationKeys.run, params] as const,
 } as const;

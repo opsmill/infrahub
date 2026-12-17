@@ -2,6 +2,7 @@ import { MenuSection } from "@infrahub/ui";
 import { useIsMutating } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 
+import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { CheckNotStartedAlert } from "@/entities/checks/ui/check-not-started-alert";
 import { useCanRunCheckDefinitions } from "@/entities/checks/ui/hooks/use-can-run-check-definitions";
 import { checksMutationKeys } from "@/entities/checks/ui/queries/check.query-keys";
@@ -42,12 +43,14 @@ interface RunCheckMenuItemProps {
 
 function RunCheckMenuItem({ definition, node }: RunCheckMenuItemProps) {
   const nodeLabel = getNodeLabel(node);
+  const { currentBranch } = useCurrentBranch();
 
   // Selecting the item closes the menu and unmounts it before the request returns, so the callbacks
   // are hook options and the pending state is read from the mutation cache.
   const mutationKey = checksMutationKeys.runForNode({
     checkDefinitionId: definition.id,
     nodeId: node.id,
+    branchName: currentBranch.name,
   });
   const { mutate } = useRunCheckDefinitionMutation({
     mutationKey,
