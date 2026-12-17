@@ -1,0 +1,19 @@
+backend/tests/component/core/schema_change/test_history_reader.py
+  s_5835a37a87d0ae::t_4b2c57797ba818 35,1538-1571
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "96084e5ebe3fb4f9aa3d85ee3e36ad0c72d752be",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
