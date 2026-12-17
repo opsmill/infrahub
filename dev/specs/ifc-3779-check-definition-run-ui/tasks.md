@@ -151,3 +151,8 @@ Within Phase 2: T002 → T004 → T005, T006 → T007; T003 alongside T002 and T
 - [X] T027 When the Check Instance permission request or the edit-default-branch permission request fails, treat the result as allowed in `frontend/app/src/entities/checks/ui/hooks/use-can-run-check-definitions.ts::useCanRunCheckDefinitions` instead of showing "Loading permissions..." with no end, and test it through the hook with a failing request per plan: R5 "Failed permission request" and data-model.md CheckRunPermission (contradicts)
 - [X] T028 Send the Check Instance permission request in `frontend/app/src/entities/checks/ui/hooks/use-can-run-check-definitions.ts::useCanRunCheckDefinitions` only when the user is signed in, and correct the request count in plan.md Performance Goals if it still differs per plan: Performance Goals (partial)
 - [X] T029 Use a member of `core_router`, such as `atl1-core1`, as the example of an available item in `docs/docs/checks/run-check-definition.mdx` "Run a check for one object" per T024 (partial)
+
+## Phase 10: Convergence
+
+- [ ] T030 Keep a loaded Check Instance or edit-default-branch permission when a later refetch fails in `frontend/app/src/entities/checks/ui/hooks/use-can-run-check-definitions.ts::useCanRunCheckDefinitions`, and read a failed request as allowed only when no result was loaded per plan: R5 (contradicts)
+- [ ] T031 Correct plan.md Performance Goals to the three requests a signed-in user's Actions menu sends (the CheckInstance permission, `GetCheckDefinitionsTargetingNode` and `GetTargetGroupKindCountsForCoreCheckDefinition`) per plan: Performance Goals (partial)
