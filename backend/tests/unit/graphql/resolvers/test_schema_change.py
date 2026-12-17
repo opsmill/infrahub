@@ -16,12 +16,13 @@ from infrahub.core.schema_change.failing_node_filter import FailingNodeScope
 from infrahub.core.schema_change.models import SchemaChangeApplication, SchemaChangeImpact
 from infrahub.graphql.loaders.schema_change import SchemaChangeLoaders
 from infrahub.graphql.resolvers.schema_change import (
-    SchemaChangeImpactNodeValue,
     build_schema_change_application_node,
+    build_schema_change_impact_node,
 )
 
 if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
+    from infrahub.graphql.resolvers.schema_change import SchemaChangeImpactNodeValue
 
 DEFAULT_BRANCH = "trunk"
 AT = "2026-12-07T10:00:00.000000Z"
@@ -93,7 +94,8 @@ async def test_failing_nodes_of_an_application_are_checked_on_the_default_branch
 
 
 def _impact_node() -> SchemaChangeImpactNodeValue:
-    return SchemaChangeImpactNodeValue(
+    return build_schema_change_impact_node(
+        default_branch=DEFAULT_BRANCH,
         impact=SchemaChangeImpact(
             uuid="18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d",
             impact_type=SchemaChangeImpactType.STAGED,

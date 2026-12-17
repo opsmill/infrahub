@@ -201,6 +201,22 @@ class SchemaChangeFinalValidationsDataLoader(DataLoader[str, SchemaChangeValidat
         return [pages.get(key, SchemaChangeValidationPage(count=0, validations=[])) for key in keys]
 
 
+class SchemaChangeDataValidationsDataLoader(DataLoader[str, SchemaChangeValidationPage | None]):
+    """Load one page of the data validations for each impact, with one query for all the IDs of a batch."""
+
+    def __init__(self, open_session: DatabaseSessionOpener, params: PageParams, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.open_session = open_session
+        self.params = params
+
+    async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeValidationPage | None]:
+        async with self.open_session(read_only=True) as db:
+            pages = await build_schema_change_history_reader(db=db).list_impact_validations(
+                impact_ids=keys, selection=self.params.selection, limit=self.params.limit, offset=self.params.offset
+            )
+        return [pages.get(key) for key in keys]
+
+
 class SchemaChangeFailingNodeTotalsDataLoader(DataLoader[str, int | None]):
     def __init__(self, *, open_session: DatabaseSessionOpener) -> None:
         super().__init__()
@@ -272,6 +288,7 @@ class SchemaChangeLoaders:
         self._operation_migrations: dict[PageParams, SchemaOperationMigrationsDataLoader] = {}
         self._validations: dict[ValidationPageParams, SchemaChangeStepValidationsDataLoader] = {}
         self._final_validations: dict[PageParams, SchemaChangeFinalValidationsDataLoader] = {}
+        self._data_validations: dict[PageParams, SchemaChangeDataValidationsDataLoader] = {}
         self.failing_node_totals = SchemaChangeFailingNodeTotalsDataLoader(open_session=open_session)
         self._failing_nodes: SchemaChangeFailingNodesDataLoader | None = None
 
@@ -350,6 +367,16 @@ class SchemaChangeLoaders:
                 open_session=self.open_session, params=params
             )
         return self._final_validations[params]
+
+    def data_validations(
+        self, *, limit: int, offset: int, selection: PageSelection
+    ) -> DataLoader[str, SchemaChangeValidationPage | None]:
+        params = PageParams(selection=selection, limit=limit, offset=offset)
+        if params not in self._data_validations:
+            self._data_validations[params] = SchemaChangeDataValidationsDataLoader(
+                open_session=self.open_session, params=params
+            )
+        return self._data_validations[params]
 
     def failing_nodes(
         self, *, view_filter: FailingNodeViewFilter

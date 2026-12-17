@@ -3959,6 +3959,22 @@ class TestStagedSchemaChangeQuery:
             ],
         }
 
+    async def test_stage_tracks_the_running_staged_calculation(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        seeded = seeded_staged_changes
+        query = "{ InfrahubSchemaChange(status: [STAGED]) { edges { node { impact { status stage } } } } }"
+        waiting = await self._staged_node(db=db, seeded=seeded, query=query, branch=RUNNING_IMPACT_BRANCH)
+        assert waiting == {"impact": {"status": "RUNNING", "stage": "Waiting for a worker to start the calculation"}}
+
+        assert await build_schema_change_impact_repository(db=db).set_impact_stage(
+            impact_id=seeded.staged[RUNNING_IMPACT_BRANCH].impact_id, stage="Counting the migrations"
+        )
+        running = await self._staged_node(db=db, seeded=seeded, query=query, branch=RUNNING_IMPACT_BRANCH)
+        assert running == {"impact": {"status": "RUNNING", "stage": "Counting the migrations"}}
+        completed = await self._staged_node(db=db, seeded=seeded, query=query, branch=STAGED_BRANCH)
+        assert completed == {"impact": {"status": "DONE", "stage": None}}
+
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in IMPACT_WITHOUT_STEP_CASES])
     async def test_impact_that_is_not_calculated_or_whose_schema_change_is_invalid_has_no_step(
         self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges, case: ImpactWithoutStepCase

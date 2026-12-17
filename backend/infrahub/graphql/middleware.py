@@ -12,11 +12,17 @@ ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH = [
     "BranchDelete",
     "BranchCreate",
     "ProposedChangeCreate",
+    "SchemaChangeBeforeMergeResultCalculate",
     "SchemaChangeStagedDiscard",
 ]
 ALLOWED_MUTATIONS_ON_MERGED_BRANCH = ["BranchDelete"]
 # BranchDelete is expected to verify that it is not deleting the merging branch
-ALLOWED_MUTATIONS_DURING_MERGE = ["BranchCreate", "BranchDelete", "SchemaChangeStagedDiscard"]
+ALLOWED_MUTATIONS_DURING_MERGE = [
+    "BranchCreate",
+    "BranchDelete",
+    "SchemaChangeBeforeMergeResultCalculate",
+    "SchemaChangeStagedDiscard",
+]
 
 
 def branch_status_middleware(document: DocumentNode) -> list[Callable[..., Any]] | None:

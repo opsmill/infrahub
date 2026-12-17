@@ -21,8 +21,16 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
 )
-from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeStatus
+from infrahub.core.schema_change.enums import (
+    SchemaChangeApplicationType,
+    SchemaChangeImpactStatus,
+    SchemaChangeImpactType,
+    SchemaChangeStatus,
+    SchemaChangeStepDirection,
+    SchemaChangeStepStatus,
+)
 from infrahub.core.schema_change.factory import (
+    build_before_merge_out_of_date_reader,
     build_merge_application_repository,
     build_schema_change_version_resolver,
     build_staged_impact_data_change_reader,
@@ -341,10 +349,15 @@ class SchemaChangeImpactNodeValue:
 
     impact: SchemaChangeImpact
     loaders: SchemaChangeLoaders
+    default_branch: str
 
     @property
     def id(self) -> str:
         return self.impact.uuid
+
+    @property
+    def refusals(self) -> list[str]:
+        return list(self.impact.refusals)
 
     @property
     def impact_type(self) -> str:
@@ -353,6 +366,10 @@ class SchemaChangeImpactNodeValue:
     @property
     def status(self) -> str:
         return self.impact.status.value
+
+    @property
+    def stage(self) -> str | None:
+        return self.impact.stage
 
     @property
     def calculated_at(self) -> datetime:
@@ -389,8 +406,20 @@ class SchemaChangeImpactNodeValue:
 
     @property
     def failing_node_scope(self) -> FailingNodeScope:
-        """Where the failing nodes of the validations of the impact are read and checked: on its branch only."""
+        """A merge validates both branches and can name nodes added to the default branch after the fork."""
+        if self.impact.impact_type == SchemaChangeImpactType.BEFORE_MERGE:
+            return FailingNodeScope(
+                branch=self.branch,
+                permission_branches=(self.default_branch, self.branch),
+                fallback_branches=(self.default_branch,),
+            )
         return FailingNodeScope(branch=self.branch, permission_branches=(self.branch,))
+
+
+def build_schema_change_impact_node(
+    *, impact: SchemaChangeImpact, loaders: SchemaChangeLoaders, default_branch: str
+) -> SchemaChangeImpactNodeValue:
+    return SchemaChangeImpactNodeValue(impact=impact, loaders=loaders, default_branch=default_branch)
 
 
 @dataclass(frozen=True)
@@ -405,6 +434,7 @@ class SchemaChangeStepNodeValue:
     summary: str
     left_out_operations: tuple[StoredLeftOutOperation, ...]
     error: str | None
+    target_version: int | None
     application: SchemaChangeApplicationNodeValue | None
     """Not set for a step of an impact."""
 
@@ -426,6 +456,7 @@ def _step_to_graphql(
         summary=step.summary,
         left_out_operations=step.left_out_operations,
         error=step.error,
+        target_version=step.target_version,
         application=application,
         failing_node_scope=application.failing_node_scope,
         loaders=application.loaders,
@@ -442,6 +473,7 @@ def _impact_step_to_graphql(step: SchemaChangeStep, impact: SchemaChangeImpactNo
         summary=step.summary,
         left_out_operations=step.left_out_operations,
         error=step.error,
+        target_version=step.target_version,
         application=None,
         failing_node_scope=impact.failing_node_scope,
         loaders=impact.loaders,
@@ -618,7 +650,7 @@ async def schema_change_impact_resolver(
     impact = await parent.loaders.impacts().load(parent.id)
     if impact is None:
         return None
-    return SchemaChangeImpactNodeValue(impact=impact, loaders=parent.loaders)
+    return build_schema_change_impact_node(impact=impact, loaders=parent.loaders, default_branch=parent.default_branch)
 
 
 async def schema_change_expected_version_resolver(
@@ -644,22 +676,30 @@ async def schema_change_expected_version_resolver(
     return next_version.version
 
 
+async def schema_change_impact_merge_application_resolver(
+    parent: SchemaChangeImpactNodeValue,
+    info: GraphQLResolveInfo,  # noqa: ARG001
+) -> SchemaChangeApplicationNodeValue | None:
+    """Resolve the latest merge of the branch only for a pre-merge result."""
+    if parent.impact.impact_type != SchemaChangeImpactType.BEFORE_MERGE:
+        return None
+    return await get_latest_merge_application_node(
+        source_branch=parent.branch, loaders=parent.loaders, default_branch=parent.default_branch
+    )
+
+
 async def schema_change_impact_out_of_date_resolver(
     parent: SchemaChangeImpactNodeValue,
     info: GraphQLResolveInfo,
 ) -> bool | None:
-    """Resolve whether the branch of an impact changed its schema or its `branched_from` after the calculation.
-
-    The branch is read from the database, because the branch of the request can be older than the last schema load.
-
-    Raises:
-        BranchNotFoundError: When the database does not hold the branch of the impact.
-
-    """
+    """Resolve whether the inputs of a completed schema calculation changed."""
     if parent.impact.status != SchemaChangeImpactStatus.DONE:
         return None
     graphql_context: GraphqlContext = info.context
     async with graphql_context.db.start_session(read_only=True) as db:
+        if parent.impact.impact_type == SchemaChangeImpactType.BEFORE_MERGE:
+            reader = build_before_merge_out_of_date_reader(db=db, default_branch_name=parent.default_branch)
+            return await reader.read(impact=parent.impact)
         branch = await build_stored_branch_reader(db=db).get_branch(name=parent.branch)
     return parent.impact.is_out_of_date(
         schema_hash=branch.active_schema_hash.main, branched_from=branch.get_branched_from()
@@ -672,9 +712,13 @@ async def schema_change_impact_data_changed_resolver(
 ) -> bool | None:
     """Resolve whether the branch of an impact changed a node of a kind that a record of the impact names after the calculation.
 
-    An impact whose calculation runs or failed returns `None`.
+    An impact whose calculation runs or failed, and a before-merge result, which a data change does not mark, return
+    `None`.
     """
-    if parent.impact.status != SchemaChangeImpactStatus.DONE:
+    if (
+        parent.impact.impact_type == SchemaChangeImpactType.BEFORE_MERGE
+        or parent.impact.status != SchemaChangeImpactStatus.DONE
+    ):
         return None
     graphql_context: GraphqlContext = info.context
     async with graphql_context.db.start_session(read_only=True) as db:
@@ -762,6 +806,28 @@ def _validation_page_to_graphql(
             for caused in page.validations
         ],
     }
+
+
+async def schema_change_impact_data_validations_resolver(
+    parent: SchemaChangeImpactNodeValue,
+    info: GraphQLResolveInfo,
+    limit: int | None = None,
+    offset: int | None = None,
+) -> dict[str, Any]:
+    """Resolve the data validations of a pre-merge result in position order."""
+    page = validate_page_arguments(
+        limit=limit,
+        offset=offset,
+        default_limit=SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
+        max_limit=SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
+    )
+    if parent.impact.impact_type != SchemaChangeImpactType.BEFORE_MERGE:
+        return {"count": 0, "edges": []}
+    validation_page = await _load_required(
+        loader=parent.loaders.data_validations(selection=_page_selection(info), limit=page.limit, offset=page.offset),
+        key=parent.id,
+    )
+    return _validation_page_to_graphql(page=validation_page, scope=parent.failing_node_scope, loaders=parent.loaders)
 
 
 async def schema_change_final_validations_resolver(
@@ -852,6 +918,26 @@ async def schema_change_validation_failing_nodes_resolver(
         key=FailingNodeKey(validation_id=parent.id, scope=parent.failing_node_scope),
     )
     return _failing_nodes_to_graphql(of_viewer=of_viewer, page=page)
+
+
+async def schema_change_step_target_version_resolver(
+    parent: SchemaChangeStepNodeValue,
+    info: GraphQLResolveInfo,  # noqa: ARG001
+) -> int | None:
+    """Return the version predicted before a merge or assigned to the copy on the default branch."""
+    if parent.application is None:
+        return parent.target_version
+    if (
+        parent.application.type != SchemaChangeApplicationType.MERGE.value
+        or parent.direction != SchemaChangeStepDirection.BRANCH_ON_DEFAULT.value
+        or parent.status != SchemaChangeStepStatus.APPLIED.value
+    ):
+        return None
+    # An applied step remains linked to its source until the merge writes the copies.
+    change = await parent.loaders.step_schema_changes().load(parent.id)
+    if change is None or change.branch != parent.application.branch:
+        return None
+    return change.version
 
 
 async def schema_change_step_schema_change_resolver(
