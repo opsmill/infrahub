@@ -1,0 +1,43 @@
+backend/infrahub/config.py
+  s_3faa8049e4532d::t_af5941781f9a90 272-273
+backend/infrahub/core/schema_change/before_merge/merge_task_finder.py
+  s_3faa8049e4532d::t_19cb0bfe068bb3 1-33
+backend/infrahub/core/schema_change/before_merge/requester.py
+  s_3faa8049e4532d::t_3a9551ea4c6c49 1-117
+backend/infrahub/core/schema_change/before_merge/runner.py
+  s_3faa8049e4532d::t_bf6aca80e25e02 1-167
+backend/infrahub/core/schema_change/before_merge/tasks.py
+  s_3faa8049e4532d::t_0bf33b86ebc9f3 1-30
+backend/infrahub/core/schema_change/factory.py
+  s_3faa8049e4532d::t_d86be530c04ee6 6-8,21,25,27-28,36,102-103,106-107,109,131,245-291,349-365
+backend/infrahub/workflows/catalogue.py
+  s_3faa8049e4532d::t_616e27fa02bdba 71-77,841
+backend/tests/component/core/schema_change/before_merge/test_tasks.py
+  s_3faa8049e4532d::t_f34e5e78ff6c12 1-86
+backend/tests/conftest.py
+  s_3faa8049e4532d::t_7f6f5af49cd05b 157-171
+backend/tests/unit/core/schema_change/before_merge/test_merge_task_finder.py
+  s_3faa8049e4532d::t_bc3512154cdfdd 1-32
+backend/tests/unit/core/schema_change/before_merge/test_requester.py
+  s_3faa8049e4532d::t_bfafa9c0404eea 1-198
+backend/tests/unit/core/schema_change/before_merge/test_runner.py
+  s_3faa8049e4532d::t_943225e3b56e4c 1-179
+docs/docs/reference/configuration.mdx
+  s_3faa8049e4532d::t_34aac6ea9aeffa 42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "75d61b96c798d78f38cdbf73e71db28a03d69035",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
