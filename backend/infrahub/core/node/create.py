@@ -652,12 +652,14 @@ async def copy_template_owners(
     components: list[TemplateComponent],
     at: Timestamp | None = None,
     user_id: str = SYSTEM_USER_ID,
+    sent: Collection[HolderKey] = (),
 ) -> dict[str, TemplateOwners]:
     """Give the new node a copy of the owners and the sources of its template, and return what each subtemplate gives.
 
     One read covers the node, the template and the whole tree of subtemplates. A holder that the create
-    already gave an owner state or sources to keeps them. The result maps the ID of each subtemplate to the owners
-    and the sources that it gives to the object it describes and to the fields of that object.
+    already gave an owner state or sources to keeps them, and so does a holder in `sent`, also with no source. The
+    result maps the ID of each subtemplate to the owners and the sources that it gives to the object it describes and
+    to the fields of that object.
     """
     tree: list[TemplateComponent] = []
     pending = list(components)
@@ -686,7 +688,12 @@ async def copy_template_owners(
         branch=branch,
         node=obj,
         owner_states=_template_sources(
-            node=obj, template=template, given=given, copied=obj._template_field_names, stored=stored[obj.get_id()]
+            node=obj,
+            template=template,
+            given=given,
+            copied=obj._template_field_names,
+            stored=stored[obj.get_id()],
+            sent=sent,
         ),
         user_id=user_id,
         at=at,
@@ -732,6 +739,7 @@ def _template_sources(
     given: TemplateOwners,
     copied: Collection[str],
     stored: StoredNodeOwnership,
+    sent: Collection[HolderKey] = (),
 ) -> dict[HolderKey, StoredOwnerState]:
     """Return the lists of sources that a template gives to the holders of its new node that the create left alone.
 
@@ -741,7 +749,7 @@ def _template_sources(
     """
     states: dict[HolderKey, StoredOwnerState] = {}
     for holder, source_ids in given.items():
-        if holder.holds != HolderList.SOURCES:
+        if holder.holds != HolderList.SOURCES or holder in sent:
             continue
         if holder.vertex != HolderVertex.NODE and holder.field_name(schema=node.get_schema()) not in copied:
             continue
@@ -892,6 +900,7 @@ async def _do_create_node(
                 components=template_components,
                 at=saved_at,
                 user_id=user_id,
+                sent=owner_write.owner_states.keys() if owner_write else (),
             )
             await create_components(
                 db=db,

@@ -137,9 +137,16 @@ async def test_template_gives_its_sources_to_the_node_and_to_its_components(
     assert (await _sources(db, dataset, device.id))["node"] == {groups["dc-emea"], template.id}
 
 
-async def test_create_keeps_the_sources_that_it_sets(db: InfrahubDatabase, dataset: SourcesDataset) -> None:
+@pytest.mark.parametrize(
+    "node_sources", [pytest.param(("network-emea",), id="own_list"), pytest.param((), id="no_source")]
+)
+async def test_create_keeps_the_sources_that_it_sets(
+    db: InfrahubDatabase, dataset: SourcesDataset, node_sources: tuple[str, ...]
+) -> None:
     template = await _device_template(db=db, name="kept-leaf")
     await _give(db, dataset, template.id, node=("dc-emea",), manufacturer=("dc-security",))
+    # An empty list of sources reaches the create as a state with no source.
+    source_ids = tuple(dataset.groups[name] for name in node_sources) or None
 
     device = await _create(
         db,
@@ -147,13 +154,12 @@ async def test_create_keeps_the_sources_that_it_sets(db: InfrahubDatabase, datas
         TestKind.DEVICE,
         {"name": "leaf-2", "manufacturer": {"value": "mine"}, "object_template": {"id": template.id}},
         owner_write=OwnerStatesWrite(
-            owner_states={NODE_SOURCES_HOLDER: StoredOwnerState(owner_ids=(dataset.groups["network-emea"],))},
-            user_id=SYSTEM_USER_ID,
+            owner_states={NODE_SOURCES_HOLDER: StoredOwnerState(owner_ids=source_ids)}, user_id=SYSTEM_USER_ID
         ),
     )
 
     assert await _sources(db, dataset, device.id, "manufacturer") == {
-        "node": {dataset.groups["network-emea"]},
+        "node": set(source_ids or ()),
         "manufacturer": set(),
     }
 
