@@ -6,6 +6,9 @@ import pytest
 
 from infrahub.core import registry
 from infrahub.core.constants import InfrahubKind
+from infrahub.services import InfrahubServices
+from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
+from tests.helpers.graphql import graphql_query
 from tests.helpers.ownership import add_node, create, create_groups, run
 from tests.helpers.schema.ownership import ROUTER_SCHEMA
 
@@ -38,8 +41,10 @@ mutation($id: String!, $metadata: NodeMetadataInput) {
 """
 
 CREATE_ROUTER = """
-mutation($name: String!, $profiles: [RelatedNodeInput], $metadata: NodeMetadataInput) {
-    TestRouterCreate(data: {name: {value: $name}, profiles: $profiles, node_metadata: $metadata}) { object { id } }
+mutation($name: String!, $profiles: [RelatedNodeInput], $metadata: NodeMetadataInput, $description: TextAttributeCreate) {
+    TestRouterCreate(
+        data: {name: {value: $name}, profiles: $profiles, node_metadata: $metadata, description: $description}
+    ) { object { id } }
 }
 """
 
@@ -68,6 +73,23 @@ query($ids: [ID]) {
     }
 }
 """
+
+
+SOURCES_NEXT_TO_THE_PROFILE = (
+    "The sources of description hold a profile, so they must be the sources that the profile which sets its value"
+    " gives. Leave the profile out to set other sources at description.sources"
+)
+
+
+async def run_refused(
+    db: InfrahubDatabase, branch: Branch, session: AccountSession, query: str, variables: dict[str, Any]
+) -> str:
+    service = await InfrahubServices.new(workflow=WorkflowLocalExecution())
+    result = await graphql_query(
+        query=query, db=db, branch=branch, variables=variables, service=service, account_session=session
+    )
+    assert result.errors
+    return result.errors[0].message
 
 
 def ids(*node_ids: str) -> list[dict[str, str]]:
@@ -389,3 +411,147 @@ class TestProfileSources:
 
         router = await change(mutation="RelationshipRemove", name="profiles", peer_id=profile_id)
         assert router["sources"] == []
+
+    @pytest.mark.parametrize(
+        ("name", "sent", "refused"),
+        [
+            pytest.param("next-to-another", ["profile", "network-emea"], True, id="profile_next_to_another_source"),
+            pytest.param("profile-only", ["profile"], True, id="profile_without_its_given_sources"),
+            pytest.param("list-of-profile", ["dc-emea", "profile"], False, id="list_of_the_profile"),
+        ],
+    )
+    async def test_attribute_sources_that_hold_the_profile_must_be_its_list(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+        name: str,
+        sent: list[str],
+        refused: bool,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        profile_id = await self.create_profile(
+            db,
+            branch,
+            session,
+            f"holds-{name}",
+            description="from profile",
+            metadata={"target_field_sources": [{"field": "description", "sources": [{"id": dataset["dc-emea"]}]}]},
+        )
+        router_id = await self.create_router(db, branch, session, f"router-holds-{name}", profile_id)
+        sources = [{"id": profile_id if key == "profile" else dataset[key]} for key in sent]
+        variables = {"data": {"id": router_id, "description": {"sources": sources}}}
+
+        if refused:
+            message = await run_refused(db=db, branch=branch, session=session, query=UPDATE_ROUTER, variables=variables)
+            assert message == SOURCES_NEXT_TO_THE_PROFILE
+        else:
+            await run(db=db, branch=branch, query=UPDATE_ROUTER, session=session, variables=variables)
+
+        router = await read_router(db=db, branch=branch, router_id=router_id)
+        assert router["description"] == "from profile"
+        assert sorted(router["description_sources"]) == sorted([dataset["dc-emea"], profile_id])
+
+    async def test_attribute_sources_without_the_profile_take_the_value_over(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        profile_id = await self.create_profile(
+            db,
+            branch,
+            session,
+            "taken-over",
+            description="from profile",
+            metadata={"target_field_sources": [{"field": "description", "sources": [{"id": dataset["dc-emea"]}]}]},
+        )
+        router_id = await self.create_router(db, branch, session, "router-taken-over", profile_id)
+
+        await self.update_router(db, branch, session, router_id, description={"sources": [{"id": dataset["security"]}]})
+        await self.update_router(db, branch, session, router_id, name={"value": "router-taken-over-2"})
+
+        router = await read_router(db=db, branch=branch, router_id=router_id)
+        assert router["description"] == "from profile"
+        assert router["description_sources"] == [dataset["security"]]
+
+    async def test_create_refuses_sources_next_to_the_profile(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        profile_id = await self.create_profile(
+            db,
+            branch,
+            session,
+            "create-refused",
+            description="from profile",
+            metadata={"target_field_sources": [{"field": "description", "sources": [{"id": dataset["dc-emea"]}]}]},
+        )
+
+        message = await run_refused(
+            db=db,
+            branch=branch,
+            session=session,
+            query=CREATE_ROUTER,
+            variables={
+                "name": "router-create-refused",
+                "profiles": [{"id": profile_id}],
+                "description": {"sources": [{"id": profile_id}, {"id": dataset["security"]}]},
+            },
+        )
+
+        assert message == SOURCES_NEXT_TO_THE_PROFILE
+
+    @pytest.mark.parametrize(
+        ("name", "has_profile", "description"),
+        [
+            pytest.param("with-value", True, {"value": "mine"}, id="user_value_next_to_the_list_of_the_profile"),
+            pytest.param("without-profile", False, {}, id="node_without_the_profile"),
+        ],
+    )
+    async def test_update_refuses_a_profile_that_does_not_set_the_value(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+        name: str,
+        has_profile: bool,
+        description: dict[str, Any],
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        profile_id = await self.create_profile(
+            db,
+            branch,
+            session,
+            f"not-setting-{name}",
+            description="from profile",
+            metadata={"target_field_sources": [{"field": "description", "sources": [{"id": dataset["dc-emea"]}]}]},
+        )
+        router_id = await self.create_router(
+            db, branch, session, f"router-not-setting-{name}", *([profile_id] if has_profile else [])
+        )
+
+        message = await run_refused(
+            db=db,
+            branch=branch,
+            session=session,
+            query=UPDATE_ROUTER,
+            variables={
+                "data": {
+                    "id": router_id,
+                    "description": {**description, "sources": [{"id": dataset["dc-emea"]}, {"id": profile_id}]},
+                }
+            },
+        )
+
+        assert message == SOURCES_NEXT_TO_THE_PROFILE
+        router = await read_router(db=db, branch=branch, router_id=router_id)
+        assert router["description"] == ("from profile" if has_profile else None)

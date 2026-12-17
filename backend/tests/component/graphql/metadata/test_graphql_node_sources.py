@@ -332,7 +332,7 @@ class TestNodeSources:
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, Node]
     ) -> None:
         group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="team-default-branch-source")
-        profile = await add_node(db=db, kind="ProfileBuiltinTag", profile_name="profile-of-main", description="given")
+        repository = sources["infra-data"]
         branch = await create_branch(db=db, branch_name="feat-default-branch-source")
 
         await run(
@@ -340,12 +340,12 @@ class TestNodeSources:
             branch=branch,
             query=UPDATE_GROUP
             % {"sources": "name: {value: $name, sources: [{id: $source}]}, node_metadata: {sources: [{id: $source}]}"},
-            variables={"id": group.id, "name": group.name.value, "source": profile.id},
+            variables={"id": group.id, "name": group.name.value, "source": repository.id},
         )
 
         with_source = {
-            "node": {"name": {"sources": [{"id": profile.id}]}},
-            "node_metadata": {"sources": [{"id": profile.id}]},
+            "node": {"name": {"sources": [{"id": repository.id}]}},
+            "node_metadata": {"sources": [{"id": repository.id}]},
         }
         for read_branch in (default_branch_scope_class, branch):
             data = await run(db=db, branch=read_branch, query=GROUP_SOURCES, variables={"id": group.id})
