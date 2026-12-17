@@ -11,8 +11,16 @@ from infrahub.core.merge.selective_regen.fallbacks import repositories_forcing_f
 from infrahub.core.merge.selective_regen.gate import DefinitionGate
 from infrahub.core.merge.selective_regen.impacted import ImpactedSubscriberResolver
 from infrahub.core.merge.selective_regen.models import GateResult, LoadedDefinition
-from infrahub.core.regeneration.members import run_generator
-from infrahub.core.regeneration.models import TargetSelection, Widening, WideningReason
+from infrahub.core.regeneration.members import member_run_reason
+from infrahub.core.regeneration.models import (
+    MemberRunReason,
+    MemberSubscriber,
+    RegenerationReason,
+    RegenerationTrigger,
+    TargetSelection,
+    Widening,
+    WideningReason,
+)
 from infrahub.generators.models import ProposedChangeGeneratorDefinition, RequestGeneratorDefinitionRun
 from infrahub.graphql.analyzer import GraphQLQueryReport
 
@@ -95,7 +103,7 @@ class _StubGate(DefinitionGate):
         diff_summary: list[NodeDiff],
         modified_kinds: list[str],
         read_kinds: Collection[str],
-        group_id: str,
+        group_id: str | None,
     ) -> GateResult:
         return self.results[definition.definition_name]
 
@@ -131,6 +139,7 @@ class _StubSelector(DefinitionSelectorBase[ProposedChangeGeneratorDefinition, Re
     """
 
     subscriber_kind = "TestSubscriber"
+    follows_repository_fallback = True
 
     def __init__(
         self,
@@ -147,6 +156,10 @@ class _StubSelector(DefinitionSelectorBase[ProposedChangeGeneratorDefinition, Re
         self._definitions = definitions
         self._member_ids = member_ids
         self._subscriber_by_member = subscriber_by_member
+        self.unsubscribed_ids: frozenset[str] = frozenset()
+        self.definition_triggers: tuple[RegenerationTrigger, ...] = ()
+        self.member_lookups: list[str] = []
+        self.render_calls: list[tuple[str | None, bool]] = []
 
     async def load_definitions(
         self, *, target_branch: str
@@ -155,22 +168,39 @@ class _StubSelector(DefinitionSelectorBase[ProposedChangeGeneratorDefinition, Re
             LoadedDefinition(definition=definition, group_id=definition.group_id) for definition in self._definitions
         ]
 
+    def _definition_triggers(self, definition: ProposedChangeGeneratorDefinition) -> tuple[RegenerationTrigger, ...]:
+        return self.definition_triggers
+
     async def _map_subscribers_by_member(
         self, *, definition: ProposedChangeGeneratorDefinition, target_branch: str
-    ) -> dict[str, str]:
-        return self._subscriber_by_member
+    ) -> dict[str, MemberSubscriber]:
+        self.member_lookups.append(definition.definition_name)
+        return {
+            member_id: MemberSubscriber(
+                subscriber_id=subscriber_id, subscribed=subscriber_id not in self.unsubscribed_ids
+            )
+            for member_id, subscriber_id in self._subscriber_by_member.items()
+        }
 
     async def _fetch_member_ids(
         self, *, definition: ProposedChangeGeneratorDefinition, target_branch: str
     ) -> list[str]:
+        self.member_lookups.append(definition.definition_name)
         return self._member_ids
 
     def _should_render(
-        self, *, subscriber_id: str | None, regenerate_all_members: bool, impacted: Collection[str]
+        self, *, subscriber_id: str | None, subscribed: bool, regenerate_all_members: bool, impacted: Collection[str]
     ) -> bool:
+        self.render_calls.append((subscriber_id, subscribed))
         # Production code behavior
-        return run_generator(
-            instance_id=subscriber_id, regenerate_all_members=regenerate_all_members, impacted_instances=impacted
+        return (
+            member_run_reason(
+                subscriber_id=subscriber_id,
+                subscribed=True,
+                every_member=regenerate_all_members,
+                impacted_ids=impacted,
+            )
+            is not MemberRunReason.NOT_IMPACTED
         )
 
     def _build_request(
@@ -394,3 +424,123 @@ async def test_select_logs_why_every_member_is_processed(
 
     assert [record.getMessage() for record in caplog.records if record.levelno == logging.INFO] == case.expected_info
     assert [request.target_members for request in requests] == case.expected_target_members
+
+
+@dataclass
+class GlobalDefinitionCase:
+    name: str
+    selected: bool
+    dependencies_complete: bool | None
+    expected_target_members: list[list[str]]
+
+
+GLOBAL_DEFINITION_CASES = [
+    GlobalDefinitionCase(
+        name="selected_by_the_gate_gives_a_request_with_no_members",
+        selected=True,
+        dependencies_complete=True,
+        expected_target_members=[[]],
+    ),
+    GlobalDefinitionCase(
+        name="forced_by_an_untrusted_closure_gives_a_request_with_no_members",
+        selected=False,
+        dependencies_complete=False,
+        expected_target_members=[[]],
+    ),
+    GlobalDefinitionCase(
+        name="neither_selected_nor_forced_gives_no_request",
+        selected=False,
+        dependencies_complete=True,
+        expected_target_members=[],
+    ),
+]
+
+
+@pytest.mark.parametrize("case", GLOBAL_DEFINITION_CASES, ids=lambda case: case.name)
+async def test_definition_without_target_group_is_decided_before_any_member_lookup(
+    case: GlobalDefinitionCase,
+) -> None:
+    definition = _generator_definition(dependencies_complete=case.dependencies_complete)
+    selector = _StubSelector(
+        gate=_StubGate({definition.definition_name: GateResult(regenerate_all_members=False, selected=case.selected)}),
+        impacted_resolver=_StubImpactedResolver([]),
+        definitions=[definition],
+        member_ids=["m1", "m2"],
+        subscriber_by_member={"m1": "s1", "m2": "s2"},
+    )
+
+    requests = await selector.select(
+        loaded_definitions=[LoadedDefinition(definition=definition, group_id=None)],
+        forced_repositories={},
+        diff_summary=[],
+        target_branch=TARGET_BRANCH,
+        modified_kinds=[],
+    )
+
+    assert [request.target_members for request in requests] == case.expected_target_members
+    assert selector.member_lookups == []
+    assert selector.render_calls == []
+
+
+class _NonFollowingStubSelector(_StubSelector):
+    follows_repository_fallback = False
+
+
+async def test_selector_that_does_not_follow_the_fallback_ignores_a_forced_repository() -> None:
+    definition = _generator_definition(fingerprint="fp-1")
+    selector = _NonFollowingStubSelector(
+        gate=_StubGate({definition.definition_name: GateResult(regenerate_all_members=False, selected=False)}),
+        impacted_resolver=_StubImpactedResolver([]),
+        definitions=[definition],
+        member_ids=["m1"],
+        subscriber_by_member={"m1": "s1"},
+    )
+    forced = {
+        definition.repository_id: RegenerationTrigger(
+            code=RegenerationReason.MISSING_FINGERPRINT, detail="a sibling has no fingerprint"
+        )
+    }
+
+    requests = await selector.select(
+        loaded_definitions=await selector.load_definitions(target_branch=TARGET_BRANCH),
+        forced_repositories=forced,
+        diff_summary=[],
+        target_branch=TARGET_BRANCH,
+        modified_kinds=[],
+    )
+
+    assert requests == []
+
+
+async def test_definition_trigger_of_the_kind_forces_every_member() -> None:
+    definition = _generator_definition()
+    selector = _StubSelector(
+        gate=_StubGate({definition.definition_name: GateResult(regenerate_all_members=False, selected=False)}),
+        impacted_resolver=_StubImpactedResolver([]),
+        definitions=[definition],
+        member_ids=["m1", "m2"],
+        subscriber_by_member={"m1": "s1", "m2": "s2"},
+    )
+    selector.definition_triggers = (
+        RegenerationTrigger(code=RegenerationReason.DEFINITION_MISSING_FINGERPRINT, detail="no fingerprint"),
+    )
+
+    requests = await _run_select(selector)
+
+    assert [request.target_members for request in requests] == [[]]
+
+
+async def test_should_render_receives_whether_each_member_is_subscribed() -> None:
+    definition = _generator_definition()
+    selector = _StubSelector(
+        gate=_StubGate({definition.definition_name: GateResult(regenerate_all_members=False, selected=True)}),
+        impacted_resolver=_StubImpactedResolver([]),
+        definitions=[definition],
+        member_ids=["m1", "m2", "m3"],
+        subscriber_by_member={"m1": "s1", "m2": "s2"},
+    )
+    selector.unsubscribed_ids = frozenset({"s2"})
+
+    await _run_select(selector)
+
+    assert selector.render_calls == [("s1", True), ("s2", False), (None, False)]

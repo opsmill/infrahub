@@ -11,7 +11,7 @@ from infrahub_sdk.exceptions import Error as SdkError
 from infrahub_sdk.protocols import (
     CoreArtifact,
     CoreArtifactDefinition,
-    CoreCheckDefinition,
+    CoreCheckInstance,
     CoreFileCheck,
     CoreGenericRepository,
     CoreProposedChange,
@@ -19,7 +19,6 @@ from infrahub_sdk.protocols import (
     CoreRepository,
     CoreRepositoryValidator,
     CoreStandardCheck,
-    CoreUserValidator,
 )
 from infrahub_sdk.uuidt import UUIDT
 from prefect import flow, task
@@ -53,10 +52,12 @@ from infrahub.exceptions import (
     BranchNotFoundError,
     CheckError,
     CommitNotFoundError,
+    FileOutOfRepositoryError,
     ReimportPendingPushesError,
     RepositoryConnectionError,
     RepositoryCredentialsError,
     RepositoryError,
+    RepositoryFileNotFoundError,
 )
 from infrahub.git.graphql_queries import GitRepositoryNodeQuery, StoredUserCheckQuery
 from infrahub.message_bus import Meta, messages
@@ -80,8 +81,6 @@ from ..tasks.artifact import define_artifact
 from ..workflows.catalogue import (
     GIT_REPOSITORY_IMPORT_STATUS_CHECKS_RUN,
     GIT_REPOSITORY_MERGE_CONFLICTS_CHECKS_RUN,
-    GIT_REPOSITORY_USER_CHECK_RUN,
-    GIT_REPOSITORY_USER_CHECKS_DEFINITIONS_TRIGGER,
     REQUEST_ARTIFACT_DEFINITION_GENERATE,
     REQUEST_ARTIFACT_GENERATE,
 )
@@ -115,9 +114,7 @@ from .models import (
     RequestArtifactDefinitionGenerate,
     RequestArtifactGenerate,
     TriggerRepositoryInternalChecks,
-    TriggerRepositoryUserChecks,
     UserCheckData,
-    UserCheckDefinitionData,
 )
 from .refs_check.checker import ReadOnlyRepositoryRefsChecker
 from .refs_check.constants import REFS_CHECK_CONCURRENCY
@@ -149,7 +146,7 @@ from .sync import (
     raise_if_branches_failed,
 )
 from .sync_status import BranchImportVerdict, RepositoryBranchSyncStatusReader, classify_branch_import
-from .utils import fetch_artifact_definition_targets, fetch_check_definition_targets, get_repositories_commit_per_branch
+from .utils import fetch_artifact_definition_targets, get_repositories_commit_per_branch
 from .writeback.constants import DELIVERY_RETRIES, DELIVERY_RETRY_DELAYS_SECONDS
 from .writeback.content import read_pending_merge_of_commit, read_pending_merges
 from .writeback.factory import build_recovery_check, build_writeback_abandoner, build_writeback_service
@@ -1842,163 +1839,6 @@ async def git_repository_diff_names_only(model: GitDiffNamesOnly) -> GitDiffName
 
 
 @flow(
-    name="git-repository-user-checks-definition-trigger",
-    flow_run_name="Trigger user defined checks for repository {model.repository_name}",
-)
-async def trigger_repository_user_checks_definitions(model: UserCheckDefinitionData, context: InfrahubContext) -> None:
-    await add_tags(branches=[model.branch_name], nodes=[model.proposed_change])
-
-    log = get_run_logger()
-    client = get_client()
-    client.request_context = context.to_request_context()
-
-    definition = await client.get(kind=CoreCheckDefinition, id=model.check_definition_id, branch=model.branch_name)
-    proposed_change = await client.get(kind=CoreProposedChange, id=model.proposed_change)
-    validator_execution_id = str(UUIDT())
-    check_execution_ids: list[str] = []
-    await proposed_change.validations.fetch()
-
-    previous_validator: CoreUserValidator | None = None
-    for relationship in proposed_change.validations.peers:
-        existing_validator = relationship.peer
-
-        if (
-            existing_validator.typename == InfrahubKind.USERVALIDATOR
-            and existing_validator.repository.id == model.repository_id
-            and existing_validator.check_definition.id == model.check_definition_id
-        ):
-            previous_validator = existing_validator
-            get_logger().info("Found the same validator", validator=previous_validator)
-
-    validator = await start_validator(
-        client=client,
-        validator=previous_validator,
-        validator_type=CoreUserValidator,
-        proposed_change=model.proposed_change,
-        data={
-            "label": f"Check: {definition.name.value}",
-            "repository": model.repository_id,
-            "check_definition": model.check_definition_id,
-        },
-        context=context,
-    )
-
-    if definition.targets.id:
-        # Check against a group of targets
-        group = await fetch_check_definition_targets(client=client, branch=model.branch_name, definition=definition)
-        check_models = []
-        for relationship in group.members.peers:
-            member = relationship.peer
-
-            check_execution_id = str(UUIDT())
-            check_execution_ids.append(check_execution_id)
-            check_model = UserCheckData(
-                name=member.display_label,
-                validator_id=validator.id,
-                validator_execution_id=validator_execution_id,
-                check_execution_id=check_execution_id,
-                repository_id=model.repository_id,
-                repository_name=model.repository_name,
-                repository_kind=model.repository_kind,
-                commit=model.commit,
-                file_path=model.file_path,
-                class_name=model.class_name,
-                branch_name=model.branch_name,
-                check_definition_id=model.check_definition_id,
-                proposed_change=model.proposed_change,
-                variables=await member.extract(params=definition.parameters.value),
-                branch_diff=model.branch_diff,
-                timeout=definition.timeout.value,
-            )
-            check_models.append(check_model)
-    else:
-        check_execution_id = str(UUIDT())
-        check_execution_ids.append(check_execution_id)
-        check_models = [
-            UserCheckData(
-                name=definition.name.value,
-                validator_id=validator.id,
-                validator_execution_id=validator_execution_id,
-                check_execution_id=check_execution_id,
-                repository_id=model.repository_id,
-                repository_name=model.repository_name,
-                repository_kind=model.repository_kind,
-                commit=model.commit,
-                file_path=model.file_path,
-                class_name=model.class_name,
-                branch_name=model.branch_name,
-                check_definition_id=model.check_definition_id,
-                proposed_change=model.proposed_change,
-                branch_diff=model.branch_diff,
-                timeout=definition.timeout.value,
-            )
-        ]
-
-    checks_in_execution = ",".join(check_execution_ids)
-    log.info(f"Checks in execution {checks_in_execution}")
-
-    workflow = get_workflow()
-    checks_coroutines = [
-        workflow.execute_workflow(
-            workflow=GIT_REPOSITORY_USER_CHECK_RUN,
-            context=context,
-            parameters={"model": model},
-            expected_return=ValidatorConclusion,
-        )
-        for model in check_models
-    ]
-
-    event_service = await get_event_service()
-    await run_checks_and_update_validator(
-        event_service=event_service,
-        checks=checks_coroutines,
-        validator=validator,
-        context=context,
-        proposed_change_id=model.proposed_change,
-    )
-
-
-@flow(
-    name="git-repository-trigger-user-checks",
-    flow_run_name="Evaluating user-defined checks on repository {model.repository_name}",
-)
-async def trigger_user_checks(model: TriggerRepositoryUserChecks, context: InfrahubContext) -> None:
-    """Request to start validation checks on a specific repository for User-defined checks."""
-    await add_tags(branches=[model.source_branch], nodes=[model.proposed_change])
-
-    log = get_run_logger()
-    client = get_client()
-    client.request_context = context.to_request_context()
-
-    repository = await client.get(
-        kind=CoreGenericRepository, id=model.repository_id, branch=model.source_branch, fragment=True
-    )
-    await repository.checks.fetch()
-
-    workflow = get_workflow()
-    for relationship in repository.checks.peers:
-        log.info("Adding check for user defined check")
-        check_definition = relationship.peer
-        user_check_definition_model = UserCheckDefinitionData(
-            check_definition_id=check_definition.id,
-            repository_id=repository.id,
-            repository_name=repository.name.value,
-            repository_kind=model.repository_kind,
-            commit=repository.commit.value,
-            file_path=check_definition.file_path.value,
-            class_name=check_definition.class_name.value,
-            branch_name=model.source_branch,
-            proposed_change=model.proposed_change,
-            branch_diff=model.branch_diff,
-        )
-        await workflow.submit_workflow(
-            workflow=GIT_REPOSITORY_USER_CHECKS_DEFINITIONS_TRIGGER,
-            context=context,
-            parameters={"model": user_check_definition_model},
-        )
-
-
-@flow(
     name="git-repository-trigger-internal-checks",
     flow_run_name="Running repository checks for repository {model.repository}",
 )
@@ -2264,31 +2104,49 @@ async def run_check_merge_conflicts(model: CheckRepositoryMergeConflicts) -> Val
     return validator_conclusion
 
 
+# The errors of loading the repository and the check file, and the task timeout; errors of the check code arrive as CheckError.
+USER_CHECK_RUN_ERRORS = (
+    TimeoutError,
+    RepositoryError,
+    CommitNotFoundError,
+    RepositoryFileNotFoundError,
+    FileOutOfRepositoryError,
+)
+
+
 @flow(name="git-repository-run-user-check", flow_run_name="Execute user defined Check '{model.name}'")
 async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
-    await add_tags(branches=[model.branch_name], nodes=[model.proposed_change])
+    await add_tags(
+        branches=[model.branch_name],
+        nodes=[model.check_instance_id, *([model.validation.proposed_change_id] if model.validation else [])],
+    )
 
     log = get_run_logger()
+    log.info(f"The check of {model.name!r} runs because of: {model.run_reason}")
     client = get_client()
 
-    stored_check_query = StoredUserCheckQuery(validator_id=model.validator_id, name=model.name)
-    stored_check_id = stored_check_query.parse_response(
-        response=await client.execute_graphql(
-            query=stored_check_query.render_query(), variables=stored_check_query.variables()
+    stored_check_id: str | None = None
+    if model.validation is not None:
+        stored_check_query = StoredUserCheckQuery(
+            validator_id=model.validation.validator_id, check_instance_id=model.check_instance_id
         )
-    )
+        stored_check_id = stored_check_query.parse_response(
+            response=await client.execute_graphql(
+                query=stored_check_query.render_query(), variables=stored_check_query.variables()
+            )
+        )
 
-    repo = await get_initialized_repo(
-        client=client,
-        repository_id=model.repository_id,
-        name=model.repository_name,
-        repository_kind=model.repository_kind,
-        infrahub_branch_name=model.branch_name,
-        commit=model.commit,
-    )
     conclusion = ValidatorConclusion.FAILURE
     severity = "critical"
     try:
+        repo = await get_initialized_repo(
+            client=client,
+            repository_id=model.repository_id,
+            name=model.repository_name,
+            repository_kind=model.repository_kind,
+            infrahub_branch_name=model.branch_name,
+            commit=model.commit,
+        )
         check_run = await repo.execute_python_check.with_options(timeout_seconds=model.timeout)(
             branch_name=model.branch_name,
             location=model.file_path,
@@ -2296,6 +2154,7 @@ async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
             client=client,
             commit=model.commit,
             params=model.variables,
+            check_instance_id=model.check_instance_id,
         )
         if check_run.passed:
             conclusion = ValidatorConclusion.SUCCESS
@@ -2310,11 +2169,65 @@ async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
         log.warning("The check failed to run")
         log.error(exc.message)
         log_entries = f"FATAL Error/n:{exc.message}"
+    except USER_CHECK_RUN_ERRORS as exc:
+        log.exception("The check could not run")
+        # A failure that is not stored would leave the outcome of the previous run on the instance and the result.
+        await _store_user_check_outcome(
+            client=client,
+            model=model,
+            stored_check_id=stored_check_id,
+            conclusion=ValidatorConclusion.FAILURE,
+            severity="critical",
+            message=f"FATAL Error/n:{exc}",
+        )
+        raise
+
+    await _store_user_check_outcome(
+        client=client,
+        model=model,
+        stored_check_id=stored_check_id,
+        conclusion=conclusion,
+        severity=severity,
+        message=log_entries,
+    )
+    return conclusion
+
+
+async def _store_user_check_outcome(
+    client: InfrahubClient,
+    model: UserCheckData,
+    stored_check_id: str | None,
+    conclusion: ValidatorConclusion,
+    severity: str,
+    message: str,
+) -> None:
+    """Write the outcome of a user check run on its check instance and, in a proposed change, on its result."""
+    log = get_run_logger()
+    run_at = Timestamp().to_string()
+
+    # Check instances are local to a branch, so the instance is read on the branch of the run.
+    check_instance = await client.get(
+        kind=CoreCheckInstance, id=model.check_instance_id, branch=model.branch_name, raise_when_missing=False
+    )
+    if check_instance is None:
+        log.warning(
+            f"The check instance {model.check_instance_id} no longer exists on branch {model.branch_name!r}, "
+            "so the outcome of this run is not stored on it"
+        )
+    else:
+        check_instance.conclusion.value = conclusion.value
+        check_instance.severity.value = severity
+        check_instance.message.value = message
+        check_instance.last_run_at.value = run_at
+        await check_instance.save()
+
+    if model.validation is None:
+        return
 
     if stored_check_id:
         check = await client.get(kind=CoreStandardCheck, id=stored_check_id)
-        check.created_at.value = Timestamp().to_string()
-        check.message.value = log_entries
+        check.created_at.value = run_at
+        check.message.value = message
         check.conclusion.value = conclusion.value
         check.severity.value = severity
         await check.save()
@@ -2325,13 +2238,12 @@ async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
                 "name": model.name,
                 "origin": model.repository_id,
                 "kind": "CheckDefinition",
-                "validator": model.validator_id,
-                "created_at": Timestamp().to_string(),
-                "message": log_entries,
+                "validator": model.validation.validator_id,
+                "created_at": run_at,
+                "message": message,
                 "conclusion": conclusion.value,
                 "severity": severity,
+                "check_instance_id": model.check_instance_id,
             },
         )
         await check.save()
-
-    return conclusion

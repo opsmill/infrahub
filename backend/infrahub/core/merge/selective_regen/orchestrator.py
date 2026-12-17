@@ -8,6 +8,7 @@ from infrahub.core.regeneration.profiles import SchemaProfileExpander
 from infrahub.proposed_change.branch_diff import get_modified_kinds
 
 from .definition_selector.artifact_selector import ArtifactSelector
+from .definition_selector.check_selector import CheckSelector
 from .definition_selector.generator_selector import GeneratorSelector
 from .fallbacks import repositories_forcing_full_regeneration
 from .gate import DefinitionGate
@@ -89,12 +90,15 @@ class MergeSelectiveRegeneration(RegenerationPlanner):
             (participant, await participant.load(target_branch=target_branch)) for participant in participants
         ]
 
-        # Aggregated over every participant's definitions so a repository escalated by any missing
-        # fingerprint regenerates all of its definitions, not only the kind that carried the null one.
-        all_definitions: list[DefinitionModel] = [
-            loaded.definition for _, loaded_definitions in loaded_by_participant for loaded in loaded_definitions
+        # One list for every kind that follows the fallback, so a definition without a fingerprint makes every
+        # definition of those kinds in its repository run, not only the definitions of its own kind.
+        fallback_definitions: list[DefinitionModel] = [
+            loaded.definition
+            for participant, loaded_definitions in loaded_by_participant
+            if participant.follows_repository_fallback
+            for loaded in loaded_definitions
         ]
-        forced_repositories = repositories_forcing_full_regeneration(definitions=all_definitions)
+        forced_repositories = repositories_forcing_full_regeneration(definitions=fallback_definitions)
 
         entries: list[PlannedRegeneration] = []
         for participant, loaded_definitions in loaded_by_participant:
@@ -143,9 +147,10 @@ def build_merge_selective_regeneration(
 ) -> MergeSelectiveRegeneration:
     """Wire the participants for one merge follow-up, sharing the gate and impact resolver.
 
-    The generator participant runs before the artifact participant so the plan awaits generator output
-    before the artifacts that may read it are selected. The generator participant is the cascade source;
-    its output capture is built once at the composition root and injected here.
+    The generator participant runs before the terminal participants (artifact and check definitions) so the
+    plan awaits generator output before the definitions that may read it are selected. The generator
+    participant is the cascade source; its output capture is built once at the composition root and injected
+    here.
     """
     gate = DefinitionGate(log=log)
     impacted_resolver = FieldLevelImpactResolver(db=db, client=client)
@@ -156,6 +161,7 @@ def build_merge_selective_regeneration(
                 output=generator_output,
             ),
             CascadeTerminal(ArtifactSelector(client=client, gate=gate, impacted_resolver=impacted_resolver, log=log)),
+            CascadeTerminal(CheckSelector(client=client, gate=gate, impacted_resolver=impacted_resolver, log=log)),
         ],
         kinds_expander=SchemaProfileExpander(schema_manager=registry.schema),
     )

@@ -2,7 +2,7 @@
 title: Checks & Validation
 ---
 
-Checks are user-defined logic, stored in an [external repository linked to Infrahub](../git-integration/overview.mdx), that run as part of a [proposed change](../proposed-changes/overview.mdx). They let users perform any kind of data validation logic during a proposed change. If a check does not complete successfully, the proposed change cannot be merged.
+Checks are user-defined logic, stored in an [external repository linked to Infrahub](../git-integration/overview.mdx), that validate your data. They run as part of a [proposed change](../proposed-changes/overview.mdx), on the default branch after a merge or a repository import, and when you run a check definition yourself. They let users perform any kind of data validation logic during a proposed change. If a check does not complete successfully, the proposed change cannot be merged.
 
 Some examples:
 
@@ -29,12 +29,136 @@ An example: you want to validate that all devices for which we generate an OpenC
 
 See [Groups](../groups/overview.mdx) for details on creating target groups for your checks.
 
+## When a check runs
+
+A check definition does not run on every member of its target group each time something changes. Infrahub runs it in three situations:
+
+- **In a proposed change**, for the check definitions and the members that the branch affects.
+- **On the default branch**, after a merge and after a repository import, to keep a stored result for each member.
+- **When you run it**, on any branch, through the GraphQL API. See [Run a check definition](./run-check-definition.mdx).
+
+Infrahub stores the last result of each check definition for each member of its target group, on each branch, as a check instance (`CoreCheckInstance`). A global check, which has no target group, has one check instance on each branch. The check instance records the conclusion, the severity, the message and the time of the last run, and it is what Infrahub uses to decide whether a member has to run again.
+
+### In a proposed change
+
+When a check definition targets a group of several hundred devices and the branch changes one device, Infrahub runs the check for that device only. A check definition that reads none of the data the branch changes does not run at all. Each check definition that does not run has no validator in the **Checks** tab of the proposed change, so it does not block the merge.
+
+Infrahub runs a check definition in a proposed change when the branch changes one of the following:
+
+- the check's Python file;
+- a file listed under the check's [`watch`](#declare-the-files-a-check-depends-on) key;
+- the GraphQL query of the check;
+- the check definition, such as its file path, class name, parameters, timeout or target group;
+- data that the query of the check reads.
+
+When the branch changes the Python file, a `watch` file, the query or the check definition, every member runs. When the branch changes data, the members whose data changed run, if Infrahub can match the changed data to members; if it cannot, every member runs.
+
+Some members run whatever the branch changes:
+
+- **A member without a check instance on the branch.** Infrahub finds the members that a change affects through their check instances, so it cannot rule out a member that has none. A branch starts with the check instances that the default branch had when the branch was created or last rebased, and Infrahub creates the default branch's check instances in the runs described in [On the default branch](#on-the-default-branch). When a member has no check instance on the branch, the first run of the proposed change runs it and creates its check instance on the branch, so later runs of the same proposed change run it only when the branch affects it. To avoid that first run on every new branch for a check definition that no merge or import has run yet, [run the check definition](./run-check-definition.mdx) once on the default branch.
+- **A member whose check instance is not subscribed to the query of the check.** Infrahub records which data a member's check reads when the check runs its query. Until that has happened, the member runs every time. See [Checks that override `collect_data`](#checks-that-override-collect_data).
+- **A member that the branch adds to the target group.** It runs in every run of the proposed change, so a failed result for it stays until you fix the data on the branch.
+
+When the pipeline runs, or when you retry the **User** checks, Infrahub also deletes what no longer applies to the branch. It deletes the results of each check definition for the members that did not run, including members that left the target group, and deletes the validator of each check definition that did not run. When a check failed for a device and you then revert the change to that device on the branch, the failed result no longer blocks the merge after the next run.
+
+The task log of the proposed change records each decision:
+
+- the pipeline task lists each check definition that did not run, and why:
+
+  ```text
+  The check definition check_device did not run: the branch changes nothing the check definition depends on
+  ```
+
+- the task of each check definition gives the number of members that ran and that did not run, for each reason:
+
+  ```text
+  1 member ran: impacted by the change. 399 did not run: not impacted
+  ```
+
+### On the default branch
+
+Infrahub runs checks on the default branch to create and update the check instances that Infrahub compares against in proposed changes. These runs update check instances only: they create no validator and no result in a proposed change. Each branch has its own check instances: a merge does not copy the check instances of the branch to the default branch.
+
+- **After a repository import on the default branch**, Infrahub runs every member of each check definition that the import created, or whose query, check definition, dependency files or fingerprint changed. Infrahub therefore runs each check definition once after the first import of a repository, including the first import after an upgrade to a release with selective checks. Infrahub starts no check run after an import on any other branch.
+- **After a merge into the default branch**, Infrahub runs the check definitions that the merge affected, and in each one the members whose data the merge changed and the members whose check instance does not exist yet or is not subscribed to the query of the check. A check definition that has no fingerprint runs every member. When the `INFRAHUB_SELECTIVE_EXECUTION_AFTER_MERGE` setting is `false`, every check definition that has a query runs every member after each merge. See [Configuration](../reference/configuration.mdx) for the setting.
+
+## Declare the files a check depends on
+
+Infrahub detects one file that a check depends on: its own Python file. It does not analyze imports, so it cannot tell when a helper module that the check imports changes. Declare those files with the `watch` key on the check definition in `.infrahub.yml`:
+
+```yaml title=".infrahub.yml"
+check_definitions:
+  - name: check_device
+    class_name: CheckDevice
+    file_path: checks/check_device.py
+    targets: devices
+    watch:
+      files:
+        - checks/helpers/
+        - shared/naming.py
+```
+
+When the check imports nothing from the repository, declare `watch` with an empty list:
+
+```yaml title=".infrahub.yml"
+    watch:
+      files: []
+```
+
+A check definition without `watch` runs every member whenever Infrahub imports a new commit of the repository on the branch, whatever the commit changes. Without the declaration, Infrahub cannot rule out a file it has no way to see, so it includes the commit ID in the fingerprint of the check definition, and the fingerprint changes on every commit. On the default branch, Infrahub then also runs every member after each import of a new commit. The `watch` key accepts the same values as on Transformations and Generators; see [Declaring extra dependencies with `watch`](../git-integration/infrahub-yml.mdx#declaring-extra-dependencies-with-watch).
+
+## Limits of the selection
+
+### Checks that override `collect_data`
+
+When a check runs, the `collect_data` method of `InfrahubCheck` runs the query of the check and registers the member's check instance as a subscriber of that query, so that Infrahub can find the members that a later change affects. A check that overrides `collect_data` must pass `update_group=True` and `subscribers=[self.check_instance]` to the query itself:
+
+```python
+from infrahub_sdk.checks import InfrahubCheck
+
+
+class CheckDevice(InfrahubCheck):
+    query = "check_device_query"
+
+    async def collect_data(self) -> dict:
+        if not self.check_instance:
+            return await self.client.query_gql_query(
+                name=self.query, branch_name=self.branch_name, variables=self.params
+            )
+        return await self.client.query_gql_query(
+            name=self.query,
+            branch_name=self.branch_name,
+            variables=self.params,
+            update_group=True,
+            subscribers=[self.check_instance],
+        )
+
+    def validate(self, data: dict) -> None:
+        ...
+```
+
+Otherwise, its check instances are never subscribed, and every member runs in every proposed change.
+
+### Data read outside the query of the check
+
+Infrahub selects members from the data that the query of the check reads. When data that the check reads in another way changes, Infrahub does not select the check:
+
+- data that the check reads with the SDK client inside its Python code;
+- data from an external system, such as an IPAM or a monitoring system.
+
+Artifacts and Generators have the same limit. When a check depends on such data, run the check definition after the data changes; see [Run a check definition](./run-check-definition.mdx).
+
+### Check definitions created through the API
+
+A check definition created through the GraphQL API or the web interface, rather than imported from a repository, has no fingerprint. It runs every member in every proposed change. When it also has no query, it runs every member in a proposed change, and Infrahub starts no run for it after a merge or an import.
+
 ## Learn by doing
 
 Walk through [Build a check](../learn/tutorials/build-a-check.mdx) in Academy to set up the GraphQL query, implement the check logic, configure `.infrahub.yml`, and validate the check against a proposed change end-to-end.
 
 ## Related
 
-- [Proposed Changes](../proposed-changes/overview.mdx) — where checks run
-- [Repository Management](../git-integration/overview.mdx) — where check code lives
-- [Groups](../groups/overview.mdx) — used to target checks at specific subsets of objects
+- [Run a check definition](./run-check-definition.mdx): run a check on a branch through the GraphQL API and read its results
+- [Proposed Changes](../proposed-changes/overview.mdx): where checks run
+- [Repository Management](../git-integration/overview.mdx): where check code is stored
+- [Groups](../groups/overview.mdx): used to target checks at specific subsets of objects

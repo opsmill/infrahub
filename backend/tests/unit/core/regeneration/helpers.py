@@ -3,10 +3,16 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from infrahub.core.regeneration.models import TargetSelection
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from infrahub_sdk.diff import NodeDiff
+
     from infrahub.core.constants import RelationshipDirection
+    from infrahub.core.regeneration.models import Widening
+    from infrahub.graphql.analyzer import GraphQLQueryReport
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,3 +100,46 @@ class RecordingPeerReader:
             for owner_id in self.owners_by_peer.get(peer_id, set())
             if owner_id in owner_ids and (not filters or peer_id in self.passing)
         }
+
+
+@dataclass(frozen=True, slots=True)
+class ImpactResolverCall:
+    query_report: GraphQLQueryReport
+    diff_summary: tuple[NodeDiff, ...]
+    query_branch: str
+    subscriber_kind: str
+    every_target: tuple[str, ...]
+
+
+@dataclass
+class RecordingImpactResolver:
+    """Impact resolver double that returns fixed impacted subscribers, or every target when it widens.
+
+    Records each call so a test asserts what crossed the boundary.
+    """
+
+    impacted: list[str] = field(default_factory=list)
+    widening: Widening | None = None
+    calls: list[ImpactResolverCall] = field(default_factory=list)
+
+    async def resolve(
+        self,
+        *,
+        query_report: GraphQLQueryReport,
+        diff_summary: list[NodeDiff],
+        query_branch: str,
+        subscriber_kind: str,
+        every_target: list[str],
+    ) -> TargetSelection:
+        self.calls.append(
+            ImpactResolverCall(
+                query_report=query_report,
+                diff_summary=tuple(diff_summary),
+                query_branch=query_branch,
+                subscriber_kind=subscriber_kind,
+                every_target=tuple(every_target),
+            )
+        )
+        if self.widening is not None:
+            return TargetSelection(ids=every_target, widening=self.widening)
+        return TargetSelection(ids=self.impacted)

@@ -172,16 +172,25 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
 
     @pytest.fixture(scope="class")
     async def user_check_branch(self, initial_dataset: None, client: InfrahubClient) -> str:
+        """A branch that adds Paul to the people group, which on the default branch also holds Ringo.
+
+        No check ran for Ringo or Paul on the default branch, and the branch changes no person.
+        """
+        ringo = await client.create(kind=TestKind.PERSON, data={"name": "Ringo", "height": 168, "age": 35})
+        await ringo.save()
+        paul = await client.create(kind=TestKind.PERSON, data={"name": "Paul", "height": 182, "age": 40})
+        await paul.save()
+        people = await client.get(kind=InfrahubKind.STANDARDGROUP, name__value="people")
+        await people.members.fetch()
+        people.members.add(ringo.id)
+        await people.save()
+
         branch_name = f"user_checks-{uuid4()}"
         await client.branch.create(branch_name=branch_name, sync_with_git=True)
-        paul = await client.create(
-            kind=TestKind.PERSON, branch=branch_name, data={"name": "Paul", "height": 182, "age": 40}
-        )
-        await paul.save()
-        people = await client.get(kind=InfrahubKind.STANDARDGROUP, name__value="people", branch=branch_name)
-        await people.members.fetch()
-        people.members.add(paul.id)
-        await people.save()
+        branch_people = await client.get(kind=InfrahubKind.STANDARDGROUP, name__value="people", branch=branch_name)
+        await branch_people.members.fetch()
+        branch_people.members.add(paul.id)
+        await branch_people.save()
         return branch_name
 
     @pytest.fixture(scope="class")
@@ -308,10 +317,9 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
             validator for validator in peers.values() if validator.label.value == "Artifact Validator: converted-owner"
         )
         assert converted_owner_artifacts.conclusion.value.value == ValidatorConclusion.SUCCESS.value
-        description_check = next(
-            validator for validator in peers.values() if validator.label.value == "Check: car_description_check"
-        )
-        assert description_check.conclusion.value.value == ValidatorConclusion.SUCCESS.value
+        # The branch changes no car, so the check definition whose query reads the cars does not run.
+        user_validators = await client.filters(kind=CoreUserValidator, proposed_change__ids=[proposed_change_create.id])
+        assert [validator.label.value for validator in user_validators] == ["Check: owner_age_check"]
         age_check = next(validator for validator in peers.values() if validator.label.value == "Check: owner_age_check")
         assert age_check.conclusion.value.value == ValidatorConclusion.SUCCESS.value
 
@@ -424,44 +432,42 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
         assert latest_artifact_event["related_nodes"][0]["kind"] == "TestingPerson"
         validator_started_events = await client.execute_graphql(
             query=QUERY_EVENT,
-            variables={"related_node__ids": [proposed_change_after.id], "event_type": ["infrahub.validator.started"]},
+            variables={
+                "related_node__ids": [proposed_change_after.id],
+                "event_type": ["infrahub.validator.started"],
+                "limit": 50,
+            },
         )
         validator_passed_events = await client.execute_graphql(
             query=QUERY_EVENT,
-            variables={"related_node__ids": [proposed_change_after.id], "event_type": ["infrahub.validator.passed"]},
+            variables={
+                "related_node__ids": [proposed_change_after.id],
+                "event_type": ["infrahub.validator.passed"],
+                "limit": 50,
+            },
         )
-        assert validator_started_events["InfrahubEvent"]["count"] == 11
-        assert validator_passed_events["InfrahubEvent"]["count"] == 11
+        assert validator_started_events["InfrahubEvent"]["count"] == 10
+        assert validator_passed_events["InfrahubEvent"]["count"] == 10
         started_validators = [
             event["node"]["primary_node"]["kind"] for event in validator_started_events["InfrahubEvent"]["edges"]
         ]
         passed_validators = [
             event["node"]["primary_node"]["kind"] for event in validator_passed_events["InfrahubEvent"]["edges"]
         ]
-        assert sorted(started_validators) == [
+        expected_validators = [
             "CoreArtifactValidator",
             "CoreArtifactValidator",
             "CoreArtifactValidator",
             "CoreArtifactValidator",
             "CoreArtifactValidator",
             "CoreGeneratorValidator",
-            "CoreGeneratorValidator",
-            "CoreRepositoryValidator",
-            "CoreUserValidator",
-            "CoreUserValidator",
-        ]
-        assert sorted(passed_validators) == [
-            "CoreArtifactValidator",
-            "CoreArtifactValidator",
-            "CoreArtifactValidator",
-            "CoreArtifactValidator",
-            "CoreArtifactValidator",
             "CoreGeneratorValidator",
             "CoreGeneratorValidator",
             "CoreRepositoryValidator",
             "CoreUserValidator",
-            "CoreUserValidator",
         ]
+        assert sorted(started_validators) == expected_validators
+        assert sorted(passed_validators) == expected_validators
 
         pr_account_events = await client.execute_graphql(
             query=QUERY_EVENT,
@@ -515,7 +521,7 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
         assert result["InfrahubRepositoryConnectivity"]["ok"]
         assert result["InfrahubRepositoryConnectivity"]["message"] == "Successfully accessed repository"
 
-    async def test_rerun_user_checks_updates_each_existing_check(
+    async def test_rerun_user_checks_runs_the_added_member_and_deletes_the_result_of_a_member_not_selected(
         self, user_check_branch: str, client: InfrahubClient
     ) -> None:
         proposed_change = await client.create(
@@ -525,20 +531,25 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
         await proposed_change.save()
 
         validators = await client.filters(kind=CoreUserValidator, proposed_change__ids=[proposed_change.id])
-        age_checks = [validator for validator in validators if validator.label.value == "Check: owner_age_check"]
-        assert len(age_checks) == 1
-        age_check = age_checks[0]
-        first_checks = await client.filters(kind=CoreStandardCheck, validator__ids=[age_check.id])
-        assert len({check.name.value for check in first_checks}) == len(first_checks) == 2
+        assert [validator.label.value for validator in validators] == ["Check: owner_age_check"]
+        age_check = validators[0]
+        first_checks = {
+            check.name.value: check
+            for check in await client.filters(kind=CoreStandardCheck, validator__ids=[age_check.id])
+        }
+        # Johnny already has a check instance and the branch does not change him, so only the members without one run.
+        assert sorted(first_checks) == ["Paul", "Ringo"]
 
         await client.execute_graphql(query=RUN_USER_CHECKS, variables={"proposed_change": proposed_change.id})
 
+        # Paul joined the group on the branch, so he runs again; Ringo now has a check instance and is not impacted.
         rerun_checks = await client.filters(kind=CoreStandardCheck, validator__ids=[age_check.id])
-        assert {check.id: check.name.value for check in rerun_checks} == {
-            check.id: check.name.value for check in first_checks
-        }
-        first_created_at = {check.id: check.created_at.value for check in first_checks}
-        assert all(check.created_at.value != first_created_at[check.id] for check in rerun_checks)
+        paul_first = first_checks["Paul"]
+        assert [(check.id, check.name.value, check.check_instance_id.value) for check in rerun_checks] == [
+            (paul_first.id, "Paul", paul_first.check_instance_id.value)
+        ]
+        assert rerun_checks[0].created_at.value != paul_first.created_at.value
+        assert await client.filters(kind=CoreStandardCheck, ids=[first_checks["Ringo"].id]) == []
 
 
 RUN_USER_CHECKS = """

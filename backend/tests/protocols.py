@@ -364,11 +364,25 @@ class CoreCheckDefinition(CoreTaskTarget):
     class_name: String
     timeout: Integer
     parameters: JSONAttributeOptional
+    fingerprint: StringOptional
+    dependencies: ListAttributeOptional
+    dependencies_complete: BooleanOptional
     repository: RelationshipManager[CoreGenericRepository]
     query: RelationshipManager[CoreGraphQLQuery]
     targets: RelationshipManager[CoreGroup]
     tags: RelationshipManager[BuiltinTag]
+    instances: RelationshipManager[CoreCheckInstance]
     validators: RelationshipManager[CoreUserValidator]
+
+
+class CoreCheckInstance(CoreTaskTarget):
+    name: String
+    conclusion: Enum
+    severity: Enum
+    message: StringOptional
+    last_run_at: DateTimeOptional
+    object: RelationshipManager[CoreNode]
+    definition: RelationshipManager[CoreCheckDefinition]
 
 
 class CoreCustomWebhook(CoreWebhook, CoreTaskTarget):
@@ -607,7 +621,7 @@ class CoreSchemaValidator(CoreValidator):
 
 
 class CoreStandardCheck(CoreCheck):
-    pass
+    check_instance_id: StringOptional
 
 
 class CoreStandardGroup(CoreGroup):

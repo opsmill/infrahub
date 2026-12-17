@@ -124,6 +124,23 @@ class GeneratorDefinitionFingerprintInput:
         require_canonical_path(field="file_path", value=self.file_path)
 
 
+@dataclass(frozen=True, kw_only=True)
+class CheckDefinitionFingerprintInput:
+    name: str
+    query_name: str | None
+    dependencies: tuple[str, ...]
+    dependencies_complete: bool
+    watch: InfrahubWatchConfig | None
+    parameters: dict[str, Any] | None
+    file_path: str
+    class_name: str
+    target_group_id: str | None
+    timeout: int
+
+    def __post_init__(self) -> None:
+        require_canonical_path(field="file_path", value=self.file_path)
+
+
 class FingerprintComposer:
     """Compose the fingerprint for each definition kind from its output-affecting inputs.
 
@@ -236,6 +253,33 @@ class FingerprintComposer:
 
         fingerprint = self._hasher.hash(terms)
         self._registry.register(kind=FingerprintKind.GENERATOR_DEFINITION, name=inputs.name, fingerprint=fingerprint)
+        return fingerprint
+
+    def compose_check_definition(self, inputs: CheckDefinitionFingerprintInput) -> str:
+        query_fingerprint = (
+            self._registry.get(kind=FingerprintKind.QUERY, name=inputs.query_name) if inputs.query_name else None
+        )
+        terms = [
+            f"query_fingerprint={query_fingerprint or ''}",
+            f"closure={self._closure_term(inputs.dependencies)}",
+            f"parameters={canonical_json(inputs.parameters)}",
+            f"file_path={inputs.file_path}",
+            f"class_name={inputs.class_name}",
+            f"target_group_id={inputs.target_group_id}",
+            f"timeout={inputs.timeout}",
+        ]
+        # Only the entry file is detected, so only a `watch` declaration can close the dependency list.
+        commit_term = self._resolve_commit_term(
+            watch=inputs.watch,
+            closure_complete=inputs.dependencies_complete,
+            upstream_resolved=query_fingerprint is not None,
+            watch_required=True,
+        )
+        if commit_term is not None:
+            terms.append(f"commit_id={commit_term}")
+
+        fingerprint = self._hasher.hash(terms)
+        self._registry.register(kind=FingerprintKind.CHECK_DEFINITION, name=inputs.name, fingerprint=fingerprint)
         return fingerprint
 
     def _resolve_commit_term(

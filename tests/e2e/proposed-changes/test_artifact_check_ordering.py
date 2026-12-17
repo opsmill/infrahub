@@ -11,6 +11,7 @@ from uuid import uuid4
 
 import pytest
 from helpers import Deadline, generate_random_branch_name
+from infrahub_sdk.exceptions.catalogue import AttributeConstraintViolationError
 from infrahub_sdk.testing.repository import GitRepo
 from infrahub_testcontainers.container import PROJECT_ENV_VARIABLES
 from playwright.async_api import expect
@@ -49,6 +50,20 @@ class ProposedChangeChecks:
     second: ArtifactChecks
 
 
+async def delete_repository(client: InfrahubClient, repository_id: str) -> None:
+    # The proposed change pipeline can still create a repository validator after the proposed change is deleted.
+    deadline = Deadline("the deletion of the artifact ordering fixture repository")
+    while True:
+        for validator in await client.filters(kind="CoreRepositoryValidator", repository__ids=[repository_id]):
+            await validator.delete()
+        try:
+            await client.delete(kind="CoreRepository", id=repository_id)
+        except AttributeConstraintViolationError:
+            await deadline.tick(pause=2)
+        else:
+            return
+
+
 @pytest.fixture
 async def artifact_checks(
     infrahub_client: InfrahubClient,
@@ -75,7 +90,7 @@ async def artifact_checks(
             name=prefix, src_directory=REPOSITORY_FIXTURE, dst_directory=remote_dir, shared=True
         ).add_to_infrahub(infrahub_client)
         repository_node = await infrahub_client.get(kind="CoreRepository", name__value=prefix)
-        cleanup.push_async_callback(repository_node.delete)
+        cleanup.push_async_callback(delete_repository, client=infrahub_client, repository_id=repository_node.id)
         deadline = Deadline("the import of the artifact ordering fixture repository")
         while repository_node.sync_status.value != "in-sync":
             assert repository_node.sync_status.value != "error-import"

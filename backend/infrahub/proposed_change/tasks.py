@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import anyio
 import pytest
 from infrahub_sdk.exceptions import ModuleImportError, NodeNotFoundError, URLNotFoundError
 from infrahub_sdk.node import InfrahubNode
@@ -35,6 +34,8 @@ from pydantic import BaseModel
 from infrahub import config, lock
 from infrahub.artifacts.checks import artifact_check_name, artifact_target_name, save_artifact_check
 from infrahub.artifacts.models import CheckArtifactCreate
+from infrahub.checks.instances import CheckInstanceStore
+from infrahub.checks.members import CheckMemberLoader
 from infrahub.context import InfrahubContext  # noqa: TC001  needed for prefect flow
 from infrahub.core import registry
 from infrahub.core.branch import Branch
@@ -59,14 +60,15 @@ from infrahub.core.merge.constraints import build_merge_constraint_result, gathe
 from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
 from infrahub.core.protocols import CoreDataCheck, CoreGenericAccount, CoreValidator
 from infrahub.core.protocols import CoreProposedChange as InternalCoreProposedChange
+from infrahub.core.regeneration.definition_selection import DefinitionChangeSelector
 from infrahub.core.regeneration.definitions import GATHER_ARTIFACT_DEFINITIONS, parse_artifact_definitions
 from infrahub.core.regeneration.impact import FieldLevelImpactResolver
+from infrahub.core.regeneration.member_selection import MemberSelector
 from infrahub.core.regeneration.members import (
     map_subscriber_ids_by_member,
-    run_generator,
-    should_render_artifact,
+    member_run_reason,
 )
-from infrahub.core.regeneration.models import DefinitionSelect
+from infrahub.core.regeneration.models import DefinitionSelect, MemberRunReason
 from infrahub.core.regeneration.predicates import (
     definition_changed,
     query_changed,
@@ -76,7 +78,7 @@ from infrahub.core.regeneration.predicates import (
 from infrahub.core.regeneration.profiles import SchemaProfileExpander
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.timestamp import Timestamp
-from infrahub.core.validators.checks_runner import run_checks_and_update_validator
+from infrahub.core.validators.checks_runner import run_checks_and_update_validator, run_checks_until_drained
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
 from infrahub.core.validators.models.validate_migration import SchemaValidateMigrationData
@@ -97,7 +99,7 @@ from infrahub.exceptions import (
 )
 from infrahub.generators.models import build_generator_definition
 from infrahub.git.base import extract_repo_file_information
-from infrahub.git.models import TriggerRepositoryInternalChecks, TriggerRepositoryUserChecks
+from infrahub.git.models import TriggerRepositoryInternalChecks
 from infrahub.git.repository import InfrahubRepository, get_initialized_repo
 from infrahub.git.utils import fetch_artifact_definition_targets, fetch_proposed_change_generator_definition_targets
 from infrahub.graphql.analyzer import InfrahubGraphQLQueryAnalyzer
@@ -131,8 +133,20 @@ from infrahub.proposed_change.models import (
     RequestProposedChangeRepositoryChecks,
     RequestProposedChangeRunGenerators,
     RequestProposedChangeSchemaIntegrity,
+    RequestProposedChangeUserChecks,
     RequestProposedChangeUserTests,
+    RequestUserCheckValidatorDeletion,
     RunGeneratorAsCheckModel,
+    UserCheckDefinitionRequest,
+)
+from infrahub.proposed_change.user_checks import (
+    USER_CHECK_VALIDATION_LOCK_NAMESPACE,
+    TargetGroupAdditionReader,
+    UserCheckDefinitionValidation,
+    UserCheckMemberPlanner,
+    UserCheckPipeline,
+    UserCheckPipelineSelector,
+    UserValidatorStore,
 )
 from infrahub.pytest_plugin import InfrahubBackendPlugin
 from infrahub.validators.tasks import start_validator
@@ -140,7 +154,6 @@ from infrahub.workers.dependencies import get_cache, get_client, get_database, g
 from infrahub.workflows.catalogue import (
     GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE,
     GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER,
-    GIT_REPOSITORY_USER_CHECKS_TRIGGER,
     REQUEST_ARTIFACT_DEFINITION_CHECK,
     REQUEST_GENERATOR_DEFINITION_CHECK,
     REQUEST_PROPOSED_CHANGE_DATA_INTEGRITY,
@@ -148,6 +161,7 @@ from infrahub.workflows.catalogue import (
     REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
     REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
     REQUEST_PROPOSED_CHANGE_SCHEMA_INTEGRITY,
+    REQUEST_PROPOSED_CHANGE_USER_CHECKS,
     REQUEST_PROPOSED_CHANGE_USER_TESTS,
     RUN_GENERATOR_AS_CHECK,
 )
@@ -157,19 +171,12 @@ from .branch_diff import get_diff_summary_cache, get_modified_kinds
 from .checker import verify_proposed_change_is_mergeable
 
 if TYPE_CHECKING:
-    from collections.abc import Coroutine
-    from typing import Any
-
     from infrahub_sdk.client import InfrahubClient
     from infrahub_sdk.diff import NodeDiff
 
     from infrahub.core.models import SchemaUpdateConstraintInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
-
-# Together below Docker's default 10-second stop timeout, so a stopping worker ends the validation before it is killed.
-ARTIFACT_CHECK_DRAIN_TIMEOUT_SECONDS = 5
-ARTIFACT_CHECK_STOP_TIMEOUT_SECONDS = 2
 
 
 async def _proposed_change_transition_state(
@@ -553,6 +560,8 @@ async def run_generators(model: RequestProposedChangeRunGenerators, context: Inf
             source_branch_sync_with_git=model.source_branch_sync_with_git,
             destination_branch=model.destination_branch,
             branch_diff=model.branch_diff,
+            run_internal_checks=True,
+            run_user_checks=True,
         )
         await get_workflow().submit_workflow(
             workflow=REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
@@ -695,38 +704,136 @@ async def repository_checks(model: RequestProposedChangeRepositoryChecks, contex
     await add_tags(branches=[model.source_branch], nodes=[model.proposed_change])
 
     for repository in model.branch_diff.repositories:
-        trigger_internal_checks_model = TriggerRepositoryInternalChecks(
-            proposed_change=model.proposed_change,
-            repository=repository.repository_id,
-            source_branch=model.source_branch,
-            target_branch=model.destination_branch,
-            check_merge_conflicts=(
-                model.source_branch_sync_with_git
-                and not repository.read_only
-                and repository.internal_status == RepositoryInternalStatus.ACTIVE.value
-            ),
-        )
+        if model.run_internal_checks:
+            trigger_internal_checks_model = TriggerRepositoryInternalChecks(
+                proposed_change=model.proposed_change,
+                repository=repository.repository_id,
+                source_branch=model.source_branch,
+                target_branch=model.destination_branch,
+                check_merge_conflicts=(
+                    model.source_branch_sync_with_git
+                    and not repository.read_only
+                    and repository.internal_status == RepositoryInternalStatus.ACTIVE.value
+                ),
+            )
+            await get_workflow().submit_workflow(
+                workflow=GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER,
+                context=context,
+                parameters={"model": trigger_internal_checks_model},
+            )
+
+    if model.run_user_checks:
         await get_workflow().submit_workflow(
-            workflow=GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER,
+            workflow=REQUEST_PROPOSED_CHANGE_USER_CHECKS,
             context=context,
-            parameters={"model": trigger_internal_checks_model},
+            parameters={
+                "model": RequestProposedChangeUserChecks(
+                    proposed_change=model.proposed_change,
+                    source_branch=model.source_branch,
+                    source_branch_sync_with_git=model.source_branch_sync_with_git,
+                    destination_branch=model.destination_branch,
+                    branch_diff=model.branch_diff,
+                )
+            },
         )
 
-        trigger_user_checks_model = TriggerRepositoryUserChecks(
-            proposed_change=model.proposed_change,
-            repository_id=repository.repository_id,
-            repository_name=repository.repository_name,
-            repository_kind=InfrahubKind.READONLYREPOSITORY if repository.read_only else InfrahubKind.REPOSITORY,
-            source_branch=model.source_branch,
-            source_branch_sync_with_git=model.source_branch_sync_with_git,
-            target_branch=model.destination_branch,
-            branch_diff=model.branch_diff,
-        )
-        await get_workflow().submit_workflow(
-            workflow=GIT_REPOSITORY_USER_CHECKS_TRIGGER,
+
+@flow(name="proposed-changed-user-checks", flow_run_name="Select the user checks to run")
+async def request_proposed_change_user_checks(model: RequestProposedChangeUserChecks, context: InfrahubContext) -> None:
+    await add_tags(branches=[model.source_branch], nodes=[model.proposed_change])
+    log = get_run_logger()
+    client = get_client()
+    client.request_context = context.to_request_context()
+    diff_summary = await get_diff_summary_cache(pipeline_id=model.branch_diff.pipeline_id)
+
+    database = await get_database()
+    async with database.start_session(read_only=True) as db:
+        pipeline = UserCheckPipeline(
+            client=client,
+            workflow=get_workflow(),
             context=context,
-            parameters={"model": trigger_user_checks_model},
+            member_loader=CheckMemberLoader(client=client, branch=model.source_branch),
+            instance_store=CheckInstanceStore(
+                client=client, branch=model.source_branch, lock_registry=lock.registry, log=log
+            ),
+            addition_reader=TargetGroupAdditionReader(
+                destination_member_loader=CheckMemberLoader(client=client, branch=model.destination_branch)
+            ),
+            selector=UserCheckPipelineSelector(
+                definition_selector=DefinitionChangeSelector(
+                    diff_summary=diff_summary,
+                    branch_diff=model.branch_diff,
+                    schema_expander=SchemaProfileExpander(schema_manager=registry.schema),
+                    branch=model.source_branch,
+                ),
+                query_analyzer=FieldLevelImpactResolver(db=db, client=client),
+                branch=model.source_branch,
+            ),
+            diff_summary=diff_summary,
+            log=log,
         )
+        await pipeline.run(model=model)
+
+
+@flow(name="user-check-definition-validation", flow_run_name="Validate the user checks of a check definition")
+async def validate_user_check_definition(model: UserCheckDefinitionRequest, context: InfrahubContext) -> None:
+    check_definition_id = (
+        model.check_definition_id
+        if isinstance(model, RequestUserCheckValidatorDeletion)
+        else model.check_definition.definition_id
+    )
+    await add_tags(nodes=[model.proposed_change, check_definition_id], db_change=True)
+    log = get_run_logger()
+    client = get_client()
+    client.request_context = context.to_request_context()
+    validators = UserValidatorStore(client=client, context=context, log=log)
+
+    # The check instance lock is taken inside this one, never the other way round.
+    async with lock.registry.get(
+        name=f"{model.proposed_change}:{check_definition_id}", namespace=USER_CHECK_VALIDATION_LOCK_NAMESPACE
+    ):
+        if isinstance(model, RequestUserCheckValidatorDeletion):
+            await validators.delete(
+                validator_id=model.validator_id,
+                check_definition_id=check_definition_id,
+                reason="the proposed change no longer runs this check definition",
+            )
+            return
+
+        diff_summary = await get_diff_summary_cache(pipeline_id=model.branch_diff.pipeline_id)
+        database = await get_database()
+        async with database.start_session(read_only=True) as db:
+            impact_resolver = FieldLevelImpactResolver(db=db, client=client)
+            member_loader = CheckMemberLoader(client=client, branch=model.source_branch)
+            validation = UserCheckDefinitionValidation(
+                client=client,
+                workflow=get_workflow(),
+                context=context,
+                event_service=await get_event_service(),
+                validators=validators,
+                instance_store=CheckInstanceStore(
+                    client=client, branch=model.source_branch, lock_registry=lock.registry, log=log
+                ),
+                member_loader=member_loader,
+                addition_reader=TargetGroupAdditionReader(
+                    destination_member_loader=CheckMemberLoader(client=client, branch=model.destination_branch)
+                ),
+                member_planner=UserCheckMemberPlanner(
+                    definition_selector=DefinitionChangeSelector(
+                        diff_summary=diff_summary,
+                        branch_diff=model.branch_diff,
+                        schema_expander=SchemaProfileExpander(schema_manager=registry.schema),
+                        branch=model.source_branch,
+                    ),
+                    member_selector=MemberSelector(impact_resolver=impact_resolver),
+                    query_analyzer=impact_resolver,
+                    diff_summary=diff_summary,
+                    branch=model.source_branch,
+                ),
+                diff_summary=diff_summary,
+                log=log,
+            )
+            await validation.validate(model=model)
 
 
 @flow(name="proposed-changed-user-tests", flow_run_name="Run unit tests in repositories")
@@ -977,103 +1084,42 @@ async def _select_artifact_targets(
     database = await get_database()
     async with database.start_session() as db:
         impact_resolver = FieldLevelImpactResolver(db=db, client=client)
-        selection = await impact_resolver.resolve(
-            query_report=impact_resolver.analyze(
-                query_payload=model.artifact_definition.query_payload, query_branch=model.source_branch
-            ),
+        query_report = impact_resolver.analyze(
+            query_payload=model.artifact_definition.query_payload, query_branch=model.source_branch
+        )
+        definition_selection = DefinitionChangeSelector(
+            diff_summary=diff_summary,
+            branch_diff=model.branch_diff,
+            schema_expander=SchemaProfileExpander(schema_manager=registry.schema),
+            branch=model.source_branch,
+        ).select(definition=model.artifact_definition, query_kinds=set(query_report.impacted_models))
+        member_selection = await MemberSelector(impact_resolver=impact_resolver).select(
+            definition_selection=definition_selection,
             diff_summary=diff_summary,
             query_branch=model.source_branch,
             subscriber_kind=InfrahubKind.ARTIFACT,
-            every_target=list(artifacts_by_member.values()),
+            query_report=query_report,
+            subscriber_ids_by_member=artifacts_by_member,
+            subscribed_ids=set(artifacts_by_member.values()),
+            member_ids=[member.id for member in members],
+            added_member_ids=set(),
         )
-    impacted_artifacts = set(selection.ids)
-    if selection.widening is not None:
+    if member_selection.widening is not None:
         log.warning(
-            f"Artifact definition {model.artifact_definition.definition_name}: {selection.widening.detail}. "
+            f"Artifact definition {model.artifact_definition.definition_name}: {member_selection.widening.detail}. "
             "All targets will be processed."
         )
-    elif not impacted_artifacts:
+    elif not member_selection.impacted_subscriber_ids:
         log.info(
             f"Artifact definition {model.artifact_definition.definition_name} has no applicable node changes. "
             "Existing artifacts will not be re-rendered."
         )
 
-    repo_diff_for_definition = repo_diff_or_none(
-        branch_diff=model.branch_diff, repository_id=model.artifact_definition.repository_id
-    )
-    managed_branch = (
-        query_changed(definition=model.artifact_definition, diff_summary=diff_summary).matched
-        or definition_changed(definition=model.artifact_definition, diff_summary=diff_summary).matched
-        or (
-            repo_diff_for_definition is not None
-            and transform_changed(definition=model.artifact_definition, repo_diff=repo_diff_for_definition).matched
-        )
-    )
-    if managed_branch:
+    if definition_selection.every_member:
         log.info("Query, definition or repository file change detected, all artifacts will be processed")
 
-    return [
-        member
-        for member in members
-        if should_render_artifact(
-            artifact_id=artifacts_by_member.get(member.id),
-            regenerate_all_members=managed_branch,
-            impacted_artifacts=impacted_artifacts,
-        )
-    ]
-
-
-async def _run_artifact_checks(
-    checks: list[Coroutine[Any, None, ValidatorConclusion]],
-    validator: CoreArtifactValidator,
-    proposed_change_id: str,
-    context: InfrahubContext,
-) -> None:
-    tasks = [asyncio.create_task(check) for check in checks]
-
-    async def run_and_drain() -> None:
-        try:
-            await run_checks_and_update_validator(
-                event_service=await get_event_service(),
-                checks=tasks,
-                validator=validator,
-                proposed_change_id=proposed_change_id,
-                context=context,
-            )
-        finally:
-            await asyncio.gather(*tasks, return_exceptions=True)
-
-    check_run = asyncio.create_task(run_and_drain())
-    await _wait_for_check_run(
-        check_run=check_run,
-        checks=tasks,
-        drain_timeout_seconds=ARTIFACT_CHECK_DRAIN_TIMEOUT_SECONDS,
-        stop_timeout_seconds=ARTIFACT_CHECK_STOP_TIMEOUT_SECONDS,
-    )
-
-
-async def _wait_for_check_run(
-    check_run: asyncio.Task[None],
-    checks: list[asyncio.Task[ValidatorConclusion]],
-    drain_timeout_seconds: float,
-    stop_timeout_seconds: float,
-) -> None:
-    try:
-        await asyncio.shield(check_run)
-    except asyncio.CancelledError:
-        if check_run.cancelled():
-            raise
-        # Submitted checks must stop writing before a replacement run can acquire the definition lock, and the shield
-        # keeps a cancellation that is delivered again on every loop pass from cutting these waits short.
-        with anyio.CancelScope(shield=True):
-            with anyio.move_on_after(drain_timeout_seconds):
-                await asyncio.wait([check_run])
-            if not check_run.done():
-                for task in (check_run, *checks):
-                    task.cancel()
-                with anyio.move_on_after(stop_timeout_seconds):
-                    await asyncio.wait([check_run, *checks])
-        raise
+    selected_ids = set(member_selection.selected_ids())
+    return [member for member in members if member.id in selected_ids]
 
 
 @flow(
@@ -1317,11 +1363,12 @@ async def _validate_artifacts_generation(model: RequestArtifactDefinitionCheck, 
     )
     if prepared.has_failed_target:
         validator.conclusion.value = ValidatorConclusion.FAILURE.value
-    await _run_artifact_checks(
+    await run_checks_until_drained(
         checks=[_run_artifact_target(client=client, check_model=check_model) for check_model in prepared.check_models],
         validator=validator,
-        proposed_change_id=model.proposed_change,
         context=context,
+        event_service=await get_event_service(),
+        proposed_change_id=model.proposed_change,
     )
 
 
@@ -1569,10 +1616,14 @@ async def request_generator_definition_check(model: RequestGeneratorDefinitionCh
     for relationship in group.members.peers:
         member = relationship.peer
         generator_instance = instance_by_member.get(member.id)
-        if run_generator(
-            instance_id=generator_instance,
-            regenerate_all_members=managed_branch,
-            impacted_instances=impacted_instances,
+        if (
+            member_run_reason(
+                subscriber_id=generator_instance,
+                subscribed=True,
+                every_member=managed_branch,
+                impacted_ids=impacted_instances,
+            )
+            is not MemberRunReason.NOT_IMPACTED
         ):
             requested_instances += 1
             log.info(f"Trigger execution of {model.generator_definition.definition_name} for {member.display_label}")
@@ -1648,6 +1699,9 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
     if model.source_branch_sync_with_git and await _validate_repository_merge_conflicts(
         repositories=repositories, client=client
     ):
+        if model.check_type is CheckType.USER:
+            get_run_logger().warning("User checks cannot run while a repository has merge conflicts")
+            return
         for repo in repositories:
             trigger_repo_checks_model = TriggerRepositoryInternalChecks(
                 proposed_change=model.proposed_change,
@@ -1741,6 +1795,8 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
             source_branch_sync_with_git=model.source_branch_sync_with_git,
             destination_branch=model.destination_branch,
             branch_diff=branch_diff,
+            run_internal_checks=model.check_type is CheckType.REPOSITORY,
+            run_user_checks=model.check_type is CheckType.USER,
         )
         await get_workflow().submit_workflow(
             workflow=REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
@@ -1849,48 +1905,25 @@ async def refresh_artifacts(model: RequestProposedChangeRefreshArtifacts, contex
             )
         return
     diff_summary = await get_diff_summary_cache(pipeline_id=model.branch_diff.pipeline_id)
-    modified_kinds = SchemaProfileExpander(schema_manager=registry.schema).expand(
-        modified_kinds=get_modified_kinds(diff_summary=diff_summary, branch=model.source_branch),
+    definition_selector = DefinitionChangeSelector(
+        diff_summary=diff_summary,
+        branch_diff=model.branch_diff,
+        schema_expander=SchemaProfileExpander(schema_manager=registry.schema),
         branch=model.source_branch,
     )
 
     for artifact_definition in artifact_definitions:
-        select = DefinitionSelect.NONE
-        for outcome, flag in (
-            (query_changed(definition=artifact_definition, diff_summary=diff_summary), DefinitionSelect.QUERY_CHANGED),
-            (
-                definition_changed(definition=artifact_definition, diff_summary=diff_summary),
-                DefinitionSelect.DEFINITION_CHANGED,
-            ),
-        ):
-            select = select.add_flag(current=select, flag=flag, condition=outcome.matched)
-            if outcome.reason is not None:
-                log.info(outcome.reason)
-
-        repo_diff_for_definition = repo_diff_or_none(
-            branch_diff=model.branch_diff, repository_id=artifact_definition.repository_id
-        )
-        if repo_diff_for_definition is not None:
-            transform_outcome = transform_changed(definition=artifact_definition, repo_diff=repo_diff_for_definition)
-            select = select.add_flag(
-                current=select, flag=DefinitionSelect.FILE_CHANGES, condition=transform_outcome.matched
-            )
-            if transform_outcome.reason is not None:
-                log.info(transform_outcome.reason)
-
-        read_kinds = InfrahubGraphQLQueryAnalyzer(
+        query_kinds = InfrahubGraphQLQueryAnalyzer(
             query=artifact_definition.query_payload,
             branch=registry.get_branch_from_registry(branch=model.source_branch),
             schema_branch=registry.schema.get_schema_branch(name=model.source_branch),
             document=cached_parse(artifact_definition.query_payload),
         ).query_report.impacted_models
-        select = select.add_flag(
-            current=select,
-            flag=DefinitionSelect.MODIFIED_KINDS,
-            condition=any(changed_model in read_kinds for changed_model in modified_kinds),
-        )
+        definition_selection = definition_selector.select(definition=artifact_definition, query_kinds=set(query_kinds))
+        for trigger in definition_selection.reasons:
+            log.info(trigger.detail)
 
-        if select:
+        if definition_selection.selected:
             log.info(f"Trigger processing of {artifact_definition.definition_name}")
             request_artifacts_definitions_model = RequestArtifactDefinitionCheck(
                 artifact_definition=artifact_definition,

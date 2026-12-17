@@ -63,6 +63,7 @@ from .schema_realigner import DestinationSchemaRealigner
 from .schema_step_applier import MergeSchemaStepApplier
 from .schema_vertex_metadata import SchemaVertexMetadataRepository
 from .selective_regen.definition_selector.artifact_selector import ArtifactSelector
+from .selective_regen.definition_selector.check_selector import CheckSelector
 from .selective_regen.definition_selector.generator_selector import GeneratorSelector
 from .selective_regen.gate import DefinitionGate
 from .selective_regen.generator_output import GeneratorCascadeOutput, GeneratorTrackingGroupDiffCapturer
@@ -383,6 +384,7 @@ async def build_held_regeneration_releaser(
             generator_selector=GeneratorSelector(
                 client=client, gate=gate, impacted_resolver=impacted_resolver, log=log
             ),
+            check_selector=CheckSelector(client=client, gate=gate, impacted_resolver=impacted_resolver, log=log),
             client=client,
             schema_manager=registry.schema,
         ),

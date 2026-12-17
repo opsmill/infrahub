@@ -22,6 +22,7 @@ from infrahub.proposed_change.branch_diff import set_diff_summary_cache
 from infrahub.proposed_change.models import (
     RequestProposedChangePipeline,
     RequestProposedChangeRefreshArtifacts,
+    RequestProposedChangeRepositoryChecks,
     RequestProposedChangeRunGenerators,
 )
 from infrahub.proposed_change.tasks import run_generators, run_proposed_change_pipeline
@@ -32,6 +33,7 @@ from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from infrahub.workflows.catalogue import (
     REQUEST_PROPOSED_CHANGE_DATA_INTEGRITY,
     REQUEST_PROPOSED_CHANGE_REFRESH_ARTIFACTS,
+    REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
     REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
     REQUEST_PROPOSED_CHANGE_SCHEMA_INTEGRITY,
     REQUEST_PROPOSED_CHANGE_USER_TESTS,
@@ -309,6 +311,21 @@ class TestProposedChange(TestInfrahubApp):
                         )
                     },
                     context=ANY,
+                ),
+                call(
+                    workflow=REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
+                    context=ANY,
+                    parameters={
+                        "model": RequestProposedChangeRepositoryChecks(
+                            proposed_change=model.proposed_change,
+                            source_branch=model.source_branch,
+                            source_branch_sync_with_git=model.source_branch_sync_with_git,
+                            destination_branch=model.destination_branch,
+                            branch_diff=model.branch_diff,
+                            run_internal_checks=True,
+                            run_user_checks=True,
+                        )
+                    },
                 ),
             ]
             mock_submit_workflow.assert_has_calls(expected_calls)

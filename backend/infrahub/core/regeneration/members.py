@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING
 
 from infrahub_sdk.exceptions import NodeNotFoundError
 
+from .models import MemberRunReason, MemberSubscriber
+
 if TYPE_CHECKING:
     import logging
     from collections.abc import Collection
@@ -23,51 +25,59 @@ def map_subscriber_ids_by_member(
     """
     subscriber_by_member: dict[str, str] = {}
     for subscriber in existing_subscribers:
-        try:
-            # The member id lives on the object peer; subscriber.object.id is None for some kinds.
-            member_id = subscriber.object.peer.id
-        except (ValueError, NodeNotFoundError):
-            log.warning(
-                f"Skipping orphan subscriber {subscriber.id} for definition {definition_name}: object peer unresolvable"
-            )
-            continue
-        if member_id is None:
-            continue
-        subscriber_by_member[member_id] = subscriber.id
+        member_id = _member_id_of(subscriber=subscriber, definition_name=definition_name, log=log)
+        if member_id is not None:
+            subscriber_by_member[member_id] = subscriber.id
     return subscriber_by_member
 
 
-def should_render_artifact(
-    artifact_id: str | None,
-    regenerate_all_members: bool,
-    impacted_artifacts: Collection[str],
-) -> bool:
-    """Returns a boolean to indicate if an artifact should be generated or not.
+def map_subscribers_by_member(
+    existing_subscribers: list[InfrahubNode],
+    definition_name: str,
+    log: logging.Logger | logging.LoggerAdapter,
+) -> dict[str, MemberSubscriber]:
+    """Map each member id to its existing subscriber and whether that subscriber belongs to a group.
 
-    Will return true if:
-        * The artifact_id wasn't set which could be that it's a new object that doesn't have a previous artifact
-        * regenerate_all_members is set, forcing every member to be regenerated regardless of impact
-        * The artifact_id exists in the impacted_artifacts list
-    Will return false if:
-        * The artifact_id exists and is not in the impacted list.
+    The subscribers must be loaded with ``subscriber_of_groups``. Subscribers whose object peer cannot be
+    resolved are skipped with a warning.
     """
-    if not artifact_id or regenerate_all_members:
-        return True
+    subscriber_by_member: dict[str, MemberSubscriber] = {}
+    for subscriber in existing_subscribers:
+        member_id = _member_id_of(subscriber=subscriber, definition_name=definition_name, log=log)
+        if member_id is not None:
+            subscriber_by_member[member_id] = MemberSubscriber(
+                subscriber_id=subscriber.id, subscribed=bool(subscriber.subscriber_of_groups.peers)
+            )
+    return subscriber_by_member
 
-    return artifact_id in impacted_artifacts
+
+def _member_id_of(
+    *, subscriber: InfrahubNode, definition_name: str, log: logging.Logger | logging.LoggerAdapter
+) -> str | None:
+    try:
+        # The member id lives on the object peer; subscriber.object.id is None for some kinds.
+        return subscriber.object.peer.id
+    except (ValueError, NodeNotFoundError):
+        log.warning(
+            f"Skipping orphan subscriber {subscriber.id} for definition {definition_name}: object peer unresolvable"
+        )
+        return None
 
 
-def run_generator(instance_id: str | None, regenerate_all_members: bool, impacted_instances: Collection[str]) -> bool:
-    """Returns a boolean to indicate if a generator instance needs to be executed.
+def member_run_reason(
+    *, subscriber_id: str | None, subscribed: bool, every_member: bool, impacted_ids: Collection[str]
+) -> MemberRunReason:
+    """Return why a member runs, or ``NOT_IMPACTED`` when it does not.
 
-    Will return true if:
-        * The instance_id wasn't set which could be that it's a new object that doesn't have a previous generator instance
-        * regenerate_all_members is set, forcing every instance to be executed regardless of impact
-        * The instance_id exists in the impacted_instances list
-    Will return false if:
-        * regenerate_all_members is not set and the instance_id exists and is not in the impacted list.
-
+    A member without a subscriber, or whose subscriber belongs to no query group, always runs, because
+    nothing records what its last run read.
     """
-    if not instance_id or regenerate_all_members:
-        return True
-    return instance_id in impacted_instances
+    if not subscriber_id:
+        return MemberRunReason.NO_CHECK_INSTANCE
+    if not subscribed:
+        return MemberRunReason.NO_SUBSCRIPTION
+    if every_member:
+        return MemberRunReason.EVERY_MEMBER
+    if subscriber_id in impacted_ids:
+        return MemberRunReason.IMPACTED
+    return MemberRunReason.NOT_IMPACTED
