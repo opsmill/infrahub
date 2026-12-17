@@ -1,0 +1,77 @@
+backend/infrahub/core/merge/before_merge_check.py
+  s_3faa8049e4532d::t_8f54f7343a9832 8-9,25-26,44-48
+backend/infrahub/core/merge/builder.py
+  s_3faa8049e4532d::t_52226814320157 17-18,25-26,28-31,33-34,39,41,90,101,107-109,111-122,124-125,136,145,193,204,228
+backend/infrahub/core/merge/constraints.py
+  s_3faa8049e4532d::t_b8cc71a01ecde7 9,16,20,24,39,80-93,96,108-113,126-136,138-142,182-185,207-221,227
+backend/infrahub/core/merge/graph_merger.py
+  s_3faa8049e4532d::t_6ace9f3ce44578 49,84-88
+backend/infrahub/core/merge/schema_gate.py
+  s_3faa8049e4532d::t_247ccc00e61b60 6-7,9-13,23,25-31,33,83,85,96-100,106-110,117,119-120,123-124,130-144,148-154,157-158,163-164,166-168,172-175
+backend/infrahub/core/merge/schema_plan_builder.py
+  s_3faa8049e4532d::t_f0fd572b662099 16,36-49,55-57,79,82,85,88,106,108,114-121,123-124,127,131-141
+backend/infrahub/core/merge/schema_step_applier.py
+  s_3faa8049e4532d::t_e552da49d986d0 17,27,59,71,139-140
+backend/infrahub/core/schema_change/before_merge/migration_counter.py
+  s_3faa8049e4532d::t_559b23be1af3e0 1-84
+backend/infrahub/core/schema_change/before_merge/reader.py
+  s_3faa8049e4532d::t_4b87b1d777da82 1-111
+backend/infrahub/core/schema_change/before_merge/step_validator.py
+  s_3faa8049e4532d::t_cd4308dd5df1bc 1-116
+backend/infrahub/core/schema_change/factory.py
+  s_3faa8049e4532d::t_f53009a39f8acd 6-8,11,18,20,24,66,90-92,97-100,104,110,199-264
+backend/infrahub/core/schema_change/impact/branch_schema_reader.py
+  s_3faa8049e4532d::t_edc3c0921082d9 100-102
+backend/infrahub/core/schema_change/replay/conflict_resolutions.py
+  s_3faa8049e4532d::t_1d83a9e86dcde6 9,85-87,90-91,97,117,120
+backend/tests/benchmark/intensive/merge_part_timer.py
+  s_3faa8049e4532d::t_881e13781a636e 19,26-27,47-50,202-205,231-238
+backend/tests/component/core/diff/test_coordinator_lock.py
+  s_3faa8049e4532d::t_9287728dd0aede 25,28,111,117
+backend/tests/component/core/merge/helpers.py
+  s_3faa8049e4532d::t_9375273d119da9 20,112-114,121,555
+backend/tests/component/core/merge/test_schema_plan_builder.py
+  s_3faa8049e4532d::t_873ce5b43a816c 18,27,119-121,299
+backend/tests/integration/proposed_change/test_proposed_change_conflict.py
+  s_3faa8049e4532d::t_2142f49ba1d134 27-29,91,121,480-484,505-508
+backend/tests/unit/core/merge/helpers.py
+  s_3faa8049e4532d::t_c1564fd4d9ffb9 19-25,56-58,80-83,138-140,229-288
+backend/tests/unit/core/merge/test_before_merge_check.py
+  s_3faa8049e4532d::t_4b5e4cdc458f8e 13,100-102,297
+backend/tests/unit/core/merge/test_constraint_validator.py
+  s_3faa8049e4532d::t_cab5bcc1d960a6 8,10-11,14,17,112-115,144-149,171-273,284,302
+backend/tests/unit/core/merge/test_constraints.py
+  s_3faa8049e4532d::t_99fb64255cd816 7,87-90,107-111
+backend/tests/unit/core/merge/test_graph_merger.py
+  s_3faa8049e4532d::t_05f04cb54fc2f3 9,83,87-92,120,128,131,152,169-181,190-193
+backend/tests/unit/core/merge/test_schema_gate.py
+  s_3faa8049e4532d::t_2bc21883f8a0e2 12,16-23,26,35,47,50,53-54,57-60,73,76,78-84,86,151,163-164,173-179,184,187,191-197,199,202-206,208-210,213-214,218-219,222-223,227-230,249-252,259,279,309,313,316,320-321,325-328,343-346,358-360,372,375,379,388-392,405,428-431,433-436,438,694-812
+backend/tests/unit/core/merge/test_schema_plan_builder.py
+  s_3faa8049e4532d::t_80e10fec52dc4d 6-7,9-13,16-17,36-40,43-49,53,72-83,85,92,96-107,116-119
+backend/tests/unit/core/merge/test_schema_step_applier.py
+  s_3faa8049e4532d::t_a91f56d8c0f979 15-18,22-26,60,286-288,303,317-320
+backend/tests/unit/core/schema_change/before_merge/test_migration_counter.py
+  s_3faa8049e4532d::t_e6fa67adbd792e 1-200
+backend/tests/unit/core/schema_change/before_merge/test_reader.py
+  s_3faa8049e4532d::t_1f247d7124207e 1-222
+backend/tests/unit/core/schema_change/before_merge/test_step_validator.py
+  s_3faa8049e4532d::t_d74b378e5569df 1-207
+backend/tests/unit/core/schema_change/replay/test_conflict_resolutions.py
+  s_3faa8049e4532d::t_516492f885c965 3,8-9,13-14,32-37,40-41,64,69-70,102,109-110,119,122-123,132,137-138,147,152-153,164,169,171-173,185,190-193,197,202-203,211,216,221,226,231-245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8e949f208766f3632752176a6c84bfdb8fb82b82",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
