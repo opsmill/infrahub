@@ -1,0 +1,1 @@
+Fixed the properties of object results in the search anywhere dialog not lining up between rows of different kinds: each property now sits in a column of the same width, and a value too long for its column shows in full on hover.

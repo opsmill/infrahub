@@ -138,6 +138,9 @@ const SearchNodesListEnd = ({
   );
 };
 
+// Every result row splits its properties into this many equal-width slots, so the same slot lines up across rows of different kinds.
+const PROPERTY_SLOT_COUNT = 7;
+
 type NodesOptionsProps = {
   node: ObjectResult;
 };
@@ -172,7 +175,7 @@ export const NodesOptions = ({ node }: NodesOptionsProps) => {
   const columns = getSchemaObjectColumns({
     schema,
     forListView: true,
-    limit: displayIpNamespace ? 6 : 7,
+    limit: displayIpNamespace ? PROPERTY_SLOT_COUNT - 1 : PROPERTY_SLOT_COUNT,
     forSearchAnywhere: true,
   });
 
@@ -185,11 +188,13 @@ export const NodesOptions = ({ node }: NodesOptionsProps) => {
         className="px-2 py-0.5 text-accent text-lg"
       />
 
-      <div className="grow overflow-auto text-sm">
+      <div className="min-w-0 grow text-sm">
         <div className="flex justify-between">
-          <span className="mr-1 font-semibold text-accent">{getNodeLabel(objectDetailsData)}</span>
+          <span className="mr-1 min-w-0 truncate font-semibold text-accent">
+            {getNodeLabel(objectDetailsData)}
+          </span>
 
-          <div className="inline-flex items-center gap-1">
+          <div className="inline-flex shrink-0 items-center gap-1">
             <Badge variant="blue" className="py-0 text-xxs">
               {schema.namespace}
             </Badge>
@@ -197,7 +202,10 @@ export const NodesOptions = ({ node }: NodesOptionsProps) => {
           </div>
         </div>
 
-        <div className="mt-1 flex gap-5 text-foreground-muted">
+        <div
+          className="mt-1 grid gap-x-4 text-foreground-muted"
+          style={{ gridTemplateColumns: `repeat(${PROPERTY_SLOT_COUNT}, minmax(0, 1fr))` }}
+        >
           {displayIpNamespace && (
             <NodeAttribute
               title={"IP Namespace"}
@@ -246,11 +254,16 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
     if ("value" in value && value.value) {
       switch (kind) {
         case ATTRIBUTE_KIND.BOOLEAN:
-          return <Icon icon={value.value ? "mdi:check" : "mdi:remove"} className="text-sm" />;
+          return (
+            <Icon
+              icon={value.value ? "mdi:check" : "mdi:remove"}
+              className="align-middle text-sm"
+            />
+          );
         case ATTRIBUTE_KIND.COLOR:
           return (
-            <div
-              className="mt-0.5 h-4 w-4 rounded-sm"
+            <span
+              className="inline-block size-3 rounded-sm align-middle"
               style={{ background: value.value as string }}
             />
           );
@@ -263,12 +276,12 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
 
           const color = value.color === "" ? "#f1f1f1" : value.color;
           return (
-            <div
-              className="truncate rounded-sm border border-transparent px-1.5 text-center font-medium text-foreground"
+            <span
+              className="inline-block max-w-full truncate rounded-sm px-1.5 align-top font-medium text-foreground"
               style={{ background: `${color}40` }}
             >
               {value.label}
-            </div>
+            </span>
           );
         }
       }
@@ -278,10 +291,19 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
     return null;
   };
 
+  const formattedValue = formatValue();
+
   return (
-    <div className="flex flex-col overflow-hidden whitespace-nowrap text-xxs leading-3">
-      <span>{title}</span>
-      <span className="truncate font-medium text-foreground">{formatValue() || "-"}</span>
+    <div className="flex min-w-0 flex-col whitespace-nowrap text-xxs">
+      <span className="truncate leading-3" title={title}>
+        {title}
+      </span>
+      <span
+        className="h-4 truncate font-medium text-foreground leading-4"
+        title={typeof formattedValue === "string" ? formattedValue : undefined}
+      >
+        {formattedValue || "-"}
+      </span>
     </div>
   );
 };
