@@ -1,57 +1,44 @@
 import { toast } from "react-toastify";
-import { mapValues } from "remeda";
+import * as R from "remeda";
 
-import { queryClient } from "@/shared/api/rest/client";
 import DynamicForm from "@/shared/components/form/dynamic-form";
 import { getRelationshipDefaultValue } from "@/shared/components/form/utils/getRelationshipDefaultValue";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
-import buildFieldMetadataMutation from "@/entities/nodes/object/ui/metadata/build-field-metadata-mutation";
-import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
+import type {
+  NodeAttributeMetadata,
+  NodeObjectWithMetadata,
+  NodeRelationshipMetadata,
+} from "@/entities/nodes/object/domain/model/node";
+import { buildFieldMetadataMutation } from "@/entities/nodes/object/ui/metadata/build-field-metadata-mutation";
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
-import type { ModelSchema } from "@/entities/schema/domain/model/schema";
+import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
 
-interface FieldMetadataFormProps {
-  row: any;
-  schema: ModelSchema;
-  type: "attribute" | "relationship";
-  attributeOrRelationshipToEdit: any;
-  attributeOrRelationshipName: string;
-  onSuccess?: () => void;
-  onCancel?: () => void;
+export interface FieldMetadataFormProps {
+  objectData: NodeObjectWithMetadata;
+  fieldSchema: AttributeSchema | RelationshipSchema;
+  metadata: NodeAttributeMetadata | NodeRelationshipMetadata;
+  onSuccess: () => void;
+  onCancel: () => void;
 }
 
-export default function FieldMetadataForm({
-  row,
-  type,
-  attributeOrRelationshipName,
-  schema,
-  attributeOrRelationshipToEdit,
+export function FieldMetadataForm({
+  objectData,
+  fieldSchema,
+  metadata,
   onSuccess,
   onCancel,
 }: FieldMetadataFormProps) {
   const { mutateAsync: updateObject } = useUpdateObjectMutation();
 
-  async function onSubmit(data: any) {
-    const updatedObject = buildFieldMetadataMutation(
-      schema,
-      data,
-      row,
-      type,
-      attributeOrRelationshipName,
-      attributeOrRelationshipToEdit
-    );
-
-    if (!Object.keys(updatedObject).length) return;
-
+  async function onSubmit(formValues: Record<string, unknown>) {
     try {
       await updateObject({
-        objectKind: schema.kind!,
-        data: updatedObject,
+        objectKind: objectData.__typename,
+        data: buildFieldMetadataMutation({ objectData, fieldSchema, formValues }),
       });
-      await queryClient.invalidateQueries({ queryKey: objectQueryKeys.all });
       toast(<Alert type={ALERT_TYPES.SUCCESS} message="Metadata updated" />);
-      onSuccess?.();
+      onSuccess();
     } catch (e) {
       console.error("Something went wrong while updating the metadata", e);
     }
@@ -67,10 +54,10 @@ export default function FieldMetadataForm({
             type: "relationship",
             relationship: { cardinality: "one", inherited: true, peer: "LineageOwner" } as any,
             defaultValue: getRelationshipDefaultValue({
-              objectData: { owner: { node: attributeOrRelationshipToEdit.owner } },
+              objectData: { owner: { node: metadata.owner } },
               relationshipName: "owner",
             }),
-            parent: attributeOrRelationshipToEdit.owner?.__typename,
+            parent: metadata.owner?.__typename,
           },
           {
             name: "source",
@@ -78,10 +65,10 @@ export default function FieldMetadataForm({
             type: "relationship",
             relationship: { cardinality: "one", inherited: true, peer: "LineageSource" } as any,
             defaultValue: getRelationshipDefaultValue({
-              objectData: { source: { node: attributeOrRelationshipToEdit.source } },
+              objectData: { source: { node: metadata.source } },
               relationshipName: "source",
             }),
-            parent: attributeOrRelationshipToEdit.source?.__typename,
+            parent: metadata.source?.__typename,
           },
           {
             attribute: undefined,
@@ -90,7 +77,7 @@ export default function FieldMetadataForm({
             type: "Checkbox",
             defaultValue: {
               source: { type: "user" },
-              value: attributeOrRelationshipToEdit.is_protected,
+              value: metadata.is_protected,
             },
             rules: {
               required: true,
@@ -99,7 +86,7 @@ export default function FieldMetadataForm({
         ]}
         onCancel={onCancel}
         onSubmit={async (data) => {
-          await onSubmit(mapValues(data, (fieldData) => fieldData?.value));
+          await onSubmit(R.mapValues(data, (fieldData) => fieldData?.value));
         }}
         className="w-full p-4"
       />

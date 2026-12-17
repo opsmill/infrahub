@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { store } from "@/shared/stores";
 
 import type {
+  NodeObjectWithMetadata,
   NodeRelationshipManyWithMetadata,
   NodeRelationshipOneWithMetadata,
 } from "@/entities/nodes/object/domain/model/node";
@@ -26,6 +27,12 @@ describe("ObjectRelationshipRow", () => {
     namespace: "Test",
     display_labels: ["name__value"],
   });
+
+  const objectData: NodeObjectWithMetadata = {
+    id: "device-1",
+    display_label: "atl1-core1",
+    __typename: "TestDevice",
+  };
 
   const allowedPermission: Permission = {
     view: { isAllowed: true },
@@ -82,6 +89,7 @@ describe("ObjectRelationshipRow", () => {
       // GIVEN
       const component = await render(
         <ObjectRelationshipRow
+          objectData={objectData}
           relationshipSchema={relationshipSchemaOne}
           relationshipData={relationshipDataWithNode}
           permission={allowedPermission}
@@ -99,6 +107,7 @@ describe("ObjectRelationshipRow", () => {
       // GIVEN
       const component = await render(
         <ObjectRelationshipRow
+          objectData={objectData}
           relationshipSchema={relationshipSchemaOne}
           relationshipData={relationshipDataWithoutNode}
           permission={allowedPermission}
@@ -110,15 +119,14 @@ describe("ObjectRelationshipRow", () => {
       await expect.element(component.getByText("-")).toBeVisible();
     });
 
-    it("shows edit-metadata pencil when onClickMetadata is provided", async () => {
+    it("lets a user who can update the object edit the metadata of the relationship", async () => {
       // GIVEN
-      const onClickMetadata = vi.fn();
       const component = await render(
         <ObjectRelationshipRow
+          objectData={objectData}
           relationshipSchema={relationshipSchemaOne}
           relationshipData={relationshipDataWithNode}
           permission={allowedPermission}
-          onClickMetadata={onClickMetadata}
         />
       );
 
@@ -131,15 +139,14 @@ describe("ObjectRelationshipRow", () => {
       await expect.element(editButton).toBeEnabled();
     });
 
-    it("disables edit-metadata pencil when permission.update.isAllowed is false", async () => {
+    it("does not let a user who cannot update the object edit the metadata of the relationship", async () => {
       // GIVEN
-      const onClickMetadata = vi.fn();
       const component = await render(
         <ObjectRelationshipRow
+          objectData={objectData}
           relationshipSchema={relationshipSchemaOne}
           relationshipData={relationshipDataWithNode}
           permission={deniedPermission}
-          onClickMetadata={onClickMetadata}
         />
       );
 
@@ -163,6 +170,7 @@ describe("ObjectRelationshipRow", () => {
       };
       const component = await render(
         <ObjectRelationshipRow
+          objectData={objectData}
           relationshipSchema={relationshipSchemaOne}
           relationshipData={protectedRelationshipData}
           permission={allowedPermission}
@@ -178,10 +186,10 @@ describe("ObjectRelationshipRow", () => {
       // GIVEN
       const component = await render(
         <ObjectRelationshipRow
+          objectData={objectData}
           relationshipSchema={relationshipSchemaOne}
           relationshipData={relationshipDataWithNode}
           permission={allowedPermission}
-          objectKind="TestDevice"
         />
       );
       const metadataButton = component.getByRole("button", { name: "View metadata" });
@@ -244,6 +252,7 @@ describe("ObjectRelationshipRow", () => {
       // GIVEN
       const component = await render(
         <ObjectRelationshipRow
+          objectData={objectData}
           relationshipSchema={relationshipSchemaMany}
           relationshipData={relationshipDataEmpty}
           permission={allowedPermission}
@@ -259,6 +268,7 @@ describe("ObjectRelationshipRow", () => {
       // GIVEN
       const component = await render(
         <ObjectRelationshipRow
+          objectData={objectData}
           relationshipSchema={relationshipSchemaMany}
           relationshipData={relationshipDataWithEdges}
           permission={allowedPermission}
@@ -281,10 +291,10 @@ describe("ObjectRelationshipRow", () => {
       // GIVEN
       const component = await render(
         <ObjectRelationshipRow
+          objectData={objectData}
           relationshipSchema={relationshipSchemaMany}
           relationshipData={relationshipDataWithEdges}
           permission={allowedPermission}
-          objectKind="TestDevice"
         />
       );
       const item = component.getByRole("link", { name: "Tag One" }).element().parentElement;

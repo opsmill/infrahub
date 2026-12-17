@@ -1,7 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { NodeAttributeWithMetadata } from "@/entities/nodes/object/domain/model/node";
+import type {
+  NodeAttributeWithMetadata,
+  NodeObjectWithMetadata,
+} from "@/entities/nodes/object/domain/model/node";
 
 import { render } from "../../../../../../../tests/components/render";
 import { visibleOpacity } from "../../../../../../../tests/components/utils";
@@ -22,6 +25,12 @@ describe("ObjectAttributeRow", () => {
     source: null,
     owner: null,
   };
+  const objectData: NodeObjectWithMetadata = {
+    id: "device-1",
+    display_label: "Device name",
+    __typename: "TestDevice",
+    name: attributeData,
+  };
 
   it("shows the metadata icon while the pointer is over the row", async () => {
     // GIVEN
@@ -30,7 +39,7 @@ describe("ObjectAttributeRow", () => {
         attributeSchema={attributeSchema}
         attributeData={attributeData}
         permission={permission}
-        objectKind="TestDevice"
+        objectData={objectData}
       />
     );
     const icon = component
@@ -48,27 +57,6 @@ describe("ObjectAttributeRow", () => {
     await expect.poll(() => visibleOpacity(icon)).toBe(1);
   });
 
-  it("calls onClickMetadata from the edit action of the metadata popover", async () => {
-    // GIVEN
-    const onClickMetadata = vi.fn();
-    const component = await render(
-      <ObjectAttributeRow
-        attributeSchema={attributeSchema}
-        attributeData={attributeData}
-        permission={permission}
-        objectKind="TestDevice"
-        onClickMetadata={onClickMetadata}
-      />
-    );
-    await component.getByRole("button", { name: "View metadata" }).click();
-
-    // WHEN
-    await component.getByRole("button", { name: "Edit metadata" }).click();
-
-    // THEN
-    expect(onClickMetadata).toHaveBeenCalledWith(attributeSchema);
-  });
-
   it.each([true, false])(
     "shows the lock icon before the metadata icon only when protected (%s)",
     async (isProtected) => {
@@ -78,7 +66,7 @@ describe("ObjectAttributeRow", () => {
           attributeSchema={attributeSchema}
           attributeData={{ ...attributeData, is_protected: isProtected }}
           permission={permission}
-          objectKind="TestDevice"
+          objectData={objectData}
         />
       );
 
