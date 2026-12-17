@@ -15,18 +15,9 @@ Enabling it adds token-request overhead without enough benefit for the intended 
 access to justify that cost.
 
 Infrahub's Prefect clients default `PREFECT_CLIENT_CSRF_SUPPORT_ENABLED` to `False`, avoiding a
-refused token request from each new client.
-
-The same defaults ask the task manager for uncompressed responses (`Accept-Encoding: identity`). The
-task manager gzips every response larger than 500 bytes for a client that accepts it, which costs
-about 50 µs of its CPU per response and decompression in the client, for traffic that stays within
-the installation. Headers configured in `PREFECT_CLIENT_CUSTOM_HEADERS` are added to this one, and an
-`Accept-Encoding` configured there replaces it.
-
-The API server, the `infrahub` CLI and the worker apply these defaults through
-`backend/infrahub/task_manager/client_settings.py::prefect_client_defaults`. The worker enters it in
-`backend/infrahub/workers/infrahub_async.py::InfrahubWorkerAsync.setup`, before the base worker setup
-creates its polling client.
+refused token request from each new client. The server applies this through
+`backend/infrahub/task_manager/client_settings.py::prefect_client_defaults`; the worker applies the
+same default in `backend/infrahub/workers/infrahub_async.py::InfrahubWorkerAsync.setup`.
 
 ## From scheduled to running
 

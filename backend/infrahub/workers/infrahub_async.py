@@ -37,7 +37,6 @@ from infrahub.lock import initialize_lock
 from infrahub.message_bus.types import KVTTL
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.priority import priority_of_work_queue
-from infrahub.task_manager.client_settings import prefect_client_defaults
 from infrahub.trace import configure_trace
 from infrahub.worker import WORKER_IDENTITY
 from infrahub.workers.dependencies import (
@@ -178,14 +177,15 @@ class InfrahubWorkerAsync(BaseWorker):
             self._logger.info(f"Starting metric endpoint on port {metric_port}")
             start_http_server(metric_port)
 
-        # Entered before the base setup so that the polling client it creates also gets the Prefect client defaults.
-        self._exit_stack.enter_context(prefect_client_defaults())
+        # Entered before the base setup so that the polling client it creates also skips the CSRF token request,
+        # which the task manager refuses since it runs without CSRF protection.
         self._exit_stack.enter_context(
             prefect_settings.temporary_settings(
                 updates={
                     prefect_settings.PREFECT_WORKER_QUERY_SECONDS: config.SETTINGS.workflow.worker_polling_interval,
                     prefect_settings.PREFECT_DEFAULT_RESULT_STORAGE_BLOCK: WORKER_DEFAULT_RESULT_STORAGE_BLOCK,
                 },
+                set_defaults={prefect_settings.PREFECT_CLIENT_CSRF_SUPPORT_ENABLED: False},
             )
         )
         await super().setup(**kwargs)
