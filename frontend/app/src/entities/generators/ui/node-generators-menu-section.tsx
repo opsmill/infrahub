@@ -1,5 +1,5 @@
-import { MenuItem, MenuSection } from "@infrahub/ui";
-import { ArrowUpRightIcon, PlayIcon } from "lucide-react";
+import { MenuSection } from "@infrahub/ui";
+import { ArrowUpRightIcon } from "lucide-react";
 import { toast } from "react-toastify";
 
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
@@ -11,6 +11,7 @@ import { canRunGenerators } from "@/entities/generators/domain/rules/can-run-gen
 import { useGetNodeGeneratorDefinitions } from "@/entities/generators/ui/queries/get-node-generator-definitions.query";
 import { useRunGeneratorMutation } from "@/entities/generators/ui/queries/run-generator.mutation";
 import type { NodeTargetingDefinition } from "@/entities/groups/domain/model/node-targeting-definition";
+import { RunForNodeMenuItem } from "@/entities/groups/ui/run-for-node-menu-item";
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { EDIT_DEFAULT_BRANCH } from "@/entities/permission/domain/model/permission";
@@ -75,27 +76,22 @@ function RunGeneratorMenuItem({ definition, node }: RunGeneratorMenuItemProps) {
     },
   });
 
-  const notMemberMessage = definition.isMember
-    ? undefined
-    : `${nodeLabel} is not a member of the target group ${definition.groupLabel}`;
-
   return (
-    <MenuItem
+    <RunForNodeMenuItem
       id={definition.id}
-      textValue={`Run ${definition.label}`}
-      isDisabled={!definition.isMember || isPending}
-      tooltip={notMemberMessage}
-      onAction={() =>
+      definitionLabel={definition.label}
+      nodeLabel={nodeLabel}
+      groupLabel={definition.groupLabel}
+      isMember={definition.isMember}
+      isPending={isPending}
+      onRun={() =>
         mutate({
           generatorId: definition.id,
           targetNodeIds: [node.id],
           processErrorMessage: () => {},
         })
       }
-    >
-      <PlayIcon />
-      <span>Run {definition.label}</span>
-    </MenuItem>
+    />
   );
 }
 
