@@ -20,7 +20,7 @@ Every writer, including callers of `insert_missing`, holds the family lock from 
 
 ## Collector
 
-`collect_schema_fingerprints(family) -> SchemaFingerprints` reads `registry.default_branch` and `registry.get_altered_schema_branches()`, and for each branch in scope reads `get_template_nodes()` of the family from `registry.schema.get_schema_branch(name=branch)` and takes `get_hash()` of each entry. No database or task manager access.
+`TemplateFingerprintCollector(schema_manager, default_branch, altered_branches)` takes the schema manager, the name of the default branch and the names of the branches that own their schema. The setup flow reads them from `registry.schema`, `registry.default_branch` and `registry.get_altered_schema_branches()` and builds the collector. `collect(family) -> SchemaFingerprints` reads `get_template_nodes()` of the family from the schema branch of the default branch and of each altered branch, and takes `get_hash()` of each entry. No database or task manager access.
 
 ## Carry-over
 

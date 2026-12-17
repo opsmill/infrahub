@@ -29,6 +29,22 @@ class RecordedFingerprint:
 
 
 @dataclass(frozen=True)
+class SchemaFingerprints:
+    """Fingerprints of one family computed from the schema, by branch then by kind."""
+
+    family: TemplateFamily
+    by_branch: dict[str, dict[str, str]]
+
+
+@dataclass(frozen=True)
+class FingerprintPlan:
+    to_recompute: list[str]
+    to_record: list[RecordedFingerprint]
+    to_delete: list[FingerprintKey]
+    skipped_identical: list[str]
+
+
+@dataclass(frozen=True)
 class InsertMissingResult:
     created: int
     skipped_branches: tuple[str, ...]

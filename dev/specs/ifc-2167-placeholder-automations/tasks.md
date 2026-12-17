@@ -39,7 +39,7 @@ Add the record model, Cypher queries, repository and repository tests. Include t
 - [X] T002 Create the empty packages `backend/infrahub/core/template_fingerprint/__init__.py`, `backend/tests/unit/core/template_fingerprint/__init__.py`, `backend/tests/component/core/template_fingerprint/__init__.py` and `backend/tests/component/hfid/__init__.py`
 - [X] T004 [P] Create `backend/infrahub/core/template_fingerprint/models.py`:
   - `TemplateFamily` (`StrEnum`) with the values `display_label_jinja2` and `human_friendly_id`, equal to the `TriggerType` values of the two families (data-model.md, "TemplateFamily");
-  - frozen dataclasses `FingerprintKey(family, branch, kind)`, `RecordedFingerprint(key: FingerprintKey, fingerprint: str)`, `SchemaFingerprints(family, by_branch: dict[str, dict[str, str]])` and `FingerprintDecision(to_recompute: list[str], to_record: list[RecordedFingerprint], to_delete: list[FingerprintKey], skipped_identical: list[str])`;
+  - frozen dataclasses `FingerprintKey(family, branch, kind)`, `RecordedFingerprint(key: FingerprintKey, fingerprint: str)`, `SchemaFingerprints(family, by_branch: dict[str, dict[str, str]])` and `FingerprintPlan(to_recompute: list[str], to_record: list[RecordedFingerprint], to_delete: list[FingerprintKey], skipped_identical: list[str])`;
   - the vertex label as the constant `TEMPLATE_FINGERPRINT_LABEL` in `backend/infrahub/core/template_fingerprint/constants.py`, with no Python class that maps the vertex (research Decision 2).
 - [X] T006 [P] Write component tests for the repository in `backend/tests/component/core/template_fingerprint/test_repository.py`, modeled on `backend/tests/component/core/test_preference_repository.py`:
   - `get_by_family` returns only the records of the requested family;
@@ -79,7 +79,7 @@ T043 (withdrawn): this phase only prepares internal behavior; its former changel
 
 Collect schema fingerprints and test the pure decision for each family and branch. Include the schema and decision types from T004 alongside the collector.
 
-- [X] T003 [P] Write unit tests for the decision in `backend/tests/unit/core/template_fingerprint/test_decision.py`: one test per row of the two tables in `contracts/recompute-decision.md`:
+- [X] T003 [P] Write unit tests for the decision in `backend/tests/unit/core/template_fingerprint/test_planner.py`: one parametrized case per row of the two tables in `contracts/recompute-decision.md`:
   - deletion of a record whose branch is not in scope;
   - deletion of a record whose kind or template is no longer in the schema of an in-scope branch;
   - nothing recomputed or recorded when `branch_deleted` is true, when `event_branch` is `None`, and when the event branch is not in scope;
@@ -88,10 +88,10 @@ Collect schema fingerprints and test the pure decision for each family and branc
   - other branch, template identical to the default branch: no recompute, record, kind listed in `skipped_identical`;
   - other branch, template different from the default branch or kind missing on the default branch: recompute and record;
   - records of branches other than the event branch are never in `to_record`.
-- [X] T005 Create `backend/infrahub/core/template_fingerprint/decision.py` with a pure function that takes `family`, `event_branch: str | None`, `branch_deleted: bool`, `default_branch: str`, `schema: SchemaFingerprints` and `recorded: list[RecordedFingerprint]` and returns a `FingerprintDecision`, following the rules of `contracts/recompute-decision.md`. No database, task manager or registry access. Make T003 pass (depends on T003, T004)
-- [X] T009 [P] Write unit tests for the collector in `backend/tests/unit/core/template_fingerprint/test_collector.py`, reusing existing schema fixtures: for each family, the collector returns the default branch and every branch from `get_altered_schema_branches()`, with `get_hash()` of each entry of `display_labels.get_template_nodes()` or `hfids.get_template_nodes()`, and the same values that `DisplayLabelTriggerDefinition.from_schema_display_labels` and `HFIDTriggerDefinition.from_schema_hfids` put in `template_hash` (research Decision 11)
-- [X] T010 Create `collect_schema_fingerprints(family) -> SchemaFingerprints` in `backend/infrahub/core/template_fingerprint/collector.py`, reading `registry.default_branch`, `registry.get_altered_schema_branches()` and `registry.schema.get_schema_branch(name=...)` as described in `contracts/fingerprint-store.md`, "Collector". No database or task manager access. Make T009 pass (depends on T004, T009)
-- [ ] T051 Assemble the recompute decision changes and their tests from the combined implementation on the PR C branch. Verify the phase scope above against its base and run the relevant tests.
+- [X] T005 Create `TemplateFingerprintPlanner(default_branch, event_branch: str | None, branch_deleted: bool)` in `backend/infrahub/core/template_fingerprint/planner.py`, with `plan(schema: SchemaFingerprints, recorded: list[RecordedFingerprint]) -> FingerprintPlan`, following the rules of `contracts/recompute-decision.md`. No database, task manager or registry access. Make T003 pass (depends on T003, T004)
+- [X] T009 [P] Write unit tests for the collector in `backend/tests/unit/core/template_fingerprint/test_collector.py`, building the schema branches in the test: for each family, the collector returns the default branch and every altered branch it is given, with `get_hash()` of each entry of `display_labels.get_template_nodes()` or `hfids.get_template_nodes()`, and the same values that `DisplayLabelTriggerDefinition.from_schema_display_labels` and `HFIDTriggerDefinition.from_schema_hfids` put in `template_hash` and `hfid_hash` (research Decision 11)
+- [X] T010 Create `TemplateFingerprintCollector(schema_manager, default_branch, altered_branches)` in `backend/infrahub/core/template_fingerprint/collector.py`, with `collect(family) -> SchemaFingerprints` that reads the schema branch of the default branch and of each altered branch from the injected schema manager, as described in `contracts/fingerprint-store.md`, "Collector". The setup flow reads `registry.schema`, `registry.default_branch` and `registry.get_altered_schema_branches()` and builds the collector. No database or task manager access. Make T009 pass (depends on T004, T009)
+- [X] T051 Assemble the recompute decision changes and their tests from the combined implementation on the PR C branch. Verify the phase scope above against its base and run the relevant tests.
 T044 (withdrawn): this phase only prepares internal behavior; its former changelog task is retired.
 
 ## Phase 4: PR D — Legacy placeholder reader
@@ -152,7 +152,7 @@ Switch both families to the new decision and retire their self placeholders. Inc
   - build `TemplateFingerprintRepository(db=db)` at the top of the flow;
   - take the lock with `lock.registry.get(name=f"configure-action-rules-{TriggerType.DISPLAY_LABEL_JINJA2.value}", namespace="trigger-rules", local=False)` and hold it until the records are written;
   - inside the lock, gather and call `setup_triggers` (not `setup_triggers_specific`) for the peer automations and keep the report;
-  - read the records with `get_by_family`, collect the schema fingerprints with `collect_schema_fingerprints`, and compute the decision with `branch_deleted=(event_name == BranchDeletedEvent.event_name)`;
+  - read the records with `get_by_family`, build `TemplateFingerprintCollector` from the registry and collect the schema fingerprints with `collect(family)`, and build `TemplateFingerprintPlanner` with `branch_deleted=(event_name == BranchDeletedEvent.event_name)`;
   - delete `to_delete`, submit one `TRIGGER_UPDATE_DISPLAY_LABELS` per kind in `to_recompute` with the parameters `branch_name` and `kind`, then `upsert(to_record)` in one call; a submission that raises skips the write;
   - stop submitting from `report.modified_triggers_with_type(...)`, and log the kinds in `skipped_identical` at debug level.
   Make T018 pass (depends on T005, T008, T010, T020)

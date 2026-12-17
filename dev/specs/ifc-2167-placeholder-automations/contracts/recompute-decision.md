@@ -1,15 +1,17 @@
 # Contract: Recompute decision for display labels and HFIDs
 
-Internal contract between the display label and HFID setup flows and the pure decision component. See [data-model.md](../data-model.md) for the value types and [research.md](../research.md) Decisions 4 to 7.
+Internal contract between the display label and HFID setup flows and `TemplateFingerprintPlanner`, which takes the name of the default branch, the event branch and whether the branch was deleted in its constructor, and has no database, task manager or registry access. See [data-model.md](../data-model.md) for the value types and [research.md](../research.md) Decisions 4 to 7.
+
+A schema fingerprint is the hash of the template that a kind declares in the schema of a branch. It changes only when the schema changes, never when node data changes. A record keeps, for one branch and one kind, the last fingerprint that was handled. It does not describe the derived values stored on the nodes: the setup flow writes it once the recompute is requested, not once the recompute has finished.
 
 ## Inputs
 
 | Input | Description |
 |---|---|
-| `family` | `display_label_jinja2` or `human_friendly_id` |
-| `event_branch` | Branch of the event that started the setup flow. `None` when the flow did not come from an event |
-| `branch_deleted` | `True` when the event is `BranchDeletedEvent` |
-| `default_branch` | Name of the default branch |
+| `family` | `display_label_jinja2` or `human_friendly_id`, read from `schema` |
+| `event_branch` | Branch of the event that started the setup flow, given to the constructor. `None` when the flow did not come from an event |
+| `branch_deleted` | `True` when the event is `BranchDeletedEvent`, given to the constructor |
+| `default_branch` | Name of the default branch, given to the constructor |
 | `schema` | `SchemaFingerprints` for the default branch and every branch in scope (`Registry.get_altered_schema_branches()`) |
 | `recorded` | Every `RecordedFingerprint` of the family, all branches |
 
@@ -17,7 +19,7 @@ Internal contract between the display label and HFID setup flows and the pure de
 
 Let `S[b][k]` be the schema fingerprint of kind `k` on branch `b`, and `R[b][k]` the recorded one. `in_scope` is the set of branches in `schema`.
 
-**Deletions** (apply to every branch):
+**Deletions** (apply to every branch, because a branch enters or leaves the scope through an update of the default branch, so the flow of that branch never sees it):
 
 | Condition | Result |
 |---|---|

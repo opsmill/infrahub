@@ -13,7 +13,7 @@ These scenarios prove the feature end to end. The rules they check are in [contr
 ## Automated checks
 
 ```bash
-uv run pytest backend/tests/unit/core/template_fingerprint/            # decision rules, carry-over parsing
+uv run pytest backend/tests/unit/core/template_fingerprint/            # decision rules, collector
 uv run pytest backend/tests/component/core/template_fingerprint/       # repository queries on Neo4j
 uv run pytest backend/tests/component/display_labels/ backend/tests/component/hfid/ \
               backend/tests/component/computed_attribute/              # setup flows, submissions recorded
