@@ -17,12 +17,12 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeStepDirection,
     SchemaChangeStepStatus,
 )
+from infrahub.core.schema_change.impact.records import build_validation_record
 from infrahub.core.schema_change.models import (
     SchemaChange,
     SchemaChangeApplication,
     SchemaChangeMigration,
     SchemaChangeStep,
-    SchemaChangeValidation,
     StoredLeftOutOperation,
 )
 from infrahub.core.schema_change.operations import build_schema_change_summary
@@ -796,29 +796,14 @@ class MergeApplicationRepository(MergeApplicationStore):
             application_id=application_id,
             validations=[
                 self.serializer.validation_to_properties(
-                    record=self._validation_record(position=position, outcome=outcome, created_at=created_at)
+                    record=build_validation_record(
+                        position=position, outcome=outcome, created_at=created_at, error=outcome.error
+                    )
                 )
                 for position, outcome in enumerate(validations)
             ],
         )
         await self._write(query=query)
-
-    def _validation_record(self, position: int, outcome: ValidationOutcome, created_at: str) -> SchemaChangeValidation:
-        return SchemaChangeValidation(
-            uuid=str(UUIDT()),
-            position=position,
-            constraint_name=outcome.constraint_name,
-            path_type=outcome.schema_path.path_type,
-            schema_kind=outcome.schema_path.schema_kind,
-            field_name=outcome.schema_path.field_name,
-            property_name=outcome.schema_path.property_name,
-            result=outcome.result,
-            error=outcome.error,
-            failing_nodes_total=outcome.failing_nodes_total,
-            failing_node_ids=outcome.failing_node_ids,
-            failing_node_details=outcome.failing_node_details,
-            created_at=created_at,
-        )
 
     async def complete_merge_application(
         self,

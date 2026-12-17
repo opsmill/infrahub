@@ -1,0 +1,133 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from infrahub.core.branch import Branch
+    from infrahub.core.merge.constraints import ConflictedField, MergeConstraintValidationResult
+    from infrahub.core.migrations.schema.node_scope import BranchDiffNodesScope, CreatedNodesScope, MigrationNodeScope
+    from infrahub.core.models import SchemaUpdateConstraintInfo
+    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.before_merge.models import (
+        BeforeMergeMigrationCounts,
+        BeforeMergeReading,
+        BeforeMergeResult,
+        BeforeMergeValidation,
+    )
+    from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecords
+    from infrahub.core.schema_change.before_merge.state_reader import BeforeMergeCalculationState
+    from infrahub.core.schema_change.models import SchemaChangeImpact
+    from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictSelections
+    from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
+    from infrahub.core.schema_change.replay.renamed_field_detector import RenamedFieldRefusal
+    from infrahub.core.schema_change.replay.renamed_kind_node_detector import RenamedKindNodeRefusal
+    from infrahub.core.timestamp import Timestamp
+    from infrahub.lock import InfrahubLock
+
+
+class BeforeMergeResultStore(Protocol):
+    """Replace the result in one write at merge time."""
+
+    async def store_done(self, *, branch: str, records: BeforeMergeRecords) -> None: ...
+
+
+class BeforeMergeCalculationStore(Protocol):
+    """A worker may update only its own running calculation."""
+
+    async def get(self, *, branch: str) -> SchemaChangeImpact | None: ...
+
+    async def set_stage(self, *, impact_id: str, stage: str) -> bool: ...
+
+    async def complete(self, *, impact_id: str, records: BeforeMergeRecords) -> bool: ...
+
+    async def fail(self, *, impact_id: str, error: str) -> bool: ...
+
+
+class BeforeMergeRequestStore(Protocol):
+    """Start a calculation and record the outcome of submitting its task."""
+
+    async def get(self, *, branch: str) -> SchemaChangeImpact | None: ...
+
+    async def start(
+        self, *, branch: str, at: Timestamp, user_id: str, expected_impact_id: str | None
+    ) -> str | None: ...
+
+    async def set_task(self, *, impact_id: str, task_id: str) -> bool: ...
+
+    async def fail(self, *, impact_id: str, error: str) -> bool: ...
+
+
+class BranchMergeTaskFinder(Protocol):
+    """Find the task of a merge in progress on the branch."""
+
+    async def find_running(self, *, branch_name: str) -> str | None: ...
+
+
+class BeforeMergeCalculationStateSource(Protocol):
+    async def read(self, *, record: SchemaChangeImpact) -> BeforeMergeCalculationState: ...
+
+
+class RenamedFieldDetector(Protocol):
+    async def detect(self, *, plan: SchemaReplayPlan, branch: Branch) -> list[RenamedFieldRefusal]: ...
+
+
+class RenamedKindDetector(Protocol):
+    async def detect(
+        self, *, plan: SchemaReplayPlan, ancestor_schema: SchemaBranch | None, branch: Branch
+    ) -> list[RenamedKindNodeRefusal]: ...
+
+
+class MergeConstraintReader(Protocol):
+    async def read_constraints(
+        self, *, plan: SchemaReplayPlan
+    ) -> tuple[tuple[SchemaUpdateConstraintInfo, ...], frozenset[ConflictedField]]: ...
+
+
+class MergeScopeResolver(Protocol):
+    def merge_scopes(
+        self, *, branch: Branch, default_branch: Branch, at: Timestamp
+    ) -> tuple[BranchDiffNodesScope, CreatedNodesScope]: ...
+
+    async def resolve(self, *, scope: MigrationNodeScope) -> list[str]: ...
+
+
+class ConflictSelectionReader(Protocol):
+    async def read(self, *, branch: Branch) -> SchemaConflictSelections: ...
+
+
+class DataConstraintValidator(Protocol):
+    async def validate(
+        self,
+        *,
+        constraints: tuple[SchemaUpdateConstraintInfo, ...],
+        conflicted_fields: frozenset[ConflictedField],
+        schema: SchemaBranch,
+    ) -> MergeConstraintValidationResult: ...
+
+
+class BranchDiffUpdater(Protocol):
+    async def update_branch_diff(self, *, base_branch: Branch, diff_branch: Branch) -> object: ...
+
+
+class BranchDiffLocker(Protocol):
+    def acquire_lock(
+        self, *, target_branch_name: str, source_branch_name: str, is_incremental: bool
+    ) -> InfrahubLock: ...
+
+
+class BeforeMergeReadingSource(Protocol):
+    async def read(self, *, source_branch: Branch, destination_branch: Branch) -> BeforeMergeReading: ...
+
+
+class BeforeMergeValidator(Protocol):
+    async def validate(self, *, reading: BeforeMergeReading, user_id: str) -> BeforeMergeValidation: ...
+
+
+class BeforeMergeCounter(Protocol):
+    async def count(
+        self, *, reading: BeforeMergeReading, validation: BeforeMergeValidation
+    ) -> BeforeMergeMigrationCounts: ...
+
+
+class BeforeMergeRecordSource(Protocol):
+    def build(self, *, result: BeforeMergeResult, user_id: str) -> BeforeMergeRecords: ...

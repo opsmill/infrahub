@@ -2,14 +2,19 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from infrahub import config
+from infrahub import config, lock
 from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
+from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.cleared_fields import SchemaFieldClearer
 from infrahub.core.schema_change.application_migration_recorder import ApplicationMigrationRecorder
 from infrahub.core.schema_change.application_runner import SchemaChangeApplicationRunner
 from infrahub.core.schema_change.applier import SchemaChangeApplier
+from infrahub.core.schema_change.before_merge.out_of_date_reader import BeforeMergeOutOfDateReader
+from infrahub.core.schema_change.before_merge.repository import BeforeMergeResultRepository
+from infrahub.core.schema_change.before_merge.selection_hash import SchemaConflictSelectionReader
+from infrahub.core.schema_change.before_merge.state_reader import BeforeMergeCalculationStateReader
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
@@ -172,6 +177,30 @@ def build_schema_replay_step_runner(
 
 def build_schema_change_repository(db: InfrahubDatabase) -> SchemaChangeRepository:
     return SchemaChangeRepository(db=db, serializer=SchemaChangeRecordSerializer())
+
+
+def build_before_merge_out_of_date_reader(
+    *, db: InfrahubDatabase, default_branch_name: str
+) -> BeforeMergeOutOfDateReader:
+    return BeforeMergeOutOfDateReader(
+        branch_reader=build_stored_branch_reader(db=db),
+        versions=build_schema_change_repository(db=db),
+        schema_source=registry.schema,
+        selection_reader=SchemaConflictSelectionReader(db=db),
+        default_branch_name=default_branch_name,
+    )
+
+
+def build_before_merge_calculation_state_reader() -> BeforeMergeCalculationStateReader:
+    return BeforeMergeCalculationStateReader(
+        lock_registry=lock.registry,
+        grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
+        clock=Timestamp,
+    )
+
+
+def build_before_merge_result_repository(db: InfrahubDatabase) -> BeforeMergeResultRepository:
+    return BeforeMergeResultRepository(db=db, serializer=SchemaChangeRecordSerializer())
 
 
 def build_schema_change_impact_repository(db: InfrahubDatabase) -> SchemaChangeImpactRepository:

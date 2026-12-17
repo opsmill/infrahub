@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, assert_never
 
-from infrahub.core.diff.model.path import BranchTrackingId, ConflictSelection
+from infrahub.core.diff.model.path import BranchTrackingId, ConflictSelection, DataConflictPath
 from infrahub.core.schema.schema_element import SchemaElementType
 from infrahub.core.schema_change.enums import SchemaOperationSection
 from infrahub.core.schema_change.replay.name_lineage import SchemaElementKey
@@ -56,6 +56,33 @@ class SchemaConflictResolutions:
     def hash(self) -> str:
         """Return a hash that is the same for the same resolutions in any order."""
         rows = sorted(resolution.sort_key for resolution in self.resolutions)
+        return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
+
+
+@dataclass(frozen=True)
+class SchemaConflictSelection:
+    path: DataConflictPath
+    selected: ConflictSelection | None
+    resolvable: bool
+
+
+@dataclass(frozen=True)
+class SchemaConflictSelections:
+    """One diff read, projected onto the ancestor for replay and both current schemas for freshness."""
+
+    selections: tuple[SchemaConflictSelection, ...]
+
+    def hash(self, *, branch_schema: SchemaBranch, default_branch_schema: SchemaBranch) -> str:
+        if not self.selections:
+            return SchemaConflictResolutions().hash()
+        element_ids = (
+            branch_schema.get_schema_element_ids().keys() | default_branch_schema.get_schema_element_ids().keys()
+        )
+        rows = sorted(
+            (item.path.node_id, item.path.field_name or "", item.selected.value if item.selected is not None else "")
+            for item in self.selections
+            if item.path.node_id in element_ids
+        )
         return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 
 

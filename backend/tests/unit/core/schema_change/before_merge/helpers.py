@@ -1,0 +1,306 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Never
+
+from infrahub.core.branch import Branch
+from infrahub.core.merge.constraints import MergeConstraintValidationResult
+from infrahub.core.migrations.schema.node_scope import BranchDiffNodesScope, CreatedNodesScope
+from infrahub.core.schema_change.before_merge.models import (
+    BeforeMergeFacts,
+    BeforeMergeMigrationCounts,
+    BeforeMergeReading,
+    BeforeMergeValidation,
+)
+from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecordBuilder
+from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeImpactType
+from infrahub.core.schema_change.impact.impact_builder import ImpactValidationError
+from infrahub.core.schema_change.models import SchemaChangeImpact
+from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictSelections
+from infrahub.core.timestamp import Timestamp
+from infrahub.lock import InfrahubLockRegistry
+from tests.adapters.lock import LockAction, LockTimeline
+
+if TYPE_CHECKING:
+    from prefect.client.schemas.filters import FlowFilter, FlowRunFilter
+    from prefect.client.schemas.objects import FlowRun
+    from prefect.client.schemas.sorting import FlowRunSort
+
+    from infrahub.core.merge.constraints import ConflictedField
+    from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
+    from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
+    from infrahub.core.models import SchemaUpdateConstraintInfo
+    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.before_merge.models import BeforeMergeResult
+    from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecords
+    from infrahub.core.schema_change.before_merge.state_reader import BeforeMergeCalculationState
+    from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
+    from infrahub.core.schema_change.replay.renamed_field_detector import RenamedFieldRefusal
+    from infrahub.core.schema_change.replay.renamed_kind_node_detector import RenamedKindNodeRefusal
+
+
+def build_reading(plan: MergeSchemaPlan) -> BeforeMergeReading:
+    """Give the plan a branch and the schema hashes at the time of the checks."""
+    branch = Branch(name="feature", branched_from=plan.branched_from)
+    main = Branch(name="main", is_default=True)
+    at = Timestamp("2026-12-07T10:00:00Z")
+    branch_scope = BranchDiffNodesScope(diff_branch=branch.name)
+    default_scope = CreatedNodesScope(branches=[main.name], created_from=Timestamp(plan.branched_from), created_to=at)
+    return BeforeMergeReading(
+        source_branch=branch,
+        destination_branch=main,
+        plan=plan,
+        facts=BeforeMergeFacts(
+            calculated_at=at,
+            branched_from=Timestamp(plan.branched_from),
+            branch_version=plan.branch_version,
+            default_branch_version=plan.default_branch_version,
+            schema_hash="branch-hash",
+            default_branch_schema_hash="default-hash",
+            staged_schema_change_id=None,
+            resolutions_hash="resolutions-hash",
+        ),
+        refusals=(),
+        merge_refusals=(),
+        constraints=(),
+        conflicted_fields=frozenset(),
+        default_on_branch_scope=branch_scope,
+        branch_on_default_scope=default_scope,
+        default_on_branch_node_ids=(),
+        branch_on_default_node_ids=(),
+    )
+
+
+class FixedFieldDetector:
+    def __init__(self, refusals: list[RenamedFieldRefusal]) -> None:
+        self.refusals = refusals
+
+    async def detect(self, *, plan: SchemaReplayPlan, branch: Branch) -> list[RenamedFieldRefusal]:
+        return self.refusals
+
+
+class FixedKindDetector:
+    def __init__(self, refusals: list[RenamedKindNodeRefusal]) -> None:
+        self.refusals = refusals
+
+    async def detect(
+        self, *, plan: SchemaReplayPlan, ancestor_schema: SchemaBranch | None, branch: Branch
+    ) -> list[RenamedKindNodeRefusal]:
+        return self.refusals
+
+
+class RecordingConstraints:
+    def __init__(
+        self,
+        *,
+        constraints: tuple[SchemaUpdateConstraintInfo, ...] = (),
+        conflicted_fields: frozenset[ConflictedField] = frozenset(),
+        result: MergeConstraintValidationResult | None = None,
+        error: Exception | None = None,
+    ) -> None:
+        self.constraints = constraints
+        self.conflicted_fields = conflicted_fields
+        self.result = result or MergeConstraintValidationResult()
+        self.error = error
+        self.plans: list[SchemaReplayPlan] = []
+        self.validations: list[
+            tuple[tuple[SchemaUpdateConstraintInfo, ...], frozenset[ConflictedField], SchemaBranch]
+        ] = []
+
+    async def read_constraints(
+        self, *, plan: SchemaReplayPlan
+    ) -> tuple[tuple[SchemaUpdateConstraintInfo, ...], frozenset[ConflictedField]]:
+        self.plans.append(plan)
+        return self.constraints, self.conflicted_fields
+
+    async def validate(
+        self,
+        *,
+        constraints: tuple[SchemaUpdateConstraintInfo, ...],
+        conflicted_fields: frozenset[ConflictedField],
+        schema: SchemaBranch,
+    ) -> MergeConstraintValidationResult:
+        self.validations.append((constraints, conflicted_fields, schema))
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+
+class RecordingMergeScopes:
+    def __init__(self, *, branch_scope: BranchDiffNodesScope, default_scope: CreatedNodesScope) -> None:
+        self.scopes = branch_scope, default_scope
+        self.requests: list[tuple[Branch, Branch, Timestamp]] = []
+        self.resolved: list[MigrationNodeScope] = []
+
+    def merge_scopes(
+        self, *, branch: Branch, default_branch: Branch, at: Timestamp
+    ) -> tuple[BranchDiffNodesScope, CreatedNodesScope]:
+        self.requests.append((branch, default_branch, at))
+        return self.scopes
+
+    async def resolve(self, *, scope: MigrationNodeScope) -> list[str]:
+        self.resolved.append(scope)
+        return ["branch-node"] if isinstance(scope, BranchDiffNodesScope) else ["default-node"]
+
+
+class RecordingSelectionReader:
+    def __init__(self, *, selections: SchemaConflictSelections | None = None) -> None:
+        self.selections = selections if selections is not None else SchemaConflictSelections(selections=())
+        self.requests: list[Branch] = []
+
+    async def read(self, *, branch: Branch) -> SchemaConflictSelections:
+        self.requests.append(branch)
+        return self.selections
+
+
+def running_calculation(*, at: Timestamp, stage: str) -> SchemaChangeImpact:
+    return SchemaChangeImpact(
+        uuid="impact",
+        impact_type=SchemaChangeImpactType.BEFORE_MERGE,
+        branch="feature",
+        status=SchemaChangeImpactStatus.RUNNING,
+        calculated_at=at.to_string(),
+        calculated_by="requester",
+        resolutions_hash="",
+        refusals=(),
+        stage=stage,
+    )
+
+
+class UnexpectedLockRegistry(InfrahubLockRegistry):
+    def get(self, *args: object, **kwargs: object) -> Never:
+        raise AssertionError("The record alone determines the state")
+
+
+class RequestRecorder:
+    """Supply the state of a branch's tasks and record the writes made by a request."""
+
+    def __init__(
+        self,
+        *,
+        record: SchemaChangeImpact | None = None,
+        state: BeforeMergeCalculationState | None = None,
+        merge_task_id: str | None = None,
+        concurrent_result: SchemaChangeImpact | None = None,
+    ) -> None:
+        self.record = record
+        self.state = state
+        self.merge_task_id = merge_task_id
+        self.concurrent_result = concurrent_result
+        self.writes: list[tuple[str, ...]] = []
+        self.merge_branches: list[str] = []
+
+    async def find_running(self, *, branch_name: str) -> str | None:
+        self.merge_branches.append(branch_name)
+        return self.merge_task_id
+
+    async def get(self, *, branch: str) -> SchemaChangeImpact | None:
+        assert self.record is None or self.record.branch == branch
+        return self.record
+
+    async def read(self, *, record: SchemaChangeImpact) -> BeforeMergeCalculationState:
+        assert record is self.record
+        assert self.state is not None
+        return self.state
+
+    async def start(self, *, branch: str, at: Timestamp, user_id: str, expected_impact_id: str | None) -> str | None:
+        assert expected_impact_id == (self.record.uuid if self.record else None)
+        if self.concurrent_result is not None:
+            self.record = self.concurrent_result
+            return None
+        self.writes.append(("start", branch, at.to_string(), user_id))
+        return "new-impact"
+
+    async def set_task(self, *, impact_id: str, task_id: str) -> bool:
+        self.writes.append(("set_task", impact_id, task_id))
+        return True
+
+    async def fail(self, *, impact_id: str, error: str) -> bool:
+        self.writes.append(("fail", impact_id, error))
+        return True
+
+
+class RecordingFlowRuns:
+    def __init__(self, *, runs: list[FlowRun]) -> None:
+        self.runs = runs
+        self.filters: list[tuple[FlowFilter | None, FlowRunFilter | None]] = []
+
+    async def read_flow_runs(
+        self,
+        flow_filter: FlowFilter | None = None,
+        flow_run_filter: FlowRunFilter | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+        sort: FlowRunSort | None = None,
+    ) -> list[FlowRun]:
+        self.filters.append((flow_filter, flow_run_filter))
+        return self.runs[:limit]
+
+
+class CalculationRecorder:
+    """Track the worker's calls on the same timeline as its locks."""
+
+    def __init__(self, *, record: SchemaChangeImpact, reading: BeforeMergeReading) -> None:
+        self.record: SchemaChangeImpact | None = record
+        self.reading = reading
+        self.timeline = LockTimeline()
+        self.replace_at: str | None = None
+        self.raise_at: str | None = None
+        self.errors: list[tuple[str, str]] = []
+        self.completed: list[tuple[str, BeforeMergeRecords]] = []
+
+    @property
+    def calls(self) -> list[str]:
+        return [
+            event.name if event.action is LockAction.CHECKPOINT else f"{event.action} {event.name}"
+            for event in self.timeline.events
+            if event.action is not LockAction.WAIT
+        ]
+
+    def _record(self, call: str) -> None:
+        self.timeline.checkpoint(call)
+        if call == self.raise_at:
+            if call == "validate":
+                raise ImpactValidationError("Internal checker details")
+            raise RuntimeError("Internal calculation details")
+
+    async def get(self, *, branch: str) -> SchemaChangeImpact | None:
+        self._record(f"get {branch}")
+        return self.record
+
+    async def set_stage(self, *, impact_id: str, stage: str) -> bool:
+        self._record(f"{impact_id}: {stage}")
+        return stage != self.replace_at
+
+    async def fail(self, *, impact_id: str, error: str) -> bool:
+        self.errors.append((impact_id, error))
+        self._record("fail")
+        return True
+
+    async def complete(self, *, impact_id: str, records: BeforeMergeRecords) -> bool:
+        self._record("complete")
+        self.completed.append((impact_id, records))
+        return True
+
+    async def update_branch_diff(self, *, base_branch: Branch, diff_branch: Branch) -> None:
+        self._record(f"update {diff_branch.name} on {base_branch.name}")
+
+    async def read(self, *, source_branch: Branch, destination_branch: Branch) -> BeforeMergeReading:
+        self._record(f"read {source_branch.name} on {destination_branch.name}")
+        return self.reading
+
+    async def validate(self, *, reading: BeforeMergeReading, user_id: str) -> BeforeMergeValidation:
+        self._record("validate")
+        assert reading is self.reading
+        assert user_id == "requester"
+        return BeforeMergeValidation(steps=(), data_validations=(), constraint_result=MergeConstraintValidationResult())
+
+    async def count(
+        self, *, reading: BeforeMergeReading, validation: BeforeMergeValidation
+    ) -> BeforeMergeMigrationCounts:
+        self._record("count")
+        assert reading is self.reading
+        return BeforeMergeMigrationCounts(by_step=())
+
+    def build(self, *, result: BeforeMergeResult, user_id: str) -> BeforeMergeRecords:
+        self._record("build")
+        return BeforeMergeRecordBuilder().build(result=result, user_id=user_id)

@@ -179,7 +179,7 @@ class SchemaChangeCountQuery(Query):
 @dataclass(frozen=True)
 class RecordPageQueryResult:
     parent_id: str
-    """The `uuid` of the schema change, the application or the step that the records belong to."""
+    """The `uuid` of the schema change, application, impact or step that the records belong to."""
 
     count: int
     records: tuple[StoredProperties, ...]
@@ -441,6 +441,35 @@ class SchemaChangeApplicationValidationPageQuery(RecordPageQuery):
             }) AS records
         }
         RETURN application.uuid AS parent_id, count, records
+        """
+
+
+class SchemaChangeImpactValidationPageQuery(RecordPageQuery):
+    """Page the validations of data changes for each impact, leaving failing nodes for the permission filter."""
+
+    name = "schema-change-impact-validation-page"
+    cypher = """
+        MATCH (impact:%(impact_label)s)
+        WHERE impact.uuid IN $parent_ids
+        CALL (impact) {
+            MATCH (impact)-[:%(impact_has_validation)s]->(counted:%(validation_label)s)
+            RETURN count(counted) AS count
+        }
+        CALL (impact) {
+            MATCH (impact)-[:%(impact_has_validation)s]->(record:%(validation_label)s)
+            WITH record
+            ORDER BY record.position, record.uuid
+            SKIP $page_offset
+            LIMIT $page_limit
+            RETURN collect({
+                record: record {
+                    .uuid, .position, .constraint_name, .path_type, .schema_kind, .field_name, .property_name, .result,
+                    .error, .failing_nodes_total, .created_at
+                },
+                causes: []
+            }) AS records
+        }
+        RETURN impact.uuid AS parent_id, count, records
         """
 
 
@@ -982,6 +1011,16 @@ class SchemaChangeHistoryReader:
         """
         query = await SchemaChangeApplicationValidationPageQuery.init(
             db=self.db, parent_ids=parent_ids, limit=limit, offset=offset
+        )
+        await query.execute(db=self.db)
+        return self._validation_pages(query=query)
+
+    async def list_impact_validations(
+        self, *, impact_ids: Sequence[str], limit: int, offset: int
+    ) -> dict[str, SchemaChangeValidationPage]:
+        """Return the validations of data changes for each impact in position order, without their failing nodes."""
+        query = await SchemaChangeImpactValidationPageQuery.init(
+            db=self.db, parent_ids=impact_ids, limit=limit, offset=offset
         )
         await query.execute(db=self.db)
         return self._validation_pages(query=query)
