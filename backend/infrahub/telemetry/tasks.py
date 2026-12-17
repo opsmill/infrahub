@@ -261,9 +261,8 @@ class AnonymousTelemetryGatherer:
         return data
 
 
-async def build_anonymous_telemetry_gatherer() -> AnonymousTelemetryGatherer:
+async def build_anonymous_telemetry_gatherer(database: InfrahubDatabase) -> AnonymousTelemetryGatherer:
     """Wire the telemetry gatherer with its real collaborators."""
-    database = await get_database()
     component = await get_component()
     return AnonymousTelemetryGatherer(
         database=database,
@@ -284,10 +283,16 @@ async def post_telemetry_data(url: str, payload: dict[str, Any]) -> None:
 
 @flow(name="anonymous_telemetry_send", flow_run_name="Send anonymous telemetry")
 async def send_telemetry_push() -> None:
+    # The worker's shared database object keeps a single session that concurrent runs must not share.
+    async with (await get_database()).start_session() as database:
+        await _send_telemetry_push(database)
+
+
+async def _send_telemetry_push(database: InfrahubDatabase) -> None:
     log = get_run_logger()
 
     log.info("Gathering anonymous telemetry data...")
-    gatherer = await build_anonymous_telemetry_gatherer()
+    gatherer = await build_anonymous_telemetry_gatherer(database)
     data = await gatherer.gather()
     data_dict = data.model_dump(mode="json")
     checksum = hashlib.sha256(json.dumps(data_dict).encode()).hexdigest()
@@ -303,7 +308,6 @@ async def send_telemetry_push() -> None:
         remote_send_status=RemoteSendStatus.PENDING,
     )
 
-    database = await get_database()
     repository = TelemetrySnapshotRepository(db=database)
 
     # Always store locally. If this fails, we have nothing to update later — bail out.
