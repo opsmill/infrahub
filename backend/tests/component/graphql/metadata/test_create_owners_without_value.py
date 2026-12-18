@@ -9,7 +9,7 @@ from infrahub.core.constants import InfrahubKind
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
 from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
 from tests.helpers.number_pool import add_pool_range
-from tests.helpers.ownership import create, create_groups, read_node
+from tests.helpers.ownership import create, create_groups, read_node, run
 
 if TYPE_CHECKING:
     from infrahub.auth.session import AccountSession
@@ -27,6 +27,7 @@ WIDGET_SCHEMA = SchemaRoot(
                 AttributeSchema(name="name", kind="Text", unique=True),
                 AttributeSchema(name="description", kind="Text", optional=True),
                 AttributeSchema(name="slot", kind="Number", optional=True),
+                AttributeSchema(name="color", kind="Text", optional=True, default_value="grey"),
             ],
         )
     ]
@@ -83,6 +84,26 @@ mutation($name: String!, $template: String!, $slot: NumberAttributeCreate) {
 READ_WIDGET_SLOT = """
 query($ids: [ID]) {
     TestWidget(ids: $ids) { edges { node { slot { value ownership { owners { id } } } } } }
+}
+"""
+
+CREATE_COLOR_TEMPLATE = """
+mutation($name: String!, $color: String!) {
+    TemplateTestWidgetCreate(data: {template_name: {value: $name}, color: {value: $color}}) { object { id } }
+}
+"""
+
+UPSERT_WIDGET_WITH_COLOR_FROM_TEMPLATE = """
+mutation($name: String!, $template: String!, $color: TextAttributeUpdate) {
+    TestWidgetUpsert(data: {name: {value: $name}, object_template: {id: $template}, color: $color}) {
+        object { id }
+    }
+}
+"""
+
+READ_WIDGET_COLOR = """
+query($ids: [ID]) {
+    TestWidget(ids: $ids) { edges { node { color { value is_default } } } }
 }
 """
 
@@ -191,3 +212,31 @@ async def test_owners_without_value_on_create_leave_the_value_to_the_pool_of_the
     widget = await read_node(db=db, branch=default_branch, query=READ_WIDGET_SLOT, kind="TestWidget", node_id=widget_id)
 
     assert widget["slot"] == {"value": 5, "ownership": {"owners": [{"id": group_id}]}}
+
+
+async def test_is_default_on_create_keeps_the_schema_default_over_the_object_template(
+    db: InfrahubDatabase, default_branch: Branch, group_id: str, session_admin: AccountSession
+) -> None:
+    template_id = await create(
+        db,
+        default_branch,
+        CREATE_COLOR_TEMPLATE,
+        "TemplateTestWidget",
+        session=session_admin,
+        name="template-red",
+        color="red",
+    )
+    data = await run(
+        db=db,
+        branch=default_branch,
+        query=UPSERT_WIDGET_WITH_COLOR_FROM_TEMPLATE,
+        session=session_admin,
+        variables={"name": "widget", "template": template_id, "color": {"is_default": True}},
+    )
+    widget_id = data["TestWidgetUpsert"]["object"]["id"]
+
+    widget = await read_node(
+        db=db, branch=default_branch, query=READ_WIDGET_COLOR, kind="TestWidget", node_id=widget_id
+    )
+
+    assert widget["color"] == {"value": "grey", "is_default": True}

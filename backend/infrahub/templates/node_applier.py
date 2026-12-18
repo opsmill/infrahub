@@ -45,8 +45,8 @@ def get_relationship_names_to_read(schema: MainSchemaTypes) -> set[str]:
 
 
 def gives_only_properties(value: Any) -> bool:
-    """Whether the input of an attribute gives properties, such as owners, but no value and no pool."""
-    return isinstance(value, dict) and "value" not in value and "from_pool" not in value
+    """Whether the input of an attribute gives properties, such as owners, but no value, no pool and no reset."""
+    return isinstance(value, dict) and not {"value", "from_pool", "is_default"} & value.keys()
 
 
 @dataclass(frozen=True)
