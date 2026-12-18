@@ -52,8 +52,10 @@ describe("LicensePage", () => {
       .toBeVisible();
     await expect
       .element(component.getByRole("link", { name: "Contact us" }))
-      .toHaveAttribute("href", "mailto:license@opsmill.com");
-    await expect.element(component.getByText(/at license@opsmill\.com\./)).toBeVisible();
+      .toHaveAttribute("href", "https://opsmill.com/pricing/");
+    await expect
+      .element(component.getByText("Ask about licensing or about Infrahub Enterprise."))
+      .toBeVisible();
     await expect
       .element(component.getByRole("link", { name: "Compare the editions" }))
       .toHaveAttribute("href", "https://docs.infrahub.app/overview/community-vs-enterprise");

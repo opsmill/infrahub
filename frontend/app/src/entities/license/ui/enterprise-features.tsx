@@ -48,7 +48,7 @@ const ENTERPRISE_FEATURES: EnterpriseFeature[] = [
   },
   {
     icon: LifeBuoyIcon,
-    title: "Professional support",
+    title: "Enterprise support",
     description: "Support backed by an SLA, with guaranteed response times.",
   },
 ];

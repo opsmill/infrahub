@@ -169,6 +169,6 @@ describe("LicenseStatus", () => {
     // THEN
     await expect
       .element(status.getByRole("link", { name: "Contact us" }))
-      .toHaveAttribute("href", "mailto:license@opsmill.com");
+      .toHaveAttribute("href", "https://opsmill.com/pricing/");
   });
 });
