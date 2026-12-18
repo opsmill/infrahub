@@ -7,6 +7,7 @@ from infrahub.core.attribute import gives_only_owners_or_sources
 from infrahub.core.constants import (
     OBJECT_TEMPLATE_NAME_ATTR,
     OBJECT_TEMPLATE_RELATIONSHIP_NAME,
+    TEMPLATE_COPIED_RELATIONSHIP_KINDS,
     RelationshipCardinality,
     RelationshipKind,
 )
@@ -147,7 +148,7 @@ class NodeTemplateApplier:
             if rel_name in fields:
                 continue
 
-            if rel_schema.kind not in {RelationshipKind.ATTRIBUTE, RelationshipKind.GENERIC, RelationshipKind.PROFILE}:
+            if rel_schema.kind not in TEMPLATE_COPIED_RELATIONSHIP_KINDS:
                 continue
 
             if rel_name == OBJECT_TEMPLATE_RELATIONSHIP_NAME:

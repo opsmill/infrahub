@@ -19,7 +19,10 @@ from infrahub.core.ownership.models import (
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.writer import OwnerStatesWrite
 from infrahub.core.registry import registry
+from infrahub.services import InfrahubServices
+from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from tests.constants import TestKind
+from tests.helpers.graphql import graphql_query
 from tests.helpers.ownership import add_node, set_owners
 from tests.helpers.schema import DEVICE_SCHEMA, load_schema
 
@@ -31,6 +34,12 @@ if TYPE_CHECKING:
 DEVICE_TEMPLATE = f"Template{TestKind.DEVICE}"
 INTERFACE_TEMPLATE = f"Template{TestKind.PHYSICAL_INTERFACE}"
 DEVICE_PROFILE = f"Profile{TestKind.DEVICE}"
+
+UPDATE_DEVICE_TEMPLATE = f"""
+mutation($id: String!, $metadata: NodeMetadataInput) {{
+    {DEVICE_TEMPLATE}Update(data: {{id: $id, node_metadata: $metadata}}) {{ ok }}
+}}
+"""
 
 
 @dataclass
@@ -245,3 +254,28 @@ async def test_component_keeps_the_list_of_its_profile(db: InfrahubDatabase, dat
         dataset.groups["network-emea"],
         profile.id,
     }
+
+
+async def test_template_refuses_sources_for_a_relationship_that_it_does_not_copy(
+    db: InfrahubDatabase, dataset: SourcesDataset
+) -> None:
+    template = await _device_template(db=db, name="component-sources-leaf")
+
+    result = await graphql_query(
+        query=UPDATE_DEVICE_TEMPLATE,
+        db=db,
+        branch=dataset.branch,
+        variables={
+            "id": template.id,
+            "metadata": {
+                "target_field_sources": [{"field": "interfaces", "sources": [{"id": dataset.groups["dc-emea"]}]}]
+            },
+        },
+        service=await InfrahubServices.new(workflow=WorkflowLocalExecution()),
+    )
+
+    assert result.errors
+    assert result.errors[0].message == (
+        f"interfaces is not an attribute or a relationship that {DEVICE_TEMPLATE} sets"
+        " at node_metadata.target_field_sources"
+    )

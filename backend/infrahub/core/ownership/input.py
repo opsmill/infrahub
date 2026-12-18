@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Protocol
 
-from infrahub.core.constants import InfrahubKind
+from infrahub.core.constants import TEMPLATE_COPIED_RELATIONSHIP_KINDS, InfrahubKind
 from infrahub.core.constants.schema import NodeProperty
 from infrahub.core.schema import GenericSchema
 from infrahub.exceptions import SchemaNotFoundError, ValidationError
@@ -396,6 +396,14 @@ class OwnerInputParser:
             and not target.get_relationship(name=field).support_profiles
         ):
             # The group relationships of a profile are its own, as a profile sets only those that support profiles.
+            holder = None
+        if (
+            holder is not None
+            and schema.is_template_schema
+            and field in schema.relationship_names
+            and schema.get_relationship(name=field).kind not in TEMPLATE_COPIED_RELATIONSHIP_KINDS
+        ):
+            # A template does not copy these peers to its nodes, so their sources would apply to nothing.
             holder = None
         if holder is None:
             raise ValidationError(
