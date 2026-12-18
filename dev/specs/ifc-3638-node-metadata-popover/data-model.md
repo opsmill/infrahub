@@ -40,16 +40,18 @@ interface NodeMetadataDates {
   updated_by: NodeCore | null;
 }
 
-/** `ownership` is null for a node that cannot have owners or sources, such as a branch. */
-interface NodeMetadata extends NodeMetadataDates {
+interface DataLineage {
+  // Null where owners do not apply, such as on a branch.
   ownership: Ownership | null;
   sources: MetadataNodes;
 }
+
+interface NodeMetadata extends NodeMetadataDates, DataLineage {}
 ```
 
 | Type | File | Change |
 | --- | --- | --- |
-| `NodeMetadataDates`, `MetadataNodes`, `Ownership`, `OwnershipOrigin`, `NodeMetadata` | `node-metadata.ts` | New file. It imports `NodeCore` from `node.ts`, so the import goes one way |
+| `NodeMetadataDates`, `MetadataNodes`, `Ownership`, `OwnershipOrigin`, `DataLineage`, `NodeMetadata` | `node-metadata.ts` | New file. It imports `NodeCore` from `node.ts`, so the import goes one way |
 | `NodeMetadata` (dates only) | `node.ts` | Removed. Its fields are now `NodeMetadataDates`, which proposed changes use: their queries do not read owners. `NodeMetadata` names the full metadata, as `InfrahubNodeMetadata` does in the API |
 | `SYSTEM_ACCOUNT_ID` | `entities/role-manager/domain/model/account.ts`, after the account kinds | New constant, `"__system__"`, moved out of the popover |
 
@@ -83,7 +85,7 @@ The total is the number of owners or sources that exist, plus the deleted ones.
 
 | Origin | Card heading |
 | --- | --- |
-| `self` | Set on this object |
+| `self` | Set directly |
 | `profile`, `template` | Inherited from, with the badge of the profile or the template |
 | `parent` | Inherited from parent, with a link to the parent |
 | `profile`, `template`, `parent` with `node` null | Inherited from a deleted profile, template or parent |

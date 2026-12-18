@@ -66,8 +66,9 @@ story builds on it.
   Doc comments: `Ownership` is "what applies to the node after inheritance"; `node` is "null when that profile,
   template or parent was deleted"
 - [X] T005 Move the dates-only `NodeMetadata` of `node.ts` to `<object>/domain/model/node-metadata.ts` as
-  `NodeMetadataDates`, and add `interface NodeMetadata extends NodeMetadataDates { ownership: Ownership | null; sources: MetadataNodes }`
-  with the doc comment "`ownership` is null for a node that cannot have owners or sources, such as a branch". Proposed
+  `NodeMetadataDates`, and add `interface DataLineage { ownership: Ownership | null; sources: MetadataNodes }`, with the
+  comment "Null where owners do not apply, such as on a branch." on `ownership`, and
+  `interface NodeMetadata extends NodeMetadataDates, DataLineage {}`. Proposed
   changes use `NodeMetadataDates` (depends on T004)
 
 ### Loading
@@ -160,7 +161,7 @@ and their origin with the ones that are set.
     `pluralize(count, "owner")` from `@/shared/utils/string` for several. Card: a heading from `origin`, then one
     `MetadataNodeLink` per owner
   - `no-owner` → "-" for now; T026 replaces it
-  - Headings: `self` → "Set on this object"; `profile` or `template` → "Inherited from" and the badge of T010;
+  - Headings: `self` → "Set directly"; `profile` or `template` → "Inherited from" and the badge of T010;
     `parent` → "Inherited from parent" and a `MetadataNodeLink` to the parent (depends on T013)
 - [X] T019 [US1] In `<object>/ui/metadata/node-metadata-popover.tsx`, render `OwnersRow` after the date rows when
   `ownership` is not null, and nothing more when it is null (FR-010) (depends on T018)
@@ -187,7 +188,9 @@ and their origin with the ones that are set.
   `MetadataNodes`. No source → "Source" with "-". One source → "Source" with `MetadataNodeLink` and no card.
   Several → "Sources" with `pluralize(count, "source")` and a card that lists one `MetadataNodeLink` per source, with
   no heading
-- [X] T023 [US2] In `<object>/ui/metadata/node-metadata-popover.tsx`, render `SourcesRow` after `OwnersRow` (depends on
+- [X] T023 [US2] Create `<object>/ui/metadata/data-lineage-rows.tsx`: `DataLineageRows({ lineage })` renders
+  `OwnersRow` then `SourcesRow`, or nothing when `lineage.ownership` is null. In
+  `<object>/ui/metadata/node-metadata-popover.tsx`, render it after the date rows in place of `OwnersRow` (depends on
   T019, T022)
 - [X] T024 [US2] Add tests to `<object>/ui/metadata/node-metadata-popover.test.tsx` for the acceptance scenarios of
   user story 2 in [spec.md](spec.md): no source, one repository with its link and no card, 2 sources in the order of the

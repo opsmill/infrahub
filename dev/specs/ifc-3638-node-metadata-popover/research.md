@@ -31,7 +31,8 @@ The facts about the API come from the code of the backend branch that this work 
 ## R3: Where the selection of the metadata lives
 
 - **Decision**: Keep `nodeMetadataFragment` in `shared/api/graphql/fragments.ts`, next to `nodeCoreFragment`, and
-  add the owners and the sources to it there.
+  add the owners and the sources to it there, as `dataLineageFragment`, which `nodeMetadataFragment` spreads.
+  `dataLineageFragment` selects what `DataLineageResponse` types and `toDataLineage` maps (R6).
 - **Rationale**: Every node has `node_metadata`, so its selection knows no entity, and other queries can reuse it.
 - **Alternatives considered**: Moving it into `get-node-metadata-from-api.ts`, its only importer today. A shared
   fragment of the dates, extended with the owners and the sources in the entity: two places for one selection.
@@ -79,11 +80,18 @@ The facts about the API come from the code of the backend branch that this work 
 ## R6: The branch case
 
 - **Decision**: The domain type has `ownership: Ownership | null` and `sources`, as the API does. `ownership` is
-  null for a node that cannot have owners or sources, and the popover then shows neither row.
-- **Rationale**: The branch query returns the same `InfrahubNodeMetadata` type
-  (`schema/schema.graphql::InfrahubBranchEdge`). Its `ownership` is nullable, and
-  `backend/infrahub/graphql/resolvers/ownership.py::OwnershipGraphqlResolver.resolve_ownership` returns null when the
-  parent holds no reference to a node, as for a branch. `sources` is then empty.
+  null for a node that cannot have owners or sources, and the popover then shows neither row. The two fields form
+  `DataLineage`, which `NodeMetadata` extends next to `NodeMetadataDates`:
+  - the response has `DataLineageResponse`, and `toDataLineage` maps one to the other
+  - `DataLineageRows` renders the owner row and the source row, or nothing when `ownership` is null
+- **Rationale**:
+  - The branch query returns the same `InfrahubNodeMetadata` type (`schema/schema.graphql::InfrahubBranchEdge`). Its
+    `ownership` is nullable, and
+    `backend/infrahub/graphql/resolvers/ownership.py::OwnershipGraphqlResolver.resolve_ownership` returns null when
+    the parent holds no reference to a node, as for a branch. `sources` is then empty.
+  - The user documentation calls owners and sources together data lineage: "Data lineage tracks the origin and
+    ownership of the data" (`docs/docs/objects/metadata.mdx`). The attribute types of the API carry the same
+    `ownership` and `sources`, so the same types, mapper and rows can serve them.
 - **Alternatives considered**: One `ownersAndSources` field, null for a branch. It names the case in the type, but
   it nests "owner" three levels deep, keeps the deleted counts in two places, and departs from the API's shape.
 

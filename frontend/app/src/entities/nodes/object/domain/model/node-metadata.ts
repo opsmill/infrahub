@@ -25,8 +25,10 @@ export type OwnershipOrigin =
       node: NodeCore | null;
     };
 
-/** `ownership` is null for a node that cannot have owners or sources, such as a branch. */
-export interface NodeMetadata extends NodeMetadataDates {
+export interface DataLineage {
+  // Null where owners do not apply, such as on a branch.
   ownership: Ownership | null;
   sources: MetadataNodes;
 }
+
+export interface NodeMetadata extends NodeMetadataDates, DataLineage {}

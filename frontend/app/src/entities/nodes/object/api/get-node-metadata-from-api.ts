@@ -14,10 +14,12 @@ export interface OwnershipResponse extends Pick<InfrahubOwnership, "origin"> {
   owners: MetadataNodeResponse[];
 }
 
-export interface NodeMetadataResponse extends NodeMetadataDates {
+export interface DataLineageResponse {
   ownership: OwnershipResponse | null;
   sources: MetadataNodeResponse[];
 }
+
+export interface NodeMetadataResponse extends NodeMetadataDates, DataLineageResponse {}
 
 type GetNodeMetadataResponse = Record<
   string,

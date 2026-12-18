@@ -35,7 +35,7 @@ the header, and compare the owners and their origin with the ones that are set.
 1. **Given** a device with 3 owners, **When** the engineer opens the info button in the header, **Then** the popover
    shows, in this order: when and by whom the device was created, when and by whom it was updated, and "3 owners".
 2. **Given** that popover is open, **When** the engineer selects "3 owners", **Then** a card opens inside the popover,
-   under the row. It says "Set on this object", then lists the 3 owners in the order Infrahub returns them, each with
+   under the row. It says "Set directly", then lists the 3 owners in the order Infrahub returns them, each with
    the icon of its kind and a link to its page.
 3. **Given** a device with one owner, **When** the engineer opens the popover, **Then** the row shows the icon and the
    name of the owner, and selecting it opens the same card.
@@ -88,7 +88,7 @@ owner was ever set, and with the popover of a node whose owner was deleted.
 **Acceptance Scenarios**:
 
 1. **Given** a device that a user set to no owner, **When** the team lead opens the popover, **Then** the owner row
-   shows "No owner", and selecting it opens a card that says "Set on this object" and lists no names.
+   shows "No owner", and selecting it opens a card that says "Set directly" and lists no names.
 2. **Given** an interface whose parent device is set to no owner, **When** the team lead opens the card, **Then** the
    card says "Inherited from parent" with a link to the device, and lists no names.
 3. **Given** a device for which neither the device, nor a profile, a template or a parent sets an owner, **When** the
@@ -156,7 +156,7 @@ owner was ever set, and with the popover of a node whose owner was deleted.
 
   | Where the owners come from | Text |
   | --- | --- |
-  | The node itself | Set on this object |
+  | The node itself | Set directly |
   | A profile | Inherited from, with the badge of the profile |
   | An object template | Inherited from, with the badge of the template |
   | The parent of the node | Inherited from parent, with a link to the parent |

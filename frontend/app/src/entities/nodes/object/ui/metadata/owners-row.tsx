@@ -73,7 +73,7 @@ function OriginLine({ origin }: { origin: OwnershipOrigin }) {
 }
 
 function Origin({ origin }: { origin: OwnershipOrigin }) {
-  if (origin.from === "self") return "Set on this object";
+  if (origin.from === "self") return "Set directly";
   if (!origin.node) return `Inherited from a deleted ${origin.from}`;
 
   return (

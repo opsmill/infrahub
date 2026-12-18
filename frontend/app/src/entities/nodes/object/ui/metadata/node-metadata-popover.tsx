@@ -4,10 +4,9 @@ import { Icon } from "@/shared/components/display/icon";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 
+import { DataLineageRows } from "@/entities/nodes/object/ui/metadata/data-lineage-rows";
 import { MetadataDateRow } from "@/entities/nodes/object/ui/metadata/metadata-date-row";
 import { MetadataList } from "@/entities/nodes/object/ui/metadata/metadata-list";
-import { OwnersRow } from "@/entities/nodes/object/ui/metadata/owners-row";
-import { SourcesRow } from "@/entities/nodes/object/ui/metadata/sources-row";
 import { useGetNodeMetadata } from "@/entities/nodes/object/ui/queries/get-node-metadata.query";
 
 interface NodeMetadataPopoverProps {
@@ -46,12 +45,7 @@ function NodeMetadata({ objectKind, objectId }: NodeMetadataPopoverProps) {
     <MetadataList>
       <MetadataDateRow label="Created" date={data.created_at} account={data.created_by} />
       <MetadataDateRow label="Updated" date={data.updated_at} account={data.updated_by} />
-      {data.ownership && (
-        <>
-          <OwnersRow ownership={data.ownership} />
-          <SourcesRow sources={data.sources} />
-        </>
-      )}
+      <DataLineageRows lineage={data} />
     </MetadataList>
   );
 }

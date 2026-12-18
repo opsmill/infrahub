@@ -210,7 +210,7 @@ describe("NodeMetadataPopover", () => {
       await component.getByRole("button", { name: "3 owners" }).click();
 
       // THEN
-      await expect.element(component.getByText("Set on this object")).toBeVisible();
+      await expect.element(component.getByText("Set directly")).toBeVisible();
       expect(linkNames(component, ["NetOps", "Routing", "Security"])).toEqual([
         "Security",
         "Routing",
@@ -319,7 +319,7 @@ describe("NodeMetadataPopover", () => {
         .element()
         .closest("div.overflow-y-auto");
       expect(ownerList?.scrollHeight).toBeGreaterThan(ownerList?.clientHeight ?? Infinity);
-      expect(ownerList?.contains(component.getByText("Set on this object").element())).toBe(false);
+      expect(ownerList?.contains(component.getByText("Set directly").element())).toBe(false);
     });
 
     it("closes the card each time the popover opens", async () => {
@@ -430,7 +430,7 @@ describe("NodeMetadataPopover", () => {
       await component.getByRole("button", { name: "No owner" }).click();
 
       // THEN
-      await expect.element(component.getByText("Set on this object")).toBeVisible();
+      await expect.element(component.getByText("Set directly")).toBeVisible();
     });
 
     it("names the parent that gives no owner", async () => {

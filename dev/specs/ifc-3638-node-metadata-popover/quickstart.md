@@ -41,8 +41,8 @@ Open the details page of the device, then the info button in the header, after e
 
 | Data | Owner row | Card of the owners | Source row |
 | --- | --- | --- | --- |
-| 2 owners, 2 sources | "2 owners" | "Set on this object", the 2 groups | "2 sources", which opens both |
-| No owner | "No owner" | "Set on this object", no names | Unchanged |
+| 2 owners, 2 sources | "2 owners" | "Set directly", the 2 groups | "2 sources", which opens both |
+| No owner | "No owner" | "Set directly", no names | Unchanged |
 | Nothing set | "-" | None | Unchanged |
 
 Then check:

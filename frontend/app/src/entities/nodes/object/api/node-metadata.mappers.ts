@@ -1,11 +1,13 @@
 import { OwnerOrigin } from "@/shared/api/graphql/generated/types";
 
 import type {
+  DataLineageResponse,
   MetadataNodeResponse,
   NodeMetadataResponse,
   OwnershipResponse,
 } from "@/entities/nodes/object/api/get-node-metadata-from-api";
 import type {
+  DataLineage,
   MetadataNodes,
   NodeMetadata,
   Ownership,
@@ -54,14 +56,14 @@ function toOwnership(ownership: OwnershipResponse): Ownership {
   return { status: "owners", origin, owners: toMetadataNodes(ownership.owners) };
 }
 
+function toDataLineage({ ownership, sources }: DataLineageResponse): DataLineage {
+  return { ownership: ownership && toOwnership(ownership), sources: toMetadataNodes(sources) };
+}
+
 export function mapToNodeMetadata({
   ownership,
   sources,
   ...dates
 }: NodeMetadataResponse): NodeMetadata {
-  return {
-    ...dates,
-    ownership: ownership && toOwnership(ownership),
-    sources: toMetadataNodes(sources),
-  };
+  return { ...dates, ...toDataLineage({ ownership, sources }) };
 }
