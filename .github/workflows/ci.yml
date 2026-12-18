@@ -25,7 +25,6 @@ env:
   VMAGENT_PORT: 0
   PYTEST_XDIST_WORKER_COUNT: 4
   INFRAHUB_USE_TEST_CONTAINERS: 1
-  INFRAHUB_TESTING_BROKER_DRIVER: "redis"
   GITHUB_PR_NUMBER: ${{ github.event.pull_request.number }}
   METRICS_ENDPOINT: ${{ secrets.METRICS_ENDPOINT }}
 
@@ -696,7 +695,7 @@ jobs:
         shard: [a, b]
     runs-on:
       group: "huge-runners"
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       INFRAHUB_DB_TYPE: neo4j
     steps:
@@ -1335,6 +1334,10 @@ jobs:
       needs.files-changed.outputs.e2e == 'true'
     runs-on:
       group: huge-runners
+    env:
+      # The job runs the latest released image, which has no Redis message bus driver yet. Remove this once a
+      # release contains the driver: the development stack then runs the message bus on Redis.
+      INFRAHUB_BROKER_DRIVER: rabbitmq
     steps:
       - name: Check out repository code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

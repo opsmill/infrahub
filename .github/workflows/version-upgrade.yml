@@ -18,6 +18,8 @@ env:
   INFRAHUB_DB_PORT: 7687
   INFRAHUB_DB_PROTOCOL: bolt
   INFRAHUB_BROKER_ADDRESS: message-queue
+  # The source releases have no Redis message bus driver, so the development stack runs RabbitMQ.
+  INFRAHUB_BROKER_DRIVER: rabbitmq
   INFRAHUB_LOG_LEVEL: CRITICAL
   INFRAHUB_IMAGE_NAME: "opsmill/infrahub"
   INFRAHUB_IMAGE_VER: "local"

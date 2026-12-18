@@ -104,7 +104,7 @@ Application Code
        ▼
 InfrahubEventService.send(event)
        │
-       ├──► _send_bus() ──► Message Bus (RabbitMQ)
+       ├──► _send_bus() ──► Message Bus (Redis by default)
        │         │
        │         └──► event.get_messages() → Internal handlers
        │

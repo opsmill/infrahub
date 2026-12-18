@@ -441,7 +441,8 @@ def neo4j(
 
 @pytest.fixture(scope="session")
 def rabbitmq_container(load_settings_before_session: None) -> Generator[dict[int, int] | None]:
-    if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.broker.driver != config.BrokerDriver.RabbitMQ:
+    # Started only for the tests that request the rabbitmq fixture: the default driver is redis.
+    if not INFRAHUB_USE_TEST_CONTAINERS:
         yield None
         return
 
@@ -468,16 +469,21 @@ def rabbitmq_container(load_settings_before_session: None) -> Generator[dict[int
 def rabbitmq(
     rabbitmq_container: dict[int, int] | None, reload_settings_before_each_module: None
 ) -> dict[int, int] | None:
-    if (
-        rabbitmq_container
-        and INFRAHUB_USE_TEST_CONTAINERS
-        and config.SETTINGS.broker.driver == config.BrokerDriver.RabbitMQ
-    ):
+    # The broker settings default to the redis driver and to empty credentials, so a test that needs RabbitMQ
+    # selects the driver and the credentials itself.
+    config.SETTINGS.broker.driver = config.BrokerDriver.RabbitMQ
+    if rabbitmq_container and INFRAHUB_USE_TEST_CONTAINERS:
         config.SETTINGS.broker.address = "localhost"
         config.SETTINGS.broker.port = rabbitmq_container[PORT_CLIENT_RABBITMQ]
         config.SETTINGS.broker.rabbitmq_http_port = rabbitmq_container[PORT_HTTP_RABBITMQ]
+        config.SETTINGS.broker.username = "infrahub"
+        config.SETTINGS.broker.password = "infrahub"
         return rabbitmq_container
 
+    # A RabbitMQ that runs outside the tests, such as the one of the development stack, keeps the credentials
+    # that the environment sets, and otherwise gets the user of the development stack.
+    config.SETTINGS.broker.username = config.SETTINGS.broker.username or "infrahub"
+    config.SETTINGS.broker.password = config.SETTINGS.broker.password or "infrahub"
     return None
 
 
