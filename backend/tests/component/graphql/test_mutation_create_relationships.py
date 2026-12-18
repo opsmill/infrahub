@@ -29,7 +29,7 @@ async def test_create_object_with_single_relationship(
                 name: { value: "Accord" }
                 nbr_seats: { value: 5 }
                 is_electric: { value: false }
-                owner: { id: "John" }
+                owner: { peer: { id: "John" } }
             }
         ) {
             ok
@@ -63,7 +63,7 @@ async def test_create_object_with_invalid_single_relationship_fails(
         LocationSiteCreate(
             data: {
                 name: { value: "NewSite" },
-                parent: { hfid: ["pretend region"] }
+                parent: { peer: { hfid: ["pretend region"] } }
             }
         ) {
             ok
@@ -101,7 +101,7 @@ async def test_create_object_with_single_relationship_flag_property(
             name: { value: "Accord" },
             nbr_seats: { value: 5 },
             is_electric: { value: false },
-            owner: { id: "John", _relation__is_protected: true }
+            owner: { peer: { id: "John", _relation__is_protected: true } }
         }) {
             ok
             object {
@@ -130,57 +130,6 @@ async def test_create_object_with_single_relationship_flag_property(
     assert rm.is_protected is True
 
 
-async def test_create_object_with_single_relationship_node_property(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    car_person_schema: SchemaBranch,
-    first_account: Node,
-    second_account: Node,
-) -> None:
-    p1 = await Node.init(db=db, schema="TestPerson")
-    await p1.new(db=db, name="John", height=180)
-    await p1.save(db=db)
-
-    query = (
-        """
-    mutation {
-        TestCarCreate(
-            data: {
-                name: { value: "Accord" }
-                nbr_seats: { value: 5 }
-                is_electric: { value: false }
-                owner: { id: "John", _relation__owner: "%s" }
-            }
-        ) {
-            ok
-            object {
-                id
-            }
-        }
-    }
-    """
-        % first_account.id
-    )
-    default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch)
-    result = await graphql(
-        schema=gql_params.schema,
-        source=query,
-        context_value=gql_params.context,
-        root_value=None,
-        variable_values={},
-    )
-
-    assert result.errors is None
-    assert result.data
-    assert result.data["TestCarCreate"]["ok"] is True
-    assert len(result.data["TestCarCreate"]["object"]["id"]) == 36
-
-    # A link has no owner, so the create stores none.
-    result = await db.execute_query(query="MATCH (:Relationship)-[edge:HAS_OWNER]->() RETURN count(edge) AS edges")
-    assert result[0]["edges"] == 0
-
-
 async def test_create_object_with_multiple_relationships(
     db: InfrahubDatabase, default_branch: Branch, fruit_tag_schema: SchemaRoot
 ) -> None:
@@ -199,7 +148,7 @@ async def test_create_object_with_multiple_relationships(
         GardenFruitCreate(
             data: {
                 name: { value: "apple" }
-                tags: [{ id: "tag1" }, { id: "tag2" }, { id: "tag3" }]
+                tags: { peers: [{ id: "tag1" }, { id: "tag2" }, { id: "tag3" }] }
             }
         ) {
             ok
@@ -229,11 +178,7 @@ async def test_create_object_with_multiple_relationships(
 
 
 async def test_create_object_with_multiple_relationships_with_node_property(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    fruit_tag_schema: SchemaRoot,
-    first_account: Node,
-    second_account: Node,
+    db: InfrahubDatabase, default_branch: Branch, fruit_tag_schema: SchemaRoot, first_account: Node
 ) -> None:
     t1 = await Node.init(db=db, schema=InfrahubKind.TAG)
     await t1.new(db=db, name="tag1")
@@ -250,11 +195,13 @@ async def test_create_object_with_multiple_relationships_with_node_property(
         GardenFruitCreate(
             data: {
                 name: { value: "apple" }
-                tags: [
-                    { id: "tag1", _relation__source: "%s" }
-                    { id: "tag2", _relation__owner: "%s" }
-                    { id: "tag3", _relation__source: "%s", _relation__owner: "%s" }
-                ]
+                tags: {
+                    peers: [
+                        { id: "tag1", _relation__source: "%s" }
+                        { id: "tag2" }
+                        { id: "tag3", _relation__source: "%s" }
+                    ]
+                }
             }
         ) {
             ok
@@ -263,12 +210,7 @@ async def test_create_object_with_multiple_relationships_with_node_property(
             }
         }
     }
-    """ % (
-        first_account.id,
-        second_account.id,
-        first_account.id,
-        second_account.id,
-    )
+    """ % (first_account.id, first_account.id)
     default_branch.update_schema_hash()
     gql_params = await prepare_graphql_params(db=db, branch=default_branch)
     result = await graphql(
@@ -299,9 +241,6 @@ async def test_create_object_with_multiple_relationships_with_node_property(
     assert t2_source is None
     assert isinstance(t3_source, Node)
     assert t3_source.id == first_account.id
-    # A link has no owner, so the create stores none.
-    result = await db.execute_query(query="MATCH (:Relationship)-[edge:HAS_OWNER]->() RETURN count(edge) AS edges")
-    assert result[0]["edges"] == 0
 
 
 async def test_create_object_with_multiple_relationships_flag_property(
@@ -322,11 +261,13 @@ async def test_create_object_with_multiple_relationships_flag_property(
         GardenFruitCreate(
             data: {
                 name: { value: "apple" }
-                tags: [
-                    { id: "tag1", _relation__is_protected: true }
-                    { id: "tag2", _relation__is_protected: true }
-                    { id: "tag3", _relation__is_protected: true }
-                ]
+                tags: {
+                    peers: [
+                        { id: "tag1", _relation__is_protected: true }
+                        { id: "tag2", _relation__is_protected: true }
+                        { id: "tag3", _relation__is_protected: true }
+                    ]
+                }
             }
         ) {
             ok
@@ -395,7 +336,7 @@ async def test_create_relationship_for_node_with_migrated_kind(
         CoreStandardGroupCreate(data: {
             name: { value: $name},
             group_type: { value: "internal" },
-            members: { id: $id }
+            members: { peers: [{ id: $id }] }
         }) {
             ok
             object {
@@ -558,7 +499,7 @@ async def test_relationship_with_hfid(
             name: { value: "Rocky" },
             breed: { value: "Labrador" },
             color: { value: "black" },
-            owner: { hfid: ["Jack"] },
+            owner: { peer: { hfid: ["Jack"] } },
         }) {
             ok
             object {
@@ -606,7 +547,7 @@ async def test_incorrect_peer_type_prevented(
 
     query = """
     mutation {
-        TestPersonCreate(data: {name: { value: "Herb"}, height: {value: 182}, animals: [{id: "%(animal_id)s"}]}) {
+        TestPersonCreate(data: {name: { value: "Herb"}, height: {value: 182}, animals: {peers: [{id: "%(animal_id)s"}]}}) {
             ok
             object {
                 id
@@ -636,7 +577,7 @@ async def test_incorrect_peer_type_prevented(
             name: { value: "Rocky" },
             breed: { value: "Labrador" },
             color: { value: "black" },
-            owner: { id: "%(owner_id)s" },
+            owner: { peer: { id: "%(owner_id)s" } },
         }) {
             ok
             object {

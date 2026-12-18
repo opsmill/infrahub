@@ -327,7 +327,7 @@ async def test_setting_illegal_profiles_raises_error(
 
     query = """
     mutation UpdateCrit($crit_id: String!, $prof_id: String!){
-        TestCriticalityUpdate(data: {id: $crit_id, profiles: [{id: $prof_id}]})
+        TestCriticalityUpdate(data: {id: $crit_id, profiles: {peers: [{id: $prof_id}]}})
         {
             ok
             object {

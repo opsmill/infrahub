@@ -472,7 +472,7 @@ async def test_ipprefix_create_with_ipnamespace(
                     value: $prefix
                 }
                 ip_namespace: {
-                    id: $namespace
+                    peer: {id: $namespace}
                 }
             }
         ) {
@@ -515,7 +515,7 @@ async def test_ipprefix_create_with_ipnamespace(
                     value: $prefix
                 }
                 ip_namespace: {
-                    hfid: [$namespace_hfid]
+                    peer: {hfid: [$namespace_hfid]}
                 }
             }
         ) {
@@ -655,7 +655,7 @@ async def test_ipprefix_update_within_namespace(
                         value: $prefix
                     }
                     ip_namespace: {
-                        id: $namespace
+                        peer: {id: $namespace}
                     }
                 }
             ) {
@@ -727,7 +727,7 @@ async def test_ipprefix_update_within_namespace(
                         value: $prefix
                     }
                     ip_namespace: {
-                        hfid: [$namespace_hfid]
+                        peer: {hfid: [$namespace_hfid]}
                     }
                 }
             ) {
@@ -765,7 +765,7 @@ async def test_ipprefix_update_within_namespace(
                         value: "Do not change namespace"
                     }
                     ip_namespace: {
-                        hfid: [$namespace_hfid]
+                        peer: {hfid: [$namespace_hfid]}
                     }
                 }
             ) {
@@ -1043,7 +1043,7 @@ async def test_ipaddress_update_within_namespace(
                         value: $address
                     }
                     ip_namespace: {
-                        id: $namespace
+                        peer: {id: $namespace}
                     }
                 }
             ) {
@@ -1519,7 +1519,7 @@ async def test_ipaddress_relationship_with_hfid(
             TestDeviceCreate(
                 data: {
                     name: { value: $name }
-                    primary_ip: { hfid: $ip_hfid }
+                    primary_ip: { peer: { hfid: $ip_hfid } }
                 }
             ) {
                 ok
@@ -1791,7 +1791,7 @@ async def test_ipprefix_create_from_a_template_stores_the_owner_input_as_other_c
         source="""
         mutation($template: String!, $owners: [MetadataNodeInput!]) {
             IpamIPPrefixCreate(data: {
-                prefix: {value: "192.0.2.0/24"}, object_template: {id: $template}, node_metadata: {owners: $owners}
+                prefix: {value: "192.0.2.0/24"}, object_template: {peer: {id: $template}}, node_metadata: {owners: $owners}
             }) {
                 object { id }
             }

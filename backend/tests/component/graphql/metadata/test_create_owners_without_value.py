@@ -63,7 +63,7 @@ mutation($name: String!, $description: String, $source: String!) {
 
 CREATE_WIDGET_WITH_PROFILE = """
 mutation($name: String!, $profile: String!, $description: TextAttributeCreate) {
-    TestWidgetCreate(data: {name: {value: $name}, profiles: [{id: $profile}], description: $description}) {
+    TestWidgetCreate(data: {name: {value: $name}, profiles: {peers: [{id: $profile}]}, description: $description}) {
         object { id }
     }
 }
@@ -71,15 +71,15 @@ mutation($name: String!, $profile: String!, $description: TextAttributeCreate) {
 
 CREATE_WIDGET_FROM_TEMPLATE = """
 mutation($name: String!, $template: String!, $description: TextAttributeCreate) {
-    TestWidgetCreate(data: {name: {value: $name}, object_template: {id: $template}, description: $description}) {
-        object { id }
-    }
+    TestWidgetCreate(
+        data: {name: {value: $name}, object_template: {peer: {id: $template}}, description: $description}
+    ) { object { id } }
 }
 """
 
 CREATE_POOLED_TEMPLATE = """
 mutation($name: String!, $pool: String!) {
-    TemplateTestWidgetCreate(data: {template_name: {value: $name}, slot_from_resource_pool: {id: $pool}}) {
+    TemplateTestWidgetCreate(data: {template_name: {value: $name}, slot_from_resource_pool: {peer: {id: $pool}}}) {
         object { id }
     }
 }
@@ -87,7 +87,7 @@ mutation($name: String!, $pool: String!) {
 
 CREATE_WIDGET_WITH_SLOT_FROM_TEMPLATE = """
 mutation($name: String!, $template: String!, $slot: NumberAttributeCreate) {
-    TestWidgetCreate(data: {name: {value: $name}, object_template: {id: $template}, slot: $slot}) {
+    TestWidgetCreate(data: {name: {value: $name}, object_template: {peer: {id: $template}}, slot: $slot}) {
         object { id }
     }
 }
@@ -107,7 +107,7 @@ mutation($name: String!, $color: String!) {
 
 UPSERT_WIDGET_WITH_COLOR_FROM_TEMPLATE = """
 mutation($name: String!, $template: String!, $color: TextAttributeUpdate) {
-    TestWidgetUpsert(data: {name: {value: $name}, object_template: {id: $template}, color: $color}) {
+    TestWidgetUpsert(data: {name: {value: $name}, object_template: {peer: {id: $template}}, color: $color}) {
         object { id }
     }
 }

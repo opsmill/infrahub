@@ -174,7 +174,9 @@ async def _create_with_profile(
         schema=gql_params.schema,
         source=f"""
         mutation Create($profile: String!) {{
-            {kind}Create(data: {{name: {{value: "node-1"}}, profiles: [{{id: $profile}}]}}) {{ object {{ id }} }}
+            {kind}Create(data: {{name: {{value: "node-1"}}, profiles: {{peers: [{{id: $profile}}]}}}}) {{
+                object {{ id }}
+            }}
         }}
         """,
         context_value=gql_params.context,

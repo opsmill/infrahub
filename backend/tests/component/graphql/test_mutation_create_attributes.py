@@ -333,7 +333,7 @@ async def test_create_with_attribute_not_valid(
             nbr_seats: { value: 5 },
             color: { value: "#44444444" },
             is_electric: { value: true },
-            owner: { id: "John" },
+            owner: { peer: { id: "John" } },
         }) {
             ok
             object {
@@ -438,7 +438,7 @@ async def test_create_simple_object_with_enum(
                 nbr_seats: { value: 1 },
                 is_electric: { value: false },
                 transmission: { value: %s },
-                owner: { id: "John" }
+                owner: { peer: { id: "John" } }
             }) {
             ok
             object {
@@ -484,7 +484,7 @@ async def test_create_enum_when_enums_off_fails(
                 nbr_seats: { value: 1 },
                 is_electric: { value: false },
                 transmission: { value: MANUAL },
-                owner: { id: "John" }
+                owner: { peer: { id: "John" } }
             }) {
             ok
             object {
@@ -526,7 +526,7 @@ async def test_create_string_when_enums_on_fails(
                 nbr_seats: { value: 1 },
                 is_electric: { value: false },
                 transmission: { value: "manual" },
-                owner: { id: "John" }
+                owner: { peer: { id: "John" } }
             }) {
             ok
             object {

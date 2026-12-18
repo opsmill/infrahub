@@ -192,7 +192,7 @@ class TestNodeMetadataOwnerInput:
             branch=branch,
             query="""
             mutation($tenant: String!) {
-                TestRackCreate(data: {name: {value: "rack-upsert"}, tenant: {id: $tenant}}) { object { id } }
+                TestRackCreate(data: {name: {value: "rack-upsert"}, tenant: {peer: {id: $tenant}}}) { object { id } }
             }
             """,
             variables={"tenant": tenant_id},

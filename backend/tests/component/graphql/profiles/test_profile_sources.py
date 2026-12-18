@@ -35,7 +35,7 @@ mutation($name: String!, $priority: BigInt, $description: String, $tags: [Relate
             profile_name: {value: $name}
             profile_priority: {value: $priority}
             description: {value: $description}
-            tags: $tags
+            tags: {peers: $tags}
             node_metadata: $metadata
         }
     ) { object { id } }
@@ -51,14 +51,19 @@ mutation($id: String!, $metadata: NodeMetadataInput) {
 CREATE_ROUTER = """
 mutation($name: String!, $profiles: [RelatedNodeInput], $metadata: NodeMetadataInput, $description: TextAttributeCreate) {
     TestRouterCreate(
-        data: {name: {value: $name}, profiles: $profiles, node_metadata: $metadata, description: $description}
+        data: {
+            name: {value: $name}
+            profiles: {peers: $profiles}
+            node_metadata: $metadata
+            description: $description
+        }
     ) { object { id } }
 }
 """
 
 CREATE_TEMPLATE = """
 mutation($name: String!, $tags: [RelatedNodeInput], $metadata: NodeMetadataInput) {
-    TemplateTestRouterCreate(data: {template_name: {value: $name}, tags: $tags, node_metadata: $metadata}) {
+    TemplateTestRouterCreate(data: {template_name: {value: $name}, tags: {peers: $tags}, node_metadata: $metadata}) {
         object { id }
     }
 }
@@ -66,11 +71,13 @@ mutation($name: String!, $tags: [RelatedNodeInput], $metadata: NodeMetadataInput
 
 CREATE_ROUTER_FROM_TEMPLATE = """
 mutation($name: String!, $template: String!%(tags_variable)s) {
-    TestRouterCreate(data: {name: {value: $name}, object_template: {id: $template}%(tags_field)s}) { object { id } }
+    TestRouterCreate(data: {name: {value: $name}, object_template: {peer: {id: $template}}%(tags_field)s}) {
+        object { id }
+    }
 }
 """
-# A null relationship in the payload counts as set by the user, so the template would not copy its peers.
-TAGS_INPUT = {"tags_variable": ", $tags: [RelatedNodeInput]", "tags_field": ", tags: $tags"}
+# Peers given in the payload count as set by the user, so the template would not copy its peers.
+TAGS_INPUT = {"tags_variable": ", $tags: [RelatedNodeInput]", "tags_field": ", tags: {peers: $tags}"}
 NO_TAGS_INPUT = {"tags_variable": "", "tags_field": ""}
 
 UPDATE_ROUTER = """
@@ -279,7 +286,7 @@ class TestProfileSources:
         "change",
         [
             pytest.param({"description": {"value": "set by hand"}}, id="value_changed_by_hand"),
-            pytest.param({"profiles": []}, id="profile_removed"),
+            pytest.param({"profiles": {"peers": []}}, id="profile_removed"),
         ],
     )
     async def test_attribute_loses_the_sources_with_the_value_of_the_profile(
@@ -337,7 +344,7 @@ class TestProfileSources:
         assert router["tag_link_sources"] == [plain_id]
 
         # The user takes the peers over, so the list that the profile gave goes away.
-        await self.update_router(db, branch, session, giving_router, tags=[{"id": dataset["red"]}])
+        await self.update_router(db, branch, session, giving_router, tags={"peers": [{"id": dataset["red"]}]})
         router = await read_router(db=db, branch=branch, router_id=giving_router)
         assert router["tags_sources"] == []
         assert router["tag_link_sources"] == [""]
@@ -372,8 +379,8 @@ class TestProfileSources:
         await self.update_router(db, branch, session, own_router, name={"value": "router-own-node-sources-2"})
         assert (await read_router(db, branch, own_router))["sources"] == [dataset["security"]]
 
-        await self.update_router(db, branch, session, given_router, profiles=[])
-        await self.update_router(db, branch, session, own_router, profiles=[])
+        await self.update_router(db, branch, session, given_router, profiles={"peers": []})
+        await self.update_router(db, branch, session, own_router, profiles={"peers": []})
 
         assert (await read_router(db, branch, given_router))["sources"] == []
         assert (await read_router(db, branch, own_router))["sources"] == [dataset["security"]]
@@ -873,7 +880,7 @@ class TestProfileSources:
             [dataset["cmdb-sync"], dataset["infra-data"], profile_id]
         )
 
-        await self.update_router(db, branch, session, router_id, profiles=[])
+        await self.update_router(db, branch, session, router_id, profiles={"peers": []})
 
         router = await read_router(db=db, branch=branch, router_id=router_id)
         assert router["description"] is None

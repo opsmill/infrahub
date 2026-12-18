@@ -38,7 +38,7 @@ async def _prepare_group_action(
     mutation {
         CoreGroupActionCreate(data: {
             name: { value: "group1-action1"},
-            group: { id: "group1"}
+            group: { peer: { id: "group1"} }
         })
         {
             ok
@@ -224,7 +224,7 @@ mutation(
     CoreNodeTriggerRuleCreate(data: {
         name: { value: $name},
         node_kind: {value: $node_kind}
-        action: {id: $action}
+        action: {peer: {id: $action}}
         mutation_action: { value: "updated" }
     })
     {
@@ -247,7 +247,7 @@ mutation(
     CoreNodeTriggerAttributeMatchCreate(data: {
         attribute_name: { value: $attribute_name},
         value: { value: $value}
-        trigger: {id: $trigger}
+        trigger: {peer: {id: $trigger}}
     })
     {
         ok
@@ -268,7 +268,7 @@ mutation(
     CoreNodeTriggerRelationshipMatchCreate(data: {
         relationship_name: { value: $relationship_name},
         peer: { value: $peer}
-        trigger: {id: $trigger}
+        trigger: {peer: {id: $trigger}}
     })
     {
         ok
