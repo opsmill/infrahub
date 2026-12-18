@@ -10,6 +10,15 @@ import { InfrahubLoading } from "@/shared/components/loading/infrahub-loading";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { sortByName, sortByOrderWeight } from "@/shared/utils/common";
 
+import { useIsEnterprise } from "@/entities/config/ui/hooks/use-is-enterprise";
+import {
+  ACTION_ATTRIBUTE,
+  GLOBAL_PERMISSION_OBJECT,
+  HAND_OVER_ACTION,
+  MANAGE_OWNERSHIP_ACTION,
+  OBJECT_PERMISSION_OBJECT,
+} from "@/entities/permission/domain/model/permission";
+import { APPLIES_TO_ATTRIBUTE } from "@/entities/role-manager/domain/model/applies-to";
 import {
   genericSchemasAtom,
   namespacesAtom,
@@ -30,6 +39,7 @@ export const SchemaProvider = ({ children }: { children?: React.ReactNode }) => 
     enabled: !!schemaHash,
     staleTime: Infinity,
   });
+  const isEnterprise = useIsEnterprise();
   const [lastLoadedSchemaHash, setLastLoadedSchemaHash] = useState(""); // Current schema hash for tracking changes
 
   const setGenericSchemas = useSetAtom(genericSchemasAtom);
@@ -52,6 +62,32 @@ export const SchemaProvider = ({ children }: { children?: React.ReactNode }) => 
 
       nodeSchemas.forEach((s) => {
         s.attributes = sortByOrderWeight(s.attributes || []);
+        if (s.kind === OBJECT_PERMISSION_OBJECT && !isEnterprise) {
+          s.attributes = s.attributes
+            .filter(({ name }) => name !== APPLIES_TO_ATTRIBUTE)
+            .map((attribute) => {
+              if (attribute.name === ACTION_ATTRIBUTE) {
+                return {
+                  ...attribute,
+                  enum: attribute.enum?.filter((action) => action !== HAND_OVER_ACTION),
+                };
+              }
+
+              return attribute;
+            });
+        }
+        if (s.kind === GLOBAL_PERMISSION_OBJECT && !isEnterprise) {
+          s.attributes = s.attributes.map((attribute) => {
+            if (attribute.name === ACTION_ATTRIBUTE) {
+              return {
+                ...attribute,
+                choices: attribute.choices?.filter(({ name }) => name !== MANAGE_OWNERSHIP_ACTION),
+              };
+            }
+
+            return attribute;
+          });
+        }
         s.relationships = sortByOrderWeight(s.relationships || []);
       });
 
@@ -98,7 +134,7 @@ export const SchemaProvider = ({ children }: { children?: React.ReactNode }) => 
 
       console.error("Error while fetching the schema: ", error);
     }
-  }, [schemaData]);
+  }, [schemaData, isEnterprise]);
 
   const error = errorHash || errorSchema;
   if (error) {

@@ -1,6 +1,7 @@
 import { warnUnexpectedType } from "@/shared/utils/common";
 
 import type { FilterDefinition } from "@/entities/nodes/object/domain/model/filter-definition";
+import { AppliesToFilterForm } from "@/entities/nodes/object/ui/filters/applies-to-filter-form";
 import { AttributeFilterForm } from "@/entities/nodes/object/ui/filters/attribute-filter-form";
 import { DateMetadataFilterForm } from "@/entities/nodes/object/ui/filters/date-metadata-filter-form";
 import { DecisionFilterForm } from "@/entities/nodes/object/ui/filters/decision-filter-form";
@@ -33,6 +34,8 @@ export function FieldFilterForm({ definition, filterConditions, onSuccess }: Fie
           onSuccess={onSuccess}
         />
       );
+    case "permission-applies-to":
+      return <AppliesToFilterForm attributeSchema={definition.schema} onSuccess={onSuccess} />;
     case "relationship":
       return (
         <RelationshipFilterForm
