@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from infrahub.core.changelog.models import AttributeChangelog
+from infrahub.core.constants import InfrahubKind
 from infrahub.core.timestamp import Timestamp
 
 from .fields import (
@@ -51,6 +52,7 @@ class OwnershipWriter:
         at: Timestamp,
         user_id: str,
         stored: Mapping[str, StoredNodeOwnership] | None = None,
+        profile_ids: frozenset[str] = frozenset(),
     ) -> bool:
         """Store the state, and record the update in the audit metadata and in the changelog of the node.
 
@@ -64,6 +66,7 @@ class OwnershipWriter:
             user_id: The author of the write.
             stored: The states that the node stores, with the states of its attributes for the holder of an
                 attribute. Without it, the call reads them.
+            profile_ids: The profiles among the sources of the state, for the holder of the sources of an attribute.
 
         Returns:
             False when the holder already stores this state. Nothing is written then.
@@ -95,6 +98,8 @@ class OwnershipWriter:
             single_id = own_ids[0] if len(own_ids) == 1 else None
             if holder.holds == HolderList.SOURCES:
                 attribute.source = single_id
+                # The read marks the value as set by a profile while a source of the attribute is a profile.
+                attribute.is_from_profile = any(source_id in profile_ids for source_id in own_ids)
             else:
                 attribute.owner = single_id
         return True
@@ -177,6 +182,14 @@ async def store_owner_states(
     stored = await repository.read(
         node_ids=[node.get_id()], attributes=any(holder.is_attribute for holder in owner_states)
     )
+    source_ids = [
+        source_id
+        for holder, state in owner_states.items()
+        if holder.is_attribute and holder.holds == HolderList.SOURCES
+        for source_id in state.own_owner_ids or ()
+    ]
+    labels = await repository.read_labels(node_ids=list(dict.fromkeys(source_ids)))
+    profile_ids = frozenset(node_id for node_id, node_labels in labels.items() if InfrahubKind.PROFILE in node_labels)
     for holder, state in owner_states.items():
         await writer.apply(
             node=node,
@@ -185,6 +198,7 @@ async def store_owner_states(
             at=at,
             user_id=user_id,
             stored=stored,
+            profile_ids=profile_ids,
         )
 
 
