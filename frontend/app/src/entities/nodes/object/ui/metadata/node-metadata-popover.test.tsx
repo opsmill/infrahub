@@ -193,7 +193,7 @@ describe("NodeMetadataPopover", () => {
   });
 
   describe("owners", () => {
-    it("counts several owners and lists them in alphabetical order with links", async () => {
+    it("counts several owners and lists them in the order Infrahub returns, with links", async () => {
       // GIVEN
       respondWith(
         nodeMetadata({
@@ -212,9 +212,9 @@ describe("NodeMetadataPopover", () => {
       // THEN
       await expect.element(component.getByText("Set on this object")).toBeVisible();
       expect(linkNames(component, ["NetOps", "Routing", "Security"])).toEqual([
-        "NetOps",
-        "Routing",
         "Security",
+        "Routing",
+        "NetOps",
       ]);
       await expect
         .element(component.getByRole("link", { name: "NetOps" }))
@@ -386,7 +386,7 @@ describe("NodeMetadataPopover", () => {
       expect(component.getByRole("button", { expanded: false }).elements()).toHaveLength(0);
     });
 
-    it("counts several sources and lists them in alphabetical order", async () => {
+    it("counts several sources and lists them in the order Infrahub returns", async () => {
       // GIVEN
       respondWith(nodeMetadata({ sources: [REPOSITORY, ADMIN] }));
       const component = await openPopover();
@@ -395,7 +395,7 @@ describe("NodeMetadataPopover", () => {
       await component.getByRole("button", { name: "2 sources" }).click();
 
       // THEN
-      expect(linkNames(component, ["admin", "infrahub-demo"])).toEqual(["admin", "infrahub-demo"]);
+      expect(linkNames(component, ["admin", "infrahub-demo"])).toEqual(["infrahub-demo", "admin"]);
     });
 
     it("shows a profile source with its badge", async () => {

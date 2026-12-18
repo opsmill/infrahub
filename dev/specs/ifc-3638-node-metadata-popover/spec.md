@@ -35,8 +35,8 @@ the header, and compare the owners and their origin with the ones that are set.
 1. **Given** a device with 3 owners, **When** the engineer opens the info button in the header, **Then** the popover
    shows, in this order: when and by whom the device was created, when and by whom it was updated, and "3 owners".
 2. **Given** that popover is open, **When** the engineer selects "3 owners", **Then** a card opens inside the popover,
-   under the row. It says "Set on this object", then lists the 3 owners in alphabetical order, each with the icon of
-   its kind and a link to its page.
+   under the row. It says "Set on this object", then lists the 3 owners in the order Infrahub returns them, each with
+   the icon of its kind and a link to its page.
 3. **Given** a device with one owner, **When** the engineer opens the popover, **Then** the row shows the icon and the
    name of the owner, and selecting it opens the same card.
 4. **Given** a device that takes its owners from a profile, **When** the engineer opens the card, **Then** the card
@@ -67,7 +67,8 @@ compare the sources with the ones that are set.
 2. **Given** a device with one source, a repository, **When** the engineer opens the popover, **Then** the source row
    shows the icon and the name of the repository, with a link to its page, and opens no card.
 3. **Given** a device with 2 sources, **When** the engineer opens the popover, **Then** the row shows "2 sources", and
-   selecting it opens a card that lists both, in alphabetical order, each with the icon of its kind and a link.
+   selecting it opens a card that lists both, in the order Infrahub returns them, each with the icon of its kind and
+   a link.
 4. **Given** a device whose sources include a profile or an object template, **When** the engineer opens the card,
    **Then** the profile or the template shows with the badge that it has today.
 
@@ -161,16 +162,16 @@ owner was ever set, and with the popover of a node whose owner was deleted.
   | The parent of the node | Inherited from parent, with a link to the parent |
   | A profile, a template or a parent that was deleted | Inherited from a deleted profile, template or parent |
 
-- **FR-006**: The card MUST list the owners that exist in alphabetical order, each with the icon of its kind and a
-  link to its page. When some owners were deleted, the card MUST end with "N deleted owners", and the count in the row
+- **FR-006**: The card MUST list the owners that exist in the order Infrahub returns them, each with the icon of its
+  kind and a link to its page. When some owners were deleted, the card MUST end with "N deleted owners", and the count in the row
   MUST include them.
 
 #### Sources
 
 - **FR-007**: The source row MUST come after the owner row. It MUST show "-" for no source, the source for one
   source, "Deleted source" in muted text for one deleted source, and "N sources" for several.
-- **FR-008**: Users MUST be able to open a card from "N sources". It MUST list the sources that exist in alphabetical
-  order, each with the icon of its kind and a link to its page, and MUST end with "N deleted sources" when some were
+- **FR-008**: Users MUST be able to open a card from "N sources". It MUST list the sources that exist in the order
+  Infrahub returns them, each with the icon of its kind and a link to its page, and MUST end with "N deleted sources" when some were
   deleted. It says nothing about where the sources come from.
 - **FR-009**: A profile or an object template MUST show with the badge that it has today, in the row and in the card.
 

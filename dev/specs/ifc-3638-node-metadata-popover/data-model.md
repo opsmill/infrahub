@@ -59,7 +59,7 @@ interface NodeMetadataWithOwners extends NodeMetadata {
 | Metadata node with `is_deleted` true | Counted in `deletedCount` of the owners or of the sources |
 | `ownership` null | `ownership: null`. `sources` is mapped as usual, and is empty |
 
-The mapper sorts `owners` and `sources` by `display_label`, then by ID ([research.md](research.md), R7).
+The mapper keeps `owners` and `sources` in the order Infrahub returns them ([research.md](research.md), R7).
 
 ## What the rows show
 

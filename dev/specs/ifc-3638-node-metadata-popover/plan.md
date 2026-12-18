@@ -116,7 +116,7 @@ request.
   [contracts/get-node-metadata.graphql](contracts/get-node-metadata.graphql).
 - `node-metadata.mappers.ts` takes the generated type and returns `NodeMetadataWithOwners`, by the rules in
   [data-model.md](data-model.md). It is the only place that knows the API's shape of owners.
-- The mapper also sorts the owners and the sources by display label ([research.md](research.md), R7).
+- The mapper keeps the owners and the sources in the order Infrahub returns them ([research.md](research.md), R7).
 - `getNodeMetadata` calls the API, throws on an error as today, and returns the mapped response.
 - `useGetNodeMetadata` and its query key do not change.
 

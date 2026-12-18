@@ -1,5 +1,3 @@
-import * as R from "remeda";
-
 import { OwnerOrigin } from "@/shared/api/graphql/generated/types";
 
 import type {
@@ -24,11 +22,7 @@ function toMetadataNodes(metadataNodes: MetadataNodeResponse[]): MetadataNodes {
   const nodes = metadataNodes.map(toNodeCore).filter((node) => node !== null);
 
   return {
-    nodes: R.sort(nodes, (a, b) =>
-      (a.display_label ?? a.id).localeCompare(b.display_label ?? b.id, undefined, {
-        sensitivity: "base",
-      })
-    ),
+    nodes,
     deletedCount: metadataNodes.length - nodes.length,
   };
 }

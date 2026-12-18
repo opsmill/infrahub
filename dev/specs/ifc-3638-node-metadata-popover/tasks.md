@@ -88,11 +88,11 @@ story builds on it.
   - `OBJECT` → throw an `Error` that names the unexpected origin
   - A metadata node with `is_deleted` false and a `kind` → `NodeCore` with `__typename: kind`. Any other node counts
     in the `deletedCount` of its `MetadataNodes`
-  - Sort `owners` and `sources` with `R.sortBy(nodes, (node) => node.display_label ?? node.id)`
+  - Keep `owners` and `sources` in the order of the response
   - Never read `state` (depends on T005, T006)
 - [X] T008 [P] Create `<object>/api/node-metadata.mappers.test.ts` with one test for each mapping rule in T007: the
   5 rows of the table in [research.md](research.md), R4, a deleted owner, a deleted source, a deleted origin node,
-  `OBJECT`, the order of the names, and `ownership: null` (depends on T007)
+  `OBJECT`, the order of the response, and `ownership: null` (depends on T007)
 - [X] T009 Change `<object>/domain/use-cases/get-node-metadata.ts` so that `getNodeMetadata` returns
   `mapToNodeMetadataWithOwners(nodeMetadata)` and its `GetNodeMetadata` type returns
   `Promise<NodeMetadataWithOwners>`. Keep the error handling and the "Node metadata not found" error as they are
@@ -164,7 +164,7 @@ and their origin with the ones that are set.
 - [X] T019 [US1] In `<object>/ui/metadata/node-metadata-popover.tsx`, render `OwnersRow` after the date rows when
   `ownership` is not null, and nothing more when it is null (FR-010) (depends on T018)
 - [X] T020 [US1] Add tests to `<object>/ui/metadata/node-metadata-popover.test.tsx` for the acceptance scenarios of
-  user story 1 in [spec.md](spec.md): 3 owners in the row and their card in alphabetical order with links, one owner,
+  user story 1 in [spec.md](spec.md): 3 owners in the row and their card in the order of the response, with links, one owner,
   owners from the node, a profile, a template and a parent, nothing set ("-"), and a branch with only the date rows.
   Check that every card is closed when the popover opens again (depends on T019)
 - [X] T021 [US1] Add a test to `tests/e2e/objects/test_object_details.py` that sets 2 owners on `atl1-edge1` in its
@@ -189,8 +189,8 @@ and their origin with the ones that are set.
 - [X] T023 [US2] In `<object>/ui/metadata/node-metadata-popover.tsx`, render `SourcesRow` after `OwnersRow` (depends on
   T019, T022)
 - [X] T024 [US2] Add tests to `<object>/ui/metadata/node-metadata-popover.test.tsx` for the acceptance scenarios of
-  user story 2 in [spec.md](spec.md): no source, one repository with its link and no card, 2 sources in alphabetical
-  order, and a profile or a template with its badge (depends on T023)
+  user story 2 in [spec.md](spec.md): no source, one repository with its link and no card, 2 sources in the order of the
+  response, and a profile or a template with its badge (depends on T023)
 
 **Checkpoint**: User stories 1 and 2 work: owners and sources show in the header popover.
 

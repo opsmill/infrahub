@@ -87,16 +87,14 @@ The facts about the API come from the code of the backend branch that this work 
 - **Alternatives considered**: One `ownersAndSources` field, null for a branch. It names the case in the type, but
   it nests "owner" three levels deep, keeps the deleted counts in two places, and departs from the API's shape.
 
-## R7: Alphabetical order
+## R7: Order of owners and sources
 
-- **Decision**: The mapper sorts the owners and the sources by `display_label`, then by ID when a node has no
-  label. The component renders the lists as they come.
-- **Rationale**: Every kind that can be an owner or a source has a display label in its schema: accounts, account
-  groups, repositories, pools, profiles and object templates. So the order matches the names that the rows show,
-  without the schema lookup of `getNodeLabel`, which `api/` may not call. The use case keeps calling the API and the
-  mapper only.
-- **Alternatives considered**: A rule `domain/rules/sort-nodes-by-label.ts` with `getNodeLabel`, applied in the use
-  case: a file, a test and a step for the same order. Sorting in the rows: it puts a decision back in the UI.
+- **Decision**: The popover keeps the order in which Infrahub returns the owners and the sources. Nothing sorts them.
+- **Rationale**: Decided with the user after review: the popovers of fields keep the order of the API too, so the
+  same owners show in the same order everywhere.
+- **Alternatives considered**: Sorting by display label in the mapper, built first and then removed. A sort by code
+  unit put capitalised names before lowercase ones, and a sort with `localeCompare` fixed that, but the order still
+  differed from the rest of the API.
 
 ## R8: Layout of the rows
 
@@ -148,7 +146,7 @@ The facts about the API come from the code of the backend branch that this work 
 
 - **Decision**:
   - The mapper has a unit test for each row of the table in R4, for deleted owners, sources and origin nodes, for
-    the order of the names, and for the branch case.
+    keeping the order of the API, and for the branch case.
   - The component test of the popover mocks `graphqlClient.query` with responses in the API's shape, as
     `entities/repository/api/*-from-api.test.ts` do, opens the popover and checks the rows. It runs the query hook,
     the use case and the mapper for real. It does not mock the query hook.

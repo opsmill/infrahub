@@ -88,7 +88,7 @@ describe("mapToNodeMetadataWithOwners", () => {
     });
   });
 
-  it("gives the owners set on the node in alphabetical order", () => {
+  it("keeps the owners in the order Infrahub returns them", () => {
     // WHEN
     const metadata = mapToNodeMetadataWithOwners(
       response({ origin: OwnerOrigin.SELF, origin_node: DEVICE, owners: [SECURITY, NETOPS] })
@@ -101,14 +101,14 @@ describe("mapToNodeMetadataWithOwners", () => {
       owners: {
         nodes: [
           {
-            id: "group-netops",
-            display_label: "NetOps",
+            id: "group-security",
+            display_label: "Security",
             hfid: null,
             __typename: "CoreAccountGroup",
           },
           {
-            id: "group-security",
-            display_label: "Security",
+            id: "group-netops",
+            display_label: "NetOps",
             hfid: null,
             __typename: "CoreAccountGroup",
           },
@@ -202,7 +202,7 @@ describe("mapToNodeMetadataWithOwners", () => {
     expect(map).toThrow("OBJECT");
   });
 
-  it("gives the sources in alphabetical order and counts the deleted ones", () => {
+  it("keeps the sources in the order Infrahub returns them and counts the deleted ones", () => {
     // GIVEN
     const repository = metadataNode("repo-1", "infrahub-demo", "CoreRepository");
     const admin = metadataNode("account-1", "admin", "CoreAccount");
@@ -218,44 +218,9 @@ describe("mapToNodeMetadataWithOwners", () => {
 
     // THEN
     expect(metadata.sources).toMatchObject({
-      nodes: [{ id: "account-1" }, { id: "repo-1" }],
+      nodes: [{ id: "repo-1" }, { id: "account-1" }],
       deletedCount: 1,
     });
-  });
-
-  it("sorts names alphabetically whatever their case", () => {
-    // WHEN
-    const metadata = mapToNodeMetadataWithOwners(
-      response({ origin: null, origin_node: null, owners: [] }, [
-        metadataNode("zeta", "Zeta Team"),
-        metadataNode("admin", "admin"),
-        metadataNode("network", "Network Engineers"),
-      ])
-    );
-
-    // THEN
-    expect(metadata.sources.nodes.map((node) => node.display_label)).toEqual([
-      "admin",
-      "Network Engineers",
-      "Zeta Team",
-    ]);
-  });
-
-  it("sorts a node without a label by its ID", () => {
-    // GIVEN
-    const unlabelled = { ...metadataNode("b-id", ""), display_label: null };
-
-    // WHEN
-    const metadata = mapToNodeMetadataWithOwners(
-      response({ origin: null, origin_node: null, owners: [] }, [
-        metadataNode("x", "c-label"),
-        unlabelled,
-        metadataNode("y", "a-label"),
-      ])
-    );
-
-    // THEN
-    expect(metadata.sources.nodes.map((node) => node.id)).toEqual(["y", "b-id", "x"]);
   });
 
   it("gives no ownership for a node that cannot have owners", () => {
