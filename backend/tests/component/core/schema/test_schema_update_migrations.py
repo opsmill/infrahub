@@ -15,6 +15,7 @@ from infrahub.core.migrations.schema.node_scope import CreatedNodesScope
 from infrahub.core.node import Node
 from infrahub.core.schema.attribute_schema import AttributeSchema
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
+from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from tests.component.core.migrations.schema.metadata_helpers import VertexMetadata, get_node_vertex_metadata
@@ -185,7 +186,9 @@ async def test_migration_runner_writes_no_schema_and_changes_no_registry_schema_
     stored_branch = await Branch.get_by_name(db=db, name=default_branch.name)
     at = Timestamp()
 
-    result = await SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT).run(
+    result = await SchemaUpdateMigrationRunner(
+        executor=MigrationExecutor.DIRECT, record_store=build_schema_change_repository(db=db)
+    ).run(
         branch=default_branch,
         origin_schema=update.origin_schema,
         candidate_schema=update.candidate_schema,

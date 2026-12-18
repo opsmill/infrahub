@@ -70,6 +70,7 @@ from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
 from infrahub.core.schema_change.factory import (
     build_rebase_schema_change_updater,
     build_schema_change_repository,
+    build_staged_schema_change_guard,
 )
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
@@ -312,7 +313,9 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
             schema_manager=registry.schema,
             rollbacker=GraphRollbacker(db=db),
             migration_runner=SchemaUpdateMigrationRunner(
-                executor=MigrationExecutor.WORKFLOW if send_events else MigrationExecutor.DIRECT, workflow=workflow
+                executor=MigrationExecutor.WORKFLOW if send_events else MigrationExecutor.DIRECT,
+                record_store=build_schema_change_repository(db=db),
+                workflow=workflow,
             ),
             logger=log,
         )
@@ -586,6 +589,13 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
 
 @flow(name="branch-merge", flow_run_name="Merge branch {branch} into main")
 async def merge_branch(branch: str, context: InfrahubContext, proposed_change_id: str | None = None) -> None:
+    """Merge the branch into the default branch.
+
+    Raises:
+        StagedSchemaChangeRefusedError: When a schema change is staged on the branch; the branch stays open, and the
+            text names the proposed change when `proposed_change_id` is given.
+
+    """
     log = get_run_logger()
     await add_tags(branches=[branch, registry.default_branch])
 
@@ -608,6 +618,10 @@ async def merge_branch(branch: str, context: InfrahubContext, proposed_change_id
             if source_branch.status != BranchStatus.OPEN:
                 log.info(f"Branch '{branch}' is not open (status={source_branch.status}), skipping merge")
                 return
+            # Refused before the write block so that the refusal blocks no write; the merge checks again under the graph lock.
+            await build_staged_schema_change_guard(db=db).refuse_merge(
+                branch=source_branch.name, proposed_change_id=proposed_change_id
+            )
 
             destination_branch = await registry.get_branch(db=db, branch=registry.default_branch)
             diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=source_branch)

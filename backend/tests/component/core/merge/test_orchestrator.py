@@ -49,6 +49,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeStepDirection,
     SchemaChangeStepStatus,
 )
+from infrahub.core.schema_change.factory import build_staged_schema_change_guard
 from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord
 from infrahub.core.schema_change.models import SchemaChangeApplication, SchemaChangeStep
 from infrahub.core.timestamp import Timestamp
@@ -384,6 +385,7 @@ class _Harness:
                 repository_import_guard=RepositoryImportGuard(status_reader=NoRepositoryStatusReader()),
                 lock_registry=lock.registry,
             ),
+            staged_change_guard=build_staged_schema_change_guard(db=db),
             ipam_diff_parser=ipam_diff_parser or _EmptyIpamDiffParser(),
             diff_repository=_StaticDiffRepository(diff=self.diff),
             diff_serializer=serializer,

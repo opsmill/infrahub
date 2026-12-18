@@ -18723,11 +18723,11 @@ export type InfrahubRepositoryBranchStatusType = {
 /** One load, merge or rebase that applied one or more schema changes to a branch. */
 export type InfrahubSchemaChangeApplication = {
   __typename: 'InfrahubSchemaChangeApplication';
-  /** For a load: the timestamp of its graph writes. For a merge: the merge timestamp. */
+  /** For a load: the timestamp of its graph writes. For a merge: the merge timestamp. For an apply: the time the apply started. */
   at: Scalars['DateTime']['output'];
   /** Branch that the schema changes were applied to. For a merge: the default branch. */
   branch: Scalars['String']['output'];
-  /** The `branched_from` of the branch before a rebase. Null for a load and a merge. */
+  /** The `branched_from` of the branch before a rebase. Null for a load, a merge and an apply. */
   branched_from: Maybe<Scalars['DateTime']['output']>;
   created_at: Scalars['DateTime']['output'];
   /** Set when the status is REFUSED, FAILED or ROLLED_BACK. */
@@ -18735,7 +18735,7 @@ export type InfrahubSchemaChangeApplication = {
   /** The validations that a merge runs once after its last step, on the difference between the default branch's schema at `branched_from` and after the last step, which holds the schema changes of both branches. Empty for a load, and for a merge that did not reach its last step. */
   final_validations: InfrahubSchemaChangeValidations;
   id: Scalars['ID']['output'];
-  /** Branch that was merged. Null for a load and a rebase. */
+  /** Branch that was merged. Null for a load, a rebase and an apply. */
   source_branch: Maybe<Scalars['String']['output']>;
   status: SchemaChangeApplicationStatus;
   steps: InfrahubSchemaChangeSteps;
@@ -18915,7 +18915,7 @@ export type InfrahubSchemaChangeNode = {
   parent: Maybe<InfrahubSchemaChangeParent>;
   source: SchemaChangeSource;
   status: SchemaChangeStatus;
-  /** The steps of the schema change, one for each load, merge or rebase that holds it, in the order of the `at` of their applications. Each step names its application in `application`. */
+  /** The steps of the schema change, one for each load, merge, rebase or apply that holds it, in the order of the `at` of their applications. Each step names its application in `application`. */
   steps: InfrahubSchemaChangeSteps;
   summary: Scalars['String']['output'];
   /** Time of the last change of the record. */
@@ -22731,24 +22731,28 @@ export type MutationSchemaChangeStagedImpactCalculateArgs = {
 export type MutationSchemaDropdownAddArgs = {
   context?: InputMaybe<ContextInput>;
   data: SchemaDropdownAddInput;
+  force?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 
 export type MutationSchemaDropdownRemoveArgs = {
   context?: InputMaybe<ContextInput>;
   data: SchemaDropdownRemoveInput;
+  force?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 
 export type MutationSchemaEnumAddArgs = {
   context?: InputMaybe<ContextInput>;
   data: SchemaEnumInput;
+  force?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 
 export type MutationSchemaEnumRemoveArgs = {
   context?: InputMaybe<ContextInput>;
   data: SchemaEnumInput;
+  force?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 /** IPv4 or IPv6 address */
@@ -26832,7 +26836,7 @@ export type Query = {
   InfrahubResourcePoolAllocated: PoolAllocated;
   /** Utilization of one resource pool and of each of its resources. For a number pool, the figures cover the whole pool and ignore its allocation scope; read InfrahubNumberPoolUtilization and InfrahubNumberPoolDivisions instead. */
   InfrahubResourcePoolUtilization: PoolUtilization;
-  /** Retrieve the schema changes of the branch of the request, the most recently created first. */
+  /** Retrieve the schema changes of the branch of the request, the most recently applied first; a schema change that is not applied is placed at the time it was created. */
   InfrahubSchemaChange: InfrahubSchemaChanges;
   /** Retrieve the latest merge application of a branch: running, refused, failed, rolled back or applied. The result does not depend on the branch of the request. The applied application of a merged branch is returned after the branch is deleted. While a branch with this name exists, an application of an earlier branch with the same name is not returned. Null when no application is stored. Requires an authenticated account. */
   InfrahubSchemaChangeMergeApplication: Maybe<InfrahubSchemaChangeApplication>;

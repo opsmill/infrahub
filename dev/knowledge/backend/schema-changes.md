@@ -12,11 +12,11 @@ both branches, and what it records, is in [Schema Changes at Merge](schema-chang
 load, a check and a mutation build their operations and their schema is in [Schema Change
 Candidates](schema-change-candidates.md). How a schema change is staged, how its impact is
 calculated, how it is discarded, and the statements that write it are in [Staged Schema
-Changes](schema-change-staging.md). How a load records its schema change, the order of the
-migrations, the statuses, and the versions are in [Recording a Schema
-Change](schema-change-recording.md). How the causes of a migration are calculated is in [Schema
-Change Causes](schema-change-causes.md); read it before adding or changing a step of schema
-processing.
+Changes](schema-change-staging.md), and how it is applied is in [Applying a Staged Schema
+Change](schema-change-apply.md). How a load records its schema change, the order of the migrations,
+the statuses, and the versions are in [Recording a Schema Change](schema-change-recording.md). How
+the causes of a migration are calculated is in [Schema Change Causes](schema-change-causes.md); read
+it before adding or changing a step of schema processing.
 
 ## The records and their edges
 
@@ -45,18 +45,19 @@ change, its application, its step or its impact.
   `upgrade` for the schema changes that the rebase of a branch open at the upgrade stores; a copy
   that a merge writes takes the source of the schema change it copies. A vertex without the property
   reads as `user`. A `staged` schema change is stored and not applied: it has no version, no parent,
-  no `applied_at`, and no application. It has at most one step, the step of its impact: none while
-  the calculation runs, and none when an operation no longer fits the branch or the schema it
-  produces is invalid. Staging replaces the one the branch holds ([Staged Schema
+  and no `applied_at`. Its steps are the step of each apply of it and at most one step of its
+  impact: none while the calculation runs, and none when an operation no longer fits the branch or
+  the schema it produces is invalid. Staging replaces the one the branch holds ([Staged Schema
   Changes](schema-change-staging.md#staging)). The name, `<version in five digits>_<summary>`, is
   calculated when the GraphQL resolver reads it, and is the summary alone without a version.
 - `SchemaChangeOperation`: one operation, at a `position` from 0. `value` and `previous_value` are
   JSON text, so a `null` value stays apart from a field that is not set. No field holds a vertex ID.
 - `SchemaChangeApplication`: one load or merge that applied schema changes to `branch`, with
-  `application_type` (`load` or `merge`; `rebase` and `apply` exist and no code writes them), `at`,
-  the error, and for a merge `source_branch`. A load's `at` is the timestamp of its writes; a merge's
-  is the merge timestamp and its `branch` is the default branch. `branch_schema_changed_at` is for an
-  `apply`, the application of a staged schema change, and is not set on a load or a merge.
+  `application_type` (`load`, `merge`, or `apply`, the apply of a staged schema change; `rebase`
+  exists and no code writes it), `at`, the error, and for a merge `source_branch`. A load's `at` is
+  the timestamp of its writes; a merge's is the merge timestamp and its `branch` is the default
+  branch. An `apply` holds the branch of the staged schema change, the timestamp of its writes as
+  `at`, and `branch_schema_changed_at` ([the records of an apply](schema-change-apply.md#the-records-of-an-apply)).
 - `SchemaChangeStep`: one schema change inside an application or an impact, at a `position` from 0,
   with a `direction` (`direct` for the one step of a load), a status, `at` (the timestamp of every
   graph write of the step, set when it starts), the summary and the ID of the schema change it read
@@ -73,9 +74,9 @@ change, its application, its step or its impact.
   (`node_count`) and the number of items it would delete (`deleted_count`): the nodes for a node
   removal, else their values or peers. The entries are ordered by kind; `[]` for every other record.
   A `planned` record that is not counted holds `[]` and `kind_counts_unknown_reason`. The model
-  raises `ValueError` when a record holds both, or is not `planned` and holds either. [Staged Schema
-  Changes](schema-change-staging.md#the-counts-of-a-planned-migration) describes how the entries are
-  counted and ordered, and which migrations are not counted.
+  raises `ValueError` when a record holds both, or is not `planned` and holds either. [Recording a
+  Schema Change](schema-change-recording.md#the-counts-of-a-planned-migration) describes how the
+  entries are counted and ordered, and which migrations are not counted.
 - `SchemaChangeValidation`: one constraint validated on one schema path, with its result (`passed`,
   `failed` or `error`), the error, `failing_nodes_total`, and at most
   `SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES` node IDs, each with the detail that the checker
@@ -85,9 +86,9 @@ change, its application, its step or its impact.
   with an `impact_type` (`staged`; `before_merge` exists and no code writes it) and a `status`
   (`running`, `done`, or `failed`). Its fields and the writes that set them are in [Staged Schema
   Changes](schema-change-staging.md#the-statements-of-a-staged-schema-change-and-its-impact).
-- `SCHEMA_OPERATION_CAUSED_MIGRATION` and `SCHEMA_OPERATION_CAUSED_VALIDATION`: from an operation to a
-  record of a step of the same schema change, with `cause` set to `stated` or `derived`; at most one
-  edge for each pair. A record can have several, and one with none has no recorded cause. The
+- `SCHEMA_OPERATION_CAUSED_MIGRATION` and `SCHEMA_OPERATION_CAUSED_VALIDATION`: from an operation to
+  a record of a step of the same schema change, with `cause` set to `stated` or `derived`; at most
+  one edge for each pair. A record can have several, and one with none has no recorded cause. The
   validation records of a merge's final check have none. A merge moves the edges of its migration
   records to the operations of its copies; no other write changes an edge, and the migration records
   of a failed load keep theirs.
@@ -103,15 +104,16 @@ to the dataclass, the serializer and the Cypher that reads or writes it.
 ## Indexes
 
 The range indexes in `core/graph/index.py` cover the property each query starts from. The server
-adds every index in that file each time it starts, so an existing database gets them without a
-graph migration.
+adds every index in that file each time it starts, so an existing database gets them without a graph
+migration.
 
 - `SchemaChange(uuid)` and `SchemaChange(branch)`: the reads and writes of one schema change, and
-  those of a branch (versions, history, rebase, deletion, and the staging, the read and the discard
-  of its staged schema change). The history read by ID starts from `SchemaChange(uuid)`, with a
-  hint, and keeps the schema changes of the branch.
+  those of a branch (versions, history, rebase, deletion, and the staging, the read, the discard,
+  and the running applies of its staged schema change). The history read by ID starts from `SchemaChange(uuid)`, with a hint, and keeps the schema changes
+  of the branch.
 - `SchemaChangeApplication(uuid)` and `SchemaChangeApplication(source_branch)`: the writes of an
-  application, and the reads and deletions of the merges of a branch.
+  application, the end of an apply of a staged schema change, and the reads and deletions of the
+  merges of a branch.
 - `SchemaChangeStep(uuid)`: the status writes of a step, and the pages of its records.
 - `SchemaChangeValidation(uuid)`: the read of the failing nodes of validation records.
 - `SchemaChangeImpact(branch)`: the deletion of a branch, and the replacement of the staged impact
@@ -144,28 +146,32 @@ branch select edges by their `branch` property. An edge without one is invisible
 
 The branch of a record is the `branch` property of the `SchemaChange` vertex, and the history query
 and the branch deletion select by it. An operation and the migration records it caused belong to one
-schema change, so the edge between them needs no branch of its own either. A merge application
-holds the default branch in `branch` and the merged branch in `source_branch`, which the deletion of
-that branch selects by.
+schema change, so the edge between them needs no branch of its own either. A merge application holds
+the default branch in `branch` and the merged branch in `source_branch`, which the deletion of that
+branch selects by.
 
 ## The repository and the reader
 
-`repository.py::SchemaChangeRepository` writes the records of a load, of a staging and of a rebase,
-discards a staged schema change, reads the versions, the applied and the staged schema changes, and
-deletes the records of a branch.
+`repository.py::SchemaChangeRepository` writes the records of a load, of a staging, of an apply
+and of a rebase, discards a staged schema change, reads the versions, the applied and the staged
+schema changes and the running applies, and deletes the records of a branch.
 Its `Query` classes are in the `queries/` package, one module for each subject:
 
 - `queries/load.py`: the schema change of a load with its operations, its application and its step,
   and their final status;
-- `queries/migration.py`: the migration records of a step and their status;
+- `queries/migration.py`: the migration records of a step and their status, and the subquery that
+  closes the migration records of a failed step;
 - `queries/applied.py`: the reads of the applied schema changes of a branch, the highest version
   included;
 - `queries/rebase.py`: the writes of a rebase, the names in the operations and the `upgrade` schema
   changes that replace the loads of a branch;
 - `queries/staged.py`: the staging, the read and the discard of the staged schema change of a
-  branch;
+  branch, and the subquery that deletes its impact;
 - `queries/impact.py`: the impact of the staged schema change, for
   `impact_repository.py::SchemaChangeImpactRepository`;
+- `queries/staged_apply.py`: the application of an apply of a staged schema change, from its start
+  to its end, and the read of the running applies
+  ([Applying a Staged Schema Change](schema-change-apply.md));
 - `queries/branch_deletion.py`: the deletion of the records of a branch;
 - `queries/properties.py`: reads the properties of a record from a column of a result.
 
@@ -173,8 +179,8 @@ Its `Query` classes are in the `queries/` package, one module for each subject:
 ([Schema Changes at Merge](schema-change-merge.md)), with the `Query` classes of its own module, as
 `history_reader.py` and `kind_node_change_repository.py` do.
 
-- `SchemaChangeCreateQuery`: a schema change, its operations, and one application of type `load` with
-  one `direct` step, in one statement.
+- `SchemaChangeCreateQuery`: a schema change, its operations, and one application of type `load`
+  with one `direct` step, in one statement.
 - `SchemaChangeMigrationCreateQuery`: the migration records of a step, and in the same statement one
   `SCHEMA_OPERATION_CAUSED_MIGRATION` edge for each cause of each record, from the operation of the
   step's schema change at the position of the cause; it raises `QueryError` when the step is not
@@ -183,8 +189,8 @@ Its `Query` classes are in the `queries/` package, one module for each subject:
 - `SchemaChangeMigrationStatusUpdateQuery`: the status, the result and the errors of the migration
   records of a step at the positions given.
 - `SchemaChangeMarkAppliedQuery` and `SchemaChangeMarkFailedQuery`: the final status of a schema
-  change, the step of its load and its application, described under
-  [When each status is set](schema-change-recording.md#when-each-status-is-set).
+  change, the step of its load and its application, described under [When each status is
+  set](schema-change-recording.md#when-each-status-is-set).
 - `SchemaChangeAppliedListQuery` (`list_applied_schema_changes`): for each range of a branch and
   applied times, its applied schema changes with their operations and the highest applied version of
   the branch, in one query. A merge and a rebase read the schema changes of both branches with it.
@@ -207,13 +213,10 @@ application), `SchemaChangeFailingNodesQuery`, `SchemaChangeStepSchemaChangeQuer
 step of an application, then the planned records under the step of the impact that
 `SCHEMA_IMPACT_HAS_SCHEMA_CHANGE` links to the schema change of the operation. A record of an impact
 that is not linked to that schema change is left out. An operation has no ID of its own in these
-reads: `SchemaOperationKey` is the ID of its schema change and its position. `list_impact_steps`
-returns a page of the steps of each impact with their count; an impact without a step has a count of
-0, and an impact that is not stored has no key. `list_validations` takes an optional
-`constraint_name`: with it, the page and the count of each step hold only the validation records of
-that constraint. `list_impact_record_kinds` returns, for each impact, the kinds that the migration
-and validation records of its steps name (`schema_kind`), in alphabetical order; an impact without a
-record has no kind. The pages of migration and validation records (`list_migrations`,
+reads: `SchemaOperationKey` is the ID of its schema change and its position. `list_validations`
+takes an optional `constraint_name`: with it, the page and the count of each step hold only the
+validation records of that constraint. The reads of an impact are in [Staged Schema
+Changes](schema-change-staging.md#the-impact-and-the-expected-version-in-graphql). The pages of migration and validation records (`list_migrations`,
 `list_validations`, `list_parent_validations`) return each record with its causes
 (`CausedMigration`, `CausedValidation`), and `list_operation_migrations` returns them on each link:
 the causes are `SchemaItemCause` (`core/models.py`), the position of each operation with an edge to
@@ -233,8 +236,8 @@ through the same transaction. A failure raises `RebaseSchemaChangeRecordsError`,
 does not commit.
 
 - A branch whose graph version is `SCHEMA_CHANGE_RECORDS_GRAPH_VERSION` or higher: the operations of
-  its applied schema changes that name a kind, an attribute or a relationship that the default branch
-  renamed after the old `branched_from` and at or before the rebase get the new name
+  its applied schema changes that name a kind, an attribute or a relationship that the default
+  branch renamed after the old `branched_from` and at or before the rebase get the new name
   (`SchemaOperationNameMover`), with the summary built from them (`move_operation_names`). Only the
   kind, the element name, the value and the previous value of an operation change. Each operation is
   matched by the name that its kind and element had at the old `branched_from`, read through the
@@ -269,8 +272,8 @@ does not commit.
 
 `core/branch/data_deleter.py::BranchDataDeleter.delete_branch_data` calls
 `SchemaChangeRepository.delete_branch_schema_changes` once, with its batch size. The query
-`SchemaChangeDeleteByBranchQuery` deletes, in this order, each part in
-`CALL { ... } IN TRANSACTIONS OF $batch_size ROWS`:
+`SchemaChangeDeleteByBranchQuery` deletes, in this order, each part in `CALL { ... } IN TRANSACTIONS
+OF $batch_size ROWS`:
 
 1. The applications whose `branch` is the branch and that hold a step of one of its schema changes,
    which are its loads and the `apply` applications of its staged schema change: the migration and
@@ -281,8 +284,8 @@ does not commit.
 4. The operations of the branch's schema changes, then the schema changes, the staged one included.
 
 An `applied` merge of the branch is kept with its steps, and the
-`InfrahubSchemaChangeMergeApplication` query still returns it. A step of it that is linked to a schema
-change of the branch, a skipped step, loses that edge and keeps its summary and
+`InfrahubSchemaChangeMergeApplication` query still returns it. A step of it that is linked to a
+schema change of the branch, a skipped step, loses that edge and keeps its summary and
 `source_schema_change_id`. `DETACH DELETE` removes the edges from the operations to the records with
 them. Each batch commits on its own, so the size of a transaction does not depend on the number of
 records of one schema change. A deletion that stops part way leaves no record that the next run does
@@ -295,8 +298,8 @@ is the parent of the first schema change of the deleted branch stays. The number
 
 Other writes delete records:
 
-- The checks of a merge delete the merge applications of the same branch that are not `applied`,
-  in batches of `SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE`, before they plan the merge;
+- The checks of a merge delete the merge applications of the same branch that are not `applied`, in
+  batches of `SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE`, before they plan the merge;
 - A merge that fails after it wrote its copies, and before `MERGED`, deletes those copies, which are
   schema changes of the default branch, with their operations (`undo_merge_completion`);
 - The recovery of a failed merge deletes the copies of that merge in the same way;
@@ -312,10 +315,12 @@ copies does not reach `MERGED`.
 ## Reading the history
 
 `graphql/queries/schema_change.py::InfrahubSchemaChange` reads the branch of the request. It lists
-the schema changes by `created_at`, the most recent first, so a `running` or `failed` schema change
-sits among the applied ones at the time it was created. Loads, dropdown or enum mutations and the
-copies of a merge create and apply their schema changes under the global schema lock, so on one
-branch this is also the order of the versions. It pages them with `limit` (default 10, maximum 50)
+the schema changes by `applied_at`, the most recent first, and a schema change that is not applied
+by `created_at`, so a `running`, `failed` or `staged` schema change sits among the applied ones at
+the time it was created. Loads, dropdown or enum mutations, the copies of a merge and the apply of a
+staged schema change take `applied_at` under the global schema lock, so on one branch this is also
+the order of the versions, which `created_at` does not give for an applied staged schema change
+([Applying a Staged Schema Change](schema-change-apply.md#the-records-of-an-apply)). It pages them with `limit` (default 10, maximum 50)
 and `offset`. A `status` filter that is an empty list returns no schema change. An `ids` filter
 returns only the schema changes with one of the IDs given: it combines with `status`, a schema
 change must match both, and with the pages and the `count`. An ID of a schema change of another
@@ -330,12 +335,12 @@ selects only `count` runs the count query alone. The nested fields are paged the
   its `uuid`, then the position of the step: default 10, maximum 50. A merge of several schema
   changes gives each schema change its own step only. The steps of an impact are left out;
 - `steps` of an application, by position: default 10, maximum 50;
-- a step gives its `application` (null for a step of an impact), its `schema_change` (after a
-  merge, the copy for a `branch_on_default` step; none for a skipped step whose branch was deleted)
-  and its `left_out_operations` with their reasons. Its `status` is one of the statuses of a step
-  of an application (`enums.py::APPLICATION_STEP_STATUSES`), or `PASSES` or `WOULD_FAIL` for the
-  step of the impact of a staged schema change (`STAGED_IMPACT_STEP_STATUSES`); the GraphQL
-  enumeration does not hold `conflict` and `not_checked`;
+- a step gives its `application` (null for a step of an impact), its `schema_change` (after a merge,
+  the copy for a `branch_on_default` step; none for a skipped step whose branch was deleted) and its
+  `left_out_operations` with their reasons. Its `status` is one of the statuses of a step of an
+  application (`enums.py::APPLICATION_STEP_STATUSES`), or `PASSES` or `WOULD_FAIL` for the step of
+  the impact of a staged schema change (`STAGED_IMPACT_STEP_STATUSES`); the GraphQL enumeration does
+  not hold `conflict` and `not_checked`;
 - `migrations` of a step, and `validations` of a step or `final_validations` of an application, by
   position: default 50, maximum 500. A page of validation records leaves out their failing nodes.
   `validations` of a step takes `constraint_name`, and then pages and counts only the records of
@@ -377,10 +382,7 @@ also read for nodes that the other branch holds, and each node is still taken fr
 of its own order that holds it.
 
 `InfrahubSchemaChangeMergeApplication(source_branch)` returns the latest merge application of a
-branch, whatever its status and the branch of the request. While a branch of that name exists, a
-merge from before its creation is left out, because it belongs to an earlier branch of the same name.
-A branch that is being deleted counts as no branch.
-`MergeApplicationRepository.get_latest_merge_application` applies this rule.
+branch ([Schema Changes at Merge](schema-change-merge.md#statuses-of-a-merge-application-and-its-steps)).
 
 The fields resolve through the loaders of `graphql/loaders/schema_change.py`: one loader for each
 field and page of a request, so the records of every parent on the page that asks for the same page
@@ -393,10 +395,10 @@ own, because graphql-core resolves the nested fields concurrently. The GraphQL t
 `nbr_migrations_executed` of a migration record, which the database holds.
 
 Both queries are in `graphql/schema.py::QUERIES_REQUIRING_AUTHENTICATION`: they need a logged-in
-account and no other permission, and are refused to an anonymous user even when anonymous read access
-is on. The checker pipeline finds the field among the root selections, including a field selected
-through a top-level fragment, and refuses an anonymous request with a 401 before the query runs. The
-resolvers also raise `AuthorizationError` for a session that is not authenticated. The error of a
-load application and the errors of a migration are the text a load returned to its caller, and the
-error of a validation record is the text of the checker; both can hold the text of a database
-exception.
+account and no other permission, and are refused to an anonymous user even when anonymous read
+access is on. The checker pipeline finds the field among the root selections, including a field
+selected through a top-level fragment, and refuses an anonymous request with a 401 before the query
+runs. The resolvers also raise `AuthorizationError` for a session that is not authenticated. The
+error of a load application and the errors of a migration are the text a load returned to its
+caller, and the error of a validation record is the text of the checker; both can hold the text of a
+database exception.

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 import pytest
 
@@ -18,30 +18,44 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationSection,
     SchemaOperationType,
 )
-from infrahub.core.schema_change.factory import build_schema_change_history_reader, build_schema_change_repository
+from infrahub.core.schema_change.factory import (
+    build_schema_change_history_reader,
+    build_schema_change_impact_repository,
+    build_schema_change_repository,
+)
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.schema_change.repository import (
     AppliedSchemaChangeRange,
     AppliedSchemaChanges,
     AppliedSchemaChangeVersion,
+    RunningStagedApply,
+    SchemaChangeRepository,
     StagedSchemaChange,
+    StartedApply,
 )
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import QueryError
 from tests.component.core.schema_change.helpers import (
     BUILT_IMPACT_NBR_OPERATIONS,
     NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE,
+    NBR_RECORDS_OF_A_FAILED_APPLY,
+    NBR_RECORDS_OF_A_REFUSED_APPLY,
     NBR_RECORDS_OF_A_SEEDED_APPLY,
     NO_RESOLUTION_HASH,
     STAGING_USER_ID,
+    WAITING_WRITE_DEADLINE_SECONDS,
+    apply_record_ids,
     complete_staged_impact,
     read_load_step_id,
     seed_apply_of_staged_schema_change,
     set_schema_change_status,
     stage_with_completed_impact,
     staged_record_ids,
+    start_apply_of_staged_schema_change,
     store_applied_schema_change,
+    store_failed_apply,
+    store_refused_apply,
     wait_for_a_blocked_transaction,
 )
 from tests.helpers.schema_change import (
@@ -62,13 +76,15 @@ from tests.helpers.schema_change import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable, Mapping
+
     from infrahub.core.models import SchemaItemCause
     from infrahub.database import InfrahubDatabase
     from tests.helpers.schema_change import SeededSchemaChange, StoredSchemaChangeRecord
 
 BRANCH_NAME = "main"
 OTHER_BRANCH_NAME = "other-branch"
-MISSING_STEP_ID = "5c8e1f2d-7a3b-4e96-8d10-b2f4a6c9e357"
+MISSING_RECORD_ID = "5c8e1f2d-7a3b-4e96-8d10-b2f4a6c9e357"
 FAILURE_ERROR = "The migration attribute.kind.update failed on 3 nodes"
 MIGRATION_ERROR = "Unable to convert the value of 2 nodes"
 EDGE_PROPERTIES_OF_BRANCH_AWARE_GRAPH = frozenset({"branch", "from", "to", "status"})
@@ -645,7 +661,7 @@ async def test_create_migration_records_of_a_missing_step_raises_and_creates_not
     repository = build_schema_change_repository(db=db)
 
     with pytest.raises(QueryError, match=r"Unable to execute the CYPHER query\."):
-        await repository.create_migration_records(step_id=MISSING_STEP_ID, migrations=[attribute_migration()])
+        await repository.create_migration_records(step_id=MISSING_RECORD_ID, migrations=[attribute_migration()])
 
     assert await count_schema_change_records(db=db) == 0
 
@@ -1526,22 +1542,43 @@ async def test_staging_again_deletes_the_step_and_the_records_of_a_completed_imp
     )
 
 
+@dataclass(frozen=True)
+class EndedApplyCase:
+    name: str
+    store_apply: Callable[..., Awaitable[StartedApply]]
+    nbr_apply_records: int
+
+
+ENDED_APPLY_CASES: list[EndedApplyCase] = [
+    EndedApplyCase(
+        name="refused_apply", store_apply=store_refused_apply, nbr_apply_records=NBR_RECORDS_OF_A_REFUSED_APPLY
+    ),
+    EndedApplyCase(
+        name="failed_apply", store_apply=store_failed_apply, nbr_apply_records=NBR_RECORDS_OF_A_FAILED_APPLY
+    ),
+]
+
+
+@pytest.mark.parametrize("case", ENDED_APPLY_CASES, ids=[case.name for case in ENDED_APPLY_CASES])
 async def test_staging_again_deletes_the_applies_of_the_first_staged_change_with_their_steps_and_records(
-    db: InfrahubDatabase, empty_database: None
+    db: InfrahubDatabase, empty_database: None, case: EndedApplyCase
 ) -> None:
     operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
     kept = await stage_with_completed_impact(db=db, branch=OTHER_BRANCH_NAME, operations=operations)
-    kept_apply_ids = await seed_apply_of_staged_schema_change(
-        db=db, branch=OTHER_BRANCH_NAME, schema_change_id=kept.schema_change_id
-    )
+    kept_apply = await case.store_apply(db=db, branch=OTHER_BRANCH_NAME, schema_change_id=kept.schema_change_id)
     first = await stage_with_completed_impact(db=db, branch=BRANCH_NAME, operations=operations)
-    first_apply_ids = await seed_apply_of_staged_schema_change(
-        db=db, branch=BRANCH_NAME, schema_change_id=first.schema_change_id
-    )
+    first_apply = await case.store_apply(db=db, branch=BRANCH_NAME, schema_change_id=first.schema_change_id)
     before = await read_schema_change_records(db=db)
-    first_record_ids = [*staged_record_ids(records=before, staged=first), *first_apply_ids]
+    first_record_ids = [
+        *staged_record_ids(records=before, staged=first),
+        *apply_record_ids(records=before, started=first_apply),
+    ]
     kept_before = {
-        record_id: before[record_id] for record_id in [*staged_record_ids(records=before, staged=kept), *kept_apply_ids]
+        record_id: before[record_id]
+        for record_id in [
+            *staged_record_ids(records=before, staged=kept),
+            *apply_record_ids(records=before, started=kept_apply),
+        ]
     }
 
     await build_schema_change_repository(db=db).stage_schema_change(
@@ -1549,11 +1586,8 @@ async def test_staging_again_deletes_the_applies_of_the_first_staged_change_with
     )
 
     records = await read_schema_change_records(db=db)
-    assert len(first_apply_ids) == NBR_RECORDS_OF_A_SEEDED_APPLY
     assert (
-        len(first_record_ids)
-        == len(kept_before)
-        == NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE + NBR_RECORDS_OF_A_SEEDED_APPLY
+        len(first_record_ids) == len(kept_before) == NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE + case.nbr_apply_records
     )
     assert await count_schema_change_records(db=db, uuids=first_record_ids) == 0
     assert {record_id: record for record_id, record in records.items() if record_id in kept_before} == kept_before
@@ -1740,3 +1774,774 @@ async def test_replace_with_upgrade_schema_change_keeps_the_staged_change_with_i
     assert applied.schema_change_id not in records
     assert len(created_ids) == 1
     assert len(records) == len(staged_before) + len(["upgrade schema change", "operation"])
+
+
+THIRD_BRANCH_NAME = "third-branch"
+NEVER_APPLIED_BRANCH_NAME = "never-applied"
+BRANCH_SCHEMA_CHANGED_AT = Timestamp("2026-03-02T09:00:00.000000Z")
+REFUSAL_TEXT = "1 validation did not pass: 12 nodes of DcimDevice fail node.attribute.optional.update on serial"
+STOPPED_APPLY_ERROR = "The worker that ran the apply stopped before the apply ended."
+
+
+@dataclass(frozen=True)
+class StartedApplies:
+    operations: list[SchemaOperation]
+    staged: StagedSchemaChange
+    refused: StartedApply
+    """An apply of the staged change of the branch that was refused before the running one started."""
+
+    started: StartedApply
+    """The apply of the staged change of the branch, whose step holds one waiting migration record."""
+
+    at: Timestamp
+    other_staged: StagedSchemaChange
+    other_started: StartedApply
+    """The apply of the staged change of the other branch, whose step holds one applied migration record."""
+
+    other_at: Timestamp
+    before: dict[str, StoredSchemaChangeRecord]
+    """Every record once the applies are started."""
+
+
+@pytest.fixture(scope="class")
+async def started_applies(db: InfrahubDatabase, empty_database_scope_class: None) -> StartedApplies:
+    """Start an apply on two branches, the first after a refused one.
+
+    A third branch holds a refused apply, and a fourth a staged change with no apply.
+    """
+    repository = build_schema_change_repository(db=db)
+    operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    staged = await stage_with_completed_impact(db=db, branch=BRANCH_NAME, operations=operations)
+    other_staged = await stage_with_completed_impact(db=db, branch=OTHER_BRANCH_NAME, operations=operations)
+    third_staged = await stage_with_completed_impact(db=db, branch=THIRD_BRANCH_NAME, operations=operations)
+    await stage_with_completed_impact(db=db, branch=NEVER_APPLIED_BRANCH_NAME, operations=operations)
+    await store_refused_apply(db=db, branch=THIRD_BRANCH_NAME, schema_change_id=third_staged.schema_change_id)
+    refused_before_start = await store_refused_apply(
+        db=db, branch=BRANCH_NAME, schema_change_id=staged.schema_change_id
+    )
+    at = Timestamp()
+    started = await repository.start_staged_apply(
+        schema_change_id=staged.schema_change_id,
+        branch=BRANCH_NAME,
+        at=at,
+        branch_schema_changed_at=BRANCH_SCHEMA_CHANGED_AT,
+        user_id=STAGING_USER_ID,
+    )
+    other_at = Timestamp()
+    other_started = await repository.start_staged_apply(
+        schema_change_id=other_staged.schema_change_id,
+        branch=OTHER_BRANCH_NAME,
+        at=other_at,
+        branch_schema_changed_at=None,
+        user_id=STAGING_USER_ID,
+    )
+    assert started is not None
+    assert other_started is not None
+    await repository.create_migration_records(step_id=started.step_id, migrations=[attribute_migration()])
+    await repository.create_migration_records(step_id=other_started.step_id, migrations=[attribute_migration()])
+    await repository.set_migration_records_status(
+        step_id=other_started.step_id,
+        positions=[0],
+        status=SchemaChangeMigrationStatus.APPLIED,
+        nbr_migrations_executed=1,
+        errors=[],
+    )
+    return StartedApplies(
+        operations=operations,
+        staged=staged,
+        refused=refused_before_start,
+        started=started,
+        at=at,
+        other_staged=other_staged,
+        other_started=other_started,
+        other_at=other_at,
+        before=await read_schema_change_records(db=db),
+    )
+
+
+class TestStartStagedApply:
+    """Reads two started applies; no test of the class changes a record."""
+
+    async def test_start_staged_apply_creates_a_running_application_with_one_running_step_of_the_staged_change(
+        self, started_applies: StartedApplies
+    ) -> None:
+        started = started_applies.started
+        at = started_applies.at.to_string()
+        records = started_applies.before
+
+        assert started.schema_change_id == started_applies.staged.schema_change_id
+        assert records[started.application_id].properties == {
+            "uuid": started.application_id,
+            "branch": BRANCH_NAME,
+            "application_type": "apply",
+            "status": "running",
+            "at": at,
+            "branch_schema_changed_at": BRANCH_SCHEMA_CHANGED_AT.to_string(),
+            "created_at": at,
+            "created_by": STAGING_USER_ID,
+            "updated_at": at,
+            "updated_by": STAGING_USER_ID,
+        }
+        assert records[started.step_id].properties == {
+            "uuid": started.step_id,
+            "position": 0,
+            "direction": "direct",
+            "status": "running",
+            "at": at,
+            "summary": records[started.schema_change_id].properties["summary"],
+            "source_schema_change_id": started.schema_change_id,
+            "left_out_operations": "[]",
+            "created_at": at,
+            "updated_at": at,
+        }
+        assert records[started.schema_change_id].properties["summary"] == "testcar_color_update_and_2_more"
+        assert records[started.application_id].edges == (
+            (SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_STEP.value, started.step_id, ""),
+        )
+        impact_step_ids = records[started_applies.staged.impact_id].peers(
+            SchemaChangeEdgeType.SCHEMA_IMPACT_HAS_STEP.value
+        )
+        assert len(impact_step_ids) == 1
+        assert sorted(records[started.schema_change_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_STEP.value)) == (
+            sorted([*impact_step_ids, started_applies.refused.step_id, started.step_id])
+        )
+        assert records[started.schema_change_id].properties["status"] == "staged"
+        assert "version" not in records[started.schema_change_id].properties
+
+    async def test_start_staged_apply_without_a_schema_change_time_of_the_branch_stores_none(
+        self, started_applies: StartedApplies
+    ) -> None:
+        application = started_applies.before[started_applies.other_started.application_id]
+
+        assert "branch_schema_changed_at" not in application.properties
+
+    async def test_get_staged_schema_change_returns_the_time_of_the_running_apply(
+        self, db: InfrahubDatabase, started_applies: StartedApplies
+    ) -> None:
+        repository = build_schema_change_repository(db=db)
+
+        staged = await repository.get_staged_schema_change(branch=BRANCH_NAME)
+        refused = await repository.get_staged_schema_change(branch=THIRD_BRANCH_NAME)
+
+        assert staged is not None
+        assert refused is not None
+        assert staged.running_apply_started_at == started_applies.at
+        assert refused.running_apply_started_at is None
+
+    async def test_recalculation_while_the_apply_runs_returns_no_impact_and_writes_nothing(
+        self, db: InfrahubDatabase, started_applies: StartedApplies
+    ) -> None:
+        impact_id = await build_schema_change_impact_repository(db=db).replace_staged_impact_for_recalculation(
+            branch=BRANCH_NAME,
+            schema_change_id=started_applies.staged.schema_change_id,
+            at=Timestamp(),
+            user_id=STAGING_USER_ID,
+        )
+
+        assert impact_id is None
+        assert await read_schema_change_records(db=db) == started_applies.before
+
+    @pytest.mark.parametrize(
+        "branch",
+        [
+            pytest.param(BRANCH_NAME, id="while_an_apply_of_it_runs"),
+            pytest.param(THIRD_BRANCH_NAME, id="on_another_branch_than_the_one_it_is_staged_on"),
+        ],
+    )
+    async def test_start_staged_apply_of_a_staged_change_starts_nothing(
+        self, db: InfrahubDatabase, started_applies: StartedApplies, branch: str
+    ) -> None:
+        started = await build_schema_change_repository(db=db).start_staged_apply(
+            schema_change_id=started_applies.staged.schema_change_id,
+            branch=branch,
+            at=Timestamp(),
+            branch_schema_changed_at=None,
+            user_id=STAGING_USER_ID,
+        )
+
+        assert started is None
+        assert await read_schema_change_records(db=db) == started_applies.before
+
+    async def test_list_running_staged_applies_of_a_branch_returns_its_running_apply(
+        self, db: InfrahubDatabase, started_applies: StartedApplies
+    ) -> None:
+        repository = build_schema_change_repository(db=db)
+
+        running = await repository.list_running_staged_applies(branch=BRANCH_NAME)
+        refused = await repository.list_running_staged_applies(branch=THIRD_BRANCH_NAME)
+        never_applied = await repository.list_running_staged_applies(branch=NEVER_APPLIED_BRANCH_NAME)
+
+        assert running == [
+            RunningStagedApply(
+                branch=BRANCH_NAME,
+                schema_change_id=started_applies.staged.schema_change_id,
+                application_id=started_applies.started.application_id,
+                step_id=started_applies.started.step_id,
+                started_at=started_applies.at,
+                at=started_applies.at,
+                branch_schema_changed_at=BRANCH_SCHEMA_CHANGED_AT,
+                has_unfinished_migration=True,
+            )
+        ]
+        assert (refused, never_applied) == ([], [])
+
+    async def test_list_running_staged_applies_of_every_branch_returns_them_in_the_order_of_the_branches(
+        self, db: InfrahubDatabase, started_applies: StartedApplies
+    ) -> None:
+        running = await build_schema_change_repository(db=db).list_running_staged_applies(branch=None)
+
+        assert running == [
+            RunningStagedApply(
+                branch=BRANCH_NAME,
+                schema_change_id=started_applies.staged.schema_change_id,
+                application_id=started_applies.started.application_id,
+                step_id=started_applies.started.step_id,
+                started_at=started_applies.at,
+                at=started_applies.at,
+                branch_schema_changed_at=BRANCH_SCHEMA_CHANGED_AT,
+                has_unfinished_migration=True,
+            ),
+            RunningStagedApply(
+                branch=OTHER_BRANCH_NAME,
+                schema_change_id=started_applies.other_staged.schema_change_id,
+                application_id=started_applies.other_started.application_id,
+                step_id=started_applies.other_started.step_id,
+                started_at=started_applies.other_at,
+                at=started_applies.other_at,
+                branch_schema_changed_at=None,
+                has_unfinished_migration=False,
+            ),
+        ]
+
+
+async def test_replacement_of_the_impact_by_the_apply_itself_creates_a_running_impact(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    staged = await stage_with_completed_impact(
+        db=db, branch=BRANCH_NAME, operations=build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    )
+    await start_apply_of_staged_schema_change(db=db, branch=BRANCH_NAME, schema_change_id=staged.schema_change_id)
+
+    impact_id = await build_schema_change_impact_repository(db=db).replace_staged_impact_for_apply(
+        branch=BRANCH_NAME,
+        schema_change_id=staged.schema_change_id,
+        at=Timestamp(),
+        user_id=STAGING_USER_ID,
+    )
+
+    records = await read_schema_change_records(db=db)
+    assert impact_id is not None
+    assert staged.impact_id not in records
+    assert records[impact_id].properties["status"] == "running"
+
+
+async def test_start_of_the_update_sets_the_timestamp_of_the_step_and_keeps_the_start_of_the_application(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    repository = build_schema_change_repository(db=db)
+    staged = await stage_with_completed_impact(
+        db=db, branch=BRANCH_NAME, operations=build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    )
+    started_at = Timestamp("2026-03-02T09:00:00.000000Z")
+    update_at = Timestamp("2026-03-02T09:05:00.000000Z")
+    started = await repository.start_staged_apply(
+        schema_change_id=staged.schema_change_id,
+        branch=BRANCH_NAME,
+        at=started_at,
+        branch_schema_changed_at=None,
+        user_id=STAGING_USER_ID,
+    )
+    assert started is not None
+
+    is_set = await repository.set_staged_apply_update_at(application_id=started.application_id, at=update_at)
+
+    records = await read_schema_change_records(db=db)
+    assert is_set is True
+    assert records[started.step_id].properties["at"] == update_at.to_string()
+    assert records[started.application_id].properties["at"] == started_at.to_string()
+    assert await repository.list_running_staged_applies(branch=BRANCH_NAME) == [
+        RunningStagedApply(
+            branch=BRANCH_NAME,
+            schema_change_id=staged.schema_change_id,
+            application_id=started.application_id,
+            step_id=started.step_id,
+            started_at=started_at,
+            at=update_at,
+            branch_schema_changed_at=None,
+            has_unfinished_migration=False,
+        )
+    ]
+    staged_state = await repository.get_staged_schema_change(branch=BRANCH_NAME)
+    assert staged_state is not None
+    assert staged_state.running_apply_started_at == started_at
+
+
+async def test_start_of_the_update_of_an_apply_that_ended_writes_nothing(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    repository = build_schema_change_repository(db=db)
+    staged = await stage_with_completed_impact(
+        db=db, branch=BRANCH_NAME, operations=build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    )
+    refused = await store_refused_apply(db=db, branch=BRANCH_NAME, schema_change_id=staged.schema_change_id)
+    before = await read_schema_change_records(db=db)
+
+    is_set = await repository.set_staged_apply_update_at(application_id=refused.application_id, at=Timestamp())
+
+    assert is_set is False
+    assert await read_schema_change_records(db=db) == before
+
+
+async def test_start_staged_apply_of_an_applied_schema_change_starts_nothing(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    repository = build_schema_change_repository(db=db)
+    applied = await store_applied_schema_change(
+        repository=repository, branch=BRANCH_NAME, operations=build_seeded_operations(nbr_operations=1), version=1
+    )
+    before = await read_schema_change_records(db=db)
+
+    started = await repository.start_staged_apply(
+        schema_change_id=applied.schema_change_id,
+        branch=BRANCH_NAME,
+        at=Timestamp(),
+        branch_schema_changed_at=None,
+        user_id=STAGING_USER_ID,
+    )
+
+    assert started is None
+    assert await read_schema_change_records(db=db) == before
+
+
+def _changed_records(
+    *, before: Mapping[str, StoredSchemaChangeRecord], after: Mapping[str, StoredSchemaChangeRecord]
+) -> dict[str, dict[str, object]]:
+    """Return, for each record that both hold and that differs, the properties whose value changed or was added."""
+    return {
+        record_id: {
+            name: value
+            for name, value in after[record_id].properties.items()
+            if before[record_id].properties.get(name) != value
+        }
+        for record_id in before
+        if record_id in after and before[record_id].properties != after[record_id].properties
+    }
+
+
+async def _start_apply_with_a_migration_record_of_each_status(
+    *, db: InfrahubDatabase, branch: str, schema_change_id: str
+) -> StartedApply:
+    """Start an apply whose step holds an applied, a failed, a running and a waiting migration record, at these positions."""
+    repository = build_schema_change_repository(db=db)
+    started = await start_apply_of_staged_schema_change(db=db, branch=branch, schema_change_id=schema_change_id)
+    statuses = [
+        SchemaChangeMigrationStatus.APPLIED,
+        SchemaChangeMigrationStatus.FAILED,
+        SchemaChangeMigrationStatus.RUNNING,
+        SchemaChangeMigrationStatus.WAITING,
+    ]
+    await repository.create_migration_records(
+        step_id=started.step_id,
+        migrations=[attribute_migration(field_name=f"field{position}") for position in range(len(statuses))],
+    )
+    for position, status in enumerate(statuses[:-1]):
+        await repository.set_migration_records_status(
+            step_id=started.step_id,
+            positions=[position],
+            status=status,
+            nbr_migrations_executed=None,
+            errors=[MIGRATION_ERROR] if status == SchemaChangeMigrationStatus.FAILED else [],
+        )
+    return started
+
+
+def _migration_records_by_position(
+    *, records: Mapping[str, StoredSchemaChangeRecord], step_id: str
+) -> list[tuple[object, object, object]]:
+    """Return the position, the status and the errors of each migration record of a step, in the order of position."""
+    migration_ids = records[step_id].peers(SchemaChangeEdgeType.SCHEMA_STEP_HAS_MIGRATION.value)
+    return sorted(
+        (
+            records[migration_id].properties["position"],
+            records[migration_id].properties["status"],
+            records[migration_id].properties.get("errors", []),
+        )
+        for migration_id in migration_ids
+    )
+
+
+REFUSED_APPLY_BRANCH_NAME = "refused-apply"
+FAILED_UPDATE_BRANCH_NAME = "failed-update"
+STOPPED_WORKER_BRANCH_NAME = "stopped-worker"
+UNENDED_APPLY_BRANCH_NAME = "unended-apply"
+"""Its apply is never ended, so every test can compare the records of another apply with it."""
+
+
+class MarkApplyFailed(Protocol):
+    def __call__(
+        self, repository: SchemaChangeRepository, /, *, application_id: str, error: str, user_id: str
+    ) -> Awaitable[bool]: ...
+
+
+@dataclass(frozen=True)
+class FailedApplyCase:
+    name: str
+    branch: str
+    mark_failed: MarkApplyFailed
+    error: str
+
+
+FAILED_APPLY_CASES: list[FailedApplyCase] = [
+    FailedApplyCase(
+        name="apply_whose_update_failed",
+        branch=FAILED_UPDATE_BRANCH_NAME,
+        mark_failed=SchemaChangeRepository.mark_staged_failed,
+        error=FAILURE_ERROR,
+    ),
+    FailedApplyCase(
+        name="apply_whose_worker_stopped",
+        branch=STOPPED_WORKER_BRANCH_NAME,
+        mark_failed=SchemaChangeRepository.mark_stopped_apply_failed,
+        error=STOPPED_APPLY_ERROR,
+    ),
+]
+
+
+class TestEndOfARunningApply:
+    """Ends the running apply of a branch at most once in each test; the apply of one branch is never ended."""
+
+    @pytest.fixture(scope="class")
+    async def running_applies(self, db: InfrahubDatabase, empty_database_scope_class: None) -> dict[str, StartedApply]:
+        """Start an apply whose step holds a migration record of each status on each branch, keyed by branch."""
+        operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+        applies: dict[str, StartedApply] = {}
+        for branch in [
+            REFUSED_APPLY_BRANCH_NAME,
+            FAILED_UPDATE_BRANCH_NAME,
+            STOPPED_WORKER_BRANCH_NAME,
+            UNENDED_APPLY_BRANCH_NAME,
+        ]:
+            staged = await stage_with_completed_impact(db=db, branch=branch, operations=operations)
+            applies[branch] = await _start_apply_with_a_migration_record_of_each_status(
+                db=db, branch=branch, schema_change_id=staged.schema_change_id
+            )
+        return applies
+
+    async def test_mark_staged_refused_sets_the_application_to_refused_and_its_step_to_not_reached(
+        self, db: InfrahubDatabase, running_applies: dict[str, StartedApply]
+    ) -> None:
+        started = running_applies[REFUSED_APPLY_BRANCH_NAME]
+        before = await read_schema_change_records(db=db)
+
+        refused = await build_schema_change_repository(db=db).mark_staged_refused(
+            application_id=started.application_id, text=REFUSAL_TEXT, user_id=STAGING_USER_ID
+        )
+
+        records = await read_schema_change_records(db=db)
+        changed = _changed_records(before=before, after=records)
+        updated_at = records[started.application_id].properties["updated_at"]
+        assert refused is True
+        assert sorted(records) == sorted(before)
+        assert changed == {
+            started.application_id: {
+                "status": "refused",
+                "error": REFUSAL_TEXT,
+                "updated_at": updated_at,
+                "updated_by": STAGING_USER_ID,
+            },
+            started.step_id: {"status": "not_reached", "updated_at": updated_at},
+        }
+        assert "error" not in records[started.step_id].properties
+
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in FAILED_APPLY_CASES])
+    async def test_a_failed_apply_sets_the_application_and_its_step_to_failed_and_closes_the_migration_records(
+        self, db: InfrahubDatabase, running_applies: dict[str, StartedApply], case: FailedApplyCase
+    ) -> None:
+        repository = build_schema_change_repository(db=db)
+        started = running_applies[case.branch]
+        unended = running_applies[UNENDED_APPLY_BRANCH_NAME]
+        before = await read_schema_change_records(db=db)
+
+        failed = await case.mark_failed(
+            repository, application_id=started.application_id, error=case.error, user_id=STAGING_USER_ID
+        )
+
+        records = await read_schema_change_records(db=db)
+        changed = _changed_records(before=before, after=records)
+        updated_at = records[started.application_id].properties["updated_at"]
+        migration_ids = records[started.step_id].peers(SchemaChangeEdgeType.SCHEMA_STEP_HAS_MIGRATION.value)
+        assert failed is True
+        assert sorted(records) == sorted(before)
+        assert {record_id: change for record_id, change in changed.items() if record_id not in migration_ids} == {
+            started.application_id: {
+                "status": "failed",
+                "error": case.error,
+                "updated_at": updated_at,
+                "updated_by": STAGING_USER_ID,
+            },
+            started.step_id: {"status": "failed", "error": case.error, "updated_at": updated_at},
+        }
+        assert _migration_records_by_position(records=records, step_id=started.step_id) == [
+            (0, "rolled_back", []),
+            (1, "failed", [MIGRATION_ERROR]),
+            (2, "failed", [case.error]),
+            (3, "cancelled", []),
+        ]
+        assert _migration_records_by_position(records=records, step_id=unended.step_id) == [
+            (0, "applied", []),
+            (1, "failed", [MIGRATION_ERROR]),
+            (2, "running", []),
+            (3, "waiting", []),
+        ]
+        assert records[started.schema_change_id].properties["status"] == "staged"
+        assert await repository.list_running_staged_applies(branch=case.branch) == []
+
+    async def test_mark_staged_applied_with_a_parent_that_is_not_stored_returns_false_and_writes_nothing(
+        self, db: InfrahubDatabase, running_applies: dict[str, StartedApply]
+    ) -> None:
+        before = await read_schema_change_records(db=db)
+
+        applied = await build_schema_change_repository(db=db).mark_staged_applied(
+            application_id=running_applies[UNENDED_APPLY_BRANCH_NAME].application_id,
+            version=2,
+            parent_id=MISSING_RECORD_ID,
+            applied_at=Timestamp(),
+            user_id=STAGING_USER_ID,
+        )
+
+        assert applied is False
+        assert await read_schema_change_records(db=db) == before
+
+
+async def test_mark_staged_applied_sets_the_schema_change_its_step_and_its_application_to_applied_and_deletes_the_impact(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    repository = build_schema_change_repository(db=db)
+    operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    parent = await store_applied_schema_change(
+        repository=repository, branch=BRANCH_NAME, operations=operations, version=1
+    )
+    staged = await stage_with_completed_impact(db=db, branch=BRANCH_NAME, operations=operations)
+    await store_refused_apply(db=db, branch=BRANCH_NAME, schema_change_id=staged.schema_change_id)
+    applied_at = Timestamp()
+    started = await repository.start_staged_apply(
+        schema_change_id=staged.schema_change_id,
+        branch=BRANCH_NAME,
+        at=applied_at,
+        branch_schema_changed_at=None,
+        user_id=SYSTEM_USER_ID,
+    )
+    assert started is not None
+    kept = await stage_with_completed_impact(db=db, branch=OTHER_BRANCH_NAME, operations=operations)
+    before = await read_schema_change_records(db=db)
+    operation_ids = before[staged.schema_change_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value)
+    impact_ids = set(staged_record_ids(records=before, staged=staged)) - {staged.schema_change_id, *operation_ids}
+
+    applied = await repository.mark_staged_applied(
+        application_id=started.application_id,
+        version=2,
+        parent_id=parent.schema_change_id,
+        applied_at=applied_at,
+        user_id=STAGING_USER_ID,
+    )
+
+    records = await read_schema_change_records(db=db)
+    changed = _changed_records(before=before, after=records)
+    updated_at = records[staged.schema_change_id].properties["updated_at"]
+    nbr_impact_records = NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE - BUILT_IMPACT_NBR_OPERATIONS - len(["schema change"])
+    assert applied is True
+    assert len(impact_ids) == nbr_impact_records
+    assert set(before) - set(records) == impact_ids
+    assert sorted(set(records) - set(before)) == []
+    assert changed == {
+        staged.schema_change_id: {
+            "status": "applied",
+            "version": 2,
+            "applied_at": applied_at.to_string(),
+            "updated_at": updated_at,
+            "updated_by": STAGING_USER_ID,
+        },
+        started.application_id: {"status": "applied", "updated_at": updated_at, "updated_by": STAGING_USER_ID},
+        started.step_id: {"status": "applied", "updated_at": updated_at},
+    }
+    assert records[staged.schema_change_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value) == [
+        parent.schema_change_id
+    ]
+    assert records[staged.schema_change_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value) == (
+        operation_ids
+    )
+    assert await repository.get_staged_schema_change(branch=BRANCH_NAME) is None
+    assert await repository.get_highest_applied_version(branch=BRANCH_NAME) == AppliedSchemaChangeVersion(
+        schema_change_id=staged.schema_change_id, version=2
+    )
+    assert kept.impact_id in records
+
+
+@dataclass(frozen=True)
+class EndedApplyWriteCase:
+    name: str
+    end_apply: Callable[[SchemaChangeRepository, str], Awaitable[bool]]
+    """Ends the application of this ID as the case names it, and returns whether it wrote."""
+
+
+ENDED_APPLY_WRITE_CASES: list[EndedApplyWriteCase] = [
+    EndedApplyWriteCase(
+        name="applied",
+        end_apply=lambda repository, application_id: repository.mark_staged_applied(
+            application_id=application_id, version=1, parent_id=None, applied_at=Timestamp(), user_id=STAGING_USER_ID
+        ),
+    ),
+    EndedApplyWriteCase(
+        name="refused",
+        end_apply=lambda repository, application_id: repository.mark_staged_refused(
+            application_id=application_id, text=REFUSAL_TEXT, user_id=STAGING_USER_ID
+        ),
+    ),
+    EndedApplyWriteCase(
+        name="failed",
+        end_apply=lambda repository, application_id: repository.mark_staged_failed(
+            application_id=application_id, error=FAILURE_ERROR, user_id=STAGING_USER_ID
+        ),
+    ),
+    EndedApplyWriteCase(
+        name="failed_after_its_worker_stopped",
+        end_apply=lambda repository, application_id: repository.mark_stopped_apply_failed(
+            application_id=application_id, error=STOPPED_APPLY_ERROR, user_id=STAGING_USER_ID
+        ),
+    ),
+]
+
+
+class TestEndOfAnApplyThatIsNotRunning:
+    """Ends an apply that was refused, and the load of an applied schema change; every write is expected to change nothing."""
+
+    @pytest.fixture(scope="class")
+    async def application_ids(self, db: InfrahubDatabase, empty_database_scope_class: None) -> dict[str, str]:
+        repository = build_schema_change_repository(db=db)
+        operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+        staged = await stage_with_completed_impact(db=db, branch=BRANCH_NAME, operations=operations)
+        refused = await store_refused_apply(db=db, branch=BRANCH_NAME, schema_change_id=staged.schema_change_id)
+        load = await repository.create_schema_change(
+            branch=OTHER_BRANCH_NAME,
+            operations=operations,
+            at=Timestamp(),
+            user_id=SYSTEM_USER_ID,
+            source=SchemaChangeSource.USER,
+        )
+        return {
+            "refused_apply": refused.application_id,
+            "running_load": load.application_id,
+            "application_that_is_not_stored": MISSING_RECORD_ID,
+        }
+
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in ENDED_APPLY_WRITE_CASES])
+    @pytest.mark.parametrize("application", ["refused_apply", "running_load", "application_that_is_not_stored"])
+    async def test_end_of_an_application_that_is_not_a_running_apply_returns_false_and_writes_nothing(
+        self, db: InfrahubDatabase, application_ids: dict[str, str], application: str, case: EndedApplyWriteCase
+    ) -> None:
+        before = await read_schema_change_records(db=db)
+
+        written = await case.end_apply(build_schema_change_repository(db=db), application_ids[application])
+
+        assert written is False
+        assert await read_schema_change_records(db=db) == before
+
+
+async def test_recalculation_that_waits_for_the_start_of_an_apply_writes_nothing(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    staged = await stage_with_completed_impact(db=db, branch=BRANCH_NAME, operations=operations)
+
+    async with db.start_session() as holding_db, db.start_session() as waiting_db:
+        async with holding_db.start_transaction() as starting_db:
+            await start_apply_of_staged_schema_change(
+                db=starting_db, branch=BRANCH_NAME, schema_change_id=staged.schema_change_id
+            )
+            started = await read_schema_change_records(db=starting_db)
+            waiting = asyncio.create_task(
+                build_schema_change_impact_repository(db=waiting_db).replace_staged_impact_for_recalculation(
+                    branch=BRANCH_NAME,
+                    schema_change_id=staged.schema_change_id,
+                    at=Timestamp(),
+                    user_id=STAGING_USER_ID,
+                )
+            )
+            await wait_for_a_blocked_transaction(db=db)
+        impact_id = await asyncio.wait_for(waiting, timeout=WAITING_WRITE_DEADLINE_SECONDS)
+
+    assert impact_id is None
+    assert await read_schema_change_records(db=db) == started
+
+
+async def test_stopped_apply_failure_that_waits_for_the_apply_to_be_applied_writes_nothing(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    staged = await stage_with_completed_impact(db=db, branch=BRANCH_NAME, operations=operations)
+    started = await start_apply_of_staged_schema_change(
+        db=db, branch=BRANCH_NAME, schema_change_id=staged.schema_change_id
+    )
+
+    async with db.start_session() as holding_db, db.start_session() as waiting_db:
+        async with holding_db.start_transaction() as applying_db:
+            applied = await build_schema_change_repository(db=applying_db).mark_staged_applied(
+                application_id=started.application_id,
+                version=1,
+                parent_id=None,
+                applied_at=Timestamp(),
+                user_id=SYSTEM_USER_ID,
+            )
+            applied_records = await read_schema_change_records(db=applying_db)
+            waiting = asyncio.create_task(
+                build_schema_change_repository(db=waiting_db).mark_stopped_apply_failed(
+                    application_id=started.application_id, error=STOPPED_APPLY_ERROR, user_id=STAGING_USER_ID
+                )
+            )
+            await wait_for_a_blocked_transaction(db=db)
+        failed = await asyncio.wait_for(waiting, timeout=WAITING_WRITE_DEADLINE_SECONDS)
+
+    assert (applied, failed) == (True, False)
+    assert await read_schema_change_records(db=db) == applied_records
+
+
+@dataclass(frozen=True)
+class WriteBehindAStartCase:
+    name: str
+    write: Callable[[SchemaChangeRepository, StagedSchemaChange], Awaitable[object]]
+    """The write on the staged change that waits behind the start of an apply of it; it returns none when refused."""
+
+
+WRITE_BEHIND_A_START_CASES: list[WriteBehindAStartCase] = [
+    WriteBehindAStartCase(
+        name="second_start",
+        write=lambda repository, staged: repository.start_staged_apply(
+            schema_change_id=staged.schema_change_id,
+            branch=BRANCH_NAME,
+            at=Timestamp(),
+            branch_schema_changed_at=None,
+            user_id=STAGING_USER_ID,
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in WRITE_BEHIND_A_START_CASES])
+async def test_write_that_waits_for_the_start_of_an_apply_writes_nothing(
+    db: InfrahubDatabase, empty_database: None, case: WriteBehindAStartCase
+) -> None:
+    operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    staged = await stage_with_completed_impact(db=db, branch=BRANCH_NAME, operations=operations)
+
+    async with db.start_session() as holding_db, db.start_session() as waiting_db:
+        async with holding_db.start_transaction() as starting_db:
+            await start_apply_of_staged_schema_change(
+                db=starting_db, branch=BRANCH_NAME, schema_change_id=staged.schema_change_id
+            )
+            started = await read_schema_change_records(db=starting_db)
+            waiting = asyncio.create_task(case.write(build_schema_change_repository(db=waiting_db), staged))
+            await wait_for_a_blocked_transaction(db=db)
+        written = await asyncio.wait_for(waiting, timeout=WAITING_WRITE_DEADLINE_SECONDS)
+
+    assert written is None
+    assert await read_schema_change_records(db=db) == started

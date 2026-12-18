@@ -52,6 +52,7 @@ from infrahub.core.schema_change.staging.calculation_submitter import StagedImpa
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
 from infrahub.core.schema_change.staging.candidate_reader import StoredBranchStagingCandidateReader
 from infrahub.core.schema_change.staging.data_change_checker import StagedDataChangeChecker
+from infrahub.core.schema_change.staging.guard import StagedSchemaChangeGuard
 from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
 from infrahub.core.schema_change.staging.impact_data_change_reader import StagedImpactDataChangeReader
 from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
@@ -294,6 +295,10 @@ def build_staged_impact_calculation_submitter(
     db: InfrahubDatabase, workflow: InfrahubWorkflow
 ) -> StagedImpactCalculationSubmitter:
     return StagedImpactCalculationSubmitter(workflow=workflow, impacts=build_schema_change_impact_repository(db=db))
+
+
+def build_staged_schema_change_guard(db: InfrahubDatabase) -> StagedSchemaChangeGuard:
+    return StagedSchemaChangeGuard(schema_changes=build_schema_change_repository(db=db))
 
 
 def build_stored_branch_staging_candidate_reader(

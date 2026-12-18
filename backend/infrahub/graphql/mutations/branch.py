@@ -15,6 +15,7 @@ from infrahub.core.constants import GlobalPermissions, PermissionDecision
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.protocols import CoreProposedChange
+from infrahub.core.schema_change.factory import build_staged_schema_change_guard
 from infrahub.database import retry_db_transaction
 from infrahub.exceptions import BranchNotFoundError, MergeRecoveryRequiredError, ValidationError
 from infrahub.graphql.context import apply_external_context
@@ -400,6 +401,7 @@ class BranchMerge(Mutation):
             raise ValidationError(f"Branch '{branch_name}' has already been merged")
         if obj.status == BranchStatus.MERGING:
             raise ValidationError(f"Branch '{branch_name}' is currently being merged")
+        await build_staged_schema_change_guard(db=graphql_context.db).refuse_branch_merge(branch=branch_name)
 
         if wait_until_completion:
             await graphql_context.active_service.workflow.execute_workflow(

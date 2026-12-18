@@ -66,7 +66,11 @@ from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdat
 from infrahub.core.schema.update_coordinator import DirectMigrations, SchemaUpdateCoordinator
 from infrahub.core.schema_change.application_runner import error_text
 from infrahub.core.schema_change.enums import SchemaChangeSource
-from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_application_runner
+from infrahub.core.schema_change.factory import (
+    build_schema_candidate_builder,
+    build_schema_change_application_runner,
+    build_schema_change_repository,
+)
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.utils import count_nodes, delete_all_nodes
 from infrahub.core.validators.models.validate_migration import SchemaValidateMigrationData
@@ -1157,7 +1161,9 @@ async def update_core_schema(
         db=db,
         schema_manager=registry.schema,
         rollbacker=GraphRollbacker(db=db),
-        migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
+        migration_runner=SchemaUpdateMigrationRunner(
+            executor=MigrationExecutor.DIRECT, record_store=build_schema_change_repository(db=db)
+        ),
     )
     runner = build_schema_change_application_runner(
         db=db, executor=coordinator, default_branch_name=registry.default_branch

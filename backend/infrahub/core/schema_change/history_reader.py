@@ -54,7 +54,10 @@ class SchemaChangeListQueryResult:
 
 
 class SchemaChangeListQuery(Query):
-    """Return one page of the schema changes of a branch, the most recently created first, among the IDs and the statuses given."""
+    """Return one page of the schema changes of a branch, the most recently applied first, among the IDs and the statuses given.
+
+    A schema change that is not applied is ordered by the time it was created.
+    """
 
     name = "schema-change-list"
     type = QueryType.READ
@@ -102,12 +105,12 @@ class SchemaChangeListQuery(Query):
         query = (
             """
         WITH schema_change
-        ORDER BY schema_change.created_at DESC, schema_change.uuid DESC
+        ORDER BY coalesce(schema_change.applied_at, schema_change.created_at) DESC, schema_change.uuid DESC
         SKIP $page_offset
         LIMIT $page_limit
         OPTIONAL MATCH (schema_change)-[:%(has_parent)s]->(parent:%(schema_change_label)s)
         RETURN schema_change {.*} AS schema_change_record, parent {.*} AS parent_record
-        ORDER BY schema_change.created_at DESC, schema_change.uuid DESC
+        ORDER BY coalesce(schema_change.applied_at, schema_change.created_at) DESC, schema_change.uuid DESC
         """
             % CYPHER_NAMES
         )
@@ -792,10 +795,11 @@ class SchemaChangeHistoryReader:
         statuses: Sequence[SchemaChangeStatus] | None = None,
         ids: list[str] | None = None,
     ) -> SchemaChangeHistoryPage:
-        """Return one page of the schema changes of a branch, the most recently created first.
+        """Return one page of the schema changes of a branch, the most recently applied first.
 
-        `statuses` and `ids`, when given, each keep only the schema changes that hold one of their values; an empty
-        list keeps none. An ID of a schema change of another branch gives no schema change.
+        A schema change that is not applied is listed at the time it was created. `statuses` and `ids`, when given,
+        each keep only the schema changes that hold one of their values; an empty list keeps none. An ID of a schema
+        change of another branch gives no schema change.
         """
         list_query = await SchemaChangeListQuery.init(
             db=self.db, branch_name=branch, statuses=statuses, ids=ids, limit=limit, offset=offset

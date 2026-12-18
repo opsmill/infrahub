@@ -26,7 +26,7 @@ Proposed Change"]
 
 Nothing changes on your branch. Query it and Infrahub still returns the default branch's data as of your `branched_from`, plus your own changes, until you rebase.
 
-Infrahub blocks some actions on a branch while a merge is running, after a merge has failed, after the branch has merged, or when the branch needs a rebase. It marks each of these with a branch status. `OPEN` does not mean a branch is up to date with the default branch, and Infrahub does not require a rebase before a merge, except after an upgrade sets `NEED_UPGRADE_REBASE`. [Branch statuses](./overview.mdx#branch-statuses) lists each status with what it stops you doing and what you have to do next.
+Infrahub blocks some actions on a branch while a merge is running, after a merge has failed, after the branch has merged, or when the branch needs a rebase. It marks each of these with a branch status. `OPEN` does not mean a branch is up to date with the default branch, and Infrahub does not require a rebase before a merge, except after an upgrade sets `NEED_UPGRADE_REBASE`. [Branch statuses](./overview.mdx#branch-statuses) lists each status with what it stops you doing and what you have to do next. A [staged schema change](../schema/stage-a-schema-change.mdx#actions-refused-while-a-schema-change-is-staged) also blocks merging the branch, and schema loads and dropdown or enum changes on it unless they are forced. It sets no branch status.
 
 To see your branch's `branched_from`, open the branch details page in the web interface, or query it through GraphQL:
 

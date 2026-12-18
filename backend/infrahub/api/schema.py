@@ -55,8 +55,11 @@ from infrahub.core.schema_change.candidate import SchemaCandidateBuilder  # noqa
 from infrahub.core.schema_change.factory import (
     build_schema_candidate_builder,
     build_schema_change_application_runner,
+    build_schema_change_repository,
     build_schema_change_stager,
+    build_staged_schema_change_guard,
 )
+from infrahub.core.schema_change.staging.guard import StagedSchemaChangeGuard  # noqa: TC001
 from infrahub.core.schema_change.staging.stager import SchemaChangeStager  # noqa: TC001
 from infrahub.core.schema_change.submitted_candidate import build_candidate_from_submitted_schemas
 from infrahub.core.schema_change.validation_refusal import ValidationRefusalRenderer
@@ -442,6 +445,10 @@ def _raise_for_schema_write_permission(permission_manager: PermissionManager, br
         )
 
 
+async def get_staged_schema_change_guard(db: InfrahubDatabase = Depends(get_db)) -> StagedSchemaChangeGuard:
+    return build_staged_schema_change_guard(db=db)
+
+
 async def get_branch_status_checker(request: Request, db: InfrahubDatabase = Depends(get_db)) -> BranchStatusChecker:
     service: InfrahubServices = request.app.state.service
     return BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache))
@@ -456,6 +463,10 @@ async def load_schema(
     account_session: AccountSession = Depends(get_current_user),
     permission_manager: PermissionManager = Depends(get_permission_manager),
     context: InfrahubContext = Depends(get_context),
+    force: bool = Query(
+        default=False, description="Load the schema even when a schema change is staged on the branch."
+    ),
+    staged_change_guard: StagedSchemaChangeGuard = Depends(get_staged_schema_change_guard),
     branch_status_checker: BranchStatusChecker = Depends(get_branch_status_checker),
 ) -> SchemaUpdate:
     await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=branch)
@@ -470,7 +481,11 @@ async def load_schema(
         db=db,
         schema_manager=registry.schema,
         rollbacker=GraphRollbacker(db=db),
-        migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.WORKFLOW, workflow=service.workflow),
+        migration_runner=SchemaUpdateMigrationRunner(
+            executor=MigrationExecutor.WORKFLOW,
+            record_store=build_schema_change_repository(db=db),
+            workflow=service.workflow,
+        ),
     )
     runner = build_schema_change_application_runner(
         db=db, executor=coordinator, default_branch_name=registry.default_branch
@@ -506,6 +521,8 @@ async def load_schema(
 
         if not result.diff.all:
             return SchemaUpdate(hash=original_hash, previous_hash=original_hash, diff=result.diff, warnings=warnings)
+
+        await staged_change_guard.refuse_unless_forced(branch=stored_branch.name, force=force)
 
         # ----------------------------------------------------------
         # Validate if the new schema is valid with the content of the database

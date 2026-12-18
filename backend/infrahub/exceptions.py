@@ -601,6 +601,18 @@ class SchemaChangeStepNotFoundError(Error):
         super().__init__(self.message)
 
 
+class SchemaChangeStepNotRunningError(Error):
+    """The migrations of a step of a schema application were stopped, because the step is no longer running."""
+
+    def __init__(self, *, step_id: str) -> None:
+        self.step_id = step_id
+        self.message = (
+            f"The step {step_id} is no longer running or is not stored, so no further migration of the step runs. Its "
+            "update ended or was recovered, or its branch was deleted."
+        )
+        super().__init__(self.message)
+
+
 class SchemaChangeWithoutOperationError(Error):
     """Schema files change the schema of a branch, but no operation was built from their changes."""
 
@@ -752,6 +764,10 @@ class ValidationError(Error):
 
 class RebaseSchemaChangeRecordsError(ValidationError):
     """A rebase could not build the schema changes of its branch from the schema of the branch, or write its records."""
+
+
+class StagedSchemaChangeRefusedError(ValidationError):
+    """A change to the schema of a branch, or a merge of the branch, was refused because a schema change is staged on it."""
 
 
 class DiffError(Error):

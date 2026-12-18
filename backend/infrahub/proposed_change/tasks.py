@@ -92,6 +92,7 @@ from infrahub.exceptions import (
     RepositoryCredentialsRefusedError,
     RepositoryNotSynchronizedError,
     SchemaNotFoundError,
+    StagedSchemaChangeRefusedError,
     ValidationError,
     WorkflowOrchestrationError,
 )
@@ -259,6 +260,7 @@ async def _merge_branch_for_proposed_change(
         MergeRepositoryImportError,
         RepositoryNotSynchronizedError,
         RepositoryCredentialsRefusedError,
+        StagedSchemaChangeRefusedError,
     ) as exc:
         # Each is a refusal before the graph merge that the user can clear, not a crash.
         return Failed(message=exc.message)

@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord
     from infrahub.core.schema_change.protocols import MergeApplicationStore
+    from infrahub.core.schema_change.staging.guard import StagedSchemaChangeGuard
     from infrahub.database import InfrahubDatabase
     from infrahub.log import InfrahubLogger
 
@@ -174,6 +175,7 @@ class BranchMergeOrchestrator:
         post_merge_dispatcher: PostMergeDispatcher,
         merge_write_blocker: MergeWriteBlocker,
         merge_start_gate: MergeStartGate,
+        staged_change_guard: StagedSchemaChangeGuard,
         ipam_diff_parser: IpamDiffParser,
         diff_repository: DiffRepository,
         diff_serializer: DiffSummarySerializer,
@@ -192,6 +194,7 @@ class BranchMergeOrchestrator:
         self.post_merge_dispatcher = post_merge_dispatcher
         self.merge_write_blocker = merge_write_blocker
         self.merge_start_gate = merge_start_gate
+        self.staged_change_guard = staged_change_guard
         self.ipam_diff_parser = ipam_diff_parser
         self.diff_repository = diff_repository
         self.diff_serializer = diff_serializer
@@ -205,6 +208,8 @@ class BranchMergeOrchestrator:
         A refusal before the first write to the destination branch is raised as it is.
 
         Raises:
+            StagedSchemaChangeRefusedError: When a schema change is staged on the source branch once the merge holds the
+                global graph lock; nothing was written.
             MergeFailedError: When the merge fails after its first write, once the rollback has run; the error that
                 caused the failure is its cause.
 
@@ -228,7 +233,9 @@ class BranchMergeOrchestrator:
             raise
         try:
             self.log.info("Global graph lock acquired for merge")
-            merged = await self._merge_under_graph_lock(context=context, user_id=user_id)
+            merged = await self._merge_under_graph_lock(
+                context=context, user_id=user_id, proposed_change_id=proposed_change_id
+            )
         finally:
             await graph_lock.release()
 
@@ -258,13 +265,16 @@ class BranchMergeOrchestrator:
             schema_hash=merged.schema_hash,
         )
 
-    async def _merge_under_graph_lock(self, *, context: InfrahubContext, user_id: str) -> _GraphMergeResult:
+    async def _merge_under_graph_lock(
+        self, *, context: InfrahubContext, user_id: str, proposed_change_id: str | None
+    ) -> _GraphMergeResult:
         """Merge the graph and apply the schema steps, and roll the merge back when it fails, while the caller holds the global graph lock.
 
         The steps save the schema of the destination one at a time, so a schema load or a rebase that ran between two
         of them, or between a failure and its rollback, would read a schema that the rollback then removes.
 
         Raises:
+            StagedSchemaChangeRefusedError: When a schema change is staged on the source branch; nothing was written.
             MergeFailedError: When the merge fails after its first write, once the rollback has run.
 
         """
@@ -274,6 +284,11 @@ class BranchMergeOrchestrator:
         pre_merge_state: PreMergeState | None = None
 
         try:
+            # A staging holds the schema lock from its check of the write block to its write, so under the graph lock
+            # every staging either wrote already or is refused.
+            await self.staged_change_guard.refuse_merge(
+                branch=self.source_branch.name, proposed_change_id=proposed_change_id
+            )
             # Taken under the graph lock, which includes the schema lock, so that a schema load in flight commits
             # before this capture and the merge start.
             pre_merge_state = await self._capture_pre_merge_state()

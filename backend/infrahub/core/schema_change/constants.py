@@ -46,6 +46,27 @@ SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY = 4
 SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT = 200_000
 """How many edges that changed after the calculation of an impact, of every branch, the check for data changes reads at most."""
 
+SCHEMA_CHANGE_STAGED_REFUSED_ERROR = (
+    "A schema change is staged on branch '{branch}'. Discard it with "
+    "SchemaChangeStagedDiscard, or retry with force set to true."
+)
+"""The refusal of a schema load or a dropdown or enum change of a branch that holds a staged schema change.
+
+It names no detail of the staged schema change, which the refused user may not be allowed to view.
+"""
+
+SCHEMA_CHANGE_STAGED_BRANCH_MERGE_REFUSED_ERROR = (
+    "A schema change is staged on branch '{branch}'. Discard it with "
+    "SchemaChangeStagedDiscard before you merge the branch."
+)
+"""The refusal of a merge of a branch that holds a staged schema change."""
+
+SCHEMA_CHANGE_STAGED_PROPOSED_CHANGE_MERGE_REFUSED_ERROR = (
+    "A schema change is staged on branch '{branch}'. Discard it with "
+    "SchemaChangeStagedDiscard before you merge the proposed change."
+)
+"""The refusal of a merge of a proposed change whose source branch holds a staged schema change."""
+
 SCHEMA_CHANGE_STAGED_IMPACT_CHECK_INTERVAL_SECONDS = 5
 """How long a calculation runs its validations and counts between two reads of whether its impact is still running."""
 

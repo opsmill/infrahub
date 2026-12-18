@@ -89,10 +89,8 @@ class MigrationScheduler:
             ValueError: When a migration name has no migration class.
 
         """
-        classified = sorted((self._classify(migration=migration) for migration in migrations), key=lambda c: c.sort_key)
-        positioned = tuple(
-            PositionedMigration(position=position, migration=item.migration) for position, item in enumerate(classified)
-        )
+        classified = self._sorted(migrations=migrations)
+        positioned = self._positioned(classified=classified)
 
         phases: list[ScheduledPhase] = []
         for phase in MigrationPhase:
@@ -112,6 +110,24 @@ class MigrationScheduler:
             phases.append(ScheduledPhase(phase=phase, groups=groups))
 
         return MigrationSchedule(migrations=positioned, phases=tuple(phases))
+
+    def order(self, migrations: Sequence[SchemaUpdateMigrationInfo]) -> tuple[PositionedMigration, ...]:
+        """Give each migration the position that `schedule` gives it.
+
+        Raises:
+            ValueError: When a migration name has no migration class.
+
+        """
+        return self._positioned(classified=self._sorted(migrations=migrations))
+
+    def _sorted(self, migrations: Sequence[SchemaUpdateMigrationInfo]) -> list[_ClassifiedMigration]:
+        return sorted((self._classify(migration=migration) for migration in migrations), key=lambda c: c.sort_key)
+
+    @staticmethod
+    def _positioned(classified: Sequence[_ClassifiedMigration]) -> tuple[PositionedMigration, ...]:
+        return tuple(
+            PositionedMigration(position=position, migration=item.migration) for position, item in enumerate(classified)
+        )
 
     def _classify(self, migration: SchemaUpdateMigrationInfo) -> _ClassifiedMigration:
         migration_class = self.migration_classes.get(migration.migration_name)
