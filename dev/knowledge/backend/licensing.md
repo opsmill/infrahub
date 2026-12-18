@@ -39,10 +39,10 @@ builds them and the type checker does not cover its values. A status the API can
 Only a replacing service reports `valid` or `invalid`. Community reports `not_required`, and `unknown`
 when the service fails.
 
-The UI builds the banner from `banner` alone. The "License status" entry of the account menu and the
-License page at `/license` show on every deployment. On an edition that requires a license they read
-`status`, `kind`, `label`, `starts_at` and `ends_at`; on Infrahub Community the page shows the Community
-license instead. Their texts are in `frontend/app/src/entities/license/`.
+The UI builds the banner from `banner` alone. On every deployment, the "License" entry in the account
+menu opens the License page at `/license`. On an edition that requires a license, the menu and page use
+`status`, `kind`, `label`, `starts_at` and `ends_at`. On Infrahub Community, the page shows the Community
+license. The UI text lives in `frontend/app/src/entities/license/`.
 
 ## The license service contract
 

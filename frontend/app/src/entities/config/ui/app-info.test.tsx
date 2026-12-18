@@ -85,6 +85,22 @@ describe("AppVersion", () => {
     await expect.element(component.getByText("N/A")).toBeVisible();
   });
 
+  test("keeps the version loaded before when a refresh fails", async () => {
+    // GIVEN
+    useGetAppInfoMock.mockReturnValue({
+      data: { version: "1.8.4" },
+      isPending: false,
+      isError: true,
+    } as any);
+
+    // WHEN
+    const component = await render(<AppVersion />);
+
+    // THEN
+    await expect.element(component.getByText("v1.8.4")).toBeVisible();
+    expect(component.getByText("N/A").query()).toBeNull();
+  });
+
   test("should display version when loaded successfully", async () => {
     // GIVEN
     useGetAppInfoMock.mockReturnValue({
