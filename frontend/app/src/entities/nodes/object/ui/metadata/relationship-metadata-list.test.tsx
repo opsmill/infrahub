@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { store } from "@/shared/stores";
 
@@ -25,7 +25,11 @@ describe("RelationshipMetadataList", () => {
     is_protected: false,
   };
 
-  beforeEach(() => {
+  const initialNodeSchemas = store.get(nodeSchemasAtom);
+  const initialProfileSchemas = store.get(profileSchemasAtom);
+  const initialTemplateSchemas = store.get(templateSchemasAtom);
+
+  beforeAll(() => {
     store.set(nodeSchemasAtom, [
       generateNodeSchema({ kind: "TestPeer", name: "Peer", namespace: "Test" }),
       generateNodeSchema({ kind: "CoreAccount", name: "Account", namespace: "Core" }),
@@ -38,12 +42,21 @@ describe("RelationshipMetadataList", () => {
     ]);
   });
 
+  afterAll(() => {
+    store.set(nodeSchemasAtom, initialNodeSchemas);
+    store.set(profileSchemasAtom, initialProfileSchemas);
+    store.set(templateSchemasAtom, initialTemplateSchemas);
+  });
+
   const renderList = (metadata: NodeRelationshipMetadata) =>
     render(<RelationshipMetadataList metadata={metadata} />);
 
   it("shows a dash for each value the field does not have", async () => {
+    // GIVEN
+    const metadata = emptyMetadata;
+
     // WHEN
-    const component = await renderList(emptyMetadata);
+    const component = await renderList(metadata);
 
     // THEN
     await expect.element(component.getByText("Source")).toBeVisible();
@@ -53,12 +66,15 @@ describe("RelationshipMetadataList", () => {
   });
 
   it("links the source and the owner to their objects", async () => {
-    // WHEN
-    const component = await renderList({
+    // GIVEN
+    const metadata: NodeRelationshipMetadata = {
       ...emptyMetadata,
       source: { id: "peer-1", display_label: "Peer One", __typename: "TestPeer" },
       owner: { id: "account-1", display_label: "Ops Team", __typename: "CoreAccount" },
-    });
+    };
+
+    // WHEN
+    const component = await renderList(metadata);
 
     // THEN
     await expect
@@ -70,11 +86,14 @@ describe("RelationshipMetadataList", () => {
   });
 
   it("marks a source that is a Profile with the Profile icon", async () => {
-    // WHEN
-    const component = await renderList({
+    // GIVEN
+    const metadata: NodeRelationshipMetadata = {
       ...emptyMetadata,
       source: { id: "profile-1", display_label: "Edge profile", __typename: "ProfileTestPeer" },
-    });
+    };
+
+    // WHEN
+    const component = await renderList(metadata);
 
     // THEN
     const sourceLink = component.getByRole("link", { name: "Edge profile" });
@@ -85,11 +104,14 @@ describe("RelationshipMetadataList", () => {
   });
 
   it("marks a source that is a Template with the Template icon", async () => {
-    // WHEN
-    const component = await renderList({
+    // GIVEN
+    const metadata: NodeRelationshipMetadata = {
       ...emptyMetadata,
       source: { id: "template-1", display_label: "Edge template", __typename: "TemplateTestPeer" },
-    });
+    };
+
+    // WHEN
+    const component = await renderList(metadata);
 
     // THEN
     const sourceLink = component.getByRole("link", { name: "Edge template" });
@@ -98,8 +120,11 @@ describe("RelationshipMetadataList", () => {
   });
 
   it("shows that a protected field is protected", async () => {
+    // GIVEN
+    const metadata: NodeRelationshipMetadata = { ...emptyMetadata, is_protected: true };
+
     // WHEN
-    const component = await renderList({ ...emptyMetadata, is_protected: true });
+    const component = await renderList(metadata);
 
     // THEN
     await expect.element(component.getByText("True")).toBeVisible();

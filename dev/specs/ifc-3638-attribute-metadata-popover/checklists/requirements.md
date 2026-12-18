@@ -28,7 +28,8 @@
 
 - [x] All functional requirements have clear acceptance criteria
 - [x] User scenarios cover primary flows
-- [x] Feature meets measurable outcomes defined in Success Criteria
+- [x] Feature meets measurable outcomes defined in Success Criteria (SC-004 checked in the code, not on a running
+  stack)
 - [x] No implementation details leak into specification
 
 ## Notes
@@ -42,4 +43,5 @@
   - which page requests are extended and how their data is mapped
   - the changes to the shared mapper of the node popover
   - the tests
-- SC-004 depends on a check on a running stack that is not done yet.
+- SC-004 is checked in the code: saving the unchanged edit panel keeps the owners ([research.md](../research.md),
+  R10). It is not checked on a running stack.

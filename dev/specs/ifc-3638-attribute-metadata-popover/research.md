@@ -16,7 +16,7 @@ rows, the domain types and the mapper of the node popover ([node research](../if
     `is_protected` as its starting values (`ui/metadata/field-metadata-form.tsx`), and the object form disables a
     protected field owned by someone else (`shared/components/form/utils/isFieldDisabled.ts`). The lock icon reads
     `is_protected`.
-  - Relationship rows keep today's popover, which reads `properties`.
+  - Relationship rows keep today's rows, which read `properties`.
 - **Alternatives considered**: A new option used only by the details request. Removing the deprecated fields now,
   which would empty the edit panel and stop disabling protected fields.
 
@@ -145,14 +145,17 @@ rows, the domain types and the mapper of the node popover ([node research](../if
 
 ## R10: Saving the unchanged edit panel
 
-- **Decision**: Before the pull request is opened, check on a running stack whether saving the edit panel unchanged
-  removes owners, and report the result. No code changes for it unless the user decides so.
-- **Facts so far**:
-  - The edit panel sends `owner: null` when its owner field is empty (`ui/metadata/build-field-metadata-mutation.ts`
-    keeps null values).
+- **Decision**: Saving the edit panel unchanged keeps the owners of the attribute. This is checked in the code, not
+  on a running stack. No code changes for it.
+- **Facts**:
+  - The deprecated `owner` that fills the owner field of the panel is the attribute's own owner only when it has
+    exactly one, not copied from an object template. With several own owners, "no owner" or only inherited owners it
+    is null (`backend/infrahub/core/query/node.py::NodeListGetAttributeQuery._add_owner_to_query`).
+  - The panel then sends `owner: null`, because `ui/metadata/build-field-metadata-mutation.ts` keeps null values.
+    With one own owner it sends that owner.
   - The backend writes `owner` only when it differs from `owner_id`
-    (`backend/infrahub/core/attribute.py::BaseAttribute.from_graphql`). What `owner_id` holds for several own
-    owners, or for inherited owners only, is not known yet.
+    (`backend/infrahub/core/attribute.py::BaseAttribute.from_graphql`), and `owner_id` is loaded from the same single
+    owner. The value sent is therefore always equal to `owner_id`, and the owners do not change.
 
 ## R11: Tests
 
@@ -165,15 +168,19 @@ rows, the domain types and the mapper of the node popover ([node research](../if
   - `object-attribute-row.test.tsx`: the cases of the spec, from data in the domain's shape: each origin, "No
     owner", nothing set, several owners, a pool first among the sources, "Updated … by", a read-only attribute, and
     a null `ownership` that leaves only "Updated".
-  - `field-metadata-popover.test.tsx`: keeps the checks of the relationship content and of the frame.
+  - `field-metadata-popover.test.tsx`: keeps the checks of the frame.
+  - `relationship-metadata-list.test.tsx`, new: the checks of the relationship content, moved from
+    `field-metadata-popover.test.tsx`.
   - Browser tests in `tests/e2e/` that read the attribute popover:
     - `objects/test_object_metadata.py::test_read_only_attribute_should_not_have_metadata_edit_button` reads the
       cell "Source", which becomes a term of a description list.
-    - `tutorial/tutorials/test_tutorial_2_data_lineage_and_metadata.py` reads "Is protectedFalse", which is removed.
+    - `tutorial/tutorials/test_tutorial_2_data_lineage_and_metadata.py` reads "Is protectedFalse" and, after the
+      protection is saved, "Is protectedTrue". Both rows are removed.
     - `objects/profiles/test_profiles.py` reads "Source-" and a link to the profile.
     - `resource-manager/test_number_pool.py`, `object-template/test_template_with_profiles.py` and
       `object-template/test_template_with_number_pool.py` read a link to the pool or the profile in the popover,
-      which a closed card hides when the attribute has several sources.
+      which a closed card hides when the attribute has several sources. Only `test_template_with_number_pool.py`
+      changed: it read the pool in a table cell of the old popover.
 - **Rationale**: The component test of the row covers the popover as users view it. The mapper tests cover the
   shapes of the API without rendering.
 

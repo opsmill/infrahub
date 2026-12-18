@@ -9,7 +9,8 @@
 Users view the last update, the owners and the sources of an attribute in the info button beside it on the details
 page. The details request already selects the metadata of each attribute; it also selects the account of the last
 update, the owners and the sources. A mapper turns them into the domain types of the node popover, and the attribute
-popover renders the rows of the node popover. Relationship popovers keep today's rows.
+popover renders the rows of the node popover. Relationship popovers keep today's rows, with the width of the
+attribute popover.
 
 The change is in the frontend only. It is stacked on the node metadata popover and reuses its rows, its types and
 its mapper.
@@ -46,7 +47,7 @@ for each attribute ([research.md](research.md), R3).
 | I. Schema-driven integrity | Pass | The mapper takes the generated types of the attribute's metadata. No generated file changes by hand |
 | II. Branch-safe by default | Pass | The details request keeps sending the branch and the date, and both are in its key |
 | III. Type safety | Pass | `NodeAttributeWithMetadata` requires the new fields. No `any`, `as` or `!` in new code |
-| IV. Test discipline | Pass | Mapper and request tests, the component test of the attribute row, browser tests updated |
+| IV. Test discipline | Pass | Mapper and request tests, the component test of the attribute row, browser tests updated and passed in CI |
 | V. Query performance | Pass, with a risk | No added request. The added fields reach the object form, the profiles and the template picker too (R3) |
 | VI. Security | Pass | Read only. The API decides what a user can read |
 | VII. Simplicity | Pass | Reuses the rows and the mapper of the node popover. One frame for every field popover |
@@ -103,7 +104,8 @@ tests/e2e/                                    # changed: the tests listed in res
 ```
 
 Each new or changed mapper has its `.test.ts` file next to it. The component test of the attribute row covers the
-attribute popover, and the test of `FieldMetadataPopover` keeps covering the relationship rows.
+attribute popover, the test of `FieldMetadataPopover` covers the frame, and the new
+`relationship-metadata-list.test.tsx` covers the relationship rows.
 
 **Structure Decision**: Everything stays in `entities/nodes/object`, which owns the details page, the node popover
 and its rows.
@@ -158,14 +160,15 @@ and its rows.
    and change `FieldMetadata` and the relationship callers.
 6. Add `AttributeMetadataList`, use it in `ObjectAttributeRow`, and rewrite the attribute row's component test.
 7. Update the browser tests.
-8. Run the check of the edit panel in [quickstart.md](quickstart.md) and report the result (R10).
+8. Check whether saving the unchanged edit panel keeps the owners, and report the result (R10). Done in the code:
+   it keeps them.
 
 ## Risks
 
 | Risk | What reduces it |
 | --- | --- |
 | The template picker and the object form get slower with the added fields | Not measured. The fields are small, and a separate request stays possible if a page is measured as slow |
-| Saving the unchanged edit panel removes owners | The check of step 8, reported before the pull request is opened |
+| Saving the unchanged edit panel removes owners | Checked in the code in step 8: it keeps them (R10) |
 | A browser test looks for a pool or a profile link that a closed card now hides | The tests of R11 are run and changed in step 7 |
 | The owners API changes its names before it merges | The mappers and the shared fragment are the only places that know them |
 | The backend branch rewrites its history when it updates | Move only the frontend commits with `git rebase --onto`, as for the rest of the stack |

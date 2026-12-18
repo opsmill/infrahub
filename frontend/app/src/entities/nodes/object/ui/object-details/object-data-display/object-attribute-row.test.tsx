@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { store } from "@/shared/stores";
@@ -75,7 +75,10 @@ const linkNames = (component: Awaited<ReturnType<typeof render>>) =>
     .map((link) => link.textContent?.trim());
 
 describe("ObjectAttributeRow", () => {
-  beforeEach(() => {
+  const initialNodeSchemas = store.get(nodeSchemasAtom);
+  const initialProfileSchemas = store.get(profileSchemasAtom);
+
+  beforeAll(() => {
     store.set(nodeSchemasAtom, [
       generateNodeSchema({ kind: "CoreAccountGroup", name: "AccountGroup", namespace: "Core" }),
       generateNodeSchema({ kind: "CoreAccount", name: "Account", namespace: "Core" }),
@@ -89,6 +92,11 @@ describe("ObjectAttributeRow", () => {
         namespace: "Profile",
       }),
     ]);
+  });
+
+  afterAll(() => {
+    store.set(nodeSchemasAtom, initialNodeSchemas);
+    store.set(profileSchemasAtom, initialProfileSchemas);
   });
 
   it("shows the metadata icon while the pointer is over the row", async () => {
@@ -130,19 +138,20 @@ describe("ObjectAttributeRow", () => {
 
   describe("metadata popover", () => {
     it("shows the last update, then the owners, then the source, under the label", async () => {
+      // GIVEN
+      const attributeData = generateNodeAttributeWithMetadata({
+        updated_at: "2026-12-02T10:00:00Z",
+        updated_by: JANE,
+        ownership: {
+          status: "owners",
+          origin: { from: "profile", node: PROFILE },
+          owners: { nodes: [SECURITY, NETOPS], deletedCount: 0 },
+        },
+        sources: { nodes: [REPOSITORY], deletedCount: 0 },
+      });
+
       // WHEN
-      const component = await openPopover(
-        generateNodeAttributeWithMetadata({
-          updated_at: "2026-12-02T10:00:00Z",
-          updated_by: JANE,
-          ownership: {
-            status: "owners",
-            origin: { from: "profile", node: PROFILE },
-            owners: { nodes: [SECURITY, NETOPS], deletedCount: 0 },
-          },
-          sources: { nodes: [REPOSITORY], deletedCount: 0 },
-        })
-      );
+      const component = await openPopover(attributeData);
 
       // THEN
       const popover = component.getByTestId("metadata-tooltip");
@@ -163,10 +172,11 @@ describe("ObjectAttributeRow", () => {
     });
 
     it("shows one Updated row and no protection row", async () => {
+      // GIVEN
+      const attributeData = generateNodeAttributeWithMetadata({ is_protected: true });
+
       // WHEN
-      const component = await openPopover(
-        generateNodeAttributeWithMetadata({ is_protected: true })
-      );
+      const component = await openPopover(attributeData);
 
       // THEN
       const popover = component.getByTestId("metadata-tooltip");
@@ -236,10 +246,11 @@ describe("ObjectAttributeRow", () => {
     });
 
     it("shows a dash for the owners and the source when nothing is set", async () => {
+      // GIVEN
+      const attributeData = generateNodeAttributeWithMetadata({ ownership: { status: "not-set" } });
+
       // WHEN
-      const component = await openPopover(
-        generateNodeAttributeWithMetadata({ ownership: { status: "not-set" } })
-      );
+      const component = await openPopover(attributeData);
 
       // THEN
       expect(
@@ -248,8 +259,11 @@ describe("ObjectAttributeRow", () => {
     });
 
     it("shows only the update when the attribute has no ownership", async () => {
+      // GIVEN
+      const attributeData = generateNodeAttributeWithMetadata({ ownership: null });
+
       // WHEN
-      const component = await openPopover(generateNodeAttributeWithMetadata({ ownership: null }));
+      const component = await openPopover(attributeData);
 
       // THEN
       expect(
@@ -278,11 +292,15 @@ describe("ObjectAttributeRow", () => {
     });
 
     it("shows the label of a read-only attribute without the edit button", async () => {
+      // GIVEN
+      const readOnlySchema = generateAttributeSchema({
+        name: "name",
+        label: "Name",
+        read_only: true,
+      });
+
       // WHEN
-      const component = await openPopover(
-        generateNodeAttributeWithMetadata(),
-        generateAttributeSchema({ name: "name", label: "Name", read_only: true })
-      );
+      const component = await openPopover(generateNodeAttributeWithMetadata(), readOnlySchema);
 
       // THEN
       const popover = component.getByTestId("metadata-tooltip");

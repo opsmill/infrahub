@@ -55,7 +55,7 @@ Then check:
   profile gives owners, and the badge among the sources.
 - An attribute whose value a number pool allocated lists the pool first among its sources.
 - A read-only attribute, such as a computed one, shows its label and no Edit button.
-- The info button of a relationship still shows today's popover.
+- The info button of a relationship still shows today's rows, in a popover as wide as the attribute popover.
 
 ## Check the edit panel
 
@@ -70,11 +70,12 @@ query {
 }
 ```
 
-Report whether the 2 owners are still there. Repeat with an attribute that only inherits its owners.
+Report whether the 2 owners are still there. Repeat with an attribute that only inherits its owners. The code says
+that the owners stay ([research.md](research.md), R10); this check on a running stack is not done yet.
 
 ## Run the tests
 
 ```bash
-cd frontend/app && pnpm test src/entities/nodes/object
+pnpm --dir frontend/app test src/entities/nodes/object
 uv run pytest -c tests/e2e/pytest.ini tests/e2e/objects/test_object_metadata.py -s --pdb
 ```

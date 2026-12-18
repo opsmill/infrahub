@@ -161,19 +161,22 @@ value from a repository, open the info button beside it, and compare the rows wi
   - a number pool first among 2 sources
   - a read-only attribute: the label and no Edit button
   - no "Is protected", "Update time" or "Updated at" row (depends on T019)
-- [ ] T021 [P] [US1] Update the browser tests of [research.md](research.md), R11 (depends on T019):
+- [X] T021 [P] [US1] Update the browser tests of [research.md](research.md), R11 (depends on T019):
   - `tests/e2e/objects/test_object_metadata.py::test_read_only_attribute_should_not_have_metadata_edit_button`:
     replace the cell "Source" with `get_by_text("Source", exact=True)` inside the popover
   - `tests/e2e/tutorial/tutorials/test_tutorial_2_data_lineage_and_metadata.py`: replace the check of
-    "Is protectedFalse" with the check of the "Source" row, which shows whatever owners the demo data sets; keep the
-    screenshot calls
+    "Is protectedFalse" with the check of the "Source" row, which shows whatever owners the demo data sets; replace
+    the check of "Is protectedTrue" after the save by opening the edit panel again from the popover and checking that
+    "is protected" is checked; keep the screenshot calls
   - `tests/e2e/objects/profiles/test_profiles.py`, `tests/e2e/resource-manager/test_number_pool.py`,
     `tests/e2e/object-template/test_template_with_profiles.py`,
     `tests/e2e/object-template/test_template_with_number_pool.py`: run each, and where the link to the pool or the
-    profile sits in a closed card, select "N sources" first
+    profile sits in a closed card, select "N sources" first. Only `test_template_with_number_pool.py` changed: it read
+    the pool in a table cell, and now reads the link to the pool inside the popover
+  - The browser tests passed in CI on the pull request (`E2E-testing-pytest-playwright`, all 5 groups)
 
 **Checkpoint**: User story 1 works: the attribute popover shows the owners, their origin and the sources, and
-relationship popovers are unchanged.
+relationship popovers keep today's rows (FR-012).
 
 ---
 
@@ -182,10 +185,11 @@ relationship popovers are unchanged.
 - [X] T022 Run the frontend CI gate from `frontend/app/AGENTS.md`: `cd frontend && pnpm exec biome ci .`,
   `cd frontend/app && pnpm knip`, `pnpm exec betterer ci` and `pnpm test`, and fix what they report. Run
   `pnpm exec betterer` once to record the type names that change in the messages of existing errors
-- [ ] T023 Run the browser tests changed in T021 with `--pdb`, as `AGENTS.md` describes
+- [ ] T023 Run the browser tests changed in T021 with `--pdb`, as `AGENTS.md` describes. Not run locally; they
+  passed in CI (T021)
 - [ ] T024 Run the checks of [quickstart.md](quickstart.md) on the stack of T002, including "Check the edit panel",
   and report to the user whether saving the unchanged edit panel keeps the owners. Change no code for it unless the
-  user decides so
+  user decides so. Checked in the code instead of on a stack: it keeps them ([research.md](research.md), R10)
 
 ---
 
@@ -209,5 +213,5 @@ After T014:  T015 (popover test) | T016 (field-metadata.tsx) | T018 (attribute-m
 ## Implementation Strategy
 
 The feature is one story, so the MVP is the whole task list. Suggested commit points, when the user asks for commits:
-after the foundational phase, after T017 (the frame, with relationship popovers unchanged), and after T021. Report the
+after the foundational phase, after T017 (the frame, with relationship popovers keeping today's rows), and after T021. Report the
 result of T024 before the pull request is opened.

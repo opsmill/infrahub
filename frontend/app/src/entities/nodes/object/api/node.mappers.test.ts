@@ -61,19 +61,20 @@ const device = (
 
 describe("mapToNodeObjectWithMetadata", () => {
   it("maps the owners of an attribute with their origin, and its sources, in the order Infrahub returns them", () => {
-    // WHEN
-    const node = mapToNodeObjectWithMetadata(
-      device(
-        attribute({
-          ownership: {
-            origin: OwnerOrigin.PROFILE,
-            origin_node: PROFILE,
-            owners: [SECURITY, NETOPS],
-          },
-          sources: [REPOSITORY, PROFILE],
-        })
-      )
+    // GIVEN
+    const response = device(
+      attribute({
+        ownership: {
+          origin: OwnerOrigin.PROFILE,
+          origin_node: PROFILE,
+          owners: [SECURITY, NETOPS],
+        },
+        sources: [REPOSITORY, PROFILE],
+      })
     );
+
+    // WHEN
+    const node = mapToNodeObjectWithMetadata(response);
 
     // THEN
     expect(node.description).toMatchObject({
@@ -89,12 +90,13 @@ describe("mapToNodeObjectWithMetadata", () => {
   });
 
   it("maps an attribute set to no owner on itself to no owner, set on itself", () => {
-    // WHEN
-    const node = mapToNodeObjectWithMetadata(
-      device(
-        attribute({ ownership: { origin: OwnerOrigin.SELF, origin_node: DEVICE, owners: [] } })
-      )
+    // GIVEN
+    const response = device(
+      attribute({ ownership: { origin: OwnerOrigin.SELF, origin_node: DEVICE, owners: [] } })
     );
+
+    // WHEN
+    const node = mapToNodeObjectWithMetadata(response);
 
     // THEN
     expect(node.description).toMatchObject({
@@ -103,14 +105,15 @@ describe("mapToNodeObjectWithMetadata", () => {
   });
 
   it("maps owners that an attribute takes from its node to the object origin", () => {
-    // WHEN
-    const node = mapToNodeObjectWithMetadata(
-      device(
-        attribute({
-          ownership: { origin: OwnerOrigin.OBJECT, origin_node: DEVICE, owners: [NETOPS] },
-        })
-      )
+    // GIVEN
+    const response = device(
+      attribute({
+        ownership: { origin: OwnerOrigin.OBJECT, origin_node: DEVICE, owners: [NETOPS] },
+      })
     );
+
+    // WHEN
+    const node = mapToNodeObjectWithMetadata(response);
 
     // THEN
     expect(node.description).toMatchObject({
@@ -119,8 +122,11 @@ describe("mapToNodeObjectWithMetadata", () => {
   });
 
   it("keeps a null ownership as null", () => {
+    // GIVEN
+    const response = device(attribute({ ownership: null }));
+
     // WHEN
-    const node = mapToNodeObjectWithMetadata(device(attribute({ ownership: null })));
+    const node = mapToNodeObjectWithMetadata(response);
 
     // THEN
     expect(node.description).toMatchObject({ ownership: null });

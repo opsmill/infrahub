@@ -29,15 +29,15 @@ the attribute inherits, or an attribute that is set to no owner.
 **Why this priority**: It is the only story of this feature. The node popover already answers the same questions for
 the whole node.
 
-**Independent Test**: Open the details page of a device whose `name` attribute takes 2 owners from a profile and its
-value from a repository, open the info button beside `name`, and compare the rows with what is set.
+**Independent Test**: Open the details page of a device whose `description` attribute takes 2 owners from a profile
+and its value from a repository, open the info button beside `description`, and compare the rows with what is set.
 
 **Acceptance Scenarios**:
 
-1. **Given** a device whose `name` attribute takes 2 owners from a profile and its value from a repository, **When**
-   the engineer opens the info button beside `name`, **Then** the popover shows the label of the attribute, then, in
-   this order: "Updated" with the time since the change, the account that made it and the exact date, "2 owners", and
-   the repository as its source.
+1. **Given** a device whose `description` attribute takes 2 owners from a profile and its value from a repository,
+   **When** the engineer opens the info button beside `description`, **Then** the popover shows the label of the
+   attribute, then, in this order: "Updated" with the time since the change, the account that made it and the exact
+   date, "2 owners", and the repository as its source.
 2. **Given** that popover is open, **When** the engineer selects "2 owners", **Then** a card opens inside the popover,
    under the row. It says "Inherited from" with the badge of the profile, then lists both owners, each with the icon
    of its kind and a link to its page.
@@ -49,8 +49,8 @@ value from a repository, open the info button beside `name`, and compare the row
    popover, **Then** the owner row and the source row each show "-".
 6. **Given** an attribute whose value a number pool tracks and that has another source, **When** the engineer opens
    the card of the source row, **Then** the number pool is the first source in the card.
-7. **Given** an attribute that users cannot edit, **When** the engineer opens its popover, **Then** the popover shows
-   the label of the attribute and no Edit button.
+7. **Given** a read-only attribute, such as a computed one, **When** the engineer opens its popover, **Then** the
+   popover shows the label of the attribute and no Edit button.
 
 ---
 
@@ -75,7 +75,8 @@ value from a repository, open the info button beside `name`, and compare the row
   sources of that attribute of the profile or the template, not the ones that it gives to other nodes.
 - **Saving the edit panel**: The Edit button still opens today's edit panel, with one owner, one source and "is
   protected". When an attribute has several owners, or only inherited owners, that panel shows no owner. Saving it
-  may then remove the owners set on the attribute. This is to be checked before the pull request is opened (SC-004).
+  unchanged keeps the owners: checked in the code, not on a running stack ([research.md](research.md), R10;
+  SC-004).
 
 ## Requirements *(mandatory)*
 
@@ -86,7 +87,8 @@ value from a repository, open the info button beside `name`, and compare the row
 - **FR-001**: Users MUST be able to open the new popover from the info button beside every attribute on the details
   pages that show one today.
 - **FR-002**: The popover MUST always start with the label of the attribute. It MUST show the Edit button beside the
-  label only when users can edit the attribute.
+  label unless the attribute is read-only. Without the permission to update the object, the Edit button MUST show
+  disabled, as it does today.
 
 #### Rows
 
@@ -123,7 +125,9 @@ value from a repository, open the info button beside `name`, and compare the row
   load with the details page.
 - **FR-011**: The lock icon beside a protected attribute and the edit panel that the Edit button opens MUST behave as
   they do today.
-- **FR-012**: The info buttons of relationships, and of the Profiles and Groups card, MUST keep today's popover.
+- **FR-012**: The info buttons of relationships, and of the Profiles and Groups card, MUST keep today's rows. Their
+  popover MUST have the width of the attribute popover, 20 rem (R9). The popover of a read-only relationship with one
+  peer MUST start with the label of the relationship, as every attribute popover does.
 
 ### Key Entities
 
