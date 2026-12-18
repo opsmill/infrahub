@@ -1,0 +1,31 @@
+backend/infrahub/trigger/schema_loader.py
+  s_2c7fd7e5ec2e6c::t_234fe92f79f7b6 1-4,5-7,9-18,20,22-25,27,31
+  s_ae03038a2f95ca::t_04a7196cd7fed1 8,19,21,26,28-30
+backend/tests/component/trigger/test_schema_loader.py
+  s_2c7fd7e5ec2e6c::t_4c284d58aded33 1-36,38-52,54-57
+  s_ae03038a2f95ca::t_9dc3f0186f6402 37,53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "42ace78319004389436a718875245164d68b9955",
+  "prompts": {},
+  "sessions": {
+    "s_2c7fd7e5ec2e6c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f9941fc9-a209-4134-9330-dcfaa6ad5d97",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    },
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
