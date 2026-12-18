@@ -1,47 +1,153 @@
 # Review instructions
 
-## What Important means here
+These rules apply to every reviewer of this repository: Cubic (through the custom agent in
+`cubic.yaml`), the `reviewing-pull-requests` skill, Claude Code Review and Copilot. They collect the
+review rules from `AGENTS.md`, `backend/AGENTS.md`, `docs/AGENTS.md` and `dev/guidelines/`. Those
+files explain the reasons; this file says what to report and how to rate it.
 
-Reserve Important for findings that would break behavior or data: incorrect logic, a migration that is not backward compatible, a GraphQL or REST change that breaks existing clients, and a missing permission check. Style, naming and refactoring suggestions are Nit at most.
+## Severity
 
-## Cap the nits
+Use two levels. In Cubic, Important is P0 or P1, and Nit is P3.
 
-Report at most five Nits. Put any further small points in one list at the end of the summary, so they are recorded without becoming findings.
+- **Important**: the change breaks behavior or data, or breaks a rule under "Never accept" below.
+  Examples: incorrect logic, a migration that is not backward compatible, a GraphQL or REST change
+  that breaks existing clients, a missing permission check, a query that loses or duplicates rows.
+- **Nit**: style, naming, refactoring, a missing docs update, a language problem. Report at most
+  five Nits. Put any further small points in one list at the end of the summary.
+
+A finding about behavior cites `file:line` in the source, not an inference from a name.
+
+## Scope
+
+- Report what this pull request introduces or makes reachable. Do not report a defect in code the
+  pull request does not change, unless the change makes it reachable or worse.
+- List at most three older defects, in one short list at the end of the summary, marked as older.
+  They are never Important for this pull request.
 
 ## Do not report
 
-- What CI already checks: ruff, mypy, Biome, rumdl, vale and stale generated files
-- The generated files listed in `AGENTS.md`
+- What CI already checks: ruff, ty, mypy, Biome, rumdl, vale and stale generated files
+- The generated files listed under "Generated Files" in `AGENTS.md`
 - Changes inside the `python_sdk/` and `frontend/packages/schema-visualizer/` submodules
 
-## Always check
+## Name in the summary
 
-- Name in the summary any change that `AGENTS.md` says needs agreement first: database schema or migrations, the GraphQL schema, new dependencies, CI workflows, and authentication or permissions.
-- Name in the summary a graph migration that this pull request adds and whose only step is to create an index that `backend/infrahub/core/graph/index.py` declares. The API server creates every declared index when it starts, so neither the migration nor its `GRAPH_VERSION` bump is needed. See [Database Indexes](dev/knowledge/backend/database-indexes.md#add-a-missing-index).
-- Name in the summary a pull request that adds or alters a database query, or changes per-request work (a loop of database calls, batching, caching, or cost that grows with stored data), without a benchmark that covers the changed path. Add or extend one when coverage is missing, accept a benchmark in `backend/tests/query_benchmark/` when the description says why it cannot run in CI, and a change that only renames, moves or reformats a query needs no benchmark. See [Writing benchmarks](dev/guides/backend/writing-benchmarks.md).
+Name any change that needs agreement before it merges, from the "Ask First" lists of `AGENTS.md`
+and `backend/AGENTS.md`:
+
+- Database schema or migration changes, and new database indexes
+- Core schema definition changes
+- GraphQL schema changes, and new GraphQL queries or mutations
+- New REST endpoints
+- New dependencies
+- CI/CD workflow changes
+- Authentication or authorization changes
+- Edits to files installed from another repository: `.agents/skills/speckit-*`, the skills in
+  `skills-lock.json`, `.specify/extensions/`
+
+Also name:
+
+- A graph migration whose only step is to create an index that `backend/infrahub/core/graph/index.py`
+  declares. The API server creates every declared index when it starts, so neither the migration nor
+  its `GRAPH_VERSION` bump is needed. See
+  [Database Indexes](dev/knowledge/backend/database-indexes.md#add-a-missing-index).
+- A change that adds or alters a database query, or changes per-request work (a loop of database
+  calls, batching, caching, or cost that grows with stored data), without a benchmark that covers
+  the changed path. Accept a benchmark in `backend/tests/query_benchmark/` when the description says
+  why it cannot run in CI. A change that only renames, moves or reformats a query needs no
+  benchmark. See [Writing benchmarks](dev/guides/backend/writing-benchmarks.md).
+
+## Never accept (Important)
+
+From the "Never Do" lists of `AGENTS.md` and `backend/AGENTS.md`:
+
+- A Cypher query built with values in its text instead of parameters
+- Synchronous I/O on the event loop (file or `/proc` reads, `psutil` calls) instead of
+  `asyncio.to_thread`
+- A manual edit to a generated file, including `backend/infrahub/core/schema/generated/`
+- A test that is skipped, quarantined, marked as an expected failure or deselected to hide
+  flakiness
+- A secret, API key or credential in the change
+- A submodule pointer to a commit that is not pushed to the submodule's repository
+
+## Backend checks
+
+- **Migrations** (`dev/guidelines/backend/checklist.md`): a new migration in
+  `backend/infrahub/core/migrations/graph/` bumps `GRAPH_VERSION` in
+  `backend/infrahub/core/graph/__init__.py`, sets `minimum_version` to the previous version, and
+  batches any deletion or rewrite of an unbounded number of nodes. Report a gap as Important.
+- **Indexes** (`dev/knowledge/backend/database-indexes.md`): a new or changed query that selects
+  vertices or edges by a property has an index on that property for every label or edge type it
+  reads, declared in the same change.
+- **Row order** (`dev/knowledge/backend/cypher-runtimes.md`): when a result depends on row order
+  (`head(collect())` after `ORDER BY`, a `LIMIT` that keeps the first rows), the `ORDER BY` is
+  directly before the clause that uses the order. A test or fixture that sets the parallel runtime
+  is Important.
+- **Queries per item** (`dev/guidelines/backend/checklist.md`, "N+1 query patterns"): the same
+  query made once per item in a loop, when one set-based query would do. Important when the loop
+  is unbounded.
+- **Exceptions** (`dev/guidelines/backend/exceptions.md`): a bare `except:` or a broad
+  `except Exception` without a comment that says why no narrower type works; an exception
+  silenced with `pass`; `asyncio.CancelledError` counted as a success.
+- **Settings** (`backend/AGENTS.md`): a new `INFRAHUB_*` setting is missing from the
+  `environment:` block of `development/docker-compose.yml`. CI checks the root
+  `docker-compose.yml`.
+- **Permissions** (`dev/knowledge/backend/permissions.md`): a new mutation, query or endpoint that
+  reads or changes data without the permission check its neighbors have. Important.
+
+## Tests
+
+From `dev/guidelines/backend/testing.md`:
+
+- New behavior has a test at the smallest tier that can detect the failure: unit, component,
+  functional or integration. A database query and its result mapping are tested against the real
+  database, not with fabricated `QueryResult` rows.
+- A unit test that asserts the text of a Cypher query is a Nit, with the behavior to test instead.
+- A test that only checks third-party behavior (Pydantic constraints, settings plumbing) is a Nit.
+- A test name, comment or docstring that cites an issue number, a GitHub URL or a Jira ticket is a
+  Nit.
+
+## Pull request
+
+- A user-visible change, UI styling included, has a towncrier fragment in `changelog/`. Agent-doc,
+  CI-config and test-only changes do not need one. A missing fragment is a Nit.
+- The title follows `<type>: <short description> [<issue reference>]`
+  (`dev/guidelines/pull-requests.md`). A wrong title is a Nit.
 
 ## Product and user impact
 
 For a change users can see in the UI, the API, the CLI or the documentation, also report:
 
-- Product: the pull request does more than one thing, or leaves out something its linked issue asks for.
-- User: an empty state, error message or permission denial that does not tell the user what happened and what to do next.
+- Product: the pull request does more than one thing, or leaves out something its linked issue asks
+  for.
+- User: an empty state, error message or permission denial that does not tell the user what happened
+  and what to do next.
 
 ## Repeated UI blocks
 
 In a frontend change, look for a UI block that now exists in more than one place:
 
-- A new component or block that repeats an existing one with different values, such as another kind, action or tab. Report it as a Nit and name the existing one by `file:line`.
-- A change to a block that also exists in other files. Search for the block's test ID, label or class string, and for any component or hook it uses that few other files import, because a copy made for another value can have a different label and no test ID. Rate a copy the change missed like any other behavior finding, and the same edit made by hand in several copies as a Nit.
+- A new component or block that repeats an existing one with different values, such as another
+  kind, action or tab. Report it as a Nit and name the existing one by `file:line`.
+- A change to a block that also exists in other files. Search for the block's test ID, label or
+  class string, and for any component or hook it uses that few other files import. Rate a copy the
+  change missed like any other behavior finding, and the same edit made by hand in several copies
+  as a Nit.
 
 `dev/guidelines/frontend/component-patterns.md` says when to extract a shared component.
 
-## Evidence
-
-A finding about behavior cites `file:line` in the source, not an inference from a name.
-
 ## Docs
 
-For a change to `docs/` or to behavior a user can see, check the docs against `.agents/skills/opsmill-product-writing-infrahub-docs/rules/_checklist.md` and the rule files it links. Skip the checklist items about the writing workflow, such as the checks file, the gates and the "Rules read" line.
+For a change to `docs/` or to behavior a user can see, check the docs against the "Never Do" list of
+`docs/AGENTS.md` and, when it is installed, against
+`.agents/skills/opsmill-product-writing-infrahub-docs/rules/_checklist.md` and the rule files it
+links. Skip the checklist items about the writing workflow, such as the checks file, the gates and
+the "Rules read" line. Check factual claims against the code on the branch the pull request targets.
 
-A missing docs update and a language problem are Nit at most and share the five-Nit cap. Rank a docs sentence that the code contradicts first, then a missing docs update, then language. Two docs problems are Important: a missing `COPY` line in `development/Dockerfile` that breaks the container image build, and customer or personal data in the docs.
+A missing docs update and a language problem are Nit at most and share the five-Nit cap. Rank a docs
+sentence that the code contradicts first, then a missing docs update, then language. Three docs
+problems are Important:
+
+- A missing `COPY` line in `development/Dockerfile` that breaks the container image build
+- Customer or personal data in the docs
+- A published page deleted or renamed without a redirect entry in `docs/redirects-pending/`

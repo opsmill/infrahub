@@ -8,6 +8,10 @@ Please see our [Development Docs](https://docs.infrahub.app/development/) for a 
 
 We maintain a [list of issues that are appropriate to newcomers](https://github.com/opsmill/infrahub/issues?q=is:open+is:issue+label:type/newcomers) to the Infrahub development community. This is a great place to get started!
 
+## Code review
+
+Cubic reviews pull requests automatically. The rules it applies are in [`REVIEW.md`](./REVIEW.md): the severity levels, what not to report, the changes that need agreement before they merge and the changes that are never accepted. [`cubic.yaml`](./cubic.yaml) links `REVIEW.md` to a custom Cubic review agent, and the `reviewing-pull-requests` skill applies the same file when an agent reviews a pull request locally. Cubic reads `cubic.yaml` from the default branch, and reads `REVIEW.md` from the pull request, so a change to `REVIEW.md` applies to the review of the pull request that makes it.
+
 ## Bug pipeline slash commands
 
 Infrahub ships an AI-assisted bug-fixing pipeline built on [GitHub Agentic Workflows](https://github.github.com/gh-aw/). Contributors and maintainers drive it from GitHub by posting slash commands on issues and pull requests. Each command triggers one agent; agents pass state to each other through markers (`AGENT_ANALYSIS_COMPLETE`, `AGENT_TEST_COMPLETE`, `AGENT_FIX_COMPLETE`, `AGENT_REVIEW_VERDICT: …`) embedded in issue comments and PR bodies. The reviewer is **not** invoked via a slash command — it runs automatically when a pipeline PR is opened or updated.

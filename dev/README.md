@@ -142,6 +142,10 @@ folder, which is not a command.
 The `/reviewing-pull-requests <PR>` skill in [../.agents/skills/](../.agents/skills/) reviews a pull
 request in a subagent that has not seen the conversation, with the rules in
 [REVIEW.md](../REVIEW.md). `AGENTS.md` asks agents to run it after opening a pull request.
+Cubic applies the same file to every pull request on GitHub, through the custom review agent that
+[cubic.yaml](../cubic.yaml) declares. Write a new review rule in `REVIEW.md` so that both reviewers
+apply it, and keep the file under 10,000 characters, the limit Cubic applies to a custom agent's
+description and linked files together.
 
 A hook makes it run after every `gh pr create`, and again when pushes add 300 or more changed lines
 to an open pull request since its last automatic review. The hook is off by default and runs only
