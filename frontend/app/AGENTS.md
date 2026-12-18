@@ -19,7 +19,6 @@ cd frontend/app && pnpm install    # Install app dependencies only (submodule mu
 cd frontend/app && pnpm dev        # Start dev server
 cd frontend/app && pnpm build      # Production build
 cd frontend/app && pnpm test       # Run unit tests
-cd frontend/app && pnpm test src/entities/checks  # Run the tests of some folders; `pnpm test -- <folders>` ignores them and runs everything
 cd frontend && pnpm biome:fix      # Format and lint the whole workspace (app + packages/*)
 cd frontend/app && pnpm codegen && pnpm codegen:graphql  # Generate GraphQL types
 cd frontend/app && pnpm codegen:openapi                  # Generate REST types
