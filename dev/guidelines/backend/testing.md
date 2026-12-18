@@ -151,6 +151,11 @@ Give a branch a divergent schema in production order. Register an edited schema 
 
 When several tests or parametrized cases read the same schema and data, put them in a class and build that data once in `@pytest.fixture(scope="class")` fixtures on the `_scope_class` fixture variants, then vary the query per method or case. A function-scoped schema or data fixture runs again for every test and every parametrized case. A class-scoped fixture cannot request a function-scoped one, so a schema fixture without a `_scope_class` variant needs one added beside it. `backend/tests/component/graphql/metadata/test_graphql_query_metadata.py::TestMetadataFilters` follows this pattern; the fixture chain is in [Backend Testing — Schema Fixtures](../../knowledge/backend/testing.md#schema-fixtures).
 
+Tests in the same class may run in sequence and build on state created by earlier methods. Use
+this pattern to avoid repeating expensive setup or to exercise successive changes to the same data.
+Keep ordering dependencies within the class. During review, accept intentional ordering within a
+class. See [Parallel execution and database isolation](../../knowledge/backend/testing.md#parallel-execution-and-database-isolation).
+
 ## Pin settings the test depends on
 
 `config.SETTINGS` is populated from `INFRAHUB_*` environment variables at process start, so values exported in the developer's shell leak into the test process. Any test whose behavior depends on a settings field must pin it in a save/restore fixture (set the value, `yield`, restore the original) — see `import_every_remote_branch` in `backend/tests/integration/git/conftest.py`. Never assume a field holds its default.
