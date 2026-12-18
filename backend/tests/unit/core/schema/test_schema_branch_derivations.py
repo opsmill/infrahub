@@ -890,9 +890,16 @@ def test_manage_object_template_schemas_returns_the_relationship_it_removes(
     assert schema.manage_object_template_schemas() == test_case.expected
 
 
-def _hierarchy_relationship(*, name: str, peer: str) -> RelationshipSchema:
+def _hierarchy_relationship(*, name: str, peer: str, optional: bool = True, min_count: int = 0) -> RelationshipSchema:
     cardinality = RelationshipCardinality.ONE if name == "parent" else RelationshipCardinality.MANY
-    return RelationshipSchema(name=name, peer=peer, kind=RelationshipKind.HIERARCHY, cardinality=cardinality)
+    return RelationshipSchema(
+        name=name,
+        peer=peer,
+        kind=RelationshipKind.HIERARCHY,
+        cardinality=cardinality,
+        optional=optional,
+        min_count=min_count,
+    )
 
 
 def _location_relationship(element_name: str, property_name: str | None = None) -> SchemaValueRef:
@@ -962,6 +969,13 @@ def _site_in_hierarchy(*, parent: str, children: str, relationships: list[Relati
     return site
 
 
+PARENT_OPTIONAL_SOURCES = (
+    _site_value(property_name="parent"),
+    _site_value(property_name="hierarchy"),
+    _site_value(property_name="inherit_from"),
+)
+
+
 ADD_HIERARCHY_NODE_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
     StepWithGenericsDerivationsTestCase(
         name="node_in_a_hierarchy_gets_parent_and_children",
@@ -970,7 +984,7 @@ ADD_HIERARCHY_NODE_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
         expected=[
             SchemaDerivation(
                 derived=_site_relationship(element_name="parent"),
-                sources=(_site_value(property_name="parent"), _site_value(property_name="hierarchy")),
+                sources=PARENT_OPTIONAL_SOURCES,
             ),
             SchemaDerivation(
                 derived=_site_relationship(element_name="children"),
@@ -1042,6 +1056,54 @@ ADD_HIERARCHY_NODE_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
         generics=lambda: [_location(hierarchical=True)],
         nodes=lambda: [_site(inherit_from=[LOCATION_KIND])],
         expected=[],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="parent_of_another_kind_becomes_mandatory_on_an_existing_relationship",
+        generics=lambda: [_location(hierarchical=True)],
+        nodes=lambda: [
+            _site_in_hierarchy(
+                parent=PLACE_KIND,
+                children=LOCATION_KIND,
+                relationships=[
+                    _hierarchy_relationship(name="parent", peer=PLACE_KIND),
+                    _hierarchy_relationship(name="children", peer=LOCATION_KIND),
+                ],
+            )
+        ],
+        expected=[
+            SchemaDerivation(
+                derived=_site_relationship(element_name="parent", property_name="optional"),
+                sources=PARENT_OPTIONAL_SOURCES,
+            ),
+            SchemaDerivation(
+                derived=_site_relationship(element_name="parent", property_name="min_count"),
+                sources=PARENT_OPTIONAL_SOURCES,
+            ),
+        ],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="parent_of_the_hierarchy_becomes_optional_on_an_existing_relationship",
+        generics=lambda: [_location(hierarchical=True)],
+        nodes=lambda: [
+            _site_in_hierarchy(
+                parent=LOCATION_KIND,
+                children=SITE_KIND,
+                relationships=[
+                    _hierarchy_relationship(name="parent", peer=LOCATION_KIND, optional=False, min_count=1),
+                    _hierarchy_relationship(name="children", peer=SITE_KIND),
+                ],
+            )
+        ],
+        expected=[
+            SchemaDerivation(
+                derived=_site_relationship(element_name="parent", property_name="optional"),
+                sources=PARENT_OPTIONAL_SOURCES,
+            ),
+            SchemaDerivation(
+                derived=_site_relationship(element_name="parent", property_name="min_count"),
+                sources=PARENT_OPTIONAL_SOURCES,
+            ),
+        ],
     ),
 ]
 
