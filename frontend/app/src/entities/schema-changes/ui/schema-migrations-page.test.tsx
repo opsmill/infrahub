@@ -216,9 +216,9 @@ describe("SchemaMigrationsPage", () => {
     const component = await render(<SchemaMigrationsPage />);
 
     // THEN
-    await expect.element(component.getByText("No schema changes")).toBeVisible();
+    await expect.element(component.getByText("No schema changes on this branch")).toBeVisible();
     await expect
-      .element(component.getByText("Branch test-branch has no schema change yet."))
+      .element(component.getByText("Changes to the schema of test-branch appear here."))
       .toBeVisible();
   });
 

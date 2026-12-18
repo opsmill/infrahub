@@ -21,7 +21,11 @@ import { MainChangeOnBranch } from "@/entities/schema-changes/ui/main-change-on-
 import { MergeOnMainBand } from "@/entities/schema-changes/ui/merge-on-main-band";
 import { OperationTargetProvider } from "@/entities/schema-changes/ui/operation-target";
 import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-schema-change.query";
-import { ResultOnMainProvider, useResultOnMain } from "@/entities/schema-changes/ui/result-on-main";
+import {
+  type ResultOnMain,
+  ResultOnMainProvider,
+  useResultOnMain,
+} from "@/entities/schema-changes/ui/result-on-main";
 import { SchemaChangeDetails } from "@/entities/schema-changes/ui/schema-change-details";
 import {
   SchemaChangeHistoryProvider,
@@ -39,6 +43,21 @@ interface SchemaChangesViewProps {
   intro: React.ReactNode;
   /** Which schema changes the view lists. Default every schema change of the branch. */
   scope?: SchemaChangeHistoryScope;
+}
+
+function getMainHistoryMessage({ mainBranchName, result }: ResultOnMain) {
+  if (!result) return `Check the merge to see which changes from ${mainBranchName} apply.`;
+  if (result.status === SchemaChangeImpactStatus.RUNNING)
+    return `Checking for changes from ${mainBranchName}…`;
+  if (result.status === SchemaChangeImpactStatus.FAILED)
+    return `The check failed before confirming which changes from ${mainBranchName} apply.`;
+  if (result.out_of_date)
+    return `Check again to see which changes from ${mainBranchName} apply now.`;
+  if (result.refusals.length > 0)
+    return `The merge was refused. No changes from ${mainBranchName} were confirmed.`;
+  if (result.steps.items.length < result.steps.count)
+    return "Some steps from the merge check are unavailable.";
+  return `No changes from ${mainBranchName} to apply.`;
 }
 
 function SchemaChangesHistory({ branchName }: { branchName: string }) {
@@ -102,24 +121,7 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
     );
   }
 
-  if (!schemaChangeId) {
-    return (
-      <NoDataFound
-        title="No schema changes"
-        message={
-          <span className="flex max-w-prose flex-col items-center gap-1 text-pretty text-center">
-            <span>Branch {branchName} has no schema change yet.</span>
-            <span>Each change to the schema of the branch adds one here.</span>
-            {isMergeScope && (
-              <span>This list leaves out a staged schema, which applies to the branch only.</span>
-            )}
-          </span>
-        }
-      />
-    );
-  }
-
-  const count = data.pages.at(-1)?.count ?? changes.length;
+  const count = data?.pages.at(-1)?.count ?? changes.length;
   const select = (id: string) => {
     setMovedToId(null);
     setSelectedId(id);
@@ -128,39 +130,48 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
   return (
     // Once the header above scrolls away, the two columns fill the scrolling area and scroll apart.
     <div className="flex shrink-0 flex-col lg:h-full lg:flex-row">
-      <aside
-        aria-label={`Schema changes of ${branchName}`}
-        className="flex max-h-72 shrink-0 flex-col border-b lg:max-h-none lg:w-72 lg:border-r lg:border-b-0 xl:w-80"
-      >
-        <InfiniteScroll
-          hasNextPage={hasNextPage}
-          onLoadMore={() => {
-            if (!isFetchingNextPage) fetchNextPage();
-          }}
-          className="min-h-0 grow"
+      {(changes.length > 0 || mainSteps.length > 0 || (isMergeScope && resultOnMain)) && (
+        <aside
+          aria-label={`Schema changes of ${branchName}`}
+          className="flex max-h-72 shrink-0 flex-col border-b lg:max-h-none lg:w-72 lg:border-r lg:border-b-0 xl:w-80"
         >
-          {resultOnMain && (
-            <FromMainHistoryGroup
-              steps={mainSteps}
-              mainBranchName={resultOnMain.mainBranchName}
-              here={here}
-              selectedId={selectedId}
-              onSelect={select}
-            />
-          )}
-          <SchemaChangeHistoryList
-            changes={changes}
-            selectedId={schemaChangeId}
-            onSelect={select}
-            mergeCount={isMergeScope ? count : undefined}
-          />
-          {isFetchingNextPage && (
-            <div className="flex justify-center pb-3">
-              <Spinner aria-label="Loading older schema changes" />
-            </div>
-          )}
-        </InfiniteScroll>
-      </aside>
+          <InfiniteScroll
+            hasNextPage={hasNextPage}
+            onLoadMore={() => {
+              if (!isFetchingNextPage) fetchNextPage();
+            }}
+            className="min-h-0 grow"
+          >
+            {resultOnMain && mainSteps.length > 0 && (
+              <FromMainHistoryGroup
+                steps={mainSteps}
+                mainBranchName={resultOnMain.mainBranchName}
+                here={here}
+                selectedId={selectedId}
+                onSelect={select}
+              />
+            )}
+            {isMergeScope && resultOnMain && mainSteps.length === 0 && (
+              <p className="px-4 py-2 text-foreground-muted text-sm">
+                {getMainHistoryMessage(resultOnMain)}
+              </p>
+            )}
+            {schemaChangeId && (
+              <SchemaChangeHistoryList
+                changes={changes}
+                selectedId={schemaChangeId}
+                onSelect={select}
+                mergeCount={isMergeScope ? count : undefined}
+              />
+            )}
+            {isFetchingNextPage && (
+              <div className="flex justify-center pb-3">
+                <Spinner aria-label="Loading older schema changes" />
+              </div>
+            )}
+          </InfiniteScroll>
+        </aside>
+      )}
       {/* Relative, so the visually hidden text inside stays inside this scrolling area. */}
       <article className="relative flex min-w-0 grow flex-col gap-4 p-4 sm:p-6 lg:min-h-0 lg:overflow-auto">
         {selectedMainStep && resultOnMain?.result ? (
@@ -172,6 +183,20 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
             mainBranchName={resultOnMain.mainBranchName}
             here={here}
             isTitleFocused={false}
+          />
+        ) : !schemaChangeId ? (
+          <NoDataFound
+            title="No schema changes on this branch"
+            message={
+              <span className="flex max-w-prose flex-col items-center gap-1 text-pretty text-center">
+                <span>Changes to the schema of {branchName} appear here.</span>
+                {isMergeScope && (
+                  <span>
+                    This list leaves out a staged schema, which applies to the branch only.
+                  </span>
+                )}
+              </span>
+            }
           />
         ) : (
           <SchemaChangeDetails
