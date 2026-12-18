@@ -151,7 +151,7 @@ from the profile "Edge devices", open the info button of the "Site" row, and com
   lock icon and the open popover, and add one test for each acceptance scenario of [spec.md](spec.md), opening the
   popover with the button "View metadata" (depends on T012):
   - the label "Site", then the owner row with "Network team", then the source row; no "Updated", "Update time",
-    "Updated at", "Owner" or "Is protected" row
+    "Updated at" or "Is protected" row
   - the owner card: "Inherited from" with the profile badge, and the owner with a link
   - a relationship with 3 peers: one button "View metadata" in the row, and no lock icon
   - a relationship with several peers and no peer: the button, and "Inherited from the object" in the owner card

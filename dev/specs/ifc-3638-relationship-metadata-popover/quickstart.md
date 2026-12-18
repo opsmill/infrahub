@@ -29,7 +29,7 @@ Prerequisites: a stack of this branch, with the backend of the owners and source
 
 1. Open the details page of a device that has a site, several tags, and no platform.
 2. Open the info button of the "Site" row.
-   - Expected: the label "Site", the owner row and the source row. No "Updated", "Owner" or "Is protected" row.
+   - Expected: the label "Site", the owner row and the source row. No "Updated", "Updated at", "Update time" or "Is protected" row.
 3. Set owners on "Site" through a profile of the device, then open the popover again and select the owner row.
    - Expected: "Inherited from" with the badge of the profile.
 4. Hover the "Tags" row.

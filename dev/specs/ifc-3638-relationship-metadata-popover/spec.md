@@ -98,8 +98,8 @@ is set.
 
 - **FR-004**: The popover MUST show the owner row, then the source row, with the same values, cards and wording as
   the attribute popover.
-- **FR-005**: The popover MUST NOT show the rows "Source" (of the link), "Updated at", "Update time", "Owner" and "Is
-  protected" any more, and MUST NOT show an "Updated" row.
+- **FR-005**: The popover MUST NOT show the rows of the link any more: its "Source", "Owner", "Updated at", "Update
+  time" and "Is protected". It MUST NOT show an "Updated" row.
 - **FR-006**: Owners and sources MUST be listed in the order that Infrahub returns them.
 
 #### Row filled from a resource pool

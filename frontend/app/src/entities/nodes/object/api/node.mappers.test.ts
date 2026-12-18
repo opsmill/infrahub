@@ -269,6 +269,7 @@ describe("mapToNodeObjectWithMetadata", () => {
       ownership: { status: "owners", origin: { from: "object" } },
       sources: { nodes: [], deletedCount: 0 },
     });
+    expect(node.tags).toHaveProperty("edges", tagsResponse.edges);
   });
 
   it("keeps a null ownership of a relationship without peers as null", () => {

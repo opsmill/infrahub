@@ -167,6 +167,9 @@ describe("ObjectRelationshipRow", () => {
       // THEN
       await expect.element(component.getByText("-", { exact: true })).toBeVisible();
       expect(termNames(component)).toEqual(["Owner", "Source"]);
+      await expect
+        .element(component.getByTestId("metadata-tooltip").getByRole("button", { name: "NetOps" }))
+        .toBeVisible();
     });
 
     it("shows the owners, then the source, under the label, and not the metadata of the link", async () => {
