@@ -422,6 +422,7 @@ The maintainer decided these points on 2026-12-17, during pull request 4. spec.m
 
 ## Decision of 2026-12-18: pull request 4
 
-The maintainer decided this point on 2026-12-18, during the second review of pull request 4.
+The maintainer decided these points on 2026-12-18, during the second and third reviews of pull request 4.
 
 - A change of the sources that a profile or an object template gives is an update of the profile or the template, for the node and for each field. The change check gives one `ItemChange` for the profile or the template, with no field. This follows D-10: anyone with update permission on the kind can change sources. [contracts/change-check.md](contracts/change-check.md) records the rule.
+- A node without source stores no edge, and the graph gets no "no source" mark. A source list has no inheritance, so no edge or only deleted edges means no source. A plain update does not give the list of a profile to a node without source, so a node that a user cleared with `[]` stays without source. Its create, the profile refresh and a write that changes its profiles give the list.
