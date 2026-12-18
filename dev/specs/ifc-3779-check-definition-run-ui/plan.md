@@ -118,7 +118,7 @@ frontend/app/src/
 │   ├── domain/model/check-definition.ts      # CHECK_DEFINITION_KIND, CHECK_INSTANCE_KIND
 │   ├── domain/rules/can-run-check-definitions.ts
 │   ├── domain/use-cases/{run-check-definition,get-node-check-definitions}.ts
-│   └── ui/{check-definition-run-button,node-checks-menu-section,check-not-started-alert}.tsx, ui/queries/*, ui/hooks/*
+│   └── ui/{check-definition-run-button,node-checks-menu-section}.tsx, ui/queries/*, ui/hooks/*
 ├── entities/nodes/object/ui/object-details/
 │   ├── action-buttons/details-buttons.tsx    # render CheckDefinitionRunButton
 │   └── object-details-menu.tsx               # mount NodeChecksMenuSection after Generators
