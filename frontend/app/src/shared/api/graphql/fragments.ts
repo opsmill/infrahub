@@ -13,7 +13,7 @@ const metadataNodeFragment = {
   is_deleted: true,
 } as const;
 
-const dataLineageFragment = {
+export const dataLineageFragment = {
   ownership: {
     origin: true,
     origin_node: metadataNodeFragment,

@@ -18,6 +18,7 @@ interface FieldMetadataProps {
   fieldSchema: AttributeSchema | RelationshipSchema;
   metadata: NodeAttributeMetadata | NodeRelationshipMetadata;
   permission: Permission;
+  children: React.ReactNode;
 }
 
 export function FieldMetadata({
@@ -25,6 +26,7 @@ export function FieldMetadata({
   fieldSchema,
   metadata,
   permission,
+  children,
 }: FieldMetadataProps) {
   const [isEditSheetOpen, setIsEditSheetOpen] = React.useState(false);
   const fieldLabel = useFieldLabel(fieldSchema);
@@ -34,7 +36,9 @@ export function FieldMetadata({
     return (
       <>
         {lockIcon}
-        <FieldMetadataPopover metadata={metadata} revealOnHover />
+        <FieldMetadataPopover title={fieldLabel} revealOnHover>
+          {children}
+        </FieldMetadataPopover>
       </>
     );
   }
@@ -43,7 +47,6 @@ export function FieldMetadata({
     <>
       {lockIcon}
       <FieldMetadataPopover
-        metadata={metadata}
         revealOnHover
         title={fieldLabel}
         action={
@@ -52,7 +55,9 @@ export function FieldMetadata({
             permission={permission.update}
           />
         }
-      />
+      >
+        {children}
+      </FieldMetadataPopover>
       <FieldMetadataEditSheet
         isOpen={isEditSheetOpen}
         onOpenChange={setIsEditSheetOpen}

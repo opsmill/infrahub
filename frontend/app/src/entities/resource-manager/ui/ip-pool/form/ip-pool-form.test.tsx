@@ -127,6 +127,9 @@ function attributeValue(value: string | null): NodeAttributeWithMetadata {
   return {
     value,
     updated_at: "2024-01-01T00:00:00Z",
+    updated_by: null,
+    ownership: null,
+    sources: { nodes: [], deletedCount: 0 },
     is_default: false,
     is_from_profile: false,
     is_protected: false,

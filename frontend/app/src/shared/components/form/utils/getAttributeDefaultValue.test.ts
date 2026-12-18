@@ -480,6 +480,9 @@ describe("getAttributeDefaultValue", () => {
           is_visible: true,
           owner: null,
           updated_at: new Date().toISOString(),
+          updated_by: null,
+          ownership: null,
+          sources: { nodes: [], deletedCount: 0 },
           source: {
             id: "pool-id",
             display_label: "My Number Pool",
@@ -552,6 +555,9 @@ describe("getAttributeDefaultValue", () => {
           is_visible: true,
           owner: null,
           updated_at: new Date().toISOString(),
+          updated_by: null,
+          ownership: null,
+          sources: { nodes: [], deletedCount: 0 },
           source: {
             id: "some-id",
             display_label: "Some Source",

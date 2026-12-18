@@ -1,6 +1,7 @@
 import type { ContextParams } from "@/shared/api/types";
 
 import { getObjectFromApi } from "@/entities/nodes/object/api/get-object-from-api";
+import { mapToNodeObjectWithMetadata } from "@/entities/nodes/object/api/node.mappers";
 import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import { getAttributesVisibleInDetailedView } from "@/entities/nodes/object/domain/rules/get-attributes-visible-in-detailed-view";
 import { getRelationshipsVisibleInDetailedView } from "@/entities/nodes/object/domain/rules/get-relationships-visible-in-detailed-view";
@@ -44,12 +45,11 @@ export const getObject: GetObject = async ({
     atDate,
   });
 
-  const result =
-    data[schemaKind]?.edges?.map((edge: { node: NodeObjectWithMetadata }) => edge.node) ?? [];
+  const node = data[schemaKind]?.edges?.[0]?.node;
 
-  if (!result || result.length === 0) {
+  if (!node) {
     throw new Error(`Cannot find ${objectSchema.label} with id ${objectId}`);
   }
 
-  return result[0];
+  return mapToNodeObjectWithMetadata(node);
 };

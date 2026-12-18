@@ -5,6 +5,7 @@ import type {
   NodeAttributeWithMetadata,
   NodeObjectWithMetadata,
 } from "@/entities/nodes/object/domain/model/node";
+import { AttributeMetadataList } from "@/entities/nodes/object/ui/metadata/attribute-metadata-list";
 import { FieldMetadata } from "@/entities/nodes/object/ui/metadata/field-metadata";
 import { ExtraFieldIndicator } from "@/entities/nodes/object/ui/object-details/object-data-display/extra-field-indicator";
 import { ObjectDataRow } from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-row";
@@ -38,7 +39,9 @@ export function ObjectAttributeRow({
             fieldSchema={attributeSchema}
             metadata={attributeData}
             permission={permission}
-          />
+          >
+            <AttributeMetadataList attribute={attributeData} />
+          </FieldMetadata>
 
           {attributeSchema.display === "extra" && <ExtraFieldIndicator className="ml-auto" />}
         </>
