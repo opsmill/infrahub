@@ -5,7 +5,8 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from infrahub.core import registry
-from infrahub.core.constants import InfrahubKind
+from infrahub.core.account import ObjectPermission
+from infrahub.core.constants import InfrahubKind, PermissionAction, PermissionDecision
 from infrahub.events.node_action import NodeUpdatedEvent
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.profiles.gather import gather_trigger_profile_refresh
@@ -15,11 +16,13 @@ from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.workflow import WorkflowRecorder
 from tests.helpers.graphql import graphql, graphql_query
 from tests.helpers.ownership import add_node, create, create_groups, run
+from tests.helpers.permissions import define_permissions
 from tests.helpers.schema.ownership import ROUTER_SCHEMA
 
 if TYPE_CHECKING:
     from infrahub.auth.session import AccountSession
     from infrahub.core.branch import Branch
+    from infrahub.core.node import Node
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
@@ -542,6 +545,78 @@ class TestProfileSources:
             )
 
         assert (await read_router(db, branch, router_id))["sources"] == []
+
+    @pytest.mark.parametrize(
+        ("mutation", "profile_tags"), [("RelationshipAdd", ["blue"]), ("RelationshipRemove", ["blue", "red"])]
+    )
+    async def test_relationship_change_records_the_clear_of_the_profile_list_in_its_event(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+        create_test_admin_scope_class: Node,
+        default_permission_backend_scope_class: None,
+        mutation: str,
+        profile_tags: list[str],
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        await define_permissions(
+            account=create_test_admin_scope_class,
+            db=db,
+            object_permissions=[
+                ObjectPermission(
+                    namespace="*",
+                    name="*",
+                    action=PermissionAction.ANY.value,
+                    decision=PermissionDecision.ALLOW_ALL.value,
+                )
+            ],
+        )
+        profile_id = await self.create_profile(
+            db,
+            branch,
+            session,
+            f"clear-{mutation}",
+            tags=[{"id": dataset[tag]} for tag in profile_tags],
+            metadata={"target_field_sources": [{"field": "tags", "sources": [{"id": dataset["security"]}]}]},
+        )
+        router_id = await self.create_router(db, branch, session, f"router-clear-in-event-{mutation}", profile_id)
+        assert sorted((await read_router(db, branch, router_id))["tags_sources"]) == sorted(
+            [dataset["security"], profile_id]
+        )
+        events = MemoryInfrahubEvent()
+        gql_params = await prepare_graphql_params(
+            db=db,
+            branch=branch,
+            account_session=session,
+            service=await InfrahubServices.new(workflow=WorkflowRecorder(), event=events),
+        )
+
+        result = await graphql(
+            schema=gql_params.schema,
+            source=CHANGE_RELATIONSHIP % {"mutation": mutation},
+            context_value=gql_params.context,
+            root_value=None,
+            variable_values={"id": router_id, "name": "tags", "nodes": [{"id": dataset["red"]}]},
+        )
+        assert gql_params.context.background
+        await gql_params.context.background()
+
+        assert result.errors is None
+        assert (await read_router(db, branch, router_id))["tags_sources"] == []
+        recorded = [
+            name
+            for event in events.events
+            if isinstance(event, NodeUpdatedEvent) and event.node_id == router_id
+            for name in event.changelog.attributes
+            if name.endswith("__sources")
+        ]
+        router_events = [
+            event for event in events.events if isinstance(event, NodeUpdatedEvent) and event.node_id == router_id
+        ]
+        assert [sorted(event.changelog.relationships) for event in router_events] == [["tags"]]
+        assert recorded == ["tags__sources"]
 
     @pytest.mark.parametrize(
         ("name", "sent", "refused"),

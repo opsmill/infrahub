@@ -149,22 +149,38 @@ class OwnershipWriter:
             changelog.add_property(name=prop_name, value_current=value, value_previous=value_previous)
             await node.add_changelog_attribute(db=self.repository.db, attribute=changelog)
             return
-        name = stored_holder_field_name(
-            holder=holder,
-            schema=node.get_schema(),
-            schema_branch=self.repository.db.schema.get_schema_branch(name=self.repository.branch.name),
-        )
-        if name is None:
-            return
-        await node.add_changelog_attribute(
+        change = owner_list_change(
             db=self.repository.db,
-            attribute=AttributeChangelog(
-                name=name,
-                kind=OWNERS_CHANGELOG_KIND,
-                value=owner_list_value(owner_ids=state.owner_ids),
-                value_previous=owner_list_value(owner_ids=previous.owner_ids),
-            ),
+            branch=self.repository.branch,
+            node=node,
+            holder=holder,
+            owner_ids=state.owner_ids,
+            previous_owner_ids=previous.owner_ids,
         )
+        if change:
+            await node.add_changelog_attribute(db=self.repository.db, attribute=change)
+
+
+def owner_list_change(
+    db: InfrahubDatabase,
+    branch: Branch,
+    node: Node,
+    holder: HolderKey,
+    owner_ids: tuple[str, ...] | None,
+    previous_owner_ids: tuple[str, ...] | None,
+) -> AttributeChangelog | None:
+    """Return the changelog entry of a list of the node or of a relationship, or None for a holder without a field name."""
+    name = stored_holder_field_name(
+        holder=holder, schema=node.get_schema(), schema_branch=db.schema.get_schema_branch(name=branch.name)
+    )
+    if name is None:
+        return None
+    return AttributeChangelog(
+        name=name,
+        kind=OWNERS_CHANGELOG_KIND,
+        value=owner_list_value(owner_ids=owner_ids),
+        value_previous=owner_list_value(owner_ids=previous_owner_ids),
+    )
 
 
 async def store_owner_states(

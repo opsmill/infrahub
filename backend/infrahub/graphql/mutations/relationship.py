@@ -345,6 +345,7 @@ class RelationshipAdd(Mutation):
                 profile_sourced_peers=profile_sourced_peers,
                 profile_ids=_profile_ids(peers=existing_peers.values()),
                 user_id=graphql_context.assigned_user_id,
+                node_changelog=node_changelog,
             )
             _add_profile_changes(node_changelog=node_changelog, profile_changelog=profile_changelog)
 
@@ -465,6 +466,7 @@ class RelationshipRemove(Mutation):
                 # The removed peers also name the profiles whose list the relationship holds.
                 profile_ids=_profile_ids(peers=existing_peers.values()),
                 user_id=graphql_context.assigned_user_id,
+                node_changelog=node_changelog,
             )
             _add_profile_changes(node_changelog=node_changelog, profile_changelog=profile_changelog)
 
@@ -816,6 +818,7 @@ async def _detach_relationship_from_profiles(
     profile_sourced_peers: list[RelationshipPeerData],
     profile_ids: set[str],
     user_id: str,
+    node_changelog: NodeChangelog,
 ) -> None:
     """Detach a relationship from its profile by clearing the source from its profile-sourced peers.
 
@@ -838,6 +841,7 @@ async def _detach_relationship_from_profiles(
         field_name=rel_schema.name,
         profile_ids=profile_ids,
         user_id=user_id,
+        changelog=node_changelog,
     )
 
 
@@ -908,6 +912,7 @@ async def _update_source_profile_values(
     profile_sourced_peers: list[RelationshipPeerData],
     profile_ids: set[str],
     user_id: str,
+    node_changelog: NodeChangelog,
 ) -> NodeChangelog | None:
     """Keep the profile values of ``source`` in line with a change to one of its relationships.
 
@@ -928,5 +933,6 @@ async def _update_source_profile_values(
             profile_sourced_peers=profile_sourced_peers,
             profile_ids=profile_ids,
             user_id=user_id,
+            node_changelog=node_changelog,
         )
     return None

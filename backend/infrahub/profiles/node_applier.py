@@ -19,7 +19,7 @@ from infrahub.core.ownership.models import (
     StoredOwnerState,
 )
 from infrahub.core.ownership.repository import OwnershipRepository
-from infrahub.core.ownership.writer import holder_write_branch, store_owner_states
+from infrahub.core.ownership.writer import holder_write_branch, owner_list_change, store_owner_states
 from infrahub.core.relationship.model import Relationship
 from infrahub.exceptions import ValidationError
 
@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.attribute import BaseAttribute
     from infrahub.core.branch import Branch
+    from infrahub.core.changelog.models import NodeChangelog
     from infrahub.core.node import Node
     from infrahub.core.relationship import RelationshipManager
     from infrahub.core.schema import MainSchemaTypes
@@ -704,15 +705,27 @@ class _GivenSources:
 
 
 async def clear_profile_sources(
-    db: InfrahubDatabase, branch: Branch, node: Node, field_name: str, profile_ids: set[str], user_id: str
+    db: InfrahubDatabase,
+    branch: Branch,
+    node: Node,
+    field_name: str,
+    profile_ids: set[str],
+    user_id: str,
+    changelog: NodeChangelog,
 ) -> None:
-    """Clear the list of sources of a relationship of a saved node when it holds one of the profiles that set it."""
+    """Clear the list of sources of a relationship of a saved node when it holds one of the profiles that set it.
+
+    Args:
+        changelog: The changelog of the write, which gets the change because this write does not save the node.
+
+    """
     if not profile_ids:
         return
     holder = _sources_holder(schema=node.get_schema(), field_name=field_name)
     node_id = node.get_id()
     stored = await OwnershipRepository(db=db, branch=branch, at=None).read(node_ids=[node_id])
-    if node_id not in stored or not set(stored[node_id].get(holder).owner_ids or ()) & profile_ids:
+    previous_ids = stored[node_id].get(holder).owner_ids if node_id in stored else None
+    if not set(previous_ids or ()) & profile_ids:
         return
     await store_owner_states(
         db=db,
@@ -722,6 +735,11 @@ async def clear_profile_sources(
         user_id=user_id,
         stored=stored,
     )
+    change = owner_list_change(
+        db=db, branch=branch, node=node, holder=holder, owner_ids=None, previous_owner_ids=previous_ids
+    )
+    if change:
+        changelog.add_attribute(attribute=change)
 
 
 def _sources_holder(schema: MainSchemaTypes, field_name: str) -> HolderKey:
