@@ -12,15 +12,13 @@ import { sortByName, sortByOrderWeight } from "@/shared/utils/common";
 
 import { useIsEnterprise } from "@/entities/config/ui/hooks/use-is-enterprise";
 import {
+  ACTION_ATTRIBUTE,
   GLOBAL_PERMISSION_OBJECT,
+  HAND_OVER_ACTION,
+  MANAGE_OWNERSHIP_ACTION,
   OBJECT_PERMISSION_OBJECT,
 } from "@/entities/permission/domain/model/permission";
 import { APPLIES_TO_ATTRIBUTE } from "@/entities/role-manager/domain/model/applies-to";
-import {
-  ACTION_ATTRIBUTE,
-  HAND_OVER_ACTION,
-  MANAGE_OWNERSHIP_ACTION,
-} from "@/entities/role-manager/domain/model/enterprise-actions";
 import {
   genericSchemasAtom,
   namespacesAtom,

@@ -271,7 +271,7 @@ describe("ObjectPermissionForm", () => {
       );
   });
 
-  test("a permission can still be created when the schema has no nodes to limit it to", async () => {
+  test("the form has no Applies to field when the schema has no applies_to attribute", async () => {
     // GIVEN
     store.set(nodeSchemasAtom, [generateObjectPermissionSchema()]);
 

@@ -17,7 +17,10 @@ import { Form, FormActions, FormSubmit } from "@/shared/components/ui/form";
 import type { NodeFieldsWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
-import { OBJECT_PERMISSION_OBJECT } from "@/entities/permission/domain/model/permission";
+import {
+  ACTION_ATTRIBUTE,
+  OBJECT_PERMISSION_OBJECT,
+} from "@/entities/permission/domain/model/permission";
 import {
   APPLIES_TO_ATTRIBUTE,
   objectPermissionAppliesTo,
@@ -44,7 +47,7 @@ export const ObjectPermissionForm = ({
 
   const namespaceSchema = getAttributeSchema({ schema, attributeName: "namespace" })!;
   const nameSchema = getAttributeSchema({ schema, attributeName: "name" })!;
-  const actionSchema = getAttributeSchema({ schema, attributeName: "action" })!;
+  const actionSchema = getAttributeSchema({ schema, attributeName: ACTION_ATTRIBUTE })!;
   const appliesToSchema = getAttributeSchema({ schema, attributeName: APPLIES_TO_ATTRIBUTE });
   const decisionSchema = getAttributeSchema({ schema, attributeName: "decision" })!;
   const rolesSchema = schema.relationships?.find(({ name }) => name === "roles")!;
@@ -128,7 +131,7 @@ export const ObjectPermissionForm = ({
       />
 
       <EnumField
-        name="action"
+        name={ACTION_ATTRIBUTE}
         label="Action"
         defaultValue={defaultValues.action}
         items={actionSchema.enum ?? []}
