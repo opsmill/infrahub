@@ -1,0 +1,12 @@
+---
+id: constants-functions
+language: Python
+severity: error
+message: Keep module-level functions out of constants.py.
+files: [backend/**/constants.py, python_testcontainers/**/constants.py]
+rule:
+  kind: function_definition
+  not:
+    inside:
+      kind: class_definition
+      stopBy: end

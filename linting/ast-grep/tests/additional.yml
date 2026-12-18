@@ -1,0 +1,139 @@
+---
+id: constants-calls
+valid:
+  - 'VALUE = MappingProxyType({"a": frozenset([1, 2])})'
+  - 'VALUE = int(sum((1, 2)))'
+  - 'class State(Enum): READY = auto()'
+  - |
+    class State(Enum):
+        READY = "ready"
+        def label(self):
+            return str(self.value)
+invalid:
+  - 'VALUE = resolve_limit()'
+  - 'class State(Enum): READY = get_setting()'
+---
+id: test-case-name
+valid:
+  - |
+    class ParseTestCase:
+        name: str
+        value: str
+  - |
+    class OtherRecord:
+        value: str
+invalid:
+  - |
+    class ParseTestCase:
+        value: str
+        name: str
+---
+id: assert-wall-clock
+valid:
+  - 'assert clock() == 42'
+invalid:
+  - 'assert monotonic() - start < 2'
+  - 'assert perf_counter() - start < 1'
+---
+id: constants-runtime
+valid:
+  - 'VALUE = 3'
+invalid:
+  - 'VALUE = getenv("LIMIT")'
+---
+id: test-case-tuples
+valid:
+  - 'pytest.mark.parametrize("a", [1, 2, 3, 4])'
+invalid:
+  - 'pytest.mark.parametrize("a,b", [(1, 2), (3, 4), (5, 6), pytest.param(7, 8)])'
+---
+id: assert-message-fragment
+valid:
+  - 'assert str(result.errors[0].message) == "denied"'
+invalid:
+  - 'assert "denied" in str(result.errors[0].message)'
+---
+id: constants-mutable
+valid:
+  - 'VALUE = (1, (2, 3))'
+invalid:
+  - 'VALUE = ([1, 2], 3)'
+  - 'VALUE = ("a", ["b"])'
+---
+id: assert-alternatives
+valid:
+  - 'assert result == expected, "message"'
+invalid:
+  - 'assert a or b, "message"'
+---
+id: test-case-positional
+valid:
+  - 'ParserTestCase(name="empty")'
+invalid:
+  - 'ParserTestCase(schema)'
+---
+id: python-work-items
+valid:
+  - '# Uses UTC-7 and SHA-1 as references.'
+invalid:
+  - '# See IFC-123 for details'
+---
+id: typescript-work-items
+valid:
+  - 'test("converts a date", () => { format("INFP-556"); });'
+  - 'const zone = "UTC-4"; // fixed offset'
+invalid:
+  - 'test(`INFP-556 converts`, () => {});'
+---
+id: tsx-work-items
+valid:
+  - 'test("converts a date", () => { format("INFP-556"); });'
+invalid:
+  - 'it("INBOX-12 renders", () => <div />);'
+---
+id: constants-mutable
+valid:
+  - 'VALUE = MappingProxyType({"a": (1, 2)})'
+  - 'VALUE = frozenset([1, 2])'
+invalid:
+  - 'VALUE = MappingProxyType({"items": []})'
+  - 'VALUE = [x for x in range(3)]'
+  - 'VALUE = {k: 1 for k in "ab"}'
+  - 'VALUE = {x for x in "ab"}'
+---
+id: assert-subset
+valid:
+  - 'assert actual == {1, 2}, "message"'
+invalid:
+  - 'assert expected.issubset(actual), "message"'
+  - 'assert actual != frozenset(), "message"'
+  - 'assert len(actual) > 0'
+  - 'assert len(actual) >= 1, "message"'
+  - 'assert len(actual) != 0'
+---
+id: assert-message-fragment
+valid:
+  - 'assert str(error.value) == "denied", "message"'
+invalid:
+  - 'assert "x" in str(error.value), "msg"'
+  - 'assert "x" in result.errors[0].message, "msg"'
+---
+id: assert-wall-clock
+invalid:
+  - 'assert time.monotonic_ns() - start < 5'
+  - 'assert perf_counter_ns() - start < 5'
+---
+id: assert-alternatives
+valid:
+  - 'assert (a and b)'
+invalid:
+  - 'assert (a or b)'
+  - 'assert (a or b), "message"'
+---
+id: assert-message-fragment
+valid:
+  - 'assert (str(error.value) == "denied")'
+invalid:
+  - 'assert ("x" in str(error.value))'
+  - 'assert ("x" in result.errors[0].message), "msg"'
+  - 'assert ("x" in str(result.errors[0].message))'

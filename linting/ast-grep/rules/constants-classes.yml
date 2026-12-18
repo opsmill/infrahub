@@ -1,0 +1,14 @@
+---
+id: constants-classes
+language: Python
+severity: error
+ignores:  # existing violations, to be fixed and removed
+  - "backend/infrahub/core/schema/constants.py"
+message: Only enum/flag classes belong in constants.py.
+files: [backend/**/constants.py, python_testcontainers/**/constants.py]
+rule:
+  kind: class_definition
+  not:
+    has:
+      kind: argument_list
+      regex: '\b([A-Za-z_]*Enum|[A-Za-z_]*Flag)\b'

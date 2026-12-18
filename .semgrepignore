@@ -1,0 +1,4 @@
+python_sdk/
+.specify/
+node_modules/
+linting/semgrep/

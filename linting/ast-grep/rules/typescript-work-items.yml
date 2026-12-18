@@ -1,0 +1,23 @@
+---
+id: typescript-work-items
+language: TypeScript
+severity: error
+message: Describe the contract; keep work-item references in commit messages.
+rule:
+  regex: >-
+    (?x)(\b(?:IFC|INFP|INBOX|FR|SC)-[0-9]+\b|\bT[0-9]{3,}\b|
+    github\.com/[^/\s]+/[^/\s]+/(issues|pull)/[0-9]+|(?i:issue)\s*\#[0-9]+)
+  any:
+    - kind: comment
+    - all:
+        - any:
+            - kind: string
+            - kind: template_string
+        - nthChild: 1
+        - inside:
+            kind: arguments
+            inside:
+              kind: call_expression
+              has:
+                field: function
+                regex: '^(test|it|describe)(\.(skip|only|todo))?$'

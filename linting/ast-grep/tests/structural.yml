@@ -1,0 +1,89 @@
+---
+id: constants-functions
+valid:
+  - 'VALUE = 2 * 3'
+  - |
+    class State(StrEnum):
+        READY = "ready"
+        def label(self):
+            return self.value
+invalid:
+  - 'def limit(): return 3'
+---
+id: constants-classes
+valid:
+  - 'class State(StrEnum): READY = "ready"'
+  - 'class Flags(enum.IntFlag): READ = auto()'
+  - 'class State(str, Enum): READY = "ready"'
+invalid:
+  - 'class Settings: pass'
+---
+id: constants-runtime
+valid:
+  - 'VALUE = MappingProxyType({"a": (1, 2)})'
+  - 'class State(Enum): READY = auto()'
+invalid:
+  - 'VALUE = os.getenv("LIMIT")'
+  - 'class State(Enum): READY = os.environ["STATE"]'
+  - 'VALUE = config.SETTINGS.limit'
+---
+id: constants-mutable
+valid:
+  - 'VALUE = (1, 2)'
+  - 'VALUE = MappingProxyType({"a": 1})'
+  - 'VALUE = frozenset([1, 2])'
+invalid:
+  - 'VALUE = [1, 2]'
+  - 'VALUE = {"a": 1}'
+---
+id: python-import-reason
+valid:
+  - '# noqa: PLC0415  # Optional driver is loaded on demand.'
+invalid:
+  - '# noqa: PLC0415'
+  - '# noqa: PLC0415  # Avoid circular imports.'
+---
+id: python-suppressions
+valid:
+  - 'text = "# type: ignore"'
+invalid:
+  - 'value = get()  # type: ignore[assignment]'
+  - '# ty: ignore[invalid-assignment]'
+  - '# ast-grep-ignore: test-case-tuples'
+---
+id: assert-alternatives
+valid:
+  - 'assert result == expected'
+  - 'assert result and complete'
+invalid:
+  - 'assert result.errors or result.data == []'
+---
+id: assert-message-fragment
+valid:
+  - 'assert result.errors[0].message == "denied"'
+  - 'assert "read" in permissions'
+invalid:
+  - 'assert "denied" in result.errors[0].message'
+  - 'assert "denied" in str(error.value)'
+---
+id: assert-wall-clock
+valid:
+  - 'assert clock() == 42'
+  - 'deadline = time.monotonic() + 2'
+invalid:
+  - 'assert time.monotonic() - start < 2'
+---
+id: test-case-tuples
+valid:
+  - 'pytest.mark.parametrize("a,b", [(1, 2), (3, 4)])'
+  - 'pytest.mark.parametrize("a,b", [(1, 2), (3, 4), (5, 6)])'
+  - 'pytest.mark.parametrize("a", [1, 2, 3, 4])'
+invalid:
+  - 'pytest.mark.parametrize("a,b", [(1, 2), (3, 4), (5, 6), (7, 8)])'
+---
+id: test-case-positional
+valid:
+  - 'ParserTestCase(name="empty", expected=[])'
+  - 'OtherRecord("value")'
+invalid:
+  - 'ParserTestCase("empty", [])'

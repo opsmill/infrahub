@@ -1,0 +1,20 @@
+---
+id: tsx-parse-error
+language: Tsx
+severity: error
+message: The source parser could not understand this TSX syntax.
+rule:
+  kind: ERROR
+  not:
+    # tree-sitter reports valid TSX as an error node in two cases, which the tests cover:
+    # a bare `&` in JSX text (`<p>R&D</p>`) and the end of `importOriginal<typeof import("x")>()`.
+    any:
+      - regex: '^&'
+        inside:
+          kind: jsx_element
+          stopBy: end
+      - regex: '^>\(\)$'
+        inside:
+          any:
+            - kind: lexical_declaration
+            - kind: parenthesized_expression

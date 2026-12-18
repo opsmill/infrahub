@@ -1,0 +1,50 @@
+---
+id: assert-subset
+language: Python
+severity: error
+ignores:  # existing violations, to be fixed and removed
+  - "backend/tests/component/core/diff/merge/test_manual_conflict_resolution.py"
+  - "backend/tests/component/core/diff/test_count_changes.py"
+  - "backend/tests/component/core/ipam/test_ipam_utilization.py"
+  - "backend/tests/component/core/merge/test_orchestrator.py"
+  - "backend/tests/component/core/merge/test_schema_vertex_metadata.py"
+  - "backend/tests/component/core/migrations/graph/test_057_deduplicate_schema_nodes.py"
+  - "backend/tests/component/core/migrations/schema/test_node_attribute_remove.py"
+  - "backend/tests/component/core/schema_manager/test_manager_schema.py"
+  - "backend/tests/component/core/schema_manager/test_validate_node_deletion.py"
+  - "backend/tests/component/git/test_git_rpc.py"
+  - "backend/tests/component/graph_traversal/test_path_traversal_query.py"
+  - "backend/tests/component/graph_traversal/test_reachable_nodes_query.py"
+  - "backend/tests/component/graphql/queries/test_branch.py"
+  - "backend/tests/component/graphql/test_graphql_read_retry.py"
+  - "backend/tests/functional/git/test_git_branch_task_optimization.py"
+  - "backend/tests/functional/graphql/test_error_catalogue.py"
+  - "backend/tests/integration/git/test_git_repository.py"
+  - "backend/tests/integration/services/adapters/message_bus/test_redis.py"
+  - "backend/tests/integration_docker/test_file_object.py"
+  - "backend/tests/integration_docker/test_propose_change_repository.py"
+  - "backend/tests/unit/core/migrations/test_discovery.py"
+  - "backend/tests/unit/core/schema/test_write_json_schema.py"
+  - "backend/tests/unit/core/schema_change/test_cause_matrix.py"
+  - "backend/tests/unit/errors/test_catalogue.py"
+  - "backend/tests/unit/errors/test_export.py"
+message: Assert the complete expected collection instead of a subset or a non-emptiness check.
+files:
+  - backend/tests/unit/**/*.py
+  - backend/tests/component/**/*.py
+  - backend/tests/functional/**/*.py
+  - backend/tests/integration/**/*.py
+  - backend/tests/integration_docker/**/*.py
+  - python_testcontainers/tests/**/*.py
+rule:
+  any:
+    - pattern: assert $EXPECTED.issubset($ACTUAL)
+    - pattern: assert $EXPECTED.issubset($ACTUAL), $MSG
+    - pattern: assert $ACTUAL != frozenset()
+    - pattern: assert $ACTUAL != frozenset(), $MSG
+    - pattern: assert len($ACTUAL) > 0
+    - pattern: assert len($ACTUAL) > 0, $MSG
+    - pattern: assert len($ACTUAL) >= 1
+    - pattern: assert len($ACTUAL) >= 1, $MSG
+    - pattern: assert len($ACTUAL) != 0
+    - pattern: assert len($ACTUAL) != 0, $MSG

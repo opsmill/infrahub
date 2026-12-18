@@ -1,0 +1,20 @@
+---
+id: source-parse-error
+valid: ['type Value = str | None']
+invalid: ['@! invalid syntax ???']
+---
+id: typescript-parse-error
+valid: ['const value: string = "hello";']
+invalid: ['const = ;']
+---
+id: tsx-parse-error
+valid:
+  - 'const view = <div />;'
+  - 'const view = <div>Users & Permissions</div>;'
+  - 'const value = importOriginal<typeof import("a")>();'
+  - 'const view = <div>R&D</div>;'
+  - 'const mod = { ...(await importOriginal<typeof import("a")>()) };'
+invalid:
+  - 'const = ;'
+  - '& Permissions;'
+  - '>();'

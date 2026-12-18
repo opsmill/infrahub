@@ -127,3 +127,50 @@ id = "vale"
 files = { glob = ["docs/**/*.md", "docs/**/*.mdx", "changelog/**/*.md", "changelog/**/*.mdx", "CHANGELOG.md"] }
 exclude = { glob = ["docs/node_modules/**"] }
 args = ["--config=.vale.ini"]
+
+# Architecture rules from `.agents/rules/`: declarative rules and configuration in `linting/` and `sgconfig.yml`.
+[[repos]]
+repo = "https://github.com/boidolr/ast-grep-pre-commit"
+rev = "0.51.3"
+
+[[repos.hooks]]
+id = "ast-grep"
+types_or = ["python", "ts", "tsx"]
+exclude = { glob = [".specify/**", "linting/**"] }
+
+[[repos.hooks]]
+id = "ast-grep-rule-tests"
+args = ["--skip-snapshot-tests"]
+files = { glob = ["linting/ast-grep/**", "sgconfig.yml"] }
+
+[[repos]]
+repo = "https://github.com/semgrep/pre-commit"
+rev = "v1.187.0"
+
+[[repos.hooks]]
+id = "semgrep"
+args = [
+  "--config", "linting/semgrep", "--error", "--strict", "--disable-nosem",
+  "--metrics", "off", "--disable-version-check", "--quiet",
+]
+types = ["python"]
+exclude = { glob = [".specify/**", "linting/**"] }
+
+[[repos.hooks]]
+id = "semgrep"
+alias = "semgrep-rule-tests"
+name = "semgrep rule fixtures"
+args = ["scan", "--test", "linting/semgrep", "--metrics", "off", "--disable-version-check"]
+files = { glob = ["linting/semgrep/**"] }
+pass_filenames = false
+
+[[repos]]
+repo = "https://github.com/import-linter/import-linter"
+rev = "v2.17"
+
+[[repos.hooks]]
+id = "import-linter"
+language = "python"
+args = ["linting/imports.toml", "--no-cache", "--no-logo"]
+env = { PYTHONPATH = "backend" }
+always_run = true

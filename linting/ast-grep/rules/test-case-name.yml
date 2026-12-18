@@ -1,0 +1,29 @@
+---
+id: test-case-name
+language: Python
+severity: error
+ignores:  # existing violations, to be fixed and removed
+  - "backend/tests/component/graphql/queries/test_graphql_query_report.py"
+message: Put name first in a dataclass test case record.
+files:
+  - backend/tests/unit/**/*.py
+  - backend/tests/component/**/*.py
+  - backend/tests/functional/**/*.py
+  - backend/tests/integration/**/*.py
+  - backend/tests/integration_docker/**/*.py
+  - python_testcontainers/tests/**/*.py
+rule:
+  kind: class_definition
+  all:
+    - has:
+        field: name
+        regex: 'TestCase$'
+    - has:
+        field: body
+        has:
+          kind: expression_statement
+          nthChild: 1
+          has:
+            kind: assignment
+          not:
+            regex: '^name\s*:'
