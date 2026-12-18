@@ -379,6 +379,7 @@ CREATE (rel)-[:IS_RELATED {
         """
         await db.execute_query(query=create_multi_branch_rel_query, params={"rel_dict": multi_branch_relationship_dict})
 
+    @pytest.mark.neo4j
     async def test_migration_048(
         self,
         db: InfrahubDatabase,

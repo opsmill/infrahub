@@ -125,6 +125,7 @@ class TestMigration070(TestInfrahubApp):
     ) -> SchemaBranch:
         return registry.schema.register_schema(schema=SCHEMA_ROOT, branch=default_branch.name)
 
+    @pytest.mark.neo4j
     async def test_migration_070(self, db: InfrahubDatabase, default_branch: Branch) -> None:
         default_iface_dl = f"{NODE_NAME} <{DEFAULT_DASH_MAC}>"
         default_iface_dl_canonical = f"{NODE_NAME} <{DEFAULT_COLON_MAC}>"
