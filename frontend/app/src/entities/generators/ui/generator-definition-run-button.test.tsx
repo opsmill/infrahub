@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
 
 import { store } from "@/shared/stores";
@@ -14,6 +15,7 @@ import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../tests/components/render";
+import { initPointerTracking } from "../../../../tests/components/utils";
 import { generateBranch } from "../../../../tests/fake/branch";
 import { generateNodeSchema } from "../../../../tests/fake/schema";
 import { GeneratorDefinitionRunButton } from "./generator-definition-run-button";
@@ -145,7 +147,19 @@ describe("GeneratorDefinitionRunButton", () => {
     await expect.poll(() => vi.mocked(hasGlobalPermission).mock.calls.length).toBe(1);
     const button = component.getByRole("button", { name: "Run" });
     if (allowed) await expect.element(button).toBeEnabled();
-    else await expect.element(button).toBeDisabled();
+    else {
+      await expect.element(button).toBeDisabled();
+      await initPointerTracking(component.locator);
+      await button.hover();
+      await expect
+        .element(
+          component.getByRole("tooltip", {
+            name: "You need permission to edit the default branch to run generators on it",
+          })
+        )
+        .toBeVisible();
+      await userEvent.unhover(button);
+    }
   });
 
   test("confirms the start with a link to the task", async () => {

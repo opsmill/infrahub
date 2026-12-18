@@ -19,7 +19,7 @@ export interface NodeGeneratorsMenuSectionProps {
 }
 
 export function NodeGeneratorsMenuSection({ node }: NodeGeneratorsMenuSectionProps) {
-  const canRun = useCanRunGenerators();
+  const { isAllowed: canRun } = useCanRunGenerators();
   const { data: definitions, isError } = useGetNodeGeneratorDefinitions(
     { nodeId: node.id, nodeKind: node.__typename },
     { enabled: canRun }

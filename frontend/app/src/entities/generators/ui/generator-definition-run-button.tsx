@@ -29,7 +29,7 @@ export function GeneratorDefinitionRunButton({
   variant,
 }: RunGeneratorActionProps) {
   const { isPending, mutate } = useRunGeneratorMutation();
-  const canRun = useCanRunGenerators();
+  const { isAllowed: canRun, message } = useCanRunGenerators();
   const showRunStartedAlert = useShowDefinitionRunStartedAlert();
 
   const handleRunGenerator = (targetNodeIds?: string[]) => {
@@ -49,6 +49,7 @@ export function GeneratorDefinitionRunButton({
       copy={GENERATOR_RUN_COPY}
       isPending={isPending}
       isDisabled={!canRun}
+      disabledReason={message}
       onRun={handleRunGenerator}
       size={size}
       variant={variant}

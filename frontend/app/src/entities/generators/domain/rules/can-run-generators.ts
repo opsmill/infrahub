@@ -1,3 +1,5 @@
+import type { PermissionDecision } from "@/entities/permission/domain/model/permission";
+
 export interface CanRunGeneratorsParams {
   isAuthenticated: boolean;
   isDefaultBranch: boolean;
@@ -10,6 +12,14 @@ export const canRunGenerators = ({
   isAuthenticated,
   isDefaultBranch,
   hasEditDefaultBranch,
-}: CanRunGeneratorsParams): boolean => {
-  return isAuthenticated && (!isDefaultBranch || hasEditDefaultBranch === true);
+}: CanRunGeneratorsParams): PermissionDecision => {
+  if (!isAuthenticated) return { isAllowed: false, message: "Sign in to run generators" };
+  if (!isDefaultBranch || hasEditDefaultBranch) return { isAllowed: true };
+  if (hasEditDefaultBranch === undefined)
+    return { isAllowed: false, message: "Loading permissions..." };
+
+  return {
+    isAllowed: false,
+    message: "You need permission to edit the default branch to run generators on it",
+  };
 };

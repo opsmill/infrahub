@@ -20,7 +20,7 @@ export function GeneratorRunButton({
   isDisabled,
   ...props
 }: GeneratorRunButtonProps) {
-  const canRun = useCanRunGenerators();
+  const { isAllowed: canRun } = useCanRunGenerators();
   const { isPending, mutate } = useRunGeneratorMutation();
   const showRunStartedAlert = useShowDefinitionRunStartedAlert();
 
