@@ -7,7 +7,6 @@ import {
   OBJECT_METADATA_FIELDS,
 } from "@/entities/diff/domain/model/metadata-list";
 
-/** The separator that the diff joins the labels of a list with. */
 const LABEL_SEPARATOR = ", ";
 
 /** Null for the name of an attribute or a relationship, which never holds a double underscore. */

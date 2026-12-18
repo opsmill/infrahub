@@ -13,7 +13,6 @@ import { itemsByLabel } from "@/entities/diff/domain/rules/metadata-list";
 interface MetadataListValueProps {
   end: MetadataListEnd;
   list: MetadataListType;
-  /** The items marked against the other end, when both ends are lists. */
   changedItems?: ChangedMetadataListItem[];
 }
 
