@@ -1,3 +1,4 @@
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -18,6 +19,7 @@ from infrahub.core.schema import (
 )
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaElement
+from infrahub.exceptions import ValidationError
 from tests.helpers.merge_recompute.dataset import PROFILE_NODE_KIND, build_profile_schema
 
 
@@ -56,6 +58,103 @@ def test_duplicate_with_own_cache_reads_its_kinds_after_the_original_cache_is_pu
     assert copy.get(name="TestCar", duplicate=False).model_dump() == expected
     assert original._cache == {}
     assert "TestBike" not in original.nodes
+
+
+def test_a_schema_is_processed_only_after_process_completes(car_person_schema_root: SchemaRoot) -> None:
+    schema = SchemaBranch(cache={}, name="main")
+    schema.load_schema(schema=car_person_schema_root)
+    assert not schema.is_processed
+
+    schema.process()
+
+    assert schema.is_processed
+
+
+def test_a_schema_is_processed_after_process_raises() -> None:
+    schema = SchemaBranch(cache={}, name="main")
+    schema.load_schema(
+        schema=SchemaRoot(
+            nodes=[
+                {
+                    "name": "Widget",
+                    "namespace": "Test",
+                    "attributes": [{"name": "size", "kind": "Number", "default_value": "large"}],
+                }
+            ]
+        )
+    )
+
+    with pytest.raises(ValidationError, match=r"^TestWidget: default value large is not a valid Number at size$"):
+        schema.process()
+
+    assert schema.is_processed
+
+
+@pytest.mark.parametrize("processed", [pytest.param(True, id="processed"), pytest.param(False, id="unprocessed")])
+def test_a_schema_rebuilt_from_its_dict_keeps_whether_it_is_processed(
+    car_person_schema_root: SchemaRoot, processed: bool
+) -> None:
+    schema = SchemaBranch(cache={}, name="main")
+    schema.load_schema(schema=car_person_schema_root)
+    if processed:
+        schema.process()
+
+    rebuilt = SchemaBranch.from_dict_schema_object(
+        data=json.loads(json.dumps(schema.to_dict_schema_object(), default=lambda item: item.model_dump()))
+    )
+
+    assert rebuilt.is_processed is processed
+
+
+def test_a_copy_of_a_schema_keeps_whether_it_is_processed(car_person_schema_root: SchemaRoot) -> None:
+    unprocessed = SchemaBranch(cache={}, name="main")
+    unprocessed.load_schema(schema=car_person_schema_root)
+    processed = unprocessed.duplicate()
+    processed.process()
+
+    assert not unprocessed.duplicate().is_processed
+    assert not unprocessed.duplicate_with_own_cache(name="main").is_processed
+    assert processed.duplicate().is_processed
+    assert processed.duplicate_with_own_cache(name="main").is_processed
+
+
+def test_loading_a_schema_file_into_a_processed_schema_makes_it_unprocessed(
+    car_person_schema_root: SchemaRoot,
+) -> None:
+    schema = SchemaBranch(cache={}, name="main")
+    schema.load_schema(schema=car_person_schema_root)
+    schema.process()
+
+    schema.load_schema(
+        schema=SchemaRoot(
+            nodes=[{"name": "Bike", "namespace": "Test", "attributes": [{"name": "name", "kind": "Text"}]}]
+        )
+    )
+
+    assert not schema.is_processed
+
+
+def test_loading_an_empty_schema_file_into_a_processed_schema_makes_it_unprocessed(
+    car_person_schema_root: SchemaRoot,
+) -> None:
+    schema = SchemaBranch(cache={}, name="main")
+    schema.load_schema(schema=car_person_schema_root)
+    schema.process()
+
+    schema.load_schema(schema=SchemaRoot())
+
+    assert not schema.is_processed
+
+
+def test_setting_or_deleting_a_kind_keeps_a_processed_schema_processed(car_person_schema_root: SchemaRoot) -> None:
+    schema = SchemaBranch(cache={}, name="main")
+    schema.load_schema(schema=car_person_schema_root)
+    schema.process()
+
+    schema.set(name="TestCar", schema=schema.get(name="TestCar"))
+    schema.delete(name="TestCar")
+
+    assert schema.is_processed
 
 
 def test_validate_names_rejects_double_underscore_in_attribute_name() -> None:

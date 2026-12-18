@@ -175,6 +175,7 @@ class SchemaBranchDict(TypedDict):
     profiles: dict[str, ProfileSchema]
     generics: dict[str, GenericSchema]
     templates: dict[str, TemplateSchema]
+    is_processed: bool
 
 
 profiles_rel_settings: dict[str, Any] = {
@@ -198,6 +199,7 @@ class SchemaBranch:
         display_labels: DisplayLabels | None = None,
         hfids: HFIDs | None = None,
         up_to_date_inheritance: dict[str, tuple[str, tuple[str, ...]]] | None = None,
+        is_processed: bool = False,
     ) -> None:
         self._cache: dict[str, NodeSchema | GenericSchema] = cache
         self.name: str = name
@@ -210,6 +212,7 @@ class SchemaBranch:
         self.hfids = hfids or HFIDs()
         # Per node kind, the hashes of the node and of its generics for which the node holds all it inherits.
         self._up_to_date_inheritance: dict[str, tuple[str, tuple[str, ...]]] = up_to_date_inheritance or {}
+        self._is_processed = is_processed
 
         if data:
             self.nodes = data.get("nodes", {})
@@ -218,6 +221,11 @@ class SchemaBranch:
             self.templates = data.get("templates", {})
 
         self.validators: list[SchemaBranchValidator] = [HierarchicalNodesRestrictedWords()]
+
+    @property
+    def is_processed(self) -> bool:
+        """Whether `process()` has run since a schema file was last loaded into this schema, even if it raised."""
+        return self._is_processed
 
     @classmethod
     def validate(cls, data: Any) -> Self:
@@ -306,6 +314,7 @@ class SchemaBranch:
             "profiles": {name: self.get_profile(name, duplicate=duplicate) for name in self.profiles},
             "generics": {name: self.get_generic(name, duplicate=duplicate) for name in self.generics},
             "templates": {name: self.get_template(name, duplicate=duplicate) for name in self.templates},
+            "is_processed": self._is_processed,
         }
 
     def to_dict_api_schema_object(self) -> dict[str, list[dict]]:
@@ -336,7 +345,7 @@ class SchemaBranch:
 
                 cache[node_hash] = node
 
-        return cls(cache=cache, data=nodes, name=data["name"])
+        return cls(cache=cache, data=nodes, name=data["name"], is_processed=data.get("is_processed", False))
 
     def diff(self, other: SchemaBranch) -> SchemaDiff:
         # Identify the nodes or generics that have been added or removed
@@ -460,6 +469,7 @@ class SchemaBranch:
             display_labels=self.display_labels.duplicate(),
             hfids=self.hfids.duplicate(),
             up_to_date_inheritance=dict(self._up_to_date_inheritance),
+            is_processed=self._is_processed,
         )
 
     def duplicate_with_own_cache(self, name: str) -> SchemaBranch:
@@ -472,6 +482,7 @@ class SchemaBranch:
             display_labels=self.display_labels.duplicate(),
             hfids=self.hfids.duplicate(),
             up_to_date_inheritance=dict(self._up_to_date_inheritance),
+            is_processed=self._is_processed,
         )
 
     def set(self, name: str, schema: MainSchemaTypes) -> str:
@@ -926,6 +937,7 @@ class SchemaBranch:
             ValidationError: When an incoming schema kind conflicts with an existing schema of a different node/generic type.
 
         """
+        self._is_processed = False
         # Reconcile deprecated attribute parameters before merging
         self._reconcile_legacy_attribute_parameters(schema)
 
@@ -963,6 +975,8 @@ class SchemaBranch:
         A newly declared allocation scope resolves against the default branch's schema when it is given, and on this
         schema alone otherwise. The records are in the order the steps ran.
         """
+        # The steps change the kinds in place before validation can raise, so a failed run still leaves derived values.
+        self._is_processed = True
         derivations = self.process_pre_validation()
         if validate_schema:
             derivations.extend(self.process_validate(default_branch_schema=default_branch_schema))

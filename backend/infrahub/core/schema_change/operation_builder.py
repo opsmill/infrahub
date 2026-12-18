@@ -139,8 +139,17 @@ class SchemaOperationBuilder:
         and a processed schema holds values that the file does not state, such as the attributes a kind inherits from
         a generic. Each path in `cleared` counts as stated, so its operation sets the field to its unset value.
         Processing changes `laid_over.schema` in place, and the result returns it as `direct_load_schema`; the branch
-        schema is unchanged. Raises the errors that processing a schema raises.
+        schema is unchanged. Also raises the errors that processing a schema raises.
+
+        Raises:
+            ValueError: When `laid_over.schema` has already been processed.
+
         """
+        if laid_over.schema.is_processed:
+            raise ValueError(
+                "The laid-over schema has already been processed, so the schema file's values can no longer be told "
+                "apart from the values that processing derived"
+            )
         branch_schema = laid_over.branch_schema
         schema_root = laid_over.schema_root
         direct_load_schema = laid_over.schema
