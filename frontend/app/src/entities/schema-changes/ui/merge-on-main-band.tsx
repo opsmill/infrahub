@@ -344,7 +344,7 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
               <CalculationTaskLink calculation={result} />
             </span>
           )}
-          {state === "NOT_CHECKED" && (
+          {state === "NOT_CHECKED" && !isStagedSelected && (
             <span className="pl-5.5 text-foreground-muted">
               Check it to view what the merge would run and validate on the data of {main}.
             </span>
@@ -429,7 +429,11 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
           </>
         )
       )}
-      <BandMergeAttempt branchName={branchName} mainBranchName={main} />
+      <BandMergeAttempt
+        branchName={branchName}
+        mainBranchName={main}
+        isRefusalShown={!!result?.refusals.length}
+      />
     </section>
   );
 }

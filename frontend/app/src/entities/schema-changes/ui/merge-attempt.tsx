@@ -286,10 +286,16 @@ function MergeAttemptDetails({
 interface BandMergeAttemptProps {
   branchName: string;
   mainBranchName: string;
+  /** Whether the band already shows why the merge would be refused, which then says that a schema is staged. */
+  isRefusalShown: boolean;
 }
 
 /** Under the band against the default branch: the lock while a schema is staged, then the last merge that did not change it, with its details in place. */
-export function BandMergeAttempt({ branchName, mainBranchName }: BandMergeAttemptProps) {
+export function BandMergeAttempt({
+  branchName,
+  mainBranchName,
+  isRefusalShown,
+}: BandMergeAttemptProps) {
   const [isOpen, setIsOpen] = React.useState(false);
   const detailsId = React.useId();
   const [, setSelectedId] = useSelectedSchemaChangeId();
@@ -317,7 +323,7 @@ export function BandMergeAttempt({ branchName, mainBranchName }: BandMergeAttemp
       )}
     </>
   );
-  const lockLine = staged && (
+  const lockLine = staged && !isRefusalShown && (
     <p className="flex items-center gap-1.5 pt-1 text-sm">
       <Icon icon="mdi:lock-outline" aria-hidden="true" className="size-4 shrink-0 text-info" />
       Merging is not available while a schema is staged on this branch. Apply or discard it first.

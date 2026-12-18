@@ -400,6 +400,40 @@ describe("the attempts that did not change the schema", () => {
       .toBeVisible();
   });
 
+  test("does not ask to check the merge while the staged schema is selected, which hides the button", async () => {
+    // GIVEN
+    mockBranch({ branchName: "asset-tag-unique", staged: generateApplyRefusedWire() });
+    mockMergeAttempt(ROLLED_BACK_IN_FINAL_CHECK);
+
+    // WHEN
+    const screen = await renderBranchTab("asset-tag-unique");
+
+    // THEN
+    const band = screen.getByRole("region", { name: "Merge into main" });
+    await expect.element(band.getByText("Not checked against main")).toBeVisible();
+    expect(band.getByText(/^Check it to view/).elements()).toHaveLength(0);
+    expect(band.getByRole("button", { name: /^Check/ }).elements()).toHaveLength(0);
+  });
+
+  test("gives once the refusal of the merge while a schema is staged, in the words of the API", async () => {
+    // GIVEN
+    const refusal =
+      "A schema change is staged on asset-tag-unique. Apply it with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard before merging.";
+    mockBranch({ branchName: "asset-tag-unique", staged: generateApplyRefusedWire() });
+    mockMergeAttempt(ROLLED_BACK_IN_FINAL_CHECK);
+    vi.mocked(getBeforeMergeResultFromApi).mockResolvedValue(
+      generateBeforeMergeResultApiResult(generateBeforeMergeResultWire({ refusals: [refusal] }))
+    );
+
+    // WHEN
+    const screen = await renderBranchTab("asset-tag-unique");
+
+    // THEN
+    const band = screen.getByRole("region", { name: "Merge into main" });
+    await expect.element(band.getByText(refusal)).toBeVisible();
+    expect(band.getByText(/^Merging is not available/).elements()).toHaveLength(0);
+  });
+
   test("says merging is not available while a schema is staged, then still shows the last merge that failed", async () => {
     // GIVEN
     mockBranch({ branchName: "asset-tag-unique", staged: generateApplyRefusedWire() });
