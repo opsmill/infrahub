@@ -380,20 +380,23 @@ description: "Task list for owner and source metadata, Community side, storage o
 **Purpose**: owners and sources in object files. This phase needs the API review of Phase 1 and changes the Python SDK repository first.
 
 - [ ] T139 Accept `node_metadata` (`owners`, `sources`, `target_owners`) and field `owners` in the object file parser of python_sdk/infrahub_sdk/spec/object.py, with the rules of contracts/object-file.md. Open the pull request on the SDK repository against `infrahub-develop`
-  - The code is the local commit `98feb360` of the `python_sdk` submodule. The pull request on the SDK repository is not opened ([provisional-decisions.md](provisional-decisions.md), PD-10).
+  - The code was the local commit `98feb360` of the `python_sdk` submodule ([provisional-decisions.md](provisional-decisions.md), PD-10). On 2026-12-18, the code is in the draft pull request [opsmill/infrahub-sdk-python#1621](https://github.com/opsmill/infrahub-sdk-python/pull/1621) against `infrahub-develop`, not merged.
   - `infrahub_sdk/node/node.py` also changed: a node holds the `node_metadata` input and sends it inside `data`.
   - Not done: the object file page of the SDK documentation does not describe the new keys.
-  - Decision of 2026-12-02: the typed form of an object file is `{kind, hfid}`, not `{kind, name}`, and the SDK sends `{kind, hfid}`. Check the local commit `98feb360` against this rule.
-- [ ] T140 Refuse a plain name that matches both an account and an account group, and resolve the typed form `{kind, name}`, in backend/infrahub/core/ownership/input.py
+  - Decision of 2026-12-02: the typed form of an object file is `{kind, hfid}`, not `{kind, name}`, and the SDK sends `{kind, hfid}`. Checked on 2026-12-18: the head of #1621 sends a plain name as `{kind: "CoreAccountGroup", hfid: [name]}` and the typed form as `{kind, hfid}`.
+- [X] T140 Refuse a plain name that matches both an account and an account group, and resolve the typed form `{kind, name}`, in backend/infrahub/core/ownership/input.py
   - `MetadataNodeInput` got the field `name`, because the object file loader sends each owner through GraphQL. [contracts/graphql-schema.graphql](contracts/graphql-schema.graphql) and [contracts/object-file.md](contracts/object-file.md) record this. The decision of 2026-11-16 confirms the field (PD-6).
   - A plain name of an account that is not also an account group gives "not found", because a plain name is an account group.
   - Decision of 2026-11-26: Infrahub refuses a name without a kind, so the check of a name that matches both an account and an account group is removed. The SDK sends a plain name with the kind of an account group.
   - The lookup by kind with HFID refused a profile and an object template as a source. It accepts them now, because the typed form needs it.
   - Decision of 2026-12-02: `MetadataNodeInput` has no field `name`, so Infrahub has no form `{kind, name}`. The SDK sends `{kind, hfid}` (T168).
-- [ ] T141 Write a test that loads a file with each form of contracts/object-file.md and compares the stored states in backend/tests/component/core/ownership/test_object_files.py
-- [ ] T142 Write a test that loads an object file with three nodes, with a test implementation of the change check that refuses the second node. The load stops, the first node is stored and the third node is not, in backend/tests/component/core/ownership/test_object_files.py (FR-045)
+  - Checked on 2026-12-18 for pull request 5: no backend change is left. `OwnerInputParser` in backend/infrahub/core/ownership/input.py takes an owner or a source as `{id}` or `{kind, hfid}`. A plain name of an account that is not an account group gives "Owner not found: CoreAccountGroup ['jdoe']", and the test of T141 covers this refusal. Pull request 4 refuses a profile as a source of a node and as a given source.
+- [X] T141 Write a test that loads a file with each form of contracts/object-file.md and compares the stored states in backend/tests/component/core/ownership/test_object_files.py
+  - Done on 2026-12-18 in pull request 5. The test loads the files through the SDK, as `infrahubctl object load` does, and has 12 cases: a plain name, the typed form with an hfid list or string, left out, `null` and `[]` for owners and sources, the owners of an attribute next to its value or alone, the owners of a relationship without peers, and a profile and an object template with `target_owners`, `target_sources` and the owners and sources of one field. A plain name of an account refuses the node.
+  - The cases of `target_sources` and of the sources of a field need the SDK commit of #1629 (T171).
+- [X] T142 Write a test that loads an object file with three nodes, with a test implementation of the change check that refuses the second node. The load stops, the first node is stored and the third node is not, in backend/tests/component/core/ownership/test_object_files.py (FR-045)
 - [ ] T143 Move the `python_sdk` submodule pointer to the merged SDK commit, as its own commit
-  - The pointer is on the local SDK commit `98feb360`. This commit is not pushed and not merged (PD-10). Another checkout cannot fetch it.
+  - On 2026-12-18, pull request 5 points `python_sdk` to the head of a draft SDK pull request, in its own commit: first #1621 (`9eef7903b2`), then [opsmill/infrahub-sdk-python#1629](https://github.com/opsmill/infrahub-sdk-python/pull/1629) (`505d6c15`), which is one commit on top of #1621 and adds `target_sources` (T171). The pointer moves to the merged commit after both merge into `infrahub-develop`.
 
 ---
 
