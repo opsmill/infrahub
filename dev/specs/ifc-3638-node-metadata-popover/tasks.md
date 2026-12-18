@@ -223,9 +223,8 @@ owner was deleted.
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [X] T029 [P] Update `dev/knowledge/frontend/shared-components.md`, section "Object field metadata": name
-  `MetadataList`, `MetadataRow`, `MetadataNodeLink` and the badges of `profile-template-badges.tsx` as the pieces to reuse for
-  metadata rows, in one or two lines
+- [X] T029 [P] Leave `dev/knowledge/frontend/shared-components.md` unchanged: the rows are specific to the metadata
+  popover, not shared components
 - [X] T030 Run the frontend gate from `frontend/app/AGENTS.md`: `cd frontend && pnpm exec biome ci .`, then in
   `frontend/app`: `pnpm knip`, `pnpm exec betterer ci` and `pnpm test`. Fix what fails
 - [ ] T031 Run `uv run invoke format` and `uv run invoke lint` for the changed browser tests, then the browser tests

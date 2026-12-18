@@ -21,7 +21,7 @@ export interface NodeMetadataResponse extends NodeMetadata {
 
 type GetNodeMetadataResponse = Record<
   string,
-  { edges: Array<{ node_metadata: NodeMetadataResponse }> } | undefined
+  { edges: Array<{ node_metadata: NodeMetadataResponse | null }> } | undefined
 >;
 
 interface GetNodeMetadataQueryParams {

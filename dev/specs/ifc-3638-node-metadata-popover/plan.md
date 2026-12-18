@@ -99,7 +99,6 @@ frontend/app/src/
         └── field-metadata-popover.tsx        # changed: uses profile-template-badges.tsx
 
 tests/e2e/                                    # changed: the 5 tests listed in research.md, R12, and one new check
-dev/knowledge/frontend/shared-components.md   # changed: "Object field metadata" names the rows
 ```
 
 Each new or changed mapper and component has its `.test.ts` or `.test.tsx` file next to it, except the rows,
@@ -150,7 +149,7 @@ request.
 3. Extract the badges, then add the rows and the name component.
 4. Change the popover and rewrite its component test: user stories 1 and 2.
 5. Cover "No owner", nothing set, deleted owners, sources and origins: user story 3.
-6. Update the browser tests and add the check of 2 owners. Update the component inventory.
+6. Update the browser tests and add the check of 2 owners.
 
 ## Risks
 

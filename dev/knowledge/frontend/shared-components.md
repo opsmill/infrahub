@@ -129,13 +129,6 @@ element: field rows set the class on the row, and relationship list items set it
 hovering one item reveals only its button. An open popover also reveals the button. On devices
 without hover, the button stays visible.
 
-`NodeMetadataPopover`, in the same folder, is the info button in the header of a details page: dates,
-owners and sources of the node. Build another metadata popover from its rows rather than a new table:
-`MetadataList` and `MetadataRow`, with `MetadataRowValue`, or `MetadataRowTrigger` and `MetadataRowPanel` for a
-value that opens a card under the row, `OwnersRow`,
-`SourcesRow`, `MetadataDateRow`, and `MetadataNodeLink` for one owner, source or origin, which shows
-the badge of a profile or an object template from `profile-template-badges.tsx`.
-
 ### Layout
 
 | Need | Use | Location |
