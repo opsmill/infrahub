@@ -49,7 +49,7 @@ Run a check definition for every member of its target group, or for the members 
    - For a check definition with a target group, choose **All targets** to run every member of the group, or **Selected targets** to choose members. **Selected targets** opens a list of the members of the target group: choose one or more, then select **Run check**. **Run check** stays disabled until you choose a member.
    - For a global check, which has no target group, selecting **Run** starts the run at once.
 
-Infrahub starts the run in the background and shows the notification "Check check_device started." with a **View task details** link to the task of the run. When Infrahub refuses the run, for example because the check definition no longer exists on the branch, the notification reads "Could not start check check_device:" followed by the reason.
+Infrahub starts the run in the background and shows the notification `Check check_device started.` with a **View task details** link to the task of the run. When Infrahub refuses the run, for example because the check definition no longer exists on the branch, the notification reads `Could not start check check_device:` followed by the reason.
 
   </TabItem>
   <TabItem value="graphql" label="GraphQL">
@@ -107,14 +107,14 @@ After you edit an object, you can run a check definition for that object only, r
   <TabItem value="web" label="Web interface" default>
 
 1. Open the page of the object and select **Actions**.
-2. In the **Checks** section, select the item of the check definition, for example **Run check_device**.
+2. In the **Checks** section, select the item of the check definition, for example **Run `check_device`**.
 
-The tooltip of the item says what the run covers, for example "Runs check_device for atl1-core1 only, not for every member of core_router". Infrahub shows the notification "Check check_device started for atl1-core1." with a **View task** link to the task of the run. When Infrahub refuses the run, the notification reads "Could not start check check_device:" followed by the reason.
+The tooltip of the item says what the run covers, for example `Runs check_device for atl1-core1 only, not for every member of core_router`. Infrahub shows the notification `Check check_device started for atl1-core1.` with a **View task** link to the task of the run. When Infrahub refuses the run, the notification reads `Could not start check check_device:` followed by the reason.
 
 The **Checks** section lists the check definitions that have a target group with objects of the same kind as this object:
 
 - When the object is a member of the target group, the item is available, except while the run request that it sent has not returned: the item is then disabled, also when you open the menu again.
-- When the object is not a member of the target group, the item is disabled, and its tooltip names the target group, for example "atl1-edge2 is not a member of the target group core_router".
+- When the object is not a member of the target group, the item is disabled, and its tooltip names the target group, for example `atl1-edge2 is not a member of the target group core_router`.
 - When the list of check definitions that target the object fails to load, the section shows one disabled item, **Could not load checks**, whose tooltip says "Open the menu again to retry."
 
 A global check has no target group, so it does not appear in the section. The section does not appear when no check definition targets objects of this kind, when you cannot run checks on the branch you view, or on a branch created before the upgrade that has not been rebased (see [Before you start](#before-you-start)).
