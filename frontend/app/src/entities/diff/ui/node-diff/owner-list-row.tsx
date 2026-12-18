@@ -4,10 +4,10 @@ import { Row } from "@/shared/components/container";
 import { classNames } from "@/shared/utils/common";
 
 import type { OwnerListType } from "@/entities/diff/domain/model/owner-list";
-import { listColumn, listColumns } from "@/entities/diff/domain/rules/owner-list";
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
 import { hasListConflict, type OwnerList } from "@/entities/diff/ui/node-diff/card-rows";
 import { ConflictPicker } from "@/entities/diff/ui/node-diff/conflict";
+import { listColumn, listColumns } from "@/entities/diff/ui/node-diff/list-columns";
 import { OwnerListColumn } from "@/entities/diff/ui/node-diff/owner-list-column";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
 import type { DiffStatus } from "@/entities/diff/ui/node-diff/types";
@@ -80,33 +80,13 @@ export function OwnerListRow({ list, property, status, className }: OwnerListRow
   );
 }
 
-interface ObjectMetadataRowProps {
-  lists: OwnerList[];
-  status: DiffStatus;
-}
-
-export function ObjectMetadataRow({ lists, status }: ObjectMetadataRowProps) {
-  return <ListGroupRow title="Object metadata" lists={lists} status={status} />;
-}
-
-interface FieldListsRowProps {
+interface OwnerListGroupRowProps {
   title: string;
   lists: OwnerList[];
   status: DiffStatus;
 }
 
-// For a field whose only change is its owners or sources.
-export function FieldListsRow({ title, lists, status }: FieldListsRowProps) {
-  return <ListGroupRow title={title} lists={lists} status={status} />;
-}
-
-interface ListGroupRowProps {
-  title: string;
-  lists: OwnerList[];
-  status: DiffStatus;
-}
-
-function ListGroupRow({ title, lists, status }: ListGroupRowProps) {
+export function OwnerListGroupRow({ title, lists, status }: OwnerListGroupRowProps) {
   const hasConflicts = hasListConflict(lists);
 
   return (

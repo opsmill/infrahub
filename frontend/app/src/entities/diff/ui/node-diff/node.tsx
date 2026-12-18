@@ -1,5 +1,5 @@
 import { Card, CardContent } from "@infrahub/ui";
-import { useEffect, useRef } from "react";
+import React from "react";
 import { Link, useLocation, useParams } from "react-router";
 
 import Accordion from "@/shared/components/display/accordion";
@@ -22,25 +22,25 @@ import { type DiffCardRow, diffCardRows, type OwnerList } from "./card-rows";
 import { DiffNodeAttribute } from "./node-attribute";
 import { getNewValue, getPreviousValue } from "./node-property";
 import { DiffNodeRelationship } from "./node-relationship";
-import { FieldListsRow, ObjectMetadataRow } from "./owner-list-row";
+import { OwnerListGroupRow } from "./owner-list-row";
 import { DiffThread } from "./thread";
 
-type DiffNodeProps = {
+interface DiffNodeProps {
   node: DiffNodeType;
   sourceBranch: string;
   destinationBranch: string;
-};
+}
 
-export const DiffNode = ({ sourceBranch, destinationBranch, node }: DiffNodeProps) => {
+export function DiffNode({ sourceBranch, destinationBranch, node }: DiffNodeProps) {
   const { "*": branchName } = useParams();
   const { schema } = useSchema(node.kind);
   const { hash } = useLocation();
-  const diffNodeRef = useRef<HTMLDivElement>(null);
+  const diffNodeRef = React.useRef<HTMLDivElement>(null);
 
   const isSelectedOnNavigation = hash === `#${node.uuid}`;
   const rows = diffCardRows({ node, relationshipSchemas: schema?.relationships ?? [] });
 
-  useEffect(() => {
+  React.useEffect(() => {
     if (isSelectedOnNavigation && diffNodeRef?.current) {
       diffNodeRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
@@ -108,10 +108,10 @@ export const DiffNode = ({ sourceBranch, destinationBranch, node }: DiffNodeProp
       )}
     </Card>
   );
-};
+}
 
 function rowKey(row: DiffCardRow) {
-  switch (row.row) {
+  switch (row.shows) {
     case "object-metadata":
       return "object-metadata";
     case "attribute":
@@ -129,9 +129,9 @@ interface CardRowProps {
 }
 
 function CardRow({ row, status }: CardRowProps) {
-  switch (row.row) {
+  switch (row.shows) {
     case "object-metadata":
-      return <ObjectMetadataRow lists={row.lists} status={status} />;
+      return <OwnerListGroupRow title="Object metadata" lists={row.lists} status={status} />;
     case "attribute":
       return <AttributeRow attribute={row.attribute} fieldLists={row.fieldLists} status={status} />;
     case "relationship":
@@ -143,7 +143,7 @@ function CardRow({ row, status }: CardRowProps) {
         />
       );
     case "field-lists":
-      return <FieldListsRow title={row.title} lists={row.lists} status={status} />;
+      return <OwnerListGroupRow title={row.title} lists={row.lists} status={status} />;
   }
 }
 

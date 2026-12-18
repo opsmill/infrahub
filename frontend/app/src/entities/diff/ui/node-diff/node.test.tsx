@@ -92,7 +92,23 @@ describe("DiffNode owners and sources", () => {
     window.history.replaceState(null, "", window.location.pathname);
   });
 
-  test("groups the object's own owners and sources in one closed Object metadata row", async () => {
+  test("keeps the object's own owners and sources in a closed Object metadata row", async () => {
+    // GIVEN
+    const node = diffNode({
+      attributes: [
+        attribute("node_metadata__owners", [listProperty("HAS_OWNER", [NET_ENG], [NOC])]),
+      ],
+    });
+
+    // WHEN
+    const component = await renderDiffNode(node);
+
+    // THEN
+    await expect.element(component.getByText("Object metadata")).toBeVisible();
+    await expect.element(component.getByText("NOC on-call")).not.toBeInTheDocument();
+  });
+
+  test("groups the object's own owners and sources in the Object metadata row", async () => {
     // GIVEN
     const node = diffNode({
       attributes: [
@@ -103,7 +119,6 @@ describe("DiffNode owners and sources", () => {
       ],
     });
     const component = await renderDiffNode(node);
-    await expect.element(component.getByText("NOC on-call")).not.toBeInTheDocument();
 
     // WHEN
     await component.getByText("Object metadata").click();
@@ -209,7 +224,7 @@ describe("DiffNode owners and sources", () => {
       .toBeVisible();
   });
 
-  test("opens a conflict on owners with the owners that the base branch set", async () => {
+  test("opens a conflict on owners with the owners that the default branch set", async () => {
     // GIVEN
     const node = diffNode({
       contains_conflict: true,

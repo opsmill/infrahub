@@ -1,6 +1,8 @@
 import type React from "react";
 import { useParams } from "react-router";
 
+import { Row } from "@/shared/components/container";
+
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
 import {
   attributeListsOf,
@@ -15,22 +17,22 @@ import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
 import type { DiffAttribute, DiffStatus } from "@/entities/diff/ui/node-diff/types";
 import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
 
-type DiffNodeAttributeProps = {
+interface DiffNodeAttributeProps {
   attribute: DiffAttribute;
   status: DiffStatus;
   previousValue?: React.ReactNode;
   newValue?: React.ReactNode;
   // The lists that the diff sends as fields of their own, such as the owners given to this field.
   fieldLists?: OwnerList[];
-};
+}
 
-export const DiffNodeAttribute = ({
+export function DiffNodeAttribute({
   attribute,
   previousValue,
   newValue,
   status,
   fieldLists = [],
-}: DiffNodeAttributeProps) => {
+}: DiffNodeAttributeProps) {
   const { "*": branchName } = useParams();
 
   const lists = [...attributeListsOf(attribute), ...fieldLists];
@@ -42,16 +44,16 @@ export const DiffNodeAttribute = ({
       status={status}
       hasConflicts={hasConflicts}
       title={
-        <div className="flex items-center justify-between pr-2">
-          <div className="flex items-center gap-2 py-3 font-semibold">
+        <Row className="justify-between pr-2">
+          <Row className="py-3 font-semibold">
             {attribute.name}
             {attribute.conflict && <BadgeConflict>Conflict</BadgeConflict>}
-          </div>
+          </Row>
 
           {!branchName && attribute.path_identifier && (
             <DiffThread path={attribute.path_identifier} />
           )}
-        </div>
+        </Row>
       }
       left={previousValue}
       right={newValue}
@@ -69,4 +71,4 @@ export const DiffNodeAttribute = ({
       </div>
     </DiffRow>
   );
-};
+}

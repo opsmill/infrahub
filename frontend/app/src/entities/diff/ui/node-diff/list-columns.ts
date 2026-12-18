@@ -1,35 +1,25 @@
 import {
   DELETED_ITEM_LABELS,
-  FIELD_LIST_SUFFIXES,
-  type ListColumn,
-  OBJECT_LIST_FIELDS,
   type OwnerItem,
-  type OwnerListPlace,
   type OwnerListType,
   type OwnerListValue,
 } from "@/entities/diff/domain/model/owner-list";
 
+// What one column of a list row shows.
+export type ListColumn =
+  | { state: "inherited" }
+  | { state: "no-owner" }
+  | { state: "no-sources" }
+  | { state: "not-given" }
+  | { state: "items"; items: OwnerItem[] }
+  // The diff gives labels that cannot be matched to the items, such as a label that holds the separator.
+  | { state: "unmatched-labels"; labels: string }
+  // An update that keeps the same items changes what the list does not show: it is no longer a copy of a template.
+  | { state: "no-longer-copied"; list: OwnerListType };
+
 const LABEL_SEPARATOR = ", ";
 
-// Null for the name of an attribute or a relationship, which never holds a double underscore.
-export function ownerListPlaceOf(fieldName: string): OwnerListPlace | null {
-  const objectList = Object.hasOwn(OBJECT_LIST_FIELDS, fieldName)
-    ? OBJECT_LIST_FIELDS[fieldName]
-    : undefined;
-  if (objectList) return { on: "object", list: objectList };
-
-  const match = FIELD_LIST_SUFFIXES.find(
-    ({ suffix }) => fieldName.endsWith(suffix) && fieldName.length > suffix.length
-  );
-  if (!match) return null;
-
-  return { on: "field", field: fieldName.slice(0, -match.suffix.length), list: match.list };
-}
-
-/**
- * A list is a JSON array of sorted IDs, and null is a list that is not set. A diff stored before owners became lists
- * holds a single ID.
- */
+// A diff stored before owners became lists holds a single ID instead of a JSON array.
 function listIds(value: OwnerListValue["value"]): string[] | null {
   if (value === null || value === undefined || value === "NULL") return null;
   if (!value.startsWith("[")) return [value];
@@ -131,11 +121,7 @@ export function listColumn({
   };
 }
 
-/**
- * When both columns hold a list, the branch column shows its items and the items it removed, each marked against the
- * default branch, because both changes happened on the branch. The diff sends the same list at both ends only when
- * the list is no longer a copy of a template.
- */
+// The branch column also shows the items it removed, because the branch removed them, not the default branch.
 export function listColumns({
   list,
   previous,
@@ -161,9 +147,11 @@ export function listColumns({
   const nextIds = new Set(nextColumn.items.map(({ id }) => id));
   const removed = previousColumn.items.filter(({ id }) => !nextIds.has(id));
   const items = [
-    ...nextColumn.items.map(
-      (item): OwnerItem => ({ ...item, change: previousIds.has(item.id) ? null : "added" })
-    ),
+    ...nextColumn.items.map((item): OwnerItem => {
+      const isAdded = !previousIds.has(item.id);
+      if (isAdded) return { ...item, change: "added" };
+      return item;
+    }),
     ...removed.map((item): OwnerItem => ({ ...item, change: "removed" })),
   ];
   return { previous: previousColumn, next: { state: "items", items: itemsByLabel(items) } };

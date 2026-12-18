@@ -1,5 +1,9 @@
-import type { OwnerListType } from "@/entities/diff/domain/model/owner-list";
-import { ownerListPlaceOf } from "@/entities/diff/domain/rules/owner-list";
+import {
+  FIELD_LIST_SUFFIXES,
+  OBJECT_LIST_FIELDS,
+  type OwnerListPlace,
+  type OwnerListType,
+} from "@/entities/diff/domain/model/owner-list";
 import type {
   DiffAttribute,
   DiffNode,
@@ -15,16 +19,31 @@ export interface OwnerList {
 }
 
 export type DiffCardRow =
-  | { row: "object-metadata"; lists: OwnerList[] }
+  | { shows: "object-metadata"; lists: OwnerList[] }
   // The lists of a field arrive as fields of their own, such as the owners given to an attribute.
-  | { row: "attribute"; attribute: DiffAttribute; fieldLists: OwnerList[] }
-  | { row: "relationship"; relationship: DiffRelationship; fieldLists: OwnerList[] }
-  | { row: "field-lists"; field: string; title: string; lists: OwnerList[] };
+  | { shows: "attribute"; attribute: DiffAttribute; fieldLists: OwnerList[] }
+  | { shows: "relationship"; relationship: DiffRelationship; fieldLists: OwnerList[] }
+  | { shows: "field-lists"; field: string; title: string; lists: OwnerList[] };
 
 const LIST_ORDER: OwnerListType[] = ["owners", "sources", "given_owners"];
 
 const byListOrder = (a: OwnerList, b: OwnerList) =>
   LIST_ORDER.indexOf(a.list) - LIST_ORDER.indexOf(b.list);
+
+// Null for the name of an attribute or a relationship, which never holds a double underscore.
+function ownerListPlaceOf(fieldName: string): OwnerListPlace | null {
+  const objectList = Object.hasOwn(OBJECT_LIST_FIELDS, fieldName)
+    ? OBJECT_LIST_FIELDS[fieldName]
+    : undefined;
+  if (objectList) return { on: "object", list: objectList };
+
+  const match = FIELD_LIST_SUFFIXES.find(
+    ({ suffix }) => fieldName.endsWith(suffix) && fieldName.length > suffix.length
+  );
+  if (!match) return null;
+
+  return { on: "field", field: fieldName.slice(0, -match.suffix.length), list: match.list };
+}
 
 const isChanged = (property: DiffProperty) => property.status !== "UNCHANGED";
 
@@ -46,10 +65,7 @@ export function attributeListsOf(attribute: Pick<DiffAttribute, "properties">): 
     .sort(byListOrder);
 }
 
-/**
- * The rows of a diff card, in display order: the object's own lists, the attributes, then the relationships. A field
- * whose only change is its lists gets a row of its own after the fields of its kind.
- */
+// A field whose only change is its lists gets a row of its own, after the other fields of its kind.
 export function diffCardRows({
   node,
   relationshipSchemas,
@@ -90,14 +106,14 @@ export function diffCardRows({
 
   const objectMetadataRows: DiffCardRow[] =
     objectLists.length > 0
-      ? [{ row: "object-metadata", lists: objectLists.sort(byListOrder) }]
+      ? [{ shows: "object-metadata", lists: objectLists.sort(byListOrder) }]
       : [];
 
   return [
     ...objectMetadataRows,
     ...attributes.map(
       (attribute): DiffCardRow => ({
-        row: "attribute",
+        shows: "attribute",
         attribute,
         fieldLists: listsOf(attribute.name),
       })
@@ -105,11 +121,16 @@ export function diffCardRows({
     ...fieldsWithoutRow
       .filter((field) => !relationshipsByName.has(field))
       .map(
-        (field): DiffCardRow => ({ row: "field-lists", field, title: field, lists: listsOf(field) })
+        (field): DiffCardRow => ({
+          shows: "field-lists",
+          field,
+          title: field,
+          lists: listsOf(field),
+        })
       ),
     ...node.relationships.map(
       (relationship): DiffCardRow => ({
-        row: "relationship",
+        shows: "relationship",
         relationship,
         fieldLists: listsOf(relationship.name),
       })
@@ -118,7 +139,7 @@ export function diffCardRows({
       const schema = relationshipsByName.get(field);
       if (!schema) return [];
       return [
-        { row: "field-lists", field, title: getRelationshipLabel(schema), lists: listsOf(field) },
+        { shows: "field-lists", field, title: getRelationshipLabel(schema), lists: listsOf(field) },
       ];
     }),
   ];

@@ -16,12 +16,12 @@ import { useResolveConflictMutation } from "@/entities/diff/ui/queries/resolve-c
 import { useProposedChange } from "@/entities/proposed-changes/ui/hooks/use-proposed-change";
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
 
-interface ConflictData {
+interface ConflictProps {
   id: string;
   selectedBranch?: ConflictSelection | null;
 }
 
-export const Conflict = ({ id, selectedBranch }: ConflictData) => {
+export function Conflict({ id, selectedBranch }: ConflictProps) {
   const proposedChange = useProposedChange();
   const { mutate, isPending } = useResolveConflictMutation();
 
@@ -82,7 +82,7 @@ export const Conflict = ({ id, selectedBranch }: ConflictData) => {
       </Checkbox>
     </Row>
   );
-};
+}
 
 interface ConflictPickerProps {
   conflict: Pick<DiffConflict, "uuid" | "selected_branch">;

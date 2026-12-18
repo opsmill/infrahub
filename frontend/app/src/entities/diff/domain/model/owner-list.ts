@@ -36,18 +36,6 @@ export interface OwnerItem {
   id: string;
   label: string;
   isDeleted: boolean;
-  // Set in the branch column only, when both columns hold a list.
+  // What the branch did to the item, when both ends of the diff hold a list.
   change: "added" | "removed" | null;
 }
-
-// What one column of a list row shows.
-export type ListColumn =
-  | { state: "inherited" }
-  | { state: "no-owner" }
-  | { state: "no-sources" }
-  | { state: "not-given" }
-  | { state: "items"; items: OwnerItem[] }
-  // The diff gives labels that cannot be matched to the items, such as a label that holds the separator.
-  | { state: "unmatched-labels"; labels: string }
-  // An update that keeps the same items changes what the list does not show: it is no longer a copy of a template.
-  | { state: "no-longer-copied"; list: OwnerListType };
