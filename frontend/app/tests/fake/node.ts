@@ -1,3 +1,4 @@
+import type { MetadataNodeResponse } from "../../src/entities/nodes/object/api/get-node-metadata-from-api";
 import type { RelationshipNode } from "../../src/entities/nodes/relationships/domain/model/relationships";
 import type {
   NodeAttributeWithMetadata,
@@ -43,5 +44,27 @@ export const generateRelationshipNodeWithMetadata = (
     source: null,
     owner: null,
   },
+  ...overrides,
+});
+
+export const generateMetadataNode = (
+  overrides?: Partial<MetadataNodeResponse>
+): MetadataNodeResponse => ({
+  id: "group-netops",
+  kind: "CoreAccountGroup",
+  display_label: "NetOps",
+  hfid: null,
+  is_deleted: false,
+  ...overrides,
+});
+
+export const generateDeletedMetadataNode = (
+  overrides?: Partial<MetadataNodeResponse>
+): MetadataNodeResponse => ({
+  id: "deleted-node",
+  kind: null,
+  display_label: null,
+  hfid: null,
+  is_deleted: true,
   ...overrides,
 });

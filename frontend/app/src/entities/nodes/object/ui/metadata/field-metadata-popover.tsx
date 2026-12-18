@@ -1,19 +1,22 @@
 import { Button, Popover, PopoverTrigger } from "@infrahub/ui";
-import { FileBoxIcon } from "lucide-react";
 import type React from "react";
 
 import { HoverReveal } from "@/shared/components/display/hover-reveal";
 import { Icon } from "@/shared/components/display/icon";
 import { PropertyList } from "@/shared/components/table/property-list";
-import { Badge } from "@/shared/components/ui/badge";
 import { Link } from "@/shared/components/ui/link";
 import { useFormatDate } from "@/shared/context/date-preferences-context";
 
 import type {
   NodeAttributeMetadata,
+  NodeCore,
   NodeRelationshipMetadata,
 } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
+import {
+  ProfileBadge,
+  TemplateBadge,
+} from "@/entities/nodes/object/ui/metadata/profile-template-badges";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
@@ -31,29 +34,12 @@ export function FieldMetadataPopover({
   revealOnHover = false,
 }: FieldMetadataPopoverProps) {
   const { source, owner, updated_at: updatedAt, is_protected: isProtected } = metadata;
-  const { isProfile, isTemplate } = useSchema(source?.__typename);
   const { formatDate } = useFormatDate();
 
   const items = [
     {
       name: "Source",
-      value: source ? (
-        <Link to={getObjectDetailsUrl(source.__typename, source.id)}>
-          {isProfile ? (
-            <Badge variant="green" className="font-normal hover:underline">
-              <Icon icon="mdi:shape-plus-outline" className="mr-1" /> {getNodeLabel(source)}
-            </Badge>
-          ) : isTemplate ? (
-            <Badge variant="blue" className="font-normal hover:underline">
-              <FileBoxIcon className="mr-1 size-3" /> {getNodeLabel(source)}
-            </Badge>
-          ) : (
-            getNodeLabel(source)
-          )}
-        </Link>
-      ) : (
-        "-"
-      ),
+      value: <SourceValue source={source} />,
     },
     {
       name: "Updated at",
@@ -117,4 +103,14 @@ function FieldMetadataHeader({ title, action }: FieldMetadataHeaderProps) {
       {action}
     </div>
   );
+}
+
+function SourceValue({ source }: { source: NodeCore | null }) {
+  const { isProfile, isTemplate } = useSchema(source?.__typename);
+
+  if (!source) return "-";
+  if (isProfile) return <ProfileBadge node={source} />;
+  if (isTemplate) return <TemplateBadge node={source} />;
+
+  return <Link to={getObjectDetailsUrl(source.__typename, source.id)}>{getNodeLabel(source)}</Link>;
 }

@@ -1,4 +1,4 @@
-import type { NodeMetadata } from "@/entities/nodes/object/domain/model/node";
+import type { NodeMetadataDates } from "@/entities/nodes/object/domain/model/node-metadata";
 import {
   getProposedChangeDetailsFromApi,
   type ProposedChangeDetailsFromApiParams,
@@ -28,6 +28,6 @@ export const getProposedChangeDetails = async (params: GetProposedChangeDetailsP
 
   return {
     proposedChangeData,
-    metadata: proposedChangeMetadata as NodeMetadata,
+    metadata: proposedChangeMetadata as NodeMetadataDates,
   };
 };
