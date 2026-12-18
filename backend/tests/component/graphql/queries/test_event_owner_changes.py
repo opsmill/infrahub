@@ -67,6 +67,12 @@ mutation($id: String!, $sources: [MetadataNodeInput!]) {
 }
 """
 
+SET_TARGET_SOURCES = """
+mutation($id: String!, $sources: [MetadataNodeInput!]) {
+    ProfileTestTenantUpdate(data: {id: $id, node_metadata: {target_sources: $sources}}) { ok }
+}
+"""
+
 QUERY_BRANCH_CHANGES = """
 query($ids: [String!], $branches: [String!]) {
     InfrahubEvent(primary_node__ids: $ids, branches: $branches) {
@@ -333,4 +339,43 @@ class TestActivityLogOfOwnersAndSources:
         assert result.data
         assert [edge["node"]["attributes"] for edge in result.data["InfrahubEvent"]["edges"]] == [
             [{"name": "node_metadata__sources", "value": "profile-on-branch"}]
+        ]
+
+    async def test_activity_log_shows_a_deleted_source_that_a_profile_gives_as_a_source(
+        self,
+        db: InfrahubDatabase,
+        main_branch: Branch,
+        session_admin_scope_class: AccountSession,
+        prefect_client: PrefectClient,
+    ) -> None:
+        sync = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="sync-given")
+        network = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="network-given")
+        profile = await add_node(db=db, kind="ProfileTestTenant", profile_name="profile-gives-sources")
+        first, second = sorted([sync, network], key=lambda group: group.id)
+
+        events = []
+        for sources in ([first, second], [sync]):
+            events += await set_owners(
+                db=db,
+                branch=main_branch,
+                session=session_admin_scope_class,
+                node_id=profile.id,
+                owner_ids=[],
+                mutation=SET_TARGET_SOURCES,
+                variables={"sources": [{"id": source.id} for source in sources]},
+            )
+        await send_events(client=prefect_client, events=events)
+        await network.delete(db=db)
+
+        changes = await read_changes(db=db, branch=main_branch, session=session_admin_scope_class, node_id=profile.id)
+
+        labels = {sync.id: "sync-given", network.id: "deleted source"}
+        both = f"{labels[first.id]}, {labels[second.id]}"
+        added, updated = (changes[str(event.meta.id)] for event in events)
+        name = "node_metadata__target_sources"
+        assert [entry for entry in added["attributes"] if entry["name"] == name] == [
+            {"action": "ADDED", "kind": "List", "name": name, "value": both, "value_previous": None}
+        ]
+        assert [entry for entry in updated["attributes"] if entry["name"] == name] == [
+            {"action": "UPDATED", "kind": "List", "name": name, "value": "sync-given", "value_previous": both}
         ]
