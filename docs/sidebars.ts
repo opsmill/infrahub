@@ -340,6 +340,7 @@ const sidebars: SidebarsConfig = {
           items: [
             { type: 'doc', id: 'artifact-file-storage/configure', label: 'Configure storage' },
             { type: 'doc', id: 'artifact-file-storage/encryption', label: 'Encrypt stored files' },
+            { type: 'doc', id: 'artifact-file-storage/encrypt-existing-files', label: 'Encrypt existing files' },
           ],
         },
         {
