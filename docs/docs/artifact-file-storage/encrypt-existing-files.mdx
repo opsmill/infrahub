@@ -13,6 +13,7 @@ The command lists the stored files and asks the API server to encrypt them. It s
 - Storage encryption is enabled on the API servers, and they have a key. Otherwise the server refuses the request with a `409` error and the command stops with a message.
 - The API servers run a version that has the storage routes `GET /api/storage/objects`, `POST /api/storage/objects/encrypt` and `POST /api/storage/object/{identifier}/encrypt`. Without them, the command stops with a message that the server does not have the routes.
 - The token belongs to an account that has the super admin permission. The command takes the address and the token from the same settings as every other `infrahubctl` command: `INFRAHUB_ADDRESS` and `INFRAHUB_API_TOKEN`, or `infrahubctl.toml`.
+- The value of the key is in your secrets manager. After the run, the files cannot be read without it, as described in [Prerequisites](./encryption.mdx#prerequisites).
 
 ## Run the command
 
@@ -62,8 +63,10 @@ The report file `infrahub-storage-encrypt.report.jsonl` in the current directory
 ## Check the result
 
 - At the end of a run, the command prints a table with the number of files for each outcome, the bytes encrypted, the requests, the retries and the seconds of the run. It exits with code 1 when at least one file is `failed`.
-- The report file lists every file that the command did not encrypt, with the reason.
-- On the default branch, the `encryption` attribute of each artifact whose current file the command encrypted reads `encrypted`, as described in [The stored encryption value of artifacts](#the-stored-encryption-value-of-artifacts).
+- The report file lists every file that the command did not encrypt, with its outcome and, for most outcomes, a reason. Every run appends to it, so it also holds the lines of earlier runs.
+- On the default branch, the `encryption` attribute of each artifact whose current file the command encrypted reads `encrypted`, when the account may update artifacts. When a value is missing, run the command again from the first file, as described in [The stored encryption value of artifacts](#the-stored-encryption-value-of-artifacts).
+- A run limited with `--limit` or `--before`, or a run that stopped, covers only the files it visited. To check that no file is left in plaintext, run the command again from the first file: it reports the encrypted files as `already_encrypted`, and any file it still leaves in plaintext with its outcome.
+- Copies of the files made outside Infrahub before the run, such as older backups, S3 object versions and filesystem snapshots, stay in plaintext.
 
 ## Progress
 
@@ -75,7 +78,7 @@ While it encrypts, the command shows one progress line. On a terminal the line u
 12,400 / 157,000 objects (7.8%) | 160 objects/s | remaining 15m 04s | 2.1 GB / 28.9 GB | limit 6/8 | 429: 0 | retries: 0
 ```
 
-The line shows the files and bytes done against the totals, the recent rate, the estimated remaining time, the requests in flight against their maximum, and the counts of HTTP 429 answers and retries.
+The line shows the files and bytes done against the totals, the recent rate, the estimated remaining time, the current limit of requests in flight against its maximum, and the counts of HTTP 429 answers and retries.
 
 ## Stop and resume
 
@@ -100,12 +103,12 @@ A resumed run can be slower than a first run.
 
 The command reads and rewrites every file through the API servers and the database, so it competes with other users. These options control it:
 
-- `--concurrency` (default 8, at most 64): the most requests in flight at once. The command starts at half of this value. An HTTP 429, 503 or 504 answer, or a request that times out, halves the number, once for all the requests that were in flight together. The number rises by one after as many requests in a row succeed as the current number.
+- `--concurrency` (default 8, at most 64): the most requests in flight at once. The command starts at half of this value. An HTTP 429, 503 or 504 answer, or a request that times out, halves the number, down to 1, once for all the requests that were in flight together. The number rises by one after as many requests to encrypt in a row succeed as the current number.
 - `--batch-size` (default 50, at most 500): the number of files in one request.
 - `--rate` (no maximum by default): the most requests per second.
 - `--priority` (default `low`): `high`, `medium` or `low`. The command sends it in the `X-Priority` header. When the API backpressure of the server is enabled (`INFRAHUB_API_BACKPRESSURE_ENABLED`, on by default) and the server is under load, the server answers requests of lower priority with HTTP 429 first.
 
-When the server answers HTTP 429, the command holds its requests for the time that the server asks, or a short time that grows with each answer, and sends the request again. It has no limit on the number of waits, so a server that never stops answering 429 keeps it waiting until you stop it. After a network error or an HTTP 500, 502, 503 or 504 answer, it retries the request up to `--max-retries` times, then stops with exit code 2. The [`infrahubctl storage` reference](https://docs.infrahub.app/infrahubctl/infrahubctl-storage) lists every option and its default.
+When the server answers HTTP 429, the command holds its requests for the time that the server asks, or a short time that grows with each answer, and sends the request again. It has no limit on the number of waits, so a server that never stops answering 429 keeps it waiting until you stop it. After a network error or an HTTP 500, 502, 503 or 504 answer, it retries the request up to `--max-retries` times (default 10), then stops with exit code 2. `--timeout` (default 300) sets the seconds before one request times out, and `--page-size` (default 5000, at most 5000) sets the files in one listing request. The [`infrahubctl storage` reference](https://docs.infrahub.app/infrahubctl/infrahubctl-storage) lists every option and its default.
 
 The speed depends on the storage, the database, the number and size of the files and the load from other users, and it is not specified. Encrypting the files can slow down the requests of other users: run `--dry-run` first, start with low values of `--concurrency` and `--rate`, and watch the response time of your users.
 
@@ -144,7 +147,7 @@ With the local storage, the server writes the encrypted content to a temporary f
 
 If the server stops during a write, for example because it was killed, it can leave the temporary file in the storage directory, half written or complete. The file under its real name is either the previous file or the encrypted one, because the server renames the temporary file over it only once the write is complete.
 
-The server deletes such a temporary file when it was last written more than one hour earlier and a run starts from the first file: a first run, a run after a finished run, a run with `--restart`, or a `--dry-run` without a state file. On a resumed run, the server deletes no temporary file. Nothing else is deleted.
+The server deletes such a temporary file when it was last written more than one hour earlier and a run starts from the first file: a first run, a run after a finished run, a run with `--restart`, or a `--dry-run` without a state file. With `--dry-run` no file is encrypted, but the server deletes these temporary files in the same way. The server deletes only a regular file whose name has exactly this form, and it deletes no temporary file on a resumed run. Nothing else is deleted.
 
 With S3, the server replaces a file in one request and writes no temporary file. What an interrupted write leaves on S3 services other than Garage, the one Infrahub was tested with, is not known.
 
