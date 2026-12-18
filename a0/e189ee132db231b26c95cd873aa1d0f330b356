@@ -1,0 +1,26 @@
+tasks/main.py
+  s_467b06a8a80555::t_3c705d68b47310 16-17,33-34
+.agents/skills/pre-ci/SKILL.md
+  s_467b06a8a80555::t_533af7792753f9 131-132
+pyproject.toml
+  s_467b06a8a80555::t_3e46ea006eb3d2 432-433
+AGENTS.md
+  s_467b06a8a80555::t_321f474551c5fb 102
+  s_467b06a8a80555::t_d8575c270ef88d 103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a0e189ee132db231b26c95cd873aa1d0f330b356",
+  "prompts": {},
+  "sessions": {
+    "s_467b06a8a80555": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "47eff403-0127-430c-bd21-c36ebc69526b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
