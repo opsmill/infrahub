@@ -139,6 +139,12 @@ mutation($id: String!, $group_id: String!) {
 }
 """
 
+SET_INTERFACES_SOURCES = """
+mutation($id: String!, $group_id: String!) {
+    TestingDeviceUpdate(data: {id: $id, interfaces: {sources: [{id: $group_id}]}}) { ok }
+}
+"""
+
 TWO_UPDATES = """
 mutation($id: String!, $name: String!, $manufacturer: String!) {
     first: TestingDeviceUpdate(data: {id: $id, name: {value: $name}}) { ok }
@@ -1027,6 +1033,22 @@ class TestChangeCheckCalls:
         assert result.errors is None
         assert recording_change_check.change_sets == [
             ChangeSet(items=(ItemChange(node_id=device.id, kind=DEVICE, action=PermissionAction.UPDATE, field="name"),))
+        ]
+
+    async def test_sources_of_a_relationship_give_an_update_of_the_relationship(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        device, _ = await _device(db=db, name="interfaces-sources")
+
+        result = await _run(
+            db, dataset, SET_INTERFACES_SOURCES, {"id": device.id, "group_id": dataset.groups["network-na"]}
+        )
+
+        assert result.errors is None
+        assert recording_change_check.change_sets == [
+            ChangeSet(
+                items=(ItemChange(node_id=device.id, kind=DEVICE, action=PermissionAction.UPDATE, field="interfaces"),)
+            )
         ]
 
     async def test_upsert_calls_the_check_at_the_create_and_at_the_update(
