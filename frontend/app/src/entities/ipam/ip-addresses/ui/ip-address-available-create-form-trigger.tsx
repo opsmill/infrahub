@@ -42,7 +42,6 @@ export function IpAddressAvailableCreateFormTrigger(props: IPAddressAvailableIde
               value: props.ipAddressAvailableNode.address.value,
               is_default: false,
               is_from_profile: false,
-              is_protected: false,
               is_visible: true,
               owner: null,
               source: null,
@@ -50,6 +49,7 @@ export function IpAddressAvailableCreateFormTrigger(props: IPAddressAvailableIde
               updated_by: null,
               ownership: null,
               sources: { nodes: [], deletedCount: 0 },
+              permissions: null,
             } satisfies NodeAttributeWithMetadata,
           }}
           onCancel={() => setIsCreateFormOpen(false)}

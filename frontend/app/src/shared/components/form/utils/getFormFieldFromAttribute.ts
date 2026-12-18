@@ -10,12 +10,15 @@ import type {
   FormFieldValue,
 } from "@/shared/components/form/type";
 import { getAttributeDefaultValue } from "@/shared/components/form/utils/getAttributeDefaultValue";
-import { isFieldDisabled } from "@/shared/components/form/utils/isFieldDisabled";
 import { isRequired } from "@/shared/components/form/utils/validation";
 
-import type { AuthContextType } from "@/entities/authentication/ui/auth-provider";
 import type { AttributeType } from "@/entities/nodes/getObjectItemDisplayValue";
-import type { NodeFieldsWithMetadata, NodeObject } from "@/entities/nodes/object/domain/model/node";
+import type {
+  NodeAttributeWithMetadata,
+  NodeFieldsWithMetadata,
+  NodeObject,
+} from "@/entities/nodes/object/domain/model/node";
+import { canEditField } from "@/entities/permission/domain/rules/can-edit-field";
 import type { NumberPool } from "@/entities/resource-manager/domain/model/number-pool";
 import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
 import { getPoolKindFromSchema } from "@/entities/resource-manager/domain/rules/get-pool-kind-from-schema";
@@ -32,7 +35,6 @@ import { validateNumberAttribute } from "@/entities/schema/domain/rules/validati
 import { validateTextAttribute } from "@/entities/schema/domain/rules/validation/validate-text-attribute";
 
 export const getFormFieldFromAttribute = ({
-  auth,
   isDefaultBranch,
   attributeSchema,
   currentObject,
@@ -44,8 +46,7 @@ export const getFormFieldFromAttribute = ({
   pools,
   profiles,
 }: {
-  auth: AuthContextType | undefined;
-  isDefaultBranch: boolean | undefined;
+  isDefaultBranch: boolean;
   attributeSchema: AttributeSchema;
   currentObject: Record<string, AttributeType> | undefined;
   objectTemplate: NodeObject | null | undefined;
@@ -56,14 +57,14 @@ export const getFormFieldFromAttribute = ({
   pools?: Array<NumberPool>;
   profiles?: Array<ProfileData>;
 }): DynamicAttributeFieldProps => {
-  const attributeData = currentObject?.[attributeSchema.name];
+  const objectData = currentObject as NodeFieldsWithMetadata | undefined;
 
   const basicFormFieldProps: DynamicFieldProps = {
     name: attributeSchema.name,
     label: attributeSchema.label ?? undefined,
     defaultValue: getAttributeDefaultValue({
       attributeSchema,
-      objectData: currentObject as NodeFieldsWithMetadata | undefined,
+      objectData,
       objectTemplate,
       profiles,
       isFilterForm,
@@ -71,13 +72,10 @@ export const getFormFieldFromAttribute = ({
     description: attributeSchema.description ?? undefined,
     isBulkUpdate,
     attribute: attributeSchema,
-    disabled: isFieldDisabled({
-      auth,
+    disabled: !canEditField({
+      fieldSchema: attributeSchema,
+      fieldData: objectData?.[attributeSchema.name] as NodeAttributeWithMetadata | undefined,
       isDefaultBranch,
-      owner: attributeData?.owner,
-      isProtected: !!attributeData?.is_protected,
-      permissions: { update: attributeData?.permissions?.update_value },
-      isReadOnly: attributeSchema.read_only,
     }),
     type:
       schema.namespace === "Core" && attributeSchema.name === "node_kind"

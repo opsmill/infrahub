@@ -1,8 +1,9 @@
 """Port of frontend/app/tests/e2e/objects/object-metadata.spec.ts.
 
 Object attribute metadata: open the metadata tooltip on a device attribute,
-edit it (set the protected flag and an owner), and verify the change persists;
-plus that a read-only (computed) attribute has no metadata edit button. Operates
+edit it (set an owner), and verify the change persists; that a read-only
+(computed) attribute has no metadata edit button; and that the lock of a field
+tells a read-only user why they cannot edit it. Operates
 on the demo device atl1-core2 on main, hence the data_sites dependency (the
 Architecture Team owner option comes via the transitive rbac slice). The source
 runs directly on main without a branch.
@@ -38,17 +39,6 @@ class TestObjectMetadata:
         # Owner should be empty
         await expect(admin_page.get_by_label("Kind").first.get_by_test_id("select-value")).not_to_be_visible()
 
-        # Is protected should not be checked
-        await expect(
-            admin_page.get_by_role("group", name="is protected").get_by_role("checkbox", name="false")
-        ).to_be_checked()
-        await expect(
-            admin_page.get_by_role("group", name="is protected").get_by_role("checkbox", name="true")
-        ).not_to_be_checked()
-
-        # Check is protected
-        await admin_page.get_by_role("group", name="is protected").locator("label").filter(has_text="True").click()
-
         # Select Architecture team
         await admin_page.get_by_label("Kind").first.click()
         await admin_page.get_by_role("option", name="Account group").click()
@@ -77,14 +67,6 @@ class TestObjectMetadata:
         await expect(admin_page.get_by_test_id("select-value").nth(0)).to_contain_text("Account group")
         await expect(admin_page.get_by_test_id("select-value").nth(1)).to_contain_text("Architecture Team")
 
-        # Is protected should be checked
-        await expect(
-            admin_page.get_by_role("group", name="is protected").get_by_role("checkbox", name="true")
-        ).to_be_checked()
-        await expect(
-            admin_page.get_by_role("group", name="is protected").get_by_role("checkbox", name="false")
-        ).not_to_be_checked()
-
     async def test_read_only_attribute_should_not_have_metadata_edit_button(
         self, admin_page: Page, data_sites: SitesHandle
     ) -> None:
@@ -95,3 +77,14 @@ class TestObjectMetadata:
         await description_row.get_by_test_id("view-metadata-button").click()
         await expect(admin_page.get_by_test_id("metadata-tooltip").get_by_text("Source", exact=True)).to_be_visible()
         await expect(admin_page.get_by_test_id("edit-metadata-button")).not_to_be_visible()
+
+    async def test_lock_tells_a_read_only_user_why_a_field_cannot_be_edited(
+        self, read_only_page: Page, data_sites: SitesHandle
+    ) -> None:
+        await read_only_page.goto("/objects/InfraDevice")
+        await read_only_page.get_by_role("link", name="atl1-core2").click()
+
+        await read_only_page.get_by_role("button", name="Why can't I edit Description?", exact=True).click()
+
+        await expect(read_only_page.get_by_text("Read only", exact=True)).to_be_visible()
+        await expect(read_only_page.get_by_text("You don't have permission to edit Description.")).to_be_visible()

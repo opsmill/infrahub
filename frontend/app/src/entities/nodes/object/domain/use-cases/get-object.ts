@@ -45,11 +45,11 @@ export const getObject: GetObject = async ({
     atDate,
   });
 
-  const node = data[schemaKind]?.edges?.[0]?.node;
+  const edge = data[schemaKind]?.edges?.[0];
 
-  if (!node) {
+  if (!edge?.node) {
     throw new Error(`Cannot find ${objectSchema.label} with id ${objectId}`);
   }
 
-  return mapToNodeObjectWithMetadata(node);
+  return mapToNodeObjectWithMetadata({ node: edge.node, nodeMetadata: edge.node_metadata });
 };

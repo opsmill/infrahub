@@ -22,7 +22,6 @@ describe("RelationshipPropertiesList", () => {
     updated_at: null,
     source: null,
     owner: null,
-    is_protected: false,
   };
 
   const initialNodeSchemas = store.get(nodeSchemasAtom);
@@ -62,7 +61,6 @@ describe("RelationshipPropertiesList", () => {
     await expect.element(component.getByText("Source")).toBeVisible();
     await expect.element(component.getByText("Owner")).toBeVisible();
     expect(component.getByText("-").elements()).toHaveLength(4);
-    await expect.element(component.getByText("False")).toBeVisible();
   });
 
   it("links the source and the owner to their objects", async () => {
@@ -117,16 +115,5 @@ describe("RelationshipPropertiesList", () => {
     const sourceLink = component.getByRole("link", { name: "Edge template" });
     await expect.element(sourceLink).toBeVisible();
     expect(sourceLink.element().querySelector("svg.lucide-file-box")).not.toBeNull();
-  });
-
-  it("shows that a protected field is protected", async () => {
-    // GIVEN
-    const metadata: NodeRelationshipMetadata = { ...emptyMetadata, is_protected: true };
-
-    // WHEN
-    const component = await renderList(metadata);
-
-    // THEN
-    await expect.element(component.getByText("True")).toBeVisible();
   });
 });

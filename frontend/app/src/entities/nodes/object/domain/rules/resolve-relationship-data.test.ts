@@ -8,10 +8,9 @@ import type {
 import { resolveRelationshipData } from "@/entities/nodes/object/domain/rules/resolve-relationship-data";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
-import { generateDataLineage } from "../../../../../../tests/fake/node";
+import { generateFieldMetadata } from "../../../../../../tests/fake/node";
 
 const metadata = {
-  is_protected: false,
   updated_at: null,
   source: null,
   owner: null,
@@ -26,7 +25,7 @@ describe("resolveRelationshipData", () => {
     const relationshipData: NodeRelationshipOneWithMetadata = {
       node: { id: "1", hfid: null, display_label: "Device A", __typename: "InfraDevice" },
       properties: metadata,
-      ...generateDataLineage(),
+      ...generateFieldMetadata(),
     };
     const objectData = {
       id: "obj-1",
@@ -51,7 +50,7 @@ describe("resolveRelationshipData", () => {
     const relationshipData: NodeRelationshipOneWithMetadata = {
       node: { id: "1", hfid: null, display_label: "Device A", __typename: "InfraDevice" },
       properties: metadata,
-      ...generateDataLineage(),
+      ...generateFieldMetadata(),
     };
     const objectData = {
       id: "obj-1",
@@ -76,12 +75,12 @@ describe("resolveRelationshipData", () => {
     const relationshipData: NodeRelationshipOneWithMetadata = {
       node: null,
       properties: metadata,
-      ...generateDataLineage(),
+      ...generateFieldMetadata(),
     };
     const poolData: NodeRelationshipOneWithMetadata = {
       node: { id: "pool-1", hfid: null, display_label: "Pool A", __typename: "CoreIPAddressPool" },
       properties: metadata,
-      ...generateDataLineage(),
+      ...generateFieldMetadata(),
     };
     const objectData = {
       id: "obj-1",
@@ -107,7 +106,7 @@ describe("resolveRelationshipData", () => {
     const relationshipData: NodeRelationshipOneWithMetadata = {
       node: null,
       properties: metadata,
-      ...generateDataLineage(),
+      ...generateFieldMetadata(),
     };
     const objectData = {
       id: "obj-1",
@@ -136,7 +135,7 @@ describe("resolveRelationshipData", () => {
           properties: metadata,
         },
       ],
-      ...generateDataLineage(),
+      ...generateFieldMetadata(),
     };
     const objectData = {
       id: "obj-1",

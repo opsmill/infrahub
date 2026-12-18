@@ -16,7 +16,7 @@ import { nodeSchemasAtom, profileSchemasAtom } from "@/entities/schema/stores/sc
 
 import { render } from "../../../../../../../tests/components/render";
 import { visibleOpacity } from "../../../../../../../tests/components/utils";
-import { generateDataLineage } from "../../../../../../../tests/fake/node";
+import { generateFieldMetadata } from "../../../../../../../tests/fake/node";
 import {
   generateNodeSchema,
   generateProfileSchema,
@@ -35,7 +35,6 @@ const REPOSITORY = node("repo-1", "infrahub-demo", "CoreRepository");
 const PROFILE = node("profile-1", "Edge devices", "ProfileTestDevice");
 
 const linkProperties = {
-  is_protected: false,
   updated_at: "2024-01-01T00:00:00Z",
   source: null,
   owner: null,
@@ -128,13 +127,13 @@ describe("ObjectRelationshipRow", () => {
     const relationshipDataWithNode: NodeRelationshipOneWithMetadata = {
       node: { id: "node-123", display_label: "atl1", __typename: "TestPeer" },
       properties: linkProperties,
-      ...generateDataLineage(),
+      ...generateFieldMetadata(),
     };
 
     const relationshipDataWithoutNode: NodeRelationshipOneWithMetadata = {
       node: null,
       properties: linkProperties,
-      ...generateDataLineage(),
+      ...generateFieldMetadata(),
     };
 
     it("renders relationship label and link to related node", async () => {
@@ -192,7 +191,6 @@ describe("ObjectRelationshipRow", () => {
         .toHaveAttribute("href", "/objects/CoreRepository/repo-1");
       await expect.element(popover.getByText("Updated at")).not.toBeInTheDocument();
       await expect.element(popover.getByText("Update time")).not.toBeInTheDocument();
-      await expect.element(popover.getByText("Is protected")).not.toBeInTheDocument();
     });
 
     it("lists the owners under the profile that gives them", async () => {
@@ -249,21 +247,58 @@ describe("ObjectRelationshipRow", () => {
       await expect.element(editButton).toBeDisabled();
     });
 
-    it("shows the lock icon when the link to the peer is protected", async () => {
-      // GIVEN
-      const protectedLink: NodeRelationshipOneWithMetadata = {
-        ...relationshipDataWithNode,
-        properties: { ...linkProperties, is_protected: true },
-      };
-
+    it("shows the lock when the user cannot edit the relationship", async () => {
       // WHEN
       const component = await renderRow({
         relationshipSchema: relationshipSchemaOne,
-        relationshipData: protectedLink,
+        relationshipData: { ...relationshipDataWithNode, permissions: { edit: "DENY" } },
       });
 
       // THEN
-      expect(component.container.querySelector("svg.lucide-lock")).not.toBeNull();
+      await expect
+        .element(component.getByRole("button", { name: "Why can't I edit Site?" }))
+        .toBeVisible();
+    });
+
+    it("shows the lock of a relationship without a peer", async () => {
+      // WHEN
+      const component = await renderRow({
+        relationshipSchema: relationshipSchemaOne,
+        relationshipData: { ...relationshipDataWithoutNode, permissions: { edit: "DENY" } },
+      });
+
+      // THEN
+      await expect
+        .element(component.getByRole("button", { name: "Why can't I edit Site?" }))
+        .toBeVisible();
+    });
+
+    it("shows no lock when the user can edit the relationship", async () => {
+      // WHEN
+      const component = await renderRow({
+        relationshipSchema: relationshipSchemaOne,
+        relationshipData: { ...relationshipDataWithNode, permissions: { edit: "ALLOW" } },
+      });
+
+      // THEN
+      await expect.element(component.getByRole("button", { name: "View metadata" })).toBeVisible();
+      await expect
+        .element(component.getByRole("button", { name: "Why can't I edit Site?" }))
+        .not.toBeInTheDocument();
+    });
+
+    it("shows no lock on a relationship that is read only in the schema", async () => {
+      // WHEN
+      const component = await renderRow({
+        relationshipSchema: { ...relationshipSchemaOne, read_only: true },
+        relationshipData: { ...relationshipDataWithNode, permissions: { edit: "DENY" } },
+      });
+
+      // THEN
+      await expect.element(component.getByRole("button", { name: "View metadata" })).toBeVisible();
+      await expect
+        .element(component.getByRole("button", { name: "Why can't I edit Site?" }))
+        .not.toBeInTheDocument();
     });
 
     it("keeps the metadata icon visible while its details are open", async () => {
@@ -295,7 +330,7 @@ describe("ObjectRelationshipRow", () => {
 
     const relationshipDataEmpty: NodeRelationshipManyWithMetadata = {
       edges: [],
-      ...generateDataLineage(),
+      ...generateFieldMetadata(),
     };
 
     const relationshipDataWithEdges: NodeRelationshipManyWithMetadata = {
@@ -306,15 +341,28 @@ describe("ObjectRelationshipRow", () => {
         },
         {
           node: { id: "tag-2", display_label: "Tag Two", __typename: "TestPeer" },
-          properties: { ...linkProperties, is_protected: true },
+          properties: linkProperties,
         },
         {
           node: { id: "tag-3", display_label: "Tag Three", __typename: "TestPeer" },
           properties: linkProperties,
         },
       ],
-      ...generateDataLineage(),
+      ...generateFieldMetadata(),
     };
+
+    it("shows one lock for a relationship with several peers that the user cannot edit", async () => {
+      // WHEN
+      const component = await renderRow({
+        relationshipSchema: relationshipSchemaMany,
+        relationshipData: { ...relationshipDataWithEdges, permissions: { edit: "DENY" } },
+      });
+
+      // THEN
+      expect(
+        component.getByRole("button", { name: "Why can't I edit Tags?" }).elements()
+      ).toHaveLength(1);
+    });
 
     it("renders multiple related node links when edges exist", async () => {
       // GIVEN

@@ -2,6 +2,7 @@ import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 
 import { graphql, graphqlClient } from "@/shared/api/graphql/client";
 import { nodeCoreFragment } from "@/shared/api/graphql/fragments";
+import type { BranchRelativePermissionDecision } from "@/shared/api/graphql/generated/types";
 import { addAttributesToRequest, addRelationshipsToRequest } from "@/shared/api/graphql/utils";
 import type { ContextParams } from "@/shared/api/types";
 
@@ -31,6 +32,15 @@ export interface NodeRelationshipManyWithMetadataResponse
   edges: Array<NodeRelationshipEdgeWithMetadata>;
 }
 
+export interface FieldPermissionResponse {
+  field: string;
+  update: BranchRelativePermissionDecision;
+}
+
+export interface NodeMetadataPermissionsResponse {
+  permissions: { fields: Array<FieldPermissionResponse> } | null;
+}
+
 export type NodeObjectWithMetadataResponse = NodeCore &
   Record<
     string,
@@ -42,7 +52,13 @@ export type NodeObjectWithMetadataResponse = NodeCore &
 
 type GetObjectResponse = Record<
   string,
-  { edges: Array<{ node: NodeObjectWithMetadataResponse }> } | undefined
+  | {
+      edges: Array<{
+        node: NodeObjectWithMetadataResponse;
+        node_metadata: NodeMetadataPermissionsResponse | null;
+      }>;
+    }
+  | undefined
 >;
 
 interface GetObjectQueryParams {
@@ -78,6 +94,9 @@ const getObjectQuery = ({
                 relationshipFragment,
                 withMetadata: true,
               }),
+            },
+            node_metadata: {
+              permissions: { fields: { field: true, update: true } },
             },
           },
         },

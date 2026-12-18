@@ -33,8 +33,7 @@ describe("getFormFieldFromAttribute", () => {
       });
 
       const field = getFormFieldFromAttribute({
-        auth: undefined,
-        isDefaultBranch: undefined,
+        isDefaultBranch: true,
         attributeSchema,
         currentObject: undefined,
         objectTemplate: undefined,
@@ -73,8 +72,7 @@ describe("getFormFieldFromAttribute", () => {
       });
 
       const field = getFormFieldFromAttribute({
-        auth: undefined,
-        isDefaultBranch: undefined,
+        isDefaultBranch: true,
         attributeSchema,
         currentObject: undefined,
         objectTemplate: undefined,
@@ -116,8 +114,7 @@ describe("getFormFieldFromAttribute", () => {
       });
 
       const field = getFormFieldFromAttribute({
-        auth: undefined,
-        isDefaultBranch: undefined,
+        isDefaultBranch: true,
         attributeSchema,
         currentObject: undefined,
         objectTemplate: undefined,
@@ -158,8 +155,7 @@ describe("getFormFieldFromAttribute", () => {
       };
 
       const field = getFormFieldFromAttribute({
-        auth: undefined,
-        isDefaultBranch: undefined,
+        isDefaultBranch: true,
         attributeSchema,
         currentObject: undefined,
         objectTemplate: undefined,
@@ -195,8 +191,7 @@ describe("getFormFieldFromAttribute", () => {
       };
 
       const field = getFormFieldFromAttribute({
-        auth: undefined,
-        isDefaultBranch: undefined,
+        isDefaultBranch: true,
         attributeSchema,
         currentObject: undefined,
         objectTemplate: undefined,
@@ -228,8 +223,7 @@ describe("getFormFieldFromAttribute", () => {
       });
 
       const field = getFormFieldFromAttribute({
-        auth: undefined,
-        isDefaultBranch: undefined,
+        isDefaultBranch: true,
         attributeSchema,
         currentObject: undefined,
         objectTemplate: undefined,
@@ -264,8 +258,7 @@ describe("getFormFieldFromAttribute", () => {
       });
 
       const field = getFormFieldFromAttribute({
-        auth: undefined,
-        isDefaultBranch: undefined,
+        isDefaultBranch: true,
         attributeSchema,
         currentObject: undefined,
         objectTemplate: undefined,
