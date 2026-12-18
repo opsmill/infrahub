@@ -1,0 +1,1 @@
+Reduced the load on the task manager: a task worker now reads the definition of each type of background task once and reuses it until the worker restarts, instead of reading it from the task manager three times for every task it starts.
