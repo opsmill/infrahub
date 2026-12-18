@@ -15,7 +15,7 @@ import { DiffNodeRelationshipElement } from "./node-relationship-element";
 interface DiffNodeRelationshipProps {
   relationship: DiffRelationship;
   status: DiffStatus;
-  // The owners and the sources of the relationship, which the diff sends as fields of their own.
+  // The lists of the relationship, which the diff sends as fields of their own.
   fieldLists?: OwnerList[];
 }
 
@@ -66,8 +66,8 @@ export function DiffNodeRelationship({
       }
     >
       <div className="divide-y border-t">
-        {fieldLists.map((ownerList) => (
-          <OwnerListRow key={ownerList.list} {...ownerList} status={status} />
+        {fieldLists.map((ownerList, index) => (
+          <OwnerListRow key={`${ownerList.list}-${index}`} {...ownerList} status={status} />
         ))}
         {relationship.elements.map((element, index: number) => (
           <DiffNodeRelationshipElement key={index} element={element} status={status} />

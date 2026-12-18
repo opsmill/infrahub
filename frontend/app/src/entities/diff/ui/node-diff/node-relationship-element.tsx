@@ -43,7 +43,12 @@ export function DiffNodeRelationshipElement({ element, status }: DiffNodeRelatio
             <DiffNodeProperty key={index} property={property} status={status} className="pl-8" />
           ))}
         {attributeListsOf(element).map((ownerList) => (
-          <OwnerListRow key={ownerList.list} {...ownerList} status={status} className="pl-8" />
+          <OwnerListRow
+            key={ownerList.list}
+            {...ownerList}
+            status={element.status}
+            className="pl-8"
+          />
         ))}
       </div>
     </DiffRow>

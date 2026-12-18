@@ -6,7 +6,7 @@ import { Badge } from "@/shared/components/ui/badge";
 import { classNames } from "@/shared/utils/common";
 
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
-import { ConflictPicker } from "@/entities/diff/ui/node-diff/conflict";
+import { ConflictPicker, useCanResolveConflicts } from "@/entities/diff/ui/node-diff/conflict";
 import type { DiffProperty, DiffStatus } from "@/entities/diff/ui/node-diff/types";
 import { DiffRow, formatPropertyName, formatValue } from "@/entities/diff/ui/node-diff/utils";
 
@@ -60,6 +60,7 @@ export const getNewValue = (property: Pick<DiffProperty, "new_value" | "conflict
 
 export function DiffNodeProperty({ status, property, className }: DiffNodePropertyProps) {
   const { "*": branchName } = useParams();
+  const canResolveConflicts = useCanResolveConflicts();
 
   return (
     <DiffRow
@@ -83,7 +84,7 @@ export function DiffNodeProperty({ status, property, className }: DiffNodeProper
       rightClassName="font-normal"
       right={getNewValue(property)}
     >
-      {property.conflict && <ConflictPicker conflict={property.conflict} />}
+      {property.conflict && canResolveConflicts && <ConflictPicker conflict={property.conflict} />}
     </DiffRow>
   );
 }

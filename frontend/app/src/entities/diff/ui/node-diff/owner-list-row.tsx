@@ -101,8 +101,8 @@ export function OwnerListGroupRow({ title, lists, status }: OwnerListGroupRowPro
       }
     >
       <div className="divide-y border-t">
-        {lists.map((ownerList) => (
-          <OwnerListRow key={ownerList.list} {...ownerList} status={status} />
+        {lists.map((ownerList, index) => (
+          <OwnerListRow key={`${ownerList.list}-${index}`} {...ownerList} status={status} />
         ))}
       </div>
     </DiffRow>
