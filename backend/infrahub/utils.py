@@ -5,7 +5,8 @@ from contextlib import contextmanager
 from enum import Enum, EnumMeta
 from pathlib import Path
 from re import finditer
-from typing import TYPE_CHECKING, Any, TypeVar
+from types import NoneType, UnionType
+from typing import TYPE_CHECKING, Any, TypeVar, Union, get_args, get_origin
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -14,6 +15,15 @@ if TYPE_CHECKING:
 
 KWARGS_TO_DROP = ["session"]
 AnyClass = TypeVar("AnyClass", bound=type)
+
+
+def unwrap_optional(annotation: object) -> object:
+    """Return X for a union of X and None in either order, leaving other annotations unchanged."""
+    if get_origin(annotation) in {Union, UnionType}:
+        args = get_args(annotation)
+        if len(args) == 2 and NoneType in args:
+            return args[1] if args[0] is NoneType else args[0]
+    return annotation
 
 
 @contextmanager

@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 import pytest
 from testcontainers.core.config import testcontainers_config
 
-from infrahub_testcontainers import container
 from infrahub_testcontainers.container import InfrahubDockerCompose
 from infrahub_testcontainers.reaper import ComposeProjectReaper
 
@@ -102,8 +101,6 @@ class BrokerCase:
 def test_env_file_points_the_message_bus_at_the_cache(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: BrokerCase
 ) -> None:
-    # Creating the env file records the image version in the module-level variables, so each case gets its own copy.
-    monkeypatch.setattr(container, "PROJECT_ENV_VARIABLES", dict(container.PROJECT_ENV_VARIABLES))
     monkeypatch.delenv("INFRAHUB_TESTING_BROKER_ADDRESS", raising=False)
     for name, value in case.environment.items():
         monkeypatch.setenv(name, value)
@@ -125,7 +122,6 @@ CLUSTER_DATABASE_LIMITS = {"INFRAHUB_TESTING_DB_CPU_LIMIT": "0.0", "INFRAHUB_TES
 def test_stack_runs_the_message_bus_on_the_cache(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, deployment_type: str | None, environment: dict[str, str]
 ) -> None:
-    monkeypatch.setattr(container, "PROJECT_ENV_VARIABLES", dict(container.PROJECT_ENV_VARIABLES))
     monkeypatch.delenv("INFRAHUB_TESTING_BROKER_ADDRESS", raising=False)
     for name, value in environment.items():
         monkeypatch.setenv(name, value)

@@ -124,6 +124,20 @@ class TelemetryPrefectData(BaseModel):
     database: TelemetryTaskManagerDatabaseData | None = Field(default=None)
 
 
+class TelemetryLicenseData(BaseModel):
+    """The license status of a deployment whose edition requires a license; every value is text."""
+
+    status: str
+    kind: str | None
+    """Machine-readable name of the situation, such as an evaluation, set by the edition."""
+
+    starts_at: str | None
+    """First instant of the current evaluation or license, in ISO 8601."""
+
+    ends_at: str | None
+    """First instant after it, in ISO 8601."""
+
+
 class TelemetryData(BaseModel):
     deployment_id: str | None
     execution_time: float | None
@@ -141,3 +155,5 @@ class TelemetryData(BaseModel):
     schema_info: TelemetrySchemaData
     database: TelemetryDatabaseData
     prefect: TelemetryPrefectData
+    # Left out when absent, so a deployment that requires no license agreement sends no license key at all.
+    license: TelemetryLicenseData | None = Field(default=None, exclude_if=lambda value: value is None)

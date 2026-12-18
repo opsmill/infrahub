@@ -1,8 +1,9 @@
 import os
-from collections.abc import Generator
+from collections.abc import AsyncIterator, Generator
 from pathlib import Path
 
 import pytest
+from neo4j import AsyncGraphDatabase
 from prefect.settings import PREFECT_CLIENT_MAX_RETRIES, temporary_settings
 
 from infrahub.core import registry
@@ -13,12 +14,21 @@ from infrahub.core.constants import (
     RelationshipKind,
 )
 from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
+from infrahub.database import InfrahubDatabase
 from tests.helpers.task_manager_retention import unloaded_task_manager_retention
 
 
 @pytest.fixture(autouse=True)
 def set_registry_default_branch() -> None:
     registry._default_branch = "main"
+
+
+@pytest.fixture
+async def unconnected_db() -> AsyncIterator[InfrahubDatabase]:
+    """A database whose driver never connects, for code that takes a database but sends it no query."""
+    driver = AsyncGraphDatabase.driver("bolt://127.0.0.1:9", auth=("neo4j", "unused"))
+    yield InfrahubDatabase(driver=driver)
+    await driver.close()
 
 
 @pytest.fixture
