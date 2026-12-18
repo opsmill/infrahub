@@ -118,7 +118,7 @@ agree, as drafts that link the Infrahub pull request and name the release the up
   there. So the pull request merges while the Infrahub release it ships in is cut, before it is
   published: merged earlier, it ships with a release that was not tested with it. Keep it a draft
   until then, also after its review, because GitHub does not merge a draft; `/cut-release` marks it
-  ready and merges it. Leave `version`, `appVersion` and `prefectTag` alone: the release process
+  ready and merges it. Leave `version` and `appVersion` alone: the release process
   sets them on `stable` just before the merge.
 
 If the Infrahub pull request moves to a later release, change the release named in these
@@ -179,9 +179,8 @@ release can bring a problem that the earlier runs could not show.
   `helm_install` of `tests/e2e/conftest.py`:
   - It imports each image into the vcluster with `import_image_into_vcluster`.
   - It adds a values file that sets the Infrahub image (`global.infrahubRepository` and
-    `global.infrahubTag`) and the Prefect server image
-    (`prefect-server.global.prefect.image.repository` and `prefectTag`). For the
-    `infrahub-enterprise` chart, these keys go under `infrahub:`.
+    `global.infrahubTag`), which the task manager also runs. For the `infrahub-enterprise` chart,
+    these keys go under `infrahub:`.
   - It prints the image of each pod after the install, which shows that the run tested the
     upgrade.
 - High availability on Kubernetes: run the `Enterprise Neo4j HA E2E` workflow
@@ -202,8 +201,7 @@ release can bring a problem that the earlier runs could not show.
   (`development/deploy.tf` deploys the same) and test it by hand. The example pins an old chart
   and image, so install the `infrahub-enterprise` chart from a checkout of `opsmill/infrahub-helm`
   as its `AGENTS.md` describes, with `-f charts/infrahub-enterprise/values.small.yaml` before the
-  values file of the example. Set `infrahub.global.infrahubTag` and
-  `infrahub.prefect-server.global.prefect.image.prefectTag` to the image you test.
+  values file of the example. Set `infrahub.global.infrahubTag` to the image you test.
 
 ## 8. Mark the Infrahub pull request ready
 
@@ -384,14 +382,14 @@ then the `opsmill/infrahub-private` one. The person who cuts the release merges 
   The time the migrations may take is limited in Kubernetes:
   - With the size presets of the `infrahub-enterprise` chart, Infrahub runs these migrations under
     its initialization lock.
-  - The startup probe of the `prefect-server` chart restarts a Prefect server that does not answer
+  - The startup probe of the task manager in the chart restarts a Prefect server that does not answer
     within 5 minutes by default.
   - The restarted server can then wait until the lock of the stopped one expires
     (`init_lock_ttl_mins` of the cache settings, 20 minutes by default), and starts the migrations
     again.
 
   If the migrations take longer than the probe allows, raise
-  `infrahub.prefect-server.server.startupProbe.config.failureThreshold` in the chart. The
+  `infrahub.infrahubTaskManager.startupProbe.failureThreshold` in the chart. The
   `gunicorn` timeout does not count the time the app takes to load, so it does not stop the
   migrations.
 - Compare the CPU and the memory of the task workers between the two versions. A Prefect change
@@ -433,8 +431,8 @@ then the `opsmill/infrahub-private` one. The person who cuts the release merges 
   ```
 
 - The image is what changes the Prefect version in the test runs: the performance run with the
-  current version needs an image without the upgrade. Change the `prefect-server` chart of
-  `opsmill/infrahub-helm` only if the new version needs it.
+  current version needs an image without the upgrade. Change the task manager templates of the
+  `infrahub` chart of `opsmill/infrahub-helm` only if the new version needs it.
 
 ### Valkey, RabbitMQ and PostgreSQL
 

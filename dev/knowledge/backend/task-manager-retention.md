@@ -13,12 +13,12 @@ database: it sets Prefect settings, deletes rows in Prefect's existing tables, a
 
 | Situation | What happens |
 |---|---|
-| The task manager or `infrahub tasks background-services` starts | Infrahub reads the `task_manager` section of the configuration file and the environment, refuses to start when a retention is not a number of days or an ISO 8601 duration, or is outside 1 to 365 days (the error names the setting), removes an empty vacuum switch, sets the derived `PREFECT_*` variables whose setting no Prefect source sets, refreshes Prefect's settings, and logs each warning and the value Prefect applies for each setting. The task manager reads the file `INFRAHUB_CONFIG` names, else `infrahub.toml`; `background-services` reads its `CONFIG_FILE` argument, else the same files |
-| `infrahub tasks background-services` gets a `CONFIG_FILE` argument that is not an existing file | It prints `Configuration file not found: <path>` and exits 1 before the services start; without the argument, a missing file leaves the settings to the environment |
-| A Prefect retention setting is already set, by an environment variable under any name Prefect accepts, by Prefect's `.env` file, `prefect.toml` or `pyproject.toml`, or by its active profile | The setting wins, and one warning per setting names the Infrahub setting it hides |
+| A process of the Infrahub image imports Prefect | Infrahub's Prefect plugin reads the `task_manager` section with the rest of the configuration, refuses to start when a retention is not a number of days or an ISO 8601 duration, or is outside 1 to 365 days (the error names the setting), removes an empty vacuum switch, and sets the derived `PREFECT_*` variables whose setting no Prefect source sets; see [Task Manager Settings](task-manager-settings.md) |
+| The task manager or `infrahub tasks background-services` starts | It logs each warning and the value Prefect applies for each of the four settings. Both read the file `INFRAHUB_CONFIG` names, else `infrahub.toml`, and the environment |
+| A Prefect retention setting is already set, by an environment variable under any name Prefect accepts, by Prefect's `.env` file, `prefect.toml` or `pyproject.toml`, or by its active profile | The setting wins, and one warning per setting names the Infrahub setting it replaces |
 | `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED` is already set | It is kept, and one warning per cleanup it turns off (`flow_runs`, `events`) names the retention that is not applied; an empty or blank value is removed first, because Prefect reads it as `false` |
-| `prefect_own_events` is longer than `activity_log` | Every process that loads the configuration refuses to start: the task manager and `background-services`, and the API server, the task workers and the CLI commands that load the whole configuration, because `config.py::Settings` includes the `task_manager` section. A retention outside its range stops the same processes |
-| `PREFECT__SERVER_WEBSERVER_ONLY` is set | The task manager logs at INFO that this process does not run Prefect's background services and names `infrahub tasks background-services` |
+| `prefect_own_events` is longer than `activity_log`, or a retention is outside its range | Every process that loads the configuration refuses to start: the API server, the task workers, the task manager, `background-services` and the CLI commands |
+| `task_manager.distributed` is true, or `PREFECT__SERVER_WEBSERVER_ONLY` is set | The task manager logs at INFO that this process does not run Prefect's background services and names `infrahub tasks background-services` |
 | Every hour with the default cleanup settings | Prefect deletes finished top-level runs older than `task_history` with their logs and artifacts, events older than `activity_log`, and listed Prefect event types older than `prefect_own_events`. Each pass that deletes records writes a `Database vacuum:` line to the log |
 | A Prefect event type is missing from `PREFECT_EVENT_TYPES` | It is kept for `activity_log`: it costs disk, and no Infrahub event is ever deleted early |
 | `infrahub tasks flush flow-runs [--rewrite]` | Runs the cleanup job in the task manager with the rewrite mode `never`, or `if_freed` with `--rewrite`, and prints the runs deleted and the tables rewritten, left as mostly live, still locked, stopped at the time limit and failed with a database error; the task manager refuses it with `403`, and the CLI exits 1, when Prefect's vacuum switch does not turn on `flow_runs` |
@@ -32,9 +32,10 @@ database: it sets Prefect settings, deletes rows in Prefect's existing tables, a
 
 ## Settings and their translation
 
-`prefect_server/retention_settings.py::TaskManagerRetentionSettings`, which `config.py` re-exports,
+`task_manager/settings.py::TaskManagerRetentionSettings`, which `config.py` re-exports,
 is the `task_manager.retention` section, with the `INFRAHUB_TASK_MANAGER_RETENTION_` environment
-prefix. `prefect_server/retention.py` turns it into Prefect variables:
+prefix. `prefect_plugin/variables.py` turns it into Prefect variables with
+`prefect_server/retention.py::build_prefect_retention_env`:
 
 | Prefect variable | Value |
 |---|---|
@@ -43,30 +44,16 @@ prefix. `prefect_server/retention.py` turns it into Prefect variables:
 | `PREFECT_SERVER_EVENTS_RETENTION_PERIOD` | `activity_log` |
 | `PREFECT_SERVER_SERVICES_DB_VACUUM_EVENT_RETENTION_OVERRIDES` | `prefect_own_events` for every type in `PREFECT_EVENT_TYPES` when it is shorter than `activity_log` or a Prefect source sets the event retention; otherwise `{}`, which also replaces Prefect's default override for heartbeats |
 
-- Apply the translation through `prefect_server/app.py::apply_infrahub_settings_to_prefect`, before
-  Prefect's app or services start. Prefect builds its settings from the environment once, at
-  import, so the function writes `os.environ` and then calls
-  `prefect.context.refresh_global_settings_context`. `create_infrahub_prefect` and
-  `cli/tasks.py::run_background_services`, which the `background-services` command runs, call it.
-  `run_background_services` then sets the `docket` logger to WARNING, because Docket, which runs
-  Prefect's services, logs each run of each service at INFO.
-- The refresh replaces only Prefect's global settings. Inside an entered settings context,
-  `get_current_settings` keeps returning the settings that context copied when it was entered, and
-  every `infrahub` command enters one (`cli/__init__.py::common`, for the Prefect client defaults).
-  So `run_background_services` starts the services inside `root_settings_context()`, which reads
-  the settings again from the environment, and `apply_infrahub_settings_to_prefect` logs the
-  retention in effect from settings read the same way. Without this, the separate background
-  services run with Prefect's defaults: events kept 7 days and old runs never deleted.
-- `prefect_retention_already_set` reads, before any variable is written, which settings a Prefect
-  source already sets: Prefect marks a field as set when the environment, under any name Prefect
-  accepts including legacy aliases such as `PREFECT_EVENTS_RETENTION_PERIOD`, a `.env` file,
-  `prefect.toml`, the `[tool.prefect]` table of `pyproject.toml` or the active profile supplies it.
-  `apply_prefect_retention_env` leaves those settings alone and names the variable in its warning
-  from the accepted names in Prefect's settings models, so a renamed alias in a Prefect upgrade is
-  picked up without a code change.
-- `remove_blank_vacuum_switch` runs first: a compose file passes an unset host variable as an empty
-  value, which Prefect reads as `false`, so no task runs would be deleted. A vacuum switch that is
-  set replaces no retention, so `turned_off_cleanup_warnings` warns for each cleanup it turns off.
+- Infrahub's Prefect plugin applies the translation in every process, with the precedence and the
+  warnings described in [Task Manager Settings](task-manager-settings.md). The task manager and the
+  background services therefore read the same retention, whichever of them deletes a record.
+- `cli/tasks.py::run_background_services`, which the `background-services` command runs, sets the
+  `docket` logger to WARNING, because Docket, which runs Prefect's services, logs each run of each
+  service at INFO.
+- `remove_blank_vacuum_switch` runs before Prefect's sources are read: a compose file passes an
+  unset host variable as an empty value, which Prefect reads as `false`, so no task runs would be
+  deleted. A vacuum switch that is set replaces no retention, so `turned_off_cleanup_warnings` warns
+  for each cleanup it turns off.
 - The startup lines (`prefect_retention_in_effect`) give the value Prefect applies for each of the
   four settings, whatever source set it. The overrides are counted per retention, such as
   `P1D for <n> event types`, or shown as `{}`.
@@ -78,10 +65,9 @@ prefix. `prefect_server/retention.py` turns it into Prefect variables:
   to select the [activity log retention](../../../docs/docs/deploy-manage/run-observe/activity-log.mdx#retention)
   (7 days in Community, 30 in Enterprise). Task history defaults to 30 days and internal events to
   2 days in both editions. The settings factories let Compose pass through only explicit overrides.
-- In Helm, put overrides in the shared `global.prefect.env` list of the Prefect chart. Helm
-  replaces lists, so putting defaults there would make operators repeat them to change one value.
-  The Enterprise sizing presets start `infrahub tasks background-services` after the API health
-  check succeeds. A custom split deployment must also start the services through this command.
+- A deployment sets the retention variables on every Infrahub container, like the other task
+  manager settings. A split deployment starts the background services with
+  `infrahub tasks background-services`.
 
 ## Task history cleanup job
 
@@ -297,9 +283,9 @@ precedence over the Infrahub settings.
 
 | Component | Location |
 |-----------|----------|
-| Settings | `backend/infrahub/prefect_server/retention_settings.py::TaskManagerRetentionSettings`, re-exported by `backend/infrahub/config.py` |
-| Translation, event-type list | `backend/infrahub/prefect_server/retention.py` |
-| Startup wiring | `backend/infrahub/prefect_server/app.py::apply_infrahub_settings_to_prefect` |
+| Settings | `backend/infrahub/task_manager/settings.py::TaskManagerRetentionSettings`, re-exported by `backend/infrahub/config.py` |
+| Translation, event-type list | `backend/infrahub/prefect_server/retention.py`, applied by `backend/infrahub/prefect_plugin/variables.py` |
+| Startup log lines | `backend/infrahub/prefect_server/app.py::log_task_manager_settings` |
 | Cleanup job, size and routes | `backend/infrahub/prefect_server/task_history.py` |
 | Cleanup client | `backend/infrahub/task_manager/flow_run/cleanup.py` |
 | CLI commands, upgrade cleanup | `backend/infrahub/cli/tasks.py`, `backend/infrahub/cli/upgrade.py::_upgrade_execute` |

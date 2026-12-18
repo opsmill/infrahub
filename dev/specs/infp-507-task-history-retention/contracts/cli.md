@@ -23,11 +23,11 @@ infrahub tasks flush flow-runs [CONFIG_FILE] [--rewrite]
 ## `infrahub tasks background-services` (new)
 
 ```text
-infrahub tasks background-services [CONFIG_FILE]
+infrahub tasks background-services
 ```
 
-- Reads the `task_manager` section of `CONFIG_FILE` (default: the file `INFRAHUB_CONFIG` names, then `infrahub.toml`) and the `INFRAHUB_TASK_MANAGER_*` variables, validates the retention settings, applies the derived Prefect settings, then runs Prefect's background services in the foreground, as `prefect server services start` does today.
-- A `CONFIG_FILE` given on the command line must be an existing file; otherwise the command prints `Configuration file not found: <path>` and exits with code 1 before it changes any Prefect setting. Without the argument, the file that `INFRAHUB_CONFIG` names, or `infrahub.toml`, may be absent, as for the task manager; the settings then come from the `INFRAHUB_TASK_MANAGER_*` variables and the defaults.
+- Runs Prefect's background services in the foreground, as `prefect server services start` does. Infrahub's Prefect plugin has set the derived Prefect settings when the command imported Prefect, from the file that `INFRAHUB_CONFIG` names, then `infrahub.toml`, and from the environment, so the command takes no configuration file argument.
+- An invalid configuration stops the command when it imports Prefect, with the same errors as every other `infrahub` command.
 - Logs the retention values in effect at INFO. Of Docket, the library that runs Prefect's background services, it logs only warnings and errors, because Docket logs each run of each service at INFO.
 - Used by the separate background-services deployment (Helm option, test compose files).
 
