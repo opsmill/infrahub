@@ -9,6 +9,9 @@ interface of ``atl1-edge1`` differs from main, so the regenerated
 ``startup-config`` artifact diff hides the unchanged lines around the change
 behind separators that expand them. The artifact comes from the demo-edge
 repository, hence the ``demo_edge_repo`` dependency.
+
+Also the Data tab of a throwaway branch that changes the owners of a tag, so the
+diff shows the owners of the tag and of one of its attributes.
 """
 
 from __future__ import annotations
@@ -290,3 +293,103 @@ class TestBranchDetailsArtifactDiff:
         await artifact_diff.get_by_role("button", name="Expand 20 lines up").click()
 
         await expect(artifact_diff.get_by_text(HIDDEN_LINE, exact=True).first).to_be_visible()
+
+
+CREATE_OWNERS_GROUP = """
+mutation CreateOwnersGroup($name: String!) {
+  CoreAccountGroupCreate(data: {name: {value: $name}}) { object { id } }
+}
+"""
+
+CREATE_OWNED_TAG = """
+mutation CreateOwnedTag($name: String!, $owners: [MetadataNodeInput!]) {
+  BuiltinTagCreate(data: {name: {value: $name}, node_metadata: {owners: $owners}}) { object { id } }
+}
+"""
+
+UPDATE_TAG_OWNERS = """
+mutation UpdateTagOwners($id: String!, $owners: [MetadataNodeInput!]) {
+  BuiltinTagUpdate(
+    data: {id: $id, description: {value: "owned on the branch", owners: $owners}, node_metadata: {owners: $owners}}
+  ) { ok }
+}
+"""
+
+UPDATE_DIFF = """
+mutation UpdateDiff($branch: String!) {
+  DiffUpdate(data: {branch: $branch}, wait_until_completion: true) { ok }
+}
+"""
+
+
+class TestBranchDetailsOwnersDiff:
+    @pytest.fixture
+    async def owners_group(self, infrahub_client: InfrahubClient) -> AsyncGenerator[tuple[str, str]]:
+        """An account group to add as an owner, and its name."""
+        name = generate_random_branch_name("owners-")
+        response = await infrahub_client.execute_graphql(
+            query=CREATE_OWNERS_GROUP, variables={"name": name}, tracker="mutation-owners-group-create"
+        )
+        group_id = response["CoreAccountGroupCreate"]["object"]["id"]
+        yield group_id, name
+        with contextlib.suppress(Exception):
+            await (await infrahub_client.get(kind="CoreAccountGroup", id=group_id)).delete()
+
+    @pytest.fixture
+    async def owned_tag(self, infrahub_client: InfrahubClient) -> AsyncGenerator[tuple[str, str]]:
+        """A tag on main that the admin account owns, and the label of that account."""
+        admin = await infrahub_client.get(kind="CoreAccount", name__value="admin")
+        response = await infrahub_client.execute_graphql(
+            query=CREATE_OWNED_TAG,
+            variables={"name": generate_random_branch_name("owned-tag-"), "owners": [{"id": admin.id}]},
+            tracker="mutation-owned-tag-create",
+        )
+        tag_id = response["BuiltinTagCreate"]["object"]["id"]
+        yield tag_id, admin.display_label
+        with contextlib.suppress(Exception):
+            await (await infrahub_client.get(kind="BuiltinTag", id=tag_id)).delete()
+
+    @pytest.fixture
+    async def owners_branch(self, branch_api: BranchAPI, owned_tag: tuple[str, str]) -> AsyncGenerator[str]:
+        """A branch cut after the tag exists, so the branch starts with the tag's owners."""
+        name = generate_random_branch_name("owners-diff-")
+        await branch_api.create(name)
+        yield name
+        with contextlib.suppress(Exception):
+            await branch_api.delete(name)
+
+    async def test_shows_the_owners_that_the_branch_changed(
+        self,
+        admin_page: Page,
+        infrahub_client: InfrahubClient,
+        owners_group: tuple[str, str],
+        owned_tag: tuple[str, str],
+        owners_branch: str,
+    ) -> None:
+        group_id, group_name = owners_group
+        tag_id, admin_label = owned_tag
+        admin = await infrahub_client.get(kind="CoreAccount", name__value="admin")
+        await infrahub_client.execute_graphql(
+            query=UPDATE_TAG_OWNERS,
+            variables={"id": tag_id, "owners": [{"id": admin.id}, {"id": group_id}]},
+            branch_name=owners_branch,
+            tracker="mutation-tag-owners-update",
+        )
+        await infrahub_client.execute_graphql(
+            query=UPDATE_DIFF, variables={"branch": owners_branch}, tracker="mutation-diff-update"
+        )
+
+        await admin_page.goto(f"/branches/{quote(owners_branch, safe='')}/data")
+        tag_diff = admin_page.locator(f"id={tag_id}")
+        await tag_diff.get_by_text("Updated", exact=True).click()
+
+        # The object's own owners sit in one row, closed until opened
+        await tag_diff.get_by_text("Object metadata", exact=True).click()
+        await expect(tag_diff.get_by_text(f"{group_name}(added)", exact=True)).to_be_visible()
+        await expect(tag_diff.get_by_text(admin_label, exact=True).first).to_be_visible()
+        await tag_diff.get_by_text("Object metadata", exact=True).click()
+
+        # The owners of an attribute sit in the row of that attribute, under its value
+        await tag_diff.get_by_text("description", exact=True).click()
+        await expect(tag_diff.get_by_text("Inherited", exact=True)).to_be_visible()
+        await expect(tag_diff.get_by_text(group_name, exact=True)).to_be_visible()
