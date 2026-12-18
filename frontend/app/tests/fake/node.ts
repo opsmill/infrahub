@@ -1,9 +1,16 @@
 import type { MetadataNodeResponse } from "../../src/entities/nodes/object/api/get-node-metadata-from-api";
+import type { DataLineage } from "../../src/entities/nodes/object/domain/model/node-metadata";
 import type { RelationshipNode } from "../../src/entities/nodes/relationships/domain/model/relationships";
 import type {
   NodeAttributeWithMetadata,
   NodeRelationshipOneWithMetadata,
 } from "../../src/entities/nodes/types";
+
+export const generateDataLineage = (overrides?: Partial<DataLineage>): DataLineage => ({
+  ownership: null,
+  sources: { nodes: [], deletedCount: 0 },
+  ...overrides,
+});
 
 export const generateNodeAttributeWithMetadata = (
   overrides?: Partial<NodeAttributeWithMetadata>
@@ -47,6 +54,7 @@ export const generateRelationshipNodeWithMetadata = (
     source: null,
     owner: null,
   },
+  ...generateDataLineage(),
   ...overrides,
 });
 
