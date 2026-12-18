@@ -8,7 +8,7 @@ import { throwOnGraphQLErrors } from "@/entities/schema-changes/domain/use-cases
 
 export type GetBeforeMergeFailingNodesParams = GetBeforeMergeFailingNodesFromApiParams;
 
-/** A page of the objects of the default branch that fail one validation of the merge check. */
+/** A page of the objects that fail one validation of a schema change in the merge check. */
 export type GetBeforeMergeFailingNodes = (
   params: GetBeforeMergeFailingNodesParams
 ) => Promise<FailingNodes>;

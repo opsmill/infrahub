@@ -11,7 +11,6 @@ import type {
 import type { SchemaChangeOperation } from "@/entities/schema-changes/domain/model/schema-change";
 import type { OperationOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { getOperationPath } from "@/entities/schema-changes/domain/rules/schema-operation";
-import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
 import { PagedFailingObjects } from "@/entities/schema-changes/ui/paged-failing-objects";
 import { useGetBeforeMergeFailingNodes } from "@/entities/schema-changes/ui/queries/get-before-merge-failing-nodes.query";
 import {
@@ -39,7 +38,6 @@ function FailingObjectsOnMain({
   validation: BeforeMergeValidation;
 }) {
   const [page, setPage] = React.useState(1);
-  const mainBranchParam = useBranchQueryParam(location.mainBranchName);
   const laterPage = useGetBeforeMergeFailingNodes(
     {
       branchName: location.branchName,
@@ -57,7 +55,6 @@ function FailingObjectsOnMain({
       laterPage={laterPage}
       page={page}
       onPageChange={setPage}
-      branchParam={mainBranchParam}
     />
   );
 }

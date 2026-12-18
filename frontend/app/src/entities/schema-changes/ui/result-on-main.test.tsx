@@ -408,7 +408,7 @@ describe("the result of the merge into the default branch", () => {
     await expect.element(component.getByText("Out of memory").first()).toBeVisible();
   });
 
-  test("shows the objects of the default branch that an operation would make fail, linked to the default branch", async () => {
+  test("shows the objects that an operation would make fail, unlinked because the API does not say which branch holds them", async () => {
     // GIVEN
     mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
     failingNodesApiMock.mockResolvedValue(
@@ -427,15 +427,14 @@ describe("the result of the merge into the default branch", () => {
     await expect
       .element(operations.getByRole("button", { name: new RegExp(OPERATION_TITLE) }).first())
       .toMatchTextContent("1 validation would fail on main");
-    const link = component.getByRole("link", { name: "device-01" });
-    await expect.element(link).toBeVisible();
-    expect(link.element().getAttribute("href")).not.toContain("branch=");
+    await expect.element(component.getByText("device-01")).toBeVisible();
+    expect(component.getByRole("link", { name: "device-01" }).elements()).toHaveLength(0);
     await expect
       .element(component.getByText("The check kept 12 of the 37 objects that would fail."))
       .toBeVisible();
   });
 
-  test("shows the next ten objects of the default branch that an operation would make fail", async () => {
+  test("shows the next ten objects that an operation would make fail", async () => {
     // GIVEN
     mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
     failingNodesApiMock.mockResolvedValue(
@@ -455,7 +454,7 @@ describe("the result of the merge into the default branch", () => {
       .click();
 
     // THEN
-    await expect.element(component.getByRole("link", { name: "device-11" })).toBeVisible();
+    await expect.element(component.getByText("device-11")).toBeVisible();
     expect(failingNodesApiMock).toHaveBeenCalledWith(
       expect.objectContaining({
         branchName: SOURCE_BRANCH,

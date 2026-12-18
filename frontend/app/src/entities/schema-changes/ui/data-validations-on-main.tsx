@@ -37,7 +37,6 @@ function DataFailingObjects({
     { enabled: page > 1 }
   );
 
-  // The API does not say which branch holds each object, so the objects are not linked.
   return (
     <PagedFailingObjects
       label={`Pages of the objects that fail ${validation.path}`}

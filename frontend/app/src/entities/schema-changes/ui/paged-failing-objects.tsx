@@ -1,4 +1,3 @@
-import type { overrideQueryParams } from "@/shared/api/rest/fetch";
 import { pluralize } from "@/shared/utils/string";
 
 import type { FailingNodes } from "@/entities/schema-changes/domain/model/schema-change";
@@ -17,18 +16,19 @@ interface PagedFailingObjectsProps {
   laterPage: { data: FailingNodes | undefined; error: Error | null; refetch: () => void };
   page: number;
   onPageChange: (page: number) => void;
-  /** The branch to open each object on; without it, the objects are not linked. */
-  branchParam?: overrideQueryParams;
 }
 
-/** The objects that fail a validation of a merge check, a page at a time. */
+/**
+ * The objects that fail a validation of a merge check, a page at a time. The check reads each object
+ * on the branch first and then on the default branch, and the API does not say which branch holds
+ * it, so the objects are not linked.
+ */
 export function PagedFailingObjects({
   label,
   firstPage,
   laterPage,
   page,
   onPageChange,
-  branchParam,
 }: PagedFailingObjectsProps) {
   const isFirstPage = page === 1;
   const failingNodes = isFirstPage ? firstPage : laterPage.data;
@@ -45,7 +45,7 @@ export function PagedFailingObjects({
       ) : (
         <ul className="flex flex-col divide-y rounded-md border bg-content">
           {failingNodes?.items.map((node) => (
-            <FailingNodeLink key={node.id} node={node} branchParam={branchParam} />
+            <FailingNodeLink key={node.id} node={node} />
           ))}
         </ul>
       )}
