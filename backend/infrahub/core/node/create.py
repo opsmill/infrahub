@@ -37,7 +37,7 @@ from infrahub.pools.scope import AllocationScope
 from infrahub.profiles.data_reader import ProfileDataReader
 from infrahub.profiles.mandatory_fields_checker import ProfilesMandatoryFieldGetter
 from infrahub.profiles.node_applier import NodeProfilesApplier
-from infrahub.templates.node_applier import get_relationship_names_to_read
+from infrahub.templates.node_applier import get_relationship_names_to_read, gives_only_properties
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping
@@ -920,7 +920,12 @@ async def create_node(
             obj=preview_obj,
             template=object_template,
             components=template_components,
-            user_fields=fields_to_validate,
+            # The pool of the template fills an attribute that the payload gives only properties to.
+            user_fields=[
+                name
+                for name in fields_to_validate
+                if name not in schema.attribute_names or not gives_only_properties(value=data[name])
+            ],
             pool_applier=components.pool_applier,
             user_id=user_id,
         )

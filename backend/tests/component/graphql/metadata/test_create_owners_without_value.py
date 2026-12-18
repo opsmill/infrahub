@@ -5,7 +5,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from infrahub.core import registry
+from infrahub.core.constants import InfrahubKind
+from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
 from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
+from tests.helpers.number_pool import add_pool_range
 from tests.helpers.ownership import create, create_groups, read_node
 
 if TYPE_CHECKING:
@@ -23,6 +26,7 @@ WIDGET_SCHEMA = SchemaRoot(
             attributes=[
                 AttributeSchema(name="name", kind="Text", unique=True),
                 AttributeSchema(name="description", kind="Text", optional=True),
+                AttributeSchema(name="slot", kind="Number", optional=True),
             ],
         )
     ]
@@ -57,6 +61,28 @@ mutation($name: String!, $template: String!, $description: TextAttributeCreate) 
     TestWidgetCreate(data: {name: {value: $name}, object_template: {id: $template}, description: $description}) {
         object { id }
     }
+}
+"""
+
+CREATE_POOLED_TEMPLATE = """
+mutation($name: String!, $pool: String!) {
+    TemplateTestWidgetCreate(data: {template_name: {value: $name}, slot_from_resource_pool: {id: $pool}}) {
+        object { id }
+    }
+}
+"""
+
+CREATE_WIDGET_WITH_SLOT_FROM_TEMPLATE = """
+mutation($name: String!, $template: String!, $slot: NumberAttributeCreate) {
+    TestWidgetCreate(data: {name: {value: $name}, object_template: {id: $template}, slot: $slot}) {
+        object { id }
+    }
+}
+"""
+
+READ_WIDGET_SLOT = """
+query($ids: [ID]) {
+    TestWidget(ids: $ids) { edges { node { slot { value ownership { owners { id } } } } } }
 }
 """
 
@@ -128,3 +154,40 @@ async def test_owners_without_value_on_create_leave_the_value_to_the_object_temp
     widget = await read_node(db=db, branch=default_branch, query=READ_WIDGET, kind="TestWidget", node_id=widget_id)
 
     assert widget["description"]["value"] == "T"
+
+
+async def test_owners_without_value_on_create_leave_the_value_to_the_pool_of_the_object_template(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    group_id: str,
+    session_admin: AccountSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(registry.node, InfrahubKind.NUMBERPOOL, CoreNumberPool)
+    pool = await CoreNumberPool.init(db=db, schema=InfrahubKind.NUMBERPOOL)
+    await pool.new(db=db, name="slot-pool", node="TestWidget", node_attribute="slot", start_range=5, end_range=9)
+    await pool.save(db=db)
+    await add_pool_range(db=db, pool=pool, start=5, end=9)
+    template_id = await create(
+        db,
+        default_branch,
+        CREATE_POOLED_TEMPLATE,
+        "TemplateTestWidget",
+        session=session_admin,
+        name="template-pooled",
+        pool=pool.id,
+    )
+    widget_id = await create(
+        db,
+        default_branch,
+        CREATE_WIDGET_WITH_SLOT_FROM_TEMPLATE,
+        "TestWidget",
+        session=session_admin,
+        name="widget",
+        template=template_id,
+        slot={"owners": [{"id": group_id}]},
+    )
+
+    widget = await read_node(db=db, branch=default_branch, query=READ_WIDGET_SLOT, kind="TestWidget", node_id=widget_id)
+
+    assert widget["slot"] == {"value": 5, "ownership": {"owners": [{"id": group_id}]}}

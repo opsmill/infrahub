@@ -44,7 +44,7 @@ def get_relationship_names_to_read(schema: MainSchemaTypes) -> set[str]:
     return {rel.name for rel in schema.relationships if rel.kind in TEMPLATE_APPLICATION_RELATIONSHIP_KINDS}
 
 
-def _gives_only_properties(value: Any) -> bool:
+def gives_only_properties(value: Any) -> bool:
     """Whether the input of an attribute gives properties, such as owners, but no value and no pool."""
     return isinstance(value, dict) and "value" not in value and "from_pool" not in value
 
@@ -109,7 +109,7 @@ class NodeTemplateApplier:
         for attr_name in template.get_schema().attribute_names:
             given = fields.get(attr_name)
             if attr_name == OBJECT_TEMPLATE_NAME_ATTR or (
-                attr_name in fields and not _gives_only_properties(value=given)
+                attr_name in fields and not gives_only_properties(value=given)
             ):
                 continue
 
@@ -192,13 +192,15 @@ class NodeTemplateApplier:
         draws within its division.
         """
         original_name = pool_rel_name.removesuffix(RESOURCE_POOL_REL_SUFFIX)
+        given = fields.get(original_name)
+        is_attribute = original_name in target_schema.attribute_names
 
-        if original_name in fields:
+        if original_name in fields and not (is_attribute and gives_only_properties(value=given)):
             return
 
         pool_relationship = template.get_relationship(name=pool_rel_name)
 
-        if original_name in target_schema.attribute_names:
+        if is_attribute:
             pool = await pool_relationship.get_peer(db=self.db)
             # if this pool has an allocation_scope, set {from_pool:...} and count on object creation
             # to handle the correct scope after all template values are set
@@ -208,7 +210,7 @@ class NodeTemplateApplier:
                     value=pool.get_attribute("allocation_scope").value, pool=pool.get_id()
                 ).is_empty
             ):
-                fields[original_name] = {"from_pool": {"id": pool.get_id()}}
+                fields[original_name] = {"from_pool": {"id": pool.get_id()}, **(given or {})}
                 return
             # Number pool: allocate a value for the attribute
             allocated_value = await self.pool_allocator.allocate_for_attribute(
@@ -218,7 +220,7 @@ class NodeTemplateApplier:
                 identifier=target_id,
             )
             if allocated_value is not None and pool is not None:
-                fields[original_name] = {"value": allocated_value}
+                fields[original_name] = {"value": allocated_value, **(given or {})}
                 self._allocated_attribute_pools[original_name] = pool.get_id()
             elif pool is not None:
                 self._pool_pending_fields.add(original_name)
