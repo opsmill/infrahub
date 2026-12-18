@@ -19,7 +19,7 @@ export function useCanRunCheckDefinitions(): CheckRunPermission {
   const isDefaultBranch = !!currentBranch.is_default;
   const isSchemaLoaded = useAllSchemas().length > 0;
   const { schema: checkInstanceSchema } = useSchema(CHECK_INSTANCE_KIND);
-  // A branch created before the upgrade lacks the kind until it is rebased, and the request would fail.
+  // A branch lacks the kind until it is rebased, and a permission request for a missing kind fails.
   const hasCheckInstanceKind = isSchemaLoaded ? !!checkInstanceSchema : undefined;
   const canRequestPermissions = isAuthenticated && !!hasCheckInstanceKind;
   const permissionQuery = useGetObjectPermissions(CHECK_INSTANCE_KIND, {

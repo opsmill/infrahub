@@ -1,4 +1,5 @@
 import { Menu } from "@infrahub/ui";
+import type React from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
@@ -11,13 +12,19 @@ import { getCheckDefinitionsTargetingNodeFromApi } from "@/entities/checks/api/g
 import { CHECK_INSTANCE_KIND } from "@/entities/checks/domain/model/check-definition";
 import { getNodeCheckDefinitions } from "@/entities/checks/domain/use-cases/get-node-check-definitions";
 import { runCheckDefinition } from "@/entities/checks/domain/use-cases/run-check-definition";
+import { useGetNodeCheckDefinitions } from "@/entities/checks/ui/queries/get-node-check-definitions.query";
 import { getNodeGeneratorDefinitions } from "@/entities/generators/domain/use-cases/get-node-generator-definitions";
 import { NodeGeneratorsMenuSection } from "@/entities/generators/ui/node-generators-menu-section";
 import { getTargetGroupKindCountsFromApi } from "@/entities/groups/api/get-target-group-kind-counts-from-api";
 import type { NodeTargetingDefinition } from "@/entities/groups/domain/model/node-targeting-definition";
-import { PERMISSION_ALLOW_ALL } from "@/entities/permission/domain/model/permission";
+import {
+  EDIT_DEFAULT_BRANCH,
+  PERMISSION_ALLOW_ALL,
+} from "@/entities/permission/domain/model/permission";
 import { getObjectPermissions } from "@/entities/permission/domain/use-cases/get-object-permissions";
 import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
+import { useGetObjectPermissions } from "@/entities/permission/ui/queries/get-object-permissions.query";
+import { useHasGlobalPermission } from "@/entities/permission/ui/queries/has-global-permission.query";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../tests/components/render";
@@ -70,20 +77,45 @@ const checkDefinitionRequests = () => vi.mocked(getNodeCheckDefinitions).mock.ca
 
 const defaultBranch = generateBranch({ name: "trunk", is_default: true });
 
+const router = { id: "router-a", __typename: "InfraDevice", display_label: "atl1-core1" };
+
+const EDIT_DEFAULT_BRANCH_PERMISSION_LOADED = "Permission to edit the default branch loaded";
+const CHECK_INSTANCE_PERMISSIONS_LOADED = "Check Instance permissions loaded";
+const DEFINITIONS_LOADED = "Check definitions loaded";
+
+function EditDefaultBranchPermissionLoadedMarker() {
+  const { isSuccess } = useHasGlobalPermission(EDIT_DEFAULT_BRANCH, { enabled: false });
+  return isSuccess && <span>{EDIT_DEFAULT_BRANCH_PERMISSION_LOADED}</span>;
+}
+
+function CheckInstancePermissionsLoadedMarker() {
+  const { isSuccess } = useGetObjectPermissions(CHECK_INSTANCE_KIND, { enabled: false });
+  return isSuccess && <span>{CHECK_INSTANCE_PERMISSIONS_LOADED}</span>;
+}
+
+function DefinitionsLoadedMarker() {
+  const { isSuccess } = useGetNodeCheckDefinitions(
+    { nodeId: router.id, nodeKind: router.__typename },
+    { enabled: false }
+  );
+  return isSuccess && <span>{DEFINITIONS_LOADED}</span>;
+}
+
 const checksMenu = ({
   auth = signedIn,
   branch = generateBranch(),
+  loadedMarker,
 }: {
   auth?: AuthContextType;
   branch?: BranchListItem;
+  loadedMarker?: React.ReactNode;
 } = {}) => (
   <BranchContext value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
     <AuthContext value={auth}>
       <Menu aria-label="Node actions">
-        <NodeChecksMenuSection
-          node={{ id: "router-a", __typename: "InfraDevice", display_label: "atl1-core1" }}
-        />
+        <NodeChecksMenuSection node={router} />
       </Menu>
+      {loadedMarker}
     </AuthContext>
   </BranchContext>
 );
@@ -357,10 +389,16 @@ describe("NodeChecksMenuSection", () => {
       vi.mocked(hasGlobalPermission).mockResolvedValue(false);
 
       // WHEN
-      const component = await renderSection({ branch: defaultBranch });
+      const component = await renderSection({
+        branch: defaultBranch,
+        loadedMarker: <EditDefaultBranchPermissionLoadedMarker />,
+      });
 
       // THEN
-      await expect.poll(() => vi.mocked(hasGlobalPermission).mock.calls.length).toBe(1);
+      await expect
+        .element(component.getByText(EDIT_DEFAULT_BRANCH_PERMISSION_LOADED))
+        .toBeVisible();
+      expect(vi.mocked(hasGlobalPermission).mock.calls).toEqual([[EDIT_DEFAULT_BRANCH]]);
       expect(component.getByText("Checks").query()).toBeNull();
       expect(getNodeCheckDefinitions).not.toHaveBeenCalled();
     });
@@ -384,10 +422,11 @@ describe("NodeChecksMenuSection", () => {
       mockCheckDefinitions([]);
 
       // WHEN
-      const component = await renderSection();
+      const component = await renderSection({ loadedMarker: <DefinitionsLoadedMarker /> });
 
       // THEN
-      await expect.poll(() => checkDefinitionRequests().length).toBe(1);
+      await expect.element(component.getByText(DEFINITIONS_LOADED)).toBeVisible();
+      expect(checkDefinitionRequests().length).toBe(1);
       expect(component.getByText("Checks").query()).toBeNull();
     });
 
@@ -439,10 +478,9 @@ describe("NodeChecksMenuSection", () => {
               <NodeGeneratorsMenuSection
                 node={{ id: "router-a", __typename: "InfraDevice", display_label: "atl1-core1" }}
               />
-              <NodeChecksMenuSection
-                node={{ id: "router-a", __typename: "InfraDevice", display_label: "atl1-core1" }}
-              />
+              <NodeChecksMenuSection node={router} />
             </Menu>
+            <CheckInstancePermissionsLoadedMarker />
           </AuthContext>
         </BranchContext>
       );
@@ -451,7 +489,8 @@ describe("NodeChecksMenuSection", () => {
       await expect
         .element(component.getByRole("menuitem", { name: "Run generate_config" }))
         .toBeVisible();
-      await expect.poll(() => vi.mocked(getObjectPermissions).mock.calls.length).toBe(1);
+      await expect.element(component.getByText(CHECK_INSTANCE_PERMISSIONS_LOADED)).toBeVisible();
+      expect(vi.mocked(getObjectPermissions).mock.calls.length).toBe(1);
       expect(component.getByText("Checks").query()).toBeNull();
       expect(checkDefinitionRequests()).toEqual([]);
     });

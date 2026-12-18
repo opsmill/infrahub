@@ -38,7 +38,7 @@ export const getGeneratorDefinitionsForNodeFromApi = async ({
     context: {
       branch: branchName,
       date: atDate,
-      // A failed read only means no generator can be offered, which is not worth an error toast.
+      // The failed read is shown in place of the list, so an error toast would report it twice.
       processErrorMessage: () => {},
     },
   });

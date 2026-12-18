@@ -4,8 +4,7 @@ import { graphqlClient } from "@/shared/api/graphql/client";
 
 import { runCheckDefinitionFromApi } from "./run-check-definition-from-api";
 
-// `client` also re-exports gql.tada's `graphql` tag, which the module under test uses to build
-// the mutation. Stub it with the identity so the assertions can read the mutation string.
+// The identity stub for the gql.tada tag keeps the mutation a plain string the assertions can read.
 vi.mock("@/shared/api/graphql/client", () => ({
   graphql: (query: string) => query,
   graphqlClient: { mutate: vi.fn() },

@@ -2,10 +2,10 @@ import { Button, type ButtonProps } from "@infrahub/ui";
 
 import { useCanRunCheckDefinitions } from "@/entities/checks/ui/hooks/use-can-run-check-definitions";
 import { useRunCheckDefinitionMutation } from "@/entities/checks/ui/queries/run-check-definition.mutation";
-import { DisabledRunButton } from "@/entities/groups/ui/disabled-run-button";
-import { RunButtonLabel } from "@/entities/groups/ui/run-button-label";
-import { showRunNotStartedAlert } from "@/entities/groups/ui/run-not-started-alert";
-import { useShowDefinitionRunStartedAlert } from "@/entities/groups/ui/run-started-alert";
+import { DisabledRunButton } from "@/entities/definition-runs/ui/disabled-run-button";
+import { RunButtonLabel } from "@/entities/definition-runs/ui/run-button-label";
+import { showRunNotStartedAlert } from "@/entities/definition-runs/ui/run-not-started-alert";
+import { useShowDefinitionRunStartedAlert } from "@/entities/definition-runs/ui/run-started-alert";
 import {
   TargetGroupRunButton,
   type TargetGroupRunButtonCopy,

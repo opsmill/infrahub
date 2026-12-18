@@ -3,7 +3,6 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
-import { runCheckDefinitionFromApi } from "@/entities/checks/api/run-check-definition-from-api";
 import { getValidatorDetailsFromApi } from "@/entities/diff/api/get-validator-details-from-api";
 import { getValidatorsFromApi } from "@/entities/diff/api/get-validators-from-api";
 import { runCheckFromApi } from "@/entities/diff/api/run-check-from-api";
@@ -26,7 +25,6 @@ import { Checks } from "./checks";
 vi.mock("@/entities/diff/api/get-validators-from-api");
 vi.mock("@/entities/diff/api/get-validator-details-from-api");
 vi.mock("@/entities/diff/api/run-check-from-api");
-vi.mock("@/entities/checks/api/run-check-definition-from-api");
 // The factory's implementation survives the reset after each test, for renders that finish after it.
 vi.mock("@/entities/authentication/ui/auth-provider", () => ({
   useAuth: vi.fn(() => ({ isAuthenticated: true })),
@@ -281,7 +279,6 @@ describe("CI Pipeline tab", () => {
     await expect
       .element(component.getByText("Running all user-defined checks again."))
       .toBeVisible();
-    expect(runCheckDefinitionFromApi).not.toHaveBeenCalled();
   });
 
   test("names the action that runs again a user-defined check that failed to run", async () => {

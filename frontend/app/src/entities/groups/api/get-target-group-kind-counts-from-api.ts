@@ -51,7 +51,7 @@ export const getTargetGroupKindCountsFromApi = async ({
     context: {
       branch: branchName,
       date: atDate,
-      // The menu that lists the definitions decides how to show a failed read, so it needs no error toast.
+      // The failed read is shown in place of the list, so an error toast would report it twice.
       processErrorMessage: () => {},
     },
   });

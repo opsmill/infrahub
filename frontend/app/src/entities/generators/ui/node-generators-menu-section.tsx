@@ -15,13 +15,15 @@ import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-labe
 import { EDIT_DEFAULT_BRANCH } from "@/entities/permission/domain/model/permission";
 import { useHasGlobalPermission } from "@/entities/permission/ui/queries/has-global-permission.query";
 
+const LOAD_FAILED_LABEL = "Could not load Generators";
+
 export interface NodeGeneratorsMenuSectionProps {
   node: NodeCore;
 }
 
 export function NodeGeneratorsMenuSection({ node }: NodeGeneratorsMenuSectionProps) {
   const canRun = useCanRunGenerators();
-  const { data: definitions } = useGetNodeGeneratorDefinitions(
+  const { data: definitions, isError } = useGetNodeGeneratorDefinitions(
     { nodeId: node.id, nodeKind: node.__typename },
     { enabled: canRun }
   );
@@ -31,20 +33,28 @@ export function NodeGeneratorsMenuSection({ node }: NodeGeneratorsMenuSectionPro
       title="Generators"
       isAllowed={canRun}
       definitions={definitions}
+      isLoadFailed={isError}
+      loadFailedLabel={LOAD_FAILED_LABEL}
       renderItem={(definition) => <RunGeneratorMenuItem definition={definition} node={node} />}
     />
   );
 }
 
+// A failed permission request reads as allowed, so the backend decides and its refusal is shown.
 function useCanRunGenerators() {
   const { isAuthenticated } = useAuth();
   const { currentBranch } = useCurrentBranch();
   const isDefaultBranch = !!currentBranch.is_default;
-  const { data: hasEditDefaultBranch } = useHasGlobalPermission(EDIT_DEFAULT_BRANCH, {
+  const editDefaultBranchQuery = useHasGlobalPermission(EDIT_DEFAULT_BRANCH, {
     enabled: isAuthenticated && isDefaultBranch,
   });
 
-  return canRunGenerators({ isAuthenticated, isDefaultBranch, hasEditDefaultBranch });
+  return canRunGenerators({
+    isAuthenticated,
+    isDefaultBranch,
+    hasEditDefaultBranch:
+      editDefaultBranchQuery.data ?? (editDefaultBranchQuery.isError || undefined),
+  });
 }
 
 interface RunGeneratorMenuItemProps {

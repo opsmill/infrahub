@@ -38,7 +38,7 @@ export const getCheckDefinitionsTargetingNodeFromApi = async ({
     context: {
       branch: branchName,
       date: atDate,
-      // The menu reports a failed read itself, so it needs no error toast.
+      // The failed read is shown in place of the list, so an error toast would report it twice.
       processErrorMessage: () => {},
     },
   });

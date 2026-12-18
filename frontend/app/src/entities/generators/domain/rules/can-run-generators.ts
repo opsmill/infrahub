@@ -4,8 +4,8 @@ export interface CanRunGeneratorsParams {
   hasEditDefaultBranch: boolean | undefined;
 }
 
-// Mirrors the server, which refuses mutations from anonymous users and, on the default branch,
-// from users without the permission to edit it.
+// The backend refuses a run from a signed-out user and, on the default branch, from a user without
+// the permission to edit it.
 export const canRunGenerators = ({
   isAuthenticated,
   isDefaultBranch,

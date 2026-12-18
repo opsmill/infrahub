@@ -30,7 +30,7 @@ export const runCheckDefinitionFromApi = async ({
     },
     context: {
       branch: branchName,
-      // Every caller shows the backend's reason in its own notification.
+      // The run's own notification shows the backend's reason, so an error toast would repeat it.
       processErrorMessage: () => {},
     },
   });

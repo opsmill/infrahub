@@ -1,9 +1,9 @@
 import { Button, type ButtonProps } from "@infrahub/ui";
 import type React from "react";
 
+import { RunButtonLabel } from "@/entities/definition-runs/ui/run-button-label";
+import { useShowDefinitionRunStartedAlert } from "@/entities/definition-runs/ui/run-started-alert";
 import { useRunGeneratorMutation } from "@/entities/generators/ui/queries/run-generator.mutation";
-import { RunButtonLabel } from "@/entities/groups/ui/run-button-label";
-import { useShowDefinitionRunStartedAlert } from "@/entities/groups/ui/run-started-alert";
 
 export interface GeneratorRunButtonProps extends ButtonProps {
   generatorId: string;

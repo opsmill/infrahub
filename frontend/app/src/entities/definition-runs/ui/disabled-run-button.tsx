@@ -1,6 +1,6 @@
 import { Button, type ButtonProps, Tooltip } from "@infrahub/ui";
 
-import { RunButtonLabel } from "@/entities/groups/ui/run-button-label";
+import { RunButtonLabel } from "@/entities/definition-runs/ui/run-button-label";
 
 interface DisabledRunButtonProps {
   reason: string;

@@ -1,6 +1,5 @@
 import { MenuItem, MenuSection } from "@infrahub/ui";
-import type React from "react";
-import { Fragment } from "react";
+import React from "react";
 
 import type { NodeTargetingDefinition } from "@/entities/groups/domain/model/node-targeting-definition";
 
@@ -11,8 +10,8 @@ export interface RunForNodeMenuSectionProps {
   title: string;
   isAllowed: boolean;
   definitions: NodeTargetingDefinition[] | undefined;
-  isLoadFailed?: boolean;
-  loadFailedLabel?: string;
+  isLoadFailed: boolean;
+  loadFailedLabel: string;
   renderItem: (definition: NodeTargetingDefinition) => React.ReactNode;
 }
 
@@ -26,7 +25,7 @@ export function RunForNodeMenuSection({
 }: RunForNodeMenuSectionProps) {
   if (!isAllowed) return null;
 
-  if (isLoadFailed && loadFailedLabel) {
+  if (isLoadFailed) {
     return (
       <MenuSection title={title}>
         <MenuItem
@@ -46,7 +45,7 @@ export function RunForNodeMenuSection({
   return (
     <MenuSection title={title}>
       {definitions.map((definition) => (
-        <Fragment key={definition.id}>{renderItem(definition)}</Fragment>
+        <React.Fragment key={definition.id}>{renderItem(definition)}</React.Fragment>
       ))}
     </MenuSection>
   );

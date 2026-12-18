@@ -24,6 +24,8 @@ const renderSection = (props: Partial<RunForNodeMenuSectionProps> = {}) =>
         title="Checks"
         isAllowed
         definitions={[]}
+        isLoadFailed={false}
+        loadFailedLabel="Could not load checks"
         renderItem={(item) => (
           <MenuItem id={item.id} textValue={`Run ${item.label}`}>
             Run {item.label}
@@ -78,21 +80,9 @@ describe("RunForNodeMenuSection", () => {
     expect(component.getByText("Checks").query()).toBeNull();
   });
 
-  test("stays hidden when the load fails and no failure label is given", async () => {
-    // WHEN
-    const component = await renderSection({ definitions: undefined, isLoadFailed: true });
-
-    // THEN
-    expect(component.getByText("Checks").query()).toBeNull();
-  });
-
   test("shows a disabled item with the failure label when the load fails", async () => {
     // WHEN
-    const component = await renderSection({
-      definitions: undefined,
-      isLoadFailed: true,
-      loadFailedLabel: "Could not load checks",
-    });
+    const component = await renderSection({ definitions: undefined, isLoadFailed: true });
 
     // THEN
     await expect.element(component.getByText("Checks", { exact: true })).toBeVisible();
@@ -106,7 +96,6 @@ describe("RunForNodeMenuSection", () => {
     const component = await renderSection({
       definitions: [definition("check_device")],
       isLoadFailed: true,
-      loadFailedLabel: "Could not load checks",
     });
 
     // THEN

@@ -2,9 +2,9 @@ import { MenuItem } from "@infrahub/ui";
 import { type MutationKey, useIsMutating } from "@tanstack/react-query";
 import { PlayIcon } from "lucide-react";
 
+import { showRunNotStartedAlert } from "@/entities/definition-runs/ui/run-not-started-alert";
+import { showRunForNodeStartedAlert } from "@/entities/definition-runs/ui/run-started-alert";
 import type { NodeTargetingDefinition } from "@/entities/groups/domain/model/node-targeting-definition";
-import { showRunNotStartedAlert } from "@/entities/groups/ui/run-not-started-alert";
-import { showRunForNodeStartedAlert } from "@/entities/groups/ui/run-started-alert";
 
 export interface RunForNodeMenuItemProps {
   definition: NodeTargetingDefinition;

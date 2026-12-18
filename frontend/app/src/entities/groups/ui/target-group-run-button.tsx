@@ -4,8 +4,8 @@ import { Text } from "react-aria-components";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
 
-import { DisabledRunButton } from "@/entities/groups/ui/disabled-run-button";
-import { RunButtonLabel } from "@/entities/groups/ui/run-button-label";
+import { DisabledRunButton } from "@/entities/definition-runs/ui/disabled-run-button";
+import { RunButtonLabel } from "@/entities/definition-runs/ui/run-button-label";
 import { TargetGroupMemberSelectionForm } from "@/entities/groups/ui/target-group-member-selection-form";
 
 export interface TargetGroupRunButtonCopy {

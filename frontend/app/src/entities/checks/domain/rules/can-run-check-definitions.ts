@@ -37,8 +37,8 @@ const getDenialMessage = ({
   return message;
 };
 
-// Mirrors the backend, which needs create and update on check instances and, on the default branch,
-// the permission to edit it.
+// The backend refuses a run without create and update on check instances and, on the default
+// branch, without the permission to edit it.
 export const canRunCheckDefinitions = ({
   isAuthenticated,
   hasCheckInstanceKind,
