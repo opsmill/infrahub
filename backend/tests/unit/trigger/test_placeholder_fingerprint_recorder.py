@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 import pytest
@@ -12,8 +13,15 @@ from infrahub.core.template_fingerprint.models import (
     RecordedFingerprint,
     TemplateFamily,
 )
+from infrahub.display_labels.models import DisplayLabelTriggerDefinition
+from infrahub.hfid.models import HFIDTriggerDefinition
 from infrahub.trigger.constants import TRIGGER_PLACEHOLDER_FIELD
 from infrahub.trigger.placeholder_fingerprint_recorder import PlaceholderAutomationParser
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from infrahub.trigger.models import TriggerDefinition
 
 DESCRIPTION = "Automation for Trigger TestCar::by::TestCar of type display_label_jinja2 (v1.12.0) | hash:abc123"
 
@@ -147,5 +155,89 @@ PARSE_CASES = [
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in PARSE_CASES])
 def test_parse(case: ParseCase) -> None:
     automation = _automation(name=case.automation_name, fields=case.fields, description=case.description)
+
+    assert PlaceholderAutomationParser().parse(automation=automation, in_scope=IN_SCOPE) == case.expected
+
+
+def _automation_from(trigger: TriggerDefinition) -> Automation:
+    """Return the automation that the task manager stores for a trigger definition, as the automation setup builds it."""
+    return Automation(
+        id=uuid4(),
+        name=trigger.generate_name(),
+        description=trigger.get_description(),
+        enabled=True,
+        trigger=trigger.trigger.get_prefect(),
+        actions=[],
+    )
+
+
+@dataclass
+class DefinitionCase:
+    name: str
+    build: Callable[[], TriggerDefinition]
+    expected: RecordedFingerprint | None
+
+
+DEFINITION_CASES = [
+    DefinitionCase(
+        name="display-label-placeholder-of-the-default-branch",
+        build=lambda: DisplayLabelTriggerDefinition.new(
+            branch="main",
+            node_kind="TestCar",
+            target_kind="TestCar",
+            template_hash="h-label",
+            fields=[TRIGGER_PLACEHOLDER_FIELD],
+            branches_out_of_scope=["feature/a-b"],
+        ),
+        expected=RecordedFingerprint(
+            key=FingerprintKey(family=TemplateFamily.DISPLAY_LABEL_JINJA2, branch="main", kind="TestCar"),
+            fingerprint="h-label",
+        ),
+    ),
+    DefinitionCase(
+        name="display-label-placeholder-of-a-branch",
+        build=lambda: DisplayLabelTriggerDefinition.new(
+            branch="feature/a-b",
+            node_kind="TestCar",
+            target_kind="TestCar",
+            template_hash="h-label-branch",
+            fields=[TRIGGER_PLACEHOLDER_FIELD],
+        ),
+        expected=RecordedFingerprint(
+            key=FingerprintKey(family=TemplateFamily.DISPLAY_LABEL_JINJA2, branch="feature/a-b", kind="TestCar"),
+            fingerprint="h-label-branch",
+        ),
+    ),
+    DefinitionCase(
+        name="hfid-placeholder",
+        build=lambda: HFIDTriggerDefinition.new(
+            branch="main",
+            node_kind="TestCar",
+            target_kind="TestCar",
+            hfid_hash="h-hfid",
+            fields=[TRIGGER_PLACEHOLDER_FIELD],
+        ),
+        expected=RecordedFingerprint(
+            key=FingerprintKey(family=TemplateFamily.HUMAN_FRIENDLY_ID, branch="main", kind="TestCar"),
+            fingerprint="h-hfid",
+        ),
+    ),
+    DefinitionCase(
+        name="display-label-peer-trigger",
+        build=lambda: DisplayLabelTriggerDefinition.new(
+            branch="main",
+            node_kind="TestPerson",
+            target_kind="TestCar",
+            template_hash="h-peer",
+            fields=["name"],
+        ),
+        expected=None,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in DEFINITION_CASES])
+def test_parse_automation_built_from_trigger_definition(case: DefinitionCase) -> None:
+    automation = _automation_from(case.build())
 
     assert PlaceholderAutomationParser().parse(automation=automation, in_scope=IN_SCOPE) == case.expected
