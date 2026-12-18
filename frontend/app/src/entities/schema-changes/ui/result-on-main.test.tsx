@@ -874,8 +874,11 @@ describe("the result of the merge into the default branch", () => {
     await expect.element(link).toHaveAttribute("href", expect.stringContaining("task-42"));
   });
 
-  test("says which data validations of the branch would fail on main, with their objects unlinked", async () => {
+  test("says which data validations of the branch would fail on the default branch, named as it is, with their objects unlinked", async () => {
     // GIVEN
+    vi.mocked(useDefaultBranch).mockReturnValue(
+      generateBranch({ name: "trunk", is_default: true })
+    );
     mockResult(
       generateBeforeMergeResultWire({
         data_validations: {
@@ -903,7 +906,7 @@ describe("the result of the merge into the default branch", () => {
       })
     );
     const component = await renderBranchTab();
-    const band = component.getByRole("region", { name: "Merge into main" });
+    const band = component.getByRole("region", { name: "Merge into trunk" });
 
     // WHEN
     await band.getByRole("button", { name: "View the validations" }).click();
@@ -911,11 +914,11 @@ describe("the result of the merge into the default branch", () => {
     // THEN
     await expect
       .element(band)
-      .toMatchTextContent("Merging into main would fail · 1 failed validation");
+      .toMatchTextContent("Merging into trunk would fail · 1 failed validation");
     await expect
       .element(band)
       .toMatchTextContent(
-        "1 of 2 data validations would fail on main · constraints that the data changes of add-serial raise"
+        "1 of 2 data validations would fail on trunk · constraints that the data changes of add-serial raise"
       );
     await expect.element(band.getByText("schema/InfraDevice/name/unique")).toBeVisible();
     await expect.element(band.getByText("device-01")).toBeVisible();
@@ -1110,14 +1113,18 @@ describe("the result of the merge into the default branch", () => {
     expect(band.getByText(/would change 120 objects/).elements()).toHaveLength(0);
   });
 
-  test("says where the merge stops on main and on the branch, and how many schema changes after each are not checked", async () => {
+  test("says where the merge stops on the default branch, named as it is, and on the branch, and how many schema changes after each are not checked", async () => {
     // GIVEN
+    vi.mocked(useDefaultBranch).mockReturnValue(
+      generateBranch({ name: "trunk", is_default: true })
+    );
     mockResult(
       generateBeforeMergeResultWire({}, [
         generateMainOnBranchStepWire({
           position: 0,
           status: "CONFLICT",
           error: "The default branch removed InfraDevice.role, which the branch changed.",
+          schema_change: { id: "trunk-change-7", branch: "trunk", version: 7 },
           migrations: { count: 0, edges: [] },
         }),
         generateBeforeMergeStepWire({ id: "step-1", position: 1, status: "CONFLICT" }),
@@ -1135,9 +1142,9 @@ describe("the result of the merge into the default branch", () => {
 
     // THEN
     await expect
-      .element(component.getByRole("region", { name: "Merge into main" }))
+      .element(component.getByRole("region", { name: "Merge into trunk" }))
       .toMatchTextContent(
-        "Merging into main would be refused · stops at main's schema change 00007, 1 of 1 · and at add-serial's schema change 00002, 1 of 2; 1 schema change after it isn't checked"
+        "Merging into trunk would be refused · stops at trunk's schema change 00007, 1 of 1 · and at add-serial's schema change 00002, 1 of 2; 1 schema change after it isn't checked"
       );
   });
 

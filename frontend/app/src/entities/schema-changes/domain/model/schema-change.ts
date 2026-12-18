@@ -173,7 +173,6 @@ export interface ImpactStep {
   validations: Page<SchemaChangeValidation>;
 }
 
-/** What a staged schema change would do to the data of its branch, calculated without applying it. */
 /** The calculation that a staged impact and a check of a merge share. */
 export interface ImpactCalculation {
   id: string;
@@ -189,6 +188,7 @@ export interface ImpactCalculation {
   task_id: string | null;
 }
 
+/** What a staged schema change would do to the data of its branch, calculated without applying it. */
 export interface SchemaChangeImpact extends ImpactCalculation {
   /** Whether nodes of the kinds that the impact reads changed after it was calculated; null when not known. */
   data_changed: boolean | null;
