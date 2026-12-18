@@ -214,7 +214,6 @@ export function getSchemaChangeFailures(change: SchemaChangeDetail): OperationFa
       ...impactFailures.positions,
       ...change.impact.invalid_operations.map(({ position }) => position),
     ],
-    paths: [...stepFailures.paths, ...impactFailures.paths],
   };
 }
 

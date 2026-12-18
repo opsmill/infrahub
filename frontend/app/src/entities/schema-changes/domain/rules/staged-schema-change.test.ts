@@ -209,7 +209,7 @@ describe("the staged schema change read by its ID", () => {
     expect(steps.map(({ id }) => id)).toEqual(["apply-step-1"]);
   });
 
-  test("marks the operations that its impact would make fail", () => {
+  test("marks no operation for a failed validation of its impact that names no cause", () => {
     // GIVEN
     const staged = mapToSchemaChangeDetail(generateApplyRefusedWire());
 
@@ -217,7 +217,7 @@ describe("the staged schema change read by its ID", () => {
     const failures = getSchemaChangeFailures(staged);
 
     // THEN
-    expect(failures.paths).toEqual(["schema/LocationSite/city/optional"]);
+    expect(failures.positions).toEqual([]);
   });
 
   test("marks its progress with its state and the time of its impact", () => {

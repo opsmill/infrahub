@@ -5,7 +5,6 @@ import {
   getOperationEffect,
   getOperationFailures,
   groupOperationsByEffect,
-  isOperationOnPath,
   NO_OPERATION_FAILURES,
   type OperationFailures,
 } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
@@ -25,8 +24,6 @@ function operationWith(
 }
 
 describe("getOperationEffect", () => {
-  const byPath = (path: string): OperationFailures => ({ positions: [], paths: [path] });
-
   test.each<[string, SchemaChangeOperationWithMigrationCount, OperationFailures, string]>([
     [
       "failed",
@@ -35,15 +32,9 @@ describe("getOperationEffect", () => {
       "FAILED",
     ],
     [
-      "failed when a validation on its attribute failed",
-      operationWith(),
-      byPath("schema/LocationSite/shortname/optional"),
-      "FAILED",
-    ],
-    [
       "failed when a failed validation names it as its cause",
       operationWith({ position: 4 }),
-      { positions: [4], paths: [] },
+      { positions: [4] },
       "FAILED",
     ],
     [
@@ -55,7 +46,7 @@ describe("getOperationEffect", () => {
     [
       "changed data when another operation ran migrations",
       operationWith({ migration_count: 3 }),
-      { positions: [7], paths: [] },
+      { positions: [7] },
       "CHANGED_DATA",
     ],
     [
@@ -76,35 +67,6 @@ describe("getOperationEffect", () => {
   });
 });
 
-describe("isOperationOnPath", () => {
-  test("matches a kind operation to any path on the kind", () => {
-    // GIVEN
-    const operation = generateSchemaChangeOperation({
-      operation_type: "NODE_PROPERTY",
-      section: null,
-      element_name: null,
-      property_name: "uniqueness_constraints",
-    });
-
-    // WHEN
-    const isOnPath = isOperationOnPath(operation, "schema/LocationSite/uniqueness_constraints");
-
-    // THEN
-    expect(isOnPath).toBe(true);
-  });
-
-  test("does not match an attribute operation to a path on another attribute", () => {
-    // GIVEN
-    const operation = generateSchemaChangeOperation();
-
-    // WHEN
-    const isOnPath = isOperationOnPath(operation, "schema/LocationSite/name/unique");
-
-    // THEN
-    expect(isOnPath).toBe(false);
-  });
-});
-
 describe("getOperationFailures", () => {
   const validation = {
     id: "validation-1",
@@ -114,10 +76,9 @@ describe("getOperationFailures", () => {
     cause_positions: [],
   };
 
-  test("keeps the paths of the validations that failed or could not run", () => {
+  test("names no operation for a failed validation without a cause", () => {
     // GIVEN
     const validations = [
-      { ...validation, path: "schema/A/x/optional", result: "PASSED" as const },
       { ...validation, path: "schema/B/y/optional", result: "FAILED" as const },
       { ...validation, path: "schema/C/z/optional", result: "ERROR" as const },
     ];
@@ -126,10 +87,10 @@ describe("getOperationFailures", () => {
     const failures = getOperationFailures(validations);
 
     // THEN
-    expect(failures.paths).toEqual(["schema/B/y/optional", "schema/C/z/optional"]);
+    expect(failures).toEqual(NO_OPERATION_FAILURES);
   });
 
-  test("names the operations that a failed validation gives as its causes, instead of its path", () => {
+  test("names the operations that a failed validation gives as its causes", () => {
     // GIVEN
     const validations = [
       {
@@ -150,7 +111,7 @@ describe("getOperationFailures", () => {
     const failures = getOperationFailures(validations);
 
     // THEN
-    expect(failures).toEqual({ positions: [2, 5], paths: [] });
+    expect(failures).toEqual({ positions: [2, 5] });
   });
 });
 

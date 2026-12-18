@@ -4,7 +4,6 @@ import {
 } from "@/shared/api/graphql/generated/types";
 
 import type {
-  SchemaChangeOperation,
   SchemaChangeOperationWithMigrationCount,
   SchemaChangeValidation,
 } from "@/entities/schema-changes/domain/model/schema-change";
@@ -12,10 +11,6 @@ import {
   OPERATION_EFFECTS,
   type OperationEffect,
 } from "@/entities/schema-changes/domain/model/schema-operation-effect";
-
-// A schema path reads "schema/<kind>/<attribute or relationship>/<property>".
-const SCHEMA_PATH_KIND_INDEX = 1;
-const SCHEMA_PATH_ELEMENT_INDEX = 2;
 
 const REMOVAL_TYPES: ReadonlySet<SchemaOperationType> = new Set([
   SchemaOperationType.NODE_REMOVE,
@@ -27,43 +22,31 @@ const FAILED_RESULTS: ReadonlySet<SchemaChangeValidationResult> = new Set([
   SchemaChangeValidationResult.ERROR,
 ]);
 
-/** The operations that a failed validation marks as failed. */
+/**
+ * The operations that a failed validation marks as failed. A validation that names no cause marks no
+ * operation: it is shown at the level of the schema change.
+ */
 export interface OperationFailures {
   /** The operations that a failed validation names as its cause. */
   positions: number[];
-  /** The schema paths of the failed validations that name no cause, matched to the operations on them. */
-  paths: string[];
 }
 
-export const NO_OPERATION_FAILURES: OperationFailures = { positions: [], paths: [] };
+export const NO_OPERATION_FAILURES: OperationFailures = { positions: [] };
 
-/** The operations that the validations that failed or could not run mark as failed. */
+/** The operations that the validations that failed or could not run name as their cause. */
 export function getOperationFailures(validations: SchemaChangeValidation[]): OperationFailures {
-  const failed = validations.filter((validation) => FAILED_RESULTS.has(validation.result));
   return {
-    positions: failed.flatMap((validation) => validation.cause_positions),
-    paths: failed
-      .filter((validation) => validation.cause_positions.length === 0)
-      .map((validation) => validation.path),
+    positions: validations
+      .filter((validation) => FAILED_RESULTS.has(validation.result))
+      .flatMap((validation) => validation.cause_positions),
   };
-}
-
-/** Whether a schema path names the kind of the operation, and its attribute or relationship when it has one. */
-export function isOperationOnPath(operation: SchemaChangeOperation, path: string): boolean {
-  const parts = path.split("/");
-  if (parts[SCHEMA_PATH_KIND_INDEX] !== operation.kind) return false;
-  return !operation.element_name || parts[SCHEMA_PATH_ELEMENT_INDEX] === operation.element_name;
 }
 
 export function getOperationEffect(
   operation: SchemaChangeOperationWithMigrationCount,
   failures: OperationFailures
 ): OperationEffect {
-  if (
-    operation.has_failed_migration ||
-    failures.positions.includes(operation.position) ||
-    failures.paths.some((path) => isOperationOnPath(operation, path))
-  ) {
+  if (operation.has_failed_migration || failures.positions.includes(operation.position)) {
     return "FAILED";
   }
   if (operation.migration_count === 0) return "NO_MIGRATION";
