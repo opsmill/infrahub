@@ -24,7 +24,11 @@ function toMetadataNodes(metadataNodes: MetadataNodeResponse[]): MetadataNodes {
   const nodes = metadataNodes.map(toNodeCore).filter((node) => node !== null);
 
   return {
-    nodes: R.sortBy(nodes, (node) => node.display_label ?? node.id),
+    nodes: R.sort(nodes, (a, b) =>
+      (a.display_label ?? a.id).localeCompare(b.display_label ?? b.id, undefined, {
+        sensitivity: "base",
+      })
+    ),
     deletedCount: metadataNodes.length - nodes.length,
   };
 }

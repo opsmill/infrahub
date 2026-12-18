@@ -14,10 +14,6 @@ import {
   MetadataNodeLinks,
   MetadataNodeName,
 } from "@/entities/nodes/object/ui/metadata/metadata-node-link";
-import {
-  ProfileBadge,
-  TemplateBadge,
-} from "@/entities/nodes/object/ui/metadata/profile-template-badges";
 
 export function OwnersRow({ ownership }: { ownership: Ownership }) {
   switch (ownership.status) {
@@ -77,24 +73,10 @@ function Origin({ origin }: { origin: OwnershipOrigin }) {
   if (origin.from === "self") return "Set on this object";
   if (!origin.node) return `Inherited from a deleted ${origin.from}`;
 
-  switch (origin.from) {
-    case "profile":
-      return (
-        <>
-          Inherited from <ProfileBadge node={origin.node} />
-        </>
-      );
-    case "template":
-      return (
-        <>
-          Inherited from <TemplateBadge node={origin.node} />
-        </>
-      );
-    case "parent":
-      return (
-        <>
-          Inherited from parent <MetadataNodeLink node={origin.node} />
-        </>
-      );
-  }
+  return (
+    <>
+      {origin.from === "parent" ? "Inherited from parent" : "Inherited from"}
+      <MetadataNodeLink node={origin.node} />
+    </>
+  );
 }

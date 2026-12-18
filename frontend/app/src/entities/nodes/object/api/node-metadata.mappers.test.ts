@@ -223,6 +223,24 @@ describe("mapToNodeMetadataWithOwners", () => {
     });
   });
 
+  it("sorts names alphabetically whatever their case", () => {
+    // WHEN
+    const metadata = mapToNodeMetadataWithOwners(
+      response({ origin: null, origin_node: null, owners: [] }, [
+        metadataNode("zeta", "Zeta Team"),
+        metadataNode("admin", "admin"),
+        metadataNode("network", "Network Engineers"),
+      ])
+    );
+
+    // THEN
+    expect(metadata.sources.nodes.map((node) => node.display_label)).toEqual([
+      "admin",
+      "Network Engineers",
+      "Zeta Team",
+    ]);
+  });
+
   it("sorts a node without a label by its ID", () => {
     // GIVEN
     const unlabelled = { ...metadataNode("b-id", ""), display_label: null };

@@ -24,21 +24,15 @@ export function SourcesRow({ sources }: { sources: MetadataNodes }) {
     );
   }
 
-  if (count === 1 && source) {
-    return (
-      <MetadataRow label="Source">
-        <MetadataRowValue>
-          <MetadataNodeLink node={source} />
-        </MetadataRowValue>
-      </MetadataRow>
-    );
-  }
-
   if (count === 1) {
     return (
       <MetadataRow label="Source">
         <MetadataRowValue>
-          <span className="text-foreground-muted">Deleted source</span>
+          {source ? (
+            <MetadataNodeLink node={source} />
+          ) : (
+            <span className="text-foreground-muted">Deleted source</span>
+          )}
         </MetadataRowValue>
       </MetadataRow>
     );
