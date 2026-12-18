@@ -16,6 +16,29 @@ Infrahub Enterprise is based on the Community version, with several enhancements
 - Better performance
 - Security hardening (Docker image, etc.)
 
+## Before you start
+
+Infrahub Enterprise is under a commercial license from OpsMill, so request access and review the license terms before you deploy it.
+
+- **Request access from OpsMill.** Contact OpsMill on [Discord](https://discord.gg/opsmill), by email at [contact@opsmill.com](mailto:contact@opsmill.com), or [schedule a meeting](https://cal.com/team/opsmill/meet).
+- **Review the OpsMill agreements.** OpsMill publishes its End User License Agreement on the [legal page](https://opsmill.com/legal/).
+- **Review the Neo4j software evaluation agreement.** Infrahub Enterprise runs on Neo4j Enterprise Edition, which has its own license terms. The settings on this page accept the [Neo4j software evaluation agreement](https://neo4j.com/legal-terms/software-eval-agreement/), so read it first.
+- **Check the hardware requirements.** Size the host or cluster against the [hardware requirements](../hardware-requirements.mdx) for your sizing plan.
+
+:::info Accept the license agreements
+
+Starting with Infrahub Enterprise 1.13, the API server and every task worker need an accepted Infrahub license agreement to start. The bundled Neo4j database requires its own agreement. Review each agreement before you choose a value.
+
+- For Docker Compose, set [both values in `.env`](#start-an-infrahub-enterprise-environment).
+- For Helm, set [`infrahub.licenseAgreement`](#accept-the-infrahub-license-agreement) and, when the chart installs Neo4j, [both Neo4j settings](#accept-the-neo4j-software-evaluation-agreement).
+- For bare metal, agree on the settings with OpsMill.
+
+To move an existing Community deployment to Enterprise, follow [Migrate from Community to Enterprise](../../maintain-upgrade/upgrade/community-to-enterprise.mdx).
+
+If you already run a licensed Neo4j Enterprise instance, see [Install Infrahub Enterprise with your own Neo4j](./enterprise-own-neo4j.mdx).
+
+:::
+
 Infrahub Enterprise can be deployed using the same methods as Infrahub Community.
 
 :::info Container image variants
@@ -33,12 +56,12 @@ To quickly spin up the latest Infrahub Enterprise locally, retrieve the Docker C
 
 You can also specify a specific version in the URL:
 
-- [https://infrahub.opsmill.io/enterprise/1.3.5](https://infrahub.opsmill.io/enterprise/1.3.5)
+- [https://infrahub.opsmill.io/enterprise/1.12.6](https://infrahub.opsmill.io/enterprise/1.12.6)
 
 You can also specify a sizing preset in the URL. This will automatically configure replica count for each component according to your sizing plan:
 
 - [https://infrahub.opsmill.io/enterprise?size=small](https://infrahub.opsmill.io/enterprise?size=small) (requires 16 GB of RAM)
-- [https://infrahub.opsmill.io/enterprise/1.3.5?size=medium](https://infrahub.opsmill.io/enterprise/1.3.5?size=medium) (requires 32 GB of RAM)
+- [https://infrahub.opsmill.io/enterprise/1.12.6?size=medium](https://infrahub.opsmill.io/enterprise/1.12.6?size=medium) (requires 32 GB of RAM)
 - [https://infrahub.opsmill.io/enterprise/stable?size=large](https://infrahub.opsmill.io/enterprise/stable?size=large) (requires 64 GB of RAM)
 
 | Size        | Total required memory | API workers | Task workers | Task manager API workers | Task manager background workers | DB heap size | DB page cache size |
@@ -55,6 +78,15 @@ You can also specify a sizing preset in the URL. This will automatically configu
 - [Docker Compose](https://docs.docker.com/compose/install/)
 
 ### Start an Infrahub Enterprise environment
+
+To evaluate both products after accepting the [terms](#before-you-start), copy these two lines into `.env` next to `docker-compose.yml`. If a variable already exists, edit its value in place.
+
+```dotenv title=".env"
+INFRAHUB_LICENSE_AGREEMENT=eval
+NEO4J_ACCEPT_LICENSE_AGREEMENT=eval
+```
+
+Choose the values independently. If you have an Infrahub contract, use the value OpsMill provided. For a licensed Neo4j Enterprise deployment, set `NEO4J_ACCEPT_LICENSE_AGREEMENT=yes`. Check for exported shell variables that override `.env`.
 
 <Tabs groupId="os" queryString>
 <TabItem value="macOS" default>
@@ -134,6 +166,8 @@ They are present to ease deployment on non-production environments.
 
 :::
 
+To connect Infrahub to a licensed Neo4j Enterprise instance that you already run, instead of the Neo4j that the chart installs, see [Install Infrahub Enterprise with your own Neo4j](./enterprise-own-neo4j.mdx).
+
 ### Prerequisites
 
 - A Kubernetes cluster
@@ -194,7 +228,9 @@ To use a storage class other than the cluster default, add `storageClass: <name>
 Create a `values.yml` file with the following configuration:
 
 ```yaml
+neo4jLicenseAgreement: &neo4jAgreement "eval"
 infrahub:
+  licenseAgreement: "eval"
   infrahubServer:
     replicas: 3
     affinity:
@@ -240,6 +276,9 @@ infrahub:
             topologyKey: topology.kubernetes.io/zone
 
   neo4j:
+    neo4j:
+      edition: "enterprise"
+      acceptLicenseAgreement: *neo4jAgreement
     services:
       admin:
         enabled: true
@@ -264,15 +303,39 @@ infrahub:
 Be sure to replace the placeholder values with your actual values. See the [configuration reference](/reference/configuration) for details on all available environment variables.
 :::
 
+#### Accept the Infrahub license agreement
+
+After you review the [terms](#before-you-start), set `infrahub.licenseAgreement` in your values file. The chart passes it to the API server, the task workers and the upgrade job. A Secret alone cannot satisfy the chart check. Use `"eval"` for an evaluation or the value OpsMill provided for your contract.
+
+```yaml
+infrahub:
+  licenseAgreement: "eval"
+```
+
+#### Accept the Neo4j software evaluation agreement
+
+After you review the [terms](#before-you-start), set `neo4jLicenseAgreement` and `infrahub.neo4j.neo4j.acceptLicenseAgreement` to the same quoted value. The YAML anchor `&neo4jAgreement` lets you enter the value once. The alias `*neo4jAgreement` passes it to the Neo4j chart.
+
+```yaml
+neo4jLicenseAgreement: &neo4jAgreement "eval"
+infrahub:
+  neo4j:
+    neo4j:
+      edition: "enterprise"
+      acceptLicenseAgreement: *neo4jAgreement
+```
+
+Use `"eval"` for an evaluation or `"yes"` if you have a Neo4j Enterprise license. If you [use your own Neo4j instance](./enterprise-own-neo4j.mdx), omit both Neo4j settings.
+
 Starting with version 4.0.0 of the Helm chart, you can use flavored Helm charts that come pre-configured with sizing presets. These charts automatically configure replica counts and resource allocations for each component according to your sizing plan:
 
 | Flavor      | Chart version example | Required memory |
 |-------------|-----------------------|-----------------|
-| small       | 4.0.0-small           | 16 GB           |
-| medium      | 4.0.0-medium          | 32 GB           |
-| medium-data | 4.0.0-medium-data     | 32 GB           |
-| large       | 4.0.0-large           | 64 GB           |
-| large-data  | 4.0.0-large-data      | 64 GB           |
+| small       | 4.26.0-small          | 16 GB           |
+| medium      | 4.26.0-medium         | 32 GB           |
+| medium-data | 4.26.0-medium-data    | 32 GB           |
+| large       | 4.26.0-large          | 64 GB           |
+| large-data  | 4.26.0-large-data     | 64 GB           |
 
 You can review the configuration values for each sizing preset here:
 
@@ -295,7 +358,7 @@ infrahub:
           host: "infrahub-cache-master"
 ```
 
-The `host` value should match your Redis service name. If you deployed Redis using the bundled dependency, this defaults to `infrahub-cache-master`. This configuration is only required when using sizing presets — the base chart (for example, `4.0.0`) does not require it.
+The `host` value should match your Redis service name. If you deployed Redis using the bundled dependency, this defaults to `infrahub-cache-master`. This configuration is only required when using sizing presets — the base chart (for example, `4.26.0`) does not require it.
 
 :::
 
@@ -321,13 +384,13 @@ infrahub:
 Install using a flavored chart from the OpsMill registry (recommended for production):
 
 ```bash
-helm install infrahub -f values.yml oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise --version 4.0.0-medium
+helm install infrahub -f values.yml oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise --version 4.26.0-medium
 ```
 
 Or install the base chart and provide your own sizing configuration:
 
 ```bash
-helm install infrahub -f values.yml oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise --version 4.0.0
+helm install infrahub -f values.yml oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise --version 4.26.0
 ```
 
 Install using a local chart:
