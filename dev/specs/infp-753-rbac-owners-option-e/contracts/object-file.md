@@ -48,6 +48,7 @@ Decision of 2026-11-16 ([provisional-decisions.md](../provisional-decisions.md),
 
 - `target_owners` is valid only on profiles and object templates. The SDK and Infrahub refuse it on other kinds.
 - On a profile or an object template, the owners of a field are the owners that it gives to that field of its nodes.
+- Decision of 2026-12-17, for pull request 4: Infrahub refuses a profile as a source in `target_sources` and in the `sources` of a field of a profile or an object template.
 - Decision of 2026-12-11, for pull request 4: `target_sources` is valid only on profiles and object templates, as `target_owners`. On a profile or an object template, the `sources` of an attribute or a relationship are the sources that it gives with that value or those peers (provisional PD-21 and PD-22 in [provisional-decisions.md](../provisional-decisions.md)).
 
 ## What the Python SDK sends
