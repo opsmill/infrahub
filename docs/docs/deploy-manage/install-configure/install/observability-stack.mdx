@@ -54,7 +54,7 @@ Once running, Grafana is available at [http://localhost:3500](http://localhost:3
 
 ### Request tracing
 
-Infrahub exports OpenTelemetry traces, so you can follow one request or background task across the API server, the task workers and the database. The Compose file of the stack, `docker-compose-observability-standalone.yml`, turns tracing on for the `infrahub-server` and `task-worker` services and sends the traces to the bundled Tempo instance, which Grafana shows under the Tempo data source. Infrahub then records one new trace in ten; see [Trace sampling](#trace-sampling) to change that. Without the stack, tracing stays off in a Compose deployment. To turn it off with the stack, set `INFRAHUB_TRACE_ENABLE=false` in a `.env` file alongside the compose file.
+Infrahub exports OpenTelemetry traces, so you can follow one request or background task across the API server, the task workers and the database. The Compose file of the stack, `docker-compose-observability-standalone.yml`, turns tracing on for the `infrahub-server` and `task-worker` services and sends the traces to the bundled Tempo instance, which Grafana shows under the Tempo data source. See [Trace sampling](#trace-sampling) for the default sampling ratio and how to change it. Without the stack, tracing stays off in a Compose deployment. To turn it off with the stack, set `INFRAHUB_TRACE_ENABLE=false` in a `.env` file alongside the compose file.
 
 To turn tracing on in a Compose deployment that does not include these settings, add the following to a `.env` file alongside the compose file:
 
@@ -121,7 +121,7 @@ infrahub:
     enabled: true
 ```
 
-Apply the change with `helm upgrade` on your Infrahub release. Enabling the bundled stack also turns tracing on automatically: Infrahub emits traces to the bundled Tempo at `<release>-tempo:4317` (where `<release>` is your Infrahub release name) with no further configuration. The chart does not set the sampling ratio, so Infrahub records one new trace in ten, its default; see [Trace sampling](#trace-sampling).
+Apply the change with `helm upgrade` on your Infrahub release. Enabling the bundled stack also turns tracing on automatically: Infrahub emits traces to the bundled Tempo at `<release>-tempo:4317` (where `<release>` is your Infrahub release name) with no further configuration. Infrahub uses its default [trace sampling ratio](#trace-sampling).
 
 #### Standalone release
 
@@ -260,21 +260,23 @@ To upgrade the stack later, see [Upgrade the observability stack](../../maintain
 
 ## Trace sampling
 
-When tracing is on, Infrahub records a share of the new traces, set by `INFRAHUB_TRACE_SAMPLE_RATIO` on the API server and on every task worker:
+When tracing is on, `INFRAHUB_TRACE_SAMPLE_RATIO` sets the share of eligible new traces that Infrahub records on the API server and on every task worker:
 
 | Value | Effect |
 |---|---|
-| `0.1` (default) | Records one new trace in ten |
-| `1` | Records every new trace |
+| `0.1` (default) | Records one in ten eligible new traces |
+| `1` | Records all eligible new traces |
 | `0` | Records no new trace |
 
-Infrahub recorded every trace before this setting existed. Each recorded trace adds work to the API server and the task workers and uses storage in Tempo, so a higher ratio costs more. Infrahub reads the value when a process starts. To record more traces for a limited time without a restart, see [Record more traces during an incident](#record-more-traces-during-an-incident).
+Each recorded trace adds work to the API server and the task workers and uses storage in Tempo, so a higher ratio costs more. Infrahub reads the value when a process starts. To record more traces for a limited time without a restart, see [Record more traces during an incident](#record-more-traces-during-an-incident).
 
-For a request or a flow run that arrives with a trace context, Infrahub keeps the decision of its caller: it records the request when the caller recorded its own span, and does not record it otherwise. A flow run started by an API request therefore belongs to the same trace as that request, and a trace is either complete or absent.
+Infrahub excludes server spans for the task worker's `GET /health` requests even at a ratio of `1` or when the caller's trace is sampled. The API server also excludes requests to `/metrics` from tracing.
+
+For other requests and flow runs that arrive with a trace context, Infrahub follows the caller's sampling decision. A flow run started by an API request therefore belongs to the same trace as that request.
 
 ### Record more traces during an incident
 
-A slow component is easier to find when every request is traced, and a restart can remove the slow behavior you want to observe. An account with the `super_admin` permission can therefore replace the ratio on every API server process and task worker for 1 second to 24 hours, without a restart. Send a `PUT` request to `/api/troubleshooting/trace-sample-ratio` with the ratio and the number of seconds it applies:
+To capture more traces while investigating a slow request, an account with the `super_admin` permission can replace the ratio on every API server process and task worker for 1 second to 24 hours without a restart. Send a `PUT` request to `/api/troubleshooting/trace-sample-ratio` with the ratio and the number of seconds it applies:
 
 ```bash
 curl -X PUT "https://infrahub.example.com/api/troubleshooting/trace-sample-ratio" \
