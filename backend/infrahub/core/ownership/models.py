@@ -4,6 +4,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from infrahub.core.constants import BranchSupportType
 from infrahub.core.constants.database import DatabaseEdgeType
 
 if TYPE_CHECKING:
@@ -23,6 +24,7 @@ class OwnerOrigin(StrEnum):
     PROFILE = "profile"
     TEMPLATE = "template"
     PARENT = "parent"
+    OBJECT = "object"
 
 
 class HolderVertex(StrEnum):
@@ -116,6 +118,16 @@ class HolderKey:
         """Tell if the holder is the vertex of an attribute, for its owners or for its sources."""
         return self.vertex == HolderVertex.ATTRIBUTE
 
+    def is_branch_agnostic(self, schema: MainSchemaTypes) -> bool:
+        """Tell if the holder writes on the global branch, on a node of the kind of the schema.
+
+        The holder of an attribute follows the branch support of the attribute, and any other holder follows the
+        branch support of the node.
+        """
+        if self.is_attribute:
+            return schema.get_attribute(name=str(self.attribute)).branch == BranchSupportType.AGNOSTIC
+        return schema.branch == BranchSupportType.AGNOSTIC
+
     @property
     def edge_type(self) -> DatabaseEdgeType:
         """Return the type of the edges that hold the list, which the diff also shows the list under."""
@@ -190,3 +202,12 @@ class ResolvedOwnership:
 
     origin_node_id: str | None
     """The profile, the template, the parent or the node that holds the owners."""
+
+
+@dataclass(frozen=True)
+class OwnerReference:
+    id: str
+    kind: str | None
+    display_label: str | None
+    hfid: tuple[str, ...] | None
+    is_deleted: bool

@@ -43,9 +43,10 @@ def _extract_attribute_metadata_from_node_fields(
             updated_at
         }
 
-    Where `updated_by` and `updated_at` are attribute-level metadata. A `source` selection on an attribute a
-    number pool can track also asks for the tracking pool. A field a generic does not declare is looked up on
-    its implementers through the schema branch; without a schema, any `source` selection asks for the pool.
+    Where `updated_by` and `updated_at` are attribute-level metadata. A `source` or a `sources` selection on an
+    attribute a number pool can track also asks for the tracking pool. A field a generic does not declare is looked up on
+    its implementers through the schema branch; without a schema, any `source` or `sources` selection asks for the
+    pool.
     """
     attribute_metadata_options = MetadataOptions.NONE
 
@@ -70,6 +71,10 @@ def _extract_attribute_metadata_from_node_fields(
             attribute_metadata_options |= MetadataOptions.SOURCE
             if _may_be_pool_tracked(field_name=field_name, schema=schema, schema_branch=schema_branch):
                 attribute_metadata_options |= MetadataOptions.TRACKING_POOL
+        if "sources" in metadata_properties_dict and _may_be_pool_tracked(
+            field_name=field_name, schema=schema, schema_branch=schema_branch
+        ):
+            attribute_metadata_options |= MetadataOptions.TRACKING_POOL
         if "owner" in metadata_properties_dict or "_relation__owner" in metadata_properties_dict:
             attribute_metadata_options |= MetadataOptions.OWNER
 

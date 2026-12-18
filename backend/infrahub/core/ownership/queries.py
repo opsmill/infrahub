@@ -427,15 +427,12 @@ class OwnerStateWriteQuery(Query):
         owner_ids: list[str] | None,
         write_branch: Branch,
         template_id: str | None = None,
-        keep_deleted_owners: bool = False,
         **kwargs: Any,
     ) -> None:
         """Set `owner_ids` to None for inherit, and to an empty list for "no owner".
 
         Args:
             template_id: The object template that the owners are a copy from. A write without it closes the mark.
-            keep_deleted_owners: True to also write an edge to an owner that is deleted at the write time. Else the
-                write skips such an owner.
 
         """
         self.node_id = node_id
@@ -443,7 +440,6 @@ class OwnerStateWriteQuery(Query):
         self.owner_ids = owner_ids
         self.write_branch = write_branch
         self.template_id = template_id
-        self.keep_deleted_owners = keep_deleted_owners
         super().__init__(**kwargs)
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at)
         self.params.update(branch_params)
@@ -458,7 +454,6 @@ class OwnerStateWriteQuery(Query):
                 "no_owner": self.owner_ids == [],
                 "has_state": self.owner_ids is not None,
                 "template_id": self.template_id,
-                "keep_deleted_owners": self.keep_deleted_owners,
                 "no_owner_uuid": NO_OWNER_VERTEX_UUID,
                 "branch": self.write_branch.name,
                 "branch_level": self.write_branch.hierarchy_level,
@@ -535,15 +530,14 @@ CALL (h, current) {
     UNWIND $owner_ids AS owner_id
     WITH owner_id
     WHERE NOT any(item IN current WHERE item.edge_type = "%(listed_edge)s" AND item.peer.uuid = owner_id)
+    // An owner deleted after the check of the input stays in the list as deleted, as a later delete does.
     CALL (owner_id) {
         MATCH (owner:Node {uuid: owner_id})-[r:IS_PART_OF]->(:Root)
         WHERE %(branch_filter)s
-        RETURN owner, r AS part_of
+        RETURN owner
         ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
         LIMIT 1
     }
-    WITH owner, part_of
-    WHERE part_of.status = "active" OR $keep_deleted_owners
     %(owner_edge)s
 }
 CALL (h, current) {

@@ -247,14 +247,14 @@ async def _read_sources(
 
 
 @pytest.mark.parametrize("on_branch", [pytest.param(False, id="default_branch"), pytest.param(True, id="branch")])
-async def test_sources_of_attributes_and_relationships_follow_the_node_when_its_kind_changes(
+async def test_fields_keep_their_sources_and_an_attribute_keeps_its_owners_when_the_node_kind_changes(
     db: InfrahubDatabase,
     default_branch: Branch,
     register_core_models_schema: SchemaBranch,
     car_person_schema: SchemaBranch,
     on_branch: bool,
 ) -> None:
-    """The person keeps the sources of its fields, and stays a source of the fields of its car."""
+    """The person keeps the sources of its fields and the owners of its name, and stays a source of its car."""
     group_ids = await create_groups(db=db)
     person = await _create_person(db=db)
     car = await Node.init(db=db, schema="TestCar")
@@ -280,12 +280,19 @@ async def test_sources_of_attributes_and_relationships_follow_the_node_when_its_
     for node_id, holders in sources.items():
         for holder, source_ids in holders.items():
             await set_owners(db=db, branch=default_branch, node_id=node_id, owner_ids=source_ids, holder=holder)
+    name_owners = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name")
+    name_owner_state = StoredOwnerState(owner_ids=(group_ids["network-emea"],))
+    await set_owners(
+        db=db, branch=default_branch, node_id=person.id, owner_ids=name_owner_state.owner_ids, holder=name_owners
+    )
     branch = await create_branch(branch_name="branch2", db=db) if on_branch else default_branch
     assert await _read_sources(db=db, branch=branch, node_ids=list(sources)) == sources
 
     await _change_kind(db=db, branch=branch)
 
     assert await _read_sources(db=db, branch=branch, node_ids=list(sources)) == sources
+    stored = await OwnershipRepository(db=db, branch=branch, at=None).read(node_ids=[person.id], attributes=True)
+    assert stored[person.id].holders[name_owners] == name_owner_state
     if on_branch:
         assert await _read_sources(db=db, branch=default_branch, node_ids=list(sources)) == sources
     rows = await db.execute_query(

@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from infrahub.core.constants.database import DatabaseEdgeType
-from infrahub.core.query.node import NodeUpdateMetadataQuery
+from infrahub.core.query.node import NodeGetByHFIDQuery, NodeUpdateMetadataQuery
 
 from .constants import NO_OWNER_VERTEX_UUID
 from .models import NODE_HOLDER, HolderKey, HolderList, StoredNodeOwnership, StoredOwnerState
@@ -106,16 +106,12 @@ class OwnershipRepository:
         at: Timestamp,
         user_id: str,
         skip_inactive: bool = False,
-        keep_deleted_owners: bool = False,
     ) -> bool:
         """Replace the owner state of one holder, or the sources of the node or of an attribute for a holder of sources.
 
         Args:
             write_branch: The branch that gets the edge changes: the global branch for a node that all branches share.
             skip_inactive: Write nothing, and raise no error, when the node is not active at the write time.
-            keep_deleted_owners: True to also write an edge to an owner that is deleted at the write time, for a copy
-                of a list that the graph stores. A write of a list that a user gives keeps the default, which skips
-                such an owner.
 
         Returns:
             False when the node is not active at the write time, else True.
@@ -134,7 +130,6 @@ class OwnershipRepository:
             owner_ids=list(state.owner_ids) if state.owner_ids is not None else None,
             template_id=state.template_id,
             write_branch=write_branch,
-            keep_deleted_owners=keep_deleted_owners,
         )
         query.raise_error_if_empty = not skip_inactive
         await query.execute(db=self.db)
@@ -176,3 +171,11 @@ class OwnershipRepository:
         query = NodeLabelsReadQuery(branch=self.branch, at=self.at, node_ids=node_ids)
         await query.execute(db=self.db)
         return query.get_labels()
+
+    async def find_ids_by_hfids(self, kind: str, hfids: list[tuple[str, ...]]) -> dict[tuple[str, ...], list[str]]:
+        """Return the IDs of the active nodes of a kind that have each of these human-friendly IDs."""
+        query = await NodeGetByHFIDQuery.init(
+            db=self.db, branch=self.branch, at=self.at, node_kind=kind, hfids=[list(hfid) for hfid in hfids]
+        )
+        await query.execute(db=self.db)
+        return query.get_node_uuids_by_hfid()

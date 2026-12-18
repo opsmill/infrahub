@@ -1,5 +1,6 @@
 import asyncio
 import ipaddress
+from copy import deepcopy
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
@@ -7,18 +8,26 @@ from typing import Any
 import pytest
 from graphql import ExecutionResult
 
+from infrahub.auth.session import AccountSession
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.constants import DEFAULT_IP_NAMESPACE, InfrahubKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.ownership.fields import NODE_OWNERS_FIELD
+from infrahub.core.ownership.models import NODE_TARGET_HOLDER
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
+from infrahub.events.node_action import NodeCreatedEvent
 from infrahub.graphql.error_formatter import catalogue_error_formatter
 from infrahub.graphql.initialization import prepare_graphql_params
+from infrahub.services import InfrahubServices
+from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
+from tests.adapters.event import MemoryInfrahubEvent
 from tests.helpers.graphql import graphql
+from tests.helpers.ownership import add_node, read_owners, set_owners
 
 CREATE_IPPREFIX = """
 mutation CreatePrefix($prefix: String!) {
@@ -1605,3 +1614,200 @@ async def test_concurrent_ipaddress_creates_keep_address_unique(
     assert [error.message for result in results for error in result.errors or []] == [
         "Violates uniqueness constraint 'address-ip_namespace'"
     ]
+
+
+async def test_ipaddress_create_writes_its_owners_as_the_account_of_the_request(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    default_ipnamespace: Node,
+    register_core_models_schema: SchemaBranch,
+    register_ipam_schema: SchemaBranch,
+    session_admin: AccountSession,
+) -> None:
+    default_branch.update_schema_hash()
+    group = await Node.init(db=db, schema=InfrahubKind.ACCOUNTGROUP)
+    await group.new(db=db, name="network-team")
+    await group.save(db=db)
+    gql_params = await prepare_graphql_params(db=db, branch=default_branch, account_session=session_admin)
+
+    result = await graphql(
+        schema=gql_params.schema,
+        source="""
+        mutation($address: String!, $owners: [MetadataNodeInput!]) {
+            IpamIPAddressCreate(data: {address: {value: $address}, node_metadata: {owners: $owners}}) {
+                object { id }
+            }
+        }
+        """,
+        context_value=gql_params.context,
+        variable_values={"address": "192.0.2.1/24", "owners": [{"id": group.id}]},
+    )
+    assert result.errors is None, result.errors
+    assert result.data
+    address_id = result.data["IpamIPAddressCreate"]["object"]["id"]
+
+    result = await graphql(
+        schema=gql_params.schema,
+        source="""
+        query($ids: [ID]) {
+            IpamIPAddress(ids: $ids) { edges { node_metadata { updated_by { id } ownership { owners { id } } } } }
+        }
+        """,
+        context_value=gql_params.context,
+        variable_values={"ids": [address_id]},
+    )
+
+    assert result.errors is None, result.errors
+    assert result.data
+    assert result.data["IpamIPAddress"]["edges"] == [
+        {
+            "node_metadata": {
+                "updated_by": {"id": session_admin.account_id},
+                "ownership": {"owners": [{"id": group.id}]},
+            }
+        }
+    ]
+
+
+async def test_ipprefix_and_ipaddress_creates_send_their_owners_and_sources_in_their_events(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    default_ipnamespace: Node,
+    register_core_models_schema: SchemaBranch,
+    register_ipam_schema: SchemaBranch,
+    session_admin: AccountSession,
+) -> None:
+    default_branch.update_schema_hash()
+    group = await Node.init(db=db, schema=InfrahubKind.ACCOUNTGROUP)
+    await group.new(db=db, name="network-team")
+    await group.save(db=db)
+    event_service = MemoryInfrahubEvent()
+    service = await InfrahubServices.new(event=event_service, workflow=WorkflowLocalExecution())
+    created: dict[str, str] = {}
+    for kind, attribute, value in (
+        ("IpamIPPrefix", "prefix", "192.0.2.0/24"),
+        ("IpamIPAddress", "address", "192.0.2.1/24"),
+    ):
+        gql_params = await prepare_graphql_params(
+            db=db, branch=default_branch, service=service, account_session=session_admin
+        )
+        result = await graphql(
+            schema=gql_params.schema,
+            source="""
+            mutation($value: String!, $owners: [MetadataNodeInput!], $source: String!) {
+                %(kind)sCreate(
+                    data: {%(attribute)s: {value: $value, source: $source}, node_metadata: {owners: $owners}}
+                ) {
+                    object { id }
+                }
+            }
+            """
+            % {"kind": kind, "attribute": attribute},
+            context_value=gql_params.context,
+            variable_values={"value": value, "owners": [{"id": group.id}], "source": group.id},
+        )
+        assert result.errors is None, result.errors
+        assert result.data
+        assert gql_params.context.background
+        await gql_params.context.background()
+        created[kind] = result.data[f"{kind}Create"]["object"]["id"]
+
+    owners_in_created_events = {
+        event.node_id: attribute.value if (attribute := event.changelog.attributes.get(NODE_OWNERS_FIELD)) else None
+        for event in event_service.events
+        if isinstance(event, NodeCreatedEvent)
+    }
+    assert owners_in_created_events == {
+        created["IpamIPPrefix"]: f'["{group.id}"]',
+        created["IpamIPAddress"]: f'["{group.id}"]',
+    }
+    sourced_attributes_in_created_events = {
+        event.node_id: (attribute.value, attribute.value_previous, attribute.properties["source"].value)
+        for event in event_service.events
+        if isinstance(event, NodeCreatedEvent)
+        for attribute in event.changelog.attributes.values()
+        if "source" in attribute.properties
+    }
+    assert sourced_attributes_in_created_events == {
+        created["IpamIPPrefix"]: ("192.0.2.0/24", None, group.id),
+        created["IpamIPAddress"]: ("192.0.2.1/24", None, group.id),
+    }
+
+
+@dataclass
+class TemplateOwnerInputTestCase:
+    name: str
+    owners: list[str] | None
+    """The names of the groups that the input gives, or None for `owners: null`."""
+
+    expected: tuple[str, ...]
+    """The names of the groups that the prefix stores as its own owners."""
+
+
+TEMPLATE_OWNER_INPUT_TEST_CASES = [
+    TemplateOwnerInputTestCase(
+        name="inherit_keeps_the_owners_of_the_template", owners=None, expected=("template-team",)
+    ),
+    TemplateOwnerInputTestCase(
+        name="owners_replace_the_owners_of_the_template", owners=["network-team"], expected=("network-team",)
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in TEMPLATE_OWNER_INPUT_TEST_CASES])
+async def test_ipprefix_create_from_a_template_stores_the_owner_input_as_other_creates_do(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    default_ipnamespace: Node,
+    register_core_models_schema: SchemaBranch,
+    ipam_schema: SchemaRoot,
+    session_admin: AccountSession,
+    test_case: TemplateOwnerInputTestCase,
+) -> None:
+    schema = deepcopy(ipam_schema)
+    for node_schema in schema.nodes:
+        node_schema.generate_template = node_schema.name == "IPPrefix"
+    registry.schema.register_schema(schema=schema, branch=default_branch.name)
+    default_branch.update_schema_hash()
+    groups = {
+        name: (await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name=name)).id
+        for name in ("template-team", "network-team")
+    }
+    template = await add_node(db=db, kind="TemplateIpamIPPrefix", template_name="prefix-template")
+    await set_owners(
+        db=db,
+        branch=default_branch,
+        node_id=template.id,
+        owner_ids=(groups["template-team"],),
+        holder=NODE_TARGET_HOLDER,
+    )
+    service = await InfrahubServices.new(event=MemoryInfrahubEvent(), workflow=WorkflowLocalExecution())
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, service=service, account_session=session_admin
+    )
+
+    result = await graphql(
+        schema=gql_params.schema,
+        source="""
+        mutation($template: String!, $owners: [MetadataNodeInput!]) {
+            IpamIPPrefixCreate(data: {
+                prefix: {value: "192.0.2.0/24"}, object_template: {id: $template}, node_metadata: {owners: $owners}
+            }) {
+                object { id }
+            }
+        }
+        """,
+        context_value=gql_params.context,
+        variable_values={
+            "template": template.id,
+            "owners": None if test_case.owners is None else [{"id": groups[name]} for name in test_case.owners],
+        },
+    )
+
+    assert result.errors is None, result.errors
+    assert result.data
+    prefix_id = result.data["IpamIPPrefixCreate"]["object"]["id"]
+    names = {group_id: name for name, group_id in groups.items()}
+    stored = await read_owners(db=db, branch=default_branch, node_id=prefix_id)
+    assert stored is not None
+    assert sorted(names[group_id] for group_id in stored) == sorted(test_case.expected)

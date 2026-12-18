@@ -830,7 +830,6 @@ async def _write_branch_owner_lists(
             at=at,
             user_id=user_id,
             skip_inactive=True,
-            keep_deleted_owners=True,
         )
 
 

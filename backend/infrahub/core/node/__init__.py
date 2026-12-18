@@ -26,7 +26,7 @@ from infrahub.core.constants.schema import NodeProperty, SchemaElementPathType
 from infrahub.core.metadata.interface import MetadataInterface
 from infrahub.core.metadata.model import MetadataInfo
 from infrahub.core.mutation_context import NodeMutationContext
-from infrahub.core.ownership.input import SOURCE_RULE, check_field_owner_kinds
+from infrahub.core.ownership.input import PROFILE_SOURCE_RULE, SOURCE_RULE, check_field_owner_kinds
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.protocols_base import CoreNode
 from infrahub.core.query.node import (
@@ -550,11 +550,8 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             template=template, target_schema=self._schema, target_id=self.id, user_fields=fields
         )
 
-        # Update fields dict in-place with applied values
-        # Only add new keys, don't overwrite existing ones (user fields take precedence)
-        for key, value in applied.fields.items():
-            if key not in fields:
-                fields[key] = value
+        # The applier puts the user fields over the template fields, so its result replaces them.
+        fields.update(applied.fields)
 
         return applied.pools
 
@@ -1270,6 +1267,11 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             await self.add_display_label(db=db)
 
         await self._check_property_owner_kinds(db=db)
+        # The default branch does not see a new branch-aware node, so only a branch-agnostic one can show its sources.
+        if self.get_branch_based_on_support_type().is_global:
+            await self._check_shared_sources(
+                db=db, attributes=[self.get_attribute(name=name) for name in self._attributes]
+            )
         query = await NodeCreateAllQuery.init(db=db, node=self, at=create_at, user_id=user_id)
         await query.execute(db=db)
 
@@ -1340,6 +1342,7 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         """
         owner_ids: dict[str, list[str]] = {}
         source_ids: dict[str, list[str]] = {}
+        changed_source_attributes: list[BaseAttribute] = []
         attributes = [
             attr
             for name in self._attributes
@@ -1364,10 +1367,35 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
                     owner_ids[_owner_path(attr.name)] = [str(attr.owner_id)]
                 stored_source = stored_attr.node_properties.get(NodeProperty.SOURCE.value)
                 if attr.source_id and (stored_source is None or stored_source.uuid != str(attr.source_id)):
-                    source_ids[f"{attr.name}.{NodeProperty.SOURCE.value}"] = [str(attr.source_id)]
+                    path = f"{attr.name}.{NodeProperty.SOURCE.value}"
+                    source_ids[path] = [str(attr.source_id)]
+                    changed_source_attributes.append(attr)
         lookup = OwnershipRepository(db=db, branch=self._branch, at=None)
         await check_field_owner_kinds(lookup=lookup, owner_ids=owner_ids)
         await check_field_owner_kinds(lookup=lookup, owner_ids=source_ids, rule=SOURCE_RULE)
+        await self._check_shared_sources(db=db, attributes=changed_source_attributes)
+
+    async def _check_shared_sources(self, db: InfrahubDatabase, attributes: list[BaseAttribute]) -> None:
+        """Refuse a source of a branch-agnostic attribute that the default branch does not hold.
+
+        Raises:
+            ValidationError: When the default branch does not hold the source, or the profile that gives the value.
+
+        """
+        if self._branch.is_default:
+            return
+        source_ids: dict[str, list[str]] = {}
+        profile_ids: dict[str, list[str]] = {}
+        for attr in attributes:
+            if attr.source_id and attr.get_branch_based_on_support_type().is_global:
+                ids = profile_ids if attr.is_from_profile else source_ids
+                ids[f"{attr.name}.{NodeProperty.SOURCE.value}"] = [str(attr.source_id)]
+        # A source on the global branch is visible on all branches, so the default branch must hold it.
+        lookup = OwnershipRepository(db=db, branch=registry.get_branch_from_registry(), at=None)
+        await check_field_owner_kinds(lookup=lookup, owner_ids=source_ids, rule=SOURCE_RULE.on_default_branch())
+        await check_field_owner_kinds(
+            lookup=lookup, owner_ids=profile_ids, rule=PROFILE_SOURCE_RULE.on_default_branch()
+        )
 
     async def _set_changelog_labels(self, db: InfrahubDatabase, node_changelog: NodeChangelog) -> None:
         """Fill the changelog with this node's display label and the HFID it holds.
@@ -1658,6 +1686,15 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             if meta_field == "updated_at":
                 updated_at = self._get_updated_at()
                 data["updated_at"] = updated_at.to_datetime() if updated_at else None
+
+            if meta_field in {"ownership", "sources"}:
+                data[meta_field] = {"node_id": self.get_id()}
+
+            if meta_field in {"target_ownership", "target_field_ownership"} and (
+                self.get_schema().is_profile_schema or self.get_schema().is_template_schema
+            ):
+                # A profile or an object template gives owners to the nodes of the kind that its schema names.
+                data[meta_field] = {"node_id": self.get_id(), "target_kind": self.get_schema().name}
         return data
 
     async def from_graphql(
