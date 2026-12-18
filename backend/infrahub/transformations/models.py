@@ -1,5 +1,7 @@
 from pydantic import BaseModel, Field
 
+from infrahub.workflows.utils import render_tags
+
 
 class TransformPythonData(BaseModel):
     """Sent to run a Python transform."""
@@ -16,6 +18,11 @@ class TransformPythonData(BaseModel):
     )
     timeout: int = Field(..., description="The timeout value to use when generating the artifact")
 
+    @property
+    def flow_run_tags(self) -> list[str]:
+        """Tags of the flow run, set when the run is created so the flow sends no tag update of its own."""
+        return sorted(render_tags(branches=[self.branch], namespace=False))
+
 
 class TransformJinjaTemplateData(BaseModel):
     """Sent to trigger the checks for a repository to be executed."""
@@ -28,3 +35,8 @@ class TransformJinjaTemplateData(BaseModel):
     template_location: str = Field(..., description="Location of the template within the repository")
     commit: str = Field(..., description="The commit id to use when rendering the template")
     timeout: int = Field(..., description="The timeout value to use when rendering the template")
+
+    @property
+    def flow_run_tags(self) -> list[str]:
+        """Tags of the flow run, set when the run is created so the flow sends no tag update of its own."""
+        return sorted(render_tags(branches=[self.branch], namespace=False))

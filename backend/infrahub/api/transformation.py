@@ -96,6 +96,7 @@ async def transform_python(
         workflow=TRANSFORM_PYTHON_RENDER,
         context=context,
         parameters={"message": message},
+        tags=message.flow_run_tags,
         priority=WorkflowPriority.HIGH,
     )
     return JSONResponse(content=response)
@@ -164,6 +165,7 @@ async def transform_jinja2(
         context=context,
         expected_return=str,
         parameters={"message": message},
+        tags=message.flow_run_tags,
         priority=WorkflowPriority.HIGH,
     )
     return PlainTextResponse(content=response)
