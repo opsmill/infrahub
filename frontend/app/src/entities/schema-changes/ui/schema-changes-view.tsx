@@ -56,7 +56,7 @@ function getMainHistoryMessage({ mainBranchName, result }: ResultOnMain) {
   if (result.refusals.length > 0)
     return `The merge was refused. No changes from ${mainBranchName} were confirmed.`;
   if (result.steps.items.length < result.steps.count)
-    return "Some steps from the merge check are unavailable.";
+    return "Could not load all steps from the merge check.";
   return `No changes from ${mainBranchName} to apply.`;
 }
 

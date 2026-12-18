@@ -195,7 +195,9 @@ function MergeOutcomes({ result, branchName, mainBranchName }: OutcomesProps) {
   );
   if (outcomes.total === 0) {
     if (outcomes.isPartial || outcomes.uncountedStepCount > 0) {
-      return <EmptyMergeOutcomeBar message="Operation counts are unavailable for this check." />;
+      return (
+        <EmptyMergeOutcomeBar message="Could not load all branch operations for this check." />
+      );
     }
     if (result.refusals.length > 0)
       return (
@@ -398,8 +400,9 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
       <section aria-label={`Merge into ${main}`} className="flex flex-col gap-2 px-4 pb-3 text-sm">
         <span>{merge.reason}</span>
         <OutcomeSummary main={main}>
-          <EmptyMergeOutcomeBar message="Merge checks are unavailable for this branch." />
+          <EmptyMergeOutcomeBar message="This branch can no longer be checked for merge." />
         </OutcomeSummary>
+        <MergeSteps mainBranchName={main} here={here} checkStateLabel="Branch closed" />
       </section>
     );
   }
@@ -414,6 +417,7 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
         <OutcomeSummary main={main}>
           <EmptyMergeOutcomeBar message="Retry loading the check to see operation outcomes." />
         </OutcomeSummary>
+        <MergeSteps mainBranchName={main} here={here} checkStateLabel="Could not load check" />
       </div>
     );
   }
@@ -428,6 +432,7 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
         <OutcomeSummary main={main}>
           <EmptyMergeOutcomeBar message="Loading operation outcomes…" />
         </OutcomeSummary>
+        <MergeSteps mainBranchName={main} here={here} checkStateLabel="Loading check…" />
       </div>
     );
   }
@@ -590,6 +595,12 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
           />
         )}
       </OutcomeSummary>
+      <MergeSteps
+        result={result}
+        mainBranchName={main}
+        here={here}
+        onViewMainChanges={firstMainChangeId ? () => setSelectedId(firstMainChangeId) : undefined}
+      />
       {result && isDone && (
         <>
           {nextStepsError && (
@@ -599,16 +610,6 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
               onRetry={nextStepsError.retry}
               label="Try again"
               className="border-t-0 px-0"
-            />
-          )}
-          {areStepsShown && (
-            <MergeSteps
-              result={result}
-              mainBranchName={main}
-              here={here}
-              onViewMainChanges={
-                firstMainChangeId ? () => setSelectedId(firstMainChangeId) : undefined
-              }
             />
           )}
           <DataValidationsOnMain

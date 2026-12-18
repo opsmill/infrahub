@@ -620,6 +620,12 @@ describe("the result of the merge into the default branch", () => {
     await expect
       .element(band.getByRole("heading", { name: "Branch schema operations by outcome on main" }))
       .toBeVisible();
+    const cards = band.getByRole("list", { name: "The merge runs in two steps" });
+    await expect.element(cards.getByText("From main", { exact: true })).toBeVisible();
+    await expect.element(cards.getByText("From the branch", { exact: true })).toBeVisible();
+    await expect
+      .element(cards.getByText(result ? "0 schema changes" : "Not checked yet").first())
+      .toBeVisible();
     await expect.element(band.getByText(message)).toBeVisible();
   });
 
@@ -1117,7 +1123,7 @@ describe("the result of the merge into the default branch", () => {
       .element(steps.getByRole("list", { name: "From trunk, by status" }))
       .toHaveTextContent("1 passes1 conflict1 not checked");
     await expect
-      .element(steps.getByRole("list", { name: "This branch, by status" }))
+      .element(steps.getByRole("list", { name: "From this branch, by status" }))
       .toHaveTextContent("1 passes");
     await expect.element(steps.getByText("3 schema changes")).toBeVisible();
     await expect.element(steps.getByText("1 schema change", { exact: true })).toBeVisible();
