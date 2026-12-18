@@ -18,6 +18,7 @@ exceptions:
   - GraphQL
   - RabbitMQ
   - Redis
+  - Valkey
   - Sentinel
   - PostgreSQL
   - Kubernetes

@@ -197,7 +197,7 @@ On OpenShift, the default security policy refuses the chart's default values. Us
 
 :::warning Storage persistence for testing and lab environments
 
-By default, the Helm chart disables storage persistence on all components (Neo4j, the task manager PostgreSQL database, Redis) to enable quicker deployments using `emptyDir` storage and reduce requirements for test installations.
+By default, the Helm chart disables storage persistence on all components (Neo4j, the task manager PostgreSQL database, Valkey) to enable quicker deployments using `emptyDir` storage and reduce requirements for test installations.
 
 However, if pods get rescheduled on the Kubernetes cluster for any reason, all data will be lost. This can happen unexpectedly due to node maintenance, resource pressure, or cluster updates.
 
@@ -212,7 +212,7 @@ The PostgreSQL database is used by the task manager (Prefect) and stores task ex
 
 #### Enable storage persistence
 
-Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `prefect-server` sections are the minimum; the `redis` section is optional but recommended, because Redis also holds the messages of the message bus.
+Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `prefect-server` sections are the minimum; the `redis` section, which sets the volume of the Valkey cache, is optional but recommended, because the cache also holds the messages of the message bus.
 
 ```yaml
 neo4j:
@@ -231,13 +231,14 @@ prefect-server:
         size: 20Gi
 
 redis:
-  master:
-    persistence:
-      enabled: true
-      size: 8Gi
+  persistence:
+    enabled: true
+    size: 8Gi
 ```
 
-To use a storage class other than the cluster default, add `storageClass: <name>` to the `persistence` sections of PostgreSQL and Redis, and set Neo4j to `mode: dynamic`, as shown in the example in [Step 1](#step-1-fill-in-the-values-file). See [Task manager database (PostgreSQL) storage](../hardware-requirements.mdx#task-manager-database-postgresql-storage) to size the PostgreSQL volume.
+Helm charts earlier than 5.0.0 install Redis from the Bitnami Redis chart, which reads these settings under `redis.master.persistence` instead.
+
+To use a storage class other than the cluster default, add `storageClass: <name>` to the `persistence` sections of PostgreSQL and Valkey, and set Neo4j to `mode: dynamic`, as shown in the example in [Step 1](#step-1-fill-in-the-values-file). See [Task manager database (PostgreSQL) storage](../hardware-requirements.mdx#task-manager-database-postgresql-storage) to size the PostgreSQL volume.
 
 ### Production deployment requirements
 
@@ -249,7 +250,7 @@ The following are required for production deployments using Helm:
 
 :::warning
 
-We do not recommend using the included dependencies (Neo4j, PostgreSQL, Redis) for production.
+We do not recommend using the included dependencies (Neo4j, PostgreSQL, Valkey) for production.
 They are present to ease deployment on non-production environments.
 
 :::

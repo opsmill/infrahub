@@ -7,7 +7,7 @@ import import_deployTf from '!!raw-loader!../../../../../development/deploy.tf';
 import import_infrahubValuesYaml from '!!raw-loader!../../../../../development/k8s/infrahub-values.yaml';
 import import_minioValuesYaml from '!!raw-loader!../../../../../development/k8s/minio-values.yaml';
 import import_neo4jValuesYaml from '!!raw-loader!../../../../../development/k8s/neo4j-values.yaml';
-import import_redisValuesYaml from '!!raw-loader!../../../../../development/k8s/redis-values.yaml';
+import import_valkeyValuesYaml from '!!raw-loader!../../../../../development/k8s/valkey-values.yaml';
 import import_serviceValuesYaml from '!!raw-loader!../../../../../development/k8s/service-values.yaml';
 import import_taskmanagerdbYaml from '!!raw-loader!../../../../../development/k8s/taskmanagerdb.yaml';
 
@@ -20,7 +20,7 @@ This guide covers how to deploy Infrahub in a high availability configuration th
 A highly available Infrahub deployment runs redundant instances of every stateful and stateless component, so the system continues to operate even if individual components or availability zones fail:
 
 - **Neo4j cluster** — 3+ nodes for graph database redundancy with automatic failover
-- **Redis Sentinel** — automatic detection of master failures and promotion of replicas, for the cache and the message bus
+- **Valkey with Sentinel** — automatic detection of master failures and promotion of replicas, for the cache and the message bus. Redis with Sentinel works the same way.
 - **PostgreSQL replication** — task manager database with primary-replica setup
 - **Multiple API and worker instances** — stateless services distributed across availability zones
 - **Redundant load balancers** — fronting the API layer for traffic distribution
@@ -41,12 +41,12 @@ These examples are for reference purposes and may require customization for your
 
 :::info Version requirements
 
-The examples connect Infrahub and Prefect directly to the Redis Sentinel nodes, which requires the following versions:
+The examples connect Infrahub and Prefect directly to the Sentinel nodes, which requires the following versions:
 
 - Infrahub 1.11.10 or later. Earlier versions do not have the `INFRAHUB_CACHE_URL` setting, so they ignore it and connect to `INFRAHUB_CACHE_ADDRESS`, which defaults to `localhost`. Their task manager image also includes a version of Docket, the component that coordinates Prefect's background services, that does not accept `redis+sentinel://` URLs. The task manager runs the Infrahub image, so the examples set the task manager image tag, `prefectTag`, to the same version as `infrahubTag`.
 - Infrahub Enterprise chart 4.22.0 or later. Earlier charts include a `prefect-server` chart that rejects the `backgroundServices.messaging.redis.url` value, so the installation fails. Chart 4.22.0 is also the first release in which the task manager takes its startup lock in Redis through that messaging URL.
-- Redis 6.0 or later, for the Redis nodes and for Sentinel. Infrahub opens each connection with the `HELLO` command, which Redis 5.0 and earlier reject.
-- Infrahub 1.13.0 or later, and Redis 7.2 or later. The examples run the message bus on the Redis Sentinel deployment with the Redis message bus driver, which Infrahub 1.12 and earlier do not have. The examples install Infrahub 1.13.0 and `bitnamilegacy/redis` 8.2.1.
+- Valkey, or Redis 6.0 or later, for the data nodes and for Sentinel. Infrahub opens each connection with the `HELLO` command, which Redis 5.0 and earlier reject.
+- Infrahub 1.13.0 or later, and Valkey or Redis 7.2 or later. The examples run the message bus on the Sentinel deployment with the Redis message bus driver, which Infrahub 1.12 and earlier do not have. The examples install Infrahub 1.13.0, and Valkey 9.2.2 from the [official Valkey Helm chart](https://valkey.io/valkey-helm/) 1.1.1.
 
 :::
 
@@ -68,34 +68,36 @@ The examples install Neo4j chart `2026.5.0`, which runs Neo4j `2026.05.0`. When 
 <details>
   <summary>Example HA deployment using Helm and kubectl</summary>
 
-  <CodeBlock language="yaml" title="redis-values.yaml">{import_redisValuesYaml}</CodeBlock>
+  <CodeBlock language="yaml" title="valkey-values.yaml">{import_valkeyValuesYaml}</CodeBlock>
 
   ```bash
-  helm repo add bitnami https://charts.bitnami.com/bitnami
+  helm repo add valkey https://valkey.io/valkey-helm/
   helm repo update
-  helm install cache bitnami/redis --version 19.5.2 --namespace infrahub --create-namespace --values redis-values.yaml
+  helm install cache valkey/valkey --version 1.1.1 --namespace infrahub --create-namespace --values valkey-values.yaml
   ```
+
+  The chart runs 3 Valkey pods, a master and 2 replicas, in the StatefulSet `cache-valkey`, and 3 Sentinel nodes in pods of their own, in the StatefulSet `cache-valkey-sentinel`. It refuses to install replicas without a persistent volume, and Sentinel without a password. The Valkey pods require no password in this example. Sentinel requires clients to log in as the user `sentinel`, with the password set in `valkey-values.yaml`: the chart turns off the `default` user of Sentinel. Replace `sentinel-password` with a password of your choice, in `valkey-values.yaml` and in the URLs of `infrahub-values.yaml`.
 
   Infrahub connects to the Sentinel nodes directly through its cache connection URL, so it discovers the current master and follows failover with no proxy in between. `infrahub-values.yaml` below sets this URL for the Infrahub server and the task workers, which use it for the cache and the distributed locks:
 
   ```yaml
-  INFRAHUB_CACHE_URL: redis+sentinel://cache-redis:26379/mymaster
+  INFRAHUB_CACHE_URL: redis+sentinel://cache-valkey-sentinel:26379/mymaster?sentinel_username=sentinel&sentinel_password=sentinel-password
   ```
 
   The message bus runs on the same Sentinel deployment. `infrahub-values.yaml` selects the Redis message bus driver and gives it the same URL, so the message bus also follows failover. Its keys start with `infrahub:`, the value of `INFRAHUB_BROKER_NAMESPACE`, so it shares database 0 with the cache:
 
   ```yaml
   INFRAHUB_BROKER_DRIVER: redis
-  INFRAHUB_BROKER_URL: redis+sentinel://cache-redis:26379/mymaster
+  INFRAHUB_BROKER_URL: redis+sentinel://cache-valkey-sentinel:26379/mymaster?sentinel_username=sentinel&sentinel_password=sentinel-password
   ```
 
-  The URL lists the Sentinel service (port `26379`) and the master group name (`mymaster`). To list several Sentinel endpoints explicitly, separate them with commas: `redis+sentinel://sentinel-a:26379,sentinel-b:26379,sentinel-c:26379/mymaster`. When Redis requires a password, see [Connecting to a Redis Sentinel that requires a password](#connecting-to-a-redis-sentinel-that-requires-a-password).
+  The URL lists the Sentinel service (port `26379`) and the master group name (`mymaster`). The `sentinel_username` and `sentinel_password` parameters log in to Sentinel, and Infrahub does not send them to the Valkey pods. To list several Sentinel endpoints explicitly, separate them with commas: `redis+sentinel://sentinel-a:26379,sentinel-b:26379,sentinel-c:26379/mymaster`. When the Valkey pods also require a password, see [Connecting to a Sentinel deployment that requires a password](#connecting-to-a-redis-sentinel-that-requires-a-password).
 
   :::note
 
   Prefect's messaging Redis also follows master failover when it connects through a `redis+sentinel://` URL. `infrahub-values.yaml` below sets that URL with `prefect-server.backgroundServices.messaging.redis.url`, and the chart passes it to Prefect as `PREFECT_REDIS_MESSAGING_URL`. A URL replaces the chart's separate `host`, `port`, `db`, `username`, `password` and `ssl` settings, so put the database number in the URL: `/mymaster/1` selects database 1, which keeps messaging apart from the cache on database 0.
 
-  The task manager takes an Infrahub lock in Redis while it starts. The chart passes the messaging URL to the task manager as `INFRAHUB_CACHE_URL` for that lock, unless you set `INFRAHUB_CACHE_URL` on the task manager yourself.
+  The task manager takes an Infrahub lock in the cache while it starts. The chart passes the messaging URL to the task manager as `INFRAHUB_CACHE_URL` for that lock, unless you set `INFRAHUB_CACHE_URL` on the task manager yourself.
 
   Docket coordinates Prefect's background services, such as the scheduler, through Redis. `infrahub-values.yaml` sets its URL with `prefect-server.backgroundServices.messaging.docket.url`, which the chart passes to Prefect as `PREFECT_SERVER_DOCKET_URL`. The URL uses the same format, and `/mymaster/2` keeps Docket on database 2. The sizing presets set this value to an example host, and the chart refuses to install until you replace it.
 
@@ -267,7 +269,7 @@ If you installed the cluster with the Terraform example, set `version` of the `h
 
 ## Connecting Infrahub to a RabbitMQ cluster
 
-The examples above run the message bus on Redis Sentinel. This section applies to a deployment that keeps the RabbitMQ message bus, which is deprecated and will be removed in a later version. Such a deployment sets `INFRAHUB_BROKER_DRIVER=rabbitmq`, `INFRAHUB_BROKER_ADDRESS`, `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD`, because Infrahub defaults to the Redis driver and to an empty broker username and password. To move it to the Redis Sentinel deployment, see [Move a high-availability deployment](../../maintain-upgrade/upgrade/message-bus-redis.mdx#move-a-high-availability-deployment).
+The examples above run the message bus on Valkey with Sentinel. This section applies to a deployment that keeps the RabbitMQ message bus, which is deprecated and will be removed in a later version. Such a deployment sets `INFRAHUB_BROKER_DRIVER=rabbitmq`, `INFRAHUB_BROKER_ADDRESS`, `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD`, because Infrahub defaults to the Redis driver and to an empty broker username and password. To move it to the Sentinel deployment, see [Move a high-availability deployment](../../maintain-upgrade/upgrade/message-bus-redis.mdx#move-a-high-availability-deployment).
 
 RabbitMQ 4.0 removed classic queue mirroring. A classic queue is stored on one node of the cluster: when that node stops, the queue is unavailable, and Infrahub cannot send or receive the messages that use it until the node is back. A quorum queue stores a copy of its messages on several nodes, and RabbitMQ elects a new leader for the queue when the node of the current leader stops.
 
@@ -306,45 +308,55 @@ RabbitMQ does not change the type of an existing queue. When the durable queues 
 
 To switch back to classic queues, follow the same steps with `INFRAHUB_BROKER_QUEUE_TYPE` set to `classic`.
 
-## Connecting to a Redis Sentinel that requires a password
+## Connecting to a Sentinel deployment that requires a password {#connecting-to-a-redis-sentinel-that-requires-a-password}
 
-When Redis requires a password, put the credentials in the connection URLs. Once `INFRAHUB_CACHE_URL` is set, Infrahub reads the username and password from the URL and ignores `INFRAHUB_CACHE_USERNAME` and `INFRAHUB_CACHE_PASSWORD`. In the same way, `INFRAHUB_BROKER_URL` replaces `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD` for the message bus.
+When the Valkey or Redis nodes require a password, put the credentials in the connection URLs. Once `INFRAHUB_CACHE_URL` is set, Infrahub reads the username and password from the URL and ignores `INFRAHUB_CACHE_USERNAME` and `INFRAHUB_CACHE_PASSWORD`. In the same way, `INFRAHUB_BROKER_URL` replaces `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD` for the message bus.
 
-The following steps add authentication to the Helm example above. In `redis-values.yaml`, replace `auth.enabled: false` with the following settings, so that the Redis nodes and Sentinel both require the password stored in the `cache-redis-password` Secret:
+The following steps add authentication to the Valkey pods of the Helm example above, and move the Sentinel password into a Secret. In `valkey-values.yaml`, add the `auth` settings and replace the `password` line of `sentinel` with the Secret, so that the Valkey pods require the password of the `default` user stored in the `cache-valkey-users` Secret, and Sentinel the password stored in the `cache-valkey-sentinel` Secret:
 
 ```yaml
 auth:
   enabled: true
-  sentinel: true
-  existingSecret: cache-redis-password
-  existingSecretPasswordKey: redis-password
+  usersExistingSecret: cache-valkey-users
+  aclUsers:
+    default:
+      permissions: "~* &* +@all"
+sentinel:
+  enabled: true
+  existingSecret: cache-valkey-sentinel
+  passwordKey: sentinel
 ```
 
-Create that Secret before you install Redis:
+The replicas and Sentinel log in to the Valkey pods as the `default` user, so this user keeps every permission. The chart reads the password of each user in `aclUsers` from the key of the same name in `usersExistingSecret`. Use different passwords for the `default` user and for Sentinel: the chart documents that Sentinel permissions are independent of the Valkey users.
+
+Create these Secrets before you install Valkey:
 
 ```bash
 kubectl create namespace infrahub
-kubectl create secret generic cache-redis-password --namespace infrahub --from-literal=redis-password='<strong-cache-password>'
+kubectl create secret generic cache-valkey-users --namespace infrahub --from-literal=default='<strong-cache-password>'
+kubectl create secret generic cache-valkey-sentinel --namespace infrahub --from-literal=sentinel='<strong-sentinel-password>'
 ```
 
-Each connection URL then contains the password twice:
+Each connection URL then contains two passwords:
 
-- Before the host, for the Redis nodes: `redis+sentinel://:<password>@cache-redis:26379/mymaster`. The Bitnami chart sets the password of the `default` user, so the username before the `:` stays empty. For a Redis ACL user, write `<username>:<password>@`.
-- In the `sentinel_password` query parameter, for the Sentinel nodes, which authenticate separately: `?sentinel_password=<password>`. For a Sentinel ACL user, also set `sentinel_username`.
+- Before the host, for the Valkey pods: `redis+sentinel://:<cache-password>@cache-valkey-sentinel:26379/mymaster`. The values above set the password of the `default` user, so the username before the `:` stays empty. For an ACL user, write `<username>:<password>@`.
+- In the `sentinel_username` and `sentinel_password` query parameters, for the Sentinel nodes, which authenticate separately: `?sentinel_username=sentinel&sentinel_password=<sentinel-password>`. With a Redis Sentinel that keeps its `default` user, such as one installed from the Bitnami Redis chart, leave out `sentinel_username`.
 
-Percent-encode the password in both places. Characters such as `/`, `?`, `#`, `@`, `:` and `%` have a meaning in URLs, and passwords generated in Base64 often contain `/`. When a `/`, `?` or `#` that is not percent-encoded moves part of the credentials after the host, Infrahub stops at startup with an error that does not show the password. A `%` that is not percent-encoded is not detected: it can change the password that Infrahub sends, and Redis then rejects it.
+Percent-encode the passwords in both places. Characters such as `/`, `?`, `#`, `@`, `:` and `%` have a meaning in URLs, and passwords generated in Base64 often contain `/`. When a `/`, `?` or `#` that is not percent-encoded moves part of the credentials after the host, Infrahub stops at startup with an error that does not show the password. A `%` that is not percent-encoded is not detected: it can change the password that Infrahub sends, and Valkey then rejects it.
 
-Keep the URLs in Kubernetes Secrets, so that the password is not written in the values file. The following commands read the password from the Secret, percent-encode it, and store the Infrahub cache and message bus URLs in the `infrahub-cache` Secret, and the Prefect messaging and Docket URLs in the `prefect-redis` Secret:
+Keep the URLs in Kubernetes Secrets, so that the passwords are not written in the values file. The following commands read the passwords from the Secrets, percent-encode them, and store the Infrahub cache and message bus URLs in the `infrahub-cache` Secret, and the Prefect messaging and Docket URLs in the `prefect-redis` Secret:
 
 ```bash
-PASSWORD=$(kubectl get secret cache-redis-password --namespace infrahub -o jsonpath='{.data.redis-password}' | base64 -d)
-ENCODED=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$PASSWORD")
+ENCODE='import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))'
+CACHE=$(python3 -c "$ENCODE" "$(kubectl get secret cache-valkey-users --namespace infrahub -o jsonpath='{.data.default}' | base64 -d)")
+SENTINEL=$(python3 -c "$ENCODE" "$(kubectl get secret cache-valkey-sentinel --namespace infrahub -o jsonpath='{.data.sentinel}' | base64 -d)")
+SENTINEL_LOGIN="sentinel_username=sentinel&sentinel_password=${SENTINEL}"
 kubectl create secret generic infrahub-cache --namespace infrahub \
-  --from-literal=INFRAHUB_CACHE_URL="redis+sentinel://:${ENCODED}@cache-redis:26379/mymaster?sentinel_password=${ENCODED}" \
-  --from-literal=INFRAHUB_BROKER_URL="redis+sentinel://:${ENCODED}@cache-redis:26379/mymaster?sentinel_password=${ENCODED}"
+  --from-literal=INFRAHUB_CACHE_URL="redis+sentinel://:${CACHE}@cache-valkey-sentinel:26379/mymaster?${SENTINEL_LOGIN}" \
+  --from-literal=INFRAHUB_BROKER_URL="redis+sentinel://:${CACHE}@cache-valkey-sentinel:26379/mymaster?${SENTINEL_LOGIN}"
 kubectl create secret generic prefect-redis --namespace infrahub \
-  --from-literal=messaging-url="redis+sentinel://:${ENCODED}@cache-redis:26379/mymaster/1?sentinel_password=${ENCODED}" \
-  --from-literal=docket-url="redis+sentinel://:${ENCODED}@cache-redis:26379/mymaster/2?sentinel_password=${ENCODED}"
+  --from-literal=messaging-url="redis+sentinel://:${CACHE}@cache-valkey-sentinel:26379/mymaster/1?${SENTINEL_LOGIN}" \
+  --from-literal=docket-url="redis+sentinel://:${CACHE}@cache-valkey-sentinel:26379/mymaster/2?${SENTINEL_LOGIN}"
 ```
 
 Then change `infrahub-values.yaml` as follows:
@@ -376,7 +388,7 @@ infrahub:
 
 The task manager takes its startup lock through the messaging URL, so it authenticates with the password in that URL.
 
-## Connecting to Redis over TLS
+## Connecting to Valkey or Redis over TLS {#connecting-to-redis-over-tls}
 
 The cache connection URL turns on TLS through its scheme: `rediss://` for a single node and `rediss+sentinel://` for a Sentinel topology. The standard redis-py query parameters then set how the connection verifies the server. The message bus URL, `INFRAHUB_BROKER_URL`, accepts the same schemes and query parameters, so give it the same value as `INFRAHUB_CACHE_URL` in the examples below.
 
@@ -390,62 +402,65 @@ The cache connection URL turns on TLS through its scheme: `rediss://` for a sing
 | `sentinel_username` | Username to authenticate to the Sentinel daemons, independent of the data-node credentials. |
 | `sentinel_password` | Password to authenticate to the Sentinel daemons, independent of the data-node credentials. |
 
-Any other query parameter is passed through to the Redis client as a standard connection option (for example `max_connections`, `socket_timeout`, `health_check_interval`). Infrahub checks the URL when it loads its configuration, so a misspelled parameter stops startup with an error instead of failing the first cache command. Each connection pool that an Infrahub process opens for the cache and the locks holds up to the number of connections set by `INFRAHUB_CACHE_MAX_CONNECTIONS` (1000 by default), and so does each of its pools to the Sentinel daemons; a `max_connections` parameter on the URL takes precedence. Infrahub checks a connection that has been idle for more than 20 seconds before a command uses it, so one whose server has become unreachable is re-established instead of failing the command; set `health_check_interval` on the URL to change that interval. A master that Sentinel demoted while it stayed reachable still answers that check, so the next write is what discovers the change: Redis replies `READONLY`, the client drops the connection, and the retry lands on the promoted master.
+Any other query parameter is passed through to the Redis client as a standard connection option (for example `max_connections`, `socket_timeout`, `health_check_interval`). Infrahub checks the URL when it loads its configuration, so a misspelled parameter stops startup with an error instead of failing the first cache command. Each connection pool that an Infrahub process opens for the cache and the locks holds up to the number of connections set by `INFRAHUB_CACHE_MAX_CONNECTIONS` (1000 by default), and so does each of its pools to the Sentinel daemons; a `max_connections` parameter on the URL takes precedence. Infrahub checks a connection that has been idle for more than 20 seconds before a command uses it, so one whose server has become unreachable is re-established instead of failing the command; set `health_check_interval` on the URL to change that interval. A master that Sentinel demoted while it stayed reachable still answers that check, so the next write is what discovers the change: the demoted master replies `READONLY`, the client drops the connection, and the retry lands on the promoted master.
 
 On a `rediss+sentinel://` URL the `ssl_*` parameters are shared with the Sentinel daemon connections, so a single setting covers both the data nodes and the daemons. Verify against a private certificate authority by supplying a CA bundle:
 
 ```yaml
-INFRAHUB_CACHE_URL: rediss+sentinel://cache-redis:26379/mymaster?ssl_ca_certs=/etc/ssl/redis-ca.pem
+INFRAHUB_CACHE_URL: rediss+sentinel://cache-valkey-sentinel:26379/mymaster?ssl_ca_certs=/etc/ssl/redis-ca.pem
 ```
 
 Without `ssl_ca_certs`, `ssl_ca_path` or `ssl_ca_data` on the URL, a TLS connection verifies against `INFRAHUB_CACHE_TLS_CA_FILE`, or against the global `INFRAHUB_TLS_CA_BUNDLE` that fills it, so a private certificate authority configured once for the whole deployment covers the cache too. `INFRAHUB_CACHE_TLS_INSECURE` does not apply to a URL connection: only `ssl_cert_reqs=none` on the URL turns verification off.
 
-### Verifying the certificates of Redis nodes behind Sentinel
+### Verifying the certificates of Valkey or Redis nodes behind Sentinel {#verifying-the-certificates-of-redis-nodes-behind-sentinel}
 
 The client checks that each certificate matches the hostname or IP address it connects to. It connects to the Sentinel nodes listed in the URL, and then to the master address that Sentinel returns. By default, Sentinel returns IP addresses, so a certificate that lists only hostnames fails with an `IP address mismatch` error.
 
 The following options keep certificate verification. They are listed from the strictest to the least strict:
 
-1. Configure Sentinel to announce hostnames, and issue the Redis node certificates for those hostnames. Sentinel supports hostnames from Redis 6.2, through the `sentinel announce-hostnames yes` and `sentinel resolve-hostnames yes` settings, and each Redis node announces its own hostname through `replica-announce-ip`. The Bitnami Redis chart applies these settings when `useHostnames` is `true`, which is its default. In the Helm example above, it announces the nodes as `cache-redis-node-<n>.cache-redis-headless.infrahub.svc.cluster.local`, so a certificate whose subject alternative names include `*.cache-redis-headless.infrahub.svc.cluster.local` and the Sentinel service name `cache-redis` matches every connection.
-2. Issue Redis node certificates whose subject alternative names include the IP addresses that Sentinel returns. This works for nodes with fixed IP addresses. It does not work for Kubernetes pods, whose IP addresses change when they restart.
+1. Configure Sentinel to announce hostnames, and issue the node certificates for those hostnames. Sentinel supports hostnames in every Valkey release and from Redis 6.2, through the `sentinel announce-hostnames yes` and `sentinel resolve-hostnames yes` settings, and each node announces its own hostname through `replica-announce-ip`. The Valkey chart of the Helm example applies these settings in every installation with Sentinel. It announces the Valkey pods as `cache-valkey-<n>.cache-valkey-headless.infrahub.svc.cluster.local`, so a certificate whose subject alternative names include `*.cache-valkey-headless.infrahub.svc.cluster.local` and the Sentinel service name `cache-valkey-sentinel` matches every connection.
+2. Issue node certificates whose subject alternative names include the IP addresses that Sentinel returns. This works for nodes with fixed IP addresses. It does not work for Kubernetes pods, whose IP addresses change when they restart.
 3. Turn off only the hostname check with `ssl_check_hostname=false`. The client still verifies that your certificate authority signed the certificate, but it accepts any certificate signed by that authority, including a certificate issued for another server.
 
 For option 3, add the parameter to the URL:
 
 ```yaml
-INFRAHUB_CACHE_URL: rediss+sentinel://cache-redis:26379/mymaster?ssl_ca_certs=/etc/ssl/redis-ca.pem&ssl_check_hostname=false
+INFRAHUB_CACHE_URL: rediss+sentinel://cache-valkey-sentinel:26379/mymaster?ssl_ca_certs=/etc/ssl/redis-ca.pem&ssl_check_hostname=false
 ```
 
 :::warning
 
-`ssl_cert_reqs=none` turns off certificate verification. The client then accepts any certificate, so a party that can intercept the connection can read and change the traffic, including the Redis password. Use it only in test and development environments, for example with a self-signed certificate:
+`ssl_cert_reqs=none` turns off certificate verification. The client then accepts any certificate, so a party that can intercept the connection can read and change the traffic, including the cache password. Use it only in test and development environments, for example with a self-signed certificate:
 
 ```yaml
-INFRAHUB_CACHE_URL: rediss+sentinel://cache-redis:26379/mymaster?ssl_cert_reqs=none
+INFRAHUB_CACHE_URL: rediss+sentinel://cache-valkey-sentinel:26379/mymaster?ssl_cert_reqs=none
 ```
 
 :::
 
 ### Prefect messaging over TLS
 
-Infrahub's `INFRAHUB_CACHE_URL` configures the cache, distributed-lock and task result storage connections. Prefect's messaging Redis and Docket are configured separately, through the `PREFECT_REDIS_MESSAGING_URL` and `PREFECT_SERVER_DOCKET_URL` environment variables. The Helm chart sets them from `prefect-server.backgroundServices.messaging.redis.url` and `prefect-server.backgroundServices.messaging.docket.url`. Both accept the same URL grammar: use a `rediss+sentinel://` URL so that they discover the master through the Sentinel nodes, follow failover and connect over TLS. Set the CA with `ssl_ca_certs` to verify against a private certificate authority:
+Infrahub's `INFRAHUB_CACHE_URL` configures the cache, distributed-lock and task result storage connections. Prefect's messaging and Docket are configured separately, through the `PREFECT_REDIS_MESSAGING_URL` and `PREFECT_SERVER_DOCKET_URL` environment variables. The Helm chart sets them from `prefect-server.backgroundServices.messaging.redis.url` and `prefect-server.backgroundServices.messaging.docket.url`. Both accept the same URL grammar: use a `rediss+sentinel://` URL so that they discover the master through the Sentinel nodes, follow failover and connect over TLS. Set the CA with `ssl_ca_certs` to verify against a private certificate authority:
 
 ```bash
-export PREFECT_REDIS_MESSAGING_URL='rediss+sentinel://cache-redis:26379/mymaster/1?ssl_ca_certs=/etc/ssl/redis-ca.pem'
-export PREFECT_SERVER_DOCKET_URL='rediss+sentinel://cache-redis:26379/mymaster/2?ssl_ca_certs=/etc/ssl/redis-ca.pem'
+export PREFECT_REDIS_MESSAGING_URL='rediss+sentinel://cache-valkey-sentinel:26379/mymaster/1?ssl_ca_certs=/etc/ssl/redis-ca.pem'
+export PREFECT_SERVER_DOCKET_URL='rediss+sentinel://cache-valkey-sentinel:26379/mymaster/2?ssl_ca_certs=/etc/ssl/redis-ca.pem'
 ```
 
-The options in [Verifying the certificates of Redis nodes behind Sentinel](#verifying-the-certificates-of-redis-nodes-behind-sentinel) apply to messaging too. To add a password, see [Connecting to a Redis Sentinel that requires a password](#connecting-to-a-redis-sentinel-that-requires-a-password).
+The options in [Verifying the certificates of Valkey or Redis nodes behind Sentinel](#verifying-the-certificates-of-redis-nodes-behind-sentinel) apply to messaging too. To add a password, see [Connecting to a Sentinel deployment that requires a password](#connecting-to-a-redis-sentinel-that-requires-a-password).
 
-## Validating Redis Sentinel failover
+## Validating Sentinel failover {#validating-redis-sentinel-failover}
 
-After deploying, confirm that Infrahub recovers automatically when the Redis master fails:
+After deploying, confirm that Infrahub recovers automatically when the Valkey master fails:
 
-1. Identify the current master through any Sentinel node:
+1. Identify the current master through any Sentinel node. Replace `sentinel-password` with the Sentinel password of `valkey-values.yaml`:
 
    ```bash
-   kubectl exec -it cache-redis-node-0 --namespace infrahub -- redis-cli -p 26379 sentinel get-master-addr-by-name mymaster
+   kubectl exec -it cache-valkey-sentinel-0 --namespace infrahub -- \
+     valkey-cli -p 26379 --user sentinel --pass sentinel-password --no-auth-warning sentinel get-master-addr-by-name mymaster
    ```
+
+   The first line of the output is the hostname of the master, such as `cache-valkey-1.cache-valkey-headless.infrahub.svc.cluster.local`. Its first part, `cache-valkey-1`, is the name of the master pod.
 
 2. Delete the master pod to trigger a Sentinel-driven promotion:
 

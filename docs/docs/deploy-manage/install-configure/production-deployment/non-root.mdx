@@ -160,7 +160,7 @@ helm upgrade infrahub opsmill/infrahub -f values.yaml
 
 OpenShift's default security context constraint, `restricted-v2`, runs each pod with a user ID from the project's range and group ID `0`. It refuses a pod that sets a user ID or a file system group outside the project's ranges, so it refuses the values of the Helm tab.
 
-Do not set a security context for the Infrahub server and the task workers: OpenShift assigns one. The Neo4j, Prefect and PostgreSQL charts included in the Infrahub chart set fixed user IDs, which `restricted-v2` also refuses. Remove these user IDs in your values file:
+Do not set a security context for the Infrahub server and the task workers: OpenShift assigns one. The Neo4j, Prefect, PostgreSQL and Valkey charts included in the Infrahub chart set fixed user IDs, which `restricted-v2` also refuses. Remove these user IDs in your values file:
 
 ```yaml
 global:
@@ -194,9 +194,19 @@ prefect-server:
         enabled: false
       containerSecurityContext:
         enabled: false
+
+redis:
+  podSecurityContext:
+    fsGroup: null
+    runAsUser: null
+    runAsGroup: null
+  securityContext:
+    runAsUser: null
 ```
 
-The `global.compatibility.openshift` setting makes the Redis chart leave out its fixed user IDs. With the default value, `auto`, it leaves them out only when Helm detects OpenShift on the cluster. `force` also leaves them out when Helm renders the chart without a cluster, for example with `helm template`. Helm charts earlier than 5.0.0 also install RabbitMQ, whose chart follows the same setting.
+The Valkey chart sets user ID, group ID and file system group `1000`, and the `redis` section removes them. `restricted-v2` accepts the other settings of the Valkey chart: no privilege escalation, a read-only root file system and `runAsNonRoot`.
+
+Helm charts earlier than 5.0.0 install Redis from the Bitnami Redis chart, and RabbitMQ, instead of Valkey. These charts ignore the `redis` section above and read the `global.compatibility.openshift` setting, which makes them leave out their fixed user IDs. With the default value, `auto`, they leave them out only when Helm detects OpenShift on the cluster. `force` also leaves them out when Helm renders the chart without a cluster, for example with `helm template`.
 
 Install the release, or upgrade a release that already uses these values:
 

@@ -25,8 +25,8 @@ Before beginning your production deployment, ensure you have:
 - Decided between Community or Enterprise edition based on your support and feature needs
 - Access to your organization's identity provider (for SSO configuration)
 - A backup strategy and storage location
-- Redis 6.0 or later, or a Redis-compatible service that supports the `HELLO` command. Infrahub opens each Redis connection with `HELLO`, which Redis 5.0 and earlier reject.
-- Redis 7.2 or later for the message bus. Infrahub runs the message bus on Redis by default, with the Redis message bus driver (`INFRAHUB_BROKER_DRIVER=redis`), which does not work correctly on earlier Redis versions. With `INFRAHUB_BROKER_DRIVER=rabbitmq`, the message bus needs a RabbitMQ server instead. See [Move the message bus from RabbitMQ to Redis](../../maintain-upgrade/upgrade/message-bus-redis.mdx).
+- Valkey, Redis 6.0 or later, or another Redis-compatible service that supports the `HELLO` command, for the cache. Infrahub opens each connection to the cache with `HELLO`, which Redis 5.0 and earlier reject. The Docker Compose files and the Helm charts install Valkey 9.2.2.
+- Valkey, or Redis 7.2 or later, for the message bus. Infrahub runs the message bus on the cache by default, with the Redis message bus driver (`INFRAHUB_BROKER_DRIVER=redis`), which does not work correctly on earlier Redis versions. Valkey 9.2.2 reports `redis_version:7.2.4` and meets this requirement. With `INFRAHUB_BROKER_DRIVER=rabbitmq`, the message bus needs a RabbitMQ server instead. See [Move the message bus from RabbitMQ to Redis](../../maintain-upgrade/upgrade/message-bus-redis.mdx).
 
 ## Step 1: Create a hardened configuration file
 
@@ -152,9 +152,9 @@ GRANT SHOW SETTING server.cypher.parallel.worker_limit, server.memory.heap.max_s
 - `EXECUTE PROCEDURE dbms.queryJmx` reads the number of CPU cores and the memory of the database host. The built-in `PUBLIC` role grants it unless an administrator has revoked that default. Without it, the snapshot has neither the host values nor the setting values below, and Infrahub logs a warning.
 - `SHOW SETTING` reads the worker limit of the parallel runtime and the heap and page cache sizes from the Neo4j configuration. Without it, the snapshot leaves these three values empty and Infrahub logs no error.
 
-### Redis
+### Valkey or Redis {#redis}
 
-Infrahub uses Redis for caching and distributed locks, and in distributed deployments the task manager also uses it for workflow coordination. The task manager is based on Prefect, which coordinates the task manager's background services, such as the scheduler, with a component called Docket. When the Docket URL points at Redis, Docket publishes task state, progress and cancellation events on Redis Pub/Sub channels and subscribes to the cancellation events. The user needs read and write access to keys, the connection commands used to authenticate, the scripting commands used by the locks, transactions (`MULTI`/`EXEC`) used by the task manager, the `TIME` command, which the task manager uses to read the clock of Redis when it trims its message streams, and the Pub/Sub commands with access to every channel. It does not need administrative or destructive commands. With a Redis ACL file:
+Infrahub uses Valkey or Redis for caching and distributed locks, and in distributed deployments the task manager also uses it for workflow coordination. The task manager is based on Prefect, which coordinates the task manager's background services, such as the scheduler, with a component called Docket. When the Docket URL points at Redis, Docket publishes task state, progress and cancellation events on Redis Pub/Sub channels and subscribes to the cancellation events. The user needs read and write access to keys, the connection commands used to authenticate, the scripting commands used by the locks, transactions (`MULTI`/`EXEC`) used by the task manager, the `TIME` command, which the task manager uses to read the clock of the server when it trims its message streams, and the Pub/Sub commands with access to every channel. It does not need administrative or destructive commands. With an ACL file, which Valkey and Redis read in the same format:
 
 ```text title="users.acl"
 user default off
@@ -165,11 +165,11 @@ user infrahub on ><strong-cache-password> ~* allchannels +@read +@write +@connec
 `+@transaction` and `+time` are only used when the task manager is backed by Redis (distributed or high-availability deployments). `+@pubsub` and `allchannels` are only used when the Docket URL, `PREFECT_SERVER_DOCKET_URL`, points at Redis, as it does in the Enterprise Docker Compose file and the Enterprise Helm sizing presets. Prefect's default Docket URL is in-memory (`memory://`). All four are harmless to grant otherwise.
 :::
 
-Since Redis 7.0, a new ACL user has no access to Pub/Sub channels unless the ACL grants it, so keep `allchannels` in the line. Without `allchannels` or `+@pubsub`, the task manager stops at startup with an error such as `NoPermissionError: User infrahub has no permissions to run the 'publish' command` or `NoPermissionError: No permissions to access a channel`.
+In every Valkey release and since Redis 7.0, a new ACL user has no access to Pub/Sub channels unless the ACL grants it, so keep `allchannels` in the line. Without `allchannels` or `+@pubsub`, the task manager stops at startup with an error such as `NoPermissionError: User infrahub has no permissions to run the 'publish' command` or `NoPermissionError: No permissions to access a channel`.
 
 `TIME` belongs to no other category that the line grants, so keep `+time` in the line. Without it, the task manager logs errors such as `User infrahub has no permissions to run the 'time' command` and retries, and activities stop appearing in Infrahub.
 
-The same user can run the message bus when it runs on Redis, the default. The Redis message bus driver uses stream, sorted set, list, hash and scripting commands, which the line above grants, and no command of the `@dangerous` category.
+The same user can run the message bus when it runs on the cache, the default. The Redis message bus driver uses stream, sorted set, list, hash and scripting commands, which the line above grants, and no command of the `@dangerous` category.
 
 ### RabbitMQ
 
@@ -223,7 +223,7 @@ The task manager connects to Redis and PostgreSQL with its own settings, so set 
 
 If a password contains special characters, percent-encode them where the password appears inside a URL, for example `@` as `%40` and `/` as `%2F`.
 
-If you connect to Redis through `INFRAHUB_CACHE_URL`, for example to reach a Redis Sentinel deployment, put the cache username and password in that URL instead. Once the URL is set, the Infrahub server, the task workers and the task manager ignore `INFRAHUB_CACHE_USERNAME` and `INFRAHUB_CACHE_PASSWORD`. See [Connecting to a Redis Sentinel that requires a password](./high-availability.mdx#connecting-to-a-redis-sentinel-that-requires-a-password) for the URL format and an example that keeps the URL in a Kubernetes Secret.
+If you connect to the cache through `INFRAHUB_CACHE_URL`, for example to reach a Sentinel deployment, put the cache username and password in that URL instead. Once the URL is set, the Infrahub server, the task workers and the task manager ignore `INFRAHUB_CACHE_USERNAME` and `INFRAHUB_CACHE_PASSWORD`. See [Connecting to a Sentinel deployment that requires a password](./high-availability.mdx#connecting-to-a-redis-sentinel-that-requires-a-password) for the URL format and an example that keeps the URL in a Kubernetes Secret.
 
 <Tabs groupId="installation-method" queryString>
 <TabItem value="docker-compose" label="Docker Compose" default>
@@ -280,8 +280,10 @@ infrahub:
           username: infrahub
           password: "<strong-cache-password>"
         docket:
-          url: "redis://infrahub:<strong-cache-password>@infrahub-cache-master:6379/2"
+          url: "redis://infrahub:<strong-cache-password>@infrahub-cache:6379/2"
 ```
+
+The Docket URL names the Service of the bundled cache, `<release>-cache`. Helm charts earlier than 5.0.0 name it `<release>-cache-master`.
 
 Set the cache credentials through `extraEnvVarsSecret` rather than `server.env`: the chart already sets `server.env`, and Helm replaces a list from the chart with the list in your values file instead of merging them. The Prefect chart can also read the Redis password and the Docket URL from existing Secrets, through the `existingSecret` settings under `backgroundServices.messaging.redis` and `backgroundServices.messaging.docket`.
 

@@ -1,9 +1,9 @@
 ---
 name: upgrading-infrastructure-dependencies
 description: >-
-  Upgrades Neo4j, Prefect, Redis, RabbitMQ or PostgreSQL across opsmill/infrahub,
-  opsmill/infrahub-private and opsmill/infrahub-helm, including the tests that CI does not run.
-  TRIGGER when: the user wants to upgrade or bump one of these services, the prefect package, or
+  Upgrades Neo4j, Prefect, Valkey (the Redis-compatible cache), RabbitMQ or PostgreSQL across
+  opsmill/infrahub, opsmill/infrahub-private and opsmill/infrahub-helm, including the tests that CI
+  does not run. TRIGGER when: the user wants to upgrade or bump one of these services, the prefect package, or
   the Neo4j image or Helm chart, or to check or finish such an upgrade. DO NOT TRIGGER when:
   bumping an ordinary Python or JavaScript package that is not one of these services; analyzing
   what a dependency-bump pull request breaks → analyzing-dependency-bumps.
@@ -196,7 +196,7 @@ release can bring a problem that the earlier runs could not show.
     chart of the branch, one member at a time with the writer last, while Infrahub keeps writing
     and reading data. The `ha` job checks the placement of the members, the loss of the writer
     and the recovery.
-- The whole high-availability stack: the workflow does not test the failover of Redis, RabbitMQ
+- The whole high-availability stack: the workflow does not test the failover of Valkey, RabbitMQ
   and PostgreSQL, so also deploy the example of the
   [high-availability guide](../../../docs/docs/deploy-manage/install-configure/production-deployment/high-availability.mdx)
   (`development/deploy.tf` deploys the same) and test it by hand. The example pins an old chart
@@ -356,7 +356,7 @@ then the `opsmill/infrahub-private` one. The person who cuts the release merges 
     and `'~*'` in quotes:
 
     ```bash
-    docker run -d --name acl-check redis:<version of the Docker Compose stack>
+    docker run -d --name acl-check valkey/valkey:<version of the Docker Compose stack>
     until docker exec acl-check redis-cli ping >/dev/null 2>&1; do sleep 1; done
     docker exec acl-check redis-cli ACL SETUSER infrahub reset <rules of the ACL line in the guide>
     docker exec acl-check redis-cli ACL DRYRUN infrahub <command> <arguments>
@@ -436,14 +436,21 @@ then the `opsmill/infrahub-private` one. The person who cuts the release merges 
   current version needs an image without the upgrade. Change the `prefect-server` chart of
   `opsmill/infrahub-helm` only if the new version needs it.
 
-### Redis, RabbitMQ and PostgreSQL
+### Valkey, RabbitMQ and PostgreSQL
 
-- RabbitMQ is the message bus, Redis the cache and the locks, and PostgreSQL the database of the
-  task manager.
-- Latest versions: the Neo4j query with the image name and tag pattern changed: `redis` (`X.Y.Z`),
-  `rabbitmq` (`X.Y.Z-management`), `postgres` (`N-alpine`). Release notes:
-  <https://github.com/redis/redis/releases>, <https://github.com/rabbitmq/rabbitmq-server/releases>,
-  <https://www.postgresql.org/docs/release/>.
+- Valkey is the cache, the locks and the default message bus, RabbitMQ the deprecated message bus,
+  and PostgreSQL the database of the task manager. Valkey speaks the Redis protocol, and Infrahub
+  still supports Redis 7.2 or later, but the Docker Compose files, the test containers, the backend
+  tests (`REDIS_IMAGE`) and the Helm charts run Valkey.
+- Latest versions: the Neo4j query with the image name and tag pattern changed: `valkey/valkey`
+  (`X.Y.Z`), `rabbitmq` (`X.Y.Z-management`), `postgres` (`N-alpine`). Release notes:
+  <https://github.com/valkey-io/valkey/releases>,
+  <https://github.com/rabbitmq/rabbitmq-server/releases>,
+  <https://www.postgresql.org/docs/release/>. The Helm charts take Valkey from the `valkey` chart
+  of <https://valkey.io/valkey-helm/>, whose release sets the Valkey version.
+- Valkey and Redis do not read each other's data files once Redis is 7.4 or later: a move between
+  them starts with an empty cache, and a server that finds the other's file on its volume stops at
+  startup. Say so in the changelog fragment of such a move.
 - Check the adapters in `backend/infrahub/services/adapters/`, the locks in
   `backend/infrahub/lock.py` and `backend/infrahub/locks/`, and the client packages `redis` and
   `aio-pika`. A new major version of PostgreSQL cannot start on the data of an older

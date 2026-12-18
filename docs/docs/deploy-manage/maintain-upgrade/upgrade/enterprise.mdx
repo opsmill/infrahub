@@ -18,6 +18,10 @@ Follow the instructions below for your current release version and deployment me
 From this release, Infrahub runs the message bus on Redis by default: `INFRAHUB_BROKER_DRIVER` defaults to `redis`, `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD` default to an empty value, and the Docker Compose file and the Helm chart 5.0.0 no longer start RabbitMQ. Before you upgrade from Infrahub 1.12, follow [Move the message bus from RabbitMQ to Redis](./message-bus-redis.mdx): it replaces the steps below for this upgrade, explains which settings to change when your Redis requires a password or runs outside Docker Compose, and shows how to keep RabbitMQ, which now needs these three settings.
 :::
 
+:::danger Breaking change: the cache moves from Redis to Valkey
+From this release, the Docker Compose file and the Helm chart 5.0.0 run the cache on Valkey 9.2.2 instead of Redis. The cache starts empty: the Docker Compose file stores it in a new volume, and Valkey does not load the data files of Redis 7.4 and later. The Helm chart also names the Service of the cache `<release>-cache` instead of `<release>-cache-master`. Before you upgrade, read [Move the cache from Redis to Valkey](./cache-valkey.mdx): it lists the data that the move does not keep, shows how to let running tasks finish first, and shows how to keep Redis.
+:::
+
 :::info
 Even though a "smooth" migration is anticipated, we nonetheless strongly suggest creating a backup beforehand. For detailed information, see our [Backup guide](../database-backup/backup-and-restore.mdx).
 :::

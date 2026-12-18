@@ -1,7 +1,7 @@
 # yamllint disable rule:line-length
 ---
 services:
-  # The message bus runs on the cache Redis. RabbitMQ starts only with INFRAHUB_BROKER_DRIVER=rabbitmq, which the
+  # The message bus runs on the cache service. RabbitMQ starts only with INFRAHUB_BROKER_DRIVER=rabbitmq, which the
   # invoke tasks turn into the rabbitmq profile, for example to run an Infrahub release without the Redis driver.
   message-queue:
     profiles: [rabbitmq]
@@ -18,7 +18,7 @@ services:
       start_period: 3s
   cache:
     profiles: [demo, dev]
-    image: "${CACHE_DOCKER_IMAGE:-redis:8.4.0}"
+    image: "${CACHE_DOCKER_IMAGE:-valkey/valkey:9.2.2}"
     healthcheck:
       test: ["CMD-SHELL", "redis-cli ping | grep PONG"]
       interval: 5s
