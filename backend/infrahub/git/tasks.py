@@ -2109,6 +2109,7 @@ async def trigger_internal_checks(model: TriggerRepositoryInternalChecks, contex
 @flow(
     name="git-repository-check-import-status",
     flow_run_name="Check the import status of {model.repository_name} on {model.source_branch}",
+    persist_result=True,
 )
 async def run_check_repository_import_status(model: CheckRepositoryImportStatus) -> ValidatorConclusion:
     """Runs a check to see if the last import of the objects of a repository on a branch failed."""
@@ -2177,6 +2178,7 @@ async def run_check_repository_import_status(model: CheckRepositoryImportStatus)
 @flow(
     name="git-repository-check-merge-conflict",
     flow_run_name="Check for merge conflicts between {model.source_branch} and {model.target_branch}",
+    persist_result=True,
 )
 async def run_check_merge_conflicts(model: CheckRepositoryMergeConflicts) -> ValidatorConclusion:
     """Runs a check to see if there are merge conflicts between two branches."""
@@ -2264,7 +2266,9 @@ async def run_check_merge_conflicts(model: CheckRepositoryMergeConflicts) -> Val
     return validator_conclusion
 
 
-@flow(name="git-repository-run-user-check", flow_run_name="Execute user defined Check '{model.name}'")
+@flow(
+    name="git-repository-run-user-check", flow_run_name="Execute user defined Check '{model.name}'", persist_result=True
+)
 async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
     await add_tags(branches=[model.branch_name], nodes=[model.proposed_change])
 
