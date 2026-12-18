@@ -28,7 +28,9 @@ class IndexRelMemgraph(IndexItem):
 class IndexManagerMemgraph(IndexManagerBase):
     def init(self, nodes: list[IndexItem], rels: list[IndexItem]) -> None:
         self.nodes = [IndexNodeMemgraph(**item.model_dump()) for item in nodes]
-        self.rels = [IndexRelMemgraph(**item.model_dump()) for item in rels]
+        # Memgraph 3.14.0 scans the edges by their `to` index and ignores the vertex that a subquery imports, so a read
+        # such as `MATCH (attr)-[hv:HAS_VALUE]->(av) WHERE hv.to <= $at` returns the edges of every attribute
+        self.rels = [IndexRelMemgraph(**item.model_dump()) for item in rels if "to" not in item.properties]
         self.initialized = True
 
     async def add(self) -> None:
