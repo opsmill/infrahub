@@ -6,6 +6,7 @@ import { cleanup } from "vitest-browser-react";
 import { store } from "@/shared/stores";
 
 import { AuthContext, type AuthContextType } from "@/entities/authentication/ui/auth-provider";
+import { CHECK_INSTANCE_KIND } from "@/entities/checks/domain/model/check-definition";
 import { runCheckDefinition } from "@/entities/checks/domain/use-cases/run-check-definition";
 import { getObjectsCount } from "@/entities/nodes/object/domain/use-cases/get-objects-count";
 import type { RelationshipNode } from "@/entities/nodes/relationships/domain/model/relationships";
@@ -66,7 +67,10 @@ const renderButton = ({ groupId }: { groupId?: string } = {}) => {
 describe("CheckDefinitionRunButton", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    store.set(nodeSchemasAtom, [generateNodeSchema({ kind: DEFINITION_KIND })]);
+    store.set(nodeSchemasAtom, [
+      generateNodeSchema({ kind: DEFINITION_KIND }),
+      generateNodeSchema({ kind: CHECK_INSTANCE_KIND }),
+    ]);
     vi.mocked(getObjectPermissions).mockResolvedValue(PERMISSION_ALLOW_ALL);
     vi.mocked(getObjectsCount).mockResolvedValue(members.length);
     vi.mocked(getRelationships).mockResolvedValue(members);
@@ -191,6 +195,29 @@ describe("CheckDefinitionRunButton", () => {
         .toBeVisible();
       await button.click({ force: true });
       expect(runCheckDefinition).not.toHaveBeenCalled();
+      await userEvent.unhover(button);
+    });
+
+    test("is disabled with a request to rebase on a branch whose schema has no Check Instance kind", async () => {
+      // GIVEN
+      store.set(nodeSchemasAtom, [generateNodeSchema({ kind: DEFINITION_KIND })]);
+      const component = await renderButton({ groupId });
+      await initPointerTracking(component.locator);
+      const button = component.getByRole("button", { name: "Run" });
+      await expect.element(button).toBeDisabled();
+
+      // WHEN
+      await button.hover();
+
+      // THEN
+      await expect
+        .element(
+          component.getByRole("tooltip", {
+            name: "Rebase this branch to bring it up to date with the default branch, then run checks.",
+          })
+        )
+        .toBeVisible();
+      expect(getObjectPermissions).not.toHaveBeenCalled();
       await userEvent.unhover(button);
     });
 

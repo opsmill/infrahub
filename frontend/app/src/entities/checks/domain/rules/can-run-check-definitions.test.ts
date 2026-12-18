@@ -40,9 +40,12 @@ const DENIED_WITHOUT_REASON: PermissionDecision = {
 
 const MISSING_CHECK_INSTANCE_PERMISSION =
   "You need permission to create and update Check Instance objects to run checks";
+const BRANCH_WITHOUT_CHECK_INSTANCE_KIND =
+  "Rebase this branch to bring it up to date with the default branch, then run checks.";
 
 const allowedOnBranch: CanRunCheckDefinitionsParams = {
   isAuthenticated: true,
+  hasCheckInstanceKind: true,
   create: ALLOWED,
   update: ALLOWED,
   isDefaultBranch: false,
@@ -107,6 +110,21 @@ describe("canRunCheckDefinitions", () => {
       message: "Loading permissions...",
     },
     {
+      case: "branch schema without the Check Instance kind",
+      params: {
+        ...allowedOnBranch,
+        hasCheckInstanceKind: false,
+        create: undefined,
+        update: undefined,
+      },
+      message: BRANCH_WITHOUT_CHECK_INSTANCE_KIND,
+    },
+    {
+      case: "branch schema not loaded yet",
+      params: { ...allowedOnBranch, hasCheckInstanceKind: undefined },
+      message: "Loading permissions...",
+    },
+    {
       case: "merged branch",
       params: {
         ...allowedOnBranch,
@@ -129,6 +147,18 @@ describe("canRunCheckDefinitions", () => {
       ...allowedOnBranch,
       isAuthenticated: false,
       create: DENIED_CREATE,
+    });
+
+    // THEN
+    expect(result).toEqual({ isAllowed: false, message: "Sign in to run checks" });
+  });
+
+  test("checks the sign-in before the branch schema", () => {
+    // WHEN
+    const result = canRunCheckDefinitions({
+      ...allowedOnBranch,
+      isAuthenticated: false,
+      hasCheckInstanceKind: false,
     });
 
     // THEN

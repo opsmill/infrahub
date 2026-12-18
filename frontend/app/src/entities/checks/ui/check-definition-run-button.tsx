@@ -1,11 +1,10 @@
 import { Button, type ButtonProps } from "@infrahub/ui";
-import { toast } from "react-toastify";
 
-import { CheckNotStartedAlert } from "@/entities/checks/ui/check-not-started-alert";
 import { useCanRunCheckDefinitions } from "@/entities/checks/ui/hooks/use-can-run-check-definitions";
 import { useRunCheckDefinitionMutation } from "@/entities/checks/ui/queries/run-check-definition.mutation";
 import { DisabledRunButton } from "@/entities/groups/ui/disabled-run-button";
 import { RunButtonLabel } from "@/entities/groups/ui/run-button-label";
+import { showRunNotStartedAlert } from "@/entities/groups/ui/run-not-started-alert";
 import { useShowDefinitionRunStartedAlert } from "@/entities/groups/ui/run-started-alert";
 import {
   TargetGroupRunButton,
@@ -39,7 +38,7 @@ export function CheckDefinitionRunButton({
       showRunStartedAlert(`Check ${checkDefinitionLabel} started.`, taskId);
     },
     onError: (error) => {
-      toast(<CheckNotStartedAlert checkLabel={checkDefinitionLabel} reason={error.message} />);
+      showRunNotStartedAlert(`check ${checkDefinitionLabel}`, error.message);
     },
   });
 

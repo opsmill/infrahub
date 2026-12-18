@@ -1,18 +1,24 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Provider } from "jotai";
 import type React from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderHook } from "vitest-browser-react";
 
+import { store } from "@/shared/stores";
+
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CHECK_INSTANCE_KIND } from "@/entities/checks/domain/model/check-definition";
 import type { CheckRunPermission } from "@/entities/checks/domain/rules/can-run-check-definitions";
 import { useCanRunCheckDefinitions } from "@/entities/checks/ui/hooks/use-can-run-check-definitions";
 import { PERMISSION_ALLOW_ALL } from "@/entities/permission/domain/model/permission";
 import { getObjectPermissions } from "@/entities/permission/domain/use-cases/get-object-permissions";
 import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
+import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { generateBranch } from "../../../../../tests/fake/branch";
+import { generateNodeSchema } from "../../../../../tests/fake/schema";
 
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/permission/domain/use-cases/get-object-permissions");
@@ -23,11 +29,13 @@ const renderOnBranch = async (
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 ) => {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={queryClient}>
-      <BranchContext value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
-        {children}
-      </BranchContext>
-    </QueryClientProvider>
+    <Provider store={store}>
+      <QueryClientProvider client={queryClient}>
+        <BranchContext value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
+          {children}
+        </BranchContext>
+      </QueryClientProvider>
+    </Provider>
   );
 
   const renders: CheckRunPermission[] = [];
@@ -45,6 +53,7 @@ const renderOnBranch = async (
 
 describe("useCanRunCheckDefinitions", () => {
   beforeEach(() => {
+    store.set(nodeSchemasAtom, [generateNodeSchema({ kind: CHECK_INSTANCE_KIND })]);
     vi.mocked(useAuth).mockReturnValue({ isAuthenticated: true } as ReturnType<typeof useAuth>);
     vi.mocked(getObjectPermissions).mockReset();
     vi.mocked(getObjectPermissions).mockResolvedValue(PERMISSION_ALLOW_ALL);
@@ -154,5 +163,34 @@ describe("useCanRunCheckDefinitions", () => {
     await expect
       .poll(() => result.current)
       .toEqual({ isAllowed: false, message: "Cannot edit objects on a merged branch" });
+  });
+
+  test("sends no permission request on a branch whose schema has no Check Instance kind", async () => {
+    // GIVEN
+    store.set(nodeSchemasAtom, [generateNodeSchema({ kind: "InfraDevice" })]);
+
+    // WHEN
+    const { result } = await renderOnBranch(generateBranch({ name: "main", is_default: true }));
+
+    // THEN
+    expect(result.current).toEqual({
+      isAllowed: false,
+      message:
+        "Rebase this branch to bring it up to date with the default branch, then run checks.",
+    });
+    expect(getObjectPermissions).not.toHaveBeenCalled();
+    expect(hasGlobalPermission).not.toHaveBeenCalled();
+  });
+
+  test("sends no permission request while the branch schema loads", async () => {
+    // GIVEN
+    store.set(nodeSchemasAtom, []);
+
+    // WHEN
+    const { result } = await renderOnBranch(generateBranch());
+
+    // THEN
+    expect(result.current).toEqual({ isAllowed: false, message: "Loading permissions..." });
+    expect(getObjectPermissions).not.toHaveBeenCalled();
   });
 });

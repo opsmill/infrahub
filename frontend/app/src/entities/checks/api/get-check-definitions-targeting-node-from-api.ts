@@ -38,7 +38,7 @@ export const getCheckDefinitionsTargetingNodeFromApi = async ({
     context: {
       branch: branchName,
       date: atDate,
-      // A failed read only means no check can be offered, which is not worth an error toast.
+      // The menu reports a failed read itself, so it needs no error toast.
       processErrorMessage: () => {},
     },
   });

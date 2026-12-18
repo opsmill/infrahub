@@ -242,6 +242,19 @@ describe("NodeGeneratorsMenuSection", () => {
       expect(hasGlobalPermission).not.toHaveBeenCalled();
     });
 
+    test("stays hidden when the list of generator definitions fails to load", async () => {
+      // GIVEN
+      vi.mocked(getNodeGeneratorDefinitions).mockRejectedValue(new Error("Network error"));
+
+      // WHEN
+      const component = await renderSection();
+
+      // THEN
+      await expect.poll(() => vi.mocked(getNodeGeneratorDefinitions).mock.calls.length).toBe(1);
+      expect(component.getByText("Generators").query()).toBeNull();
+      expect(component.getByRole("menuitem").query()).toBeNull();
+    });
+
     test("stays hidden when no generator definition targets the node", async () => {
       // GIVEN
       vi.mocked(getNodeGeneratorDefinitions).mockResolvedValue([]);

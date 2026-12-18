@@ -5,6 +5,7 @@ import type {
 
 export interface CanRunCheckDefinitionsParams {
   isAuthenticated: boolean;
+  hasCheckInstanceKind: boolean | undefined;
   create: PermissionDecision | undefined;
   update: PermissionDecision | undefined;
   isDefaultBranch: boolean;
@@ -15,6 +16,8 @@ export type CheckRunPermission = { isAllowed: true } | { isAllowed: false; messa
 
 const SIGNED_OUT = "Sign in to run checks";
 const LOADING = "Loading permissions...";
+const BRANCH_WITHOUT_CHECK_INSTANCE_KIND =
+  "Rebase this branch to bring it up to date with the default branch, then run checks.";
 const DEFAULT_BRANCH_EDIT_DENIED =
   "You need permission to edit the default branch to run checks on it";
 
@@ -38,12 +41,15 @@ const getDenialMessage = ({
 // the permission to edit it.
 export const canRunCheckDefinitions = ({
   isAuthenticated,
+  hasCheckInstanceKind,
   create,
   update,
   isDefaultBranch,
   hasEditDefaultBranch,
 }: CanRunCheckDefinitionsParams): CheckRunPermission => {
   if (!isAuthenticated) return denied(SIGNED_OUT);
+  if (hasCheckInstanceKind === undefined) return denied(LOADING);
+  if (!hasCheckInstanceKind) return denied(BRANCH_WITHOUT_CHECK_INSTANCE_KIND);
 
   for (const decision of [create, update]) {
     if (!decision) return denied(LOADING);

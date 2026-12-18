@@ -51,7 +51,7 @@ export const getTargetGroupKindCountsFromApi = async ({
     context: {
       branch: branchName,
       date: atDate,
-      // A failed read only means no definition can be offered, which is not worth an error toast.
+      // The menu that lists the definitions decides how to show a failed read, so it needs no error toast.
       processErrorMessage: () => {},
     },
   });

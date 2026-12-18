@@ -1,40 +1,62 @@
 import { MenuItem } from "@infrahub/ui";
+import { type MutationKey, useIsMutating } from "@tanstack/react-query";
 import { PlayIcon } from "lucide-react";
 
+import type { NodeTargetingDefinition } from "@/entities/groups/domain/model/node-targeting-definition";
+import { showRunNotStartedAlert } from "@/entities/groups/ui/run-not-started-alert";
+import { showRunForNodeStartedAlert } from "@/entities/groups/ui/run-started-alert";
+
 export interface RunForNodeMenuItemProps {
-  id: string;
-  definitionLabel: string;
+  definition: NodeTargetingDefinition;
   nodeLabel: string;
-  groupLabel: string;
-  isMember: boolean;
-  isPending: boolean;
+  mutationKey: MutationKey;
   onRun: () => void;
 }
 
 export function RunForNodeMenuItem({
-  id,
-  definitionLabel,
+  definition,
   nodeLabel,
-  groupLabel,
-  isMember,
-  isPending,
+  mutationKey,
   onRun,
 }: RunForNodeMenuItemProps) {
-  const tooltip = isMember
-    ? `Runs ${definitionLabel} for ${nodeLabel} only, not for every member of ${groupLabel}`
-    : `${nodeLabel} is not a member of the target group ${groupLabel}`;
+  // Read from the mutation cache, so the item stays disabled when the menu reopens during the run.
+  const isPending = useIsMutating({ mutationKey }) > 0;
+  const tooltip = definition.isMember
+    ? `Runs ${definition.label} for ${nodeLabel} only, not for every member of ${definition.groupLabel}`
+    : `${nodeLabel} is not a member of the target group ${definition.groupLabel}`;
 
   return (
     <MenuItem
-      id={id}
-      textValue={`Run ${definitionLabel}`}
-      isDisabled={!isMember || isPending}
+      id={definition.id}
+      textValue={`Run ${definition.label}`}
+      isDisabled={!definition.isMember || isPending}
       tooltip={tooltip}
-      showTooltipWhenEnabled={isMember}
+      showTooltipWhenEnabled={definition.isMember}
       onAction={onRun}
     >
       <PlayIcon />
-      <span>Run {definitionLabel}</span>
+      <span>Run {definition.label}</span>
     </MenuItem>
   );
+}
+
+export interface GetRunForNodeMutationCallbacksParams {
+  startedMessage: string;
+  runLabel: string;
+}
+
+// Choosing the item closes the menu and unmounts it before the request returns, so these callbacks
+// go to the mutation hook: callbacks given to mutate would not run.
+export function getRunForNodeMutationCallbacks({
+  startedMessage,
+  runLabel,
+}: GetRunForNodeMutationCallbacksParams) {
+  return {
+    onSuccess: ({ taskId }: { taskId: string }) => {
+      showRunForNodeStartedAlert(startedMessage, taskId);
+    },
+    onError: (error: Error) => {
+      showRunNotStartedAlert(runLabel, error.message);
+    },
+  };
 }

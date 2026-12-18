@@ -8,6 +8,7 @@ import { AuthContext, type AuthContextType } from "@/entities/authentication/ui/
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { BranchContext } from "@/entities/branches/ui/branches-provider";
 import { getCheckDefinitionsTargetingNodeFromApi } from "@/entities/checks/api/get-check-definitions-targeting-node-from-api";
+import { CHECK_INSTANCE_KIND } from "@/entities/checks/domain/model/check-definition";
 import { getNodeCheckDefinitions } from "@/entities/checks/domain/use-cases/get-node-check-definitions";
 import { runCheckDefinition } from "@/entities/checks/domain/use-cases/run-check-definition";
 import { getNodeGeneratorDefinitions } from "@/entities/generators/domain/use-cases/get-node-generator-definitions";
@@ -93,7 +94,10 @@ const renderSection = (options: Parameters<typeof checksMenu>[0] = {}) =>
 describe("NodeChecksMenuSection", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    store.set(nodeSchemasAtom, [generateNodeSchema({ kind: "InfraDevice" })]);
+    store.set(nodeSchemasAtom, [
+      generateNodeSchema({ kind: "InfraDevice" }),
+      generateNodeSchema({ kind: CHECK_INSTANCE_KIND }),
+    ]);
     vi.mocked(getObjectPermissions).mockResolvedValue(PERMISSION_ALLOW_ALL);
   });
 
@@ -293,6 +297,47 @@ describe("NodeChecksMenuSection", () => {
     });
   });
 
+  describe("failed load", () => {
+    test("says the checks could not load and how to retry", async () => {
+      // GIVEN
+      vi.mocked(getNodeCheckDefinitions).mockRejectedValue(new Error("Network error"));
+      const component = await renderSection();
+      await initPointerTracking(component.locator);
+      const item = component.getByRole("menuitem", { name: "Could not load checks" });
+      await expect.element(component.getByText("Checks", { exact: true })).toBeVisible();
+      await expect.element(item).toHaveAttribute("aria-disabled", "true");
+
+      // WHEN
+      await item.hover();
+
+      // THEN
+      await expect
+        .element(component.getByRole("tooltip", { name: "Open the menu again to retry." }))
+        .toBeVisible();
+      await userEvent.unhover(item);
+    });
+
+    test("loads the checks again when the menu reopens", async () => {
+      // GIVEN
+      vi.mocked(getNodeCheckDefinitions).mockRejectedValueOnce(new Error("Network error"));
+      mockCheckDefinitions([definition("check_device")]);
+      const component = await renderSection();
+      await expect
+        .element(component.getByRole("menuitem", { name: "Could not load checks" }))
+        .toBeVisible();
+
+      // WHEN
+      await component.rerender(<></>);
+      await component.rerender(checksMenu());
+
+      // THEN
+      await expect
+        .element(component.getByRole("menuitem", { name: "Run check_device" }))
+        .toBeVisible();
+      expect(component.getByRole("menuitem", { name: "Could not load checks" }).query()).toBeNull();
+    });
+  });
+
   describe("visibility", () => {
     test("stays hidden and reads nothing for a user who is not signed in", async () => {
       // GIVEN
@@ -344,6 +389,37 @@ describe("NodeChecksMenuSection", () => {
       // THEN
       await expect.poll(() => checkDefinitionRequests().length).toBe(1);
       expect(component.getByText("Checks").query()).toBeNull();
+    });
+
+    test("stays hidden and sends no request on a branch whose schema has no Check Instance kind", async () => {
+      // GIVEN
+      store.set(nodeSchemasAtom, [generateNodeSchema({ kind: "InfraDevice" })]);
+      mockCheckDefinitions([definition("check_device")]);
+      vi.mocked(getNodeGeneratorDefinitions).mockResolvedValue([definition("generate_config")]);
+
+      // WHEN
+      const component = await render(
+        <BranchContext value={{ currentBranch: generateBranch(), setCurrentBranch: () => {} }}>
+          <AuthContext value={signedIn}>
+            <Menu aria-label="Node actions">
+              <NodeGeneratorsMenuSection
+                node={{ id: "router-a", __typename: "InfraDevice", display_label: "atl1-core1" }}
+              />
+              <NodeChecksMenuSection
+                node={{ id: "router-a", __typename: "InfraDevice", display_label: "atl1-core1" }}
+              />
+            </Menu>
+          </AuthContext>
+        </BranchContext>
+      );
+
+      // THEN
+      await expect
+        .element(component.getByRole("menuitem", { name: "Run generate_config" }))
+        .toBeVisible();
+      expect(component.getByText("Checks").query()).toBeNull();
+      expect(getObjectPermissions).not.toHaveBeenCalled();
+      expect(checkDefinitionRequests()).toEqual([]);
     });
 
     test("stays hidden on a branch where check instances are denied, while Generators shows", async () => {
