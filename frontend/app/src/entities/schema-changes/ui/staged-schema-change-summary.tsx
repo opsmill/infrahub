@@ -1,4 +1,4 @@
-import { buttonVariants, LinkButton } from "@infrahub/ui";
+import { buttonVariants } from "@infrahub/ui";
 import type React from "react";
 
 import { SchemaChangeApplicationStatus } from "@/shared/api/graphql/generated/types";
@@ -22,6 +22,10 @@ import {
   getDataEffect,
   getImpactMigrations,
 } from "@/entities/schema-changes/domain/rules/staged-schema-change";
+import {
+  CalculationStage,
+  CalculationTaskLink,
+} from "@/entities/schema-changes/ui/impact-calculation";
 import { useGetStagedApplyProgress } from "@/entities/schema-changes/ui/queries/get-staged-apply-progress.query";
 import {
   getEffectGroupTitleId,
@@ -37,7 +41,6 @@ import {
   SummaryRow,
 } from "@/entities/schema-changes/ui/schema-change-summary-parts";
 import { RecalculateImpactButton } from "@/entities/schema-changes/ui/staged-schema-change-actions";
-import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
 
 /** The ID of the section that lists the validations of the impact, which the summary links to. */
 export const IMPACT_VALIDATIONS_ID = "schema-change-impact-validations";
@@ -155,23 +158,19 @@ function getStatusContent(
       };
     case "CALCULATING":
       return {
-        title,
+        title: (
+          <>
+            {title}
+            <CalculationStage calculation={impact} />
+          </>
+        ),
         sentence: <>Nothing changes on {branch} while Infrahub calculates it.</>,
       };
     case "IMPACT_FAILED":
       return {
         title,
         sentence: impact?.error,
-        action: impact?.task_id && (
-          <LinkButton
-            variant="outline"
-            size="xs"
-            className="shrink-0"
-            href={getTaskDetailsUrl(impact.task_id)}
-          >
-            View the task log
-          </LinkButton>
-        ),
+        action: <CalculationTaskLink calculation={impact} />,
       };
     case "INVALID": {
       const invalidCount = impact?.invalid_operations.length ?? 0;

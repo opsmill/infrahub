@@ -91,6 +91,7 @@ const SCHEMA_CHANGE = graphql(
           impact {
             id
             status
+            stage
             calculated_at
             data_changed
             out_of_date

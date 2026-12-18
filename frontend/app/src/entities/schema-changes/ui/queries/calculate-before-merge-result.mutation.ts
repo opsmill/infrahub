@@ -8,9 +8,9 @@ export function useCalculateBeforeMergeResult() {
 
   return useMutation({
     mutationFn: calculateBeforeMergeResult,
-    onSuccess: (_data, { branch }) =>
+    onSuccess: (_data, { branchName }) =>
       queryClient.invalidateQueries({
-        queryKey: schemaChangesQueryKeys.beforeMerge({ branchName: branch }),
+        queryKey: schemaChangesQueryKeys.beforeMerge({ branchName }),
       }),
   });
 }

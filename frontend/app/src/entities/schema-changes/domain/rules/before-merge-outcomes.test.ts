@@ -9,7 +9,7 @@ import {
   generateWouldFailStepWire,
 } from "../../../../../tests/fake/before-merge-result";
 import { generateSchemaChangeOperation } from "../../../../../tests/fake/schema-change";
-import { countMergeOutcomes, countStepOperations } from "./before-merge-outcomes";
+import { countMergeOutcomes } from "./before-merge-outcomes";
 
 function result(...args: Parameters<typeof generateBeforeMergeResultWire>) {
   return mapToBeforeMergeResult(generateBeforeMergeResultWire(...args));
@@ -28,7 +28,7 @@ const deletingMigration = generateBeforeMergeMigrationWire({
   causes: [{ cause: "STATED", position: 0 }],
 });
 
-// The example result of the static before-merge data: a failure, a pass, a deletion and a skipped step.
+// A result with a failure, a pass, a deletion and a skipped step.
 const MAIN_RESULT = result({}, [
   generateWouldFailStepWire({ id: "step-1", position: 0 }),
   generateBeforeMergeStepWire({
@@ -73,39 +73,22 @@ const MAIN_RESULT = result({}, [
   }),
 ]);
 
-describe("countStepOperations", () => {
-  test("takes the operation count of the schema change when it is known", () => {
-    // GIVEN
-    const [step] = MAIN_RESULT.steps.items;
-    if (!step) throw new Error("The result has no step");
-
-    // WHEN
-    const count = countStepOperations(step, 4);
-
-    // THEN
-    expect(count).toBe(4);
-  });
-
-  test("counts at least every position that the step names when the count is not known or lower", () => {
-    // GIVEN
-    const step = MAIN_RESULT.steps.items[1];
-    if (!step) throw new Error("The result has no second step");
-
-    // WHEN
-    const counts = [countStepOperations(step, undefined), countStepOperations(step, 1)];
-
-    // THEN
-    expect(counts).toEqual([3, 3]);
-  });
-});
+// The number of operations of the schema change of each step of the main result.
+const MAIN_OPERATION_COUNTS: Record<string, number> = {
+  "step-1": 1,
+  "step-2": 3,
+  "step-3": 1,
+  "step-4": 2,
+};
+const mainOperationCount = (step: { id: string }) => MAIN_OPERATION_COUNTS[step.id];
 
 describe("countMergeOutcomes", () => {
   test("sorts every operation of every step by its outcome, and the counts add up to the total", () => {
     // GIVEN
-    const unknownOperationCount = () => undefined;
+    const operationCount = mainOperationCount;
 
     // WHEN
-    const outcomes = countMergeOutcomes(MAIN_RESULT, unknownOperationCount);
+    const outcomes = countMergeOutcomes(MAIN_RESULT, operationCount);
 
     // THEN
     expect(countsOf(outcomes)).toEqual({
@@ -118,11 +101,13 @@ describe("countMergeOutcomes", () => {
     });
     expect(outcomes.total).toBe(7);
     expect(outcomes.isPartial).toBe(false);
+    expect(outcomes.uncountedStepCount).toBe(0);
   });
 
   test("counts an operation that the result does not name as one that changes no data", () => {
     // GIVEN
-    const operationCount = (step: { id: string }) => (step.id === "step-1" ? 3 : undefined);
+    const operationCount = (step: { id: string }) =>
+      step.id === "step-1" ? 3 : mainOperationCount(step);
 
     // WHEN
     const outcomes = countMergeOutcomes(MAIN_RESULT, operationCount);
@@ -132,12 +117,25 @@ describe("countMergeOutcomes", () => {
     expect(outcomes.total).toBe(9);
   });
 
-  test("counts the objects that would fail and the migrations of an outcome once each", () => {
+  test("leaves out and counts apart the steps whose number of operations is not known", () => {
     // GIVEN
-    const unknownOperationCount = () => undefined;
+    const operationCount = (step: { id: string }) =>
+      step.id === "step-4" ? undefined : mainOperationCount(step);
 
     // WHEN
-    const outcomes = countMergeOutcomes(MAIN_RESULT, unknownOperationCount);
+    const outcomes = countMergeOutcomes(MAIN_RESULT, operationCount);
+
+    // THEN
+    expect(outcomes.total).toBe(5);
+    expect(outcomes.uncountedStepCount).toBe(1);
+  });
+
+  test("counts the objects that would fail and the migrations of an outcome once each", () => {
+    // GIVEN
+    const operationCount = mainOperationCount;
+
+    // WHEN
+    const outcomes = countMergeOutcomes(MAIN_RESULT, operationCount);
 
     // THEN
     const byOutcome = Object.fromEntries(outcomes.counts.map((count) => [count.outcome, count]));
@@ -149,10 +147,10 @@ describe("countMergeOutcomes", () => {
 
   test("lists the operations of an outcome in the order the merge applies them", () => {
     // GIVEN
-    const unknownOperationCount = () => undefined;
+    const operationCount = mainOperationCount;
 
     // WHEN
-    const outcomes = countMergeOutcomes(MAIN_RESULT, unknownOperationCount);
+    const outcomes = countMergeOutcomes(MAIN_RESULT, operationCount);
 
     // THEN
     const notChecked = outcomes.counts.find(({ outcome }) => outcome === "NOT_CHECKED");

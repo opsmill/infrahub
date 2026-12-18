@@ -8,6 +8,8 @@ import {
   generateBeforeMergeMigrationWire,
   generateBeforeMergeResultWire,
   generateBeforeMergeStepWire,
+  generateBeforeMergeValidationWire,
+  generateMainOnBranchStepWire,
   generateWouldFailStepWire,
 } from "../../../../../tests/fake/before-merge-result";
 import {
@@ -15,7 +17,10 @@ import {
   generateSummaryWire,
 } from "../../../../../tests/fake/schema-change";
 import {
+  countResultFailingNodes,
   findListedRevision,
+  getFailedDataValidations,
+  getMainChangesOnBranch,
   getMergeCheckState,
   getMergeStop,
   getOperationOnMain,
@@ -81,6 +86,36 @@ describe("getMergeCheckState", () => {
     // THEN
     expect(states).toEqual(["WOULD_FAIL", "PASSES"]);
   });
+
+  test("says the merge would fail when a data validation did not pass, and counts its objects", () => {
+    // GIVEN
+    const failingData = result({
+      data_validations: {
+        count: 2,
+        edges: [
+          { node: generateBeforeMergeValidationWire({ id: "data-1" }) },
+          {
+            node: generateBeforeMergeValidationWire({
+              id: "data-2",
+              position: 1,
+              constraint_name: "node.uniqueness_constraints.update",
+              result: "FAILED",
+              causes: [],
+              failing_nodes: { count: 2, hidden_count: 0, total: 2, edges: [] },
+            }),
+          },
+        ],
+      },
+    });
+
+    // WHEN
+    const state = getMergeCheckState(failingData);
+
+    // THEN
+    expect(state).toBe("WOULD_FAIL");
+    expect(countResultFailingNodes(failingData)).toBe(2);
+    expect(getFailedDataValidations(failingData).map(({ id }) => id)).toEqual(["data-2"]);
+  });
 });
 
 describe("getRevisionOnMain", () => {
@@ -121,24 +156,10 @@ describe("getRevisionOnMain", () => {
     expect(onMain?.failingNodes).toBe(37);
   });
 
-  test("finds the step of the revision by its branch and version", () => {
+  test("finds the step of the revision by its ID only", () => {
     // GIVEN
     const step = generateBeforeMergeStepWire({
-      status: "SKIPPED",
       schema_change: { id: "other-id", branch: "add-serial", version: 2 },
-    });
-
-    // WHEN
-    const onMain = getRevisionOnMain(result({}, [step]), REVISION);
-
-    // THEN
-    expect(onMain?.state).toBe("LEFT_OUT");
-  });
-
-  test("does not take the step of a revision of another branch with the same version", () => {
-    // GIVEN
-    const step = generateBeforeMergeStepWire({
-      schema_change: { id: "other-id", branch: "main", version: 2 },
     });
 
     // WHEN
@@ -334,20 +355,59 @@ describe("getMergeStop", () => {
     expect(stop?.total).toBeNull();
   });
 
-  test("finds no stop for a passing, running or missing check, or a schema change of main", () => {
+  test("finds no stop for a passing, running or missing check", () => {
     // GIVEN
     const results = [
       null,
       result({}, [step(0, "PASSES", 1)]),
       result({ status: "RUNNING" }, [step(0, "WOULD_FAIL", 1)]),
-      result({}, [{ ...step(0, "WOULD_FAIL", 1), direction: "DEFAULT_ON_BRANCH" }]),
     ];
 
     // WHEN
     const stops = results.map(getMergeStop);
 
     // THEN
-    expect(stops).toEqual([null, null, null, null]);
+    expect(stops).toEqual([null, null, null]);
+  });
+
+  test("stops at a refused schema change of main and counts every schema change after it that is not checked", () => {
+    // GIVEN
+    const refusedOnMain = result({}, [
+      generateMainOnBranchStepWire({ id: "main-1", position: 0 }),
+      generateMainOnBranchStepWire({ id: "main-2", position: 1, status: "CONFLICT" }),
+      step(2, "NOT_CHECKED", 1),
+      step(3, "NOT_CHECKED", 2),
+    ]);
+
+    // WHEN
+    const stop = getMergeStop(refusedOnMain);
+
+    // THEN
+    expect(stop?.step.id).toBe("main-2");
+    expect(stop?.side).toBe("MAIN");
+    expect(stop?.place).toBe(2);
+    expect(stop?.total).toBe(2);
+    expect(stop?.notCheckedAfter).toBe(2);
+  });
+});
+
+describe("getMainChangesOnBranch", () => {
+  test("lists the schema changes of main that the merge runs on the branch, in order, with their migrations", () => {
+    // GIVEN
+    const withMainSteps = result({}, [
+      generateBeforeMergeStepWire({ id: "branch-1", position: 2 }),
+      generateMainOnBranchStepWire({ id: "main-2", position: 1 }),
+      generateMainOnBranchStepWire({ id: "main-1", position: 0 }),
+    ]);
+
+    // WHEN
+    const onBranch = getMainChangesOnBranch(withMainSteps);
+
+    // THEN
+    expect(onBranch.steps.map(({ id }) => id)).toEqual(["main-1", "main-2"]);
+    expect(onBranch.migrationCount).toBe(2);
+    expect(onBranch.migrations).toHaveLength(2);
+    expect(onBranch.isPartial).toBe(false);
   });
 });
 
@@ -359,22 +419,13 @@ describe("findListedRevision", () => {
 
   test.each([
     ["by its ID", { id: "change-1", branch: "add-serial", version: 9 }, "change-1"],
-    [
-      "by its version on the branch",
-      { id: "other-id", branch: "add-serial", version: 2 },
-      "change-2",
-    ],
-    [
-      "not by the version of another branch",
-      { id: "other-id", branch: "main", version: 2 },
-      undefined,
-    ],
+    ["not by its version", { id: "other-id", branch: "add-serial", version: 2 }, undefined],
   ])("finds the schema change of a step %s", (_, schemaChange, expectedId) => {
     // GIVEN
     const step = onlyStep({}, [generateBeforeMergeStepWire({ schema_change: schemaChange })]);
 
     // WHEN
-    const listed = findListedRevision(step, LISTED, "add-serial");
+    const listed = findListedRevision(step, LISTED);
 
     // THEN
     expect(listed?.id).toBe(expectedId);

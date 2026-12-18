@@ -122,6 +122,7 @@ export const generateImpactStepWire = (
 export const generateImpactWire = (overrides: Partial<ImpactWire> = {}): ImpactWire => ({
   id: "impact-1",
   status: "DONE",
+  stage: null,
   calculated_at: "2026-12-15T09:00:00Z",
   data_changed: false,
   out_of_date: false,

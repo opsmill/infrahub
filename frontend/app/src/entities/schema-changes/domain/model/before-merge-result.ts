@@ -1,11 +1,11 @@
 import type {
-  SchemaChangeImpactStatus,
   SchemaChangeMigrationCause,
   SchemaChangeStepDirection,
   SchemaChangeStepStatus,
 } from "@/shared/api/graphql/generated/types";
 
 import type {
+  ImpactCalculation,
   LeftOutOperation,
   Page,
   SchemaChangeMigration,
@@ -18,7 +18,7 @@ export interface CausedMigration {
 }
 
 export interface BeforeMergeValidation extends SchemaChangeValidation {
-  /** The order of the validation in its step, which selects it when the next failing objects load. */
+  /** The order of the validation in its step or among the data validations, which selects it when the next failing objects load. */
   position: number;
 }
 
@@ -31,6 +31,8 @@ export interface BeforeMergeStep {
   status: SchemaChangeStepStatus;
   /** Why the merge would refuse the schema change, for a step in conflict. */
   error: string | null;
+  /** The summary of the schema change, kept when the schema change is deleted. */
+  summary: string;
   /** The revision that the schema change would get on the default branch. */
   target_version: number | null;
   schema_change: { id: string; branch: string; version: number | null } | null;
@@ -40,15 +42,10 @@ export interface BeforeMergeStep {
 }
 
 /** What a merge of the branch into the default branch would do, as last checked. */
-export interface BeforeMergeResult {
-  id: string;
-  status: SchemaChangeImpactStatus;
-  /** When the check started reading the branch. */
-  calculated_at: string;
-  /** Whether the schema of either branch changed, or the branch was rebased, after the check; null while it runs or when it failed. */
-  out_of_date: boolean | null;
-  error: string | null;
+export interface BeforeMergeResult extends ImpactCalculation {
   /** Why the merge as a whole would be refused; empty when it would not. */
   refusals: string[];
   steps: Page<BeforeMergeStep>;
+  /** The constraints that the data changes of the branch raise, which belong to no schema change. */
+  data_validations: Page<BeforeMergeValidation>;
 }

@@ -3,8 +3,10 @@ import { Spinner } from "@infrahub/ui";
 import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { Icon } from "@/shared/components/display/icon";
+import { Link } from "@/shared/components/ui/link";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
+import { pluralize } from "@/shared/utils/string";
 
 import type {
   BeforeMergeResult,
@@ -26,9 +28,16 @@ import {
   CheckMergeButton,
   CheckMergeStartError,
 } from "@/entities/schema-changes/ui/check-merge-button";
+import { DataValidationsOnMain } from "@/entities/schema-changes/ui/data-validations-on-main";
 import { useMergeIntoMain } from "@/entities/schema-changes/ui/hooks/use-merge-into-main";
 import { useRefreshUntilStarted } from "@/entities/schema-changes/ui/hooks/use-refresh-until-started";
+import { useSchemaChangeLink } from "@/entities/schema-changes/ui/hooks/use-schema-change-link";
 import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/use-selected-schema-change-id";
+import {
+  CalculationStage,
+  CalculationTaskLink,
+} from "@/entities/schema-changes/ui/impact-calculation";
+import { MainChangesOnBranch } from "@/entities/schema-changes/ui/main-changes-on-branch";
 import { BandMergeAttempt } from "@/entities/schema-changes/ui/merge-attempt";
 import {
   MergeOutcomeBar,
@@ -47,10 +56,12 @@ import {
   BEFORE_MERGE_RESULT_START_TIMEOUT_MS,
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import {
+  getCheckNotStartedText,
   getMergeCheckTitle,
   getMergeStopPlace,
   getMergeStopVersion,
   getNotCheckedAfterText,
+  getOutOfDateText,
   MERGE_CHECK_LOOK,
   OUT_OF_DATE_LOOK,
 } from "@/entities/schema-changes/ui/result-on-main.view";
@@ -64,6 +75,7 @@ import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-chan
 interface MergeStopTextProps {
   stop: MergeStop;
   branchName: string;
+  mainBranchName: string;
 }
 
 /** The place where the merge would stop, out of the applied schema changes of the branch as the history counts them. */
@@ -72,13 +84,36 @@ function MergeStopPlace({ stop, branchName }: { stop: MergeStop; branchName: str
   return getMergeStopPlace(stop, count ?? stop.total);
 }
 
+/** The version of a schema change of the default branch where the merge would stop, linked to its page. */
+function MainStopVersion({ stop, version }: { stop: MergeStop; version: string }) {
+  const change = stop.step.schema_change;
+  const href = useSchemaChangeLink(change?.id ?? "", change?.branch ?? "");
+  return (
+    <Link to={href} className="font-mono">
+      {version}
+    </Link>
+  );
+}
+
 /** Where the merge would stop, with the version of that schema change selecting it when the history lists it. */
-function MergeStopText({ stop, branchName }: MergeStopTextProps) {
+function MergeStopText({ stop, branchName, mainBranchName }: MergeStopTextProps) {
   const [, setSelectedId] = useSelectedSchemaChangeId();
   const changes = useLoadedSchemaChanges();
-  const listed = findListedRevision(stop.step, changes, branchName);
+  const listed = findListedRevision(stop.step, changes);
   const version = getMergeStopVersion(stop);
   const notChecked = getNotCheckedAfterText(stop);
+
+  if (stop.side === "MAIN") {
+    return (
+      <>
+        {` · stops at ${mainBranchName}'s schema change `}
+        {version && <MainStopVersion stop={stop} version={version} />}
+        {version && ", "}
+        {getMergeStopPlace(stop, stop.total)}
+        {notChecked && `; ${notChecked}`}
+      </>
+    );
+  }
 
   return (
     <>
@@ -123,7 +158,7 @@ function MergeOutcomes({ result, branchName, mainBranchName }: OutcomesProps) {
   }
 
   const getRevisionId = (step: BeforeMergeStep): string | null => {
-    const listed = findListedRevision(step, changes, branchName);
+    const listed = findListedRevision(step, changes);
     if (listed) return listed.id;
     const id = step.schema_change?.id;
     return id && operationCounts.data?.has(id) ? id : null;
@@ -133,9 +168,9 @@ function MergeOutcomes({ result, branchName, mainBranchName }: OutcomesProps) {
     result,
     (step) =>
       (step.schema_change && operationCounts.data?.get(step.schema_change.id)) ??
-      findListedRevision(step, changes, branchName)?.operation_count
+      findListedRevision(step, changes)?.operation_count
   );
-  if (outcomes.total === 0) return null;
+  if (outcomes.total === 0 && outcomes.uncountedStepCount === 0) return null;
 
   const select = ({ operations }: MergeOutcomeCount) => {
     for (const { step, position } of operations) {
@@ -154,6 +189,12 @@ function MergeOutcomes({ result, branchName, mainBranchName }: OutcomesProps) {
         <p className="text-foreground-muted text-xs">
           Counts the operations of the first {result.steps.items.length} of the {result.steps.count}{" "}
           schema changes of the merge.
+        </p>
+      )}
+      {outcomes.uncountedStepCount > 0 && (
+        <p className="text-foreground-muted text-xs">
+          Leaves out the operations of {pluralize(outcomes.uncountedStepCount, "schema change")}{" "}
+          whose operations could not be read.
         </p>
       )}
     </div>
@@ -194,6 +235,7 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
     refetch,
   } = useGetBeforeMergeResult({ branchName }, { enabled: isOpen });
   const calculate = useCalculateBeforeMergeResult();
+  const isNotStarted = calculate.data?.started === false;
   const { waitForStart, isWaiting: isWaitingForCheck } = useRefreshUntilStarted({
     mark: `${result?.status ?? ""} ${result?.calculated_at ?? ""}`,
     queryKey: schemaChangesQueryKeys.beforeMerge({ branchName }),
@@ -259,7 +301,8 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
             )}
             <span>
               {getMergeCheckTitle(state, result, main)}
-              {stop && <MergeStopText stop={stop} branchName={branchName} />}
+              <CalculationStage calculation={result} />
+              {stop && <MergeStopText stop={stop} branchName={branchName} mainBranchName={main} />}
               {state === "PASSES" &&
                 lastMerge &&
                 isCheckedAfterAttempt(result?.calculated_at, lastMerge) &&
@@ -271,8 +314,13 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
               {refusal}
             </span>
           ))}
-          {state === "CHECK_FAILED" && result?.error && (
-            <span className="break-words pl-5.5 text-foreground-muted">{result.error}</span>
+          {state === "CHECK_FAILED" && (result?.error || result?.task_id) && (
+            <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 pl-5.5">
+              {result.error && (
+                <span className="break-words text-foreground-muted">{result.error}</span>
+              )}
+              <CalculationTaskLink calculation={result} />
+            </span>
           )}
           {state === "NOT_CHECKED" && (
             <span className="pl-5.5 text-foreground-muted">
@@ -291,11 +339,15 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
                 aria-hidden="true"
                 className="mt-0.5 size-4 shrink-0"
               />
-              Out of date: the schema of {branchName} or {main} changed, or {branchName} was
-              rebased, after this check.
+              {getOutOfDateText(branchName, main)}
             </span>
           )}
           {calculate.error && <CheckMergeStartError error={calculate.error} />}
+          {isNotStarted && (
+            <span role="status" className="break-words text-foreground-muted">
+              {getCheckNotStartedText(branchName)}
+            </span>
+          )}
         </div>
         <div className="ml-auto inline-flex items-center gap-3">
           {result && (
@@ -313,7 +365,16 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
             <CheckMergeButton
               result={result}
               isPending={calculate.isPending || isWaitingForCheck}
-              onPress={() => calculate.mutate({ branch: branchName }, { onSuccess: waitForStart })}
+              onPress={() =>
+                calculate.mutate(
+                  { branchName },
+                  {
+                    onSuccess: ({ started }) => {
+                      if (started) waitForStart();
+                    },
+                  }
+                )
+              }
             />
           )}
         </div>
@@ -323,7 +384,11 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
       ) : (
         result &&
         result.status === SchemaChangeImpactStatus.DONE && (
-          <MergeOutcomes result={result} branchName={branchName} mainBranchName={main} />
+          <>
+            <MergeOutcomes result={result} branchName={branchName} mainBranchName={main} />
+            <DataValidationsOnMain result={result} branchName={branchName} mainBranchName={main} />
+            <MainChangesOnBranch result={result} branchName={branchName} mainBranchName={main} />
+          </>
         )
       )}
       <BandMergeAttempt branchName={branchName} mainBranchName={main} />

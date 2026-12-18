@@ -3,6 +3,7 @@ import type React from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { renderHook } from "vitest-browser-react";
 
+import { getBeforeMergeDataValidationsFromApi } from "@/entities/schema-changes/api/get-before-merge-data-validations-from-api";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
 
@@ -10,9 +11,11 @@ import {
   generateBeforeMergeResultApiResult,
   generateBeforeMergeResultWire,
   generateBeforeMergeStepWire,
+  generateBeforeMergeValidationWire,
 } from "../../../../../tests/fake/before-merge-result";
 
 vi.mock("@/entities/schema-changes/api/get-before-merge-result-from-api");
+vi.mock("@/entities/schema-changes/api/get-before-merge-data-validations-from-api");
 
 const STEP_COUNT = 120;
 const PAGE_SIZE = 50;
@@ -99,5 +102,47 @@ describe("useGetBeforeMergeResult", () => {
     // THEN
     await expect.poll(() => result.current.error?.message).toBe("The server is unavailable");
     expect(result.current.data?.steps.items).toHaveLength(PAGE_SIZE);
+  });
+
+  test("adds the data validations of every other page to the result", async () => {
+    // GIVEN
+    const validationCount = 70;
+    const validations = Array.from({ length: validationCount }, (_, position) => ({
+      node: generateBeforeMergeValidationWire({ id: `data-${position}`, position, causes: [] }),
+    }));
+    vi.mocked(getBeforeMergeResultFromApi).mockResolvedValue(
+      generateBeforeMergeResultApiResult(
+        generateBeforeMergeResultWire({
+          data_validations: { count: validationCount, edges: validations.slice(0, PAGE_SIZE) },
+        })
+      )
+    );
+    vi.mocked(getBeforeMergeDataValidationsFromApi).mockImplementation(
+      async ({ offset, limit }) => ({
+        data: {
+          InfrahubSchemaChangeBeforeMergeResult: {
+            id: "before-merge-1",
+            data_validations: {
+              count: validationCount,
+              edges: validations.slice(offset, offset + limit),
+            },
+          },
+        },
+      })
+    );
+
+    // WHEN
+    const { result } = await renderHook(
+      () => useGetBeforeMergeResult({ branchName: "add-serial" }, { enabled: true }),
+      { wrapper }
+    );
+
+    // THEN
+    await expect
+      .poll(() => result.current.data?.data_validations.items.length)
+      .toBe(validationCount);
+    expect(
+      vi.mocked(getBeforeMergeDataValidationsFromApi).mock.calls.map(([{ offset }]) => offset)
+    ).toEqual([PAGE_SIZE]);
   });
 });

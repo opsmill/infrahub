@@ -52,12 +52,11 @@ export function useResultOnMain(): ResultOnMain | null {
 
 /** What the merge into the default branch would do with a revision of the branch, or null when the view shows nothing. */
 export function useRevisionOnMain(
-  revision: Pick<SchemaChangeSummary, "id" | "version" | "status">,
-  branchName: string
+  revision: Pick<SchemaChangeSummary, "id" | "status">
 ): (RevisionOnMain & { mainBranchName: string; result: BeforeMergeResult | null }) | null {
   const resultOnMain = useResultOnMain();
   if (!resultOnMain) return null;
 
-  const onMain = getRevisionOnMain(resultOnMain.result, { ...revision, branch: branchName });
+  const onMain = getRevisionOnMain(resultOnMain.result, revision);
   return onMain ? { ...onMain, ...resultOnMain } : null;
 }

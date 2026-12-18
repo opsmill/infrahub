@@ -9,10 +9,7 @@ import type {
   MergeApplication,
   MergeApplicationStep,
 } from "@/entities/schema-changes/domain/model/merge-application";
-import type {
-  SchemaChangeMigration,
-  SchemaChangeSummary,
-} from "@/entities/schema-changes/domain/model/schema-change";
+import type { SchemaChangeMigration } from "@/entities/schema-changes/domain/model/schema-change";
 import { isFailedValidation } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 
 /** Where a merge that did not change the default branch stopped. */
@@ -91,26 +88,15 @@ export function getNotAppliedMigrations(
   return migrations.filter((migration) => NOT_APPLIED_MIGRATION_STATUSES.has(migration.status));
 }
 
-type Revision = Pick<SchemaChangeSummary, "id" | "version">;
-
-/**
- * The step of the merge that applies a revision of the branch to the default branch: by the ID of
- * the revision, or by its branch and version.
- */
+/** The step of the merge that applies a revision of the branch to the default branch, by the ID of the revision. */
 export function findRevisionMergeStep(
   application: MergeApplication,
-  revision: Revision,
-  branchName: string
+  revisionId: string
 ): MergeApplicationStep | null {
   return (
     application.steps.items.find(
       ({ direction, schema_change: change }) =>
-        direction === SchemaChangeStepDirection.BRANCH_ON_DEFAULT &&
-        !!change &&
-        (change.id === revision.id ||
-          (change.branch === branchName &&
-            change.version !== null &&
-            change.version === revision.version))
+        direction === SchemaChangeStepDirection.BRANCH_ON_DEFAULT && change?.id === revisionId
     ) ?? null
   );
 }

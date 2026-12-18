@@ -14,15 +14,27 @@ const BEFORE_MERGE_RESULT = graphql(
     $stepsOffset: Int
     $migrationsLimit: Int
     $validationsLimit: Int
+    $dataValidationsLimit: Int
     $failingNodesLimit: Int
   ) {
     InfrahubSchemaChangeBeforeMergeResult {
       id
       status
+      stage
       calculated_at
       out_of_date
       error
+      task_id
       refusals
+      data_validations(limit: $dataValidationsLimit) {
+        count
+        edges {
+          node {
+            position
+            ...SchemaChangeValidationFields
+          }
+        }
+      }
       steps(limit: $stepsLimit, offset: $stepsOffset) {
         count
         edges {
@@ -32,6 +44,7 @@ const BEFORE_MERGE_RESULT = graphql(
             direction
             status
             error
+            summary
             target_version
             schema_change {
               id
@@ -81,6 +94,7 @@ export interface GetBeforeMergeResultFromApiParams extends BranchContextParams {
   stepsOffset: number;
   migrationsLimit: number;
   validationsLimit: number;
+  dataValidationsLimit: number;
   failingNodesLimit: number;
 }
 

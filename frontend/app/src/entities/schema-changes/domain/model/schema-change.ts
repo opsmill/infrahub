@@ -174,17 +174,24 @@ export interface ImpactStep {
 }
 
 /** What a staged schema change would do to the data of its branch, calculated without applying it. */
-export interface SchemaChangeImpact {
+/** The calculation that a staged impact and a check of a merge share. */
+export interface ImpactCalculation {
   id: string;
   status: SchemaChangeImpactStatus;
+  /** When the calculation started reading the branch. */
   calculated_at: string;
-  /** Whether nodes of the kinds that the impact reads changed after it was calculated; null when not known. */
-  data_changed: boolean | null;
-  /** Whether the schema of the branch changed after the impact was calculated; null when not known. */
+  /** What a running calculation is doing, such as "Updating the diff of the branch"; null once it ended. */
+  stage: string | null;
+  /** Whether a change after the calculation makes it out of date; null while it runs or when it failed. */
   out_of_date: boolean | null;
   error: string | null;
-  /** The task that calculates the impact, whose log holds the details of a failed calculation; null when none started. */
+  /** The task that runs the calculation, whose log holds the details of a failed one; null when none is known. */
   task_id: string | null;
+}
+
+export interface SchemaChangeImpact extends ImpactCalculation {
+  /** Whether nodes of the kinds that the impact reads changed after it was calculated; null when not known. */
+  data_changed: boolean | null;
   schema_error: string | null;
   invalid_operations: InvalidOperation[];
   steps: Page<ImpactStep>;

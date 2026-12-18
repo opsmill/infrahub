@@ -1,3 +1,4 @@
+import type { BeforeMergeDataFailingNodesResponse } from "@/entities/schema-changes/api/get-before-merge-data-failing-nodes-from-api";
 import type { BeforeMergeFailingNodesResponse } from "@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api";
 import type { BeforeMergeResultResponse } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
 
@@ -55,6 +56,7 @@ export const generateBeforeMergeStepWire = (overrides: Partial<StepWire> = {}): 
   direction: "BRANCH_ON_DEFAULT",
   status: "PASSES",
   error: null,
+  summary: "Add serial to InfraDevice",
   target_version: 14,
   schema_change: { id: "change-2", branch: "add-serial", version: 2 },
   left_out_operations: [],
@@ -95,12 +97,51 @@ export const generateBeforeMergeResultWire = (
 ): ResultWire => ({
   id: "before-merge-1",
   status: "DONE",
+  stage: null,
   calculated_at: "2026-12-15T09:00:00Z",
   out_of_date: false,
   error: null,
+  task_id: "before-merge-task-1",
   refusals: [],
   steps: { count: steps.length, edges: steps.map((node) => ({ node })) },
+  data_validations: { count: 0, edges: [] },
   ...overrides,
+});
+
+/** A step that runs a schema change of the default branch on the objects that came from the branch. */
+export const generateMainOnBranchStepWire = (overrides: Partial<StepWire> = {}): StepWire =>
+  generateBeforeMergeStepWire({
+    id: "before-merge-main-step-1",
+    direction: "DEFAULT_ON_BRANCH",
+    summary: "Add role to InfraDevice",
+    target_version: null,
+    schema_change: { id: "main-change-7", branch: "main", version: 7 },
+    migrations: { count: 1, edges: [{ node: generateBeforeMergeMigrationWire() }] },
+    ...overrides,
+  });
+
+export const generateBeforeMergeDataFailingNodesApiResult = (
+  nodes: FailingNodeWire[],
+  count: number
+) => ({
+  data: {
+    InfrahubSchemaChangeBeforeMergeResult: {
+      data_validations: {
+        edges: [
+          {
+            node: {
+              failing_nodes: {
+                count,
+                hidden_count: 0,
+                total: count,
+                edges: nodes.map((node) => ({ node })),
+              },
+            },
+          },
+        ],
+      },
+    },
+  } satisfies BeforeMergeDataFailingNodesResponse,
 });
 
 export const generateBeforeMergeResultApiResult = (wire: ResultWire | null) => ({

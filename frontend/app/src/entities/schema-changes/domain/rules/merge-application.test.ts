@@ -128,19 +128,18 @@ describe("getNotAppliedMigrations", () => {
 });
 
 describe("findRevisionMergeStep", () => {
-  test("finds the step of a revision of the branch by its ID, or by its branch and version", () => {
+  test("finds the step of a revision of the branch by its ID only", () => {
     // GIVEN
     const application = map(ROLLED_BACK_IN_FINAL_CHECK);
 
     // WHEN
     const steps = [
-      findRevisionMergeStep(application, { id: "change-2", version: 2 }, "asset-tag-unique"),
-      findRevisionMergeStep(application, { id: "other-id", version: 1 }, "asset-tag-unique"),
-      findRevisionMergeStep(application, { id: "x", version: 9 }, "asset-tag-unique"),
+      findRevisionMergeStep(application, "change-2"),
+      findRevisionMergeStep(application, "other-id"),
     ];
 
     // THEN
-    expect(steps.map((step) => step?.id ?? null)).toEqual(["merge-step-2", "merge-step-1", null]);
+    expect(steps.map((step) => step?.id ?? null)).toEqual(["merge-step-2", null]);
   });
 
   test("does not take a step that applies a schema change of the default branch to the branch", () => {
@@ -155,7 +154,7 @@ describe("findRevisionMergeStep", () => {
     );
 
     // WHEN
-    const step = findRevisionMergeStep(application, { id: "change-1", version: 1 }, "main");
+    const step = findRevisionMergeStep(application, "change-1");
 
     // THEN
     expect(step).toBeNull();

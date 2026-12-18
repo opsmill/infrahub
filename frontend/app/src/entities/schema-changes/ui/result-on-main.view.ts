@@ -1,6 +1,11 @@
 import { pluralize } from "@/shared/utils/string";
 
 import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
+import type { SchemaChangeMigration } from "@/entities/schema-changes/domain/model/schema-change";
+import type {
+  DataEffect,
+  DeletedUnit,
+} from "@/entities/schema-changes/domain/model/staged-schema-change";
 import type {
   MergeOutcome,
   MergeOutcomeCount,
@@ -173,6 +178,16 @@ export function getMergeStopPlace({ place }: MergeStop, total: number | null): s
   return total === null ? `schema change ${place}` : `${place} of ${total}`;
 }
 
+/** Why a check of the merge may be out of date: the events after which the API marks it so. */
+export function getOutOfDateText(branchName: string, mainBranchName: string): string {
+  return `Out of date: after this check, the schema of ${branchName} or ${mainBranchName} changed, ${branchName} was rebased, a schema was staged or discarded on ${branchName}, or the branch selected for a schema conflict changed.`;
+}
+
+/** Why pressing the button started no new check of the merge. */
+export function getCheckNotStartedText(branchName: string): string {
+  return `No new check started: a check of ${branchName} is already waiting or running, or ${branchName} is merging.`;
+}
+
 /** What the check left after the schema change where the merge would stop, or null when it checked all of them. */
 export function getNotCheckedAfterText({ notCheckedAfter }: MergeStop): string | null {
   if (notCheckedAfter === 0) return null;
@@ -193,4 +208,22 @@ export function getSectionDetail(count: MergeOutcomeCount): string {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+const DELETED_UNITS: DeletedUnit[] = ["object", "value", "peer"];
+
+/** What planned migrations would do to the data, in a few words; null when they would change nothing and every one is counted. */
+export function getDataEffectText(
+  { changedNodes, deleted }: DataEffect,
+  migrations: Pick<SchemaChangeMigration, "kind_counts">[]
+): string | null {
+  const uncounted = migrations.filter(({ kind_counts }) => kind_counts === null).length;
+  const parts = [
+    changedNodes > 0 && `would change ${pluralize(changedNodes, "object")}`,
+    ...DELETED_UNITS.map(
+      (unit) => deleted[unit] > 0 && `would delete ${pluralize(deleted[unit], unit)}`
+    ),
+    uncounted > 0 && `${pluralize(uncounted, "migration")} not counted`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : null;
 }

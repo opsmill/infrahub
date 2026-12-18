@@ -46,17 +46,6 @@ export function getOperationOutcome(onMain: OperationOnMain): MergeOutcome {
   }
 }
 
-/** How many operations a step holds: the count of its schema change when known, and at least every position the step names. */
-export function countStepOperations(step: BeforeMergeStep, knownCount: number | undefined): number {
-  const positions = [
-    ...step.left_out_operations.map(({ operation }) => operation.position),
-    ...step.migrations.items.flatMap(({ causes }) => causes.map(({ position }) => position)),
-    ...step.validations.items.flatMap((validation) => validation.cause_positions),
-  ];
-  const named = positions.length > 0 ? Math.max(...positions) + 1 : 0;
-  return Math.max(knownCount ?? 0, named);
-}
-
 export interface MergeOutcomeOperation {
   step: BeforeMergeStep;
   position: number;
@@ -81,12 +70,15 @@ export interface MergeOutcomes {
   total: number;
   /** Whether the result holds schema changes on a page the view did not read, whose operations are not counted. */
   isPartial: boolean;
+  /** The schema changes of the branch whose number of operations is not known, so their operations are not counted. */
+  uncountedStepCount: number;
 }
 
 /**
  * The operations of every schema change of the branch that the merge would apply, by their outcome
  * on the default branch. The counts add up to the operations of the steps of the branch that the
- * view read; a step that runs a schema change of the default branch on the branch is not counted.
+ * view read and whose number of operations is known; a step that runs a schema change of the
+ * default branch on the branch is not counted.
  */
 export function countMergeOutcomes(
   result: BeforeMergeResult,
@@ -100,12 +92,17 @@ export function countMergeOutcomes(
   );
   const failedValidationIds = new Set<string>();
   let failingNodes = 0;
+  let uncountedStepCount = 0;
 
   const branchSteps = result.steps.items.filter(
     (step) => step.direction === SchemaChangeStepDirection.BRANCH_ON_DEFAULT
   );
   for (const step of branchSteps) {
-    const count = countStepOperations(step, getOperationCount(step));
+    const count = getOperationCount(step);
+    if (count === undefined) {
+      uncountedStepCount += 1;
+      continue;
+    }
     for (let position = 0; position < count; position++) {
       const onMain = getOperationOnMain(step, position);
       const outcome = getOperationOutcome(onMain);
@@ -137,5 +134,6 @@ export function countMergeOutcomes(
     counts,
     total: counts.reduce((sum, { operations: ofOutcome }) => sum + ofOutcome.length, 0),
     isPartial: result.steps.items.length < result.steps.count,
+    uncountedStepCount,
   };
 }

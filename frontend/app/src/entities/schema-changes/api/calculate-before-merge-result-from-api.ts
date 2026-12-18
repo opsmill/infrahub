@@ -1,30 +1,25 @@
 import { graphql, graphqlClient } from "@/shared/api/graphql/client";
+import type { BranchContextParams } from "@/shared/api/types";
 
 const CALCULATE_BEFORE_MERGE_RESULT = graphql(`
-  mutation CalculateSchemaChangeBeforeMergeResult($branch: String!) {
-    SchemaChangeBeforeMergeResultCalculate(data: { branch: $branch }) {
+  mutation CalculateSchemaChangeBeforeMergeResult {
+    SchemaChangeBeforeMergeResultCalculate {
       ok
       started
-      task {
-        id
-      }
     }
   }
 `);
 
-export interface CalculateBeforeMergeResultFromApiParams {
-  /** The branch whose merge into the default branch is checked. */
-  branch: string;
-}
+export type CalculateBeforeMergeResultFromApiParams = BranchContextParams;
 
+/** Starts the check of the merge into the default branch of the branch that the request is sent to. */
 export function calculateBeforeMergeResultFromApi({
-  branch,
+  branchName,
 }: CalculateBeforeMergeResultFromApiParams) {
   return graphqlClient.mutate({
     mutation: CALCULATE_BEFORE_MERGE_RESULT,
-    variables: { branch },
     context: {
-      branch,
+      branch: branchName,
       // The page tells the reader what failed.
       processErrorMessage: () => {},
     },

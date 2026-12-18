@@ -12,6 +12,7 @@ import type { SchemaChangeOperation } from "@/entities/schema-changes/domain/mod
 import type { OperationOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { getOperationPath } from "@/entities/schema-changes/domain/rules/schema-operation";
 import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
+import { PagedFailingObjects } from "@/entities/schema-changes/ui/paged-failing-objects";
 import { useGetBeforeMergeFailingNodes } from "@/entities/schema-changes/ui/queries/get-before-merge-failing-nodes.query";
 import {
   SCHEMA_CHANGE_FAILING_NODES_LIMIT,
@@ -19,13 +20,9 @@ import {
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import {
   formatEnumValue,
-  getHiddenFailingObjectsText,
   getMigrationLabel,
 } from "@/entities/schema-changes/ui/schema-change.view";
-import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 import { SchemaChangeMigrationList } from "@/entities/schema-changes/ui/schema-change-migration-list";
-import { SchemaChangePageNav } from "@/entities/schema-changes/ui/schema-change-page-nav";
-import { FailingNodeLink } from "@/entities/schema-changes/ui/schema-change-validations";
 
 /** Where the merge check of an operation is read: the branch that holds the result, and the branch that the merge changes. */
 export interface OnMainLocation {
@@ -43,7 +40,6 @@ function FailingObjectsOnMain({
 }) {
   const [page, setPage] = React.useState(1);
   const mainBranchParam = useBranchQueryParam(location.mainBranchName);
-  const isFirstPage = page === 1;
   const laterPage = useGetBeforeMergeFailingNodes(
     {
       branchName: location.branchName,
@@ -51,45 +47,18 @@ function FailingObjectsOnMain({
       validationPosition: validation.position,
       offset: getOffset(page, SCHEMA_CHANGE_FAILING_NODES_LIMIT),
     },
-    { enabled: !isFirstPage }
+    { enabled: page > 1 }
   );
-  const failingNodes = isFirstPage ? validation.failing_nodes : laterPage.data;
-  const { count, hidden_count: hiddenCount, total } = validation.failing_nodes;
-  const kept = count + hiddenCount;
 
   return (
-    <div className="flex flex-col gap-1.5">
-      {!isFirstPage && laterPage.error ? (
-        <SchemaChangeLoadFailed
-          message={`Could not load the failing objects: ${laterPage.error.message}`}
-          onRetry={laterPage.refetch}
-        />
-      ) : (
-        <ul className="flex flex-col divide-y rounded-md border bg-content">
-          {failingNodes?.items.map((node) => (
-            <FailingNodeLink key={node.id} node={node} branchParam={mainBranchParam} />
-          ))}
-        </ul>
-      )}
-      {count > SCHEMA_CHANGE_FAILING_NODES_LIMIT && (
-        <SchemaChangePageNav
-          label={`Pages of the objects that fail ${validation.path} on ${location.mainBranchName}`}
-          page={page}
-          pageSize={SCHEMA_CHANGE_FAILING_NODES_LIMIT}
-          count={count}
-          unit="object"
-          onPageChange={setPage}
-        />
-      )}
-      {total > kept && (
-        <p className="text-foreground-muted text-xs">
-          The check kept {kept} of the {pluralize(total, "object")} that would fail.
-        </p>
-      )}
-      {hiddenCount > 0 && (
-        <p className="text-foreground-muted text-xs">{getHiddenFailingObjectsText(hiddenCount)}</p>
-      )}
-    </div>
+    <PagedFailingObjects
+      label={`Pages of the objects that fail ${validation.path} on ${location.mainBranchName}`}
+      firstPage={validation.failing_nodes}
+      laterPage={laterPage}
+      page={page}
+      onPageChange={setPage}
+      branchParam={mainBranchParam}
+    />
   );
 }
 

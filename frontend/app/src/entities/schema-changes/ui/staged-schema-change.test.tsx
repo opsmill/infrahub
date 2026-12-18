@@ -257,6 +257,11 @@ describe("the staged schema change", () => {
       /Calculating the impact…Nothing changes on test-branch while Infrahub calculates it\./,
     ],
     [
+      "calculating, with what the calculation is doing",
+      { impact: impactWith({ status: "RUNNING", stage: "Counting the migrations" }) },
+      /Calculating the impact… · Counting the migrationsNothing changes on test-branch/,
+    ],
+    [
       "impact failed",
       { impact: impactWith({ status: "FAILED", error: "The calculation ran out of memory" }) },
       /The impact could not be calculatedThe calculation ran out of memory.*View the task log/,

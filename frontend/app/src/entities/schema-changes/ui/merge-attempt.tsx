@@ -415,7 +415,7 @@ export function MergeAttemptSummaryRow({ change }: { change: SchemaChangeDetail 
   }
   if (!isMergeAttemptShown(application)) return null;
 
-  const step = findRevisionMergeStep(application, change, change.branch);
+  const step = findRevisionMergeStep(application, change.id);
   if (!step) return null;
 
   const { icon, tone } = getStatusLook(step.status);

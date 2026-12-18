@@ -11,8 +11,10 @@ import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/
 import { getRevisionOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { useMergeIntoMain } from "@/entities/schema-changes/ui/hooks/use-merge-into-main";
+import { CalculationStage } from "@/entities/schema-changes/ui/impact-calculation";
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
 import {
+  getOutOfDateText,
   getRevisionOnMainText,
   OUT_OF_DATE_LOOK,
   REVISION_ON_MAIN_LOOK,
@@ -41,6 +43,7 @@ export function CheckTime({
           containerClassName="inline-flex"
           className="text-xs tabular-nums"
         />
+        <CalculationStage calculation={result} />
       </span>
       {result.out_of_date && (
         <span
@@ -50,8 +53,7 @@ export function CheckTime({
           )}
         >
           <Icon icon={OUT_OF_DATE_LOOK.icon} aria-hidden="true" className="mt-0.5 shrink-0" />
-          Out of date: the schema of {branchName} or {mainBranchName} changed, or {branchName} was
-          rebased, after this check.
+          {getOutOfDateText(branchName, mainBranchName)}
         </span>
       )}
     </>

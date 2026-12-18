@@ -17,17 +17,18 @@ import {
 } from "@/entities/schema-changes/ui/schema-change.view";
 import { SchemaChangeStatusText } from "@/entities/schema-changes/ui/schema-change-status-text";
 
+/** A failing object, linked on a branch when one is given and the API names its kind. */
 export function FailingNodeLink({
   node,
   branchParam,
 }: {
   node: FailingNode;
-  branchParam: overrideQueryParams;
+  branchParam?: overrideQueryParams;
 }) {
   const label = node.display_label ?? node.id;
   return (
     <li className="flex flex-wrap items-baseline gap-x-2 px-3 py-1.5 text-sm">
-      {node.kind ? (
+      {node.kind && branchParam ? (
         <Link to={getObjectDetailsUrl(node.kind, node.id, [branchParam])}>{label}</Link>
       ) : (
         label

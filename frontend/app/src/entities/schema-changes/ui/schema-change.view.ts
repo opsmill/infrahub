@@ -31,6 +31,10 @@ const STATUS_LOOK: Record<string, StatusLook> = {
   NOT_REACHED: { icon: "mdi:minus-circle-outline", tone: "muted" },
   SKIPPED: { icon: "mdi:debug-step-over", tone: "muted" },
   CANCELLED: { icon: "mdi:cancel", tone: "muted" },
+  PASSES: { icon: "mdi:check-circle-outline", tone: "success" },
+  WOULD_FAIL: { icon: "mdi:close-circle-outline", tone: "danger" },
+  CONFLICT: { icon: "mdi:close-circle-outline", tone: "danger" },
+  NOT_CHECKED: { icon: "mdi:minus-circle-outline", tone: "muted" },
 };
 
 const UNKNOWN_STATUS_LOOK: StatusLook = { icon: "mdi:help-circle-outline", tone: "muted" };

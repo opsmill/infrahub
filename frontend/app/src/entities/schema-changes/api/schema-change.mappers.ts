@@ -218,6 +218,7 @@ function mapToImpact(node: ImpactWire): SchemaChangeImpact {
   return {
     id: node.id,
     status: node.status,
+    stage: node.stage ?? null,
     calculated_at: toDateTime(node.calculated_at),
     data_changed: node.data_changed ?? null,
     out_of_date: node.out_of_date ?? null,

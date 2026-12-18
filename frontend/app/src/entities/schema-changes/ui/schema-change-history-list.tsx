@@ -33,7 +33,7 @@ interface SchemaChangeHistoryListProps {
 }
 
 function RevisionOnMainLine({ change }: { change: SchemaChangeSummary }) {
-  const onMain = useRevisionOnMain(change, useSchemaChangesBranchName());
+  const onMain = useRevisionOnMain(change);
   if (!onMain) return null;
   return (
     <RevisionOnMainText

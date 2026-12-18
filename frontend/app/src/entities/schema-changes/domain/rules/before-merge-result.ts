@@ -12,6 +12,7 @@ import type {
 } from "@/entities/schema-changes/domain/model/before-merge-result";
 import type {
   LeftOutOperation,
+  SchemaChangeMigration,
   SchemaChangeSummary,
 } from "@/entities/schema-changes/domain/model/schema-change";
 import type { MigrationItem } from "@/entities/schema-changes/domain/rules/schema-change-history";
@@ -38,32 +39,53 @@ export function getMergeCheckState(result: BeforeMergeResult | null): MergeCheck
   if (result.refusals.length > 0 || statuses.includes(SchemaChangeStepStatus.CONFLICT)) {
     return "REFUSED";
   }
-  if (statuses.includes(SchemaChangeStepStatus.WOULD_FAIL)) return "WOULD_FAIL";
+  if (
+    statuses.includes(SchemaChangeStepStatus.WOULD_FAIL) ||
+    result.data_validations.items.some(isFailedValidation)
+  ) {
+    return "WOULD_FAIL";
+  }
   return "PASSES";
 }
 
-/** The objects that fail the validations of the steps, as each validation counts them. */
-export function countResultFailingNodes(result: BeforeMergeResult): number {
-  return result.steps.items.reduce((total, step) => total + countStepFailingNodes(step), 0);
-}
-
-export function countStepFailingNodes(step: BeforeMergeStep): number {
-  return step.validations.items
+function countValidationFailingNodes(validations: BeforeMergeValidation[]): number {
+  return validations
     .filter(isFailedValidation)
     .reduce((total, validation) => total + validation.failing_nodes.total, 0);
 }
 
-/** Where the merge would stop: the first schema change of the branch that it would refuse or that would fail. */
+/** The objects that fail the validations of the steps and of the data changes, as each validation counts them. */
+export function countResultFailingNodes(result: BeforeMergeResult): number {
+  return (
+    result.steps.items.reduce((total, step) => total + countStepFailingNodes(step), 0) +
+    countValidationFailingNodes(result.data_validations.items)
+  );
+}
+
+export function countStepFailingNodes(step: BeforeMergeStep): number {
+  return countValidationFailingNodes(step.validations.items);
+}
+
+/** The data validations that did not pass: they failed, or could not run. */
+export function getFailedDataValidations(result: BeforeMergeResult): BeforeMergeValidation[] {
+  return result.data_validations.items.filter(isFailedValidation);
+}
+
+/** Which branch holds a schema change of the merge: the branch that merges, or the default branch. */
+export type MergeStepSide = "BRANCH" | "MAIN";
+
+/** Where the merge would stop: the first schema change that it would refuse or that would fail. */
 export interface MergeStop {
   step: BeforeMergeStep;
-  /** Its place among the schema changes of the branch that the merge applies, from 1. */
+  side: MergeStepSide;
+  /** Its place among the schema changes of its side that the merge applies, from 1. */
   place: number;
-  /** How many schema changes of the branch the merge applies; null when the view did not read every step. */
+  /** How many schema changes of its side the merge applies; null when the view did not read every step. */
   total: number | null;
   failingNodes: number;
-  /** The schema changes after it that the check did not check. */
+  /** The schema changes after it, of either side, that the check did not check. */
   notCheckedAfter: number;
-  /** The schema changes after it that would fail too. */
+  /** The schema changes of the branch after it that would fail too. */
   failingAfter: number;
 }
 
@@ -72,53 +94,72 @@ const STOP_STATUSES: ReadonlySet<string> = new Set([
   SchemaChangeStepStatus.WOULD_FAIL,
 ]);
 
+export function getStepSide(step: BeforeMergeStep): MergeStepSide {
+  return step.direction === SchemaChangeStepDirection.DEFAULT_ON_BRANCH ? "MAIN" : "BRANCH";
+}
+
 /**
- * The first schema change of the branch that the merge would refuse or that would fail, from the
- * steps of the result. Null when none of the steps read is one, or when the first such step runs
- * a schema change of the default branch on the branch.
+ * The first schema change that the merge would refuse or that would fail, from the steps of the
+ * result. Null when none of the steps read is one.
  */
 export function getMergeStop(result: BeforeMergeResult | null): MergeStop | null {
   if (!result || result.status !== SchemaChangeImpactStatus.DONE) return null;
 
   const steps = [...result.steps.items].sort((a, b) => a.position - b.position);
   const first = steps.find((step) => STOP_STATUSES.has(step.status));
-  if (!first || first.direction !== SchemaChangeStepDirection.BRANCH_ON_DEFAULT) return null;
+  if (!first) return null;
 
-  const ofBranch = steps.filter(
-    (step) => step.direction === SchemaChangeStepDirection.BRANCH_ON_DEFAULT
-  );
-  const index = ofBranch.indexOf(first);
-  const after = ofBranch.slice(index + 1);
+  const side = getStepSide(first);
+  const ofSide = steps.filter((step) => getStepSide(step) === side);
+  const after = steps.slice(steps.indexOf(first) + 1);
   const isEveryStepRead = steps.length >= result.steps.count;
   return {
     step: first,
-    place: index + 1,
-    total: isEveryStepRead ? ofBranch.length : null,
+    side,
+    place: ofSide.indexOf(first) + 1,
+    total: isEveryStepRead ? ofSide.length : null,
     failingNodes: countStepFailingNodes(first),
     notCheckedAfter: after.filter((step) => step.status === SchemaChangeStepStatus.NOT_CHECKED)
       .length,
-    failingAfter: after.filter((step) => STOP_STATUSES.has(step.status)).length,
+    failingAfter: after.filter(
+      (step) => getStepSide(step) === "BRANCH" && STOP_STATUSES.has(step.status)
+    ).length,
   };
 }
 
-type Revision = Pick<SchemaChangeSummary, "id" | "version" | "status"> & { branch: string };
+/** The schema changes of the default branch that the merge would run on the objects of the branch. */
+export interface MainChangesOnBranch {
+  /** Their steps, in the order the merge runs them. */
+  steps: BeforeMergeStep[];
+  /** The migrations that the steps would run, as the result counts them. */
+  migrationCount: number;
+  /** The migrations that the result read, with their counts of changed and deleted data. */
+  migrations: SchemaChangeMigration[];
+  /** Whether the result holds steps on a page that the view did not read. */
+  isPartial: boolean;
+}
 
-/**
- * The step of a revision of the branch. A step names the schema change by its ID, and also by its
- * branch and version, which identify an applied schema change on its branch as well.
- */
+/** The steps that run a schema change of the default branch on the objects that came from the branch. */
+export function getMainChangesOnBranch(result: BeforeMergeResult): MainChangesOnBranch {
+  const steps = result.steps.items
+    .filter((step) => getStepSide(step) === "MAIN")
+    .sort((a, b) => a.position - b.position);
+  return {
+    steps,
+    migrationCount: steps.reduce((total, step) => total + step.migrations.count, 0),
+    migrations: steps.flatMap((step) => step.migrations.items.map(({ migration }) => migration)),
+    isPartial: result.steps.items.length < result.steps.count,
+  };
+}
+
+type Revision = Pick<SchemaChangeSummary, "id" | "status">;
+
+/** The step of a revision of the branch, which names the schema change by its ID. */
 function findRevisionStep(
   result: BeforeMergeResult,
   revision: Revision
 ): BeforeMergeStep | null | undefined {
-  const step = result.steps.items.find(
-    ({ schema_change: change }) =>
-      !!change &&
-      (change.id === revision.id ||
-        (change.branch === revision.branch &&
-          change.version !== null &&
-          change.version === revision.version))
-  );
+  const step = result.steps.items.find(({ schema_change: change }) => change?.id === revision.id);
   if (step) return step;
   // A step on a page that the view did not read can belong to the revision.
   return result.steps.items.length < result.steps.count ? undefined : null;
@@ -217,17 +258,11 @@ export function getOperationOnMain(step: BeforeMergeStep, position: number): Ope
   };
 }
 
-/** The schema change of the branch that a step applies, as the history lists it: by its ID, or by its version. */
+/** The schema change of the branch that a step applies, as the history lists it. */
 export function findListedRevision(
   step: BeforeMergeStep,
-  changes: SchemaChangeSummary[],
-  branchName: string
+  changes: SchemaChangeSummary[]
 ): SchemaChangeSummary | undefined {
-  const change = step.schema_change;
-  if (!change) return undefined;
-  return changes.find(
-    ({ id, version }) =>
-      id === change.id ||
-      (change.branch === branchName && change.version !== null && version === change.version)
-  );
+  const changeId = step.schema_change?.id;
+  return changeId ? changes.find(({ id }) => id === changeId) : undefined;
 }

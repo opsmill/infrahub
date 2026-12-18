@@ -53,6 +53,11 @@ export interface BeforeMergeFailingNodesKeyParams extends BeforeMergeKeyParams {
   offset: number;
 }
 
+export interface BeforeMergeDataFailingNodesKeyParams extends BeforeMergeKeyParams {
+  validationPosition: number;
+  offset: number;
+}
+
 export interface OperationCountsKeyParams {
   branchName: string;
   schemaChangeIds: string[];
@@ -70,6 +75,12 @@ export const schemaChangesQueryKeys = {
     [...schemaChangesQueryKeys.all, "before-merge", params] as const,
   beforeMergeNextSteps: ({ branchName, ...result }: BeforeMergeNextStepsKeyParams) =>
     [...schemaChangesQueryKeys.beforeMerge({ branchName }), "next-steps", result] as const,
+  beforeMergeNextDataValidations: ({ branchName, ...result }: BeforeMergeNextStepsKeyParams) =>
+    [
+      ...schemaChangesQueryKeys.beforeMerge({ branchName }),
+      "next-data-validations",
+      result,
+    ] as const,
   mergeApplication: (params: BeforeMergeKeyParams) =>
     [...schemaChangesQueryKeys.all, "merge-application", params] as const,
   mergeApplicationNextSteps: ({ branchName, ...application }: MergeApplicationNextStepsKeyParams) =>
@@ -80,6 +91,8 @@ export const schemaChangesQueryKeys = {
     ] as const,
   beforeMergeFailingNodes: ({ branchName, ...page }: BeforeMergeFailingNodesKeyParams) =>
     [...schemaChangesQueryKeys.beforeMerge({ branchName }), "failing-nodes", page] as const,
+  beforeMergeDataFailingNodes: ({ branchName, ...page }: BeforeMergeDataFailingNodesKeyParams) =>
+    [...schemaChangesQueryKeys.beforeMerge({ branchName }), "data-failing-nodes", page] as const,
   applyProgress: ({ stepId, ...params }: ApplyProgressKeyParams) =>
     [...schemaChangesQueryKeys.schemaChange(params), "apply-progress", { stepId }] as const,
   operationCounts: (params: OperationCountsKeyParams) =>
