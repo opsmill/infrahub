@@ -29,7 +29,7 @@ export function RunForNodeMenuSection({
     return (
       <MenuSection title={title}>
         <MenuItem
-          id={LOAD_FAILED_ITEM_ID}
+          id={`${title}-${LOAD_FAILED_ITEM_ID}`}
           textValue={loadFailedLabel}
           isDisabled
           tooltip={LOAD_FAILED_TOOLTIP}

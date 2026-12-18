@@ -1,6 +1,6 @@
 import { Menu, MenuItem } from "@infrahub/ui";
-import type React from "react";
-import { describe, expect, test } from "vitest";
+import { act, type ReactElement } from "react";
+import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { render } from "../../../../tests/components/render";
@@ -9,7 +9,7 @@ import { initPointerTracking } from "../../../../tests/components/utils";
 const SCOPE_MESSAGE = "Runs for Fabric-E only";
 const NOT_MEMBER_MESSAGE = "Fabric-E is not a member of the target group fabrics";
 
-const renderMenu = (item: React.ReactElement) =>
+const renderMenu = (item: ReactElement) =>
   render(
     <Menu aria-label="Node actions" autoFocus="first">
       <MenuItem>Edit</MenuItem>
@@ -24,7 +24,15 @@ describe("MenuItem tooltip", () => {
     await initPointerTracking(component.locator);
 
     // WHEN
-    await component.getByRole("menuitem", { name: "Run gen-a" }).hover();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await component.getByRole("menuitem", { name: "Run gen-a" }).hover();
+      await act(async () => {
+        await vi.runOnlyPendingTimersAsync();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
 
     // THEN
     await expect

@@ -86,7 +86,9 @@ export const rowRunTextOf = (validator: ValidatorItem): RunText | undefined => {
 };
 
 export const runLabelOf = (validator: ValidatorItem) =>
-  rowRunTextOf(validator)?.label ?? ARTIFACT_ROW_LABEL;
+  isKnownKind(validator.__typename)
+    ? (rowRunTextOf(validator)?.label ?? ARTIFACT_ROW_LABEL)
+    : "Run check";
 
 const TYPE_PREFIX =
   /^(Artifact Validator|Generator Validator|Repository Validator|Generator|Repository|Check): /;

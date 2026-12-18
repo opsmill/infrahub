@@ -128,6 +128,39 @@ describe("CheckDefinitionRunButton", () => {
       });
     });
 
+    test("restricts a UUID lookup to members of the target group", async () => {
+      // GIVEN
+      const outsideId = "17a4cdef-1234-4abc-8def-0123456789ab";
+      const component = await renderButton({ groupId: "routers-id" });
+      await component.getByRole("button", { name: "Run" }).click();
+      await component.getByRole("menuitem", { name: "Selected targets" }).click();
+
+      // WHEN
+      await component.getByRole("combobox").fill(outsideId);
+
+      // THEN
+      await expect
+        .poll(() => vi.mocked(getRelationships).mock.calls.at(-1)?.[0].filterQuery)
+        .toEqual({ member_of_groups__ids: "routers-id", ids: [outsideId] });
+    });
+
+    test("can remove the last member and go back without starting a run", async () => {
+      // GIVEN
+      const component = await renderButton({ groupId: "routers-id" });
+      await component.getByRole("button", { name: "Run" }).click();
+      await component.getByRole("menuitem", { name: "Selected targets" }).click();
+      await component.getByRole("option", { name: "Router-A" }).click();
+
+      // WHEN
+      await component.getByRole("button", { name: "Remove Router-A" }).click();
+
+      // THEN
+      await expect.element(component.getByRole("button", { name: "Run check" })).toBeDisabled();
+      await component.getByRole("button", { name: "Back" }).click();
+      await expect.element(component.getByRole("menuitem", { name: "All targets" })).toBeVisible();
+      expect(runCheckDefinition).not.toHaveBeenCalled();
+    });
+
     test("cannot submit a selection before a member is chosen", async () => {
       // GIVEN
       const component = await renderButton({ groupId: "routers-id" });

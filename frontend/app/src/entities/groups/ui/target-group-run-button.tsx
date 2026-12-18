@@ -76,7 +76,11 @@ export function TargetGroupRunButton({
           />
         ) : (
           <Menu aria-label={copy.optionsLabel}>
-            <MenuItem onAction={() => handleRun()} className="flex-col items-start gap-0">
+            <MenuItem
+              textValue="All targets"
+              onAction={() => handleRun()}
+              className="flex-col items-start gap-0"
+            >
               <Text slot="label" className="font-semibold">
                 All targets
               </Text>
@@ -85,6 +89,7 @@ export function TargetGroupRunButton({
               </Text>
             </MenuItem>
             <MenuItem
+              textValue="Selected targets"
               onAction={() => setShowTargetForm(true)}
               className="flex-col items-start gap-0"
             >

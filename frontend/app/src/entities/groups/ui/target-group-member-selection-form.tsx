@@ -85,6 +85,7 @@ export function TargetGroupMemberSelectionForm({
         className="rounded-sm border"
         peer="CoreNode"
         onSelect={handleSelect}
+        enforceFilterQueryOnIdSearch
         filterQuery={{
           member_of_groups__ids: groupId,
         }}

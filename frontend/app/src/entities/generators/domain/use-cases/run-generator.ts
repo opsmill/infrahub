@@ -1,3 +1,4 @@
+import { getDefinitionRunTask } from "@/entities/definition-runs/domain/rules/get-definition-run-task";
 import {
   type RunGeneratorFromApiParams,
   runGeneratorFromApi,
@@ -10,14 +11,5 @@ export type RunGenerator = (params: RunGeneratorParams) => Promise<{ taskId: str
 export const runGenerator: RunGenerator = async (params) => {
   const { data, errors } = await runGeneratorFromApi(params);
 
-  if (errors) {
-    throw new Error(errors.map((e) => e.message).join("; "));
-  }
-
-  const taskId = data?.CoreGeneratorDefinitionRun?.task?.id;
-  if (!taskId) {
-    throw new Error("No task returned");
-  }
-
-  return { taskId };
+  return getDefinitionRunTask(data?.CoreGeneratorDefinitionRun?.task?.id, errors);
 };

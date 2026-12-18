@@ -22,19 +22,23 @@ describe("getCheckDefinitionsTargetingNodeFromApi", () => {
   });
 
   it("reads the check definitions with their target group membership of the node", async () => {
+    // GIVEN
+    const atDate = new Date("2025-01-01T00:00:00Z");
+
     // WHEN
     await getCheckDefinitionsTargetingNodeFromApi({
       nodeId: "router-a",
       branchName: "branch-1",
-      atDate: null,
+      atDate,
     });
 
     // THEN
     expect(sentQuery()).toContain("query GetCheckDefinitionsTargetingNode($nodeId: ID!)");
     expect(sentQuery()).toContain("CoreCheckDefinition {");
     expect(sentQuery()).toContain("members(ids: [$nodeId])");
-    expect(vi.mocked(graphqlClient.query).mock.calls[0]![0].variables).toEqual({
-      nodeId: "router-a",
+    expect(vi.mocked(graphqlClient.query).mock.calls[0]![0]).toMatchObject({
+      variables: { nodeId: "router-a" },
+      context: { branch: "branch-1", date: atDate },
     });
   });
 });

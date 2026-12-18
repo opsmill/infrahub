@@ -91,6 +91,34 @@ describe("RunForNodeMenuSection", () => {
       .toHaveAttribute("aria-disabled", "true");
   });
 
+  test("keeps both failure items when generators and checks fail together", async () => {
+    // WHEN
+    const component = await render(
+      <Menu aria-label="Node actions">
+        {["Generators", "Checks"].map((title) => (
+          <RunForNodeMenuSection
+            key={title}
+            title={title}
+            isAllowed
+            definitions={undefined}
+            isLoadFailed
+            loadFailedLabel={`Could not load ${title}`}
+            renderItem={() => null}
+          />
+        ))}
+      </Menu>
+    );
+
+    // THEN
+    const generators = component.getByRole("menuitem", { name: "Could not load Generators" });
+    const checks = component.getByRole("menuitem", { name: "Could not load Checks" });
+    await expect.element(generators).toBeVisible();
+    await expect.element(checks).toBeVisible();
+    expect(generators.element().getAttribute("data-key")).not.toBe(
+      checks.element().getAttribute("data-key")
+    );
+  });
+
   test("shows only the failure when a refetch fails after a load", async () => {
     // WHEN
     const component = await renderSection({

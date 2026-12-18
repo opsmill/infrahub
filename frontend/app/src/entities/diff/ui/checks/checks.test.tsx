@@ -849,7 +849,7 @@ describe("CI Pipeline tab", () => {
     await expect
       .element(
         component
-          .getByRole("menuitem", { name: /^Run all/ })
+          .getByRole("menuitem", { name: /^Run check/ })
           .getByText("This page cannot run this check type on its own")
       )
       .toBeVisible();
