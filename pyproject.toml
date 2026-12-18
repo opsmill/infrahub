@@ -1506,16 +1506,6 @@ missing-attribute = "ignore"
 missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
-include = ["backend/infrahub/events/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-missing-attribute = "ignore"
-
-[[tool.ty.overrides]]
 include = ["backend/infrahub/menu/**"]
 
 [tool.ty.overrides.rules]
