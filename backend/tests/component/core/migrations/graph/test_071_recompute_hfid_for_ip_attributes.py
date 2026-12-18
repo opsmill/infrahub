@@ -157,6 +157,7 @@ class TestMigration071(TestInfrahubApp):
     ) -> SchemaBranch:
         return registry.schema.register_schema(schema=SCHEMA_ROOT, branch=default_branch.name)
 
+    @pytest.mark.neo4j
     async def test_migration_071(self, db: InfrahubDatabase, default_branch: Branch) -> None:
         default_device_dl = f"{DEVICE_NAME} <{DEFAULT_RAW_IP}>"
         default_device_dl_canonical = f"{DEVICE_NAME} <{DEFAULT_CANONICAL_IP}>"

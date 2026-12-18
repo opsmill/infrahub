@@ -397,6 +397,7 @@ RETURN node_uuid, branch, attr_name, av_id, should_not_be_indexed, should_be_ind
                     )
             assert len(error_messages) == 0, "\n".join(error_messages)
 
+    @pytest.mark.neo4j
     async def test_migration_037(
         self,
         db: InfrahubDatabase,
