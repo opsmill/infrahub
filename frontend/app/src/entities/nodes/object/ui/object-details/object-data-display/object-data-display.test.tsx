@@ -687,7 +687,7 @@ describe("ObjectDataDisplay - metadata edition", () => {
     await sheet.getByRole("button", { name: "Save" }).click();
   };
 
-  it("edits the metadata of the attribute whose popover is open", async () => {
+  it("saves the metadata of the attribute whose popover is open", async () => {
     // GIVEN
     const component = await openFieldMetadata("core");
 
@@ -707,7 +707,7 @@ describe("ObjectDataDisplay - metadata edition", () => {
       ]);
   });
 
-  it("edits the metadata of a relationship without changing its peer", async () => {
+  it("keeps the peer when it saves the metadata of a relationship", async () => {
     // GIVEN
     const component = await openFieldMetadata("atl1");
 
