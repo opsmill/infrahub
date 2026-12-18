@@ -11,8 +11,11 @@ import { classNames } from "@/shared/utils/common";
 import type { DiffNode as DiffNodeType, PropertyType } from "@/entities/diff/ui/node-diff/types";
 import { DiffBadge } from "@/entities/diff/ui/node-diff/utils";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { getRelationshipLabel } from "@/entities/schema/domain/rules/get-relationship-label";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
+import { DiffMetadataListsRow } from "./metadata-list-row";
+import { nodeMetadataListsOf } from "./metadata-lists";
 import { DiffNodeAttribute } from "./node-attribute";
 import { getNewValue, getPreviousValue } from "./node-property";
 import { DiffNodeRelationship } from "./node-relationship";
@@ -31,6 +34,16 @@ export const DiffNode = ({ sourceBranch, destinationBranch, node }: DiffNodeProp
   const diffNodeRef = useRef<HTMLDivElement>(null);
 
   const isSelectedOnNavigation = hash === `#${node.uuid}`;
+
+  const { objectLists, fieldLists, attributes } = nodeMetadataListsOf(node);
+  const fieldsWithRows = new Set([
+    ...attributes.map(({ name }) => name),
+    ...node.relationships.map(({ name }) => name),
+  ]);
+  const relationshipSchemas = new Map(
+    (schema?.relationships ?? []).map((relationship) => [relationship.name, relationship])
+  );
+  const listsWithoutRow = [...fieldLists].filter(([field]) => !fieldsWithRows.has(field));
 
   useEffect(() => {
     if (isSelectedOnNavigation && diffNodeRef?.current) {
@@ -91,7 +104,15 @@ export const DiffNode = ({ sourceBranch, destinationBranch, node }: DiffNodeProp
                 </Badge>
               </div>
 
-              {node.attributes.map((attribute: any, index: number) => {
+              {objectLists.length > 0 && (
+                <DiffMetadataListsRow
+                  title="Object metadata"
+                  lists={objectLists}
+                  status={node.status}
+                />
+              )}
+
+              {attributes.map((attribute: any, index: number) => {
                 const valueProperty = attribute.properties.find(
                   ({ property_type }) => property_type === "HAS_VALUE"
                 );
@@ -101,6 +122,7 @@ export const DiffNode = ({ sourceBranch, destinationBranch, node }: DiffNodeProp
                     key={index}
                     attribute={attribute}
                     status={node.status}
+                    metadataLists={fieldLists.get(attribute.name)}
                     previousValue={getPreviousValue({
                       ...valueProperty,
                       conflict: attribute.conflict,
@@ -112,6 +134,17 @@ export const DiffNode = ({ sourceBranch, destinationBranch, node }: DiffNodeProp
                   />
                 );
               })}
+
+              {listsWithoutRow
+                .filter(([field]) => !relationshipSchemas.has(field))
+                .map(([field, lists]) => (
+                  <DiffMetadataListsRow
+                    key={field}
+                    title={field}
+                    lists={lists}
+                    status={node.status}
+                  />
+                ))}
 
               {node.relationships.map((relationship: any, index: number) => {
                 if (relationship.cardinality === "ONE") {
@@ -141,6 +174,7 @@ export const DiffNode = ({ sourceBranch, destinationBranch, node }: DiffNodeProp
                       key={index}
                       attribute={attribute}
                       status={node.status}
+                      metadataLists={fieldLists.get(relationship.name)}
                       previousValue={getPreviousValue({
                         ...valueProperty,
                         conflict: attribute.conflict,
@@ -157,6 +191,21 @@ export const DiffNode = ({ sourceBranch, destinationBranch, node }: DiffNodeProp
                   <DiffNodeRelationship
                     key={index}
                     relationship={relationship}
+                    status={node.status}
+                    metadataLists={fieldLists.get(relationship.name)}
+                  />
+                );
+              })}
+
+              {listsWithoutRow.flatMap(([field, lists]) => {
+                const relationshipSchema = relationshipSchemas.get(field);
+                if (!relationshipSchema) return [];
+
+                return (
+                  <DiffMetadataListsRow
+                    key={field}
+                    title={getRelationshipLabel(relationshipSchema)}
+                    lists={lists}
                     status={node.status}
                   />
                 );

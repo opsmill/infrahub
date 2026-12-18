@@ -1,0 +1,285 @@
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
+
+import { store } from "@/shared/stores";
+
+import { DiffNode } from "@/entities/diff/ui/node-diff/node";
+import type {
+  DiffAttribute,
+  DiffNode as DiffNodeType,
+  DiffProperty,
+} from "@/entities/diff/ui/node-diff/types";
+import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
+
+import { render } from "../../../../../tests/components/render";
+import { generateNodeSchema, generateRelationshipSchema } from "../../../../../tests/fake/schema";
+
+const NET_ENG = { id: "id-1", label: "Network Engineering" };
+const NOC = { id: "id-2", label: "NOC on-call" };
+const ALICE = { id: "id-3", label: "Alice Martin" };
+
+type Item = { id: string; label: string };
+
+const listOf = (items: Item[] | null) => ({
+  value: items && JSON.stringify(items.map(({ id }) => id)),
+  label: items?.length ? items.map(({ label }) => label).join(", ") : null,
+});
+
+const listProperty = (
+  propertyType: "HAS_OWNER" | "HAS_SOURCE",
+  previous: Item[] | null,
+  next: Item[] | null,
+  overrides: Partial<DiffProperty> = {}
+): DiffProperty => ({
+  property_type: propertyType,
+  previous_value: listOf(previous).value,
+  previous_label: listOf(previous).label,
+  new_value: listOf(next).value,
+  new_label: listOf(next).label,
+  status: "UPDATED",
+  conflict: null,
+  path_identifier: "",
+  last_changed_at: "2026-12-18T00:00:00Z",
+  ...overrides,
+});
+
+const attribute = (name: string, properties: DiffProperty[]): DiffAttribute => ({
+  uuid: `${name}-uuid`,
+  name,
+  properties,
+  contains_conflict: properties.some(({ conflict }) => !!conflict),
+  conflict: null,
+  path_identifier: "",
+});
+
+const diffNode = (overrides: Partial<DiffNodeType>): DiffNodeType => ({
+  uuid: "device-1",
+  kind: "TestDevice",
+  label: "atl1-edge1",
+  status: "UPDATED",
+  parent: null,
+  attributes: [],
+  relationships: [],
+  contains_conflict: false,
+  conflict: null,
+  path_identifier: "",
+  ...overrides,
+});
+
+/** The card starts open when the URL selects its object. */
+const renderDiffNode = (node: DiffNodeType) => {
+  window.history.replaceState(null, "", `#${node.uuid}`);
+  return render(<DiffNode node={node} sourceBranch="main" destinationBranch="test-branch" />);
+};
+
+describe("DiffNode owners and sources", () => {
+  const initialNodeSchemas = store.get(nodeSchemasAtom);
+
+  beforeAll(() => {
+    store.set(nodeSchemasAtom, [
+      generateNodeSchema({
+        kind: "TestDevice",
+        label: "Device",
+        relationships: [generateRelationshipSchema({ name: "interfaces", label: "Interfaces" })],
+      }),
+    ]);
+  });
+
+  afterAll(() => {
+    store.set(nodeSchemasAtom, initialNodeSchemas);
+  });
+
+  afterEach(() => {
+    window.history.replaceState(null, "", window.location.pathname);
+  });
+
+  test("groups the object's own owners and sources in one closed Object metadata row", async () => {
+    // GIVEN
+    const node = diffNode({
+      attributes: [
+        attribute("node_metadata__owners", [
+          listProperty("HAS_OWNER", [NET_ENG, NOC], [NOC, ALICE]),
+        ]),
+        attribute("node_metadata__sources", [listProperty("HAS_SOURCE", null, [NET_ENG])]),
+      ],
+    });
+    const component = await renderDiffNode(node);
+    await expect.element(component.getByText("NOC on-call")).not.toBeInTheDocument();
+
+    // WHEN
+    await component.getByText("Object metadata").click();
+
+    // THEN
+    await expect.element(component.getByText("owners", { exact: true })).toBeVisible();
+    await expect.element(component.getByText("Alice Martin(added)")).toBeVisible();
+    await expect.element(component.getByText("Network Engineering(removed)")).toBeVisible();
+    await expect.element(component.getByText("No sources")).toBeVisible();
+  });
+
+  test("names the owner states instead of showing empty values", async () => {
+    // GIVEN
+    const node = diffNode({
+      attributes: [
+        attribute("node_metadata__owners", [
+          listProperty("HAS_OWNER", null, [], { status: "ADDED" }),
+        ]),
+        attribute("node_metadata__target_owners", [
+          listProperty("HAS_OWNER", null, [NET_ENG], { status: "ADDED" }),
+        ]),
+      ],
+    });
+    const component = await renderDiffNode(node);
+
+    // WHEN
+    await component.getByText("Object metadata").click();
+
+    // THEN
+    await expect.element(component.getByText("Inherited")).toBeVisible();
+    await expect.element(component.getByText("No owner")).toBeVisible();
+    await expect.element(component.getByText("owners given to object")).toBeVisible();
+    await expect.element(component.getByText("-", { exact: true })).toBeVisible();
+  });
+
+  test("shows the owners of an attribute and the owners given to it in the attribute row", async () => {
+    // GIVEN
+    const node = diffNode({
+      attributes: [
+        attribute("description", [
+          {
+            property_type: "HAS_VALUE",
+            previous_value: "old description",
+            new_value: "new description",
+            status: "UPDATED",
+            conflict: null,
+            path_identifier: "",
+            last_changed_at: "2026-12-18T00:00:00Z",
+          },
+          listProperty("HAS_OWNER", [NET_ENG], [NOC]),
+        ]),
+        attribute("description__target_owners", [
+          listProperty("HAS_OWNER", null, [ALICE], { status: "ADDED" }),
+        ]),
+      ],
+    });
+    const component = await renderDiffNode(node);
+
+    // WHEN
+    await component.getByText("description", { exact: true }).click();
+
+    // THEN
+    await expect.element(component.getByText("description__target_owners")).not.toBeInTheDocument();
+    await expect.element(component.getByText("NOC on-call(added)")).toBeVisible();
+    await expect.element(component.getByText("owners given to object")).toBeVisible();
+  });
+
+  test("titles the owners of a relationship that has no other change with the relationship label", async () => {
+    // GIVEN
+    const node = diffNode({
+      attributes: [
+        attribute("interfaces__owners", [
+          listProperty("HAS_OWNER", [NET_ENG], null, { status: "REMOVED" }),
+        ]),
+      ],
+    });
+    const component = await renderDiffNode(node);
+
+    // WHEN
+    await component.getByText("Interfaces").click();
+
+    // THEN
+    await expect.element(component.getByText("interfaces__owners")).not.toBeInTheDocument();
+    await expect.element(component.getByText("Network Engineering")).toBeVisible();
+    await expect.element(component.getByText("Inherited")).toBeVisible();
+  });
+
+  test("tells that a list kept its owners but is no longer a copy of the template", async () => {
+    // GIVEN
+    const node = diffNode({
+      attributes: [
+        attribute("node_metadata__owners", [listProperty("HAS_OWNER", [NET_ENG], [NET_ENG])]),
+      ],
+    });
+    const component = await renderDiffNode(node);
+
+    // WHEN
+    await component.getByText("Object metadata").click();
+
+    // THEN
+    await expect
+      .element(component.getByText("Same owners, no longer copied from the template"))
+      .toBeVisible();
+  });
+
+  test("opens a conflict on owners with the owners that the base branch set", async () => {
+    // GIVEN
+    const node = diffNode({
+      contains_conflict: true,
+      attributes: [
+        attribute("node_metadata__owners", [
+          listProperty("HAS_OWNER", [NET_ENG], [NOC], {
+            conflict: {
+              uuid: "conflict-1",
+              base_branch_action: "UPDATED",
+              base_branch_changed_at: "2026-12-18T00:00:00Z",
+              base_branch_value: JSON.stringify([ALICE.id]),
+              base_branch_label: ALICE.label,
+              diff_branch_action: "UPDATED",
+              diff_branch_changed_at: "2026-12-18T00:00:00Z",
+              diff_branch_value: JSON.stringify([NOC.id]),
+              diff_branch_label: NOC.label,
+              selected_branch: null,
+            },
+          }),
+        ]),
+      ],
+    });
+
+    // WHEN
+    const component = await renderDiffNode(node);
+
+    // THEN
+    await expect.element(component.getByText("Also changed on the default branch")).toBeVisible();
+    await expect.element(component.getByText("Alice Martin", { exact: true })).toBeVisible();
+  });
+
+  test("keeps the labels of a list as text when they cannot be matched to its owners", async () => {
+    // GIVEN
+    const node = diffNode({
+      status: "ADDED",
+      attributes: [
+        attribute("node_metadata__owners", [
+          listProperty("HAS_OWNER", null, null, {
+            status: "ADDED",
+            new_value: JSON.stringify([NET_ENG.id, ALICE.id]),
+            new_label: "Network Engineering, Martin, Alice",
+          }),
+        ]),
+      ],
+    });
+    const component = await renderDiffNode(node);
+
+    // WHEN
+    await component.getByText("Object metadata").click();
+
+    // THEN
+    await expect.element(component.getByText("Network Engineering, Martin, Alice")).toBeVisible();
+    await expect.element(component.getByText("Inherited")).not.toBeInTheDocument();
+  });
+
+  test("shows a deleted owner with the label that the diff gives it", async () => {
+    // GIVEN
+    const node = diffNode({
+      attributes: [
+        attribute("node_metadata__owners", [
+          listProperty("HAS_OWNER", [NET_ENG, { id: "id-9", label: "deleted owner" }], [NET_ENG]),
+        ]),
+      ],
+    });
+    const component = await renderDiffNode(node);
+
+    // WHEN
+    await component.getByText("Object metadata").click();
+
+    // THEN
+    await expect.element(component.getByText("deleted owner(removed)")).toBeVisible();
+  });
+});
