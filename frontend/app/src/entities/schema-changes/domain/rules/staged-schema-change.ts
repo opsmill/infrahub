@@ -128,24 +128,22 @@ export function isFailedValidation(validation: SchemaChangeValidation): boolean 
   return FAILED_RESULTS.has(validation.result);
 }
 
-/** The nodes that fail a validation of the impact, as each validation counts them. */
-export function countFailingNodes(impact: SchemaChangeImpact): number {
-  return getImpactValidations(impact)
-    .filter(isFailedValidation)
-    .reduce((total, validation) => total + validation.failing_nodes.total, 0);
+/**
+ * The validations of the impact that failed or could not run. Several validations can name the same
+ * objects and the API gives no count of distinct objects, so the views count validations.
+ */
+export function countFailedValidations(impact: SchemaChangeImpact): number {
+  return getImpactValidations(impact).filter(isFailedValidation).length;
 }
 
-/** The nodes that fail the validations caused by an operation, as each validation counts them. */
-export function countOperationFailingNodes(
+/** The validations caused by an operation that failed or could not run. */
+export function countOperationFailedValidations(
   validations: SchemaChangeValidation[],
   position: number
 ): number {
-  return validations
-    .filter(
-      (validation) =>
-        isFailedValidation(validation) && validation.cause_positions.includes(position)
-    )
-    .reduce((total, validation) => total + validation.failing_nodes.total, 0);
+  return validations.filter(
+    (validation) => isFailedValidation(validation) && validation.cause_positions.includes(position)
+  ).length;
 }
 
 export function getDeletedUnit(migrationName: string): DeletedUnit {

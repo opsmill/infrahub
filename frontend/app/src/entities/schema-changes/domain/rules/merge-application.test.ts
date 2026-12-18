@@ -11,7 +11,7 @@ import {
 } from "../../../../../tests/fake/merge-application";
 import { generateSchemaChangeMigration } from "../../../../../tests/fake/schema-change";
 import {
-  countFinalCheckFailingObjects,
+  countFinalCheckFailedValidations,
   countStepsByStatus,
   findRevisionMergeStep,
   getFailedStep,
@@ -65,11 +65,11 @@ describe("getMergeAttemptPlace", () => {
 
     // THEN
     expect(place).toBe("BEFORE_FIRST_WRITE");
-    expect(countFinalCheckFailingObjects(application)).toBe(0);
+    expect(countFinalCheckFailedValidations(application)).toBe(0);
     expect(countStepsByStatus(application)).toEqual([{ status: "NOT_REACHED", count: 1 }]);
   });
 
-  test("a merge rolled back in the final check counts the objects that failed it", () => {
+  test("a merge rolled back in the final check counts the validations that failed it", () => {
     // GIVEN
     const application = map(ROLLED_BACK_IN_FINAL_CHECK);
 
@@ -78,7 +78,7 @@ describe("getMergeAttemptPlace", () => {
 
     // THEN
     expect(place).toBe("FINAL_CHECK");
-    expect(countFinalCheckFailingObjects(application)).toBe(3);
+    expect(countFinalCheckFailedValidations(application)).toBe(1);
     expect(getFailedStep(application)).toBeNull();
     expect(countStepsByStatus(application)).toEqual([{ status: "ROLLED_BACK", count: 2 }]);
   });

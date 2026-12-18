@@ -12,7 +12,7 @@ import type {
 } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
 import { getOperationOutcome } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
 import {
-  countResultFailingNodes,
+  countResultFailedValidations,
   type MergeCheckState,
   type MergeStop,
   type OperationOnMain,
@@ -51,8 +51,13 @@ export const OUT_OF_DATE_LOOK: StatusLook = { icon: "mdi:alert-outline", tone: "
 /** Keeps a count with its unit when the line wraps. */
 const NO_BREAK_SPACE = "\u00a0";
 
+/** A number of failed validations, such as "3 failed validations", kept on one line. */
+function getFailedValidationsText(count: number): string {
+  return pluralize(count, "failed validation").replace(" ", NO_BREAK_SPACE);
+}
+
 /** What the merge into the default branch would do with a revision, in a few words. */
-export function getRevisionOnMainText({ state, failingNodes }: RevisionOnMain, main: string) {
+export function getRevisionOnMainText({ state, failedValidations }: RevisionOnMain, main: string) {
   switch (state) {
     case "CHECKING":
       return `Checking against ${main}…`;
@@ -61,8 +66,8 @@ export function getRevisionOnMainText({ state, failingNodes }: RevisionOnMain, m
     case "REFUSED":
       return `Refused on ${main}`;
     case "WOULD_FAIL":
-      return failingNodes > 0
-        ? `Would fail on ${main} · ${pluralize(failingNodes, "object").replace(" ", NO_BREAK_SPACE)}`
+      return failedValidations > 0
+        ? `Would fail on ${main} · ${getFailedValidationsText(failedValidations)}`
         : `Would fail on ${main}`;
     case "LEFT_OUT":
       return `Left out on ${main}`;
@@ -82,8 +87,8 @@ export function getOperationOnMainText(
     case "WOULD_FAIL":
       return {
         text:
-          onMain.failingNodes > 0
-            ? `${pluralize(onMain.failingNodes, "object")} would fail on ${main}`
+          onMain.failedValidations.length > 0
+            ? `${pluralize(onMain.failedValidations.length, "validation")} would fail on ${main}`
             : `would fail on ${main}`,
         className: "text-danger",
       };
@@ -128,9 +133,9 @@ export function getMergeCheckTitle(
     case "REFUSED":
       return `Merging into ${main} would be refused`;
     case "WOULD_FAIL": {
-      const failing = result ? countResultFailingNodes(result) : 0;
-      return failing > 0
-        ? `Merging into ${main} would fail · ${pluralize(failing, "object").replace(" ", NO_BREAK_SPACE)}`
+      const failed = result ? countResultFailedValidations(result) : 0;
+      return failed > 0
+        ? `Merging into ${main} would fail · ${getFailedValidationsText(failed)}`
         : `Merging into ${main} would fail`;
     }
     case "PASSES":
@@ -199,10 +204,10 @@ export function getSectionName(count: MergeOutcomeCount, main: string): string {
   return `${pluralize(count.operations.length, "operation")} ${MERGE_OUTCOME_LABEL[count.outcome]} on ${main}`;
 }
 
-/** What a section of the bar of outcomes adds to its name: failing objects, migrations and schema changes. */
+/** What a section of the bar of outcomes adds to its name: failed validations, migrations and schema changes. */
 export function getSectionDetail(count: MergeOutcomeCount): string {
   return [
-    count.failingNodes > 0 && pluralize(count.failingNodes, "object"),
+    count.failedValidationCount > 0 && pluralize(count.failedValidationCount, "failed validation"),
     count.migrationCount > 0 && pluralize(count.migrationCount, "migration"),
     pluralize(count.stepCount, "schema change"),
   ]

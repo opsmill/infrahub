@@ -130,7 +130,7 @@ describe("countMergeOutcomes", () => {
     expect(outcomes.uncountedStepCount).toBe(1);
   });
 
-  test("counts the objects that would fail and the migrations of an outcome once each", () => {
+  test("counts the failed validations and the migrations of an outcome once each", () => {
     // GIVEN
     const operationCount = mainOperationCount;
 
@@ -139,7 +139,7 @@ describe("countMergeOutcomes", () => {
 
     // THEN
     const byOutcome = Object.fromEntries(outcomes.counts.map((count) => [count.outcome, count]));
-    expect(byOutcome.WOULD_FAIL?.failingNodes).toBe(37);
+    expect(byOutcome.WOULD_FAIL?.failedValidationCount).toBe(1);
     expect(byOutcome.WOULD_DELETE_DATA?.migrationCount).toBe(1);
     expect(byOutcome.DATA_NOT_COUNTED?.migrationCount).toBe(1);
     expect(byOutcome.NOT_CHECKED?.stepCount).toBe(2);

@@ -57,8 +57,8 @@ export interface MergeOutcomeCount {
   operations: MergeOutcomeOperation[];
   /** The migrations that these operations would start, each counted once. */
   migrationCount: number;
-  /** The objects that fail the validations of these operations, each validation counted once. */
-  failingNodes: number;
+  /** The validations of these operations that failed or could not run, each counted once. */
+  failedValidationCount: number;
   /** The schema changes that hold these operations. */
   stepCount: number;
 }
@@ -91,7 +91,6 @@ export function countMergeOutcomes(
     MERGE_OUTCOMES.map((outcome) => [outcome, new Set()])
   );
   const failedValidationIds = new Set<string>();
-  let failingNodes = 0;
   let uncountedStepCount = 0;
 
   const branchSteps = result.steps.items.filter(
@@ -110,11 +109,9 @@ export function countMergeOutcomes(
       for (const { migration } of onMain.migrations) {
         migrationIds.get(outcome)?.add(`${step.id}/${migration.id}`);
       }
+      if (outcome !== "WOULD_FAIL") continue;
       for (const validation of onMain.failedValidations) {
-        const key = `${step.id}/${validation.id}`;
-        if (outcome !== "WOULD_FAIL" || failedValidationIds.has(key)) continue;
-        failedValidationIds.add(key);
-        failingNodes += validation.failing_nodes.total;
+        failedValidationIds.add(`${step.id}/${validation.id}`);
       }
     }
   }
@@ -125,7 +122,7 @@ export function countMergeOutcomes(
       outcome,
       operations: ofOutcome,
       migrationCount: migrationIds.get(outcome)?.size ?? 0,
-      failingNodes: outcome === "WOULD_FAIL" ? failingNodes : 0,
+      failedValidationCount: outcome === "WOULD_FAIL" ? failedValidationIds.size : 0,
       stepCount: new Set(ofOutcome.map(({ step }) => step.id)).size,
     };
   });

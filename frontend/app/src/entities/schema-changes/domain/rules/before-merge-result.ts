@@ -16,10 +16,7 @@ import type {
   SchemaChangeSummary,
 } from "@/entities/schema-changes/domain/model/schema-change";
 import type { MigrationItem } from "@/entities/schema-changes/domain/rules/schema-change-history";
-import {
-  countOperationFailingNodes,
-  isFailedValidation,
-} from "@/entities/schema-changes/domain/rules/staged-schema-change";
+import { isFailedValidation } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 
 /** Where the check of a merge of the branch into the default branch stands. */
 export type MergeCheckState =
@@ -48,22 +45,20 @@ export function getMergeCheckState(result: BeforeMergeResult | null): MergeCheck
   return "PASSES";
 }
 
-function countValidationFailingNodes(validations: BeforeMergeValidation[]): number {
-  return validations
-    .filter(isFailedValidation)
-    .reduce((total, validation) => total + validation.failing_nodes.total, 0);
-}
-
-/** The objects that fail the validations of the steps and of the data changes, as each validation counts them. */
-export function countResultFailingNodes(result: BeforeMergeResult): number {
+/**
+ * The validations of the steps and of the data changes that failed or could not run. Several
+ * validations can name the same objects and the API gives no count of distinct objects, so the
+ * views count validations.
+ */
+export function countResultFailedValidations(result: BeforeMergeResult): number {
   return (
-    result.steps.items.reduce((total, step) => total + countStepFailingNodes(step), 0) +
-    countValidationFailingNodes(result.data_validations.items)
+    result.steps.items.reduce((total, step) => total + countStepFailedValidations(step), 0) +
+    getFailedDataValidations(result).length
   );
 }
 
-export function countStepFailingNodes(step: BeforeMergeStep): number {
-  return countValidationFailingNodes(step.validations.items);
+export function countStepFailedValidations(step: BeforeMergeStep): number {
+  return step.validations.items.filter(isFailedValidation).length;
 }
 
 /** The data validations that did not pass: they failed, or could not run. */
@@ -82,11 +77,8 @@ export interface MergeStop {
   place: number;
   /** How many schema changes of its side the merge applies; null when the view did not read every step. */
   total: number | null;
-  failingNodes: number;
   /** The schema changes of its side after it that the check did not check. */
   notCheckedAfter: number;
-  /** The schema changes of its side after it that would fail too. */
-  failingAfter: number;
 }
 
 const STOP_STATUSES: ReadonlySet<string> = new Set([
@@ -117,17 +109,15 @@ export function getMergeStops(result: BeforeMergeResult | null): MergeStop[] {
     const first = ofSide[index];
     if (!first) return [];
 
-    const after = ofSide.slice(index + 1);
     return [
       {
         step: first,
         side,
         place: index + 1,
         total: isEveryStepRead ? ofSide.length : null,
-        failingNodes: countStepFailingNodes(first),
-        notCheckedAfter: after.filter(({ status }) => status === SchemaChangeStepStatus.NOT_CHECKED)
-          .length,
-        failingAfter: after.filter(({ status }) => STOP_STATUSES.has(status)).length,
+        notCheckedAfter: ofSide
+          .slice(index + 1)
+          .filter(({ status }) => status === SchemaChangeStepStatus.NOT_CHECKED).length,
       },
     ];
   });
@@ -184,7 +174,8 @@ export interface RevisionOnMain {
   state: RevisionOnMainState;
   /** The step of the revision in the result; null when the result has none. */
   step: BeforeMergeStep | null;
-  failingNodes: number;
+  /** The validations of its step that failed or could not run. */
+  failedValidations: number;
 }
 
 const STEP_STATE: Partial<Record<SchemaChangeStepStatus, RevisionOnMainState>> = {
@@ -204,7 +195,7 @@ export function getRevisionOnMain(
 ): RevisionOnMain | null {
   if (revision.status !== SchemaChangeStatus.APPLIED) return null;
 
-  const notChecked: RevisionOnMain = { state: "NOT_CHECKED", step: null, failingNodes: 0 };
+  const notChecked: RevisionOnMain = { state: "NOT_CHECKED", step: null, failedValidations: 0 };
   if (!result || result.status === SchemaChangeImpactStatus.FAILED) return notChecked;
   if (result.status === SchemaChangeImpactStatus.RUNNING) {
     return { ...notChecked, state: "CHECKING" };
@@ -216,7 +207,7 @@ export function getRevisionOnMain(
   return {
     state: STEP_STATE[step.status] ?? "NOT_CHECKED",
     step,
-    failingNodes: countStepFailingNodes(step),
+    failedValidations: countStepFailedValidations(step),
   };
 }
 
@@ -224,7 +215,6 @@ export type OperationOnMainState = "NOT_CHECKED" | "WOULD_FAIL" | "LEFT_OUT" | "
 
 export interface OperationOnMain {
   state: OperationOnMainState;
-  failingNodes: number;
   /** The validations that the operation caused and that would fail or could not run. */
   failedValidations: BeforeMergeValidation[];
   leftOut: LeftOutOperation | null;
@@ -257,7 +247,6 @@ export function getOperationOnMain(step: BeforeMergeStep, position: number): Ope
 
   return {
     state,
-    failingNodes: countOperationFailingNodes(step.validations.items, position),
     failedValidations,
     leftOut,
     migrations,

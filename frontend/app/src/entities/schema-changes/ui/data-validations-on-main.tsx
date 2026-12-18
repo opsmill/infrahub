@@ -70,10 +70,6 @@ export function DataValidationsOnMain({
   if (count === 0) return null;
 
   const failed = getFailedDataValidations(result);
-  const failingObjects = failed.reduce(
-    (total, validation) => total + validation.failing_nodes.total,
-    0
-  );
   const { icon, tone } = getStatusLook(failed.length > 0 ? "FAILED" : "PASSED");
 
   return (
@@ -90,7 +86,6 @@ export function DataValidationsOnMain({
             {failed.length > 0
               ? `${failed.length} of ${pluralize(count, "data validation")} would fail on ${mainBranchName}`
               : `${pluralize(count, "data validation")} ${count === 1 ? "passes" : "pass"} on ${mainBranchName}`}
-            {failingObjects > 0 && ` · ${pluralize(failingObjects, "object")}`}
             <span className="text-foreground-muted">
               {" "}
               · constraints that the data changes of {branchName} raise

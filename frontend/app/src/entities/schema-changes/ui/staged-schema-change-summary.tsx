@@ -17,7 +17,7 @@ import type {
   StagedState,
 } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import {
-  countFailingNodes,
+  countFailedValidations,
   getApplySteps,
   getDataEffect,
   getImpactMigrations,
@@ -204,13 +204,13 @@ function getStatusContent(
         ),
       };
     case "WOULD_FAIL": {
-      const objects = pluralize(impact ? countFailingNodes(impact) : 0, "object");
+      const validations = pluralize(impact ? countFailedValidations(impact) : 0, "validation");
       return {
         title,
         sentence:
           failedOperationCount > 0
-            ? `${pluralize(failedOperationCount, "operation")} would make ${objects} fail. Fix the objects or the schema file, then recalculate the impact.`
-            : `Applying would make ${objects} fail. Fix the objects or the schema file, then recalculate the impact.`,
+            ? `${pluralize(failedOperationCount, "operation")} would make ${validations} fail. Fix the objects or the schema file, then recalculate the impact.`
+            : `Applying would make ${validations} fail. Fix the objects or the schema file, then recalculate the impact.`,
         action: (
           <JumpLink targetId={IMPACT_VALIDATIONS_ID} className={JUMP_BUTTON}>
             View the failing objects
@@ -352,15 +352,15 @@ function joinClauses(clauses: React.ReactNode[], lastJoin: string): React.ReactN
 
 /** What applying would do to the data, in one sentence. */
 export function ImpactRow({ impact }: { impact: SchemaChangeImpact }) {
-  const failing = countFailingNodes(impact);
+  const failedValidations = countFailedValidations(impact);
   const { changedNodes, deleted } = getDataEffect(getImpactMigrations(impact));
   const deletedUnits = DELETED_UNITS.filter((unit) => deleted[unit] > 0);
 
   const clauses: React.ReactNode[] = [];
-  if (failing > 0) {
+  if (failedValidations > 0) {
     clauses.push(
       <>
-        make <Count count={failing} word="object" /> fail
+        make <Count count={failedValidations} word="validation" /> fail
       </>
     );
   }

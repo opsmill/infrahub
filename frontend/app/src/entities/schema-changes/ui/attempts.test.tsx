@@ -208,7 +208,7 @@ describe("the attempts that did not change the schema", () => {
     await expect
       .element(
         band.getByText(
-          "The last merge into main was rolled back in the final check: 3 objects failed"
+          "The last merge into main was rolled back in the final check: 1 validation failed"
         )
       )
       .toBeVisible();
@@ -384,7 +384,7 @@ describe("the attempts that did not change the schema", () => {
     const band = screen.getByRole("region", { name: "Merge into main" });
     const lockLine = band.getByText(/^Merging is not available while a schema is staged/);
     const lastMerge = band.getByText(
-      "The last merge into main was rolled back in the final check: 3 objects failed"
+      "The last merge into main was rolled back in the final check: 1 validation failed"
     );
     await expect.element(lockLine).toBeVisible();
     await expect.element(lastMerge).toBeVisible();

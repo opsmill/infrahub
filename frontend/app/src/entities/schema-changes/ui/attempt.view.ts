@@ -3,7 +3,7 @@ import { pluralize } from "@/shared/utils/string";
 
 import type { MergeApplication } from "@/entities/schema-changes/domain/model/merge-application";
 import {
-  countFinalCheckFailingObjects,
+  countFinalCheckFailedValidations,
   getFailedStep,
   getMergeAttemptPlace,
 } from "@/entities/schema-changes/domain/rules/merge-application";
@@ -15,7 +15,7 @@ export function getMergeAttemptEnding(status: string): string {
   return status === SchemaChangeApplicationStatus.REFUSED ? "was refused" : "was rolled back";
 }
 
-/** "The last merge into main was rolled back in the final check: 3 objects failed", in one sentence. */
+/** "The last merge into main was rolled back in the final check: 2 validations failed", in one sentence. */
 export function getMergeAttemptSentence(application: MergeApplication, main: string): string {
   const head = `The last merge into ${main} ${getMergeAttemptEnding(application.status)}`;
 
@@ -23,7 +23,7 @@ export function getMergeAttemptSentence(application: MergeApplication, main: str
     case "BEFORE_FIRST_WRITE":
       return `${head} before the first write`;
     case "FINAL_CHECK":
-      return `${head} in the final check: ${pluralize(countFinalCheckFailingObjects(application), "object")} failed`;
+      return `${head} in the final check: ${pluralize(countFinalCheckFailedValidations(application), "validation")} failed`;
     case "MIGRATION": {
       const version = getFailedStep(application)?.schema_change?.version;
       return version == null

@@ -17,7 +17,7 @@ import {
   generateSummaryWire,
 } from "../../../../../tests/fake/schema-change";
 import {
-  countResultFailingNodes,
+  countResultFailedValidations,
   findListedRevision,
   getFailedDataValidations,
   getMainChangesOnBranch,
@@ -87,34 +87,79 @@ describe("getMergeCheckState", () => {
     expect(states).toEqual(["WOULD_FAIL", "PASSES"]);
   });
 
-  test("says the merge would fail when a data validation did not pass, and counts its objects", () => {
+  test("says the merge would fail when a data validation did not pass", () => {
     // GIVEN
-    const failingData = result({
-      data_validations: {
-        count: 2,
-        edges: [
-          { node: generateBeforeMergeValidationWire({ id: "data-1" }) },
-          {
-            node: generateBeforeMergeValidationWire({
-              id: "data-2",
-              position: 1,
-              constraint_name: "node.uniqueness_constraints.update",
-              result: "FAILED",
-              causes: [],
-              failing_nodes: { count: 2, hidden_count: 0, total: 2, edges: [] },
-            }),
-          },
-        ],
-      },
-    });
+    const failingData = resultWithFailedDataValidation();
 
     // WHEN
     const state = getMergeCheckState(failingData);
 
     // THEN
     expect(state).toBe("WOULD_FAIL");
-    expect(countResultFailingNodes(failingData)).toBe(2);
-    expect(getFailedDataValidations(failingData).map(({ id }) => id)).toEqual(["data-2"]);
+  });
+});
+
+function resultWithFailedDataValidation() {
+  return result({
+    data_validations: {
+      count: 2,
+      edges: [
+        { node: generateBeforeMergeValidationWire({ id: "data-1" }) },
+        {
+          node: generateBeforeMergeValidationWire({
+            id: "data-2",
+            position: 1,
+            constraint_name: "node.uniqueness_constraints.update",
+            result: "FAILED",
+            causes: [],
+            failing_nodes: { count: 2, hidden_count: 0, total: 2, edges: [] },
+          }),
+        },
+      ],
+    },
+  });
+}
+
+describe("getFailedDataValidations", () => {
+  test("keeps the data validations that did not pass", () => {
+    // GIVEN
+    const failingData = resultWithFailedDataValidation();
+
+    // WHEN
+    const failed = getFailedDataValidations(failingData);
+
+    // THEN
+    expect(failed.map(({ id }) => id)).toEqual(["data-2"]);
+  });
+});
+
+describe("countResultFailedValidations", () => {
+  test("counts the failed validations of the steps and of the data changes, not their objects", () => {
+    // GIVEN
+    const failing = result(
+      {
+        data_validations: {
+          count: 1,
+          edges: [
+            {
+              node: generateBeforeMergeValidationWire({
+                id: "data-1",
+                result: "FAILED",
+                causes: [],
+                failing_nodes: { count: 3, hidden_count: 0, total: 3, edges: [] },
+              }),
+            },
+          ],
+        },
+      },
+      [generateWouldFailStepWire()]
+    );
+
+    // WHEN
+    const count = countResultFailedValidations(failing);
+
+    // THEN
+    expect(count).toBe(2);
   });
 });
 
@@ -144,7 +189,7 @@ describe("getRevisionOnMain", () => {
     expect(onMain).toBeNull();
   });
 
-  test("finds the step of the revision by its ID and counts the objects that would fail", () => {
+  test("finds the step of the revision by its ID and counts its failed validations", () => {
     // GIVEN
     const failing = result({}, [generateWouldFailStepWire()]);
 
@@ -153,7 +198,7 @@ describe("getRevisionOnMain", () => {
 
     // THEN
     expect(onMain?.state).toBe("WOULD_FAIL");
-    expect(onMain?.failingNodes).toBe(37);
+    expect(onMain?.failedValidations).toBe(1);
   });
 
   test("finds the step of the revision by its ID only", () => {
@@ -211,7 +256,7 @@ describe("getRevisionOnMain", () => {
 });
 
 describe("getOperationOnMain", () => {
-  test("says an operation that caused a failed validation would fail, with its objects", () => {
+  test("says an operation that caused a failed validation would fail, with that validation", () => {
     // GIVEN
     const step = onlyStep({}, [generateWouldFailStepWire()]);
 
@@ -220,7 +265,6 @@ describe("getOperationOnMain", () => {
 
     // THEN
     expect(cause.state).toBe("WOULD_FAIL");
-    expect(cause.failingNodes).toBe(37);
     expect(cause.failedValidations).toHaveLength(1);
     expect(other.state).toBe("PASSES");
   });
@@ -320,8 +364,6 @@ describe("getMergeStops", () => {
     expect(stop?.step.id).toBe("step-1");
     expect(stop?.place).toBe(2);
     expect(stop?.total).toBe(4);
-    expect(stop?.failingNodes).toBe(37);
-    expect(stop?.failingAfter).toBe(1);
     expect(stop?.notCheckedAfter).toBe(0);
   });
 

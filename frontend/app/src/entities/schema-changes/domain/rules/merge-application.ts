@@ -52,11 +52,9 @@ export function getFailedStep(application: MergeApplication): MergeApplicationSt
   );
 }
 
-/** The failing objects of the final check, as each failed validation counts them. */
-export function countFinalCheckFailingObjects(application: MergeApplication): number {
-  return application.final_validations.items
-    .filter(isFailedValidation)
-    .reduce((total, validation) => total + validation.failing_nodes.total, 0);
+/** The validations of the final check that failed or could not run. */
+export function countFinalCheckFailedValidations(application: MergeApplication): number {
+  return application.final_validations.items.filter(isFailedValidation).length;
 }
 
 /**

@@ -170,12 +170,14 @@ describe("the result of the merge into the default branch", () => {
       )
       .toBeVisible();
     const check = component.getByRole("region", { name: "Merge into main" });
-    await expect.element(check).toMatchTextContent("Merging into main would fail · 37 objects");
+    await expect
+      .element(check)
+      .toMatchTextContent("Merging into main would fail · 1 failed validation");
     await expect.element(check).toMatchTextContent(/Checked/);
     const history = component.getByRole("complementary");
     await expect
       .element(history.getByRole("button", { name: /00002/ }))
-      .toMatchTextContent("Would fail on main · 37 objects");
+      .toMatchTextContent("Would fail on main · 1 failed validation");
     await expect
       .element(history.getByRole("button", { name: /00001/ }))
       .toMatchTextContent("Not checked against main");
@@ -207,7 +209,9 @@ describe("the result of the merge into the default branch", () => {
     const band = component.getByRole("region", { name: "Merge into main" });
     await expect
       .element(band)
-      .toMatchTextContent("Merging into main would fail · 37 objects · stops at 00001, 1 of 2");
+      .toMatchTextContent(
+        "Merging into main would fail · 1 failed validation · stops at 00001, 1 of 2"
+      );
     const history = component.getByRole("complementary");
     await expect
       .element(history.getByRole("button", { name: /00002/ }))
@@ -422,7 +426,7 @@ describe("the result of the merge into the default branch", () => {
     // THEN
     await expect
       .element(operations.getByRole("button", { name: new RegExp(OPERATION_TITLE) }).first())
-      .toMatchTextContent("37 objects would fail on main");
+      .toMatchTextContent("1 validation would fail on main");
     const link = component.getByRole("link", { name: "device-01" });
     await expect.element(link).toBeVisible();
     expect(link.element().getAttribute("href")).not.toContain("branch=");
@@ -560,9 +564,11 @@ describe("the result of the merge into the default branch", () => {
     // THEN
     await expect
       .element(component.getByRole("region", { name: "Merge into main" }))
-      .toMatchTextContent("Merging into main would fail · 37 objects");
+      .toMatchTextContent("Merging into main would fail · 1 failed validation");
     await expect
-      .element(component.getByRole("complementary").getByText("Would fail on main · 37 objects"))
+      .element(
+        component.getByRole("complementary").getByText("Would fail on main · 1 failed validation")
+      )
       .toBeVisible();
     expect(component.getByRole("button", { name: "Check again" }).elements()).toHaveLength(1);
   });
@@ -846,11 +852,13 @@ describe("the result of the merge into the default branch", () => {
     await band.getByRole("button", { name: "View the validations" }).click();
 
     // THEN
-    await expect.element(band).toMatchTextContent("Merging into main would fail · 2 objects");
+    await expect
+      .element(band)
+      .toMatchTextContent("Merging into main would fail · 1 failed validation");
     await expect
       .element(band)
       .toMatchTextContent(
-        "1 of 2 data validations would fail on main · 2 objects · constraints that the data changes of add-serial raise"
+        "1 of 2 data validations would fail on main · constraints that the data changes of add-serial raise"
       );
     await expect.element(band.getByText("schema/InfraDevice/name/unique")).toBeVisible();
     await expect.element(band.getByText("device-01")).toBeVisible();
@@ -989,7 +997,7 @@ describe("the result of the merge into the default branch", () => {
     const history = component.getByRole("complementary");
     await expect
       .element(history.getByRole("button", { name: /00002/ }))
-      .toMatchTextContent("Would fail on main · 37 objects");
+      .toMatchTextContent("Would fail on main · 1 failed validation");
     expect(history.getByRole("button", { name: /^Staged/ }).element().textContent).not.toMatch(
       /main/
     );

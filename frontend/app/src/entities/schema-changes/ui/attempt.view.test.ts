@@ -31,7 +31,7 @@ describe("getMergeAttemptSentence", () => {
     // THEN
     expect(sentences).toEqual([
       "The last merge into main was refused before the first write",
-      "The last merge into main was rolled back in the final check: 3 objects failed",
+      "The last merge into main was rolled back in the final check: 1 validation failed",
       "The last merge into main was rolled back in a migration of 00002",
       "The last merge into main failed",
     ]);

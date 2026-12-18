@@ -9,7 +9,7 @@ import type { OperationEffect } from "@/entities/schema-changes/domain/model/sch
 import type { DeletedUnit } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import { getInvalidOperationReason } from "@/entities/schema-changes/domain/rules/schema-operation";
 import {
-  countOperationFailingNodes,
+  countOperationFailedValidations,
   getDataEffect,
   getImpactValidations,
 } from "@/entities/schema-changes/domain/rules/staged-schema-change";
@@ -40,10 +40,10 @@ export function getPlannedEffectWords(
   if (effect === "FAILED") {
     const invalid = findInvalidOperation(operation, impact);
     if (invalid) return `no longer fits: ${getInvalidOperationReason(operation, invalid)}`;
-    const failing = impact
-      ? countOperationFailingNodes(getImpactValidations(impact), operation.position)
+    const failed = impact
+      ? countOperationFailedValidations(getImpactValidations(impact), operation.position)
       : 0;
-    return failing > 0 ? `${pluralize(failing, "object")} would fail` : "would fail";
+    return failed > 0 ? `${pluralize(failed, "validation")} would fail` : "would fail";
   }
 
   const { changedNodes, deleted } = getDataEffect(operation.migration_counts);

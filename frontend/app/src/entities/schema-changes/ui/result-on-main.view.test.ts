@@ -109,7 +109,7 @@ describe("the words of a section of the bar of outcomes", () => {
       { step, position: 1 },
     ],
     migrationCount: 1,
-    failingNodes: 3,
+    failedValidationCount: 3,
     stepCount: 2,
   };
 
@@ -124,7 +124,7 @@ describe("the words of a section of the bar of outcomes", () => {
     expect(name).toBe("2 operations would fail on trunk");
   });
 
-  test("give the failing objects, the migrations and the schema changes, without the ones it has none of", () => {
+  test("give the failed validations, the migrations and the schema changes, without the ones it has none of", () => {
     // GIVEN
     const count = { ...COUNT, migrationCount: 0 };
 
@@ -132,6 +132,6 @@ describe("the words of a section of the bar of outcomes", () => {
     const detail = getSectionDetail(count);
 
     // THEN
-    expect(detail).toBe("3 objects · 2 schema changes");
+    expect(detail).toBe("3 failed validations · 2 schema changes");
   });
 });
