@@ -14,7 +14,9 @@ from infrahub.core.ownership.models import (
     NODE_HOLDER,
     NODE_SOURCES_HOLDER,
     NODE_TARGET_HOLDER,
+    NODE_TARGET_SOURCES_HOLDER,
     HolderKey,
+    HolderList,
     HolderVertex,
 )
 from infrahub.core.ownership.repository import OwnershipRepository
@@ -45,8 +47,8 @@ ACCOUNT = "jdoe"
 TAGS_HOLDER = HolderKey(vertex=HolderVertex.FIELD_SET, identifier="router__tags", direction="bidirectional")
 
 
-def _description(vertex: HolderVertex = HolderVertex.ATTRIBUTE) -> HolderKey:
-    return HolderKey(vertex=vertex, attribute="description")
+def _description(vertex: HolderVertex = HolderVertex.ATTRIBUTE, holds: HolderList = HolderList.OWNERS) -> HolderKey:
+    return HolderKey(vertex=vertex, holds=holds, attribute="description")
 
 
 def _object_file(kind: str, data: list[dict[str, Any]]) -> ObjectFile:
@@ -129,20 +131,24 @@ OBJECT_FILE_FORM_TEST_CASES = [
         expected={_description(): ("network-emea",)},
     ),
     ObjectFileFormTestCase(
-        name="profile_owners_and_the_owners_it_gives",
+        name="profile_owners_and_the_lists_it_gives",
         node="emea-routers",
         expected={
             NODE_HOLDER: ("platform-team",),
             NODE_TARGET_HOLDER: ("server-emea",),
+            NODE_TARGET_SOURCES_HOLDER: ("cmdb-sync",),
             _description(vertex=HolderVertex.TARGET_SET): ("network-emea",),
+            _description(vertex=HolderVertex.TARGET_SET, holds=HolderList.SOURCES): ("cmdb-sync",),
         },
     ),
     ObjectFileFormTestCase(
-        name="template_owners_it_gives",
+        name="template_lists_it_gives",
         node="edge-router",
         expected={
             NODE_TARGET_HOLDER: ("server-emea",),
+            NODE_TARGET_SOURCES_HOLDER: ("jdoe",),
             _description(vertex=HolderVertex.TARGET_SET): ("network-emea",),
+            _description(vertex=HolderVertex.TARGET_SET, holds=HolderList.SOURCES): ("jdoe",),
         },
     ),
 ]
@@ -198,8 +204,12 @@ class TestObjectFileOwners(TestInfrahubApp):
             data=[
                 {
                     "profile_name": "emea-routers",
-                    "node_metadata": {"owners": ["platform-team"], "target_owners": ["server-emea"]},
-                    "description": {"value": "Managed by EMEA", "owners": ["network-emea"]},
+                    "node_metadata": {
+                        "owners": ["platform-team"],
+                        "target_owners": ["server-emea"],
+                        "target_sources": ["cmdb-sync"],
+                    },
+                    "description": {"value": "Managed by EMEA", "owners": ["network-emea"], "sources": ["cmdb-sync"]},
                 }
             ],
         )
@@ -209,8 +219,8 @@ class TestObjectFileOwners(TestInfrahubApp):
             data=[
                 {
                     "template_name": "edge-router",
-                    "node_metadata": {"target_owners": ["server-emea"]},
-                    "description": {"value": "Edge router", "owners": ["network-emea"]},
+                    "node_metadata": {"target_owners": ["server-emea"], "target_sources": [account]},
+                    "description": {"value": "Edge router", "owners": ["network-emea"], "sources": [account]},
                 }
             ],
         )
