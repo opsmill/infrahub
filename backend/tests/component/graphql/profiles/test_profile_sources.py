@@ -479,6 +479,28 @@ class TestProfileSources:
         assert router["tag_link_sources"] == [""]
         assert router["tags_sources"] == []
 
+    async def test_node_sources_that_the_user_clears_stay_cleared(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        profile_id = await self.create_profile(
+            db, branch, session, "cleared-node-sources", metadata={"target_sources": ids(dataset["cmdb-sync"])}
+        )
+        router_id = await self.create_router(db, branch, session, "router-cleared-node-sources", profile_id)
+        assert sorted((await read_router(db, branch, router_id))["sources"]) == sorted(
+            [dataset["cmdb-sync"], profile_id]
+        )
+
+        await self.update_router(db, branch, session, router_id, node_metadata={"sources": []})
+        assert (await read_router(db, branch, router_id))["sources"] == []
+
+        await self.update_router(db, branch, session, router_id, name={"value": "router-cleared-node-sources-2"})
+        assert (await read_router(db, branch, router_id))["sources"] == []
+
     @pytest.mark.parametrize(
         ("name", "sent", "refused"),
         [

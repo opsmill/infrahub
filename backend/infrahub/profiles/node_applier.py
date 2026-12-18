@@ -62,6 +62,9 @@ class _SourcesPlan:
     node_list: tuple[str, ...] | None = None
     """The list that the node gets when it has no source or when its list holds a profile."""
 
+    fills_node: bool = False
+    """Give the list to a node without source, which only a create, a refresh or a change of its profiles does."""
+
     clears_node: bool = False
     """Clear the list of the node when it holds a profile, because no profile of the node gives sources to it."""
 
@@ -398,6 +401,8 @@ class NodeProfilesApplier:
         giver = next((data for data in sorted_profile_data if given.of(profile_id=data.uuid, field_name=None)), None)
         if giver is not None:
             plan.node_list = (*given.of(profile_id=giver.uuid, field_name=None), giver.uuid)
+            # Without a stored list, a node that the user cleared looks like a node that never had one.
+            plan.fills_node = check_sources or not node._existing
             self._given_lists[node.get_id()][NODE_SOURCES_HOLDER] = plan.node_list
         else:
             plan.clears_node = check_sources
@@ -614,9 +619,10 @@ class NodeProfilesApplier:
     ) -> dict[HolderKey, StoredOwnerState]:
         """Return the planned lists that differ from the stored lists of the node.
 
-        A cleared holder and the node take a planned list only when their stored list holds a profile. Without
-        `reads_labels`, a stored ID is a profile only when the node has or had it, so a profile that the node lost
-        without a trace in this write is not found.
+        A cleared holder takes a planned list only when its stored list holds a profile. The node takes its list when
+        its stored list holds a profile, or when it has no source and the plan fills it. Without `reads_labels`, a
+        stored ID is a profile only when the node has or had it, so a profile that the node lost without a trace in
+        this write is not found.
         """
         if plan.is_empty():
             return {}
@@ -643,7 +649,8 @@ class NodeProfilesApplier:
             if ids & profile_ids:
                 states[holder] = StoredOwnerState(owner_ids=None)
         holds_profile = bool(node_ids & profile_ids)
-        if plan.node_list is not None and (not node_ids or holds_profile) and set(plan.node_list) != node_ids:
+        fills = (not node_ids and plan.fills_node) or holds_profile
+        if plan.node_list is not None and fills and set(plan.node_list) != node_ids:
             states[NODE_SOURCES_HOLDER] = StoredOwnerState(owner_ids=plan.node_list)
         elif plan.clears_node and holds_profile:
             states[NODE_SOURCES_HOLDER] = StoredOwnerState(owner_ids=None)
