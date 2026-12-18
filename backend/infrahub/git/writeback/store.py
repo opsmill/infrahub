@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
@@ -110,17 +110,19 @@ class WritebackIntentStore:
         self.acquire_seconds = acquire_seconds
 
     async def read(self, *, repository_id: str) -> WritebackIntent:
-        node = await self._get_repository(db=self.db, repository_id=repository_id)
+        async with self._reading() as db:
+            node = await self._get_repository(db=db, repository_id=repository_id)
         return self._intent_of(node=node)
 
     async def pending_repository_ids(self) -> frozenset[str]:
-        schema = self.db.schema.get_node_schema(
-            name=InfrahubKind.REPOSITORY, branch=self.default_branch, duplicate=False
-        )
-        query = await NodeGetListQuery.init(
-            db=self.db, schema=schema, branch=self.default_branch, filters={f"{_STATUS}__values": PENDING_STATUSES}
-        )
-        await query.execute(db=self.db)
+        async with self._reading() as db:
+            schema = db.schema.get_node_schema(
+                name=InfrahubKind.REPOSITORY, branch=self.default_branch, duplicate=False
+            )
+            query = await NodeGetListQuery.init(
+                db=db, schema=schema, branch=self.default_branch, filters={f"{_STATUS}__values": PENDING_STATUSES}
+            )
+            await query.execute(db=db)
         return frozenset(query.get_node_ids())
 
     def locked(self, *, repository_id: str) -> AbstractAsyncContextManager[None]:
@@ -308,6 +310,12 @@ class WritebackIntentStore:
                     node.get_attribute(name=name).value = value
                 await node.save(db=dbt, user_id=user_id, fields=list(changed))
         return result
+
+    def _reading(self) -> AbstractAsyncContextManager[InfrahubDatabase]:
+        if self.db.is_session or self.db.is_transaction:
+            return nullcontext(self.db)
+        # A worker shares its database object between concurrent flows, and a write session keeps the read on the writer.
+        return self.db.start_session()
 
     @asynccontextmanager
     async def _state_lock(self, *, repository_id: str) -> AsyncIterator[None]:
