@@ -1,7 +1,11 @@
 import type { MetadataListType } from "@/entities/diff/domain/model/metadata-list";
 import { metadataListPlaceOf } from "@/entities/diff/domain/rules/metadata-list";
-import type { DiffMetadataList } from "@/entities/diff/ui/node-diff/metadata-list-row";
 import type { DiffAttribute, DiffNode, DiffProperty } from "@/entities/diff/ui/node-diff/types";
+
+export interface DiffMetadataList {
+  list: MetadataListType;
+  property: DiffProperty;
+}
 
 const LIST_ORDER: MetadataListType[] = ["owners", "sources", "given_owners"];
 

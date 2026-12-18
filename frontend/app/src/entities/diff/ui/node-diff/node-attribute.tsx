@@ -2,12 +2,10 @@ import { useLocation, useParams } from "react-router";
 
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
 import { Conflict } from "@/entities/diff/ui/node-diff/conflict";
-import {
-  type DiffMetadataList,
-  DiffMetadataListRow,
-} from "@/entities/diff/ui/node-diff/metadata-list-row";
+import { DiffMetadataListRow } from "@/entities/diff/ui/node-diff/metadata-list-row";
 import {
   attributeListsOf,
+  type DiffMetadataList,
   isMetadataListProperty,
 } from "@/entities/diff/ui/node-diff/metadata-lists";
 import { DiffNodeProperty } from "@/entities/diff/ui/node-diff/node-property";

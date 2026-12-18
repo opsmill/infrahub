@@ -3,10 +3,8 @@ import { useParams } from "react-router";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 
-import {
-  type DiffMetadataList,
-  DiffMetadataListRow,
-} from "@/entities/diff/ui/node-diff/metadata-list-row";
+import { DiffMetadataListRow } from "@/entities/diff/ui/node-diff/metadata-list-row";
+import type { DiffMetadataList } from "@/entities/diff/ui/node-diff/metadata-lists";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
 import type { DiffRelationship, DiffStatus } from "@/entities/diff/ui/node-diff/types";
 import { DiffRow } from "@/entities/diff/ui/node-diff/utils";

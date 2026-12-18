@@ -142,7 +142,7 @@ describe("hasSameItems", () => {
     const next = metadataListEnd({ value: '["id-2", "id-1"]', label: "B, A" });
 
     // WHEN
-    const result = hasSameItems(previous, next);
+    const result = hasSameItems({ previous, next });
 
     // THEN
     expect(result).toBe(true);
@@ -154,7 +154,7 @@ describe("hasSameItems", () => {
     const next = metadataListEnd({ value: '["id-2"]', label: "B" });
 
     // WHEN
-    const result = hasSameItems(previous, next);
+    const result = hasSameItems({ previous, next });
 
     // THEN
     expect(result).toBe(false);
@@ -166,7 +166,7 @@ describe("hasSameItems", () => {
     const next = metadataListEnd({ value: null });
 
     // WHEN
-    const result = hasSameItems(previous, next);
+    const result = hasSameItems({ previous, next });
 
     // THEN
     expect(result).toBe(false);

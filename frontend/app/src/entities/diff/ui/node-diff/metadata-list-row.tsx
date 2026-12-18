@@ -1,5 +1,6 @@
 import { useLocation, useParams } from "react-router";
 
+import { Row } from "@/shared/components/container";
 import { classNames } from "@/shared/utils/common";
 
 import type { MetadataListType } from "@/entities/diff/domain/model/metadata-list";
@@ -11,14 +12,10 @@ import {
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
 import { Conflict } from "@/entities/diff/ui/node-diff/conflict";
 import { MetadataListValue } from "@/entities/diff/ui/node-diff/metadata-list-value";
+import type { DiffMetadataList } from "@/entities/diff/ui/node-diff/metadata-lists";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
-import type { DiffProperty, DiffStatus } from "@/entities/diff/ui/node-diff/types";
+import type { DiffStatus } from "@/entities/diff/ui/node-diff/types";
 import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
-
-export interface DiffMetadataList {
-  list: MetadataListType;
-  property: DiffProperty;
-}
 
 const LIST_TITLES: Record<MetadataListType, string> = {
   owners: "owners",
@@ -48,16 +45,16 @@ export function DiffMetadataListRow({
       iconClassName="left-4"
       hasConflicts={!!conflict}
       title={
-        <div className={classNames("flex items-center justify-between pr-2 pl-4", className)}>
-          <div className="flex items-center gap-2 py-3">
+        <Row className={classNames("justify-between pr-2 pl-4", className)}>
+          <Row className="py-3">
             {LIST_TITLES[list]}
             {conflict && <BadgeConflict>Conflict</BadgeConflict>}
-          </div>
+          </Row>
 
           {!branchName && property.path_identifier && (
             <DiffThread path={property.path_identifier} />
           )}
-        </div>
+        </Row>
       }
       left={
         status === "ADDED" ? null : (
@@ -80,7 +77,7 @@ export function DiffMetadataListRow({
             <div className="py-3 pl-4 text-foreground-muted">
               Also changed on the default branch
             </div>
-            <div className="col-span-2 flex items-center p-2">
+            <Row className="col-span-2 p-2">
               <MetadataListValue
                 list={list}
                 end={metadataListEnd({
@@ -88,7 +85,7 @@ export function DiffMetadataListRow({
                   label: conflict.base_branch_label,
                 })}
               />
-            </div>
+            </Row>
           </div>
 
           {pathname.includes("/proposed-changes") && (
@@ -113,7 +110,7 @@ function BranchListValue({ list, property }: DiffMetadataList) {
   });
   const next = metadataListEnd({ value: property.new_value, label: property.new_label });
 
-  if (hasSameItems(previous, next)) return <span>{SAME_ITEMS_TEXTS[list]}</span>;
+  if (hasSameItems({ previous, next })) return <span>{SAME_ITEMS_TEXTS[list]}</span>;
 
   if (previous.state === "items" && next.state === "items") {
     const changedItems = branchListItems({ previous: previous.items, next: next.items });
@@ -123,13 +120,13 @@ function BranchListValue({ list, property }: DiffMetadataList) {
   return <MetadataListValue list={list} end={next} />;
 }
 
-interface DiffMetadataListsRowProps {
+interface DiffMetadataGroupRowProps {
   title: string;
   lists: DiffMetadataList[];
   status: DiffStatus;
 }
 
-export function DiffMetadataListsRow({ title, lists, status }: DiffMetadataListsRowProps) {
+export function DiffMetadataGroupRow({ title, lists, status }: DiffMetadataGroupRowProps) {
   const hasConflicts = lists.some(({ property }) => !!property.conflict);
 
   return (
@@ -137,10 +134,10 @@ export function DiffMetadataListsRow({ title, lists, status }: DiffMetadataLists
       status={status}
       hasConflicts={hasConflicts}
       title={
-        <div className="flex items-center gap-2 py-3 pr-2 font-semibold">
+        <Row className="py-3 pr-2 font-semibold">
           {title}
           {hasConflicts && <BadgeConflict>Conflict</BadgeConflict>}
-        </div>
+        </Row>
       }
     >
       <div className="divide-y border-t">

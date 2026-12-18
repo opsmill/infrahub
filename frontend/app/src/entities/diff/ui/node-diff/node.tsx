@@ -14,7 +14,7 @@ import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-u
 import { getRelationshipLabel } from "@/entities/schema/domain/rules/get-relationship-label";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
-import { DiffMetadataListsRow } from "./metadata-list-row";
+import { DiffMetadataGroupRow } from "./metadata-list-row";
 import { nodeMetadataListsOf } from "./metadata-lists";
 import { DiffNodeAttribute } from "./node-attribute";
 import { getNewValue, getPreviousValue } from "./node-property";
@@ -105,7 +105,7 @@ export const DiffNode = ({ sourceBranch, destinationBranch, node }: DiffNodeProp
               </div>
 
               {objectLists.length > 0 && (
-                <DiffMetadataListsRow
+                <DiffMetadataGroupRow
                   title="Object metadata"
                   lists={objectLists}
                   status={node.status}
@@ -138,7 +138,7 @@ export const DiffNode = ({ sourceBranch, destinationBranch, node }: DiffNodeProp
               {listsWithoutRow
                 .filter(([field]) => !relationshipSchemas.has(field))
                 .map(([field, lists]) => (
-                  <DiffMetadataListsRow
+                  <DiffMetadataGroupRow
                     key={field}
                     title={field}
                     lists={lists}
@@ -202,7 +202,7 @@ export const DiffNode = ({ sourceBranch, destinationBranch, node }: DiffNodeProp
                 if (!relationshipSchema) return [];
 
                 return (
-                  <DiffMetadataListsRow
+                  <DiffMetadataGroupRow
                     key={field}
                     title={getRelationshipLabel(relationshipSchema)}
                     lists={lists}
