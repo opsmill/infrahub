@@ -44,7 +44,7 @@ Generators can be executed in several ways, depending on your workflow and where
    When you open a Proposed Change that affects the Generator's targets, the Generator runs as part of Infrahub's CI checks. Review the results in the Checks and Data tabs of the Proposed Change. This behavior can also be disabled per Generator in the repository configuration file.
 4. Automatically via Events and Actions
 
-   You can configure Infrahub Event rules and Actions to trigger Generators automatically based on changes in your data. This enables fully automated execution aligned with your workflows.
+   Configure a group trigger rule on the target group, or a node trigger rule on a node kind, and tie it to a Generator action. The Generator runs only for objects that are already members of the target group. To run it for an object when it joins the group, chain the two rules as described in [Running a Generator from events](#running-a-generator-from-events). Each rule has a `branch_scope` that decides which branches it fires on, and it defaults to the default branch. See [event rules](../events/event-rules) and [event actions](../events/event-actions).
 
 ## Per-target execution model
 
@@ -211,6 +211,8 @@ Adding or removing group members changes what gets targeted on the next Generato
 - **Add an object to the group**: it becomes a target and gets its own Generator run next time the definition executes
 - **Remove an object from the group**: it is no longer targeted. When the definition's `parameters` give each target different values, each target has its own Generator group, and the objects that earlier runs created for the removed object are not deleted, because no run uses that Generator group any more. When the definition has no `parameters`, all targets share one Generator group, and the next run for another target deletes those objects unless it saves them again (see [Objects a run deletes](#objects-a-run-deletes) and [known limitation #3289](https://github.com/opsmill/infrahub/issues/3289))
 - **Delete an object that is a target**: its Generator instance remains, and the proposed change Generator checks skip it. See [What Infrahub deletes when a target or definition is removed](#what-infrahub-deletes-when-a-target-or-definition-is-removed).
+
+The membership change itself does not start a Generator run. To run the Generator against a member when it joins the group, tie a group trigger rule to a Generator action, as described in [High level design](#high-level-design). A group trigger rule fires when a member is added to an existing object, not when an object is created already in the group.
 
 ### Standard groups vs. Generator groups
 

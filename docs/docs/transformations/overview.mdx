@@ -101,8 +101,8 @@ Transformations themselves are generic pieces of logic that process data and pro
 This design enables powerful patterns:
 
 - **Reusable logic**: A single Transformation can be applied to different groups through multiple artifact definitions
-- **Bulk processing**: artifact definitions automatically apply the Transformation to all members of the target group
-- **Dynamic targeting**: Adding or removing objects from groups automatically changes which objects the Transformation processes
+- **Bulk processing**: an artifact generation run applies the Transformation to all members of the target group
+- **Dynamic targeting**: adding or removing objects from groups changes which objects the next run processes. The change itself does not start a run. See [when artifacts regenerate](../artifacts/overview#when-artifacts-regenerate)
 
 The Transformation logic remains group-agnostic, while artifact definitions and Generators provide the targeting mechanism. See [Groups](../groups/overview) for details on creating target groups.
 
