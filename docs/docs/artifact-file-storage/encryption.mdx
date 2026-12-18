@@ -188,13 +188,13 @@ Set `INFRAHUB_STORAGE_ENCRYPTION_ENABLED=false` (or remove it) on every API serv
 
 - Files that were encrypted stay encrypted in the storage, and Infrahub keeps decrypting them when it serves them, as long as the key that applies (`INFRAHUB_STORAGE_ENCRYPTION_KEY`, or `INFRAHUB_SECURITY_SECRET_KEY` when no dedicated key is set) has the value that was in use when they were encrypted. Infrahub still refuses an encrypted file whose content was modified. A file that was truncated or replaced is no longer a complete encrypted file, and Infrahub checks it as described below. If that key is not set, is the value from the example deployment files, or is shorter than 32 characters, Infrahub cannot decrypt them and returns a `500` error that names the setting.
 - Every artifact generated and every file uploaded from then on is stored in plaintext.
-- Infrahub checks stored files as it did before encryption was enabled: artifacts against their recorded checksum, and file objects not at all. Someone who can write to the storage can replace an encrypted file object, or an encrypted artifact while `INFRAHUB_STORAGE_VERIFY_ARTIFACT_CHECKSUM` is `false`, with plain content, and Infrahub serves it.
+- Infrahub checks stored files as it did before encryption was enabled: artifacts and file objects against their recorded checksum, unless `INFRAHUB_STORAGE_VERIFY_ARTIFACT_CHECKSUM` is `false`. While it is `false`, someone who can write to the storage can replace an encrypted artifact or file object with plain content, and Infrahub serves it.
 
 You can turn encryption on again at any time. A file encrypted while it was on stays encrypted, so the files are a mix of encrypted and plain files.
 
 ## Files that fail their integrity check
 
-Infrahub does not serve an encrypted file that was modified or that was encrypted with another key. It does not serve a file stored before encryption was enabled when it no longer matches its recorded checksum. The request fails with a `409` error, and the API server logs a warning with the storage identifier of the file, the reason (`unknown_key`, `tampered`, `unsupported_format` or `checksum_mismatch`) and the fingerprint of the current key. A file that is missing from the storage returns a `404` error, as it does without encryption.
+Infrahub does not serve an encrypted file that was modified or that was encrypted with another key, nor a file stored before encryption was enabled that no longer matches its recorded checksum. The request fails with a `409` error, and the API server logs a warning with the storage identifier of the file. For an encrypted file, the warning also gives the reason (`unknown_key`, `tampered` or `unsupported_format`) and the fingerprint of the current key. A file that is missing from the storage returns a `404` error, as it does without encryption.
 
 To repair a file object, upload the file again. To repair an artifact, delete it and regenerate its artifact definition.
 

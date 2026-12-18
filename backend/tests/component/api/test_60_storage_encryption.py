@@ -68,6 +68,21 @@ def checksum_refusal(identifier: str) -> dict:
     }
 
 
+def file_object_checksum_refusal(identifier: str) -> dict:
+    return {
+        "data": None,
+        "errors": [
+            {
+                "message": (
+                    f"The stored file of this file object ({identifier}) does not match the checksum recorded for it, "
+                    "so it was not served. Upload the file again to restore it."
+                ),
+                "extensions": {"code": 409},
+            }
+        ],
+    }
+
+
 async def test_uploaded_content_is_encrypted_at_rest_and_served_decrypted(
     db: InfrahubDatabase,
     client: TestClient,
@@ -167,7 +182,50 @@ async def test_file_object_stored_before_encryption_is_checked_against_its_check
         refused = client.get(url=f"/api/storage/files/{contract.id}", headers=admin_headers)
 
     assert (served.status_code, served.content) == (200, FILE)
-    assert (refused.status_code, refused.json()) == (409, refusal(FILE_ID))
+    assert (refused.status_code, refused.json()) == (409, file_object_checksum_refusal(FILE_ID))
+
+
+async def test_file_object_stored_before_encryption_is_checked_even_when_the_checksum_check_is_turned_off(
+    db: InfrahubDatabase,
+    client: TestClient,
+    local_storage_dir: Path,
+    admin_headers: dict[str, str],
+    default_branch: Branch,
+    authentication_base: Node,
+    encryption_enabled: StorageKey,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(config.SETTINGS.storage, "verify_artifact_checksum", False)
+    contract = await create_file_contract(db=db, default_branch=default_branch)
+    (local_storage_dir / FILE_ID).write_bytes(b"%PDF-1.7 replaced contract")
+
+    with client:
+        response = client.get(url=f"/api/storage/files/{contract.id}", headers=admin_headers)
+
+    assert (response.status_code, response.json()) == (409, file_object_checksum_refusal(FILE_ID))
+
+
+async def test_decrypted_file_object_is_still_checked_against_its_checksum_while_encryption_is_off(
+    db: InfrahubDatabase,
+    client: TestClient,
+    local_storage_dir: Path,
+    admin_headers: dict[str, str],
+    default_branch: Branch,
+    authentication_base: Node,
+) -> None:
+    contract = await create_file_contract(db=db, default_branch=default_branch)
+    key = StorageKey.derive(config.SETTINGS.security.secret_key)
+    InfrahubObjectStorage(settings=config.SETTINGS.storage, codec=AesGcmCodec(key)).store(
+        identifier=FILE_ID, content=io.BytesIO(FILE)
+    )
+
+    with client:
+        served = client.get(url=f"/api/storage/files/{contract.id}", headers=admin_headers)
+        (local_storage_dir / FILE_ID).write_bytes(seal(identifier=FILE_ID, content=b"%PDF-1.7 forged", key=key))
+        refused = client.get(url=f"/api/storage/files/{contract.id}", headers=admin_headers)
+
+    assert (served.status_code, served.content) == (200, FILE)
+    assert (refused.status_code, refused.json()) == (409, file_object_checksum_refusal(FILE_ID))
 
 
 async def test_encrypted_file_object_is_served_by_every_download_endpoint_only_while_it_is_unchanged(
