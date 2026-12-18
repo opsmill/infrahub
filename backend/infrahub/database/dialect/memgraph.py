@@ -111,14 +111,11 @@ MEMGRAPH_REGEX_REPLACEMENTS = (
         r"OPTIONAL MATCH (dr)-[:DIFF_HAS_ELEMENT]->(:DiffRelationshipElement)-[*..4]->(conflict_dc:DiffConflict)"
         r"\1WITH dr, count(conflict_dc) AS num_conflicts",
     ),
-    # Memgraph sets an imported variable to null when a subquery starts with an OPTIONAL MATCH of two patterns, so the
-    # subquery imports its variables again with a WITH
+    # Memgraph sets an imported variable to null after a subquery that starts with an OPTIONAL MATCH, so the subquery
+    # imports its variables again with a WITH
     (
-        re.compile(
-            r"(CALL \((\w+), (\w+)\) \{\n)(\s*)"
-            r"(OPTIONAL MATCH \(peer:Node\)-\[peer_ir:IS_RELATED\]-\(\3\), \(peer\)-\[p_ipo)"
-        ),
-        r"\1\4WITH \2, \3\n\4\5",
+        re.compile(r"(CALL \(([\w, ]+)\) \{\n)(\s*)(OPTIONAL MATCH )"),
+        r"\1\3WITH \2\n\3\4",
     ),
     # Memgraph mixes up a variable that a subquery declares with a variable of the same name outside it, so the subquery
     # that counts the statuses of a node uses its own name for the edge
