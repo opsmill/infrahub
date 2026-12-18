@@ -38,6 +38,19 @@ function listIds(value: OwnerListValue["value"]): string[] | null {
   return isIdList(parsed) ? parsed : [value];
 }
 
+function hasSameIds({
+  previous,
+  next,
+}: {
+  previous: string[] | null;
+  next: string[] | null;
+}): boolean {
+  if (previous === null || next === null || previous.length !== next.length) return false;
+
+  const previousIds = new Set(previous);
+  return next.every((id) => previousIds.has(id));
+}
+
 function isIdList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((id) => typeof id === "string");
 }
@@ -120,7 +133,8 @@ export function listColumn({
 
 /**
  * When both columns hold a list, the branch column shows its items and the items it removed, each marked against the
- * default branch, because both changes happened on the branch.
+ * default branch, because both changes happened on the branch. The diff sends the same list at both ends only when
+ * the list is no longer a copy of a template.
  */
 export function listColumns({
   list,
@@ -132,6 +146,12 @@ export function listColumns({
   next: OwnerListValue;
 }): { previous: ListColumn; next: ListColumn } {
   const previousColumn = listColumn({ list, ...previous });
+  const previousValueIds = listIds(previous.value);
+  const nextValueIds = listIds(next.value);
+  if (hasSameIds({ previous: previousValueIds, next: nextValueIds })) {
+    return { previous: previousColumn, next: { state: "no-longer-copied", list } };
+  }
+
   const nextColumn = listColumn({ list, ...next });
   if (previousColumn.state !== "items" || nextColumn.state !== "items") {
     return { previous: previousColumn, next: nextColumn };
@@ -139,13 +159,7 @@ export function listColumns({
 
   const previousIds = new Set(previousColumn.items.map(({ id }) => id));
   const nextIds = new Set(nextColumn.items.map(({ id }) => id));
-  const added = nextColumn.items.filter(({ id }) => !previousIds.has(id));
   const removed = previousColumn.items.filter(({ id }) => !nextIds.has(id));
-
-  if (added.length === 0 && removed.length === 0) {
-    return { previous: previousColumn, next: { state: "no-longer-copied", list } };
-  }
-
   const items = [
     ...nextColumn.items.map(
       (item): OwnerItem => ({ ...item, change: previousIds.has(item.id) ? null : "added" })
