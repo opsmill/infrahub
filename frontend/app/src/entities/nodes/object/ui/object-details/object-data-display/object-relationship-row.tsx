@@ -13,6 +13,7 @@ import type {
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { FieldMetadata } from "@/entities/nodes/object/ui/metadata/field-metadata";
 import { FieldMetadataPopover } from "@/entities/nodes/object/ui/metadata/field-metadata-popover";
+import { RelationshipMetadataList } from "@/entities/nodes/object/ui/metadata/relationship-metadata-list";
 import { ExtraFieldIndicator } from "@/entities/nodes/object/ui/object-details/object-data-display/extra-field-indicator";
 import { ObjectDataRow } from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-row";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
@@ -89,7 +90,9 @@ function RelationshipOneRow({
               fieldSchema={relationshipSchema}
               metadata={relationshipProperties}
               permission={permission}
-            />
+            >
+              <RelationshipMetadataList metadata={relationshipProperties} />
+            </FieldMetadata>
           )}
 
           {relationshipSchema.display === "extra" && <ExtraFieldIndicator className="ml-auto" />}
@@ -147,7 +150,9 @@ function RelationshipManyRow({
                       {edgeProperties.is_protected && (
                         <LockIcon className="size-3.5 text-foreground-muted" />
                       )}
-                      <FieldMetadataPopover metadata={edgeProperties} revealOnHover />
+                      <FieldMetadataPopover revealOnHover>
+                        <RelationshipMetadataList metadata={edgeProperties} />
+                      </FieldMetadataPopover>
                     </>
                   )}
                 </Row>

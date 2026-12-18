@@ -1,47 +1,99 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
+
+import { store } from "@/shared/stores";
 
 import type {
   NodeAttributeWithMetadata,
+  NodeCore,
   NodeObjectWithMetadata,
 } from "@/entities/nodes/object/domain/model/node";
+import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
+import { nodeSchemasAtom, profileSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../../tests/components/render";
 import { visibleOpacity } from "../../../../../../../tests/components/utils";
+import { generateNodeAttributeWithMetadata } from "../../../../../../../tests/fake/node";
 import { generatePermission } from "../../../../../../../tests/fake/permission";
-import { generateAttributeSchema } from "../../../../../../../tests/fake/schema";
+import {
+  generateAttributeSchema,
+  generateNodeSchema,
+  generateProfileSchema,
+} from "../../../../../../../tests/fake/schema";
 import { ObjectAttributeRow } from "./object-attribute-row";
 
+const node = (id: string, displayLabel: string, kind: string): NodeCore => ({
+  id,
+  display_label: displayLabel,
+  __typename: kind,
+});
+
+const NETOPS = node("group-netops", "NetOps", "CoreAccountGroup");
+const SECURITY = node("group-security", "Security", "CoreAccountGroup");
+const REPOSITORY = node("repo-1", "infrahub-demo", "CoreRepository");
+const POOL = node("pool-1", "Device ASN pool", "CoreNumberPool");
+const PROFILE = node("profile-1", "Edge defaults", "ProfileTestDevice");
+const JANE = node("account-jane", "Jane Smith", "CoreAccount");
+
+const attributeSchema = generateAttributeSchema({ name: "name", label: "Name" });
+const permission = generatePermission();
+
+const objectWith = (attributeData: NodeAttributeWithMetadata): NodeObjectWithMetadata => ({
+  id: "device-1",
+  display_label: "Device name",
+  __typename: "TestDevice",
+  name: attributeData,
+});
+
+const renderRow = (
+  attributeData: NodeAttributeWithMetadata,
+  schema: AttributeSchema = attributeSchema
+) =>
+  render(
+    <ObjectAttributeRow
+      attributeSchema={schema}
+      attributeData={attributeData}
+      permission={permission}
+      objectData={objectWith(attributeData)}
+    />
+  );
+
+const openPopover = async (
+  attributeData: NodeAttributeWithMetadata,
+  schema: AttributeSchema = attributeSchema
+) => {
+  const component = await renderRow(attributeData, schema);
+  await component.getByRole("button", { name: "View metadata" }).click();
+  return component;
+};
+
+const linkNames = (component: Awaited<ReturnType<typeof render>>) =>
+  component
+    .getByTestId("metadata-tooltip")
+    .getByRole("link")
+    .elements()
+    .map((link) => link.textContent?.trim());
+
 describe("ObjectAttributeRow", () => {
-  const attributeSchema = generateAttributeSchema({ name: "name", label: "Name" });
-  const permission = generatePermission();
-  const attributeData: NodeAttributeWithMetadata = {
-    value: "Device name",
-    updated_at: "2024-01-01T00:00:00Z",
-    is_protected: true,
-    is_default: false,
-    is_from_profile: false,
-    is_visible: true,
-    source: null,
-    owner: null,
-  };
-  const objectData: NodeObjectWithMetadata = {
-    id: "device-1",
-    display_label: "Device name",
-    __typename: "TestDevice",
-    name: attributeData,
-  };
+  beforeEach(() => {
+    store.set(nodeSchemasAtom, [
+      generateNodeSchema({ kind: "CoreAccountGroup", name: "AccountGroup", namespace: "Core" }),
+      generateNodeSchema({ kind: "CoreAccount", name: "Account", namespace: "Core" }),
+      generateNodeSchema({ kind: "CoreRepository", name: "Repository", namespace: "Core" }),
+      generateNodeSchema({ kind: "CoreNumberPool", name: "NumberPool", namespace: "Core" }),
+    ]);
+    store.set(profileSchemasAtom, [
+      generateProfileSchema({
+        kind: "ProfileTestDevice",
+        name: "TestDevice",
+        namespace: "Profile",
+      }),
+    ]);
+  });
 
   it("shows the metadata icon while the pointer is over the row", async () => {
     // GIVEN
-    const component = await render(
-      <ObjectAttributeRow
-        attributeSchema={attributeSchema}
-        attributeData={attributeData}
-        permission={permission}
-        objectData={objectData}
-      />
-    );
+    const component = await renderRow(generateNodeAttributeWithMetadata({ value: "Device name" }));
     const icon = component
       .getByRole("button", { name: "View metadata" })
       .element()
@@ -61,13 +113,8 @@ describe("ObjectAttributeRow", () => {
     "shows the lock icon before the metadata icon only when protected (%s)",
     async (isProtected) => {
       // WHEN
-      const component = await render(
-        <ObjectAttributeRow
-          attributeSchema={attributeSchema}
-          attributeData={{ ...attributeData, is_protected: isProtected }}
-          permission={permission}
-          objectData={objectData}
-        />
+      const component = await renderRow(
+        generateNodeAttributeWithMetadata({ is_protected: isProtected })
       );
 
       // THEN
@@ -80,4 +127,169 @@ describe("ObjectAttributeRow", () => {
       }
     }
   );
+
+  describe("metadata popover", () => {
+    it("shows the last update, then the owners, then the source, under the label", async () => {
+      // WHEN
+      const component = await openPopover(
+        generateNodeAttributeWithMetadata({
+          updated_at: "2026-12-02T10:00:00Z",
+          updated_by: JANE,
+          ownership: {
+            status: "owners",
+            origin: { from: "profile", node: PROFILE },
+            owners: { nodes: [SECURITY, NETOPS], deletedCount: 0 },
+          },
+          sources: { nodes: [REPOSITORY], deletedCount: 0 },
+        })
+      );
+
+      // THEN
+      const popover = component.getByTestId("metadata-tooltip");
+      await expect.element(popover.getByText("Name", { exact: true })).toBeVisible();
+      expect(
+        popover
+          .getByRole("term")
+          .elements()
+          .map((term) => term.textContent)
+      ).toEqual(["Updated", "Owners", "Source"]);
+      await expect
+        .element(popover.getByRole("link", { name: "Jane Smith" }))
+        .toHaveAttribute("href", "/objects/CoreAccount/account-jane");
+      await expect.element(popover.getByRole("button", { name: "2 owners" })).toBeVisible();
+      await expect
+        .element(popover.getByRole("link", { name: "infrahub-demo" }))
+        .toHaveAttribute("href", "/objects/CoreRepository/repo-1");
+    });
+
+    it("shows one Updated row and no protection row", async () => {
+      // WHEN
+      const component = await openPopover(
+        generateNodeAttributeWithMetadata({ is_protected: true })
+      );
+
+      // THEN
+      const popover = component.getByTestId("metadata-tooltip");
+      await expect.element(popover.getByText("Updated", { exact: true })).toBeVisible();
+      await expect.element(popover.getByText("Is protected")).not.toBeInTheDocument();
+      await expect.element(popover.getByText("Update time")).not.toBeInTheDocument();
+      await expect.element(popover.getByText("Updated at")).not.toBeInTheDocument();
+    });
+
+    it("lists the owners under the profile that gives them", async () => {
+      // GIVEN
+      const component = await openPopover(
+        generateNodeAttributeWithMetadata({
+          ownership: {
+            status: "owners",
+            origin: { from: "profile", node: PROFILE },
+            owners: { nodes: [SECURITY, NETOPS], deletedCount: 0 },
+          },
+        })
+      );
+
+      // WHEN
+      await component.getByRole("button", { name: "2 owners" }).click();
+
+      // THEN
+      await expect.element(component.getByText("Inherited from")).toBeVisible();
+      const profileLink = component.getByRole("link", { name: "Edge defaults" });
+      expect(
+        profileLink.element().querySelector('iconify-icon[icon="mdi:shape-plus-outline"]')
+      ).not.toBeNull();
+      expect(linkNames(component)).toEqual(["Edge defaults", "Security", "NetOps"]);
+    });
+
+    it('says "Set directly" for an attribute set to no owner on itself', async () => {
+      // GIVEN
+      const component = await openPopover(
+        generateNodeAttributeWithMetadata({
+          ownership: { status: "no-owner", origin: { from: "self" } },
+        })
+      );
+
+      // WHEN
+      await component.getByRole("button", { name: "No owner" }).click();
+
+      // THEN
+      await expect.element(component.getByText("Set directly")).toBeVisible();
+    });
+
+    it("says that owners are inherited from the object, without a link to the page already open", async () => {
+      // GIVEN
+      const component = await openPopover(
+        generateNodeAttributeWithMetadata({
+          ownership: {
+            status: "owners",
+            origin: { from: "object" },
+            owners: { nodes: [NETOPS], deletedCount: 0 },
+          },
+        })
+      );
+
+      // WHEN
+      await component.getByRole("button", { name: "NetOps" }).click();
+
+      // THEN
+      await expect.element(component.getByText("Inherited from the object")).toBeVisible();
+      expect(linkNames(component)).toEqual(["NetOps"]);
+    });
+
+    it("shows a dash for the owners and the source when nothing is set", async () => {
+      // WHEN
+      const component = await openPopover(
+        generateNodeAttributeWithMetadata({ ownership: { status: "not-set" } })
+      );
+
+      // THEN
+      expect(
+        component.getByTestId("metadata-tooltip").getByText("-", { exact: true }).elements()
+      ).toHaveLength(2);
+    });
+
+    it("shows only the update when the attribute has no ownership", async () => {
+      // WHEN
+      const component = await openPopover(generateNodeAttributeWithMetadata({ ownership: null }));
+
+      // THEN
+      expect(
+        component
+          .getByTestId("metadata-tooltip")
+          .getByRole("term")
+          .elements()
+          .map((term) => term.textContent)
+      ).toEqual(["Updated"]);
+    });
+
+    it("lists the number pool that tracks the value first among the sources", async () => {
+      // GIVEN
+      const component = await openPopover(
+        generateNodeAttributeWithMetadata({
+          ownership: { status: "not-set" },
+          sources: { nodes: [POOL, REPOSITORY], deletedCount: 0 },
+        })
+      );
+
+      // WHEN
+      await component.getByRole("button", { name: "2 sources" }).click();
+
+      // THEN
+      expect(linkNames(component)).toEqual(["Device ASN pool", "infrahub-demo"]);
+    });
+
+    it("shows the label of a read-only attribute without the edit button", async () => {
+      // WHEN
+      const component = await openPopover(
+        generateNodeAttributeWithMetadata(),
+        generateAttributeSchema({ name: "name", label: "Name", read_only: true })
+      );
+
+      // THEN
+      const popover = component.getByTestId("metadata-tooltip");
+      await expect.element(popover.getByText("Name", { exact: true })).toBeVisible();
+      await expect
+        .element(popover.getByRole("button", { name: "Edit metadata" }))
+        .not.toBeInTheDocument();
+    });
+  });
 });

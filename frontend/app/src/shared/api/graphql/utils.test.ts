@@ -54,7 +54,7 @@ describe("addAttributesToRequest", () => {
     });
   });
 
-  it("should add metadata fields when withMetadata is true", () => {
+  it("selects the update account, owners and sources of an attribute, next to the deprecated owner and source, when withMetadata is true", () => {
     // GIVEN
     const attributes: Array<AttributeSchema> = [
       generateAttributeSchema({ name: "test", kind: "Text" }),
@@ -83,6 +83,36 @@ describe("addAttributesToRequest", () => {
           hfid: true,
           display_label: true,
           __typename: true,
+        },
+        updated_by: {
+          id: true,
+          display_label: true,
+          hfid: true,
+          __typename: true,
+        },
+        ownership: {
+          origin: true,
+          origin_node: {
+            id: true,
+            kind: true,
+            display_label: true,
+            hfid: true,
+            is_deleted: true,
+          },
+          owners: {
+            id: true,
+            kind: true,
+            display_label: true,
+            hfid: true,
+            is_deleted: true,
+          },
+        },
+        sources: {
+          id: true,
+          kind: true,
+          display_label: true,
+          hfid: true,
+          is_deleted: true,
         },
       },
     });
@@ -141,6 +171,36 @@ describe("addAttributesToRequest", () => {
           hfid: true,
           display_label: true,
           __typename: true,
+        },
+        updated_by: {
+          id: true,
+          display_label: true,
+          hfid: true,
+          __typename: true,
+        },
+        ownership: {
+          origin: true,
+          origin_node: {
+            id: true,
+            kind: true,
+            display_label: true,
+            hfid: true,
+            is_deleted: true,
+          },
+          owners: {
+            id: true,
+            kind: true,
+            display_label: true,
+            hfid: true,
+            is_deleted: true,
+          },
+        },
+        sources: {
+          id: true,
+          kind: true,
+          display_label: true,
+          hfid: true,
+          is_deleted: true,
         },
         permissions: {
           update_value: true,

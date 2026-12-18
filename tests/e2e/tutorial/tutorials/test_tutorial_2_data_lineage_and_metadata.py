@@ -26,7 +26,9 @@ class TestTutorial2Metadata:
         # explore Description attribute metadata
         await expect(read_write_page.get_by_text("Siteatl1")).to_be_visible()
         await read_write_page.get_by_text("Description-").get_by_test_id("view-metadata-button").click()
-        await expect(read_write_page.get_by_text("Is protectedFalse")).to_be_visible()
+        await expect(
+            read_write_page.get_by_test_id("metadata-tooltip").get_by_text("Source", exact=True)
+        ).to_be_visible()
         await save_screenshot_for_docs(read_write_page, "tutorial_4_metadata")
 
         # update the Description attribute to make it protected
