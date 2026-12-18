@@ -37,7 +37,8 @@ export function metadataListEnd({
 }): MetadataListEnd {
   if (value === null || value === undefined || value === "NULL") return { state: "unset" };
 
-  const ids: string[] = value.startsWith("[") ? JSON.parse(value) : [value];
+  const parsed: unknown = value.startsWith("[") ? JSON.parse(value) : [value];
+  const ids = isIdList(parsed) ? parsed : [value];
   if (ids.length === 0) return { state: "empty" };
 
   if (!label) return { state: "items", items: ids.map((id) => ({ id, label: null })) };
@@ -46,6 +47,10 @@ export function metadataListEnd({
   if (labels.length !== ids.length) return { state: "unmatched-labels", ids, labels: label };
 
   return { state: "items", items: ids.map((id, index) => ({ id, label: labels[index] ?? null })) };
+}
+
+function isIdList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((id) => typeof id === "string");
 }
 
 export function itemsByLabel<T extends MetadataListItem>(items: T[]): T[] {
@@ -70,19 +75,27 @@ export function branchListItems({
   const previousIds = new Set(previous.map(({ id }) => id));
   const nextIds = new Set(next.map(({ id }) => id));
 
-  const kept = next.map((item) => ({
-    ...item,
-    change: previousIds.has(item.id) ? null : ("added" as const),
-  }));
+  const kept = next.map(
+    (item): ChangedMetadataListItem => ({
+      ...item,
+      change: previousIds.has(item.id) ? null : "added",
+    })
+  );
   const removed = previous
     .filter(({ id }) => !nextIds.has(id))
-    .map((item) => ({ ...item, change: "removed" as const }));
+    .map((item): ChangedMetadataListItem => ({ ...item, change: "removed" }));
 
   return itemsByLabel([...kept, ...removed]);
 }
 
 /** An update that keeps the same items changes what the list does not show: it is no longer a copy of a template. */
-export function hasSameItems(previous: MetadataListEnd, next: MetadataListEnd): boolean {
+export function hasSameItems({
+  previous,
+  next,
+}: {
+  previous: MetadataListEnd;
+  next: MetadataListEnd;
+}): boolean {
   if (previous.state !== "items" || next.state !== "items") return false;
   if (previous.items.length !== next.items.length) return false;
 

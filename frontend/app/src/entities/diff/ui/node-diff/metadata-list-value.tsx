@@ -42,7 +42,11 @@ export function MetadataListValue({ end, list, changedItems }: MetadataListValue
   }
 }
 
-function UnsetList({ list }: { list: MetadataListType }) {
+interface UnsetListProps {
+  list: MetadataListType;
+}
+
+function UnsetList({ list }: UnsetListProps) {
   switch (list) {
     case "owners": {
       return <span className="text-foreground-muted">Inherited</span>;
@@ -56,13 +60,12 @@ function UnsetList({ list }: { list: MetadataListType }) {
   }
 }
 
-function MetadataItemTag({
-  item,
-  list,
-}: {
+interface MetadataItemTagProps {
   item: ChangedMetadataListItem;
   list: MetadataListType;
-}) {
+}
+
+function MetadataItemTag({ item, list }: MetadataItemTagProps) {
   const deletedLabel = DELETED_ITEM_LABELS[list];
   const label = item.label ?? deletedLabel;
   const isDeleted = label === deletedLabel;
