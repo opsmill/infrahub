@@ -34,12 +34,15 @@ class IndexManagerMemgraph(IndexManagerBase):
         self.initialized = True
 
     async def add(self) -> None:
-        for item in self.items:
-            await self.db.execute_query(query=item.get_add_query(), params={}, name="index_add")
+        # Memgraph does not allow an index in a transaction, and a session keeps the database object free of an open one
+        async with self.db.start_session() as session_db:
+            for item in self.items:
+                await session_db.execute_query(query=item.get_add_query(), params={}, name="index_add")
 
     async def drop(self) -> None:
-        for item in self.items:
-            await self.db.execute_query(query=item.get_drop_query(), params={}, name="index_drop")
+        async with self.db.start_session() as session_db:
+            for item in self.items:
+                await session_db.execute_query(query=item.get_drop_query(), params={}, name="index_drop")
 
     async def list(self) -> list[IndexInfo]:
         query = "SHOW INDEX INFO"
