@@ -2,6 +2,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+import pytest
+
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.constants import BranchSupportType, SchemaPathType
@@ -184,6 +186,7 @@ async def _planned_value_reads(db: InfrahubDatabase, query: Query) -> _PlannedVa
     )
 
 
+@pytest.mark.neo4j
 async def test_large_value_lookups_seek_the_key_index(
     db: InfrahubDatabase, default_branch: Branch, all_attribute_types_schema: NodeSchema
 ) -> None:
