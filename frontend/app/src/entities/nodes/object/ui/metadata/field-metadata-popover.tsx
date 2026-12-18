@@ -48,7 +48,7 @@ interface FieldMetadataHeaderProps {
   action?: React.ReactNode;
 }
 
-function FieldMetadataHeader({ title, action }: FieldMetadataHeaderProps) {
+export function FieldMetadataHeader({ title, action }: FieldMetadataHeaderProps) {
   if (!title && !action) return null;
 
   return (

@@ -1,3 +1,4 @@
+import { ScrollArea } from "@infrahub/ui";
 import { IdCardIcon } from "lucide-react";
 import { Outlet, useParams } from "react-router";
 
@@ -29,23 +30,25 @@ function IpamDetailsTabs({ objectSchema, objectData }: IpamDetailsTabsProps) {
   const relationshipVisible = getRelationshipsVisibleInTab(objectSchema.relationships ?? []);
 
   return (
-    <Row className="border-b">
-      <LinkTab to={constructPathForIpam("details")}>
-        <IdCardIcon className="size-4" />
-        Details
-      </LinkTab>
+    <ScrollArea type="auto" scrollX scrollY={false} className="shrink-0 border-b">
+      <Row>
+        <LinkTab to={constructPathForIpam("details")}>
+          <IdCardIcon className="size-4" />
+          Details
+        </LinkTab>
 
-      {relationshipVisible.map((relationship) => {
-        return (
-          <ObjectDetailsTab
-            key={relationship.name}
-            parentKind={objectSchema.kind as string}
-            parentId={objectData.id}
-            relationship={relationship}
-          />
-        );
-      })}
-    </Row>
+        {relationshipVisible.map((relationship) => {
+          return (
+            <ObjectDetailsTab
+              key={relationship.name}
+              parentKind={objectSchema.kind as string}
+              parentId={objectData.id}
+              relationship={relationship}
+            />
+          );
+        })}
+      </Row>
+    </ScrollArea>
   );
 }
 

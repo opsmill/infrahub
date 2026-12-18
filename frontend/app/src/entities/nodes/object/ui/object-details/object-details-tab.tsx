@@ -1,8 +1,8 @@
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
-import { LinkTab } from "@/shared/components/ui/link";
 
 import { constructPathForIpam } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
+import { RelationshipMetadataTab } from "@/entities/nodes/object/ui/metadata/relationship-metadata-tab";
 import { useGetRelationshipCount } from "@/entities/nodes/relationships/ui/queries/get-relationship-count.query";
 import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
 import { getRelationshipLabel } from "@/entities/schema/domain/rules/get-relationship-label";
@@ -22,22 +22,29 @@ export function ObjectDetailsTab({
   relationship,
   to,
 }: ObjectDetailsTabProps) {
-  const { data } = useGetRelationshipCount({
+  const { data: relationshipCount } = useGetRelationshipCount({
     objectKind: parentKind,
     objectId: parentId,
     relationshipName: relationship.name,
   });
   const { schema } = useSchema(relationship.peer);
-
-  const url = to ?? constructPathForIpam(relationship.name);
+  const label = getRelationshipLabel(relationship, schema);
 
   return (
-    <LinkTab to={url}>
+    <RelationshipMetadataTab
+      objectKind={parentKind}
+      objectId={parentId}
+      relationshipName={relationship.name}
+      to={to ?? constructPathForIpam(relationship.name)}
+      label={label}
+      badge={
+        <Badge variant="blue" className="rounded-full font-normal">
+          {relationshipCount}
+        </Badge>
+      }
+    >
       <Icon icon={getSchemaIcon(schema)} />
-      {getRelationshipLabel(relationship, schema)}
-      <Badge variant="blue" className="rounded-full font-normal">
-        {data}
-      </Badge>
-    </LinkTab>
+      {label}
+    </RelationshipMetadataTab>
   );
 }
