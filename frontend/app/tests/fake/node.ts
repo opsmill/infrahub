@@ -7,11 +7,16 @@ import type {
   NodeRelationshipOneWithMetadata,
 } from "../../src/entities/nodes/types";
 
+export const generateDataLineage = (overrides?: Partial<DataLineage>): DataLineage => ({
+  ownership: null,
+  sources: { nodes: [], deletedCount: 0 },
+  ...overrides,
+});
+
 export const generateFieldMetadata = (
   overrides?: Partial<DataLineage & FieldPermissions>
 ): DataLineage & FieldPermissions => ({
-  ownership: null,
-  sources: { nodes: [], deletedCount: 0 },
+  ...generateDataLineage(),
   permissions: null,
   ...overrides,
 });
