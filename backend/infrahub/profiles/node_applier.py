@@ -5,9 +5,10 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub_sdk.utils import is_valid_uuid
 
+from infrahub.core import registry
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.ownership.fields import stored_holder_field_name
-from infrahub.core.ownership.input import SOURCES_PATH
+from infrahub.core.ownership.input import PROFILE_SOURCE_RULE, SOURCE_RULE, SOURCES_PATH, check_field_owner_kinds
 from infrahub.core.ownership.models import (
     NODE_SOURCES_HOLDER,
     NODE_TARGET_SOURCES_HOLDER,
@@ -18,7 +19,7 @@ from infrahub.core.ownership.models import (
     StoredOwnerState,
 )
 from infrahub.core.ownership.repository import OwnershipRepository
-from infrahub.core.ownership.writer import store_owner_states
+from infrahub.core.ownership.writer import holder_write_branch, store_owner_states
 from infrahub.core.relationship.model import Relationship
 from infrahub.exceptions import ValidationError
 
@@ -342,6 +343,10 @@ class NodeProfilesApplier:
             means nothing was modified here. The changes stay on the node, so that saving it with these fields writes
             them and records them in its changelog.
 
+        Raises:
+            ValidationError: When a planned list writes on the global branch from another branch, and the default
+                branch does not hold one of its given sources or its profile.
+
         """
         self._source_states.pop(node.get_id(), None)
         self._given_lists[node.get_id()] = {}
@@ -397,6 +402,7 @@ class NodeProfilesApplier:
         else:
             plan.clears_node = check_sources
         states = await self._source_states_to_write(node=node, plan=plan, reads_labels=profiles_changed)
+        await self._check_shared_lists(node=node, states=states)
         self._source_states[node.get_id()] = states
         # A list change alone needs a save with a field name, so that the node gets a changelog for the list.
         schema_branch = self.db.schema.get_schema_branch(name=self.branch.name)
@@ -409,6 +415,35 @@ class NodeProfilesApplier:
             if name and name not in updated_field_names:
                 updated_field_names.append(name)
         return updated_field_names
+
+    async def _check_shared_lists(self, node: Node, states: Mapping[HolderKey, StoredOwnerState]) -> None:
+        if self.branch.is_default:
+            return
+        shared = {
+            holder: state.owner_ids
+            for holder, state in states.items()
+            if state.owner_ids and holder_write_branch(node=node, holder=holder).is_global
+        }
+        if not shared:
+            return
+        schema = node.get_schema()
+        paths = {NODE_SOURCES_HOLDER: SOURCES_PATH} | {
+            holder.sources(): f"{name}.sources"
+            for name in (*schema.attribute_names, *schema.relationship_names)
+            if (holder := HolderKey.for_field(schema=schema, field_name=name))
+        }
+        # A list on the global branch is visible on all branches, so the default branch must hold its sources.
+        lookup = OwnershipRepository(db=self.db, branch=registry.get_branch_from_registry(), at=None)
+        await check_field_owner_kinds(
+            lookup=lookup,
+            owner_ids={paths[holder]: list(ids[:-1]) for holder, ids in shared.items()},
+            rule=SOURCE_RULE.on_default_branch(),
+        )
+        await check_field_owner_kinds(
+            lookup=lookup,
+            owner_ids={paths[holder]: [ids[-1]] for holder, ids in shared.items()},
+            rule=PROFILE_SOURCE_RULE.on_default_branch(),
+        )
 
     def _apply_attributes(
         self,

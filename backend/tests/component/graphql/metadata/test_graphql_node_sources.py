@@ -185,6 +185,14 @@ query($name: String!) {
 }
 """
 
+GIVE_SERIAL_SOURCES = """
+mutation($id: String!, $source: String!) {
+    ProfileTestAwareThingUpdate(
+        data: {id: $id, node_metadata: {target_field_sources: [{field: "serial", sources: [{id: $source}]}]}}
+    ) { ok }
+}
+"""
+
 GROUPS_OF_A_SOURCE = """
 query($source: ID!) {
     CoreAccountGroup(node_metadata__sources__ids: [$source]) { count }
@@ -367,6 +375,56 @@ class TestNodeSources:
         assert [error.message for error in result.errors or []] == [
             f"Profile not found on the default branch: {profile.id} at serial.source"
         ]
+        unchanged = {
+            "node": {"serial": {"value": None, "is_from_profile": False, "sources": []}, "profiles": {"edges": []}}
+        }
+        for read_branch in (default_branch_scope_class, branch):
+            data = await run(db=db, branch=read_branch, query=THING_SERIAL, variables={"id": thing.id})
+            assert data["TestAwareThing"]["edges"] == [unchanged]
+
+    @pytest.mark.parametrize("branch_only", ["profile", "given_source"])
+    async def test_profile_with_given_sources_that_only_a_branch_holds_is_refused_on_a_shared_attribute(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        sources: dict[str, Node],
+        session_admin_scope_class: AccountSession,
+        branch_only: str,
+    ) -> None:
+        thing = await add_node(db=db, kind="TestAwareThing", name=f"thing-of-a-branch-{branch_only}")
+
+        async def create_profile(on_branch: Branch) -> Node:
+            profile = await Node.init(db=db, schema="ProfileTestAwareThing", branch=on_branch)
+            await profile.new(db=db, profile_name=f"profile-of-a-branch-{branch_only}", serial="from-profile")
+            await profile.save(db=db)
+            return profile
+
+        if branch_only == "given_source":
+            profile = await create_profile(on_branch=default_branch_scope_class)
+        branch = await create_branch(db=db, branch_name=f"feat-branch-{branch_only.replace('_', '-')}")
+        if branch_only == "profile":
+            profile = await create_profile(on_branch=branch)
+            source_id = sources["infra-data"].id
+            expected = f"Profile not found on the default branch: {profile.id} at serial.sources"
+        else:
+            template = await Node.init(db=db, schema="TemplateTestSite", branch=branch)
+            await template.new(db=db, template_name="template-of-a-branch")
+            await template.save(db=db)
+            source_id = template.id
+            expected = f"Source not found on the default branch: {template.id} at serial.sources"
+        await run(
+            db=db,
+            branch=branch,
+            query=GIVE_SERIAL_SOURCES,
+            variables={"id": profile.id, "source": source_id},
+            session=session_admin_scope_class,
+        )
+
+        result = await graphql_query(
+            query=ADD_PROFILE, db=db, branch=branch, variables={"id": thing.id, "profile": profile.id}
+        )
+
+        assert [error.message for error in result.errors or []] == [expected]
         unchanged = {
             "node": {"serial": {"value": None, "is_from_profile": False, "sources": []}, "profiles": {"edges": []}}
         }

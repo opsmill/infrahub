@@ -80,7 +80,7 @@ class OwnershipWriter:
         previous = stored[node_id].get(holder) if node_id in stored else INHERIT
         if node_id in stored and _same_state(previous, state):
             return False
-        write_branch = _write_branch(node=node, holder=holder)
+        write_branch = holder_write_branch(node=node, holder=holder)
         await self.repository.write(
             node_id=node_id,
             holder=holder,
@@ -123,7 +123,7 @@ class OwnershipWriter:
             node_id=node.get_id(),
             holder=holder,
             state=state,
-            write_branch=_write_branch(node=node, holder=holder),
+            write_branch=holder_write_branch(node=node, holder=holder),
             at=at,
             user_id=user_id,
         )
@@ -232,7 +232,7 @@ async def copy_owner_changes(db: InfrahubDatabase, changelog: NodeChangelog, nod
         await node.add_changelog_attribute(db=db, attribute=copy)
 
 
-def _write_branch(node: Node, holder: HolderKey) -> Branch:
+def holder_write_branch(node: Node, holder: HolderKey) -> Branch:
     # The owner edges and the source edges of an attribute follow the branch support of the attribute.
     if holder.is_attribute:
         return node.get_attribute(name=str(holder.attribute)).get_branch_based_on_support_type()
