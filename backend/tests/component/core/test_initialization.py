@@ -23,7 +23,10 @@ async def test_first_time_initialization(db: InfrahubDatabase, default_branch: B
 
 
 @pytest.mark.skipif(os.getenv("INFRAHUB_DB_TYPE") != "memgraph", reason="Must use Memgraph to run this test")
-async def test_memgraph_configuration_preserves_storage_mode(db: InfrahubDatabase) -> None:
+async def test_memgraph_configuration_preserves_storage_mode(
+    db: InfrahubDatabase, delete_all_nodes_in_db: None
+) -> None:
+    await first_time_initialization(db=db)
     before = await db.execute_query(query="SHOW STORAGE INFO")
     await initialization(db=db)
     after = await db.execute_query(query="SHOW STORAGE INFO")
