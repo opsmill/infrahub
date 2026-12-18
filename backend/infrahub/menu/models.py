@@ -103,6 +103,7 @@ class MenuItem(BaseModel):
     collapsed: bool = Field(default=False, description="Whether the group starts collapsed in the object menu")
 
     @computed_field
+    @property
     def identifier(self) -> str:
         return f"{self.namespace}{self.name}"
 

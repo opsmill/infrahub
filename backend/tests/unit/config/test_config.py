@@ -652,7 +652,17 @@ def test_broker_url_requires_the_redis_driver() -> None:
         match=r"Value error, INFRAHUB_BROKER_URL is set but INFRAHUB_BROKER_DRIVER is rabbitmq, and only the redis "
         r"driver reads the URL\.",
     ):
-        BrokerSettings(url=SecretStr("redis://cache:6379/0"))
+        BrokerSettings(driver=BrokerDriver.RabbitMQ, url=SecretStr("redis://cache:6379/0"))
+
+
+@pytest.mark.usefixtures("without_broker_environment")
+def test_broker_defaults_to_the_redis_driver_without_credentials() -> None:
+    settings = BrokerSettings()
+
+    assert settings.driver == BrokerDriver.Redis
+    assert not settings.username
+    assert not settings.password
+    assert settings.service_port == 6379
 
 
 @pytest.mark.usefixtures("without_broker_environment")

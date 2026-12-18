@@ -153,7 +153,7 @@ exclude_lines = ["if TYPE_CHECKING:", "raise NotImplementedError()"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 timeout = 300 # 5 minutes
-session_timeout = 1800 # 30 minutes
+session_timeout = 2400 # 40 minutes
 testpaths = ["tests"]
 filterwarnings = [
     "ignore:Module already imported so cannot be rewritten",
@@ -1504,16 +1504,6 @@ include = ["backend/infrahub/*.py"]
 invalid-assignment = "ignore"
 missing-attribute = "ignore"
 missing-union-attribute = "ignore"
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/events/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-missing-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/menu/**"]

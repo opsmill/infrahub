@@ -18791,6 +18791,47 @@ export type InfrahubSchemaChangeFailingNodes = {
   total: Scalars['Int']['output'];
 };
 
+/** What a staged schema change would run on its branch, calculated without applying it. */
+export type InfrahubSchemaChangeImpact = {
+  __typename: 'InfrahubSchemaChangeImpact';
+  /** The time the calculation started reading the branch, or the time it was requested while it runs. */
+  calculated_at: Scalars['DateTime']['output'];
+  calculated_by: Scalars['String']['output'];
+  /** True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed. The changes made on every branch after the calculation are read up to a limit, so null also when none of the changes read changes an object of these kinds and more changes were made after the calculation. */
+  data_changed: Maybe<Scalars['Boolean']['output']>;
+  /** Why the calculation failed. When it names a stage, the log of the task task_id holds the details. */
+  error: Maybe<Scalars['String']['output']>;
+  id: Scalars['String']['output'];
+  impact_type: SchemaChangeImpactType;
+  /** The operations that no longer fit the branch's current schema. The staged schema change cannot be applied while this list is not empty. */
+  invalid_operations: Array<InfrahubSchemaChangeInvalidOperation>;
+  /** True when the branch's schema or branched_from changed after the calculation. Null while the calculation runs or when it failed. */
+  out_of_date: Maybe<Scalars['Boolean']['output']>;
+  /** When every operation fits, the error of the schema they produce when that schema is not valid. The staged schema change cannot be applied while it is set. */
+  schema_error: Maybe<Scalars['String']['output']>;
+  /** RUNNING, DONE or FAILED. An impact RUNNING for longer than 30 minutes can still be running. An impact is also left RUNNING when its calculation stopped before it could store its result: its worker stopped, or the impact could not be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at most 30 minutes after a worker stopped. */
+  status: SchemaChangeImpactStatus;
+  steps: InfrahubSchemaChangeSteps;
+  /** The ID of the task that calculates this impact. Its log holds the details of a failed calculation. */
+  task_id: Maybe<Scalars['String']['output']>;
+};
+
+
+/** What a staged schema change would run on its branch, calculated without applying it. */
+export type InfrahubSchemaChangeImpactStepsArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type InfrahubSchemaChangeInvalidOperation = {
+  __typename: 'InfrahubSchemaChangeInvalidOperation';
+  /** The branch's current value, as JSON. Null for ELEMENT_REMOVED; the definition of the element on the branch for ELEMENT_EXISTS. */
+  current_value: Maybe<Scalars['GenericScalar']['output']>;
+  /** The position of the operation in its schema change. */
+  position: Scalars['Int']['output'];
+  reason: SchemaChangeInvalidOperationReason;
+};
+
 /** One operation of a schema change that a step did not apply. */
 export type InfrahubSchemaChangeLeftOutOperation = {
   __typename: 'InfrahubSchemaChangeLeftOutOperation';
@@ -18802,9 +18843,15 @@ export type InfrahubSchemaChangeLeftOutOperation = {
 /** One migration that a step runs on the data of a branch. */
 export type InfrahubSchemaChangeMigration = {
   __typename: 'InfrahubSchemaChangeMigration';
+  /** The operations of the schema change of the step that caused the migration, in the order of their position. Empty when no cause is recorded. */
+  causes: Array<InfrahubSchemaChangeMigrationCause>;
   errors: Array<Scalars['String']['output']>;
   field_name: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
+  /** For a planned migration, one entry for each kind of object it would change. Empty for a migration that ran. Null when the count is not known: kind_counts_unknown_reason then says why. */
+  kind_counts: Maybe<Array<InfrahubSchemaChangeMigrationKindCount>>;
+  /** Why the impact does not count this planned migration. Null when kind_counts is set. */
+  kind_counts_unknown_reason: Maybe<SchemaChangeMigrationCountUnknownReason>;
   /** For example "node.attribute.add". */
   migration_name: Scalars['String']['output'];
   /** Text form of the schema path, for example "schema/DcimCloudDevice/serial". */
@@ -18819,9 +18866,26 @@ export type InfrahubSchemaChangeMigration = {
   updated_at: Scalars['DateTime']['output'];
 };
 
+/** One operation that caused a migration. */
+export type InfrahubSchemaChangeMigrationCause = {
+  __typename: 'InfrahubSchemaChangeMigrationCause';
+  cause: SchemaChangeMigrationCause;
+  /** The position of the operation in its schema change. */
+  position: Scalars['Int']['output'];
+};
+
 export type InfrahubSchemaChangeMigrationEdge = {
   __typename: 'InfrahubSchemaChangeMigrationEdge';
   node: InfrahubSchemaChangeMigration;
+};
+
+export type InfrahubSchemaChangeMigrationKindCount = {
+  __typename: 'InfrahubSchemaChangeMigrationKindCount';
+  /** The number of values that the migration would delete on these objects: objects, attribute values, or peers. */
+  deleted_count: Scalars['Int']['output'];
+  kind: Scalars['String']['output'];
+  /** The number of objects of this kind that the migration would change. */
+  node_count: Scalars['Int']['output'];
 };
 
 /** One page of the migration records of a step, in the order of `position`. */
@@ -18839,7 +18903,11 @@ export type InfrahubSchemaChangeNode = {
   applied_at: Maybe<Scalars['DateTime']['output']>;
   branch: Scalars['String']['output'];
   created_at: Scalars['DateTime']['output'];
+  /** The version an apply would assign when this field is read. Null when the schema change is not staged. */
+  expected_version: Maybe<Scalars['Int']['output']>;
   id: Scalars['ID']['output'];
+  /** The impact of this schema change, or null when it has none. Only a staged schema change has an impact. */
+  impact: Maybe<InfrahubSchemaChangeImpact>;
   /** "<version, five digits>_<summary>", or the summary when there is no version. */
   name: Scalars['String']['output'];
   operations: InfrahubSchemaChangeOperations;
@@ -18876,7 +18944,7 @@ export type InfrahubSchemaChangeOperation = {
   /** Name of the attribute or relationship. Set for the three ELEMENT types; for a rename, the name before the operation. */
   element_name: Maybe<Scalars['String']['output']>;
   kind: Scalars['String']['output'];
-  /** Migrations that the operation caused, in every step of an application of the schema change. Empty for an operation that a step left out. */
+  /** Migrations that the operation caused: those of the steps of the applications of the schema change, in the order of the applications, then the planned migrations of the impact of a staged schema change. Empty for an operation that a step left out. */
   migrations: InfrahubSchemaChangeOperationMigrations;
   /** Set for NODE_ADD. */
   node_type: Maybe<SchemaOperationNodeType>;
@@ -18940,8 +19008,8 @@ export type InfrahubSchemaChangeParent = {
 /** One schema change inside an application or an impact. */
 export type InfrahubSchemaChangeStep = {
   __typename: 'InfrahubSchemaChangeStep';
-  /** The load, merge or rebase that holds the step. */
-  application: InfrahubSchemaChangeApplication;
+  /** The load, merge, rebase or apply that holds the step. Null for a step of an impact. */
+  application: Maybe<InfrahubSchemaChangeApplication>;
   /** Timestamp of the graph writes of the step. Null until the step starts, and in an impact. */
   at: Maybe<Scalars['DateTime']['output']>;
   direction: SchemaChangeStepDirection;
@@ -18972,6 +19040,7 @@ export type InfrahubSchemaChangeStepMigrationsArgs = {
 
 /** One schema change inside an application or an impact. */
 export type InfrahubSchemaChangeStepValidationsArgs = {
+  constraint_name?: InputMaybe<Scalars['String']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
@@ -19002,6 +19071,8 @@ export type InfrahubSchemaChangeSteps = {
 /** One constraint validation on one schema path. */
 export type InfrahubSchemaChangeValidation = {
   __typename: 'InfrahubSchemaChangeValidation';
+  /** The operations of the schema change of the step that caused the validation, in the order of their position. Empty when no cause is recorded, and for a validation of the final check of a merge. */
+  causes: Array<InfrahubSchemaChangeValidationCause>;
   /** Name of the constraint, for example "attribute.optional.update". */
   constraint_name: Scalars['String']['output'];
   /** Set when the result is ERROR. */
@@ -19024,6 +19095,14 @@ export type InfrahubSchemaChangeValidation = {
 export type InfrahubSchemaChangeValidationFailing_NodesArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
+};
+
+/** One operation that caused a validation. */
+export type InfrahubSchemaChangeValidationCause = {
+  __typename: 'InfrahubSchemaChangeValidationCause';
+  cause: SchemaChangeValidationCause;
+  /** The position of the operation in its schema change. */
+  position: Scalars['Int']['output'];
 };
 
 export type InfrahubSchemaChangeValidationEdge = {
@@ -20786,6 +20865,10 @@ export type Mutation = {
   RelationshipAdd: Maybe<RelationshipAdd>;
   RelationshipRemove: Maybe<RelationshipRemove>;
   ResolveDiffConflict: Maybe<ResolveDiffConflict>;
+  /** Delete the staged schema change of the branch of the request and its impact. */
+  SchemaChangeStagedDiscard: Maybe<SchemaChangeStagedDiscardResult>;
+  /** Calculate again the impact of the staged schema change of the branch of the request. Returns the task of the calculation. */
+  SchemaChangeStagedImpactCalculate: Maybe<SchemaChangeStagedTaskResult>;
   SchemaDropdownAdd: Maybe<SchemaDropdownAdd>;
   SchemaDropdownRemove: Maybe<SchemaDropdownRemove>;
   SchemaEnumAdd: Maybe<SchemaEnumAdd>;
@@ -22632,6 +22715,16 @@ export type MutationRelationshipRemoveArgs = {
 export type MutationResolveDiffConflictArgs = {
   context?: InputMaybe<ContextInput>;
   data: ResolveDiffConflictInput;
+};
+
+
+export type MutationSchemaChangeStagedDiscardArgs = {
+  context?: InputMaybe<ContextInput>;
+};
+
+
+export type MutationSchemaChangeStagedImpactCalculateArgs = {
+  context?: InputMaybe<ContextInput>;
 };
 
 
@@ -40633,6 +40726,61 @@ export const SchemaChangeApplicationType = {
 } as const;
 
 export type SchemaChangeApplicationType = typeof SchemaChangeApplicationType[keyof typeof SchemaChangeApplicationType];
+/** An event of a schema change: staged, discarded or applied. Holds no operation and no impact. */
+export type SchemaChangeEvent = EventNodeInterface & {
+  __typename: 'SchemaChangeEvent';
+  /** The account ID that triggered the event. */
+  account_id: Maybe<Scalars['String']['output']>;
+  /** The branch where the event occurred. */
+  branch: Maybe<Scalars['String']['output']>;
+  /** The name of the event. */
+  event: Scalars['String']['output'];
+  /** Indicates if the event is expected to have child events under it */
+  has_children: Scalars['Boolean']['output'];
+  /** The ID of the event. */
+  id: Scalars['String']['output'];
+  /** The level of the event 0 is a root level event, the child events will have 1 and grand children 2. */
+  level: Scalars['Int']['output'];
+  /** The timestamp when the event occurred. */
+  occurred_at: Scalars['DateTime']['output'];
+  /** The event ID of the direct parent to this event. */
+  parent_id: Maybe<Scalars['String']['output']>;
+  /** The primary Infrahub node this event is associated with. */
+  primary_node: Maybe<RelatedNode>;
+  /** Related Infrahub nodes this event is associated with. */
+  related_nodes: Array<RelatedNode>;
+  /** The ID of the schema change. */
+  schema_change_id: Scalars['String']['output'];
+};
+
+/** Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than 30 minutes can still be running; an impact whose calculation stopped before it could store its result is also left RUNNING. */
+export const SchemaChangeImpactStatus = {
+  DONE: 'DONE',
+  FAILED: 'FAILED',
+  RUNNING: 'RUNNING'
+} as const;
+
+export type SchemaChangeImpactStatus = typeof SchemaChangeImpactStatus[keyof typeof SchemaChangeImpactStatus];
+/** What an impact describes. */
+export const SchemaChangeImpactType = {
+  /** What a merge of the branch would run on the default branch. No query returns it. */
+  BEFORE_MERGE: 'BEFORE_MERGE',
+  /** The impact of the staged schema change of a branch on that branch's data. */
+  STAGED: 'STAGED'
+} as const;
+
+export type SchemaChangeImpactType = typeof SchemaChangeImpactType[keyof typeof SchemaChangeImpactType];
+/** Why an operation of a staged schema change no longer fits the branch's current schema. */
+export const SchemaChangeInvalidOperationReason = {
+  /** The branch's current schema already has the kind, attribute or relationship that the operation adds, or the name that it renames a kind to. */
+  ELEMENT_EXISTS: 'ELEMENT_EXISTS',
+  /** The branch's current schema no longer has the kind, attribute or relationship that the operation changes, or the property that the operation sets, for example a parameter of the previous kind of an attribute whose kind the branch changed. */
+  ELEMENT_REMOVED: 'ELEMENT_REMOVED',
+  /** The current value of the property differs from the previous value stored in the operation. */
+  VALUE_CHANGED: 'VALUE_CHANGED'
+} as const;
+
+export type SchemaChangeInvalidOperationReason = typeof SchemaChangeInvalidOperationReason[keyof typeof SchemaChangeInvalidOperationReason];
 /** Why a step did not apply an operation of its schema change. */
 export const SchemaChangeLeftOutReason = {
   /** The branch adds the element and removes it in a later schema change. */
@@ -40661,6 +40809,19 @@ export const SchemaChangeMigrationCause = {
 } as const;
 
 export type SchemaChangeMigrationCause = typeof SchemaChangeMigrationCause[keyof typeof SchemaChangeMigrationCause];
+/** Why the impact does not count a planned migration: it selects objects by what an earlier migration of the same schema change writes, and the impact counts every migration before any of them runs. */
+export const SchemaChangeMigrationCountUnknownReason = {
+  /** An earlier migration renames an attribute of the kind of this migration: the attribute that this migration selects by its new name, the attribute whose previous name this migration selects, or any attribute when this migration updates the kind as a whole. */
+  ATTRIBUTE_RENAMED: 'ATTRIBUTE_RENAMED',
+  /** An earlier migration adds or removes the generic that this migration selects in the inherit_from of a kind, or changes the inherit_from of the kind that this migration updates. */
+  INHERITANCE_CHANGED: 'INHERITANCE_CHANGED',
+  /** An earlier migration removes a kind whose objects this migration selects, through a generic that the kind inherits from or as the peers of a relationship. */
+  KIND_REMOVED: 'KIND_REMOVED',
+  /** An earlier migration renames the kind that this migration selects, or a kind that inherits from the generic that this migration selects. */
+  KIND_RENAMED: 'KIND_RENAMED'
+} as const;
+
+export type SchemaChangeMigrationCountUnknownReason = typeof SchemaChangeMigrationCountUnknownReason[keyof typeof SchemaChangeMigrationCountUnknownReason];
 /** Status of one migration that a step runs on the data of a branch. */
 export const SchemaChangeMigrationStatus = {
   APPLIED: 'APPLIED',
@@ -40683,6 +40844,17 @@ export const SchemaChangeSource = {
 } as const;
 
 export type SchemaChangeSource = typeof SchemaChangeSource[keyof typeof SchemaChangeSource];
+export type SchemaChangeStagedDiscardResult = {
+  __typename: 'SchemaChangeStagedDiscardResult';
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type SchemaChangeStagedTaskResult = {
+  __typename: 'SchemaChangeStagedTaskResult';
+  ok: Maybe<Scalars['Boolean']['output']>;
+  task: Maybe<TaskInfo>;
+};
+
 /** Status of a schema change of a branch. */
 export const SchemaChangeStatus = {
   APPLIED: 'APPLIED',
@@ -40703,21 +40875,34 @@ export const SchemaChangeStepDirection = {
 } as const;
 
 export type SchemaChangeStepDirection = typeof SchemaChangeStepDirection[keyof typeof SchemaChangeStepDirection];
-/** Status of a step of an application. */
+/** Status of a step of an application or of an impact. */
 export const SchemaChangeStepStatus = {
   APPLIED: 'APPLIED',
   FAILED: 'FAILED',
   /** The merge was refused, or failed before this step started. */
   NOT_REACHED: 'NOT_REACHED',
+  /** A step of an impact whose validations all passed. */
+  PASSES: 'PASSES',
   /** The step was applied, and a later step of the same merge failed. */
   ROLLED_BACK: 'ROLLED_BACK',
   RUNNING: 'RUNNING',
   /** Every operation of the step was left out. */
   SKIPPED: 'SKIPPED',
-  WAITING: 'WAITING'
+  WAITING: 'WAITING',
+  /** A step of an impact with a validation that failed or could not run. */
+  WOULD_FAIL: 'WOULD_FAIL'
 } as const;
 
 export type SchemaChangeStepStatus = typeof SchemaChangeStepStatus[keyof typeof SchemaChangeStepStatus];
+/** How an operation of a schema change caused a validation. */
+export const SchemaChangeValidationCause = {
+  /** Schema processing calculated the value that the validation checks from the value that the operation changes, and the operation does not change that value itself. */
+  DERIVED: 'DERIVED',
+  /** The operation changes the value that the validation checks, including when schema processing also calculated that value from a value that the operation changes. */
+  STATED: 'STATED'
+} as const;
+
+export type SchemaChangeValidationCause = typeof SchemaChangeValidationCause[keyof typeof SchemaChangeValidationCause];
 /** Result of one constraint validation on one schema path. */
 export const SchemaChangeValidationResult = {
   /** The validation could not run. `error` holds the reason. */

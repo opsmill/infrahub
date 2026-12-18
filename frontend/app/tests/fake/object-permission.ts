@@ -19,6 +19,7 @@ export function generateObjectPermissionSchema() {
         label: "Action",
         kind: "Text",
         default_value: "any",
+        enum: ["any", "create", "update", "delete", "view"],
       }),
       generateAttributeSchema({
         name: "decision",

@@ -1718,6 +1718,90 @@
                 }
             }
         },
+        "/api/schema/stage": {
+            "post": {
+                "summary": "Stage Schema",
+                "operationId": "stage_schema_api_schema_stage_post",
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    },
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "branch",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Name of the branch to use for the query",
+                            "title": "Branch"
+                        },
+                        "description": "Name of the branch to use for the query"
+                    },
+                    {
+                        "name": "at",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Time to use for the query, in absolute or relative format",
+                            "title": "At"
+                        },
+                        "description": "Time to use for the query, in absolute or relative format"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SchemasLoadAPI"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SchemaStageResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/schema/check": {
             "post": {
                 "summary": "Check Schema",
@@ -11386,7 +11470,14 @@
                     },
                     "removed": {
                         "additionalProperties": {
-                            "$ref": "#/components/schemas/HashableModelDiff"
+                            "anyOf": [
+                                {
+                                    "$ref": "#/components/schemas/HashableModelDiff"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ]
                         },
                         "type": "object",
                         "title": "Removed"
@@ -11569,6 +11660,53 @@
                     "main"
                 ],
                 "title": "SchemaReadAPI"
+            },
+            "SchemaStageResponse": {
+                "properties": {
+                    "schema_change_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Schema Change Id",
+                        "description": "The ID of the staged schema change; null when the files change nothing on the branch"
+                    },
+                    "task_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Task Id",
+                        "description": "The ID of the task that calculates the impact; null when the files change nothing, or when the calculation could not be started, which the impact of the staged schema change then reports"
+                    },
+                    "diff": {
+                        "$ref": "#/components/schemas/SchemaDiff",
+                        "description": "The modifications to the schema that the staged schema change holds"
+                    },
+                    "warnings": {
+                        "items": {
+                            "$ref": "#/components/schemas/SchemaWarning"
+                        },
+                        "type": "array",
+                        "title": "Warnings",
+                        "description": "Warnings encountered while reading the schema files"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "schema_change_id",
+                    "task_id",
+                    "diff"
+                ],
+                "title": "SchemaStageResponse"
             },
             "SchemaState": {
                 "type": "string",

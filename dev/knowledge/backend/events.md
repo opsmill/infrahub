@@ -90,6 +90,7 @@ Events are organized by domain in `backend/infrahub/events/`:
 | Branch | `BranchCreatedEvent`, `BranchDeletedEvent`, `BranchMergedEvent`, `BranchRebasedEvent` | `branch_action.py` |
 | Group | `GroupMemberAddedEvent`, `GroupMemberRemovedEvent`, `GroupAutoCreatedEvent`, `GroupAutoCreateRejectedEvent`, `GroupAutoCreateCappedEvent` | `group_action.py` |
 | Schema | `SchemaUpdatedEvent` | `schema_action.py` |
+| Schema change | `SchemaChangeStagedEvent`, `SchemaChangeDiscardedEvent` | `schema_change_action.py` |
 | Artifact | `ArtifactCreatedEvent`, `ArtifactUpdatedEvent` | `artifact_action.py` |
 | Validator | `ValidatorStartedEvent`, `ValidatorPassedEvent`, `ValidatorFailedEvent` | `validator_action.py` |
 | Proposed Change | Lifecycle events | `proposed_change_action.py` |
@@ -103,7 +104,7 @@ Application Code
        ▼
 InfrahubEventService.send(event)
        │
-       ├──► _send_bus() ──► Message Bus (RabbitMQ)
+       ├──► _send_bus() ──► Message Bus (Redis by default)
        │         │
        │         └──► event.get_messages() → Internal handlers
        │
@@ -212,14 +213,51 @@ Webhook branch scoping matches an event against `meta.context.branch` (see [Webh
 - `branch.merged` is stamped to the default branch as well, since the merge lands there. Its payload still carries the merged branch in `branch_name` / `branch_id`; only the scoping branch is the default one.
 - `branch.created` and `branch.deleted` are stamped to the global branch, pending a general rule for branch-agnostic node events.
 - `branch.rebased` and `branch.migrated` inherit the caller's context branch; they are not overridden.
+- `schema_change.staged` and `schema_change.discarded` keep the branch of the caller's context, which is the branch of the request that stages or discards the schema change; their payload carries that branch in `branch_name`.
 
-## Querying Events
+## Querying events
 
-Events can be queried through:
+The Activities page uses the `InfrahubEvent` GraphQL query. The API resolves branch names and sends
+the filters to the task manager at `/infrahub/events/filter`.
 
-- **GraphQL**: `Events` query with filtering
-- **REST API**: `/infrahub/events/filter` endpoint
-- **Prefect Client**: Direct Prefect event API access
+### Paging through the activity log
+
+Read the newest events first and stop as soon as the page fills. The task manager sizes each search
+window by the number of events of the requested types, so a quiet period can make a window span more
+time. It includes all events tied at the boundary. A selective filter may still scan the whole range.
+
+Keep the order stable by sorting events by time and then ID. **Load more** continues from the oldest
+timestamp on the page and skips events already shown at that time. This also works when several
+pages of events share a timestamp.
+
+Request `count` only when the caller needs a total. Counting requires checking the entire range.
+Without `since`, the search covers the longer of 180 days and the event retention period.
+Lookups by `ids` or `parent__ids` search all available history by default.
+
+### Filtering activities
+
+Prefer indexed resource IDs. Some events store the primary node only in a label, so node searches
+also check those events and merge both sets of results in page order. When adding an event type,
+check that a search for its primary node finds it exactly once.
+
+- Resolve `branches` to the current branch or, if it no longer exists, the most recently deleted
+  branch with that name in the log. This keeps activity from different uses of a name separate.
+- Keep each event type's branch selection together when filtering merges, migrations and rebases.
+  Apply the selections before counting or paging. Queries that mix branch and non-branch events
+  may still need a slower label lookup.
+- Match account, parent and primary node IDs and branch names exactly. Reject wildcards and negated
+  IDs. A leading `!` is valid in a branch name because the API resolves the name before querying events.
+
+### Measure branch filters on PostgreSQL
+
+Use the task manager's PostgreSQL database for event timings. The Neo4j benchmarks cover graph
+queries. Compare merges and rebases on the same branch with merges on one branch and rebases on
+another. Keep the time range and page size fixed, verify the results and time each query with and
+without the count.
+
+Keep PostgreSQL's custom plan local to the event query transaction. A generic plan can choose a
+slow nested loop for label filters, so check repeated queries on the same connection when changing
+how these queries run.
 
 ## Key Locations
 
@@ -231,6 +269,9 @@ Events can be queried through:
 | Service adapter | `backend/infrahub/services/adapters/event/__init__.py` |
 | Trigger models | `backend/infrahub/trigger/models.py` |
 | GraphQL queries | `backend/infrahub/graphql/queries/event.py` |
+| Activities filters | `backend/infrahub/task_manager/event/models.py` |
+| Newest-first event windows | `backend/infrahub/prefect_server/database.py::query_events` |
+| Activities paging by time | `frontend/app/src/entities/events/ui/queries/get-events.query.ts` |
 
 ## See Also
 

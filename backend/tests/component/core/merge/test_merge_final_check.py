@@ -162,8 +162,8 @@ class TestMergeWhoseFinalCheckFails:
 
         assert failed_final_checks.errors[RENAME_BRANCH] == (
             "Failed to merge branch 'serial-unique-renamed': the final check failed. The validation "
-            "attribute.unique.update of the attribute 'serial_number' of 'TestingDevice' failed for 2 nodes. The "
-            "validation node.uniqueness_constraints.update of the kind 'TestingDevice' failed for 2 nodes. The merge "
+            "attribute.unique.update of the attribute 'serial_number' of 'TestingDevice' failed for 2 objects. The "
+            "validation node.uniqueness_constraints.update of the kind 'TestingDevice' failed for 2 objects. The merge "
             "was rolled back and the default branch is unchanged. Fix the cause and merge again."
         )
         assert [(step.direction, step.status) for step in application.steps] == [
@@ -202,7 +202,7 @@ class TestMergeWhoseFinalCheckFails:
     ) -> None:
         assert failed_final_checks.errors[MODULES_BRANCH] == (
             "Failed to merge branch 'modules-created': the final check failed. The validation "
-            "node.uniqueness_constraints.update of the kind 'TestingModule' failed for 2 nodes. The merge was rolled "
+            "node.uniqueness_constraints.update of the kind 'TestingModule' failed for 2 objects. The merge was rolled "
             "back and the default branch is unchanged. Fix the cause and merge again."
         )
         assert await read_merge_migration_counts(db=db, branch_name=MODULES_BRANCH) == [

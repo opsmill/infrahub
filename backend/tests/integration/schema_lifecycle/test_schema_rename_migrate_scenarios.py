@@ -5,11 +5,12 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from infrahub.api.schema import SchemasLoadAPI, build_candidate_from_submitted_schemas
+from infrahub.api.schema import SchemasLoadAPI
 from infrahub.core import registry
 from infrahub.core.schema.cleared_fields import SchemaFieldClearsReader
 from infrahub.core.schema.migrate_entry import ElementMigrateEntry, KindMigrateEntry
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
+from infrahub.core.schema_change.submitted_candidate import build_candidate_from_submitted_schemas
 from infrahub.database.validation import verify_graph
 
 from .shared import TestSchemaLifecycleBase
