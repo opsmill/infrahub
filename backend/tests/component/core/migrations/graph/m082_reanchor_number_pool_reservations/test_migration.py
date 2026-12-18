@@ -58,6 +58,8 @@ if TYPE_CHECKING:
     from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
     from infrahub.database import InfrahubDatabase
 
+
+pytestmark = pytest.mark.neo4j
 CARRIED_PROPERTIES = ("branch", "branch_level", "from", "to", "status", "identifier")
 ORPHAN_IDENTIFIER = str(uuid.uuid4())
 RENAMED_ATTRIBUTE_NAME = "renamed_after_allocation"
