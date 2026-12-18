@@ -67,10 +67,14 @@ the history.
   (`StagedSchemaRefusal`, which holds the invalid operations or the schema error rather than the
   error, because raising one stored error again adds to its traceback) becomes the branch's entry,
   under the hashes and the ID it was built from, so a repeated request raises it again without a
-  build. Before it raises, the provider reads the version again, because an apply,
-  a discard or a staging that ends the change during the build can make its operations not fit: a
-  change that is no longer staged gives the 404, and a change that a staging replaced is built once
-  more, which raises its own 422 when its operations do not fit either.
+  build. Before it stores or raises the refusal, the provider calls `refuse_unfinished_apply` and
+  reads the version again, because an apply, a discard or a staging during the build can make its
+  operations not fit. An apply can start after the first call of the gate and save the schema of the
+  branch before the build reads it, while the change is still staged: the second call raises
+  `StagedSchemaChangeApplyUnfinishedError` and stores nothing, so the process does not keep a
+  refusal under the hash that the apply saved. A change that is no longer staged gives the 404, and
+  a change that a staging replaced is built once more, which raises its own 422 when its operations
+  do not fit either.
 - `SchemaBranch.purge_unused_cache_entries` then deletes from the node cache of the copy every node
   that none of its kinds uses, so an entry does not hold the node cache of every branch.
 - A kind that the staged schema does not have, a removed kind included, gives the 422 that the call

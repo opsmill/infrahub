@@ -534,6 +534,33 @@ async def test_refused_staged_schema_change_that_a_staging_replaced_builds_the_r
     assert (entry.schema, entry.schema_change_id) == (staged_schema, REPLACEMENT_SCHEMA_CHANGE_ID)
 
 
+async def test_refused_staged_schema_change_whose_apply_started_during_the_build_is_refused_and_not_stored(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    cache = StagedSchemaCache()
+    provider = build_provider(
+        schema=equivalence_base_schema,
+        versions=FixedStagedSchemaVersionReader(versions={BRANCH_NAME: version_of(schema_change_id=SCHEMA_CHANGE_ID)}),
+        schema_changes=SequencedStagedSchemaChangeReader(
+            sequence=[
+                build_staged(schema_change_id=SCHEMA_CHANGE_ID, operations=[REMOVE_MISSING]),
+                build_staged(
+                    schema_change_id=SCHEMA_CHANGE_ID,
+                    operations=[REMOVE_MISSING],
+                    running_apply_started_at=APPLY_STARTED_AT,
+                ),
+            ]
+        ),
+        cache=cache,
+        journal=[],
+    )
+
+    with pytest.raises(StagedSchemaChangeApplyUnfinishedError, match=f"^{re.escape(APPLY_RUNNING)}$"):
+        await provider.get(branch=Branch(name=BRANCH_NAME, is_default=False))
+
+    assert cache.get(branch=BRANCH_NAME) is None
+
+
 async def test_removed_stored_kinds_are_left_out_of_the_staged_schema(labelled_widget_schema: SchemaBranch) -> None:
     staged_branch = build_staged_branch(schema=labelled_widget_schema)
     staged_branch.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[REMOVE_WIDGET, REMOVE_LABELLED])

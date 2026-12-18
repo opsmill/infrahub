@@ -61,7 +61,8 @@ class StagedSchemaProvider:
         the branch's one cache entry. A read that finds no branch, or no staged schema change, drops the branch's entry.
 
         When the operations do not fit, the staged schema change is read again, because an apply, a discard or a
-        staging that ends it during the build can make them not fit: a change that is no longer staged gives
+        staging during the build can make them not fit: an apply that started gives
+        `StagedSchemaChangeApplyUnfinishedError` and stores nothing, a change that is no longer staged gives
         `StagedSchemaChangeNotFoundError`, and one that a staging replaced is built once more.
 
         Raises:
@@ -80,6 +81,7 @@ class StagedSchemaProvider:
 
         built = await self._build(branch_name=branch.name)
         if isinstance(built, StagedSchemaRefusal):
+            await self.gate.refuse_unfinished_apply(branch_name=branch.name)
             current = await self._read_version(branch_name=branch.name)
             if current.schema_change_id != built.schema_change_id:
                 built = await self._build(branch_name=branch.name)
