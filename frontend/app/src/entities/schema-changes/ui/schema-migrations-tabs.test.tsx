@@ -291,18 +291,6 @@ describe("Schema migrations tab", () => {
     expect(new URLSearchParams(window.location.search).get("schema_change")).toBe("change-1");
   });
 
-  test("links to the Schema tab to compare the schema with the default branch", async () => {
-    // GIVEN
-    const component = await renderBranchDetails(`/branches/${SOURCE_BRANCH}/schema-migrations`);
-
-    // WHEN
-    await component.getByRole("link", { name: "Compare the schema with main" }).click();
-
-    // THEN
-    await expect.element(component.getByText(`Schema diff of ${SOURCE_BRANCH}`)).toBeVisible();
-    expect(window.location.pathname).toBe(`/branches/${SOURCE_BRANCH}/schema`);
-  });
-
   test("follows the Schema tab of a proposed change and counts the schema changes of its source branch", async () => {
     // GIVEN
     const url = "/proposed-changes/pc-1/schema-migrations";

@@ -122,12 +122,7 @@ function mockMergeAttempt(wire: Parameters<typeof generateMergeApplicationApiRes
 }
 
 function renderBranchTab(branchName: string) {
-  return render(
-    <SchemaMigrationsTabContent
-      branchName={branchName}
-      schemaDiffUrl={`/branches/${branchName}/schema`}
-    />
-  );
+  return render(<SchemaMigrationsTabContent branchName={branchName} />);
 }
 
 describe("the attempts that did not change the schema", () => {

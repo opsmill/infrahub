@@ -110,22 +110,11 @@ function mockResult(wire: ReturnType<typeof generateBeforeMergeResultWire> | nul
 }
 
 function renderProposedChangeTab() {
-  return render(
-    <SchemaMigrationsTabContent
-      branchName={SOURCE_BRANCH}
-      schemaDiffUrl="/proposed-changes/pc-1/schema"
-      scope="MERGE"
-    />
-  );
+  return render(<SchemaMigrationsTabContent branchName={SOURCE_BRANCH} scope="MERGE" />);
 }
 
 function renderBranchTab() {
-  return render(
-    <SchemaMigrationsTabContent
-      branchName={SOURCE_BRANCH}
-      schemaDiffUrl={`/branches/${SOURCE_BRANCH}/schema`}
-    />
-  );
+  return render(<SchemaMigrationsTabContent branchName={SOURCE_BRANCH} />);
 }
 
 describe("the result of the merge into the default branch", () => {
