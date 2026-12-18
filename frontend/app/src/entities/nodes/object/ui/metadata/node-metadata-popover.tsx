@@ -28,7 +28,7 @@ export function NodeMetadataPopover(props: NodeMetadataPopoverProps) {
         <Icon icon="mdi:information-slab-circle-outline" />
       </Button>
 
-      <Popover className="w-80 max-w-dvw overflow-y-auto overscroll-contain">
+      <Popover className="w-80 overflow-y-auto">
         <NodeMetadata {...props} />
       </Popover>
     </PopoverTrigger>
