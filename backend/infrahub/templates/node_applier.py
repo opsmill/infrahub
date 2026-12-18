@@ -44,6 +44,11 @@ def get_relationship_names_to_read(schema: MainSchemaTypes) -> set[str]:
     return {rel.name for rel in schema.relationships if rel.kind in TEMPLATE_APPLICATION_RELATIONSHIP_KINDS}
 
 
+def _gives_only_properties(value: Any) -> bool:
+    """Whether the input of an attribute gives properties, such as owners, but no value and no pool."""
+    return isinstance(value, dict) and "value" not in value and "from_pool" not in value
+
+
 @dataclass(frozen=True)
 class TemplatePoolFields:
     """The fields an object template hands over to a resource pool."""
@@ -102,7 +107,10 @@ class NodeTemplateApplier:
 
     async def _apply_attributes(self, template: CoreObjectTemplate, fields: dict[str, Any]) -> None:
         for attr_name in template.get_schema().attribute_names:
-            if attr_name in fields or attr_name == OBJECT_TEMPLATE_NAME_ATTR:
+            given = fields.get(attr_name)
+            if attr_name == OBJECT_TEMPLATE_NAME_ATTR or (
+                attr_name in fields and not _gives_only_properties(value=given)
+            ):
                 continue
 
             attr = template.get_attribute(name=attr_name)
@@ -112,7 +120,7 @@ class NodeTemplateApplier:
             field_data: dict[str, Any] = {"value": attr.value, "source": attr.source_id or template.id}
             if attr.is_from_profile:
                 field_data["is_from_profile"] = True
-            fields[attr_name] = field_data
+            fields[attr_name] = {**field_data, **(given or {})}
 
     async def _apply_relationships(
         self, template: CoreObjectTemplate, target_schema: MainSchemaTypes, target_id: str, fields: dict[str, Any]

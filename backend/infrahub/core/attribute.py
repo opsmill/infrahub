@@ -181,8 +181,9 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
             self.value_presence = PayloadPresence.of(data=data, key="value")
             self.from_pool_presence = PayloadPresence.of(data=data, key="from_pool")
 
-            if "is_default" in data:
-                self.is_default = data.get("is_default")
+            # An input with only properties leaves the value to a profile or to the schema default.
+            gives_only_properties = "value" not in data and "from_pool" not in data
+            self.is_default = data.get("is_default", self.is_default or gives_only_properties)
             if "is_from_profile" in data:
                 self.is_from_profile = data.get("is_from_profile")
 

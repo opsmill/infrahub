@@ -550,11 +550,8 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             template=template, target_schema=self._schema, target_id=self.id, user_fields=fields
         )
 
-        # Update fields dict in-place with applied values
-        # Only add new keys, don't overwrite existing ones (user fields take precedence)
-        for key, value in applied.fields.items():
-            if key not in fields:
-                fields[key] = value
+        # The applier puts the user fields over the template fields, so its result replaces them.
+        fields.update(applied.fields)
 
         return applied.pools
 
