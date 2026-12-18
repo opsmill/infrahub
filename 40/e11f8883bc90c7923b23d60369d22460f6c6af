@@ -1,0 +1,27 @@
+backend/infrahub/trigger/configurator.py
+  s_ae03038a2f95ca::t_109ca63681bf87 1-72
+backend/infrahub/trigger/tasks.py
+  s_ae03038a2f95ca::t_388b279ab244de 1-2,5,12-13,21-24,29,32-33,42,53-66
+backend/tests/component/trigger/test_placeholder_fingerprint_recorder.py
+  s_ae03038a2f95ca::t_629d92aa8ca641 3,7-9,19,21,23,26,31-34,37-38,41-42,130-297
+backend/tests/helpers/template_fingerprint.py
+  s_ae03038a2f95ca::t_e646333d9b0a70 1-94
+backend/tests/unit/trigger/test_configurator.py
+  s_ae03038a2f95ca::t_9ad2a044ed3bfe 1-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "40e11f8883bc90c7923b23d60369d22460f6c6af",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
