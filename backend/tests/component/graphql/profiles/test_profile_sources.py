@@ -117,6 +117,10 @@ SOURCES_NEXT_TO_THE_PROFILE = (
     "The sources of description hold a profile, so they must be the sources that the profile which sets its value"
     " gives. Leave the profile out to set other sources at description.sources"
 )
+RELATIONSHIP_SOURCES_NEXT_TO_THE_PROFILE = (
+    "The sources of tags hold a profile, so they must be the sources that the profile which sets its peers gives."
+    " Leave the profile out to set other sources at tags.sources"
+)
 NODE_SOURCES_NEXT_TO_THE_PROFILE = (
     "The sources of the node hold a profile, so they must be the sources that the profile gives to the node. Leave"
     " the profile out to set other sources at node_metadata.sources"
@@ -665,6 +669,48 @@ class TestProfileSources:
         router = await read_router(db=db, branch=branch, router_id=router_id)
         assert router["description"] == "from profile"
         assert sorted(router["description_sources"]) == sorted([dataset["dc-emea"], profile_id])
+
+    @pytest.mark.parametrize(
+        ("name", "sent", "refused"),
+        [
+            pytest.param(
+                "tags-next-to-another", ["profile", "network-emea"], True, id="profile_next_to_another_source"
+            ),
+            pytest.param("tags-profile-only", ["profile"], True, id="profile_without_its_given_sources"),
+            pytest.param("tags-list-of-profile", ["dc-emea", "profile"], False, id="list_of_the_profile"),
+        ],
+    )
+    async def test_relationship_sources_that_hold_the_profile_must_be_its_list(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+        name: str,
+        sent: list[str],
+        refused: bool,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        profile_id = await self.create_profile(
+            db,
+            branch,
+            session,
+            f"holds-{name}",
+            tags=[{"id": dataset["blue"]}],
+            metadata={"target_field_sources": [{"field": "tags", "sources": [{"id": dataset["dc-emea"]}]}]},
+        )
+        router_id = await self.create_router(db, branch, session, f"router-holds-{name}", profile_id)
+        sources = [{"id": profile_id if key == "profile" else dataset[key]} for key in sent]
+        variables = {"data": {"id": router_id, "tags": {"sources": sources}}}
+
+        if refused:
+            message = await run_refused(db=db, branch=branch, session=session, query=UPDATE_ROUTER, variables=variables)
+            assert message == RELATIONSHIP_SOURCES_NEXT_TO_THE_PROFILE
+        else:
+            await run(db=db, branch=branch, query=UPDATE_ROUTER, session=session, variables=variables)
+
+        router = await read_router(db=db, branch=branch, router_id=router_id)
+        assert sorted(router["tags_sources"]) == sorted([dataset["dc-emea"], profile_id])
 
     @pytest.mark.parametrize(
         ("name", "sent", "refused"),
