@@ -15,9 +15,20 @@ class IndexNodeMemgraph(IndexItem):
         return f"DROP INDEX ON :{self.label}({properties_str})"
 
 
+class IndexRelMemgraph(IndexItem):
+    def get_add_query(self) -> str:
+        properties_str = ", ".join(self.properties)
+        return f"CREATE EDGE INDEX ON :{self.label}({properties_str})"
+
+    def get_drop_query(self) -> str:
+        properties_str = ", ".join(self.properties)
+        return f"DROP EDGE INDEX ON :{self.label}({properties_str})"
+
+
 class IndexManagerMemgraph(IndexManagerBase):
-    def init(self, nodes: list[IndexItem], rels: list[IndexItem]) -> None:  # noqa: ARG002
+    def init(self, nodes: list[IndexItem], rels: list[IndexItem]) -> None:
         self.nodes = [IndexNodeMemgraph(**item.model_dump()) for item in nodes]
+        self.rels = [IndexRelMemgraph(**item.model_dump()) for item in rels]
         self.initialized = True
 
     async def add(self) -> None:
@@ -41,7 +52,7 @@ class IndexManagerMemgraph(IndexManagerBase):
                     label=record["label"],
                     properties=[record["property"]],
                     type=IndexType.NOT_APPLICABLE,
-                    entity_type=EntityType.NODE,  # Memgraph only support Node Indexes
+                    entity_type=EntityType.RELATIONSHIP if record["index type"].startswith("edge") else EntityType.NODE,
                 )
             )
 
