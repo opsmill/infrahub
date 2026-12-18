@@ -111,6 +111,40 @@ MEMGRAPH_REGEX_REPLACEMENTS = (
         r"OPTIONAL MATCH (dr)-[:DIFF_HAS_ELEMENT]->(:DiffRelationshipElement)-[*..4]->(conflict_dc:DiffConflict)"
         r"\1WITH dr, count(conflict_dc) AS num_conflicts",
     ),
+    # Memgraph does not accept ORDER BY or LIMIT right after a MATCH of a schema maintenance query
+    (
+        re.compile(r"(MATCH \(a\)-\[e:HAS_VALUE\]->\(:AttributeValue\)\n)(\s*)(ORDER BY e\.from ASC)"),
+        r"\1\2WITH e\n\2\3",
+    ),
+    (
+        re.compile(
+            r"(\s*)(ORDER BY e2\.branch_level DESC, e1\.branch_level DESC, e2\.from DESC, e1\.from DESC)"
+            r"\s*(RETURN av\.value AS \w+)\s*LIMIT 1"
+        ),
+        r"\1WITH av, e1, e2\1\2\1LIMIT 1\1\3",
+    ),
+    (
+        re.compile(
+            r"(\s*)(ORDER BY r1\.from DESC, r1\.status ASC, r2\.from DESC, r2\.status ASC)"
+            r"\s*LIMIT 1(\s*RETURN name_value\.value AS \w+)"
+        ),
+        r"\1WITH name_value, r1, r2\1\2\1LIMIT 1\3",
+    ),
+    (
+        re.compile(
+            r"(\s*)(ORDER BY r1\.from DESC, r1\.status ASC, r2\.from DESC, r2\.status ASC)"
+            r"\s*LIMIT 1(\s*RETURN peer AS schema_vertex)"
+        ),
+        r"\1WITH peer, r1, r2\1\2\1LIMIT 1\3",
+    ),
+    (
+        re.compile(r"(\s*)(ORDER BY is_part_of\.from DESC)\s*RETURN is_part_of\s*LIMIT 1"),
+        r"\1WITH is_part_of\1\2\1LIMIT 1\1RETURN is_part_of",
+    ),
+    (
+        re.compile(r"(MATCH \(root:Root\)\n)(LIMIT 1\n)(WITH root\.default_branch AS default_branch)"),
+        r"\1WITH root\n\2\3",
+    ),
     # Memgraph does not accept ORDER BY right after a CALL subquery
     (
         re.compile(r"^\}\nORDER BY depth ASC, hops\[-1\]", re.MULTILINE),
