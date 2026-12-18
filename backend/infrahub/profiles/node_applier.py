@@ -8,7 +8,7 @@ from infrahub_sdk.utils import is_valid_uuid
 from infrahub.core import registry
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.ownership.fields import stored_holder_field_name
-from infrahub.core.ownership.input import PROFILE_SOURCE_RULE, SOURCE_RULE, SOURCES_PATH, check_field_owner_kinds
+from infrahub.core.ownership.input import PROFILE_SOURCE_RULE, SOURCES_PATH, check_field_owner_kinds
 from infrahub.core.ownership.models import (
     NODE_SOURCES_HOLDER,
     NODE_TARGET_SOURCES_HOLDER,
@@ -433,15 +433,9 @@ class NodeProfilesApplier:
             for name in (*schema.attribute_names, *schema.relationship_names)
             if (holder := HolderKey.for_field(schema=schema, field_name=name))
         }
-        # A list on the global branch is visible on all branches, so the default branch must hold its sources.
-        lookup = OwnershipRepository(db=self.db, branch=registry.get_branch_from_registry(), at=None)
+        # A list on the global branch is visible on all branches, and the profile write checks its given sources there.
         await check_field_owner_kinds(
-            lookup=lookup,
-            owner_ids={paths[holder]: list(ids[:-1]) for holder, ids in shared.items()},
-            rule=SOURCE_RULE.on_default_branch(),
-        )
-        await check_field_owner_kinds(
-            lookup=lookup,
+            lookup=OwnershipRepository(db=self.db, branch=registry.get_branch_from_registry(), at=None),
             owner_ids={paths[holder]: [ids[-1]] for holder, ids in shared.items()},
             rule=PROFILE_SOURCE_RULE.on_default_branch(),
         )

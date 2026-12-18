@@ -63,6 +63,24 @@ MIXED_SUPPORT_SCHEMA = SchemaRoot(
     ]
 )
 
+# The profile of the generic is branch-aware, and the node that takes it is branch-agnostic.
+GENERIC_PROFILE_SCHEMA = SchemaRoot(
+    generics=[
+        GenericSchema(
+            name="Widget", namespace="Test", attributes=[AttributeSchema(name="color", kind="Text", optional=True)]
+        )
+    ],
+    nodes=[
+        NodeSchema(
+            name="SharedWidget",
+            namespace="Test",
+            branch=BranchSupportType.AGNOSTIC,
+            inherit_from=["TestWidget"],
+            attributes=[AttributeSchema(name="name", kind="Text", unique=True)],
+        )
+    ],
+)
+
 # A profile or an object template sets the description and the tags of a router, but not its unique name.
 ROUTER_SCHEMA = SchemaRoot(
     nodes=[

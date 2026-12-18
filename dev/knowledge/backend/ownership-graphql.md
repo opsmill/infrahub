@@ -55,11 +55,20 @@ can name a field only once. How the nodes take these sources is in
   and the save of one attribute read the node on the default branch too. A node that only the branch holds raises
   `ValidationError` with "not found on the default branch". For a source that a profile sets, the error starts with
   "Profile" (`PROFILE_SOURCE_RULE`): the update and the profile refresh on the branch fail until the default branch
-  holds the profile. `NodeProfilesApplier.apply_profiles` reads on the default branch each list that a profile plans
-  for a holder that writes on the global branch, before any write: the given sources with `SOURCE_RULE`, and the
-  profile with `PROFILE_SOURCE_RULE`, at the path `<field>.sources` or `node_metadata.sources`. A create checks the
-  deprecated `source` and these lists only for a branch-agnostic node, because the default branch does not see a new
-  branch-aware node.
+  holds the profile. `NodeProfilesApplier.apply_profiles` reads on the default branch the profile of each list that
+  it plans for a holder that writes on the global branch, before any write, with `PROFILE_SOURCE_RULE` at the path
+  `<field>.sources` or `node_metadata.sources`. It does not read the given sources there, because the write of the
+  profile checks them. A create checks the deprecated `source` and these lists only for a branch-agnostic node,
+  because the default branch does not see a new branch-aware node. An update checks them also when only the branch
+  holds the node, so a node that a branch creates with a profile that only the branch holds cannot take a new list
+  of that profile on the branch.
+- On a branch, the write of a profile reads on the default branch the `target_sources` and the
+  `target_field_sources` that a node of the profile writes on the global branch: the sources of a field that is
+  branch-agnostic on the kind of the nodes, and all the given sources when that kind is branch-agnostic. For a
+  profile of a generic, the kind of the nodes is each kind that implements the generic. A node that the default
+  branch holds can take the profile, so a source that only the branch holds raises `ValidationError` with "not found
+  on the default branch". The write of an object template has no such check, because only a new node takes the
+  given sources of a template.
 - A link has no owner, so no write checks an `owner` given to a link. The GraphQL schema marks `_relation__owner`
   and `properties { owner }` of a link as deprecated.
 

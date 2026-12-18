@@ -48,6 +48,10 @@ with one more query for the profiles that it did not read before.
 - A `sources` list that a user sends for an attribute or for the node must not hold a profile, unless it is the list
   of that profile.
   The check is in [Owners and Sources in GraphQL](ownership-graphql.md#input-checks).
+- A node writes the list of a branch-agnostic field on the global branch. So on a branch, the write of a profile
+  refuses a given source of such a field that the default branch does not hold, and the applier checks only the
+  profile on the default branch. A given source that the default branch deleted stays in the list on all branches.
+  The checks are in [Owners and Sources in GraphQL](ownership-graphql.md#input-checks).
 
 The refresh trigger of a profile (`get_profile_trigger_fields` in `profiles/gather.py`) matches the reserved names of
 the given sources, because the changelog of the profile records a change of these lists under them. So a change of

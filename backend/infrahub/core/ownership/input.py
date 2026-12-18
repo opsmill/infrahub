@@ -118,7 +118,10 @@ class GivenOwners:
     rule: ReferenceRule
     references: list[str | HfidReference]
     global_write: bool = False
-    """True when the holder writes on the global branch, so the default branch must also hold the nodes."""
+    """True when the holder, or a list that nodes take from it, writes on the global branch.
+
+    The default branch must then also hold the nodes.
+    """
     stored_ids: frozenset[str] = frozenset()
     """The IDs that the holder already stores. They are not checked again, so a node deleted later stops no update."""
 
@@ -281,7 +284,9 @@ class OwnerInputParser:
         given = [
             (
                 holder,
-                replace(owners, global_write=True) if owners and holder.is_branch_agnostic(schema=schema) else owners,
+                replace(owners, global_write=True)
+                if owners and self._writes_on_global_branch(holder=holder, schema=schema)
+                else owners,
             )
             for holder, owners in given
         ]
@@ -305,6 +310,28 @@ class OwnerInputParser:
                 owner_ids = owner_ids or None
             states[holder] = StoredOwnerState(owner_ids=owner_ids)
         return states
+
+    def _writes_on_global_branch(self, holder: HolderKey, schema: MainSchemaTypes) -> bool:
+        """Tell if the holder, or the list that the nodes of a profile take from it, writes on the global branch."""
+        if holder.is_branch_agnostic(schema=schema):
+            return True
+        if not (
+            schema.is_profile_schema and holder.vertex == HolderVertex.TARGET_SET and holder.holds == HolderList.SOURCES
+        ):
+            return False
+        # A profile also applies to nodes that the default branch holds, and each node writes the list on its field.
+        target = self.schema_branch.get(name=schema.name, duplicate=False)
+        kinds = (
+            [self.schema_branch.get(name=kind, duplicate=False) for kind in target.used_by]
+            if isinstance(target, GenericSchema)
+            else [target]
+        )
+        receiving = holder.receiving()
+        return any(
+            (not receiving.is_attribute or receiving.attribute in kind.attribute_names)
+            and receiving.is_branch_agnostic(schema=kind)
+            for kind in kinds
+        )
 
     def _given_field(
         self, schema: MainSchemaTypes, field: Any, value: Mapping[str, Any], path: str, target: bool = False
