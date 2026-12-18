@@ -13,7 +13,7 @@ from .utils import REPO_BASE
 CI_WORKFLOW = Path(".github/workflows/ci.yml")
 HUGE_RUNNER_GROUP = "huge-runners"
 GATE_JOB = "huge-runner-gate"
-REPORTER_JOBS: frozenset[str] = frozenset({"coverall-report"})
+REPORTER_JOBS: frozenset[str] = frozenset({"coverall-report", "bug-pipeline-review"})
 """Jobs that aggregate huge-runner results: they run after the huge-runner jobs, so they cannot feed the gate."""
 
 
