@@ -27,6 +27,7 @@ Below is the list of all available options to define a Generic in the schema
 | [**include_in_menu**](#include_in_menu) | Attribute | Defines if objects of this kind should be included in the menu. | False |
 | [**label**](#label) | Attribute | Human friendly representation of the name/kind | False |
 | [**menu_placement**](#menu_placement) | Attribute | Defines where in the menu this object should be placed. | False |
+| [**migrate**](#migrate) | Attribute | Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them. | False |
 | [**name**](#name) | Attribute | Node name, must be unique within a namespace and must start with an uppercase letter. | True |
 | [**namespace**](#namespace) | Attribute | Node Namespace, Namespaces are used to organize models into logical groups and to prevent name collisions. | True |
 | [**order_by**](#order_by) | Attribute | List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc. | False |
@@ -179,6 +180,17 @@ Below is the list of all available options to define a Generic in the schema
 | **Name** | menu_placement |
 | **Kind** | `Text` |
 | **Description** | Defines where in the menu this object should be placed. |
+| **Optional** | True |
+| **Default Value** |  |
+| **Constraints** |  |
+
+### migrate
+
+| Key | Value |
+| ---- | --------------- |
+| **Name** | migrate |
+| **Kind** | `List` |
+| **Description** | Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them. |
 | **Optional** | True |
 | **Default Value** |  |
 | **Constraints** |  |

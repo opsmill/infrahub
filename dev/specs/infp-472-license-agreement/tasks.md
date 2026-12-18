@@ -2,8 +2,8 @@
 
 > **Design change of 2026-12-07**: the accepted values, the evaluation arithmetic, the record of the evaluation
 > start, the banner rule and the per-state startup log line moved to the replacing edition, and the license
-> object became generic (`status`, `kind`, `label`, dates, banner text). This record is
-> kept as written; where it describes them in Community, [plan.md](plan.md) and [spec.md](spec.md) state the current design.
+> object became generic (`status`, `kind`, `label`, dates, banner text). The original tasks below
+> describe the initial implementation. See [plan.md](plan.md) and [spec.md](spec.md) for the current design.
 
 **Input**: [spec.md](spec.md), [plan.md](plan.md)
 **Tests**: required by the spec (SC-001). Every new test must be run and seen to pass.
@@ -27,12 +27,10 @@ Format: `[ID] [P?] [Story] Description`. Commit each phase by path (`/usr/bin/gi
 - [X] T010 [US2] Regenerate `schema/openapi.json` and `frontend/app/src/shared/api/rest/types.generated.ts`; add `license` to the `getAppInfo` mocks in `frontend/app/src/entities/config/ui/about-modal.test.tsx` and `frontend/app/src/entities/user-profile/ui/account-menu.test.tsx`
 - [X] T011 [US2] Component tests in `backend/tests/component/api/test_50_internals.py` (or a new `test_info_license.py`): each state through a replaced service (`use_license_service` fixture in `backend/tests/component/conftest.py`), anonymous caller with anonymous access on, refused with it off, a raising service gives `unknown`, `/api/config` has no license key; unit tests in `backend/tests/unit/api/test_internal_license.py` rewritten or removed
 
-## Phase 3: User Story 3 — evaluation start on the Root node
+## Phase 3: User Story 3 — evaluation storage
 
-- [X] T012 [US3] `backend/infrahub/core/root.py`: `evaluation_started_at: str | None`, excluded from `to_db`; `StandardNode._update_query` class attribute (default `StandardNodeUpdateQuery`) used by `update()`; `RootNodeUpdateQuery` (`SET n += $node_prop`) in `backend/infrahub/core/query/standard_node.py` set on Root
-- [X] T013 [US3] `backend/infrahub/license/evaluation.py`: query classes and `EvaluationStartRepository` (`record`, `get`), set-if-empty with the node write lock
-- [X] T014 [US3] Component tests `backend/tests/component/license/test_evaluation_start.py`: empty → stored; second record keeps first; `NULL` text counts as empty; two concurrent records store one value; Root whole save keeps the value; a Root stored without the property reads `None`; `reset_deployment_id` keeps it
-- [X] T015 [US3] [P] `dev/knowledge/backend/database-schema.md`: the Root value
+- [X] T012–T015 [US3] Superseded. The replacing edition owns the evaluation record and its
+  persistence tests. Root keeps the standard update query.
 
 ## Phase 4: User Story 1 — startup step
 

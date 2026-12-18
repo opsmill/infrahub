@@ -97,7 +97,7 @@ class _StubGate(DefinitionGate):
         read_kinds: Collection[str],
         group_id: str,
     ) -> GateResult:
-        return self.results[definition.definition_name]  # type: ignore[attr-defined]
+        return self.results[definition.definition_name]
 
 
 class _StubImpactedResolver(ImpactedSubscriberResolver):

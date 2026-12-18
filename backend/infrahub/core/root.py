@@ -1,7 +1,7 @@
 from pydantic import Field
 
 from infrahub.core.node.standard import StandardNode
-from infrahub.core.query.standard_node import RootNodeCreateQuery, RootNodeUpdateQuery, StandardNodeQuery
+from infrahub.core.query.standard_node import RootNodeCreateQuery, StandardNodeQuery
 
 
 class Root(StandardNode):
@@ -9,4 +9,3 @@ class Root(StandardNode):
     default_branch: str = Field(..., description="The name of the default branch")
 
     _query: type[StandardNodeQuery] = RootNodeCreateQuery
-    _update_query: type[StandardNodeQuery] = RootNodeUpdateQuery

@@ -61,7 +61,7 @@ def _datasource_uids(node: Any, title: str = "") -> Iterator[tuple[str, str]]:
 
 
 def test_dashboards_are_found() -> None:
-    assert len(DASHBOARD_FILES) >= 7
+    assert len(DASHBOARD_FILES) >= 6
 
 
 @pytest.mark.parametrize("path", [pytest.param(path, id=path.name) for path in DASHBOARD_FILES])

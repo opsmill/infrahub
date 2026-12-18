@@ -31,7 +31,10 @@ Response `202`, `SchemaStageResponse`:
 
 When the file changes nothing compared with the branch's current schema, `schema_change_id` and
 `task_id` are `null`, the diff is empty, and the staged change already on the branch is kept
-(spec FR-003).
+(spec FR-003). When the calculation could not be started and the impact was set to `failed` with
+"The calculation could not be started.", `schema_change_id` holds the staged change and `task_id`
+is `null`. When setting the impact to `failed` also raises, the impact stays `running`, the request
+fails with `StagedImpactNotSubmittedError` (503), and the change stays staged (spec FR-010).
 
 Errors:
 
@@ -42,6 +45,8 @@ Errors:
 | `422` | an apply of the branch's staged change runs |
 | `422` | an apply of the branch's staged change stopped; the message names `infrahub recover apply <branch>` |
 | `422` | the file is not valid, as for a load: reserved names, an ID the branch does not hold, a reused name, a rebuild error of the operations |
+| `422` | the diff is not empty but the changes gave no operation (`SchemaChangeWithoutOperationError`), an error in Infrahub to report |
+| `503` | the calculation could not be submitted and the impact could not be set to `failed` (`StagedImpactNotSubmittedError`) |
 
 ## `GET /api/schema`, `GET /api/schema/summary`, `GET /api/schema/{schema_kind}` (changed)
 

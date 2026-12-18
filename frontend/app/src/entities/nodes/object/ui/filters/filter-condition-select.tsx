@@ -108,7 +108,7 @@ export function FilterConditionSelect({
       isRequired
       {...props}
     >
-      <SelectTrigger className="h-auto min-h-auto border-transparent bg-transparent px-1 py-0" />
+      <SelectTrigger className="h-auto min-h-auto border-transparent bg-transparent px-1 py-0 shadow-none" />
 
       <SelectList
         items={getAvailableFilterConditions(filterType, filterConditions)}

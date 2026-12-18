@@ -430,6 +430,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/schema/stage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stage Schema */
+        post: operations["stage_schema_api_schema_stage_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/schema/check": {
         parameters: {
             query?: never;
@@ -814,17 +831,17 @@ export interface components {
         AttributeParametersWrite: Record<string, never>;
         /**
          * BannerAPI
-         * @description The license banner the UI shows, if any.
+         * @description The license banner, if any.
          */
         BannerAPI: {
-            /** @description Who views the banner: `all_users` includes visitors who are not signed in when anonymous access is on; `none` means no banner */
+            /** @description The `all_users` audience includes anonymous visitors when anonymous access is enabled. The `none` audience means no banner */
             audience: components["schemas"]["BannerAudience"];
             /**
              * Message
-             * @description Text of the banner, set whenever the audience is not `none`; it may contain `{ends_at}`, which the UI shows as a date in the viewer's time zone
+             * @description Banner text, required when the audience is not `none`. It may contain the `{ends_at}` placeholder when `ends_at` is set
              */
             message: string | null;
-            /** @description Link the banner shows, if any */
+            /** @description Optional link in the banner */
             link: components["schemas"]["BannerLinkAPI"] | null;
         };
         /**
@@ -1041,6 +1058,22 @@ export interface components {
              */
             state: components["schemas"]["SchemaState"];
         };
+        /** ElementMigrateEntryRead */
+        ElementMigrateEntryRead: {
+            /**
+             * Name
+             * @description Previous name of the attribute or relationship.
+             */
+            name: string;
+        };
+        /** ElementMigrateEntryWrite */
+        ElementMigrateEntryWrite: {
+            /**
+             * Name
+             * @description Previous name of the attribute or relationship.
+             */
+            name: string;
+        };
         /** EncryptBatchRequest */
         EncryptBatchRequest: {
             /** Identifiers */
@@ -1216,6 +1249,11 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryRead"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["AttributeParametersRead"] | null;
         };
@@ -1332,6 +1370,11 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["AttributeParametersWrite"] | null;
         };
@@ -1448,6 +1491,11 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["AttributeParametersWrite"] | null;
         };
@@ -1575,6 +1623,11 @@ export interface components {
              * @description Nodes inheriting from this Generic schema must belong to one of the listed namespaces
              */
             restricted_namespaces?: string[] | null;
+            /**
+             * Migrate
+             * @description Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them.
+             */
+            migrate?: components["schemas"]["KindMigrateEntryRead"][] | null;
             /** Kind */
             readonly kind: string;
         };
@@ -1692,6 +1745,11 @@ export interface components {
              * @description Nodes inheriting from this Generic schema must belong to one of the listed namespaces
              */
             restricted_namespaces?: string[] | null;
+            /**
+             * Migrate
+             * @description Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them.
+             */
+            migrate?: components["schemas"]["KindMigrateEntryWrite"][] | null;
         };
         /** GenericSchemaWrite */
         "GenericSchemaWrite-Output": {
@@ -1807,6 +1865,11 @@ export interface components {
              * @description Nodes inheriting from this Generic schema must belong to one of the listed namespaces
              */
             restricted_namespaces?: string[] | null;
+            /**
+             * Migrate
+             * @description Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them.
+             */
+            migrate?: components["schemas"]["KindMigrateEntryWrite"][] | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1840,7 +1903,7 @@ export interface components {
              * @default false
              */
             storage_encryption_enabled: boolean;
-            /** @description License state of this deployment, returned to every caller of this endpoint */
+            /** @description Deployment license status, also returned to anonymous callers when anonymous access is enabled */
             license: components["schemas"]["LicenseInfoAPI"];
         };
         /**
@@ -1913,6 +1976,32 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** KindMigrateEntryRead */
+        KindMigrateEntryRead: {
+            /**
+             * Name
+             * @description Previous name of the node or generic; defaults to the current name when not set.
+             */
+            name?: string | null;
+            /**
+             * Namespace
+             * @description Previous namespace of the node or generic; defaults to the current namespace when not set.
+             */
+            namespace?: string | null;
+        };
+        /** KindMigrateEntryWrite */
+        KindMigrateEntryWrite: {
+            /**
+             * Name
+             * @description Previous name of the node or generic; defaults to the current name when not set.
+             */
+            name?: string | null;
+            /**
+             * Namespace
+             * @description Previous namespace of the node or generic; defaults to the current namespace when not set.
+             */
+            namespace?: string | null;
+        };
         /** LDAPAuthErrorResponse */
         LDAPAuthErrorResponse: {
             /** Error Code */
@@ -1962,7 +2051,7 @@ export interface components {
         };
         /**
          * LicenseInfoAPI
-         * @description The license of this deployment, as the license service reports it, and the banner the UI shows for it.
+         * @description The license status and banner reported by the license service for this deployment.
          */
         LicenseInfoAPI: {
             /** @description `not_required` when no license is required, `valid` or `invalid` as an edition that requires a license reports it, `unknown` when the status could not be determined */
@@ -1987,7 +2076,7 @@ export interface components {
              * @description First instant after it, in UTC; null when none
              */
             ends_at: string | null;
-            /** @description Banner the UI shows for the license */
+            /** @description Banner for this license */
             banner: components["schemas"]["BannerAPI"];
         };
         /**
@@ -2131,6 +2220,11 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryRead"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["ListAttributeParametersRead"] | null;
         };
@@ -2247,6 +2341,11 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["ListAttributeParametersWrite"] | null;
         };
@@ -2363,6 +2462,11 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["ListAttributeParametersWrite"] | null;
         };
@@ -2689,6 +2793,11 @@ export interface components {
              * @description Expected Kind for the children nodes in a Hierarchy, default to the main generic defined if not defined.
              */
             children?: string | null;
+            /**
+             * Migrate
+             * @description Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them.
+             */
+            migrate?: components["schemas"]["KindMigrateEntryRead"][] | null;
             /** Kind */
             readonly kind: string;
         };
@@ -2816,6 +2925,11 @@ export interface components {
              * @description Expected Kind for the children nodes in a Hierarchy, default to the main generic defined if not defined.
              */
             children?: string | null;
+            /**
+             * Migrate
+             * @description Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them.
+             */
+            migrate?: components["schemas"]["KindMigrateEntryWrite"][] | null;
         };
         /** NodeSchemaWrite */
         "NodeSchemaWrite-Output": {
@@ -2941,6 +3055,11 @@ export interface components {
              * @description Expected Kind for the children nodes in a Hierarchy, default to the main generic defined if not defined.
              */
             children?: string | null;
+            /**
+             * Migrate
+             * @description Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them.
+             */
+            migrate?: components["schemas"]["KindMigrateEntryWrite"][] | null;
         };
         /** NumberAttributeParametersRead */
         NumberAttributeParametersRead: {
@@ -3097,6 +3216,11 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryRead"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["NumberAttributeParametersRead"] | null;
         };
@@ -3213,6 +3337,11 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["NumberAttributeParametersWrite"] | null;
         };
@@ -3329,6 +3458,11 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["NumberAttributeParametersWrite"] | null;
         };
@@ -3451,6 +3585,11 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryRead"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["NumberPoolParametersRead"] | null;
         };
@@ -3567,6 +3706,11 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["NumberPoolParametersWrite"] | null;
         };
@@ -3683,6 +3827,11 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["NumberPoolParametersWrite"] | null;
         };
@@ -4059,6 +4208,11 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored relationship to the relationship that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryRead"][] | null;
         };
         /** RelationshipSchemaWrite */
         RelationshipSchemaWrite: {
@@ -4170,6 +4324,11 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored relationship to the relationship that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
         };
         /** RemoteLoggingSettings */
         RemoteLoggingSettings: {
@@ -4246,7 +4405,7 @@ export interface components {
             };
             /** Removed */
             removed?: {
-                [key: string]: components["schemas"]["HashableModelDiff"];
+                [key: string]: components["schemas"]["HashableModelDiff"] | null;
             };
         };
         /**
@@ -4315,6 +4474,26 @@ export interface components {
             /** Namespaces */
             namespaces?: components["schemas"]["SchemaNamespace"][];
         };
+        /** SchemaStageResponse */
+        SchemaStageResponse: {
+            /**
+             * Schema Change Id
+             * @description The ID of the staged schema change; null when the files change nothing on the branch
+             */
+            schema_change_id: string | null;
+            /**
+             * Task Id
+             * @description The ID of the task that calculates the impact; null when the files change nothing, or when the calculation could not be started, which the impact of the staged schema change then reports
+             */
+            task_id: string | null;
+            /** @description The modifications to the schema that the staged schema change holds */
+            diff: components["schemas"]["SchemaDiff"];
+            /**
+             * Warnings
+             * @description Warnings encountered while reading the schema files
+             */
+            warnings?: components["schemas"]["SchemaWarning"][];
+        };
         /**
          * SchemaState
          * @enum {string}
@@ -4377,7 +4556,7 @@ export interface components {
          * SchemaWarningType
          * @enum {string}
          */
-        SchemaWarningType: "deprecation" | "ignored_value" | "kept_value";
+        SchemaWarningType: "deprecation" | "ignored_value" | "kept_value" | "renamed" | "migrate_not_found";
         /** SchemasLoadAPI */
         SchemasLoadAPI: {
             /** Schemas */
@@ -4696,6 +4875,11 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryRead"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["TextAttributeParametersRead"] | null;
         };
@@ -4812,6 +4996,11 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["TextAttributeParametersWrite"] | null;
         };
@@ -4928,6 +5117,11 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["TextAttributeParametersWrite"] | null;
         };
@@ -5897,6 +6091,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SchemaUpdate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stage_schema_api_schema_stage_post: {
+        parameters: {
+            query?: {
+                /** @description Name of the branch to use for the query */
+                branch?: string | null;
+                /** @description Time to use for the query, in absolute or relative format */
+                at?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchemasLoadAPI"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaStageResponse"];
                 };
             };
             /** @description Validation Error */

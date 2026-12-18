@@ -7,7 +7,7 @@ and never imports the library that raises one.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
@@ -23,8 +23,6 @@ from ..repository import InfrahubReadOnlyRepository
 from .models import RefHeads
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
     from git import Repo
     from infrahub_sdk.client import InfrahubClient
 
@@ -75,7 +73,7 @@ def select_remote_head(heads: Mapping[str, str], ref: str) -> str | None:
 
 
 @contextmanager
-def _as_repository_error(repository_name: str) -> Iterator[None]:
+def _as_repository_error(repository_name: str) -> Generator[None]:
     """Present any git failure as the one exception type the refs check handles.
 
     Raises:

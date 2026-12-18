@@ -59,7 +59,7 @@ from tests.helpers.schema_load import store_default_branch_schema, widget_file
 from tests.helpers.workflow_override import override_workflow
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Sequence
+    from collections.abc import AsyncGenerator, Callable, Sequence
 
     from fast_depends import Provider
 
@@ -179,7 +179,7 @@ class MergeComponents:
 @asynccontextmanager
 async def components_of_a_merge(
     *, db: InfrahubDatabase, dependency_provider: Provider, database_of_the_merge: InfrahubDatabase | None = None
-) -> AsyncIterator[MergeComponents]:
+) -> AsyncGenerator[MergeComponents]:
     """Build a merge on a memory cache, event service and component, and hold the workflows that it submits.
 
     The merge reads its database from `database_of_the_merge` when it is given, and from `db` otherwise.
@@ -298,12 +298,12 @@ async def read_merge_migration_counts(*, db: InfrahubDatabase, branch_name: str)
     return [
         MergeMigrationCount(
             direction=step.direction,
-            migration_name=migration.migration_name,
-            path=_schema_path(migration),
-            nbr_nodes=migration.nbr_migrations_executed,
+            migration_name=caused.migration.migration_name,
+            path=_schema_path(caused.migration),
+            nbr_nodes=caused.migration.nbr_migrations_executed,
         )
         for step in application.steps
-        for migration in pages[step.uuid].migrations
+        for caused in pages[step.uuid].migrations
     ]
 
 
@@ -330,7 +330,7 @@ async def read_final_validations(*, db: InfrahubDatabase, branch_name: str) -> l
     pages = await reader.list_parent_validations(
         parent_ids=[application.application.uuid], limit=SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT, offset=0
     )
-    validations = pages[application.application.uuid].validations
+    validations = [caused.validation for caused in pages[application.application.uuid].validations]
     failing_nodes = await reader.get_failing_nodes(
         validation_ids=[
             validation.uuid for validation in validations if validation.result == SchemaChangeValidationResult.FAILED

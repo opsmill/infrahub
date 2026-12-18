@@ -197,8 +197,8 @@ def test_a_failed_final_check_gives_a_reason_that_describes_each_failed_validati
 
     assert error.message == (
         "Failed to merge branch 'branch-1': the final check failed. "
-        "The validation attribute.unique.update of the attribute 'serial' of 'InfraDevice' failed for 2 nodes. "
-        "The validation attribute.optional.update of the attribute 'serial' of 'InfraDevice' failed for 1 node. "
+        "The validation attribute.unique.update of the attribute 'serial' of 'InfraDevice' failed for 2 objects. "
+        "The validation attribute.optional.update of the attribute 'serial' of 'InfraDevice' failed for 1 object. "
         "The validation node.uniqueness_constraints.update of the kind 'InfraDevice' could not run. "
         "The merge was rolled back and the default branch is unchanged. Fix the cause and merge again."
     )

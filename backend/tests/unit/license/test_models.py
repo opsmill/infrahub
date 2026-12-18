@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
@@ -64,16 +65,26 @@ def test_banner_shown_to_an_audience_requires_a_message(message: str | None) -> 
         Banner(audience=BannerAudience.ALL_USERS, message=message)
 
 
-@pytest.mark.parametrize(
-    ("label", "href", "blank_field"),
-    [("", "https://example.com", "label"), ("Contact", " ", "href")],
-    ids=["no_label", "blank_address"],
-)
-def test_banner_link_requires_a_label_and_an_address(label: str, href: str, blank_field: str) -> None:
-    with pytest.raises(ValidationError, match=r"must not be blank") as exc_info:
-        BannerLink(label=label, href=href)
+@dataclass(frozen=True)
+class InvalidBannerLinkCase:
+    name: str
+    label: str
+    href: str
+    blank_field: str
 
-    assert rejected_fields(exc_info.value) == [(blank_field,)]
+
+INVALID_BANNER_LINK_CASES: list[InvalidBannerLinkCase] = [
+    InvalidBannerLinkCase(name="no_label", label="", href="https://example.com", blank_field="label"),
+    InvalidBannerLinkCase(name="blank_address", label="Contact", href=" ", blank_field="href"),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in INVALID_BANNER_LINK_CASES])
+def test_banner_link_requires_a_label_and_an_address(test_case: InvalidBannerLinkCase) -> None:
+    with pytest.raises(ValidationError, match=r"must not be blank") as exc_info:
+        BannerLink(label=test_case.label, href=test_case.href)
+
+    assert rejected_fields(exc_info.value) == [(test_case.blank_field,)]
 
 
 def test_banner_message_with_the_end_placeholder_requires_an_end() -> None:

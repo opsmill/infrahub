@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from infrahub import config
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.core.branch import Branch
@@ -13,29 +14,51 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import PermissionDecision, SchemaPathType
 from infrahub.core.initialization import create_branch
 from infrahub.core.migrations.query.node_duplicate import NodeDuplicateQuery, SchemaNodeInfo
+from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.path import SchemaPath
+from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT
 from infrahub.core.schema_change.enums import (
+    SchemaChangeInvalidOperationReason,
+    SchemaChangeMigrationCountUnknownReason,
     SchemaChangeMigrationStatus,
     SchemaChangeStatus,
+    SchemaChangeStepStatus,
     SchemaChangeValidationResult,
+    SchemaOperationType,
 )
 from infrahub.core.schema_change.factory import (
     build_merge_application_repository,
     build_schema_change_history_reader,
+    build_schema_change_impact_repository,
+    build_schema_change_repository,
 )
-from infrahub.core.schema_change.history_reader import SchemaOperationMigrationPageQuery
+from infrahub.core.schema_change.history_reader import (
+    SchemaOperationMigrationPageQuery,
+)
+from infrahub.core.schema_change.models import StagedOperationProblem
+from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
+from infrahub.core.schema_change.staging.impact_builder import (
+    BuiltImpact,
+    BuiltImpactStep,
+    ImpactCalculationFacts,
+    PlannedMigration,
+)
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import BranchNotFoundError
 from infrahub.graphql.initialization import prepare_graphql_params
 from tests.component.core.merge.helpers import delete_branch
 from tests.component.core.schema_change.failing_node_helpers import create_named_node, create_viewer
 from tests.component.core.schema_change.helpers import (
+    STAGING_USER_ID,
     StepSeed,
     ValidationRecordSeed,
+    build_built_impact,
+    build_direct_planned_step,
     seed_application_with_steps,
+    store_applied_schema_change,
 )
 from tests.helpers.db_query_counter import CountingInfrahubDatabase
 from tests.helpers.graphql import graphql
@@ -48,19 +71,22 @@ from tests.helpers.schema_change import (
     MigrationSeed,
     SeededSchemaChangeHistory,
     attribute_migration,
+    build_seeded_operations,
     derived_cause,
     seed_schema_change_history,
     stated_cause,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
 
     from graphql import ExecutionResult
 
+    from infrahub.core.models import SchemaItemCause
     from infrahub.core.schema import NodeSchema
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.models import SchemaChange
+    from infrahub.core.schema_change.repository import StagedSchemaChange
     from infrahub.database import InfrahubDatabase
 
 BRANCH_WITH_CHANGES = "schema-change-branch"
@@ -100,6 +126,23 @@ query($limit: Int, $offset: Int, $status: [SchemaChangeStatus!]) {
         parent { id name version branch }
       }
     }
+  }
+}
+"""
+
+SCHEMA_CHANGES_BY_ID_QUERY = """
+query($ids: [String!]) {
+  InfrahubSchemaChange(ids: $ids) {
+    count
+    edges { node { id } }
+  }
+}
+"""
+
+SCHEMA_CHANGE_COUNT_BY_ID_QUERY = """
+query($ids: [String!]) {
+  InfrahubSchemaChange(ids: $ids) {
+    count
   }
 }
 """
@@ -276,6 +319,7 @@ query($limit: Int, $operations_limit: Int, $migrations_limit: Int, $migrations_o
                     property_name
                     status
                     errors
+                    causes { position cause }
                   }
                 }
               }
@@ -770,6 +814,33 @@ class TestSchemaChangeHistoryQuery:
         assert (second_page["count"], [edge["node"]["id"] for edge in second_page["edges"]]) == (3, [applied_1.id])
         assert (failed_only["count"], [edge["node"]["id"] for edge in failed_only["edges"]]) == (1, [failed.id])
         assert (no_status["count"], no_status["edges"]) == (0, [])
+
+    async def test_ids_filter_returns_the_schema_changes_with_those_ids_and_their_count(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        session_admin_scope_class: AccountSession,
+        seeded_query_history: SeededQueryHistory,
+    ) -> None:
+        applied_1, _, applied_2 = seeded_query_history.history.on_branch(default_branch_scope_class.name)
+
+        by_id = await self._query_data(
+            db=db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            query=SCHEMA_CHANGES_BY_ID_QUERY,
+            variables={"ids": [applied_1.id, applied_2.id]},
+        )
+        count_only = await self._query_data(
+            db=db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            query=SCHEMA_CHANGE_COUNT_BY_ID_QUERY,
+            variables={"ids": [applied_1.id, applied_2.id]},
+        )
+
+        assert (by_id["count"], [edge["node"]["id"] for edge in by_id["edges"]]) == (2, [applied_2.id, applied_1.id])
+        assert count_only == {"count": 2}
 
     async def test_schema_change_fields_have_the_values_of_the_contract(
         self,
@@ -1395,6 +1466,7 @@ class TestSchemaChangeHistoryQuery:
                 "property_name": None,
                 "status": status,
                 "errors": [],
+                "causes": [{"position": 0, "cause": "STATED"}],
             }
 
         name_kind_update = {
@@ -1407,6 +1479,7 @@ class TestSchemaChangeHistoryQuery:
             "property_name": None,
             "status": "FAILED",
             "errors": [MIGRATION_ERROR],
+            "causes": [{"position": 0, "cause": "DERIVED"}, {"position": 1, "cause": "STATED"}],
         }
 
         def operations(color_addition_status: str) -> dict[int, dict[str, Any]]:
@@ -1516,6 +1589,22 @@ class TestSchemaChangeHistoryQuery:
             query=OPERATION_MIGRATION_COUNT_QUERY,
         )
         nbr_page_queries_with_count_only = counting_db.count_for(name=SchemaOperationMigrationPageQuery.name)
+        counting_db.reset_counts()
+        await self._query_data(
+            db=counting_db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            query=OPERATION_MIGRATIONS_QUERY,
+        )
+        queries_with_causes = dict(counting_db.query_counts)
+        counting_db.reset_counts()
+        await self._query_data(
+            db=counting_db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            query=OPERATION_MIGRATIONS_QUERY.replace("causes { position cause }", ""),
+        )
+        queries_without_causes = dict(counting_db.query_counts)
 
         def counts(data: dict[str, Any]) -> dict[str, dict[int, int]]:
             return {
@@ -1540,6 +1629,7 @@ class TestSchemaChangeHistoryQuery:
         }
         assert counts(data=count_data) == counts(data=edges_data)
         assert (nbr_page_queries_with_edges, nbr_page_queries_with_count_only) == (1, 1)
+        assert queries_with_causes == queries_without_causes
 
 
 MERGED_BRANCH = "branch-with-failing-nodes"
@@ -1732,6 +1822,7 @@ def _attribute_outcome(
     error: str | None = None,
     total: int = 0,
     failing_nodes: Sequence[tuple[str, str]] = (),
+    causes: Sequence[SchemaItemCause] = (),
 ) -> ValidationOutcome:
     return ValidationOutcome(
         constraint_name=constraint_name,
@@ -1746,7 +1837,7 @@ def _attribute_outcome(
         failing_nodes_total=total,
         failing_node_ids=tuple(node_id for node_id, _ in failing_nodes),
         failing_node_details=tuple(detail for _, detail in failing_nodes),
-        causes=(),
+        causes=tuple(causes),
     )
 
 
@@ -2864,3 +2955,1068 @@ class TestSchemaChangeMergeApplicationQuery:
         assert result.errors
         assert [error.message for error in result.errors] == ["Authentication is required to perform this operation"]
         assert result.data == {"InfrahubSchemaChangeMergeApplication": None}
+
+
+STAGED_BRANCH = "branch-with-a-staged-change"
+RUNNING_IMPACT_BRANCH = "branch-with-a-running-impact"
+FAILED_IMPACT_BRANCH = "branch-with-a-failed-impact"
+INVALID_OPERATIONS_BRANCH = "branch-with-invalid-operations"
+SCHEMA_ERROR_BRANCH = "branch-with-a-schema-error"
+RENAMED_KIND_BRANCH = "branch-with-a-staged-kind-rename"
+REBASED_BRANCH = "rebased-branch-with-a-staged-change"
+RENAMED_TAG_KIND = "TestingLabel"
+HIGHEST_APPLIED_VERSION = 7
+IMPACT_TASK_ID = "5f0c1f6e-3a52-4f0b-9d0a-7f1c2b3a4d5e"
+IMPACT_FAILURE = "The calculation failed while running the validations. The log of its task holds the details."
+STAGED_SCHEMA_ERROR = "TestCar: Relationship 'owner' is referring an invalid peer 'TestPerson'"
+NBR_STAGED_FAILING_TAGS = 3
+NBR_TAGS_CHANGED_AFTER_THE_CALCULATION = 2
+OPTIONAL_CONSTRAINT = "attribute.optional.update"
+REGEX_CONSTRAINT = "attribute.regex.update"
+STAGED_KIND_COUNTS = [
+    {"kind": "ProfileTestingTag", "node_count": 3, "deleted_count": 3},
+    {"kind": TAG_KIND, "node_count": 12, "deleted_count": 0},
+]
+VIEWER_OF_TAGS = "viewer-of-tags"
+VIEWER_OF_ACCOUNTS = "viewer-of-accounts"
+
+STAGED_IMPACT_QUERY = """
+query {
+  InfrahubSchemaChange(status: [STAGED]) {
+    count
+    edges {
+      node {
+        id
+        summary
+        status
+        version
+        expected_version
+        operations { count edges { node { position value } } }
+        impact {
+          id
+          impact_type
+          status
+          calculated_at
+          calculated_by
+          task_id
+          error
+          out_of_date
+          invalid_operations { position reason current_value }
+          schema_error
+          data_changed
+          steps { count }
+        }
+      }
+    }
+  }
+}
+"""
+
+APPLIED_SCHEMA_CHANGE_IMPACT_QUERY = """
+query {
+  InfrahubSchemaChange(status: [APPLIED], limit: 1) {
+    edges {
+      node {
+        version
+        expected_version
+        impact { id }
+        steps {
+          edges {
+            node {
+              migrations {
+                edges { node { migration_name status kind_counts { kind node_count deleted_count } } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+STAGED_OPERATION_MIGRATIONS_QUERY = """
+query {
+  InfrahubSchemaChange(status: [STAGED]) {
+    edges {
+      node {
+        operations {
+          edges {
+            node {
+              position
+              migrations {
+                count
+                edges { cause node { position migration_name status causes { position cause } } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+STAGED_IMPACT_CAUSES_QUERY = """
+query {
+  InfrahubSchemaChange(status: [STAGED]) {
+    edges {
+      node {
+        impact {
+          steps {
+            edges {
+              node {
+                migrations { edges { node { position causes { position cause } } } }
+                validations { edges { node { position causes { position cause } } } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+EXPECTED_VERSION_QUERY = """
+query {
+  InfrahubSchemaChange(status: [STAGED]) {
+    edges { node { expected_version } }
+  }
+}
+"""
+
+DATA_CHANGED_QUERY = """
+query {
+  InfrahubSchemaChange(status: [STAGED]) {
+    edges { node { impact { data_changed } } }
+  }
+}
+"""
+
+OUT_OF_DATE_QUERY = """
+query {
+  InfrahubSchemaChange(status: [STAGED]) {
+    edges { node { impact { out_of_date } } }
+  }
+}
+"""
+
+STAGED_OUT_OF_DATE_QUERY = """
+query {
+  InfrahubSchemaChange(status: [STAGED]) {
+    edges { node { id status impact { out_of_date } } }
+  }
+}
+"""
+
+STAGED_IMPACT_STEPS_QUERY = """
+query($steps_limit: Int, $steps_offset: Int) {
+  InfrahubSchemaChange(status: [STAGED]) {
+    edges {
+      node {
+        impact {
+          steps(limit: $steps_limit, offset: $steps_offset) {
+            count
+            edges {
+              node {
+                position
+                direction
+                status
+                at
+                summary
+                error
+                application { id }
+                schema_change { id status version }
+                left_out_operations { reason }
+                migrations {
+                  count
+                  edges {
+                    node {
+                      position
+                      migration_name
+                      schema_kind
+                      field_name
+                      status
+                      kind_counts { kind node_count deleted_count }
+                      kind_counts_unknown_reason
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+STAGED_IMPACT_VALIDATIONS_QUERY = """
+query($constraint_name: String, $validations_limit: Int, $validations_offset: Int) {
+  InfrahubSchemaChange(status: [STAGED]) {
+    edges {
+      node {
+        impact {
+          steps {
+            edges {
+              node {
+                validations(
+                  constraint_name: $constraint_name, limit: $validations_limit, offset: $validations_offset
+                ) {
+                  count
+                  edges {
+                    node {
+                      position
+                      constraint_name
+                      schema_kind
+                      field_name
+                      result
+                      failing_nodes {
+                        total
+                        count
+                        hidden_count
+                        edges { node { id kind display_label detail } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+@dataclass(frozen=True)
+class SeededStagedChanges:
+    """Six branches that each hold a staged schema change, of three operations on all but the last.
+
+    The impact of the first branch is done: its step would fail, and holds three planned migrations of tags and three
+    validations, the first of which failed on three tags that only the branch holds. The operation at position 0
+    states the first migration and validation and derives the second migration; the one at position 1 states the
+    second migration and derives the second validation; no operation caused the last migration or validation. That
+    branch also holds one
+    applied schema change, whose migration ran. Two tags were created on the branch after the calculation, and one
+    on the default branch. The impacts of the next four branches are running, failed, done with invalid operations,
+    and done with a schema error. The staged schema change of the last branch renames the tag kind: its impact is done
+    with one validation that names the new kind, and two tags were created on the branch after the calculation.
+    """
+
+    branches: dict[str, Branch]
+    sessions: dict[str, AccountSession]
+    staged: dict[str, StagedSchemaChange]
+    calculated_at: dict[str, Timestamp]
+    """The `calculated_at` of the impact of each branch, by the name of the branch."""
+
+    failing_tag_ids: list[str]
+
+
+@dataclass(frozen=True)
+class ImpactWithoutStepCase:
+    name: str
+    branch: str
+    expected: dict[str, Any]
+
+
+def _impact_without_step(**values: Any) -> dict[str, Any]:
+    return {
+        "impact_type": "STAGED",
+        "calculated_by": STAGING_USER_ID,
+        "task_id": None,
+        "error": None,
+        "invalid_operations": [],
+        "schema_error": None,
+        "steps": {"count": 0},
+        **values,
+    }
+
+
+IMPACT_WITHOUT_STEP_CASES: list[ImpactWithoutStepCase] = [
+    ImpactWithoutStepCase(
+        name="running",
+        branch=RUNNING_IMPACT_BRANCH,
+        expected=_impact_without_step(status="RUNNING", task_id=IMPACT_TASK_ID, out_of_date=None, data_changed=None),
+    ),
+    ImpactWithoutStepCase(
+        name="failed",
+        branch=FAILED_IMPACT_BRANCH,
+        expected=_impact_without_step(status="FAILED", error=IMPACT_FAILURE, out_of_date=None, data_changed=None),
+    ),
+    ImpactWithoutStepCase(
+        name="invalid_operations",
+        branch=INVALID_OPERATIONS_BRANCH,
+        expected=_impact_without_step(
+            status="DONE",
+            out_of_date=False,
+            data_changed=False,
+            invalid_operations=[
+                {"position": 0, "reason": "VALUE_CHANGED", "current_value": "S/N"},
+                {"position": 1, "reason": "ELEMENT_EXISTS", "current_value": {"name": "color", "kind": "Text"}},
+                {"position": 2, "reason": "ELEMENT_REMOVED", "current_value": None},
+            ],
+        ),
+    ),
+    ImpactWithoutStepCase(
+        name="schema_error",
+        branch=SCHEMA_ERROR_BRANCH,
+        expected=_impact_without_step(
+            status="DONE", out_of_date=False, data_changed=False, schema_error=STAGED_SCHEMA_ERROR
+        ),
+    ),
+]
+
+
+@dataclass(frozen=True)
+class StagedFailingNodeCase:
+    name: str
+    viewer: str
+    nbr_viewable: int
+
+
+STAGED_FAILING_NODE_CASES: list[StagedFailingNodeCase] = [
+    StagedFailingNodeCase(name="view_permission_on_every_branch", viewer=VIEWER_OF_TAGS, nbr_viewable=3),
+    StagedFailingNodeCase(
+        name="view_permission_on_the_default_branch_only", viewer=VIEWER_OF_TAGS_ON_THE_DEFAULT_BRANCH, nbr_viewable=0
+    ),
+    StagedFailingNodeCase(name="no_view_permission_on_the_kind", viewer=VIEWER_OF_ACCOUNTS, nbr_viewable=0),
+]
+
+
+class TestStagedSchemaChangeQuery:
+    @pytest.fixture(scope="class")
+    async def seeded_staged_changes(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+        default_permission_backend_scope_class: None,
+        session_admin_scope_class: AccountSession,
+    ) -> SeededStagedChanges:
+        default_branch = default_branch_scope_class
+        await load_schema(db=db, schema=SchemaRoot(nodes=[TAG]))
+        sessions = {
+            ADMIN: session_admin_scope_class,
+            VIEWER_OF_TAGS: await create_viewer(
+                db=db, name=VIEWER_OF_TAGS, viewable=[("Testing", "Tag", PermissionDecision.ALLOW_ALL)]
+            ),
+            VIEWER_OF_TAGS_ON_THE_DEFAULT_BRANCH: await create_viewer(
+                db=db,
+                name=VIEWER_OF_TAGS_ON_THE_DEFAULT_BRANCH,
+                viewable=[("Testing", "Tag", PermissionDecision.ALLOW_DEFAULT)],
+            ),
+            VIEWER_OF_ACCOUNTS: await create_viewer(
+                db=db, name=VIEWER_OF_ACCOUNTS, viewable=[("Core", "Account", PermissionDecision.ALLOW_ALL)]
+            ),
+        }
+        branches = {
+            name: await create_branch(branch_name=name, db=db)
+            for name in (
+                STAGED_BRANCH,
+                RUNNING_IMPACT_BRANCH,
+                FAILED_IMPACT_BRANCH,
+                INVALID_OPERATIONS_BRANCH,
+                SCHEMA_ERROR_BRANCH,
+            )
+        }
+        staged_branch = branches[STAGED_BRANCH]
+        await seed_schema_change_history(
+            db=db,
+            branches=[
+                BranchHistorySeed(
+                    branch=STAGED_BRANCH,
+                    changes=[SchemaChangeStatus.APPLIED],
+                    first_version=HIGHEST_APPLIED_VERSION,
+                    migrations=[
+                        MigrationSeed(
+                            migration=attribute_migration(kind=TAG_KIND),
+                            status=SchemaChangeMigrationStatus.APPLIED,
+                            nbr_migrations_executed=1,
+                        )
+                    ],
+                )
+            ],
+        )
+        failing_tags = [
+            await create_named_node(db=db, branch=staged_branch, kind=TAG_KIND, name=f"staged-tag-{index}")
+            for index in range(NBR_STAGED_FAILING_TAGS)
+        ]
+
+        repository = build_schema_change_repository(db=db)
+        impacts = build_schema_change_impact_repository(db=db)
+        operations = build_seeded_operations(nbr_operations=NBR_OPERATIONS)
+        staged_at = Timestamp()
+        staged = {
+            name: await repository.stage_schema_change(
+                branch=name, operations=operations, at=staged_at, user_id=STAGING_USER_ID
+            )
+            for name in branches
+        }
+
+        def facts_of(branch: Branch) -> ImpactCalculationFacts:
+            return ImpactCalculationFacts(
+                calculated_at=Timestamp(),
+                branched_from=Timestamp(branch.get_branched_from()),
+                schema_hash=branch.active_schema_hash.main,
+            )
+
+        staged_facts = facts_of(staged_branch)
+        assert await impacts.set_impact_task_id(impact_id=staged[STAGED_BRANCH].impact_id, task_id=IMPACT_TASK_ID)
+        assert await impacts.complete_impact(
+            impact_id=staged[STAGED_BRANCH].impact_id,
+            built=BuiltImpact(
+                steps=(
+                    BuiltImpactStep(
+                        step=build_direct_planned_step(
+                            schema_change_id=staged[STAGED_BRANCH].schema_change_id, operations=operations
+                        ),
+                        status=SchemaChangeStepStatus.WOULD_FAIL,
+                        migrations=(
+                            PlannedMigration(
+                                migration=attribute_migration(kind=TAG_KIND, causes=[stated_cause(position=0)]),
+                                kind_counts=(
+                                    MigrationKindCount(kind="ProfileTestingTag", node_count=3, deleted_count=3),
+                                    MigrationKindCount(kind=TAG_KIND, node_count=12, deleted_count=0),
+                                ),
+                            ),
+                            PlannedMigration(
+                                migration=attribute_migration(
+                                    migration_name="attribute.kind.update",
+                                    kind=TAG_KIND,
+                                    field_name="name",
+                                    causes=[derived_cause(position=0), stated_cause(position=1)],
+                                ),
+                                kind_counts=None,
+                                kind_counts_unknown_reason=SchemaChangeMigrationCountUnknownReason.ATTRIBUTE_RENAMED,
+                            ),
+                            PlannedMigration(
+                                migration=attribute_migration(
+                                    migration_name="node.attribute.remove", kind=TAG_KIND, field_name="label"
+                                ),
+                                kind_counts=(),
+                            ),
+                        ),
+                        validations=(
+                            _attribute_outcome(
+                                constraint_name=OPTIONAL_CONSTRAINT,
+                                schema_kind=TAG_KIND,
+                                field_name="description",
+                                property_name="optional",
+                                result=SchemaChangeValidationResult.FAILED,
+                                total=NBR_STAGED_FAILING_TAGS,
+                                failing_nodes=[
+                                    (tag.id, f"staged-tag-{index} has no description")
+                                    for index, tag in enumerate(failing_tags)
+                                ],
+                                causes=[stated_cause(position=0)],
+                            ),
+                            _attribute_outcome(
+                                constraint_name=REGEX_CONSTRAINT,
+                                schema_kind=STICKER_KIND,
+                                field_name="name",
+                                property_name="regex",
+                                causes=[derived_cause(position=1)],
+                            ),
+                            _attribute_outcome(
+                                constraint_name=OPTIONAL_CONSTRAINT,
+                                schema_kind=TAG_KIND,
+                                field_name="name",
+                                property_name="optional",
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            facts=staged_facts,
+            invalid_operations=(),
+            schema_error=None,
+        )
+        for index in range(NBR_TAGS_CHANGED_AFTER_THE_CALCULATION):
+            await create_named_node(db=db, branch=staged_branch, kind=TAG_KIND, name=f"tag-after-{index}")
+        await create_named_node(db=db, branch=default_branch, kind=TAG_KIND, name="tag-of-the-default-branch")
+
+        assert await impacts.set_impact_task_id(
+            impact_id=staged[RUNNING_IMPACT_BRANCH].impact_id, task_id=IMPACT_TASK_ID
+        )
+        assert await impacts.fail_impact(impact_id=staged[FAILED_IMPACT_BRANCH].impact_id, error=IMPACT_FAILURE)
+        invalid_operations_facts = facts_of(branches[INVALID_OPERATIONS_BRANCH])
+        schema_error_facts = facts_of(branches[SCHEMA_ERROR_BRANCH])
+        assert await impacts.complete_impact(
+            impact_id=staged[INVALID_OPERATIONS_BRANCH].impact_id,
+            built=None,
+            facts=invalid_operations_facts,
+            invalid_operations=[
+                StagedOperationProblem(
+                    position=0, reason=SchemaChangeInvalidOperationReason.VALUE_CHANGED, current_value="S/N"
+                ),
+                StagedOperationProblem(
+                    position=1,
+                    reason=SchemaChangeInvalidOperationReason.ELEMENT_EXISTS,
+                    current_value={"name": "color", "kind": "Text"},
+                ),
+                StagedOperationProblem(
+                    position=2, reason=SchemaChangeInvalidOperationReason.ELEMENT_REMOVED, current_value=None
+                ),
+            ],
+            schema_error=None,
+        )
+        assert await impacts.complete_impact(
+            impact_id=staged[SCHEMA_ERROR_BRANCH].impact_id,
+            built=None,
+            facts=schema_error_facts,
+            invalid_operations=(),
+            schema_error=STAGED_SCHEMA_ERROR,
+        )
+
+        renamed_kind_branch = await create_branch(branch_name=RENAMED_KIND_BRANCH, db=db)
+        branches[RENAMED_KIND_BRANCH] = renamed_kind_branch
+        rename_operations = [
+            SchemaOperation(
+                operation_type=SchemaOperationType.NODE_RENAME,
+                kind=TAG_KIND,
+                value={"name": "Label", "namespace": "Testing"},
+            )
+        ]
+        staged[RENAMED_KIND_BRANCH] = await repository.stage_schema_change(
+            branch=RENAMED_KIND_BRANCH, operations=rename_operations, at=Timestamp(), user_id=STAGING_USER_ID
+        )
+        renamed_kind_facts = facts_of(renamed_kind_branch)
+        assert await impacts.complete_impact(
+            impact_id=staged[RENAMED_KIND_BRANCH].impact_id,
+            built=BuiltImpact(
+                steps=(
+                    BuiltImpactStep(
+                        step=build_direct_planned_step(
+                            schema_change_id=staged[RENAMED_KIND_BRANCH].schema_change_id,
+                            operations=rename_operations,
+                        ),
+                        status=SchemaChangeStepStatus.PASSES,
+                        migrations=(),
+                        validations=(
+                            _attribute_outcome(
+                                constraint_name=OPTIONAL_CONSTRAINT,
+                                schema_kind=RENAMED_TAG_KIND,
+                                field_name="name",
+                                property_name="optional",
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            facts=renamed_kind_facts,
+            invalid_operations=(),
+            schema_error=None,
+        )
+        for index in range(NBR_TAGS_CHANGED_AFTER_THE_CALCULATION):
+            await create_named_node(db=db, branch=renamed_kind_branch, kind=TAG_KIND, name=f"renamed-tag-{index}")
+
+        return SeededStagedChanges(
+            branches=branches,
+            sessions=sessions,
+            staged=staged,
+            calculated_at={
+                STAGED_BRANCH: staged_facts.calculated_at,
+                RUNNING_IMPACT_BRANCH: staged_at,
+                FAILED_IMPACT_BRANCH: staged_at,
+                INVALID_OPERATIONS_BRANCH: invalid_operations_facts.calculated_at,
+                SCHEMA_ERROR_BRANCH: schema_error_facts.calculated_at,
+                RENAMED_KIND_BRANCH: renamed_kind_facts.calculated_at,
+            },
+            failing_tag_ids=[tag.id for tag in failing_tags],
+        )
+
+    async def _staged_node(
+        self,
+        db: InfrahubDatabase,
+        seeded: SeededStagedChanges,
+        query: str,
+        branch: str = STAGED_BRANCH,
+        viewer: str = ADMIN,
+        variables: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        result = await _run_graphql(
+            db=db,
+            branch=seeded.branches[branch],
+            account_session=seeded.sessions[viewer],
+            query=query,
+            variables=variables,
+        )
+        assert result.errors is None, f"GraphQL errors: {result.errors}"
+        assert result.data
+        (edge,) = result.data["InfrahubSchemaChange"]["edges"]
+        return edge["node"]
+
+    async def test_staged_schema_change_of_the_branch_of_the_request_returns_its_operations_and_its_impact(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        seeded = seeded_staged_changes
+
+        result = await _run_graphql(
+            db=db,
+            branch=seeded.branches[STAGED_BRANCH],
+            account_session=seeded.sessions[ADMIN],
+            query=STAGED_IMPACT_QUERY,
+        )
+
+        assert result.errors is None, f"GraphQL errors: {result.errors}"
+        assert result.data
+        (edge,) = result.data["InfrahubSchemaChange"]["edges"]
+        calculated_at = edge["node"]["impact"].pop("calculated_at")
+        assert Timestamp(calculated_at) == seeded.calculated_at[STAGED_BRANCH]
+        assert result.data == {
+            "InfrahubSchemaChange": {
+                "count": 1,
+                "edges": [
+                    {
+                        "node": {
+                            "id": seeded.staged[STAGED_BRANCH].schema_change_id,
+                            "summary": MAIN_SUMMARY,
+                            "status": "STAGED",
+                            "version": None,
+                            "expected_version": HIGHEST_APPLIED_VERSION + 1,
+                            "operations": {
+                                "count": NBR_OPERATIONS,
+                                "edges": [
+                                    {"node": {"position": position, "value": f"Color {position}"}}
+                                    for position in range(NBR_OPERATIONS)
+                                ],
+                            },
+                            "impact": {
+                                "id": seeded.staged[STAGED_BRANCH].impact_id,
+                                "impact_type": "STAGED",
+                                "status": "DONE",
+                                "calculated_by": STAGING_USER_ID,
+                                "task_id": IMPACT_TASK_ID,
+                                "error": None,
+                                "out_of_date": False,
+                                "invalid_operations": [],
+                                "schema_error": None,
+                                "data_changed": True,
+                                "steps": {"count": 1},
+                            },
+                        }
+                    }
+                ],
+            }
+        }
+
+    async def test_applied_schema_change_has_no_impact_and_no_expected_version_and_its_migration_has_no_kind_count(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        result = await _run_graphql(
+            db=db,
+            branch=seeded_staged_changes.branches[STAGED_BRANCH],
+            account_session=seeded_staged_changes.sessions[ADMIN],
+            query=APPLIED_SCHEMA_CHANGE_IMPACT_QUERY,
+        )
+
+        assert result.errors is None, f"GraphQL errors: {result.errors}"
+        assert result.data == {
+            "InfrahubSchemaChange": {
+                "edges": [
+                    {
+                        "node": {
+                            "version": HIGHEST_APPLIED_VERSION,
+                            "expected_version": None,
+                            "impact": None,
+                            "steps": {
+                                "edges": [
+                                    {
+                                        "node": {
+                                            "migrations": {
+                                                "edges": [
+                                                    {
+                                                        "node": {
+                                                            "migration_name": "node.attribute.add",
+                                                            "status": "APPLIED",
+                                                            "kind_counts": [],
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    }
+                                ]
+                            },
+                        }
+                    }
+                ]
+            }
+        }
+
+    async def test_step_of_an_impact_has_no_application_and_returns_its_planned_migrations_with_their_kind_counts_or_the_reason_they_are_not_known(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        seeded = seeded_staged_changes
+
+        node = await self._staged_node(db=db, seeded=seeded, query=STAGED_IMPACT_STEPS_QUERY)
+
+        assert node["impact"]["steps"] == {
+            "count": 1,
+            "edges": [
+                {
+                    "node": {
+                        "position": 0,
+                        "direction": "DIRECT",
+                        "status": "WOULD_FAIL",
+                        "at": None,
+                        "summary": MAIN_SUMMARY,
+                        "error": None,
+                        "application": None,
+                        "schema_change": {
+                            "id": seeded.staged[STAGED_BRANCH].schema_change_id,
+                            "status": "STAGED",
+                            "version": None,
+                        },
+                        "left_out_operations": [],
+                        "migrations": {
+                            "count": 3,
+                            "edges": [
+                                {
+                                    "node": {
+                                        "position": 0,
+                                        "migration_name": "node.attribute.add",
+                                        "schema_kind": TAG_KIND,
+                                        "field_name": "color",
+                                        "status": "PLANNED",
+                                        "kind_counts": STAGED_KIND_COUNTS,
+                                        "kind_counts_unknown_reason": None,
+                                    }
+                                },
+                                {
+                                    "node": {
+                                        "position": 1,
+                                        "migration_name": "attribute.kind.update",
+                                        "schema_kind": TAG_KIND,
+                                        "field_name": "name",
+                                        "status": "PLANNED",
+                                        "kind_counts": None,
+                                        "kind_counts_unknown_reason": "ATTRIBUTE_RENAMED",
+                                    }
+                                },
+                                {
+                                    "node": {
+                                        "position": 2,
+                                        "migration_name": "node.attribute.remove",
+                                        "schema_kind": TAG_KIND,
+                                        "field_name": "label",
+                                        "status": "PLANNED",
+                                        "kind_counts": [],
+                                        "kind_counts_unknown_reason": None,
+                                    }
+                                },
+                            ],
+                        },
+                    }
+                }
+            ],
+        }
+
+    async def test_migrations_of_each_operation_of_a_staged_schema_change_are_the_planned_migrations_of_its_impact(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        node = await self._staged_node(db=db, seeded=seeded_staged_changes, query=STAGED_OPERATION_MIGRATIONS_QUERY)
+
+        color_addition = {
+            "position": 0,
+            "migration_name": "node.attribute.add",
+            "status": "PLANNED",
+            "causes": [{"position": 0, "cause": "STATED"}],
+        }
+        name_kind_update = {
+            "position": 1,
+            "migration_name": "attribute.kind.update",
+            "status": "PLANNED",
+            "causes": [{"position": 0, "cause": "DERIVED"}, {"position": 1, "cause": "STATED"}],
+        }
+        assert node["operations"]["edges"] == [
+            {
+                "node": {
+                    "position": 0,
+                    "migrations": {
+                        "count": 2,
+                        "edges": [
+                            {"cause": "STATED", "node": color_addition},
+                            {"cause": "DERIVED", "node": name_kind_update},
+                        ],
+                    },
+                }
+            },
+            {
+                "node": {
+                    "position": 1,
+                    "migrations": {"count": 1, "edges": [{"cause": "STATED", "node": name_kind_update}]},
+                }
+            },
+            {"node": {"position": 2, "migrations": {"count": 0, "edges": []}}},
+        ]
+
+    async def test_causes_of_the_migrations_and_validations_of_an_impact_come_with_their_pages(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+        await self._staged_node(
+            db=counting_db,
+            seeded=seeded_staged_changes,
+            query=STAGED_IMPACT_CAUSES_QUERY.replace("causes { position cause }", ""),
+        )
+        queries_without_causes = dict(counting_db.query_counts)
+        counting_db.reset_counts()
+
+        node = await self._staged_node(db=counting_db, seeded=seeded_staged_changes, query=STAGED_IMPACT_CAUSES_QUERY)
+
+        (step,) = node["impact"]["steps"]["edges"]
+        assert step["node"] == {
+            "migrations": {
+                "edges": [
+                    {"node": {"position": 0, "causes": [{"position": 0, "cause": "STATED"}]}},
+                    {
+                        "node": {
+                            "position": 1,
+                            "causes": [{"position": 0, "cause": "DERIVED"}, {"position": 1, "cause": "STATED"}],
+                        }
+                    },
+                    {"node": {"position": 2, "causes": []}},
+                ]
+            },
+            "validations": {
+                "edges": [
+                    {"node": {"position": 0, "causes": [{"position": 0, "cause": "STATED"}]}},
+                    {"node": {"position": 1, "causes": [{"position": 1, "cause": "DERIVED"}]}},
+                    {"node": {"position": 2, "causes": []}},
+                ]
+            },
+        }
+        assert dict(counting_db.query_counts) == queries_without_causes
+
+    async def test_steps_of_an_impact_come_in_pages_with_their_count(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        node = await self._staged_node(
+            db=db,
+            seeded=seeded_staged_changes,
+            query=STAGED_IMPACT_STEPS_QUERY,
+            variables={"steps_limit": 1, "steps_offset": 1},
+        )
+
+        assert node["impact"]["steps"] == {"count": 1, "edges": []}
+
+    async def test_validations_of_one_constraint_come_in_pages_with_the_count_of_that_constraint(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        node = await self._staged_node(
+            db=db,
+            seeded=seeded_staged_changes,
+            query=STAGED_IMPACT_VALIDATIONS_QUERY,
+            variables={"constraint_name": OPTIONAL_CONSTRAINT, "validations_limit": 1, "validations_offset": 1},
+        )
+
+        (step,) = node["impact"]["steps"]["edges"]
+        assert step["node"]["validations"] == {
+            "count": 2,
+            "edges": [
+                {
+                    "node": {
+                        "position": 2,
+                        "constraint_name": OPTIONAL_CONSTRAINT,
+                        "schema_kind": TAG_KIND,
+                        "field_name": "name",
+                        "result": "PASSED",
+                        "failing_nodes": {"total": 0, "count": 0, "hidden_count": 0, "edges": []},
+                    }
+                }
+            ],
+        }
+
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in STAGED_FAILING_NODE_CASES])
+    async def test_failing_nodes_of_a_staged_impact_are_named_to_a_viewer_who_can_view_their_kind_on_the_branch(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges, case: StagedFailingNodeCase
+    ) -> None:
+        seeded = seeded_staged_changes
+
+        node = await self._staged_node(db=db, seeded=seeded, query=STAGED_IMPACT_VALIDATIONS_QUERY, viewer=case.viewer)
+
+        (step,) = node["impact"]["steps"]["edges"]
+        validations = step["node"]["validations"]
+        assert [(edge["node"]["constraint_name"], edge["node"]["schema_kind"]) for edge in validations["edges"]] == [
+            (OPTIONAL_CONSTRAINT, TAG_KIND),
+            (REGEX_CONSTRAINT, STICKER_KIND),
+            (OPTIONAL_CONSTRAINT, TAG_KIND),
+        ]
+        assert validations["edges"][0]["node"]["failing_nodes"] == {
+            "total": NBR_STAGED_FAILING_TAGS,
+            "count": case.nbr_viewable,
+            "hidden_count": NBR_STAGED_FAILING_TAGS - case.nbr_viewable,
+            "edges": [
+                {
+                    "node": {
+                        "id": seeded.failing_tag_ids[index],
+                        "kind": TAG_KIND,
+                        "display_label": f"staged-tag-{index}",
+                        "detail": f"staged-tag-{index} has no description",
+                    }
+                }
+                for index in range(case.nbr_viewable)
+            ],
+        }
+
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in IMPACT_WITHOUT_STEP_CASES])
+    async def test_impact_that_is_not_calculated_or_whose_schema_change_is_invalid_has_no_step(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges, case: ImpactWithoutStepCase
+    ) -> None:
+        seeded = seeded_staged_changes
+
+        node = await self._staged_node(db=db, seeded=seeded, query=STAGED_IMPACT_QUERY, branch=case.branch)
+
+        assert node["id"] == seeded.staged[case.branch].schema_change_id
+        assert {**node["impact"], "calculated_at": Timestamp(node["impact"]["calculated_at"])} == {
+            "id": seeded.staged[case.branch].impact_id,
+            "calculated_at": seeded.calculated_at[case.branch],
+            **case.expected,
+        }
+
+    async def test_data_changed_of_a_kind_that_the_staged_change_renames_reads_the_nodes_of_its_name_on_the_branch(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        node = await self._staged_node(
+            db=db, seeded=seeded_staged_changes, query=DATA_CHANGED_QUERY, branch=RENAMED_KIND_BRANCH
+        )
+
+        assert node == {"impact": {"data_changed": True}}
+
+    @pytest.fixture
+    def anonymous_access_allowed(self) -> Iterator[None]:
+        original = config.SETTINGS.main.allow_anonymous_access
+        config.SETTINGS.main.allow_anonymous_access = True
+        yield
+        config.SETTINGS.main.allow_anonymous_access = original
+
+    async def test_staged_query_refuses_an_anonymous_session_when_anonymous_access_is_allowed(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges, anonymous_access_allowed: None
+    ) -> None:
+        result = await _run_graphql(
+            db=db,
+            branch=seeded_staged_changes.branches[STAGED_BRANCH],
+            account_session=AccountSession(authenticated=False, account_id="anonymous", auth_type=AuthType.NONE),
+            query=STAGED_IMPACT_QUERY,
+        )
+
+        assert result.errors
+        assert [error.message for error in result.errors] == ["Authentication is required to perform this operation"]
+        assert result.data is None
+
+    async def test_expected_version_follows_the_highest_applied_version_of_the_branch_when_it_is_read(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        seeded = seeded_staged_changes
+        before = await self._staged_node(db=db, seeded=seeded, query=EXPECTED_VERSION_QUERY)
+
+        await store_applied_schema_change(
+            repository=build_schema_change_repository(db=db),
+            branch=STAGED_BRANCH,
+            operations=build_seeded_operations(nbr_operations=1),
+            version=HIGHEST_APPLIED_VERSION + 1,
+        )
+        after = await self._staged_node(db=db, seeded=seeded, query=EXPECTED_VERSION_QUERY)
+
+        assert before == {"expected_version": HIGHEST_APPLIED_VERSION + 1}
+        assert after == {"expected_version": HIGHEST_APPLIED_VERSION + 2}
+
+    async def test_impact_is_out_of_date_after_the_schema_hash_or_the_branched_from_of_its_branch_changes(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        seeded = seeded_staged_changes
+        stored_branch = await Branch.get_by_name(db=db, name=STAGED_BRANCH)
+        calculated_hash = stored_branch.active_schema_hash.main
+        after_the_calculation = await self._staged_node(db=db, seeded=seeded, query=OUT_OF_DATE_QUERY)
+
+        stored_branch.active_schema_hash.main = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+        await stored_branch.save(db=db)
+        after_a_schema_change = await self._staged_node(db=db, seeded=seeded, query=OUT_OF_DATE_QUERY)
+
+        stored_branch.active_schema_hash.main = calculated_hash
+        await stored_branch.save(db=db)
+        after_the_hash_is_back = await self._staged_node(db=db, seeded=seeded, query=OUT_OF_DATE_QUERY)
+
+        stored_branch.branched_from = Timestamp().to_string()
+        await stored_branch.save(db=db)
+        after_a_rebase = await self._staged_node(db=db, seeded=seeded, query=OUT_OF_DATE_QUERY)
+
+        assert after_the_calculation == {"impact": {"out_of_date": False}}
+        assert after_a_schema_change == {"impact": {"out_of_date": True}}
+        assert after_the_hash_is_back == {"impact": {"out_of_date": False}}
+        assert after_a_rebase == {"impact": {"out_of_date": True}}
+
+    async def test_expected_version_of_a_branch_without_an_applied_change_follows_its_stored_branched_from(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        seeded = seeded_staged_changes
+        default_branch_version = 4
+        await store_applied_schema_change(
+            repository=build_schema_change_repository(db=db),
+            branch=registry.default_branch,
+            operations=build_seeded_operations(nbr_operations=1),
+            version=default_branch_version,
+        )
+        before_the_rebase = await self._staged_node(
+            db=db, seeded=seeded, query=EXPECTED_VERSION_QUERY, branch=FAILED_IMPACT_BRANCH
+        )
+
+        stored_branch = await Branch.get_by_name(db=db, name=FAILED_IMPACT_BRANCH)
+        stored_branch.branched_from = Timestamp().to_string()
+        await stored_branch.save(db=db)
+        after_the_rebase = await self._staged_node(
+            db=db, seeded=seeded, query=EXPECTED_VERSION_QUERY, branch=FAILED_IMPACT_BRANCH
+        )
+
+        assert seeded.branches[FAILED_IMPACT_BRANCH].branched_from != stored_branch.branched_from
+        assert before_the_rebase == {"expected_version": 1}
+        assert after_the_rebase == {"expected_version": default_branch_version + 1}
+
+    async def test_rebase_keeps_the_staged_schema_change_of_the_branch_and_sets_its_impact_out_of_date(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        branch = await create_branch(branch_name=REBASED_BRANCH, db=db)
+        operations = build_seeded_operations(nbr_operations=NBR_OPERATIONS)
+        staged = await build_schema_change_repository(db=db).stage_schema_change(
+            branch=REBASED_BRANCH, operations=operations, at=Timestamp(), user_id=STAGING_USER_ID
+        )
+        assert await build_schema_change_impact_repository(db=db).complete_impact(
+            impact_id=staged.impact_id,
+            built=build_built_impact(
+                schema_change_id=staged.schema_change_id, operations=operations, failing_node_ids=[]
+            ),
+            facts=ImpactCalculationFacts(
+                calculated_at=Timestamp(),
+                branched_from=Timestamp(branch.get_branched_from()),
+                schema_hash=branch.active_schema_hash.main,
+            ),
+            invalid_operations=(),
+            schema_error=None,
+        )
+        session = seeded_staged_changes.sessions[ADMIN]
+        before = await _run_graphql(db=db, branch=branch, account_session=session, query=STAGED_OUT_OF_DATE_QUERY)
+
+        await branch.rebase(db=db)
+        after = await _run_graphql(db=db, branch=branch, account_session=session, query=STAGED_OUT_OF_DATE_QUERY)
+
+        assert (before.errors, after.errors) == (None, None)
+        assert before.data == {
+            "InfrahubSchemaChange": {
+                "edges": [
+                    {"node": {"id": staged.schema_change_id, "status": "STAGED", "impact": {"out_of_date": False}}}
+                ]
+            }
+        }
+        assert after.data == {
+            "InfrahubSchemaChange": {
+                "edges": [
+                    {"node": {"id": staged.schema_change_id, "status": "STAGED", "impact": {"out_of_date": True}}}
+                ]
+            }
+        }

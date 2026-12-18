@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from enum import StrEnum
+from typing import TYPE_CHECKING, Any, assert_never
 
 from infrahub.log import suppress_traceback_in_logs
 
@@ -423,6 +424,13 @@ class SchemaNamespaceNotFoundError(Error):
         super().__init__(self.message)
 
 
+class SchemaNotValidError(Error):
+    HTTP_CODE = 422
+
+    def __init__(self, message: str) -> None:
+        self.message = message
+
+
 class SchemaNotFoundError(Error):
     HTTP_CODE: int = 422
 
@@ -591,6 +599,81 @@ class SchemaChangeStepNotFoundError(Error):
         self.status = status
         self.message = f"The step {step_id} is not stored, so its status '{status}' was not written."
         super().__init__(self.message)
+
+
+class SchemaChangeWithoutOperationError(Error):
+    """Schema files change the schema of a branch, but no operation was built from their changes."""
+
+    # Not a 5XX: clients retry those, and the same input always gives the same result.
+    HTTP_CODE: int = 422
+
+    def __init__(self, *, branch_name: str) -> None:
+        self.branch_name = branch_name
+        self.message = (
+            f"The schema files change the schema of the branch {branch_name}, but their changes gave no operation, so "
+            "nothing was staged. This is an error in Infrahub, not in the schema files: please report it."
+        )
+        super().__init__(self.message)
+
+
+class StagedSchemaChangeNotFoundError(Error):
+    """A branch holds no staged schema change."""
+
+    HTTP_CODE: int = 404
+
+    def __init__(self, *, branch_name: str) -> None:
+        self.branch_name = branch_name
+        self.message = f"No schema change is staged on branch '{branch_name}'."
+        super().__init__(self.message)
+
+
+class UnsubmittedImpactState(StrEnum):
+    """What became of a running impact of a staged schema change after the submission of its calculation raised."""
+
+    FAILED = "failed"
+    """The impact was set to failed."""
+    NO_LONGER_RUNNING = "no_longer_running"
+    """The impact was not running any more, so setting it to failed wrote nothing."""
+    LEFT_RUNNING = "left_running"
+    """Setting the impact to failed raised, so it is still running."""
+
+
+def _unsubmitted_impact_state_sentence(impact_state: UnsubmittedImpactState) -> str:
+    match impact_state:
+        case UnsubmittedImpactState.FAILED:
+            return "The impact is marked as failed. Try again later."
+        case UnsubmittedImpactState.NO_LONGER_RUNNING:
+            return (
+                "Another request replaced or discarded this impact meanwhile. Query the staged schema change of the "
+                "branch to read its current impact."
+            )
+        case UnsubmittedImpactState.LEFT_RUNNING:
+            return (
+                "The impact still shows as running, although no calculation runs for it. Recalculate the impact to "
+                "replace it."
+            )
+        case _ as unreachable:
+            assert_never(unreachable)
+
+
+class StagedImpactNotSubmittedError(Error):
+    """The submission of the calculation of a running impact of a staged schema change raised."""
+
+    HTTP_CODE: int = 503
+
+    def __init__(self, *, branch_name: str, impact_id: str, impact_state: UnsubmittedImpactState) -> None:
+        self.branch_name = branch_name
+        self.impact_id = impact_id
+        self.impact_state = impact_state
+        self.message = (
+            f"Could not submit the impact calculation of the schema change staged on the branch '{branch_name}'. "
+            f"{_unsubmitted_impact_state_sentence(impact_state=impact_state)}"
+        )
+        super().__init__(self.message)
+
+    @property
+    def is_impact_left_running(self) -> bool:
+        return self.impact_state is UnsubmittedImpactState.LEFT_RUNNING
 
 
 class QueryError(Error):

@@ -29,7 +29,7 @@ class BaseDiffElement(BaseModel):
         for key, value in self:
             field_info = self.__class__.model_fields[key]
             if isinstance(value, BaseModel):
-                resp[key] = value.to_graphql()  # type: ignore[attr-defined]
+                resp[key] = value.to_graphql()
             elif isinstance(value, dict):
                 resp[key] = [item.to_graphql() for item in value.values()]
             elif field_info.exclude or (field_info.default and getattr(field_info.default, "exclude", False)):

@@ -137,6 +137,7 @@ class SSOInfo(BaseModel):
     providers: list[SSOProviderInfo] = Field(default_factory=list)
 
     @computed_field
+    @property
     def enabled(self) -> bool:
         return bool(self.providers)
 
@@ -148,10 +149,12 @@ class SSOProviderInfo(BaseModel):
     protocol: SSOProtocol
 
     @computed_field
+    @property
     def authorize_path(self) -> str:
         return f"/api/{self.protocol.value}/{self.name}/authorize"
 
     @computed_field
+    @property
     def token_path(self) -> str:
         return f"/api/{self.protocol.value}/{self.name}/token"
 
@@ -677,17 +680,17 @@ class BrokerSettings(BaseSettings):
         description="File path to a CA cert or bundle in PEM format, or the PEM text itself.",
     )
     username: str = Field(
-        default="infrahub",
+        default="",
         description=(
-            "Username to authenticate with. The default is the RabbitMQ default user, so the redis driver sends no "
-            "username while it is left at the default."
+            "Username to authenticate with. Empty by default, like the cache username: RabbitMQ needs it set, and the "
+            "redis driver sends it only when it is set."
         ),
     )
     password: str = Field(
-        default="infrahub",
+        default="",
         description=(
-            "Password to authenticate with. The default is the RabbitMQ default password, so the redis driver sends "
-            "no password while it is left at the default."
+            "Password to authenticate with. Empty by default, like the cache password: RabbitMQ needs it set, and the "
+            "redis driver sends it only when it is set."
         ),
     )
     address: str = "localhost"
@@ -705,7 +708,7 @@ class BrokerSettings(BaseSettings):
         default=120, ge=1, description="The maximum number of seconds to wait for a worker to answer an RPC request"
     )
     driver: BrokerDriver = Field(
-        default=BrokerDriver.RabbitMQ,
+        default=BrokerDriver.Redis,
         description="Message bus implementation. The redis driver is experimental and requires Redis 7.2 or later.",
     )
     queue_type: BrokerQueueType = Field(
@@ -744,16 +747,6 @@ class BrokerSettings(BaseSettings):
 
         validate_redis_url(url.get_secret_value())
         return self
-
-    @property
-    def redis_username(self) -> str:
-        """The username the redis driver authenticates with, empty while the RabbitMQ default is left in place."""
-        return "" if self.username == type(self).model_fields["username"].get_default() else self.username
-
-    @property
-    def redis_password(self) -> str:
-        """The password the redis driver authenticates with, empty while the RabbitMQ default is left in place."""
-        return "" if self.password == type(self).model_fields["password"].get_default() else self.password
 
     @property
     def service_port(self) -> int:
@@ -2455,6 +2448,17 @@ class Settings(BaseSettings):
     instance: InstanceSettings = Field(default_factory=InstanceSettings)
     # A factory so the section reads its environment variables when the settings load rather than on import.
     license: LicenseSettings = Field(default_factory=LicenseSettings)
+
+    @field_validator("license", mode="before")
+    @classmethod
+    def _omit_blank_license_agreement(cls, value: object) -> object:
+        """Drop a blank file value before LicenseSettings gives it priority over the environment."""
+        if not isinstance(value, dict):
+            return value
+        agreement = value.get("agreement")
+        if isinstance(agreement, str) and not agreement.strip():
+            return {key: item for key, item in value.items() if key != "agreement"}
+        return value
 
     @classmethod
     def settings_customise_sources(

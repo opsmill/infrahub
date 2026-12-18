@@ -4,6 +4,7 @@ import { userEvent } from "vitest/browser";
 import type { NodeAttributeWithMetadata } from "@/entities/nodes/object/domain/model/node";
 
 import { render } from "../../../../../../../tests/components/render";
+import { visibleOpacity } from "../../../../../../../tests/components/utils";
 import { generatePermission } from "../../../../../../../tests/fake/permission";
 import { generateAttributeSchema } from "../../../../../../../tests/fake/schema";
 import { ObjectAttributeRow } from "./object-attribute-row";
@@ -38,13 +39,13 @@ describe("ObjectAttributeRow", () => {
       .querySelector("iconify-icon");
     if (!icon) throw new Error("Missing metadata icon");
     await userEvent.hover(document.body, { position: { x: 1200, y: 700 } });
-    await expect.poll(() => getComputedStyle(icon).opacity).toBe("0");
+    await expect.poll(() => visibleOpacity(icon)).toBe(0);
 
     // WHEN
     await component.getByText("Name", { exact: true }).hover();
 
     // THEN
-    await expect.poll(() => getComputedStyle(icon).opacity).toBe("1");
+    await expect.poll(() => visibleOpacity(icon)).toBe(1);
   });
 
   it("calls onClickMetadata from the edit action of the metadata popover", async () => {
@@ -84,9 +85,8 @@ describe("ObjectAttributeRow", () => {
       // THEN
       const lock = component.container.querySelector("svg.lucide-lock");
       if (isProtected) {
-        expect(lock?.nextElementSibling).toBe(
-          component.getByRole("button", { name: "View metadata" }).element()
-        );
+        const metadataButton = component.getByRole("button", { name: "View metadata" }).element();
+        expect(lock?.nextElementSibling?.contains(metadataButton)).toBe(true);
       } else {
         expect(lock).toBeNull();
       }

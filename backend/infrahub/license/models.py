@@ -51,7 +51,7 @@ class Banner(BaseModel):
     """Accepts the text of a value too, which a replacing service may pass."""
 
     message: str | None = None
-    """Text of the banner; it may contain `{ends_at}`, which the UI shows as a date in the viewer's time zone."""
+    """Banner text may contain the `{ends_at}` placeholder when the license status includes `ends_at`."""
 
     link: BannerLink | None = None
 
@@ -79,7 +79,7 @@ class LicenseStatus(BaseModel):
     """Machine-readable name of the situation, such as an evaluation; sent with telemetry."""
 
     label: str | None = None
-    """Name of the situation for the UI and the upgrade output."""
+    """Human-readable name of the license situation."""
 
     starts_at: AwareDatetime | None = None
     """First instant of the current evaluation or license, in UTC."""
