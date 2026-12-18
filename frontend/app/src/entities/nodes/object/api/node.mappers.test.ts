@@ -6,6 +6,8 @@ import type { MetadataNodeResponse } from "./get-node-metadata-from-api";
 import type {
   NodeAttributeWithMetadataResponse,
   NodeObjectWithMetadataResponse,
+  NodeRelationshipManyWithMetadataResponse,
+  NodeRelationshipOneWithMetadataResponse,
 } from "./get-object-from-api";
 import { mapToNodeObjectWithMetadata } from "./node.mappers";
 
@@ -40,38 +42,74 @@ const attribute = (
   ...overrides,
 });
 
-const device = (
-  description: NodeAttributeWithMetadataResponse
-): NodeObjectWithMetadataResponse => ({
+const linkProperties = {
+  is_protected: false,
+  updated_at: "2026-12-01T09:00:00Z",
+  source: { id: "repo-1", display_label: "infrahub-demo", __typename: "CoreRepository" },
+  owner: null,
+};
+
+const site = (
+  overrides: Partial<NodeRelationshipOneWithMetadataResponse> = {}
+): NodeRelationshipOneWithMetadataResponse => ({
+  node: { id: "site-1", display_label: "atl1", __typename: "LocationSite" },
+  properties: linkProperties,
+  ownership: { origin: null, origin_node: null, owners: [] },
+  sources: [],
+  ...overrides,
+});
+
+const tags = (
+  overrides: Partial<NodeRelationshipManyWithMetadataResponse> = {}
+): NodeRelationshipManyWithMetadataResponse => ({
+  edges: [
+    {
+      node: { id: "tag-1", display_label: "red", __typename: "BuiltinTag" },
+      properties: linkProperties,
+    },
+    {
+      node: { id: "tag-2", display_label: "blue", __typename: "BuiltinTag" },
+      properties: linkProperties,
+    },
+  ],
+  ownership: { origin: null, origin_node: null, owners: [] },
+  sources: [],
+  ...overrides,
+});
+
+interface DeviceFields {
+  description?: NodeAttributeWithMetadataResponse;
+  site?: NodeRelationshipOneWithMetadataResponse;
+  tags?: NodeRelationshipManyWithMetadataResponse;
+}
+
+const device = ({
+  description = attribute(),
+  site: siteField = site(),
+  tags: tagsField = tags(),
+}: DeviceFields = {}): NodeObjectWithMetadataResponse => ({
   id: "device-1",
   display_label: "atl1-edge1",
   hfid: ["atl1-edge1"],
   __typename: "InfraDevice",
   description,
-  site: {
-    node: { id: "site-1", display_label: "atl1", __typename: "LocationSite" },
-    properties: {
-      is_protected: false,
-      updated_at: null,
-      source: null,
-      owner: null,
-    },
-  },
+  site: siteField,
+  tags: tagsField,
 });
 
 describe("mapToNodeObjectWithMetadata", () => {
   it("maps the owners of an attribute with their origin, and its sources, in the order Infrahub returns them", () => {
     // GIVEN
-    const response = device(
-      attribute({
+    const response = device({
+      description: attribute({
         ownership: {
           origin: OwnerOrigin.PROFILE,
           origin_node: PROFILE,
           owners: [SECURITY, NETOPS],
         },
         sources: [REPOSITORY, PROFILE],
-      })
-    );
+      }),
+    });
 
     // WHEN
     const node = mapToNodeObjectWithMetadata(response);
@@ -91,9 +129,11 @@ describe("mapToNodeObjectWithMetadata", () => {
 
   it("maps an attribute set to no owner on itself to no owner, set on itself", () => {
     // GIVEN
-    const response = device(
-      attribute({ ownership: { origin: OwnerOrigin.SELF, origin_node: DEVICE, owners: [] } })
-    );
+    const response = device({
+      description: attribute({
+        ownership: { origin: OwnerOrigin.SELF, origin_node: DEVICE, owners: [] },
+      }),
+    });
 
     // WHEN
     const node = mapToNodeObjectWithMetadata(response);
@@ -106,11 +146,11 @@ describe("mapToNodeObjectWithMetadata", () => {
 
   it("maps owners that an attribute takes from its node to the object origin", () => {
     // GIVEN
-    const response = device(
-      attribute({
+    const response = device({
+      description: attribute({
         ownership: { origin: OwnerOrigin.OBJECT, origin_node: DEVICE, owners: [NETOPS] },
-      })
-    );
+      }),
+    });
 
     // WHEN
     const node = mapToNodeObjectWithMetadata(response);
@@ -123,7 +163,7 @@ describe("mapToNodeObjectWithMetadata", () => {
 
   it("keeps a null ownership as null", () => {
     // GIVEN
-    const response = device(attribute({ ownership: null }));
+    const response = device({ description: attribute({ ownership: null }) });
 
     // WHEN
     const node = mapToNodeObjectWithMetadata(response);
@@ -132,9 +172,123 @@ describe("mapToNodeObjectWithMetadata", () => {
     expect(node.description).toMatchObject({ ownership: null });
   });
 
-  it("leaves the core fields and the relationships of the node unchanged", () => {
+  it("maps the owners and the sources of a relationship with one peer, and keeps its peer and the metadata of its link", () => {
     // GIVEN
-    const response = device(attribute());
+    const response = device({
+      site: site({
+        ownership: {
+          origin: OwnerOrigin.PROFILE,
+          origin_node: PROFILE,
+          owners: [SECURITY, NETOPS],
+        },
+        sources: [REPOSITORY],
+      }),
+    });
+
+    // WHEN
+    const node = mapToNodeObjectWithMetadata(response);
+
+    // THEN
+    expect(node.site).toEqual({
+      node: { id: "site-1", display_label: "atl1", __typename: "LocationSite" },
+      properties: linkProperties,
+      ownership: {
+        status: "owners",
+        origin: {
+          from: "profile",
+          node: {
+            id: "profile-1",
+            display_label: "Edge defaults",
+            hfid: null,
+            __typename: "ProfileInfraDevice",
+          },
+        },
+        owners: {
+          nodes: [
+            {
+              id: "group-security",
+              display_label: "Security",
+              hfid: null,
+              __typename: "CoreAccountGroup",
+            },
+            {
+              id: "group-netops",
+              display_label: "NetOps",
+              hfid: null,
+              __typename: "CoreAccountGroup",
+            },
+          ],
+          deletedCount: 0,
+        },
+      },
+      sources: {
+        nodes: [
+          {
+            id: "repo-1",
+            display_label: "infrahub-demo",
+            hfid: null,
+            __typename: "CoreRepository",
+          },
+        ],
+        deletedCount: 0,
+      },
+    });
+  });
+
+  it("maps the owners of a relationship with one peer that has no peer", () => {
+    // GIVEN
+    const response = device({
+      site: site({
+        node: null,
+        ownership: { origin: OwnerOrigin.SELF, origin_node: DEVICE, owners: [NETOPS] },
+      }),
+    });
+
+    // WHEN
+    const node = mapToNodeObjectWithMetadata(response);
+
+    // THEN
+    expect(node.site).toMatchObject({
+      node: null,
+      ownership: { status: "owners", origin: { from: "self" } },
+    });
+  });
+
+  it("maps the owners of a relationship with several peers once for the relationship, and keeps its peers", () => {
+    // GIVEN
+    const tagsResponse = tags({
+      ownership: { origin: OwnerOrigin.OBJECT, origin_node: DEVICE, owners: [NETOPS] },
+    });
+
+    // WHEN
+    const node = mapToNodeObjectWithMetadata(device({ tags: tagsResponse }));
+
+    // THEN
+    expect(node.tags).toMatchObject({
+      edges: tagsResponse.edges,
+      ownership: { status: "owners", origin: { from: "object" } },
+      sources: { nodes: [], deletedCount: 0 },
+    });
+  });
+
+  it("keeps a null ownership of a relationship without peers as null", () => {
+    // GIVEN
+    const response = device({ tags: tags({ edges: [], ownership: null }) });
+
+    // WHEN
+    const node = mapToNodeObjectWithMetadata(response);
+
+    // THEN
+    expect(node.tags).toEqual({
+      edges: [],
+      ownership: null,
+      sources: { nodes: [], deletedCount: 0 },
+    });
+  });
+
+  it("leaves the core fields of the node unchanged", () => {
+    // GIVEN
+    const response = device();
 
     // WHEN
     const node = mapToNodeObjectWithMetadata(response);
@@ -146,6 +300,5 @@ describe("mapToNodeObjectWithMetadata", () => {
       hfid: ["atl1-edge1"],
       __typename: "InfraDevice",
     });
-    expect(node.site).toEqual(response.site);
   });
 });

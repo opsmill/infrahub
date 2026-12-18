@@ -118,16 +118,25 @@ The `tab` argument on each helper is a string-literal union (e.g. `BranchDetails
 `FieldMetadata` in `entities/nodes/object/ui/metadata/` is the whole metadata control of one attribute
 or cardinality-one relationship of a node: the lock icon of a protected field, the info button with
 its popover, and the edit button with the side panel it opens. It keeps the open state of the panel,
-so a row only renders it next to the value. A read-only field gets no title, edit button, or panel.
+so a row only renders it next to the value. Its popover always shows the label of the field, and only a
+field that users can edit gets the edit button and the panel. The row passes the content of the popover as
+`children`.
 
 `FieldMetadataPopover`, in the same folder, is the info button and its popover alone, for metadata that
-users cannot edit where it shows, such as the link to one peer in a list. It shows the source, owner,
-update time, and protected status. Pass the metadata object, and optionally a `title` and an `action`. With
-`revealOnHover`, the button is inside a `HoverReveal`, so it appears while the pointer is over an
-enclosing element with the `HOVER_REVEAL_AREA` class, or while the keyboard focus is inside that
-element: field rows set the class on the row, and relationship list items set it on each item so
-hovering one item reveals only its button. An open popover also reveals the button. On devices
-without hover, the button stays visible.
+users cannot edit where it shows: a cardinality-many relationship row, and each profile or group in the
+Profiles and Groups card. It renders an optional `title` and `action` in its header, and its `children`
+under them. With `revealOnHover`, the button is inside a `HoverReveal`, so it appears while the pointer is
+over an enclosing element with the `HOVER_REVEAL_AREA` class, or while the keyboard focus is inside that
+element: field rows set the class on the row. An open popover also reveals the button. On devices without
+hover, the button stays visible.
+
+The content of these popovers, in the same folder:
+
+| Content | Rows | Used by |
+| --- | --- | --- |
+| `AttributeMetadataList` | Updated, then the owners and the sources of an attribute | Attribute rows |
+| `RelationshipMetadataList` | The owners and the sources of a relationship | Relationship rows, both cardinalities |
+| `RelationshipPropertiesList` | The `properties` of one link to a peer: source, update time, owner, protected status | Profiles and Groups card |
 
 ### Layout
 

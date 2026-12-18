@@ -255,40 +255,58 @@ describe("addRelationshipsToRequest", () => {
     });
   });
 
-  it("should add metadata when withMetadata is true", () => {
+  it("selects the owners and sources of each relationship once, next to its peers, and the metadata of each link, when withMetadata is true", () => {
     // GIVEN
     const relationships: Array<RelationshipSchema> = [
-      generateRelationshipSchema({ name: "test", cardinality: "one" }),
+      generateRelationshipSchema({ name: "site", cardinality: "one" }),
+      generateRelationshipSchema({ name: "tags", cardinality: "many" }),
     ];
 
     // WHEN
     const result = addRelationshipsToRequest(relationships, { withMetadata: true });
 
     // THEN
-    expect(result).toEqual({
-      test: {
-        node: {
+    const peerWithLinkMetadata = {
+      node: {
+        id: true,
+        hfid: true,
+        display_label: true,
+      },
+      properties: {
+        is_protected: true,
+        updated_at: true,
+        source: {
           id: true,
           hfid: true,
           display_label: true,
+          __typename: true,
         },
-        properties: {
-          is_protected: true,
-          updated_at: true,
-          source: {
-            id: true,
-            hfid: true,
-            display_label: true,
-            __typename: true,
-          },
-          owner: {
-            id: true,
-            hfid: true,
-            display_label: true,
-            __typename: true,
-          },
+        owner: {
+          id: true,
+          hfid: true,
+          display_label: true,
+          __typename: true,
         },
       },
+    };
+    const metadataNode = {
+      id: true,
+      kind: true,
+      display_label: true,
+      hfid: true,
+      is_deleted: true,
+    };
+    const dataLineage = {
+      ownership: {
+        origin: true,
+        origin_node: metadataNode,
+        owners: metadataNode,
+      },
+      sources: metadataNode,
+    };
+    expect(result).toEqual({
+      site: { ...peerWithLinkMetadata, ...dataLineage },
+      tags: { edges: peerWithLinkMetadata, ...dataLineage },
     });
   });
 

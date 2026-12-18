@@ -16,6 +16,7 @@ import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
 import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../tests/components/render";
+import { generateDataLineage } from "../../../../../../tests/fake/node";
 import {
   generateAttributeSchema,
   generateGenericSchema,
@@ -439,6 +440,7 @@ describe("IpPoolForm", () => {
         site: {
           node: { id: "site-id", display_label: "atl1", __typename: "LocationSite" },
           properties: { is_protected: null, updated_at: null, source: null, owner: null },
+          ...generateDataLineage(),
         },
       };
       const component = await render(
