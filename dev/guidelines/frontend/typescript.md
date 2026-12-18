@@ -11,6 +11,8 @@
 
 ### Props
 
+Declare a component's props as a named `interface <Component>Props`, not as an inline object type in the signature or a `type` alias. Use `type` only for a union, as in `LinkProps` below.
+
 ```tsx
 // Extend HTML attributes for primitives
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

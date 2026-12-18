@@ -16,6 +16,7 @@ Do not name other classes, functions, methods, callers, or call sites in docstri
 - "Called from `handle_request` after authentication"
 - "See also `BarMapper.transform`"
 - "Mirrors the behavior of `LegacyClient`"
+- "may contain `{ends_at}`, which the UI shows as a date" in a backend model or an API field description: describe the data ("may contain the `{ends_at}` placeholder"), not what the frontend does with it
 
 Why: code is renamed, moved, and deleted. These references rot silently and mislead readers. Well-named identifiers and grep make the relationships discoverable without the comment.
 
