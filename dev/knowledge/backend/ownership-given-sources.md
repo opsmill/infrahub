@@ -37,7 +37,8 @@ with one more query for the profiles that it did not read before.
 - The applier compares the whole planned list with the stored list, not the single `source`.
 - The node takes a planned list when its list holds a profile, so a list that a user set stays.
 - A node without source takes the planned list only at its create, at the profile refresh, and at a write that
-  changes its profiles. "No source" stores no edge, so a node that a user cleared with `[]` or `null` and a node that
+  changes its profiles. A write that sends the profiles that the node already has, such as an upsert, does not change
+  them. "No source" stores no edge, so a node that a user cleared with `[]` or `null` and a node that
   never had a list look the same. A plain update keeps both without source. The next refresh of its profiles, or the
   next change of its profiles, gives the list back.
 - A list goes away with its value or its peers: when a user changes them, or when no profile of the node sets them.

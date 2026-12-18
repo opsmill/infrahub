@@ -462,12 +462,14 @@ def _failing_applier(failing_node_id: str, error: Exception) -> type[NodeProfile
             check_sources: bool = False,
             profiles_changed: bool = False,
             known_profile_ids: Collection[str] = (),
+            previous_profile_ids: Collection[str] | None = None,
         ) -> list[str]:
             fields = await super().apply_profiles(
                 node=node,
                 check_sources=check_sources,
                 profiles_changed=profiles_changed,
                 known_profile_ids=known_profile_ids,
+                previous_profile_ids=previous_profile_ids,
             )
             if node.get_id() == failing_node_id:
                 raise error
@@ -532,12 +534,14 @@ async def test_refresh_does_not_retry_each_node_after_a_chunk_exhausts_its_retri
             check_sources: bool = False,
             profiles_changed: bool = False,
             known_profile_ids: Collection[str] = (),
+            previous_profile_ids: Collection[str] | None = None,
         ) -> list[str]:
             fields = await super().apply_profiles(
                 node=node,
                 check_sources=check_sources,
                 profiles_changed=profiles_changed,
                 known_profile_ids=known_profile_ids,
+                previous_profile_ids=previous_profile_ids,
             )
             if node.get_id() == failing_node_id:
                 raised_for.append(failing_node_id)

@@ -76,6 +76,12 @@ mutation($data: TestRouterUpdateInput!) {
 }
 """
 
+UPSERT_ROUTER_WITH_PROFILE = """
+mutation($name: String!, $profile: String!) {
+    TestRouterUpsert(data: {name: {value: $name}, profiles: [{hfid: [$profile]}]}) { ok }
+}
+"""
+
 CHANGE_RELATIONSHIP = """
 mutation($id: String!, $name: String!, $nodes: [RelatedNodeInput]) {
     %(mutation)s(data: {id: $id, name: $name, nodes: $nodes}) { ok }
@@ -499,6 +505,42 @@ class TestProfileSources:
         assert (await read_router(db, branch, router_id))["sources"] == []
 
         await self.update_router(db, branch, session, router_id, name={"value": "router-cleared-node-sources-2"})
+        assert (await read_router(db, branch, router_id))["sources"] == []
+
+    @pytest.mark.parametrize("resend", ["update", "relationship_add", "upsert_by_hfid"])
+    async def test_node_sources_that_the_user_clears_stay_cleared_when_the_same_profiles_are_sent(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+        resend: str,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        profile_id = await self.create_profile(
+            db, branch, session, f"resent-profile-{resend}", metadata={"target_sources": ids(dataset["cmdb-sync"])}
+        )
+        router_id = await self.create_router(db, branch, session, f"router-resent-profile-{resend}", profile_id)
+        await self.update_router(db, branch, session, router_id, node_metadata={"sources": []})
+        assert (await read_router(db, branch, router_id))["sources"] == []
+
+        if resend == "update":
+            await self.update_router(db, branch, session, router_id, profiles=[{"id": profile_id}])
+        elif resend == "upsert_by_hfid":
+            await run(
+                db=db,
+                branch=branch,
+                query=UPSERT_ROUTER_WITH_PROFILE,
+                variables={"name": f"router-resent-profile-{resend}", "profile": f"resent-profile-{resend}"},
+            )
+        else:
+            await run(
+                db=db,
+                branch=branch,
+                query=CHANGE_RELATIONSHIP % {"mutation": "RelationshipAdd"},
+                variables={"id": router_id, "name": "profiles", "nodes": [{"id": profile_id}]},
+            )
+
         assert (await read_router(db, branch, router_id))["sources"] == []
 
     @pytest.mark.parametrize(

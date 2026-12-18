@@ -548,6 +548,8 @@ class InfrahubMutationMixin:
         owner_states = await parse_owner_input(
             db=db, branch=branch, data=data, schema=obj.get_schema(), node_id=obj.get_id()
         )
+        # An upsert sends the profiles that the node already has, which does not change its profiles.
+        previous_profile_ids = await get_profile_ids(db=db, obj=obj) if PROFILES_RELATIONSHIP_NAME in data else None
 
         await obj.from_graphql(
             db=db,
@@ -579,7 +581,9 @@ class InfrahubMutationMixin:
                 db=db, branch=branch, profile_data_reader=ProfileDataReader(db=db, branch=branch)
             )
             updated_field_names = await node_profiles_applier.apply_profiles(
-                node=obj, profiles_changed=PROFILES_RELATIONSHIP_NAME in data
+                node=obj,
+                profiles_changed=PROFILES_RELATIONSHIP_NAME in data,
+                previous_profile_ids=previous_profile_ids,
             )
             await node_profiles_applier.check_sent_sources(node=obj, owner_states=owner_states)
             fields += updated_field_names

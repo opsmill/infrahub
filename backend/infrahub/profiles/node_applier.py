@@ -319,6 +319,7 @@ class NodeProfilesApplier:
         check_sources: bool = False,
         profiles_changed: bool = False,
         known_profile_ids: Collection[str] = (),
+        previous_profile_ids: Collection[str] | None = None,
     ) -> list[str]:
         """Reconcile a node's profile-sourced attributes and relationships with its assigned profiles.
 
@@ -338,6 +339,8 @@ class NodeProfilesApplier:
                 `check_sources` does, and also clears the list of the node that holds a profile that the node lost.
             known_profile_ids: Profiles that the node can have lost before this write, such as the profile whose change
                 starts a refresh. A stored list that holds one of them belongs to the profiles, also when it is deleted.
+            previous_profile_ids: The profiles of the node before this write. With `profiles_changed`, the write
+                changes the profiles only when the node now has other profiles.
 
         Returns:
             The names of the attributes and relationships that this method modified, and the reserved name of each
@@ -353,8 +356,10 @@ class NodeProfilesApplier:
         """
         self._source_states.pop(node.get_id(), None)
         self._given_lists[node.get_id()] = {}
-        check_sources = check_sources or profiles_changed
         profile_ids = await self._get_profile_ids(node=node)
+        if previous_profile_ids is not None:
+            profiles_changed = profiles_changed and set(profile_ids) != set(previous_profile_ids)
+        check_sources = check_sources or profiles_changed
         attr_names_for_profiles = await self._get_attr_names_for_profiles(node=node)
         rel_names_for_profiles = await self._get_rel_names_for_profiles(node=node)
         detached_rels = [
