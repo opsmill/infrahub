@@ -41878,7 +41878,7 @@ export type RecomputeComputedAttribute = {
 export type RelatedIpAddressNodeInput = {
   /** @deprecated Owners replace `is_protected`. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
-  /** @deprecated Links have no owners, so a value is refused. Use `owners` on the relationship input to set the owners of the relationship. */
+  /** @deprecated Links have no owners, so a value is not stored. A create, an update or an upsert of a node refuses it. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__owner?: InputMaybe<Scalars['String']['input']>;
   _relation__source?: InputMaybe<Scalars['String']['input']>;
   from_pool?: InputMaybe<IpAddressPoolInput>;
@@ -41889,7 +41889,7 @@ export type RelatedIpAddressNodeInput = {
 export type RelatedIpPrefixNodeInput = {
   /** @deprecated Owners replace `is_protected`. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
-  /** @deprecated Links have no owners, so a value is refused. Use `owners` on the relationship input to set the owners of the relationship. */
+  /** @deprecated Links have no owners, so a value is not stored. A create, an update or an upsert of a node refuses it. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__owner?: InputMaybe<Scalars['String']['input']>;
   _relation__source?: InputMaybe<Scalars['String']['input']>;
   from_pool?: InputMaybe<IpPrefixPoolInput>;
@@ -41908,7 +41908,7 @@ export type RelatedNode = {
 export type RelatedNodeInput = {
   /** @deprecated Owners replace `is_protected`. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
-  /** @deprecated Links have no owners, so a value is refused. Use `owners` on the relationship input to set the owners of the relationship. */
+  /** @deprecated Links have no owners, so a value is not stored. A create, an update or an upsert of a node refuses it. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__owner?: InputMaybe<Scalars['String']['input']>;
   _relation__source?: InputMaybe<Scalars['String']['input']>;
   from_pool?: InputMaybe<GenericPoolInput>;
