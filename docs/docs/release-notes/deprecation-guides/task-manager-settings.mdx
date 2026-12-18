@@ -1,0 +1,39 @@
+# Move task manager settings to the Infrahub configuration
+
+From Infrahub 1.13, you configure the task manager with Infrahub settings. When a container of the Infrahub image starts, Infrahub reads its own configuration and sets the matching Prefect settings in that container. The Infrahub image, the Docker Compose files and the Helm charts no longer set `PREFECT_*` variables for these settings.
+
+Your deployment keeps working if it still sets `PREFECT_*` variables, for example in a Docker Compose override file, in Helm values or in an image built from the Infrahub image. A `PREFECT_*` variable that you set takes precedence over the value that Infrahub derives. Move these variables to Infrahub settings so that every container applies the same value.
+
+## Check each Infrahub container before you upgrade
+
+- **Address of the task manager.** Every Infrahub container derives the URL of the task manager API from `INFRAHUB_WORKFLOW_ADDRESS` and `INFRAHUB_WORKFLOW_PORT`. If a container sets `PREFECT_API_URL` but not these two settings, add them.
+- **Files that the configuration names.** The task manager containers now read the whole Infrahub configuration at startup. Mount the configuration file and the files it names, such as a CA bundle, in the task manager containers too. An invalid setting in any section stops the task manager, as it stops the Infrahub server.
+- **Command of the task manager.** If you start the task manager with a command of your own, use `gunicorn -k uvicorn.workers.UvicornWorker -b 0.0.0.0:4200 'infrahub.prefect_server.app:create_infrahub_prefect()'`, as the Docker Compose files and the Helm chart do. With `uvicorn --factory`, the task manager applies the same settings, and its log starts with a Prefect error about its plugins, `Already running asyncio in this thread`, which you can ignore.
+- **Background services in their own container.** Start them with `infrahub tasks background-services` and set `INFRAHUB_TASK_MANAGER_DISTRIBUTED=true` on every Infrahub container. See [Background services in their own container](../../deploy-manage/run-observe/tasks.mdx#background-services-in-their-own-container).
+
+## Replace the Prefect variables
+
+| Prefect variable that you set | Infrahub setting to use instead |
+|---|---|
+| `PREFECT_API_URL` | `INFRAHUB_WORKFLOW_ADDRESS`, `INFRAHUB_WORKFLOW_PORT` and `INFRAHUB_WORKFLOW_TLS_ENABLED` |
+| `PREFECT_WORKER_QUERY_SECONDS` | `INFRAHUB_WORKFLOW_WORKER_POLLING_INTERVAL` |
+| `PREFECT__SERVER_WEBSERVER_ONLY`, `PREFECT_API_DATABASE_MIGRATE_ON_START`, `PREFECT_API_BLOCKS_REGISTER_ON_START`, `PREFECT_MESSAGING_BROKER`, `PREFECT_MESSAGING_CACHE`, `PREFECT_SERVER_EVENTS_CAUSAL_ORDERING`, `PREFECT_SERVER_CONCURRENCY_LEASE_STORAGE` | `INFRAHUB_TASK_MANAGER_DISTRIBUTED=true` |
+| `PREFECT_REDIS_MESSAGING_HOST`, `PREFECT_REDIS_MESSAGING_PORT`, `PREFECT_REDIS_MESSAGING_DB`, `PREFECT_REDIS_MESSAGING_USERNAME`, `PREFECT_REDIS_MESSAGING_PASSWORD`, `PREFECT_REDIS_MESSAGING_URL`, `PREFECT_SERVER_DOCKET_URL` | The cache settings, `INFRAHUB_CACHE_*`. With `INFRAHUB_TASK_MANAGER_DISTRIBUTED=true`, the task manager uses database 1 of the same Redis server for its events and database 2 for its background services |
+| `PREFECT_REDIS_MESSAGING_PUBLISHER_BATCH_SIZE`, `PREFECT_SERVER_SERVICES_EVENT_PERSISTER_READ_BATCH_SIZE`, `PREFECT_SERVER_SERVICES_EVENT_PERSISTER_BATCH_SIZE`, `PREFECT_SERVER_SERVICES_TASK_RUN_RECORDER_READ_BATCH_SIZE`, `PREFECT_SERVER_SERVICES_TASK_RUN_RECORDER_BATCH_SIZE`, `PREFECT_SERVER_SERVICES_TRIGGERS_READ_BATCH_SIZE` | `INFRAHUB_TASK_MANAGER_BATCH_SIZES`: `small`, `medium` or `large` |
+| `PREFECT_SERVER_SERVICES_DB_VACUUM_RETENTION_PERIOD`, `PREFECT_SERVER_EVENTS_RETENTION_PERIOD`, `PREFECT_SERVER_SERVICES_DB_VACUUM_EVENT_RETENTION_OVERRIDES` | The [retention settings](../../deploy-manage/run-observe/tasks.mdx#set-the-retention), `INFRAHUB_TASK_MANAGER_RETENTION_*` |
+| `PREFECT_AGENT_QUERY_INTERVAL`, `PREFECT_SERVER_SERVICES_EVENT_PERSISTER_BATCH_SIZE_DELETE` | None. Prefect does not read these variables, so remove them |
+| `PREFECT_API_DATABASE_CONNECTION_URL` | Keep this variable on the task manager containers |
+
+With the Enterprise Docker Compose file, `INFRAHUB_TASK_MANAGER_BATCH_SIZES` in your `.env` file replaces the six `INFRAHUB_TASKMANAGER_*_BATCH_SIZE` variables. Each size preset selects its value.
+
+With Helm, chart version 5.0.0 deploys the task manager itself instead of the Prefect chart. Set a variable once for every Infrahub pod in `global.env`, and replace your `prefect-server` values with the keys in the [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub/README.md#upgrading-from-a-chart-version-before-500). The same notes explain how to keep the task history when the chart replaces the bundled PostgreSQL 14 with PostgreSQL 18.
+
+## Check the result after the upgrade
+
+Read the startup log of each Infrahub container:
+
+- A line such as `PREFECT_WORKER_QUERY_SECONDS is set and replaces the value that Infrahub derives from workflow.worker_polling_interval` names a Prefect variable to move to an Infrahub setting.
+- A line that ends with `so it has no effect` names a `PREFECT_*` variable that Prefect does not read. Remove the variable, or correct its name.
+- The line that contains `fingerprint` is the same in every container when their configurations agree. A container with another fingerprint has a setting, or a Prefect variable, that the others do not have.
+
+See [Task manager settings](../../deploy-manage/run-observe/tasks.mdx#task-manager-settings) for the settings and their defaults.

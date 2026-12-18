@@ -61,20 +61,15 @@ docker pull registry.opsmill.io/opsmill/infrahub-enterprise:stable-hardened
 
 ### Helm
 
-Set two values: `infrahubImageFlavor` for the Infrahub server and the task workers, and `prefectTag` for the Prefect server. The Prefect server comes from a separate chart, which does not read `infrahubImageFlavor`. Without `prefectTag`, it runs the Debian image.
+Set `infrahubImageFlavor`. The Infrahub server, the task workers and the task manager all run the image that this value selects, and it follows the chart version at each chart upgrade.
 
 ```yaml title="values.yaml"
 infrahub:
   global:
     infrahubImageFlavor: hardened
-  prefect-server:
-    global:
-      prefect:
-        image:
-          prefectTag: <version>-hardened
 ```
 
-Replace `<version>` with the Infrahub version that the chart deploys, its `appVersion`. `infrahubImageFlavor` follows the chart version, but `prefectTag` does not: update it at each chart upgrade. Use a chart whose `appVersion` is 1.12.7 or later, because the chart builds the image tag from it and earlier versions have no hardened image.
+Use a chart whose `appVersion` is 1.12.7 or later, because the chart builds the image tag from it and earlier versions have no hardened image.
 
 For the AVD variant of the image, set `infrahubImageFlavor: avd-hardened`.
 

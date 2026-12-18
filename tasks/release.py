@@ -155,34 +155,13 @@ def update_helm_chart(context: Context, chart_repo: str | None = "helm/", versio
 
         if chart == "infrahub":
             dependency_version = str(new_helm_version)
-
-            yaml_values: YAML = init_yaml_obj()
-            values_path = Path(chart_repo) / "charts" / Path(chart) / "values.yaml"
-            values_yaml = yaml_values.load(values_path)
-
-            if (
-                "prefect-server" not in values_yaml
-                or "global" not in values_yaml["prefect-server"]
-                or "prefect" not in values_yaml["prefect-server"]["global"]
-                or "image" not in values_yaml["prefect-server"]["global"]["prefect"]
-                or "prefectTag" not in values_yaml["prefect-server"]["global"]["prefect"]["image"]
-                or "repository" not in values_yaml["prefect-server"]["global"]["prefect"]["image"]
-                or values_yaml["prefect-server"]["global"]["prefect"]["image"]["repository"]
-                != "registry.opsmill.io/opsmill/infrahub"
-            ):
-                print(f"prefect-server image tag not found in {values_path!s}; no updates made.")
-            else:
-                values_yaml["prefect-server"]["global"]["prefect"]["image"]["prefectTag"] = new_app_version
-                yaml_values.dump(values_yaml, values_path)
-                print(f"{values_path!s} updated with `prefectTag`: {new_app_version}")
-        elif chart == "infrahub-enterprise":
-            if "dependencies" in chart_yaml:
-                for dependency in chart_yaml["dependencies"]:
-                    if dependency["name"] == "infrahub":
-                        # Update 'infrahub' dependencies in helm chart
-                        dependency["version"] = dependency_version
-                        print(f"'infrahub' dependency update to {dependency_version} in {chart}")
-                        break
+        elif chart == "infrahub-enterprise" and "dependencies" in chart_yaml:
+            for dependency in chart_yaml["dependencies"]:
+                if dependency["name"] == "infrahub":
+                    # Update 'infrahub' dependencies in helm chart
+                    dependency["version"] = dependency_version
+                    print(f"'infrahub' dependency update to {dependency_version} in {chart}")
+                    break
 
         yaml.dump(chart_yaml, chart_path)
 

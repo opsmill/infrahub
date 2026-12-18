@@ -156,7 +156,7 @@ The PostgreSQL database is used by the task manager (Prefect) and stores task ex
 
 #### Enable storage persistence
 
-Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `prefect-server` sections are the minimum; the `valkey` section, which sets the volume of the Valkey cache, is optional but recommended, because the cache also holds the messages of the message bus.
+Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `postgres` sections are the minimum; the `valkey` section, which sets the volume of the Valkey cache, is optional but recommended, because the cache also holds the messages of the message bus.
 
 ```yaml
 infrahub:
@@ -168,12 +168,10 @@ infrahub:
           requests:
             storage: 20Gi
 
-  prefect-server:
-    postgresql:
-      primary:
-        persistence:
-          enabled: true
-          size: 20Gi
+  postgres:
+    persistence:
+      enabled: true
+      size: 20Gi
 
   valkey:
     persistence:
@@ -247,13 +245,11 @@ infrahub:
           requests:
             storage: 100Gi
 
-  prefect-server:
-    postgresql:
-      primary:
-        persistence:
-          enabled: true
-          storageClass: premium-rwo
-          size: 100Gi
+  postgres:
+    persistence:
+      enabled: true
+      storageClass: premium-rwo
+      size: 100Gi
 ```
 
 :::warning
@@ -278,39 +274,17 @@ You can review the configuration values for each sizing preset here:
 <ReferenceLink title="Large size config preset" url="https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub-enterprise/values.large.yaml" openInNewTab />
 <ReferenceLink title="Large (data) size config preset" url="https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub-enterprise/values.large-data.yaml" openInNewTab />
 
-:::info Cache host configuration for flavored charts
+#### Migrating from chart versions before 5.0.0
 
-When using a flavored chart (sizing preset), you must also configure the cache host for the Prefect background services. Add the following to your `values.yml`:
+From chart version 5.0.0, the chart deploys the task manager itself and no longer includes the Prefect chart. If you are upgrading from an earlier chart version, update your `values.yml` file before you upgrade:
 
-```yaml
-infrahub:
-  prefect-server:
-    backgroundServices:
-      messaging:
-        redis:
-          host: "infrahub-cache"
-```
+1. **Replace the `prefect-server` values.** The chart stops with an error while a `prefect-server` key remains in your values. The [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub/README.md#upgrading-from-a-chart-version-before-500) list the new key for each one.
 
-The `host` value should match the Service name of your cache. With the bundled Valkey, this is `<release>-cache`, `infrahub-cache` for a release named `infrahub`. Charts earlier than 5.0.0 bundle Redis, whose Service is `<release>-cache-master`. This configuration is only required when using sizing presets — the base chart (for example, `4.0.0`) does not require it.
+2. **Remove the cache host of the Prefect background services.** The size presets no longer need `prefect-server.backgroundServices.messaging.redis.host`: the task manager uses the cache server of the Infrahub cache settings.
 
-:::
+3. **Remove the Prefect variables that Infrahub now derives.** See [Move task manager settings to the Infrahub configuration](../../../release-notes/deprecation-guides/task-manager-settings.mdx).
 
-#### Migrating from chart versions before 4.0.0
-
-If you are upgrading from a Helm chart version earlier than 4.0.0, update your `values.yml` file:
-
-1. **Remove old configuration preset values:** Delete any environment variables and settings that were previously copied from sizing presets (for example, `INFRAHUB_CACHE_ADDRESS`, `PREFECT_REDIS_MESSAGING_HOST`, replica counts, resource limits). The flavored charts now handle these automatically.
-
-2. **Add the cache host configuration:** Add the following to your `values.yml` file:
-
-```yaml
-infrahub:
-  prefect-server:
-    backgroundServices:
-      messaging:
-        redis:
-          host: "infrahub-cache" # the Service of the bundled cache; with your own Redis, use the value previously set in INFRAHUB_CACHE_ADDRESS or PREFECT_REDIS_MESSAGING_HOST
-```
+4. **Plan the move of the task manager database.** The chart replaces the bundled PostgreSQL 14 with PostgreSQL 18 and does not copy the data. If the database is on a persistent volume and you want to keep the task history, follow the dump and restore procedure of the chart upgrade notes.
 
 ### Step 2: install the chart
 

@@ -3,6 +3,22 @@
 infrahub:
   global:
     infrahubTag: 1.13.0
+    # Every Infrahub pod reads these settings: the server, the task workers, the task manager and its background services.
+    env:
+      INFRAHUB_DB_ADDRESS: infrahub-headless.infrahub.svc.cluster.local # use FQDN to match neo4j's Helm cluster domain so that client-side routing is used
+      INFRAHUB_DB_PROTOCOL: neo4j # required for client-side routing
+      INFRAHUB_BROKER_DRIVER: redis
+      INFRAHUB_BROKER_URL: redis+sentinel://cache-valkey-sentinel:26379/mymaster?sentinel_username=sentinel&sentinel_password=sentinel-password # the message bus shares the Sentinel deployment and database 0 with the cache
+      # Connect directly to the Sentinel nodes. Infrahub follows master failover for the cache on database 0,
+      # and gives the same connection to the task manager for its events (database 1) and its background
+      # services (database 2).
+      INFRAHUB_CACHE_URL: redis+sentinel://cache-valkey-sentinel:26379/mymaster?sentinel_username=sentinel&sentinel_password=sentinel-password
+      INFRAHUB_STORAGE_DRIVER: s3
+      AWS_ACCESS_KEY_ID: admin
+      AWS_SECRET_ACCESS_KEY: password
+      AWS_S3_BUCKET_NAME: infrahub-data
+      AWS_S3_ENDPOINT_URL: objectstore-minio:9000
+      AWS_S3_USE_SSL: "false"
   infrahubServer:
     podLabels:
       infrahub/service: server
@@ -11,20 +27,6 @@ infrahub:
       enabled: false
     infrahubServer:
       env:
-        INFRAHUB_DB_ADDRESS: infrahub-headless.infrahub.svc.cluster.local # use FQDN to match neo4j's Helm cluster domain so that client-side routing is used
-        INFRAHUB_DB_PROTOCOL: neo4j # required for client-side routing
-        INFRAHUB_BROKER_DRIVER: redis
-        INFRAHUB_BROKER_URL: redis+sentinel://cache-valkey-sentinel:26379/mymaster?sentinel_username=sentinel&sentinel_password=sentinel-password # the message bus shares the Sentinel deployment and database 0 with the cache
-        INFRAHUB_CACHE_URL: redis+sentinel://cache-valkey-sentinel:26379/mymaster?sentinel_username=sentinel&sentinel_password=sentinel-password # connect directly to the Sentinel nodes; Infrahub follows master failover
-        INFRAHUB_WORKFLOW_ADDRESS: prefect-server
-        INFRAHUB_WORKFLOW_PORT: 4200
-        PREFECT_API_URL: "http://prefect-server:4200/api"
-        INFRAHUB_STORAGE_DRIVER: s3
-        AWS_ACCESS_KEY_ID: admin
-        AWS_SECRET_ACCESS_KEY: password
-        AWS_S3_BUCKET_NAME: infrahub-data
-        AWS_S3_ENDPOINT_URL: objectstore-minio:9000
-        AWS_S3_USE_SSL: "false"
         INFRAHUB_ALLOW_ANONYMOUS_ACCESS: "true"
         INFRAHUB_DB_TYPE: neo4j
         INFRAHUB_LOG_LEVEL: INFO
@@ -45,28 +47,12 @@ infrahub:
     replicas: 3
     infrahubTaskWorker:
       env:
-        INFRAHUB_DB_ADDRESS: infrahub-headless.infrahub.svc.cluster.local # use FQDN to match neo4j's Helm cluster domain so that client-side routing is used
-        INFRAHUB_DB_PROTOCOL: neo4j # required for client-side routing
-        INFRAHUB_BROKER_DRIVER: redis
-        INFRAHUB_BROKER_URL: redis+sentinel://cache-valkey-sentinel:26379/mymaster?sentinel_username=sentinel&sentinel_password=sentinel-password # the message bus shares the Sentinel deployment and database 0 with the cache
-        INFRAHUB_CACHE_URL: redis+sentinel://cache-valkey-sentinel:26379/mymaster?sentinel_username=sentinel&sentinel_password=sentinel-password # connect directly to the Sentinel nodes; Infrahub follows master failover
-        INFRAHUB_WORKFLOW_ADDRESS: prefect-server
-        INFRAHUB_WORKFLOW_PORT: 4200
-        PREFECT_API_URL: "http://prefect-server:4200/api"
-        INFRAHUB_STORAGE_DRIVER: s3
-        AWS_ACCESS_KEY_ID: admin
-        AWS_SECRET_ACCESS_KEY: password
-        AWS_S3_BUCKET_NAME: infrahub-data
-        AWS_S3_ENDPOINT_URL: objectstore-minio:9000
-        AWS_S3_USE_SSL: "false"
         INFRAHUB_DB_TYPE: neo4j
         INFRAHUB_LOG_LEVEL: DEBUG
         INFRAHUB_PRODUCTION: "false"
         INFRAHUB_API_TOKEN: 06438eb2-8019-4776-878c-0941b1f1d1ec
         INFRAHUB_TIMEOUT: "60"
         INFRAHUB_GIT_REPOSITORIES_DIRECTORY: "/opt/infrahub/git"
-        PREFECT_WORKER_QUERY_SECONDS: 3
-        PREFECT_AGENT_QUERY_INTERVAL: 3
     affinity:
       podAntiAffinity:
         requiredDuringSchedulingIgnoredDuringExecution:
@@ -78,32 +64,22 @@ infrahub:
     enabled: false
   neo4j:
     enabled: false
-  prefect-server:
-    global:
-      prefect:
-        image:
-          prefectTag: 1.13.0 # the task manager runs the Infrahub image, so it follows infrahubTag
-    server:
-      replicaCount: 3
-      affinity:
-        podAntiAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            - labelSelector:
-                matchLabels:
-                  infrahub/service: task-manager
-              topologyKey: kubernetes.io/hostname
+  # The task manager database runs outside the release, on the PostgreSQL cluster created above.
+  postgres:
+    enabled: false
+  infrahubTaskManager:
+    replicas: 3
+    affinity:
+      podAntiAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchLabels:
+                infrahub/service: task-manager
+            topologyKey: kubernetes.io/hostname
+    # With several task manager replicas, the background services run in their own Deployment. The chart then
+    # sets INFRAHUB_TASK_MANAGER_DISTRIBUTED on every Infrahub pod.
     backgroundServices:
-      messaging:
-        redis:
-          # Passed to Prefect as PREFECT_REDIS_MESSAGING_URL: messaging discovers the master through the
-          # Sentinel nodes and follows failover, the same as the cache above. A URL replaces the db
-          # setting, so /1 keeps messaging on database 1, apart from the cache on database 0. The chart
-          # also passes this URL to the task manager as INFRAHUB_CACHE_URL, for its startup lock.
-          url: "redis+sentinel://cache-valkey-sentinel:26379/mymaster/1?sentinel_username=sentinel&sentinel_password=sentinel-password"
-        docket:
-          # Passed to Prefect as PREFECT_SERVER_DOCKET_URL, so that Docket also follows failover; /2
-          # keeps it on database 2.
-          url: "redis+sentinel://cache-valkey-sentinel:26379/mymaster/2?sentinel_username=sentinel&sentinel_password=sentinel-password"
+      enabled: true
       affinity:
         podAntiAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -111,15 +87,9 @@ infrahub:
                 matchLabels:
                   infrahub/service: task-manager-background-svc
               topologyKey: kubernetes.io/hostname
-    secret:
-      create: true
-      name: ""
+    database:
+      host: "taskmanagerdb-rw"
+      port: 5432
+      name: "prefect"
       username: "prefect"
       password: "prefect"
-      host: "taskmanagerdb-rw"
-      port: "5432"
-      database: "prefect"
-    serviceAccount:
-      create: false
-    postgresql:
-      enabled: false
