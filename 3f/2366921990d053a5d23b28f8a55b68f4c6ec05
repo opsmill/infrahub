@@ -1,0 +1,111 @@
+backend/infrahub/core/schema_change/impact/records.py
+  s_3faa8049e4532d::t_78e5dd1e5945af 1-103
+backend/infrahub/core/schema_change/impact_repository.py
+  s_3faa8049e4532d::t_fedf000d1f6aea 12,41,233,245-246,248
+backend/infrahub/core/schema_change/queries/impact.py
+  s_3faa8049e4532d::t_465b3ec8c936b1 21,186-227,250,279,284-285
+  s_3faa8049e4532d::t_9fd91fd716b656 330,331,334,337
+  s_3faa8049e4532d::t_65ac5ee209bc1c 330,331,334,337
+backend/infrahub/core/schema_change/record_serializer.py
+  s_3faa8049e4532d::t_1b367ec0518e5a 50,75-80,271-283
+backend/infrahub/core/schema_change/replay/validation_runner.py
+  s_3faa8049e4532d::t_855f5fe48c729b 128,151-155,159-163,167,170-184,186-191
+backend/tests/unit/core/schema_change/test_cause_matrix.py
+  s_3faa8049e4532d::t_085fe9137eb16e 313
+  s_860b3601dc887b::t_0451705cf97979 313
+backend/infrahub/core/schema_change/impact/impact_builder.py
+  s_3faa8049e4532d::t_60dae901d2f4c3 108,111
+  s_3faa8049e4532d::t_fd8b7a73666aed 108,111
+backend/infrahub/core/schema_change/staging/calculator.py
+  s_3faa8049e4532d::t_21a3de3fba7d93 266
+  s_3faa8049e4532d::t_03c40de9e0f756 266
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_3faa8049e4532d::t_46fe7161b03eee 1157
+  s_3faa8049e4532d::t_f66ea82e2f49d4 1157
+backend/tests/component/core/merge/helpers.py
+  s_3faa8049e4532d::t_87d5e6ad8975fe 240
+  s_3faa8049e4532d::t_d8135e6bc63b9b 240
+backend/infrahub/core/schema_change/history_reader.py
+  s_3faa8049e4532d::t_881a4c6152e0dd 420,445-446,985-988
+  s_3faa8049e4532d::t_e33214a841137d 420,445-446,985-988
+  s_3faa8049e4532d::t_f5601d7d24b081 188,210,357,397,401,406,412
+  s_3faa8049e4532d::t_d72ccc38c7569e 188,210,357,397,401,406,412
+backend/infrahub/core/schema_change/replay/conflict_resolutions.py
+  s_3faa8049e4532d::t_db0ef888cd9b3b 64,67
+backend/tests/component/message_bus/operations/requests/test_proposed_change.py
+  s_3faa8049e4532d::t_20bc52b48e9a1d 250,322
+  s_3faa8049e4532d::t_87b2c01fc071fa 250,322
+backend/infrahub/proposed_change/tasks.py
+  s_3faa8049e4532d::t_4a4dcc42900bf6 1669
+  s_3faa8049e4532d::t_809ea0012dcf4a 1669
+  s_3faa8049e4532d::t_eb78aa3b64739d 1683
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_3faa8049e4532d::t_8ac3e92d80d6ba 14636-14639,14896,15083,15356-15358,15362-15363,15366,15369,15372-15373,15578-15580,15660-15661,15689-15691,16089,16498-16502,16506-16510,16532-16533,16539,16541,16543,16544-16546,16548,16549,16550-16551,16561-16564,16567,16574-16577,16803,16805,16974,17007,17080,17116,17182,17198,22240,22242,35158-35172,35206-35211,35225-35230,35234,35240-35271,36286-36298,36360-36362,36364-36368,36532-36534
+  s_3faa8049e4532d::t_1252b97cfb3db6 14636-14639,14896,15083,15356-15358,15362-15363,15366,15369,15372-15373,15578-15580,15660-15661,15689-15691,16089,16498-16502,16506-16510,16532-16533,16539,16541,16543,16544-16546,16548,16549,16550-16551,16561-16564,16567,16574-16577,16803,16805,16974,17007,17080,17116,17182,17198,22240,22242,35158-35172,35206-35211,35225-35230,35234,35240-35271,36286-36298,36360-36362,36364-36368,36532-36534
+schema/schema.graphql
+  s_3faa8049e4532d::t_e617a8f40ac4a4 9799-9802,24691-24791
+  s_3faa8049e4532d::t_f90b823bf01895 9799-9802,24691-24791
+docs/docs/proposed-changes/overview.mdx
+  s_3faa8049e4532d::t_d506ac07495798 45
+  s_3faa8049e4532d::t_25ccba89ac3729 45
+backend/infrahub/graphql/mutations/schema_change.py
+  s_3faa8049e4532d::t_0839e4d54aeb6b 5
+backend/infrahub/graphql/queries/schema_change.py
+  s_3faa8049e4532d::t_cdc3df35094ea5 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f2366921990d053a5d23b28f8a55b68f4c6ec05",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_4b293e9b3ff767": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2824e-4897-7dc0-8ccd-861de9fbdc77",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_860b3601dc887b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2828d-95e2-7950-b71e-0298fd6aedc5",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_c0dfdf01ae4c30": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28232-6dbb-7993-b2e4-1a8783698f77",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_edcba6b175a156": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2823a-2958-7df1-8d46-34f0096a01be",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

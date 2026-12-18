@@ -1,0 +1,444 @@
+backend/infrahub/api/schema.py
+  s_5835a37a87d0ae::t_a67e849d6123c6 58,537-541
+  s_5835a37a87d0ae::t_d88144866f514d 61,65,501-504,519-522,578-579
+  s_5835a37a87d0ae::t_3ac148beafd66a 62,66,93,270-276,279-281,285-287,289-290,292-294,304,309,336,340,342,365-366,370,372-375,377-379
+  s_5835a37a87d0ae::t_7bdd75dd1c96d0 4,282-284,299-300,337-338,367-368
+  s_5835a37a87d0ae::t_951f449f6296cd 95
+  s_5835a37a87d0ae::t_9986f762a61f71 82
+  s_5835a37a87d0ae::t_599d0456fcf02f 265-269,277-278,287-289,291,301,305,339,343,369,376
+backend/infrahub/cli/db.py
+  s_5835a37a87d0ae::t_87f8a0beb15f28 69-73,1164-1166
+backend/infrahub/core/branch/tasks.py
+  s_5835a37a87d0ae::t_5f2bba49bcccb1 316-318
+  s_5835a37a87d0ae::t_833c875578a0cd 73,592-598,621-624
+backend/infrahub/core/merge/builder.py
+  s_5835a37a87d0ae::t_47f90643ea8f5d 236-238
+  s_5835a37a87d0ae::t_d0f166f5fcc534 32,301
+backend/infrahub/core/migrations/schema/scheduler.py
+  s_5835a37a87d0ae::t_2eb6ce676230d1 92-93,114-131
+backend/infrahub/core/schema/migration_runner.py
+  s_5835a37a87d0ae::t_f37ff610e23a17 4,6,8,34-39,46-51,61,63,84-88,107-114,119,130-138
+backend/infrahub/core/schema_change/application_migration_recorder.py
+  s_5835a37a87d0ae::t_9992a628963306 4,6,9,22,32,36,38-39,48,50,52-62,64,66-78,80-103,106,110-111,114-117
+backend/infrahub/core/schema_change/migration_recorder.py
+  s_5835a37a87d0ae::t_88de41f3b3b574 17-18
+backend/infrahub/core/schema_change/queries/load.py
+  s_5835a37a87d0ae::t_010184b94478f3 12,159,185
+backend/infrahub/core/schema_change/queries/migration.py
+  s_5835a37a87d0ae::t_aafec663b3beed 3,8,11,17-53,99-102,107,126,129-130,133-147,152-186
+backend/infrahub/core/schema_change/repository.py
+  s_5835a37a87d0ae::t_16a81febb05146 43,678-679,681-684,695-701
+  s_5835a37a87d0ae::t_09a5013be01c39 56-62,88-117,185,394-577
+  s_5835a37a87d0ae::t_cb95e6faeec8fa 8-9,53,66,135-148,177-183,359-379
+  s_d6336d7ccb21b4::t_540177454ab865 896-897,900
+backend/infrahub/exceptions.py
+  s_5835a37a87d0ae::t_796c8c2cb34023 607-618
+  s_5835a37a87d0ae::t_c2f463cfd4ac7b 860-863
+  s_5835a37a87d0ae::t_b546f7923e78ed 12-13,17,45,639,642-700
+backend/tests/adapters/migration_recorder.py
+  s_5835a37a87d0ae::t_228ae5f4b96440 7,57-88
+backend/tests/component/core/schema/test_schema_update_migrations.py
+  s_5835a37a87d0ae::t_7ccd1c04ec8646 18,189-191
+backend/tests/component/core/schema_change/test_merge_application_repository.py
+  s_5835a37a87d0ae::t_862f6798fddea1 1288-1289,1300-1301
+backend/tests/component/core/schema_manager/test_schema_rollback.py
+  s_5835a37a87d0ae::t_6b57c4870359d2 21,385-389
+backend/tests/helpers/schema_load.py
+  s_5835a37a87d0ae::t_0a1ae997b232d7 14-18,37-39
+backend/tests/unit/core/merge/test_schema_step_applier.py
+  s_5835a37a87d0ae::t_29976dcd850ab6 42,284-288
+backend/tests/unit/core/migrations/schema/test_runner.py
+  s_5835a37a87d0ae::t_04a92b530b7226 16,21,37,328-342
+backend/tests/unit/core/migrations/schema/test_scheduler.py
+  s_5835a37a87d0ae::t_0abcf58610c54d 98-115
+backend/tests/unit/core/schema/test_migration_runner.py
+  s_5835a37a87d0ae::t_74133afabfd2e6 3-4,20,22,25-29,34,119-121,159-161,170,172-175,180-281,287,300-304,309-311
+backend/tests/unit/core/schema_change/helpers.py
+  s_5835a37a87d0ae::t_c81d2f527e1600 38,674,686-691,695-696,699,704-707,717,731
+  s_d6336d7ccb21b4::t_ceab4118802cf8 992,997-1001,1006,1022
+backend/tests/unit/core/schema_change/replay/test_step_runner.py
+  s_5835a37a87d0ae::t_769166c28f2c08 30,163-165,328-330
+backend/tests/unit/core/schema_change/test_migration_recorder.py
+  s_5835a37a87d0ae::t_238d2466162f43 5,14,16,20,22,27-29,34-37,50-55,59-82,84,86,89-93,97-99,102,105-113,119,126,136,140,143,150-185,208,220,225,274
+backend/infrahub/core/schema_change/history_reader.py
+  s_5835a37a87d0ae::t_91ba2ab440a9cf 57-60,108,113,798,800-802
+backend/infrahub/core/schema_change/impact_repository.py
+  s_5835a37a87d0ae::t_b3e9c6269ebcd6 90,97-114,120-126,132
+  s_3faa8049e4532d::t_d394ff2ecc371c 37-42
+  s_3faa8049e4532d::t_56608cfc979df3 37-40,42
+backend/infrahub/core/schema_change/protocols.py
+  s_5835a37a87d0ae::t_63d638ed218dde 240,245-256
+  s_5835a37a87d0ae::t_b0d0b4ca77fe76 41-46,173-186,337,372
+  s_5835a37a87d0ae::t_4005e2aa587134 349-361
+  s_3faa8049e4532d::t_9b8e400dcbf8d4 24-25
+  s_3faa8049e4532d::t_0c48c5175e5858 24-25
+backend/infrahub/core/schema_change/queries/impact.py
+  s_5835a37a87d0ae::t_7be2ffe5b755e3 8-14,29-30,39-44,54,61-80,107-111
+backend/infrahub/core/schema_change/queries/staged.py
+  s_5835a37a87d0ae::t_1b08e589df3895 23-49
+  s_5835a37a87d0ae::t_29f2464557069b 6,220-277
+backend/infrahub/core/schema_change/queries/staged_apply.py
+  s_5835a37a87d0ae::t_e41a92106b37e3 1-361
+backend/infrahub/core/schema_change/staging/calculation_submitter.py
+  s_5835a37a87d0ae::t_27cf7301df0c40 61-62,82-86
+backend/infrahub/graphql/queries/schema_change.py
+  s_5835a37a87d0ae::t_d40482e1b28eb2 98-101
+backend/infrahub/graphql/types/schema_change.py
+  s_5835a37a87d0ae::t_2809910455ddf5 710-712,715,719-722,893-894
+backend/tests/component/core/schema_change/helpers.py
+  s_5835a37a87d0ae::t_3be2ed8317c498 56,721-776
+  s_3faa8049e4532d::t_f395d2ec74b052 31,37-40
+  s_3faa8049e4532d::t_8d0f08eae6c54c 31,37-40
+backend/tests/component/core/schema_change/test_delete_by_branch.py
+  s_5835a37a87d0ae::t_e5be06ddc795c1 22,26,31,660,673,677,687-690,693-696,704,711
+backend/tests/component/core/schema_change/test_history_reader.py
+  s_5835a37a87d0ae::t_c6a185ab6c7eeb 36,1525,1533
+  s_5835a37a87d0ae::t_4b2c57797ba818 35,1538-1571
+backend/tests/component/core/schema_change/test_impact_repository.py
+  s_5835a37a87d0ae::t_93699faa93a68e 390,469-473,536-540,710
+  s_3faa8049e4532d::t_0a9b4d61d2933d 20,47
+  s_3faa8049e4532d::t_5634bc62e94ac1 20,47
+backend/tests/component/core/schema_change/test_repository.py
+  s_5835a37a87d0ae::t_70827119efbbae 5,24-28,35-36,39,46-47,50-51,57,59-60,81-82,89,666,1656-1673,1675,1679,1681,1683-1686,1688-1692,1701,1936-2089,2110-2628,2680-2745,2755-2786
+  s_5835a37a87d0ae::t_1ee340f2d32e3a 9-10,12,38,42,1525-1629
+backend/tests/component/core/schema_change/test_version_resolver.py
+  s_5835a37a87d0ae::t_a51cf37fd01398 1-81
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_5835a37a87d0ae::t_771ce9e241360d 7,11,35,84-116,220-233,235,244,254-255,268,283,286-313,368,379,382
+  s_5835a37a87d0ae::t_1ec06185583eb1 64,66,69
+  s_5835a37a87d0ae::t_98d81a314250cf 31,38,67,611-613,636-637,644-673
+  s_5835a37a87d0ae::t_806dd9a2724bd2 15
+  s_5835a37a87d0ae::t_4005e2aa587134 610,626-632
+  s_3faa8049e4532d::t_a4fbcbf79300a8 9-10,57-58
+  s_3faa8049e4532d::t_a7354710ea7e92 9-10,57-58
+backend/tests/unit/core/schema_change/staging/test_calculation_submitter.py
+  s_5835a37a87d0ae::t_aa4814058cb2a7 21,201-204,214,223-226,237,252
+backend/infrahub/graphql/mutations/branch.py
+  s_5835a37a87d0ae::t_26afc0e98a73ae 410
+backend/tests/component/core/merge/test_orchestrator.py
+  s_5835a37a87d0ae::t_f0a8bd9c398a7f 52,388
+backend/infrahub/core/schema_change/constants.py
+  s_5835a37a87d0ae::t_2ad65c0f6390a0 52-72
+  s_3faa8049e4532d::t_f74ee7c8c51a61 43-44
+  s_3faa8049e4532d::t_5ee8efd6877265 43-44
+backend/infrahub/core/merge/orchestrator.py
+  s_5835a37a87d0ae::t_fdcb3f704154fc 47,178,197,211-212,236-238,268-270,277,287-291
+backend/tests/helpers/schema_change.py
+  s_5835a37a87d0ae::t_cf846f8fc64890 41,52-54,77-100
+  s_5835a37a87d0ae::t_327fe6466db485 9,25-27,478-487
+backend/tests/component/api/test_40_schema.py
+  s_5835a37a87d0ae::t_ab244e70a92993 33,1123-1212
+backend/infrahub/git/integrator.py
+  s_5835a37a87d0ae::t_2fb5d329bfac26 1256,1258
+backend/infrahub/graphql/mutations/schema.py
+  s_5835a37a87d0ae::t_5e999f02af136e 18-22,50-51,179,192,214,239,251,280,290,302,323,333,345,374,426,433-435,438,443,450
+backend/tests/component/core/merge/test_merge_of_a_branch_with_a_staged_schema_change.py
+  s_5835a37a87d0ae::t_c9bf1d1ff5f736 1-25,27-128,141-192
+backend/tests/component/graphql/mutations/test_schema_dropdown_and_enum_history.py
+  s_5835a37a87d0ae::t_9ec88a3295c167 365
+backend/infrahub/graphql/mutations/proposed_change.py
+  s_5835a37a87d0ae::t_d285eddfacb368 23,198-200,538-540
+backend/infrahub/core/schema_change/factory.py
+  s_5835a37a87d0ae::t_27a398e8d0e5eb 69,357-360
+  s_5835a37a87d0ae::t_9f534e8e8a8caa 55,73,95,361-368,371,372,375-383
+  s_5835a37a87d0ae::t_1bd3c2e390ea88 369-370,373-374
+  s_3faa8049e4532d::t_355efadaf86074 24-26,84
+  s_3faa8049e4532d::t_4fac41b26cef3c 24-26,84
+backend/infrahub/core/schema_change/staging/guard.py
+  s_5835a37a87d0ae::t_586e48e57daba9 1-66
+backend/tests/component/git/test_import_schema_warnings.py
+  s_5835a37a87d0ae::t_dd04511096c2c5 9,19,49,61-62
+backend/tests/component/git/conftest.py
+  s_5835a37a87d0ae::t_14339e2bbef6a8 34-39
+backend/tests/component/graphql/mutations/test_staged_schema_change_guard.py
+  s_5835a37a87d0ae::t_c1e5bbcce75919 1-344
+backend/tests/component/git/test_import_failure_logs.py
+  s_5835a37a87d0ae::t_30792be891b443 18,288
+backend/infrahub/proposed_change/tasks.py
+  s_5835a37a87d0ae::t_2c25296db77f1d 95,263
+backend/tests/helpers/repository_sync.py
+  s_5835a37a87d0ae::t_fe568135220134 14,20,24,91-108
+backend/tests/unit/core/schema_change/staging/test_guard.py
+  s_5835a37a87d0ae::t_22c892415defea 1-89
+backend/tests/component/git/test_import_schema_staged_change.py
+  s_5835a37a87d0ae::t_a0cd0cbfb2ba90 1-9,11-97
+  s_3faa8049e4532d::t_0eb678533b700c 10
+  s_3faa8049e4532d::t_3b6e87b759460b 10
+backend/AGENTS.md
+  s_5835a37a87d0ae::t_12d01a589e40e7 141,144
+  s_5835a37a87d0ae::t_7d32f756bd77fd 143
+  s_d6336d7ccb21b4::t_70b9670db30816 68-69,134,139
+dev/knowledge/backend/branch-status.md
+  s_5835a37a87d0ae::t_a71214f02fa29b 101
+dev/knowledge/backend/schema-change-apply.md
+  s_5835a37a87d0ae::t_a6eddf36737c67 1-4,177-180,184-283
+  s_5835a37a87d0ae::t_2d067cc8ed5951 181
+  s_5835a37a87d0ae::t_1fee051a542b3b 114-115
+dev/knowledge/backend/schema-change-merge.md
+  s_5835a37a87d0ae::t_5396a97f2c196b 252-257
+dev/knowledge/backend/schema-change-recording.md
+  s_5835a37a87d0ae::t_8eaafc29161678 3,16-22,25-57,61-66,69-71,74-87,95-100,102-104,112-113,115-124,140-141,147-154,167-214,221-225,229-232,237-244,246-247,261-263,269-272,288-289,297-300
+  s_d6336d7ccb21b4::t_63a524b6745cec 6-7,273-274,277-285
+  s_d6336d7ccb21b4::t_aa9c23f9a1b0cd 275-276
+dev/knowledge/backend/schema-change-staging.md
+  s_5835a37a87d0ae::t_d2a76ef422ff6f 3,157-158,224-228,285-286,318-324,357-363,366-370
+  s_5835a37a87d0ae::t_ed47956f43d21d 10-12
+  s_5835a37a87d0ae::t_4658d000afa566 134-138
+dev/knowledge/backend/schema-changes.md
+  s_5835a37a87d0ae::t_629cba638a9407 15-19,48-50,56-60,77-79,89-91,107-108,111-113,115-116,149-151,155-157,162-163,172-174,182-183,192-193,216-219,239-240,275-276,287-288,301-302,318-323,338-343,385,398-404
+  s_5835a37a87d0ae::t_28fe3c3ffd173a 169
+docs/docs/schema/create-and-load.mdx
+  s_5835a37a87d0ae::t_847cd9fc59c583 133-138
+  s_5835a37a87d0ae::t_5b299028ae9527 153-154
+docs/docs/schema/stage-a-schema-change.mdx
+  s_5835a37a87d0ae::t_d189d35504eaca 11-12,551-556,558-564,567,569-586,590,592-596,599,601-613,621
+  s_5835a37a87d0ae::t_fb948c7d0ed1ce 565-566,568,587,589-591,597-598
+  s_5835a37a87d0ae::t_cba4faf68b5caa 9,266-267,269-275,278-291,293,295-301,303-305,307-321
+  s_5835a37a87d0ae::t_bd7688d6485e6f 268,277,292,306
+  s_5835a37a87d0ae::t_624141be1b8d04 276
+  s_5835a37a87d0ae::t_1fee051a542b3b 302
+  s_5835a37a87d0ae::t_5ce7306544e9b8 294
+docs/docs/schema/staged-schema-changes.mdx
+  s_5835a37a87d0ae::t_8df7fbd1ad8f62 41
+  s_5835a37a87d0ae::t_eff4bda1cc1d47 37-39
+  s_5835a37a87d0ae::t_bd7688d6485e6f 9,60
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_5835a37a87d0ae::t_019921749e1c0c 18726,18730,18738,18918,22743,22750,22757,22764,26848
+frontend/app/src/shared/api/rest/types.generated.ts
+  s_5835a37a87d0ae::t_488bfa6e1f9b93 6078-6079
+  s_5835a37a87d0ae::t_467b3b16c0dd5f 5906-5907,5940-5941,6008-6009
+schema/openapi.json
+  s_5835a37a87d0ae::t_d0da7c31c571c2 1686-1697
+  s_5835a37a87d0ae::t_2483d2bda62706 1310-1321,1378-1389,1539-1550
+schema/schema.graphql
+  s_5835a37a87d0ae::t_2e5198ea2413e3 9703,9711,9729,9947,11243-11266,27872
+docs/docs/branches/merge.mdx
+  s_5835a37a87d0ae::t_dd8ec7665fd21d 16-20
+  s_5835a37a87d0ae::t_f8a2756b9d2a28 15
+backend/tests/component/core/merge/helpers.py
+  s_5835a37a87d0ae::t_d01e42733eda0a 530
+docs/docs/branches/overview.mdx
+  s_5835a37a87d0ae::t_331abf432b2468 142-143
+docs/docs/branches/parallel-branches.mdx
+  s_5835a37a87d0ae::t_1df449cfa5257a 29
+docs/docs/git-integration/develop-changes.mdx
+  s_5835a37a87d0ae::t_07bb8ccada3a8c 126-127
+docs/docs/proposed-changes/overview.mdx
+  s_5835a37a87d0ae::t_f355c142b8cbca 42
+backend/infrahub/api/exception_handlers.py
+  s_5835a37a87d0ae::t_849ab6ff7c5533 15,36,70
+backend/infrahub/core/schema/schema_branch.py
+  s_5835a37a87d0ae::t_ce21e0655e6c3e 477-487,2701-2702,2705
+backend/infrahub/core/schema_change/schema_processor.py
+  s_5835a37a87d0ae::t_b936bc7b7be311 15-22
+backend/infrahub/core/schema_change/impact/branch_schema_reader.py
+  s_5835a37a87d0ae::t_19d916bfb03019 97-98
+  s_5835a37a87d0ae::t_4005e2aa587134 8-12,48,69-70,75-88
+  s_5835a37a87d0ae::t_9537cdc7732e8b 89
+backend/infrahub/core/schema_change/staging/operation_checker.py
+  s_5835a37a87d0ae::t_fffd2d2ad74a97 41-43,45,48,51-52,54-55,72,84-85,104,107,110,112,114-115
+backend/infrahub/core/schema_change/staging/staged_schema.py
+  s_5835a37a87d0ae::t_dbf81c0062c29b 1-2,3-4,6-16,18,19-21,23-32,35-41,44-48,50-57,62-63,66-70,73-79,81-82,85,88,90-105,108-112,118-120,122-128,132,135-144,151-152,154-158
+  s_5835a37a87d0ae::t_46948ddf8b884d 113,115-117
+  s_5835a37a87d0ae::t_1bd3c2e390ea88 33,42-43,49,107
+  s_5835a37a87d0ae::t_599d0456fcf02f 22
+  s_5835a37a87d0ae::t_4005e2aa587134 17,34,114,121
+  s_5835a37a87d0ae::t_bc93316bdab57a 5,58-61,80,83,86-87,89,106,129-131,134,145-150,153
+  s_5835a37a87d0ae::t_29f277e5052b00 133
+  s_d6336d7ccb21b4::t_8f53b80bbaca81 71-72
+backend/infrahub/core/schema_change/staging/staged_schema_cache.py
+  s_5835a37a87d0ae::t_6efc5599af4f08 1-7,9-11,14-21,28-34,46,48-53,55,57-58,60-65
+  s_5835a37a87d0ae::t_903feec09177ca 8,12-13,22-27,35-45,47,54,56,59
+backend/infrahub/core/schema_change/staging/staged_schema_cache_registry.py
+  s_5835a37a87d0ae::t_c5014b1492722a 1-11
+backend/infrahub/events/branch_action.py
+  s_5835a37a87d0ae::t_a11f35bac7dad4 6,9,46
+backend/infrahub/events/schema_change_action.py
+  s_5835a37a87d0ae::t_3652c6b4b55592 5-7,25-27
+backend/infrahub/message_bus/messages/__init__.py
+  s_5835a37a87d0ae::t_cdd4c055e2e7cd 11,25
+backend/infrahub/message_bus/messages/refresh_registry_staged_schema.py
+  s_5835a37a87d0ae::t_da09bcc2e81ec4 1-9
+backend/infrahub/message_bus/operations/__init__.py
+  s_5835a37a87d0ae::t_6b9501c76d26dc 26
+backend/infrahub/message_bus/operations/refresh/registry.py
+  s_5835a37a87d0ae::t_52c89d84d63153 1,36-40
+backend/infrahub/schema/load_applier.py
+  s_5835a37a87d0ae::t_ee99f6c47e0569 97-102
+backend/tests/benchmark/intensive/staged_schema_files.py
+  s_5835a37a87d0ae::t_216e4f3e943f17 1-62
+backend/tests/benchmark/intensive/test_staged_schema_impact.py
+  s_5835a37a87d0ae::t_04ec352abbc430 24-30
+  s_3faa8049e4532d::t_5f575f4e813e17 14
+  s_3faa8049e4532d::t_42c0d05c3e4e2a 14
+backend/tests/benchmark/intensive/test_staged_schema_reads.py
+  s_5835a37a87d0ae::t_dab3c886ff4b43 1-12,14-46,48-393
+  s_5835a37a87d0ae::t_0809f68fdbd6e6 47
+  s_3faa8049e4532d::t_9f9b9443679300 13
+  s_3faa8049e4532d::t_d35152c5cd4d23 13
+backend/tests/component/api/test_schema_staged.py
+  s_5835a37a87d0ae::t_974ea163e75526 1-260
+backend/tests/component/core/schema_change/staging/test_branch_schema_reader.py
+  s_5835a37a87d0ae::t_86a7083c03d7ef 13,94-103,105-115
+  s_5835a37a87d0ae::t_102dde85c1d076 85-93,104
+  s_3faa8049e4532d::t_354f4c539d3a15 15
+  s_3faa8049e4532d::t_94bfd1db79c26c 15
+backend/tests/component/core/schema_change/staging/test_staged_schema.py
+  s_5835a37a87d0ae::t_a713efa70ea201 1-22,25-66,69-152
+  s_5835a37a87d0ae::t_a0486e74564df4 23-24,67-68
+backend/tests/component/graphql/mutations/test_schema_change_staged.py
+  s_5835a37a87d0ae::t_f2a623c4c2cc71 45-49
+backend/tests/functional/schema_change/test_staged_schema_change.py
+  s_5835a37a87d0ae::t_99f759d223d482 3,19,35-36,60,72-73,393-411,781-825
+backend/tests/unit/api/test_schema_export_route.py
+  s_5835a37a87d0ae::t_c87760f0ae2d4e 11,19,60
+  s_d6336d7ccb21b4::t_3cea11b40e7561 12,62
+backend/tests/unit/core/schema/test_schema_branch.py
+  s_5835a37a87d0ae::t_926181e2988c8f 61-90
+backend/tests/unit/core/schema_change/staging/test_calculator.py
+  s_5835a37a87d0ae::t_593a38659dd30f 263-264
+  s_3faa8049e4532d::t_8847508839a1bf 28
+  s_3faa8049e4532d::t_5e8ba114554f1a 28
+backend/tests/unit/core/schema_change/staging/test_operation_checker.py
+  s_5835a37a87d0ae::t_21d0441e79b5ff 9,102-106,215,260,278-280,301-303,315-317,340,634,659,679,702,723,741,745-766,769-773,781,783-795
+backend/tests/unit/core/schema_change/staging/test_staged_schema.py
+  s_5835a37a87d0ae::t_64a4a6a6c3ea01 1-23,25-28,31-32,45-52,54-58,60-76,82-194,196-214,224-395,437-536,564-578,580-583,584-598,625-653,655-661,662-671
+  s_5835a37a87d0ae::t_27362103be16c9 396-405,407-418
+  s_5835a37a87d0ae::t_df01fa622a2d34 394-395
+  s_5835a37a87d0ae::t_b8c9bad3294e09 29-30,38-44,53,59,77-81,195,215-223,406,421-434
+  s_5835a37a87d0ae::t_becdec36b5d4a2 435-436
+  s_5835a37a87d0ae::t_29f277e5052b00 33-37,579,599-624,654,672-678
+  s_3faa8049e4532d::t_e2b8b905ab5cdb 24
+  s_3faa8049e4532d::t_be2ddbb8bcb7b7 24
+backend/tests/unit/core/schema_change/staging/test_staged_schema_cache.py
+  s_5835a37a87d0ae::t_8e713e8d93bd6f 1-35
+backend/tests/unit/core/schema_change/staging/test_staged_schema_cache_registry.py
+  s_5835a37a87d0ae::t_9747270f1245ca 1-9
+backend/tests/unit/event/test_branch_action.py
+  s_5835a37a87d0ae::t_91a3cb5b6e5426 12-15,22,48-56
+backend/tests/unit/events/test_schema_change_action.py
+  s_5835a37a87d0ae::t_0d875495cfb800 19-20,30,42,97-105
+backend/tests/unit/message_bus/test_mappings.py
+  s_5835a37a87d0ae::t_35056db394e6f5 27
+backend/tests/unit/message_bus/test_refresh_registry_staged_schema.py
+  s_5835a37a87d0ae::t_a59222ab1712ae 1-56
+backend/tests/unit/test_exceptions.py
+  s_5835a37a87d0ae::t_45acf4956e7d4c 13-18,43,519-551
+changelog/+apply-staged-schema-change.added.md
+  s_5835a37a87d0ae::t_74ed8339596d60 1
+changelog/+stage-schema-change.added.md
+  s_5835a37a87d0ae::t_f58cb7fd65089c 1
+changelog/+staged-schema-change-force.changed.md
+  s_5835a37a87d0ae::t_8691a7eed87824 1
+dev/guides/backend/creating-messages.md
+  s_5835a37a87d0ae::t_e782f04f6fc161 223-224
+dev/knowledge/backend/message-bus.md
+  s_5835a37a87d0ae::t_f35285fbbf9bc0 35-38,161-162
+dev/knowledge/backend/schema-change-staged-view.md
+  s_5835a37a87d0ae::t_e9cf78d1fa25cb 1-30,32-54,63-65,78-102
+  s_5835a37a87d0ae::t_1fee051a542b3b 55-62
+  s_5835a37a87d0ae::t_4658d000afa566 31
+  s_5835a37a87d0ae::t_5ce7306544e9b8 66-69
+dev/specs/ifc-3621-stage-schema-changes/contracts/internal-interfaces.md
+  s_5835a37a87d0ae::t_90103e8c271ba2 188-189,343-345,347,389-392,595-597,599-600,604-607,609-610,628-631,655
+  s_5835a37a87d0ae::t_d2ac1f98e7e3ac 243-247,257-261
+  s_5835a37a87d0ae::t_f1ba002ba9a6ef 561-562,583-585,590-594,608
+  s_5835a37a87d0ae::t_fac93a94119474 601-603
+dev/specs/ifc-3621-stage-schema-changes/contracts/rest-api.md
+  s_5835a37a87d0ae::t_6676d4b62b9678 65-68
+dev/specs/ifc-3621-stage-schema-changes/quickstart.md
+  s_5835a37a87d0ae::t_3c090deb3f83cb 131-133,142-143,194-196,198-207
+dev/specs/ifc-3621-stage-schema-changes/research.md
+  s_5835a37a87d0ae::t_9861497f94b577 774,778-781,787-789,815-817
+  s_5835a37a87d0ae::t_bb4a1e0e3b05fd 214-218,753
+  s_5835a37a87d0ae::t_92db1d51856005 750-752
+  s_5835a37a87d0ae::t_bf166e156a83fe 763-764,834
+dev/specs/ifc-3621-stage-schema-changes/spec.md
+  s_5835a37a87d0ae::t_d91cd24677437b 429-431
+dev/specs/ifc-3621-stage-schema-changes/tasks.md
+  s_5835a37a87d0ae::t_8da170fcf7b4c5 343,353-354,379-380
+  s_5835a37a87d0ae::t_3b69ce7da27087 351
+  s_5835a37a87d0ae::t_caa3a23a9387b4 342
+docs/docs/reference/message-bus-events.mdx
+  s_5835a37a87d0ae::t_7b3f6ba7592d72 182-195
+backend/infrahub/core/schema_change/merge_application_repository.py
+  s_d6336d7ccb21b4::t_937e52a9f22242 411,420-431
+  s_d6336d7ccb21b4::t_972cca72ab7c55 1011-1012,1019
+dev/knowledge/backend/write-lock-order.md
+  s_d6336d7ccb21b4::t_4fe6ec474b19fe 1-14,19,24-29,31-38,40-73
+  s_d6336d7ccb21b4::t_35673d6b99c16a 15-18,20-23,30,39
+dev/guidelines/backend/checklist.md
+  s_d6336d7ccb21b4::t_0b2292945efbed 50
+backend/tests/unit/core/schema_change/test_merge_application_repository.py
+  s_d6336d7ccb21b4::t_fd6bbe24781d07 73-89
+backend/tests/unit/core/schema_change/test_repository.py
+  s_d6336d7ccb21b4::t_ce529ea7c9133a 3,25,82-85,91,106-111,118,131-134
+backend/infrahub/core/schema_change/impact/impact_builder.py
+  s_3faa8049e4532d::t_d49b40bae60f66 18
+  s_3faa8049e4532d::t_91fdb7a5fd689c 18
+backend/infrahub/core/schema_change/staging/calculator.py
+  s_3faa8049e4532d::t_81ce16c2b9de27 19,23-24,33
+  s_3faa8049e4532d::t_e0e08989cb1577 19,23-24,33
+backend/infrahub/core/schema_change/staging/tasks.py
+  s_3faa8049e4532d::t_9e88649c055929 15,21,47,81
+  s_3faa8049e4532d::t_cc6a2fe06b2ab9 15,21,47,81
+backend/tests/component/core/schema_change/staging/test_apply_recoverer.py
+  s_3faa8049e4532d::t_5af1d0069951b7 27,41,284
+  s_3faa8049e4532d::t_a8f88253f6b9bb 27,41,284
+backend/tests/component/core/schema_change/staging/test_impact_calculation.py
+  s_3faa8049e4532d::t_8d04d279c551dc 15,30,77
+  s_3faa8049e4532d::t_57088042e660d6 15,30,77
+backend/tests/component/core/schema_change/staging/test_migration_counter.py
+  s_3faa8049e4532d::t_781635ce9a7b7c 16
+  s_3faa8049e4532d::t_45bc3d38d1fc2d 16
+backend/tests/component/core/schema_change/staging/test_older_registry_schema.py
+  s_3faa8049e4532d::t_087cb4a7f59a3f 18
+  s_3faa8049e4532d::t_6feb126badef23 18
+backend/tests/component/graphql/queries/test_schema_change.py
+  s_3faa8049e4532d::t_78569eb15986e9 40,46-48
+  s_3faa8049e4532d::t_519e19aa03261d 40,46-48
+backend/tests/unit/core/schema_change/impact/test_impact_builder.py
+  s_3faa8049e4532d::t_6543bcc4f31c50 22,27-29
+  s_3faa8049e4532d::t_6769f6af93fec8 22,27-29
+backend/tests/unit/core/schema_change/impact/test_migration_dependency.py
+  s_3faa8049e4532d::t_6d1d864e65bb84 14
+  s_3faa8049e4532d::t_f7211eb08dfc3b 14
+backend/tests/unit/core/schema_change/staging/test_apply_admission.py
+  s_3faa8049e4532d::t_2a97e66dcf495e 10
+  s_3faa8049e4532d::t_bfe0c89d8561cb 10
+backend/tests/unit/core/schema_change/staging/test_staged_applier.py
+  s_3faa8049e4532d::t_0a09331803508b 34
+  s_3faa8049e4532d::t_d89be5bc034148 34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1b8c6d351ea94561d6246f43baa25e9c04ec4470",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_d6336d7ccb21b4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3c3b4d5-b3f1-4680-9f19-554664b7f8ea",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
