@@ -5,9 +5,6 @@ from .utils import ESCAPED_REPO_PATH
 
 NAMESPACE = "MAIN"
 
-# The SDK submodule is linted in its own repository. Keep the project's Ruff exclusions in effect.
-RUFF_TARGET = """--config 'extend-exclude=["python_sdk"]' ."""
-
 # ----------------------------------------------------------------------------
 # Formatting tasks
 # ----------------------------------------------------------------------------
@@ -16,8 +13,8 @@ RUFF_TARGET = """--config 'extend-exclude=["python_sdk"]' ."""
 def _format_ruff(context: Context) -> None:
     """Run ruff to format all Python files."""
     print(f" - [{NAMESPACE}] Format code with ruff")
-    exec_cmd = f"uv run ruff format {RUFF_TARGET} && "
-    exec_cmd += f"uv run ruff check --fix {RUFF_TARGET}"
+    exec_cmd = "uv run ruff format . && "
+    exec_cmd += "uv run ruff check --fix ."
     with context.cd(ESCAPED_REPO_PATH):
         context.run(exec_cmd)
 
@@ -33,8 +30,8 @@ def format_all(context: Context) -> None:
 def _lint_ruff(context: Context) -> None:
     """Run ruff to check that Python files adhere to standards and are formatted."""
     print(f" - [{NAMESPACE}] Check code with ruff")
-    exec_cmd = f"uv run ruff check {RUFF_TARGET} && "
-    exec_cmd += f"uv run ruff format --check --diff {RUFF_TARGET}"
+    exec_cmd = "uv run ruff check . && "
+    exec_cmd += "uv run ruff format --check --diff ."
 
     with context.cd(ESCAPED_REPO_PATH):
         context.run(exec_cmd)
