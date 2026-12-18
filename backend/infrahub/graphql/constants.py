@@ -24,8 +24,8 @@ LINK_OWNER_DEPRECATION_REASON = (
     "Links have no owners, so `owner` is always null. Use `ownership` on the relationship to read its owners."
 )
 LINK_OWNER_INPUT_DEPRECATION_REASON = (
-    "Links have no owners, so a value is refused. Use `owners` on the relationship input to set the owners of the"
-    " relationship."
+    "Links have no owners, so a value is not stored. A create, an update or an upsert of a node refuses it. Use"
+    " `owners` on the relationship input to set the owners of the relationship."
 )
 SOURCE_DEPRECATION_REASON = (
     "Use `sources` to read and to write the sources of the attribute. "

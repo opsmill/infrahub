@@ -31767,7 +31767,7 @@ type RecomputeComputedAttribute {
 
 input RelatedIPAddressNodeInput {
   _relation__is_protected: Boolean @deprecated(reason: "Owners replace `is_protected`. Use `owners` on the relationship input to set the owners of the relationship.")
-  _relation__owner: String @deprecated(reason: "Links have no owners, so a value is refused. Use `owners` on the relationship input to set the owners of the relationship.")
+  _relation__owner: String @deprecated(reason: "Links have no owners, so a value is not stored. A create, an update or an upsert of a node refuses it. Use `owners` on the relationship input to set the owners of the relationship.")
   _relation__source: String
   from_pool: IPAddressPoolInput = null
   hfid: [String] = null
@@ -31776,7 +31776,7 @@ input RelatedIPAddressNodeInput {
 
 input RelatedIPPrefixNodeInput {
   _relation__is_protected: Boolean @deprecated(reason: "Owners replace `is_protected`. Use `owners` on the relationship input to set the owners of the relationship.")
-  _relation__owner: String @deprecated(reason: "Links have no owners, so a value is refused. Use `owners` on the relationship input to set the owners of the relationship.")
+  _relation__owner: String @deprecated(reason: "Links have no owners, so a value is not stored. A create, an update or an upsert of a node refuses it. Use `owners` on the relationship input to set the owners of the relationship.")
   _relation__source: String
   from_pool: IPPrefixPoolInput = null
   hfid: [String] = null
@@ -31792,7 +31792,7 @@ type RelatedNode {
 
 input RelatedNodeInput {
   _relation__is_protected: Boolean @deprecated(reason: "Owners replace `is_protected`. Use `owners` on the relationship input to set the owners of the relationship.")
-  _relation__owner: String @deprecated(reason: "Links have no owners, so a value is refused. Use `owners` on the relationship input to set the owners of the relationship.")
+  _relation__owner: String @deprecated(reason: "Links have no owners, so a value is not stored. A create, an update or an upsert of a node refuses it. Use `owners` on the relationship input to set the owners of the relationship.")
   _relation__source: String
   from_pool: GenericPoolInput = null
   hfid: [String] = null
