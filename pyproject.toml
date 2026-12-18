@@ -320,7 +320,6 @@ disable_error_code = [
 module = "infrahub.git.base"
 disable_error_code = [
     "arg-type",
-    "return-value",
 ]
 
 [[tool.mypy.overrides]]
@@ -1741,12 +1740,6 @@ include = [
 
 [tool.ty.overrides.rules]
 no-matching-overload = "ignore"
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/git/base.py"]
-
-[tool.ty.overrides.rules]
-invalid-return-type = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/database/**"]
