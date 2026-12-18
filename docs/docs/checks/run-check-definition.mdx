@@ -113,7 +113,7 @@ The tooltip of the item says what the run covers, for example `Runs check_device
 
 The **Checks** section lists the check definitions that have a target group with objects of the same kind as this object:
 
-- When the object is a member of the target group, the item is available, except while the run request that it sent has not returned: the item is then disabled, also when you open the menu again.
+- When the object is a member of the target group, the item is available. After you select it, it stays disabled until Infrahub accepts or refuses the run, also when you open the menu again.
 - When the object is not a member of the target group, the item is disabled, and its tooltip names the target group, for example `atl1-edge2 is not a member of the target group core_router`.
 - When the list of check definitions that target the object fails to load, the section shows one disabled item, **Could not load checks**, whose tooltip says "Open the menu again to retry."
 
