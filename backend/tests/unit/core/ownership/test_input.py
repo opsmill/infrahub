@@ -211,9 +211,13 @@ ACCEPTED_INPUT_TEST_CASES: list[AcceptedInputTestCase] = [
         name="target_sources_list_gives_each_source_one_time",
         kind="ProfileTestDevice",
         node_metadata={
-            "target_sources": [{"id": GROUP_ID}, {"kind": "ProfileTestDevice", "hfid": ["base"]}, {"id": GROUP_ID}]
+            "target_sources": [
+                {"id": GROUP_ID},
+                {"kind": "CoreAccount", "hfid": ["admin"]},
+                {"kind": "CoreAccountGroup", "hfid": ["emea"]},
+            ]
         },
-        expected={NODE_TARGET_SOURCES_HOLDER: StoredOwnerState(owner_ids=(GROUP_ID, PROFILE_ID))},
+        expected={NODE_TARGET_SOURCES_HOLDER: StoredOwnerState(owner_ids=(GROUP_ID, ACCOUNT_ID))},
     ),
     AcceptedInputTestCase(
         name="target_sources_null_gives_no_source",
@@ -446,8 +450,18 @@ REFUSED_INPUT_TEST_CASES: list[RefusedInputTestCase] = [
         kind="ProfileTestDevice",
         owners=[{"id": TAG_ID}],
         expected_message=(
-            "Only an account, an account group, a repository, a resource pool, a profile or an object template can be"
-            f" a source, not: {TAG_ID} at node_metadata.target_sources"
+            "Only an account, an account group, a repository, a resource pool or an object template can be a source,"
+            f" not: {TAG_ID} at node_metadata.target_sources"
+        ),
+    ),
+    RefusedInputTestCase(
+        name="profile_gives_a_profile_by_hfid",
+        key="target_sources",
+        kind="ProfileTestDevice",
+        owners=[{"kind": "ProfileTestDevice", "hfid": ["base"]}],
+        expected_message=(
+            "Only an account, an account group, a repository, a resource pool or an object template can be a source,"
+            " not: ProfileTestDevice at node_metadata.target_sources"
         ),
     ),
     *(
