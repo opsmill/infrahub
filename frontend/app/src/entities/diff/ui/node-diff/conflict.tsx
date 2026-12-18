@@ -1,5 +1,5 @@
 import { Checkbox, Spinner } from "@infrahub/ui";
-import { useLocation } from "react-router";
+import { matchPath, useLocation } from "react-router";
 import { toast } from "react-toastify";
 
 import type { ConflictSelection } from "@/shared/api/graphql/generated/types";
@@ -89,9 +89,14 @@ interface ConflictPickerProps {
 }
 
 // Only a proposed change resolves its conflicts: the diff of a branch shows them without a picker.
-export function ConflictPicker({ conflict }: ConflictPickerProps) {
+export function useCanResolveConflicts() {
   const { pathname } = useLocation();
-  if (!pathname.includes("/proposed-changes")) return null;
+  return !!matchPath({ path: "/proposed-changes", end: false }, pathname);
+}
+
+export function ConflictPicker({ conflict }: ConflictPickerProps) {
+  const canResolveConflicts = useCanResolveConflicts();
+  if (!canResolveConflicts) return null;
 
   return <Conflict id={conflict.uuid} selectedBranch={conflict.selected_branch} />;
 }

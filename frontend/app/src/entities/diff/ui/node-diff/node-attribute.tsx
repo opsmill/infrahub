@@ -65,8 +65,8 @@ export function DiffNodeAttribute({
           <DiffNodeProperty key={index} property={property} status={status} />
         ))}
 
-        {lists.map((ownerList) => (
-          <OwnerListRow key={ownerList.list} {...ownerList} status={status} />
+        {lists.map((ownerList, index) => (
+          <OwnerListRow key={`${ownerList.list}-${index}`} {...ownerList} status={status} />
         ))}
       </div>
     </DiffRow>

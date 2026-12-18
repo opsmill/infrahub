@@ -8,9 +8,11 @@ import type {
   DiffNode as DiffNodeType,
   DiffProperty,
 } from "@/entities/diff/ui/node-diff/types";
+import { proposedChangedState } from "@/entities/proposed-changes/stores/proposedChanges.atom";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../tests/components/render";
+import { generateProposedChange } from "../../../../../tests/fake/proposed-change";
 import { generateNodeSchema, generateRelationshipSchema } from "../../../../../tests/fake/schema";
 
 const NET_ENG = { id: "id-1", label: "Network Engineering" };
@@ -296,5 +298,86 @@ describe("DiffNode owners and sources", () => {
 
     // THEN
     await expect.element(component.getByText("deleted owner(removed)")).toBeVisible();
+  });
+});
+
+describe("DiffNode conflicts", () => {
+  const initialProposedChange = store.get(proposedChangedState);
+
+  beforeAll(() => {
+    store.set(proposedChangedState, generateProposedChange());
+  });
+
+  afterAll(() => {
+    store.set(proposedChangedState, initialProposedChange);
+  });
+
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  const nodeWithValueConflict = diffNode({
+    contains_conflict: true,
+    attributes: [
+      attribute("description", [
+        {
+          property_type: "HAS_VALUE",
+          previous_value: "Edge router",
+          new_value: "Edge router, rack 4",
+          status: "UPDATED",
+          path_identifier: "",
+          last_changed_at: "2026-12-18T00:00:00Z",
+          conflict: {
+            uuid: "conflict-1",
+            base_branch_action: "UPDATED",
+            base_branch_changed_at: "2026-12-18T00:00:00Z",
+            base_branch_value: "Edge router, rack 2",
+            diff_branch_action: "UPDATED",
+            diff_branch_changed_at: "2026-12-18T00:00:00Z",
+            diff_branch_value: "Edge router, rack 4",
+            selected_branch: null,
+          },
+        },
+      ]),
+    ],
+  });
+
+  test("offers to resolve a conflict on a value in a proposed change", async () => {
+    // GIVEN
+    window.history.replaceState(
+      null,
+      "",
+      `/proposed-changes/pc-1/data#${nodeWithValueConflict.uuid}`
+    );
+
+    // WHEN
+    const component = await render(
+      <DiffNode node={nodeWithValueConflict} sourceBranch="main" destinationBranch="test-branch" />
+    );
+
+    // THEN
+    await expect
+      .element(component.getByText("Choose the branch to resolve the conflict:"))
+      .toBeVisible();
+  });
+
+  test("does not offer to resolve a conflict on the diff of a branch named like the proposed changes page", async () => {
+    // GIVEN
+    window.history.replaceState(
+      null,
+      "",
+      `/branches/proposed-changes/data#${nodeWithValueConflict.uuid}`
+    );
+
+    // WHEN
+    const component = await render(
+      <DiffNode node={nodeWithValueConflict} sourceBranch="main" destinationBranch="test-branch" />
+    );
+
+    // THEN
+    await expect.element(component.getByText("Edge router, rack 2")).toBeVisible();
+    await expect
+      .element(component.getByText("Choose the branch to resolve the conflict:"))
+      .not.toBeInTheDocument();
   });
 });
