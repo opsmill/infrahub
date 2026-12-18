@@ -147,6 +147,29 @@ describe("the result of the merge into the default branch", () => {
     window.history.replaceState(null, "", initialPath);
   });
 
+  test("shows main's merge steps even when the branch has no schema changes", async () => {
+    mockHistory([]);
+    mockResult(generateBeforeMergeResultWire({}, [generateMainOnBranchStepWire()]));
+
+    const component = await renderProposedChangeTab();
+
+    await expect.element(component.getByText("No schema changes on this branch")).toBeVisible();
+    const history = component.getByRole("complementary");
+    await history.getByRole("button", { name: /^From main/ }).click();
+    await expect
+      .element(history.getByRole("button", { name: /Add role to InfraDevice/ }))
+      .toBeVisible();
+  });
+
+  test("explains how to find changes from main before the first merge check", async () => {
+    mockHistory([]);
+    mockResult(null);
+    const component = await renderProposedChangeTab();
+    await expect
+      .element(component.getByText("Check the merge to see which changes from main apply."))
+      .toBeVisible();
+  });
+
   test("shows on a proposed change that the merge would fail, when it was checked, and the result of each revision", async () => {
     // GIVEN
     mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
