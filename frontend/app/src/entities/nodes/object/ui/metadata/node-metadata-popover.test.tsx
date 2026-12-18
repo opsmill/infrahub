@@ -276,6 +276,9 @@ describe("NodeMetadataPopover", () => {
 
       // THEN
       await expect.element(component.getByText("Inherited from parent")).toBeVisible();
+      expect(component.getByText("Inherited from parent").element().textContent).toBe(
+        "Inherited from parent atl1"
+      );
       await expect
         .element(component.getByRole("link", { name: "atl1" }))
         .toHaveAttribute("href", "/objects/LocationSite/site-1");

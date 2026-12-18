@@ -75,7 +75,7 @@ function Origin({ origin }: { origin: OwnershipOrigin }) {
 
   return (
     <>
-      {origin.from === "parent" ? "Inherited from parent" : "Inherited from"}
+      {origin.from === "parent" ? "Inherited from parent " : "Inherited from "}
       <MetadataNodeLink node={origin.node} />
     </>
   );
