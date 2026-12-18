@@ -1265,7 +1265,7 @@ export type introspection_types = {
     'SchemaChangeInvalidOperationReason': { name: 'SchemaChangeInvalidOperationReason'; enumValues: 'ELEMENT_EXISTS' | 'ELEMENT_REMOVED' | 'VALUE_CHANGED'; };
     'SchemaChangeLeftOutReason': { name: 'SchemaChangeLeftOutReason'; enumValues: 'ADDED_AND_REMOVED_ON_BRANCH' | 'ADDED_AND_REMOVED_ON_DEFAULT_BRANCH' | 'ALREADY_EXISTS_ON_BRANCH' | 'ALREADY_EXISTS_ON_DEFAULT_BRANCH' | 'ALREADY_REMOVED_ON_BRANCH' | 'ALREADY_REMOVED_ON_DEFAULT_BRANCH' | 'CONFLICT_RESOLVED_FOR_BRANCH' | 'CONFLICT_RESOLVED_FOR_DEFAULT_BRANCH' | 'INCLUDED_IN_ADDITION' | 'REMOVED_ON_BRANCH' | 'REMOVED_ON_DEFAULT_BRANCH'; };
     'SchemaChangeMigrationCause': { name: 'SchemaChangeMigrationCause'; enumValues: 'DERIVED' | 'STATED'; };
-    'SchemaChangeMigrationCountUnknownReason': { name: 'SchemaChangeMigrationCountUnknownReason'; enumValues: 'ATTRIBUTE_RENAMED' | 'INHERITANCE_CHANGED' | 'KIND_REMOVED' | 'KIND_RENAMED'; };
+    'SchemaChangeMigrationCountUnknownReason': { name: 'SchemaChangeMigrationCountUnknownReason'; enumValues: 'ATTRIBUTE_ADDED_OR_REMOVED' | 'ATTRIBUTE_RENAMED' | 'INHERITANCE_CHANGED' | 'KIND_REMOVED' | 'KIND_RENAMED'; };
     'SchemaChangeMigrationStatus': { name: 'SchemaChangeMigrationStatus'; enumValues: 'APPLIED' | 'CANCELLED' | 'FAILED' | 'PLANNED' | 'ROLLED_BACK' | 'RUNNING' | 'WAITING'; };
     'SchemaChangeSource': { name: 'SchemaChangeSource'; enumValues: 'CORE_SCHEMA_UPDATE' | 'UPGRADE' | 'USER'; };
     'SchemaChangeStagedDiscardResult': { kind: 'OBJECT'; name: 'SchemaChangeStagedDiscardResult'; fields: { 'ok': { name: 'ok'; type: { kind: 'SCALAR'; name: 'Boolean'; ofType: null; } }; }; };
