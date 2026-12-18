@@ -1,0 +1,21 @@
+dev/knowledge/backend/schema-changes.md
+  s_ab7ffbe9780059::t_e0297c816546b0 70-75
+  s_ab7ffbe9780059::t_276ab1a9defd9c 512,515,517-518,535,537,539-540,542
+  s_ab7ffbe9780059::t_5af395cb202110 44-47,83,114,175,190,210,213,228,236,238-241,246-247,419
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a1a4156e8ef6291ecbbf8aefe01e851df6a925a7",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

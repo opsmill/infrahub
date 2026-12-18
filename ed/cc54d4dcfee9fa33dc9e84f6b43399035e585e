@@ -1,0 +1,33 @@
+backend/infrahub/core/schema_change/before_merge/models.py
+  s_5835a37a87d0ae::t_09ce16323f5c3a 1-119
+backend/tests/unit/core/schema_change/before_merge/helpers.py
+  s_5835a37a87d0ae::t_3a3cdfbe51735a 1-35
+backend/tests/unit/core/schema_change/before_merge/test_models.py
+  s_5835a37a87d0ae::t_2f28c0206d0d52 1-90
+backend/tests/unit/core/schema_change/before_merge/test_record_builder.py
+  s_bb76a168e1bfdc::t_c1acf25c561567 1-215
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "edcc54d4dcfee9fa33dc9e84f6b43399035e585e",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_bb76a168e1bfdc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2823d-d70b-7101-b528-459d16817caa",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

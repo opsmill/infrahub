@@ -1,0 +1,93 @@
+backend/infrahub/api/schema.py
+  s_175f2a944dde1b::t_1ddf8ef5c08d10 769
+  s_175f2a944dde1b::t_ba95ca61adb91d 371-373
+  s_175f2a944dde1b::t_eb3e770cb510d2 72
+  s_175f2a944dde1b::t_b548912f837c9e 73-75,702,770
+  s_175f2a944dde1b::t_74804858b9a0f2 65,71,92,354-370,374-378,383-384,387-390,394,421-424,426-429,451-455,457,459-464
+backend/infrahub/graphql/mutations/schema_change.py
+  s_175f2a944dde1b::t_9e222e6de453df 16
+  s_175f2a944dde1b::t_b548912f837c9e 165-168
+backend/infrahub/core/schema_change/factory.py
+  s_175f2a944dde1b::t_b548912f837c9e 315,320
+backend/tests/component/api/test_40_schema.py
+  s_175f2a944dde1b::t_ae6cbed79572be 29,1351,1354,1357,1359
+  s_175f2a944dde1b::t_08abec80a592e1 4-5,31-32,38,41,1238-1350,1352-1353,1355-1356,1358,1360-1362,1366-1434
+  s_175f2a944dde1b::t_ba95ca61adb91d 1363-1365
+backend/tests/unit/message_bus/test_refresh_registry_staged_schema.py
+  s_175f2a944dde1b::t_deaf88d29a7d42 1-70
+backend/infrahub/message_bus/messages/refresh_registry_staged_schema.py
+  s_175f2a944dde1b::t_a042f0cb59046c 1-6,12-13
+  s_175f2a944dde1b::t_c348375816980c 7-11
+backend/tests/unit/event/test_branch_action.py
+  s_175f2a944dde1b::t_b0bd88d26b2096 12-15,22,48-54
+  s_175f2a944dde1b::t_03aba38c60a9b6 55-56
+backend/tests/component/graphql/mutations/test_schema_change_staged.py
+  s_175f2a944dde1b::t_ba95ca61adb91d 520-523
+  s_175f2a944dde1b::t_ae71d581ca4d47 45-49
+  s_175f2a944dde1b::t_347d448b997083 514-519,536-537
+backend/infrahub/schema/load_applier.py
+  s_175f2a944dde1b::t_70a17d9069c701 23,91-92,95-101,104,119
+backend/tests/component/branch/test_delete_branch_staged_schema.py
+  s_175f2a944dde1b::t_94f5bacf9fd532 1-39
+backend/tests/unit/events/test_schema_change_action.py
+  s_175f2a944dde1b::t_b0bd88d26b2096 19-20,30,42,97-105
+backend/infrahub/events/schema_change_action.py
+  s_175f2a944dde1b::t_7818fb337b22a0 5-7,25-26
+  s_175f2a944dde1b::t_bc16ebc40e11f1 27
+backend/infrahub/message_bus/messages/__init__.py
+  s_175f2a944dde1b::t_a042f0cb59046c 11,25
+backend/infrahub/core/schema_change/staging/discarder.py
+  s_175f2a944dde1b::t_b548912f837c9e 10,16-18,21,44
+  s_175f2a944dde1b::t_9e222e6de453df 26
+  s_175f2a944dde1b::t_1733e1769f77dd 27
+backend/infrahub/events/branch_action.py
+  s_175f2a944dde1b::t_7818fb337b22a0 6,9,46
+backend/infrahub/core/schema_change/staging/tasks.py
+  s_175f2a944dde1b::t_70a17d9069c701 20,97
+backend/tests/unit/message_bus/test_mappings.py
+  s_175f2a944dde1b::t_a042f0cb59046c 27
+backend/tests/component/api/test_schema_stage.py
+  s_175f2a944dde1b::t_347d448b997083 40-44,134-137,156-157
+backend/tests/helpers/schema_change.py
+  s_175f2a944dde1b::t_eb3e770cb510d2 10
+  s_175f2a944dde1b::t_347d448b997083 3,26-30,34,454-471
+backend/infrahub/core/branch/delete_coordinator.py
+  s_175f2a944dde1b::t_b73be4411757fe 60
+  s_175f2a944dde1b::t_1ddf8ef5c08d10 81
+  s_175f2a944dde1b::t_70a17d9069c701 15,42,51,82
+backend/tests/unit/schema/test_load_applier.py
+  s_175f2a944dde1b::t_5c5d5251d4cdc6 23,262-270,276,288
+backend/infrahub/core/branch/tasks.py
+  s_175f2a944dde1b::t_b73be4411757fe 75
+  s_175f2a944dde1b::t_70a17d9069c701 717
+backend/infrahub/message_bus/operations/refresh/registry.py
+  s_175f2a944dde1b::t_a042f0cb59046c 1,36-45
+backend/tests/unit/core/schema_change/staging/test_discarder.py
+  s_175f2a944dde1b::t_1a4264f077b4ef 8,15,27,56-68,70-73,86,90,92-96,102-104,146-148,152,158-159
+  s_175f2a944dde1b::t_ba95ca61adb91d 149-151
+backend/tests/functional/schema_change/test_staged_schema_change.py
+  s_175f2a944dde1b::t_ba95ca61adb91d 487
+  s_175f2a944dde1b::t_627587679e8318 15,1224-1251,1258-1259
+  s_175f2a944dde1b::t_68c4fc66293e0c 3,476-486,488-494,1252-1257
+backend/tests/unit/core/branch/test_delete_coordinator.py
+  s_175f2a944dde1b::t_5c5d5251d4cdc6 12-13,51-62,67,91,120-130
+  s_175f2a944dde1b::t_050ba11447e6df 131-132
+backend/infrahub/message_bus/operations/__init__.py
+  s_175f2a944dde1b::t_a042f0cb59046c 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8a18e7ea26b9957eaa13a8107f45bbeeadaa7ac8",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

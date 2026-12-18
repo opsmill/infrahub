@@ -1,0 +1,21 @@
+backend/infrahub/core/merge/orchestrator.py
+  s_e76953468a0a75::t_ef55f28e42d0ae 265-268
+dev/knowledge/backend/schema-change-merge.md
+  s_e76953468a0a75::t_ef55f28e42d0ae 37-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1e8555ebd7dad940919b077c2651094c453b5fe3",
+  "prompts": {},
+  "sessions": {
+    "s_e76953468a0a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28a21d28-be34-4399-85a0-323c8a39f21b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

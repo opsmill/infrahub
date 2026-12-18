@@ -1,0 +1,32 @@
+docs/docs/reference/infrahub-events/schema.mdx
+  s_ab7ffbe9780059::t_a76b39257b8dc3 5-48
+frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts
+  s_ab7ffbe9780059::t_26069e8ea6bdf6 29,32,35,38,41,44,47,50,53,56,59,62,65,68,71,74,77,80,83,86,89,92,95,98,101,104,107,110,113,116,119,122,125,128,131,134,137,140,143,146,149,152,155,158,161,164,166-167,170,173,176,179,182,185,188,191,194,197,200,203,206,209,212,215,218,221,224,227,230,233,236,239,242,245,248,251,254,257,260,263,266,269,272,275,278,281,284,287,290,293,296,299,302,305,308
+schema/schema.graphql
+  s_ab7ffbe9780059::t_a76b39257b8dc3 9742-9750,9793-9853,9868-9871,9892-9901,9919-9922,9925-9928,10033-10036,10070,11203-11210,29089-29157,29216-29224,29249,29255-29256,29263-29264
+schema/openapi.json
+  s_ab7ffbe9780059::t_a76b39257b8dc3 1721-1804,11106-11151
+  s_ab7ffbe9780059::t_14aed028ffb28f 11152
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_ab7ffbe9780059::t_26069e8ea6bdf6 18760-18767,18802-18844,18859-18860,18880-18888,18904-18905,18907-18908,19009-19010,19041,20856-20859,22709-22718,40672-40726,40777-40787,40808,40814-40815,40821-40823
+frontend/app/src/shared/api/graphql/generated/graphql-env.d.ts
+  s_ab7ffbe9780059::t_26069e8ea6bdf6 705,768,773-774,776,778,780,787,823,1257-1261,1266-1267,1270
+frontend/app/src/shared/api/rest/types.generated.ts
+  s_ab7ffbe9780059::t_c4176f0603b84d 433-449,4261-4280,5876-5913
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5369ec46b74241d4a2457144062f41c5fd2106b2",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

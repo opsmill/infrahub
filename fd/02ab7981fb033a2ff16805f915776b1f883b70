@@ -1,0 +1,21 @@
+backend/infrahub/core/schema_change/staging/operation_checker.py
+  s_a35ddb2b8fd5df::t_ee855dad483409 171-176,178-179
+backend/tests/unit/core/schema_change/staging/test_operation_checker.py
+  s_a35ddb2b8fd5df::t_2591c19351d0da 81,85,448-472,478-479,483-484,490-497,504-511,518-526,531-572,580,586-587
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fd02ab7981fb033a2ff16805f915776b1f883b70",
+  "prompts": {},
+  "sessions": {
+    "s_a35ddb2b8fd5df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5a784494-4a8f-46e1-9dc1-bafb7594d094",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

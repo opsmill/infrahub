@@ -1,0 +1,31 @@
+backend/tests/unit/core/schema_change/staging/test_staged_applier.py
+  s_5835a37a87d0ae::t_3129a7a4d7ad45 293,552-553,555,704,738,839,842,846,859,888,902-967,976,981,1019,1247
+  s_5835a37a87d0ae::t_68d2be99156824 41,58,60-66,101-102,104,117,186-188,283-292,331-332,346,369,389,392-397,426-427,441,496,550,554,556-559,666,674-676,692,713,823,828,833,841,843-845,847,877,968-975,977-980,982-984,1020-1021,1248,1305-1311,1341,1359,1369,1372,1377
+backend/infrahub/core/schema_change/protocols.py
+  s_5835a37a87d0ae::t_bdd3800ad53aa1 448-449,451,460-464,466,469,472,476-479,481-482,486-491
+backend/infrahub/core/schema_change/staging/applier.py
+  s_5835a37a87d0ae::t_dd5e64d21e5cf9 140-142
+  s_5835a37a87d0ae::t_c6a04b610092d3 20-25,41,47,109-110,122-123,239,255-256,260,263-264,268,273,301,350,354,357,419-438,442-444,452-463
+backend/infrahub/core/schema_change/factory.py
+  s_5835a37a87d0ae::t_66639ba220d937 396-397
+backend/tests/component/core/schema_change/test_version_resolver.py
+  s_5835a37a87d0ae::t_973526569009a9 10,46,54-64
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_5835a37a87d0ae::t_f71a8f12733140 22,32,56-61,773,780,786-788,795,803,807-808,817-818,821,824,826-827,830-835,843-844,847,849,852,854,858,882-883,888-890,892-899,903-909,911-912,915-930
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "275e429ca41522bba97f1db10bf7928360431db0",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,39 @@
+backend/infrahub/core/schema_change/impact_repository.py
+  s_5835a37a87d0ae::t_7458cc98157451 90-91,99,102-126
+backend/infrahub/core/schema_change/protocols.py
+  s_5835a37a87d0ae::t_490fab1cb23923 214-215,221-232
+backend/infrahub/core/schema_change/queries/impact.py
+  s_5835a37a87d0ae::t_9514d9129ec680 107-111
+backend/infrahub/core/schema_change/staging/apply_planner.py
+  s_5835a37a87d0ae::t_d8abfdd80ba5cb 105
+backend/infrahub/core/schema_change/staging/calculation_submitter.py
+  s_5835a37a87d0ae::t_aa6e34a207e852 82
+backend/tests/component/core/schema_change/test_impact_repository.py
+  s_5835a37a87d0ae::t_665de0e5114bc7 390,469,536,710
+backend/tests/component/core/schema_change/test_repository.py
+  s_5835a37a87d0ae::t_ce14aac6279db6 2002,2093
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_5835a37a87d0ae::t_81408a5224749e 173-176,183-184,234-235,237-238,243,246-263,327,330
+backend/tests/unit/core/schema_change/staging/test_calculation_submitter.py
+  s_5835a37a87d0ae::t_21e2f19f05fc19 21,179,181,201,203
+backend/tests/unit/core/schema_change/staging/test_staged_applier.py
+  s_5835a37a87d0ae::t_42c6b5e8f8a283 74,471
+dev/knowledge/backend/schema-change-staging.md
+  s_5835a37a87d0ae::t_83c42c95905a51 304-310,343-349,352-356
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "147b3f39cf67a8dd78c5a778f4e2f15842980eca",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

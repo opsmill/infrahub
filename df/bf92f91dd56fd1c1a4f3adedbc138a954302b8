@@ -1,0 +1,21 @@
+backend/tests/functional/merge/test_merge_rename_refusals.py
+  s_e76953468a0a75::t_228982ca2a078f 3,116-119
+backend/tests/component/core/merge/test_merge_final_check.py
+  s_e76953468a0a75::t_146541df77bbd0 5,61-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dfbf92f91dd56fd1c1a4f3adedbc138a954302b8",
+  "prompts": {},
+  "sessions": {
+    "s_e76953468a0a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28a21d28-be34-4399-85a0-323c8a39f21b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

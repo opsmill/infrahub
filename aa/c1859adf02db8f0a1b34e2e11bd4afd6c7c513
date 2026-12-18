@@ -1,0 +1,24 @@
+backend/tests/component/trigger/test_placeholder_fingerprint_recorder.py
+  s_ae03038a2f95ca::t_b1ba52304933bb 1-25,27-90,95-102
+  s_ae03038a2f95ca::t_13f6ce3b0fd474 26,91-94
+backend/infrahub/trigger/placeholder_fingerprint_recorder.py
+  s_ae03038a2f95ca::t_b1ba52304933bb 1-116
+backend/tests/unit/trigger/test_placeholder_fingerprint_recorder.py
+  s_ae03038a2f95ca::t_b1ba52304933bb 1-158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aac1859adf02db8f0a1b34e2e11bd4afd6c7c513",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

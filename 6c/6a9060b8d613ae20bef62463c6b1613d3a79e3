@@ -1,0 +1,21 @@
+changelog/+testcontainers-stack-values.fixed.md
+  s_6c95c7b98dcf6d::t_42e2da006b1e35 1
+python_testcontainers/infrahub_testcontainers/container.py
+  s_6c95c7b98dcf6d::t_1d131bdb5f51f6 195-197,199,209
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6c6a9060b8d613ae20bef62463c6b1613d3a79e3",
+  "prompts": {},
+  "sessions": {
+    "s_6c95c7b98dcf6d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e52c963-26fe-4420-a7cd-46bc3283b1b1",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

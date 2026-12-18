@@ -1,0 +1,35 @@
+backend/tests/adapters/workflow.py
+  s_ab7ffbe9780059::t_484990c46549e8 3,162-185
+  s_ab7ffbe9780059::t_dd9ffea57fb6df 186-187
+backend/tests/unit/core/schema_change/staging/test_calculation_submitter.py
+  s_ab7ffbe9780059::t_484990c46549e8 1-132
+backend/infrahub/core/schema_change/staging/calculation_submitter.py
+  s_ab7ffbe9780059::t_7b947f774de326 5,29-30,36,39-46,56-60
+backend/tests/component/api/test_schema_stage.py
+  s_ab7ffbe9780059::t_38821af809544b 7,48-52,260
+  s_ab7ffbe9780059::t_e09e30fbcde734 1-6,8-47,53-141,147-149,153-166,170-259,261-275
+  s_ab7ffbe9780059::t_6a63078e0ded20 168
+  s_ab7ffbe9780059::t_6b4082aac3ba9d 167
+  s_ab7ffbe9780059::t_1fb3dec54ee49d 142-146,150-152,169
+backend/infrahub/api/schema.py
+  s_ab7ffbe9780059::t_0cbad710d25711 57,64-65,94,267-301,554-555,571-572,612-621,631-633,655-656,668-669,679-687,695,709,730-731,738-739
+backend/tests/helpers/schema_load.py
+  s_ab7ffbe9780059::t_e09e30fbcde734 3,13,23,37-65
+  s_ab7ffbe9780059::t_78e5b37f2f8d64 66-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7fa6cc01d200be5c497836ae40e44c73620750f4",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+backend/tests/unit/core/schema_change/staging/test_recalculator.py
+  s_5835a37a87d0ae::t_c3ab79fcfe30d6 1-187
+backend/infrahub/core/schema_change/factory.py
+  s_5835a37a87d0ae::t_30bb35def59f40 70,344-352
+backend/infrahub/core/schema_change/staging/recalculator.py
+  s_5835a37a87d0ae::t_b7c694f82d4331 1-51
+backend/infrahub/exceptions.py
+  s_5835a37a87d0ae::t_285ae431f1ca04 644-657
+backend/infrahub/graphql/mutations/schema_change.py
+  s_5835a37a87d0ae::t_e7d5c327e06179 12,79-82,120-121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "363e4dda4fd31131a64aa2fc09ba9ff6d3342804",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

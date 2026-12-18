@@ -1,0 +1,26 @@
+backend/infrahub/core/schema_change/kind_node_change_repository.py
+  s_0863e57f4ba47c::t_b6c4a386504e2c 52-53
+  s_0863e57f4ba47c::t_01ed681d9b5616 99
+  s_0863e57f4ba47c::t_1b9f363b40d7ef 146
+dev/knowledge/backend/schema-change-merge.md
+  s_0863e57f4ba47c::t_8dab321c02fea7 117-118
+backend/tests/component/core/merge/test_merge_of_changes_to_nodes_of_a_renamed_kind.py
+  s_0863e57f4ba47c::t_6fa1bbff3104a9 224-226,306,323-324,339-346,389,391
+  s_0863e57f4ba47c::t_7a05ec34c2eafd 362-366
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2f394bc56a2c1df29bed5e9e112131a2cf347fc6",
+  "prompts": {},
+  "sessions": {
+    "s_0863e57f4ba47c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "76e5bdf7-d3b9-48ce-ac56-29c48d5624d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

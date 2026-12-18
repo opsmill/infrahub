@@ -1,0 +1,21 @@
+dev/guidelines/backend/testing.md
+  s_3faa8049e4532d::t_451f776bc72cad 154-158
+dev/knowledge/backend/testing.md
+  s_3faa8049e4532d::t_2b759dcefeb6fe 190-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "143177848e2ceef75e7ab6c34650595e2909d2bc",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

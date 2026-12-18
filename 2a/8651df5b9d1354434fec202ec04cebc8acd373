@@ -1,0 +1,48 @@
+backend/infrahub/api/schema.py
+  s_175f2a944dde1b::t_c333347995888a 61,63,87,92,204-208,617-668,671-692,704,724-731,734-737
+dev/knowledge/backend/schema-change-staging.md
+  s_175f2a944dde1b::t_6f2c484c830995 16-20,32-37,43-45,57-59
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_175f2a944dde1b::t_dcd82669c98a04 29-30
+  s_175f2a944dde1b::t_fa07822495b774 17-18,38,42,274-314
+  s_175f2a944dde1b::t_4b2d91050a6ceb 315-316
+docs/docs/schema/stage-a-schema-change.mdx
+  s_175f2a944dde1b::t_6f2c484c830995 79,83,88
+schema/openapi.json
+  s_175f2a944dde1b::t_734603fbcd187c 11138
+backend/tests/unit/core/schema_change/staging/test_stager.py
+  s_175f2a944dde1b::t_0f7b45a926551b 1-49,52-204
+  s_175f2a944dde1b::t_feab9b67e5e70a 50-51
+backend/infrahub/core/schema_change/staging/stager.py
+  s_175f2a944dde1b::t_0742191058aabe 1-52,54-69,71-126,129-130
+  s_175f2a944dde1b::t_e3081e4447fbec 53,127
+  s_175f2a944dde1b::t_9e128eb5a7b4dd 128
+  s_175f2a944dde1b::t_dcd82669c98a04 70
+backend/tests/component/api/test_schema_stage.py
+  s_175f2a944dde1b::t_142b9602b7219a 13,27,82,84-97
+backend/infrahub/core/schema_change/factory.py
+  s_175f2a944dde1b::t_f5663da62454c0 57,67,75,285-301
+backend/infrahub/exceptions.py
+  s_175f2a944dde1b::t_5197682fc8ea65 596-610
+backend/infrahub/core/schema_change/protocols.py
+  s_175f2a944dde1b::t_5197682fc8ea65 19-20,38,42,164-187
+  s_175f2a944dde1b::t_2ced49887834e5 188-189
+frontend/app/src/shared/api/rest/types.generated.ts
+  s_175f2a944dde1b::t_e64174110af010 4273
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2a8651df5b9d1354434fec202ec04cebc8acd373",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

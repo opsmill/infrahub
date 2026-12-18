@@ -1,0 +1,39 @@
+backend/infrahub/lock.py
+  s_5835a37a87d0ae::t_cca19cb0547375 477-482
+  s_36d0b42959fed2::t_8ffb5f948d1974 597,619
+backend/tests/unit/test_lock.py
+  s_5835a37a87d0ae::t_817384620592f5 542-560
+  s_5835a37a87d0ae::t_5794500069db8c 1
+backend/tests/adapters/lock/registry.py
+  s_5835a37a87d0ae::t_6a50c5afc34b15 122,129
+backend/tests/component/core/merge/test_rollback_handler.py
+  s_5835a37a87d0ae::t_41ce00422327e5 46
+backend/tests/component/services/adapters/redis/test_lock_ttl.py
+  s_5835a37a87d0ae::t_5d379514d56532 54
+backend/tests/unit/test_lock_shared.py
+  s_5835a37a87d0ae::t_be8cec20d3fcd3 571
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e722196a4e66fbd9584f2761ffb8db1c2ee8bdb",
+  "prompts": {},
+  "sessions": {
+    "s_36d0b42959fed2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aabc8573b7a62edef",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

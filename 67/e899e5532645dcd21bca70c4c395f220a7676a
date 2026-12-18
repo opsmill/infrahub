@@ -1,0 +1,21 @@
+tasks/__init__.py
+  s_3faa8049e4532d::t_185eaa50fa7f4d 31,37
+tasks/main.py
+  s_3faa8049e4532d::t_b969329241b4f7 8-9,27,45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "67e899e5532645dcd21bca70c4c395f220a7676a",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

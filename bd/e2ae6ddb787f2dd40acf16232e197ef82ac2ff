@@ -1,0 +1,20 @@
+dev/specs/ifc-2167-placeholder-automations/tasks.md
+  s_2d5df177ae1b66::t_be2f2fa66cb74e 71
+  s_2d5df177ae1b66::t_0cbe5ead241880 1-70,72-358
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bde2ae6ddb787f2dd40acf16232e197ef82ac2ff",
+  "prompts": {},
+  "sessions": {
+    "s_2d5df177ae1b66": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9634cc10-cafe-45d3-92ff-28fd57cf32ec",
+        "model": "unknown"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

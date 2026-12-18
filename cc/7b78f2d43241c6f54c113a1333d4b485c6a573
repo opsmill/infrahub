@@ -1,0 +1,37 @@
+backend/infrahub/core/schema_change/constants.py
+  s_3faa8049e4532d::t_ffcbb012600c4c 154-180
+backend/infrahub/core/schema_change/cypher_names.py
+  s_3faa8049e4532d::t_ec69d7f46671b4 16
+backend/infrahub/core/schema_change/enums.py
+  s_3faa8049e4532d::t_fb0019036ee733 68-70,114,167-169
+backend/infrahub/core/schema_change/models.py
+  s_3faa8049e4532d::t_ea98f2928dc20a 7-13,140-148,300-304,306-312,342,357-378
+backend/infrahub/core/schema_change/queries/applied.py
+  s_3faa8049e4532d::t_b26e463e998fb4 18-52
+backend/infrahub/core/schema_change/record_serializer.py
+  s_3faa8049e4532d::t_1e282a399c61c4 290,315,476,487-488,508,519-520
+backend/infrahub/core/schema_change/repository.py
+  s_3faa8049e4532d::t_4fbbb31fa2eb5a 30,704-709
+backend/tests/component/core/schema_change/test_repository.py
+  s_3faa8049e4532d::t_6e60c7707fee30 951-959,1388
+backend/tests/unit/core/schema_change/test_models.py
+  s_3faa8049e4532d::t_b9afae88815831 3,15-22,33-35,50-51,54,68,71,74,78,86,123-183,285-333,473-532
+backend/tests/unit/core/schema_change/test_record_serializer.py
+  s_3faa8049e4532d::t_288f773c06fdc8 926,936,980,997
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cc7b78f2d43241c6f54c113a1333d4b485c6a573",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

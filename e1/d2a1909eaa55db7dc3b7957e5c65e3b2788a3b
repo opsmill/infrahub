@@ -1,0 +1,41 @@
+backend/infrahub/core/schema_change/staging/operation_checker.py
+  s_a35ddb2b8fd5df::t_ca2a74a8223581 171-176,178-179
+backend/infrahub/core/models.py
+  s_a35ddb2b8fd5df::t_ede4c7f6559cb4 134-135
+backend/infrahub/core/schema_change/staging/calculation_submitter.py
+  s_a35ddb2b8fd5df::t_4bcd25378a26a6 8,41-42,97,100,102,105-106,108-110,114-115
+backend/infrahub/exceptions.py
+  s_a35ddb2b8fd5df::t_50da82c197e3c3 3,630-656,662,665,667-668,672-675
+backend/infrahub/lock.py
+  s_a35ddb2b8fd5df::t_9984859835c1bf 205
+backend/infrahub/tasks/registry.py
+  s_a35ddb2b8fd5df::t_9cbd853c9a1614 87-88
+backend/tests/unit/core/schema_change/staging/test_calculation_submitter.py
+  s_a35ddb2b8fd5df::t_c5ea53adeb182d 38-41,59-62,66,106-112,118-135,148-149
+backend/tests/unit/core/schema_change/staging/test_operation_checker.py
+  s_a35ddb2b8fd5df::t_d0b26b6af5d2d5 81,85,448-472,478-479,483-484,490-497,504-511,518-526,531-572,580,586-587
+backend/tests/unit/core/test_models.py
+  s_a35ddb2b8fd5df::t_f5c8f94d701a7f 77-92
+dev/knowledge/backend/schema-change-staging.md
+  s_a35ddb2b8fd5df::t_36b53c76920aa3 71-77,97,99-106
+dev/knowledge/backend/schema-changes.md
+  s_a35ddb2b8fd5df::t_9ca54b2ea404e3 43-52
+dev/specs/ifc-3621-stage-schema-changes/research.md
+  s_a35ddb2b8fd5df::t_941e7768c0df19 111-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e1d2a1909eaa55db7dc3b7957e5c65e3b2788a3b",
+  "prompts": {},
+  "sessions": {
+    "s_a35ddb2b8fd5df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5a784494-4a8f-46e1-9dc1-bafb7594d094",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+.agents/rules/python-naming.md
+  s_a8c6dd57810f08::t_68c91a10d7159f 1-15
+dev/guidelines/backend/python.md
+  s_a8c6dd57810f08::t_0065febdba7236 365-396
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "df15767c0976c67b69d253600f368a60a6f87d9f",
+  "prompts": {},
+  "sessions": {
+    "s_a8c6dd57810f08": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7a6b2ae7-21c1-4940-971e-ea696558dfdf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

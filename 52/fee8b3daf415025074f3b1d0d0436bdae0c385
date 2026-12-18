@@ -1,0 +1,21 @@
+backend/infrahub/graphql/mutations/branch.py
+  s_e76953468a0a75::t_bd56504eb57d83 395-396
+backend/tests/component/graphql/mutations/test_branch.py
+  s_e76953468a0a75::t_03a068afb1cc1e 731-759
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "52fee8b3daf415025074f3b1d0d0436bdae0c385",
+  "prompts": {},
+  "sessions": {
+    "s_e76953468a0a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28a21d28-be34-4399-85a0-323c8a39f21b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

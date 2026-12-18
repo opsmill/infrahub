@@ -1,0 +1,75 @@
+backend/infrahub/api/schema.py
+  s_5835a37a87d0ae::t_b14b315c48bb17 57,471-475
+backend/infrahub/cli/db.py
+  s_5835a37a87d0ae::t_348ac0b240c6a4 69-73,1164-1166
+backend/infrahub/core/branch/tasks.py
+  s_5835a37a87d0ae::t_20250a4222ceb9 320-322
+backend/infrahub/core/merge/builder.py
+  s_5835a37a87d0ae::t_7321175f08233e 235-237
+backend/infrahub/core/migrations/schema/scheduler.py
+  s_5835a37a87d0ae::t_d26b549390dee9 92-93,114-131
+backend/infrahub/core/schema/migration_runner.py
+  s_5835a37a87d0ae::t_af29c777bd183c 4,6,8,34-39,46-51,61,63,84-88,107-114,119,130-138
+backend/infrahub/core/schema_change/application_migration_recorder.py
+  s_5835a37a87d0ae::t_a9145841f7dc39 4,6,9,22,32,36,38-39,48,50,52-62,64,66-78,80-103,106,110-111,114-117
+backend/infrahub/core/schema_change/constants.py
+  s_5835a37a87d0ae::t_2049d12b9fb488 90-91
+backend/infrahub/core/schema_change/migration_recorder.py
+  s_5835a37a87d0ae::t_ab38cc95a7ebb5 17-18
+backend/infrahub/core/schema_change/queries/migration.py
+  s_5835a37a87d0ae::t_0a6d4a8c8b8690 8,99-102,107,126,129-130,133-174,179-186
+backend/infrahub/core/schema_change/repository.py
+  s_5835a37a87d0ae::t_5e903eefa0458b 42,633-634,636-639,650-656
+backend/infrahub/core/schema_change/staging/tasks.py
+  s_5835a37a87d0ae::t_1f7293402c6912 15-19,87-91
+backend/infrahub/exceptions.py
+  s_5835a37a87d0ae::t_d0f4fb164e9fbc 603-614
+backend/tests/adapters/migration_recorder.py
+  s_5835a37a87d0ae::t_70a903b3778940 7,57-88
+backend/tests/component/core/schema/test_schema_update_migrations.py
+  s_5835a37a87d0ae::t_ac5e8e14910a23 18,189-191
+backend/tests/component/core/schema_change/staging/test_queued_apply_migrations.py
+  s_5835a37a87d0ae::t_bac5a403d137a0 1-191
+backend/tests/component/core/schema_change/test_merge_application_repository.py
+  s_5835a37a87d0ae::t_d6d4857bcaafed 1288-1289,1300-1301
+backend/tests/component/core/schema_manager/test_schema_rollback.py
+  s_5835a37a87d0ae::t_b6e8eb13e1f3f1 21,444-448
+backend/tests/helpers/schema_load.py
+  s_5835a37a87d0ae::t_d425c4b9803d21 14-18,37-39
+backend/tests/unit/core/merge/test_schema_step_applier.py
+  s_5835a37a87d0ae::t_75cbcf55f0136f 42,284-288
+backend/tests/unit/core/migrations/schema/test_runner.py
+  s_5835a37a87d0ae::t_0d003f953f06a2 16,21,37,328-342
+backend/tests/unit/core/migrations/schema/test_scheduler.py
+  s_5835a37a87d0ae::t_e77e39fce7a3ab 98-115
+backend/tests/unit/core/schema/test_migration_runner.py
+  s_5835a37a87d0ae::t_f8d5d41f4f737c 3-4,20,22,25-29,34,119-121,159-161,170,172-175,180-281,287,300-304,309-311
+backend/tests/unit/core/schema_change/helpers.py
+  s_5835a37a87d0ae::t_5c981622707c92 38,674,686-691,695-696,699,704-707,717,731
+backend/tests/unit/core/schema_change/replay/test_step_runner.py
+  s_5835a37a87d0ae::t_a3c9f755a8768b 30,163-165,328-330
+backend/tests/unit/core/schema_change/test_migration_recorder.py
+  s_5835a37a87d0ae::t_eb057f89bc2f05 5,14,16,20,22,27-29,34-37,50-55,59-82,84,86,89-93,97-99,102,105-113,119,126,136,140,143,150-185,208,220,225,274
+dev/knowledge/backend/schema-change-apply.md
+  s_5835a37a87d0ae::t_92c061c9b80de4 274-278
+dev/knowledge/backend/schema-change-recording.md
+  s_5835a37a87d0ae::t_c908e47c747ff9 19-22,31-57,229-232,269-272
+docs/docs/schema/stage-a-schema-change.mdx
+  s_5835a37a87d0ae::t_42ace127c02aaa 446,450-451
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "19058bec63d5b926b2ff111a3e6f35ef160d3b38",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

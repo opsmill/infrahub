@@ -1,0 +1,41 @@
+backend/infrahub/core/schema_change/staging/branch_schema_reader.py
+  s_5835a37a87d0ae::t_4005e2aa587134 8-12,48,69-70,75-88
+  s_5835a37a87d0ae::t_9537cdc7732e8b 89
+backend/infrahub/core/schema_change/protocols.py
+  s_5835a37a87d0ae::t_4005e2aa587134 349-361
+backend/infrahub/core/schema_change/staging/staged_schema.py
+  s_5835a37a87d0ae::t_4005e2aa587134 18,35,116,123
+dev/knowledge/backend/schema-change-staging.md
+  s_5835a37a87d0ae::t_4658d000afa566 134-138
+backend/tests/component/core/schema_change/staging/test_branch_schema_reader.py
+  s_5835a37a87d0ae::t_102dde85c1d076 85-93,104
+dev/knowledge/backend/schema-change-staged-view.md
+  s_5835a37a87d0ae::t_4658d000afa566 31
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_5835a37a87d0ae::t_806dd9a2724bd2 13
+  s_5835a37a87d0ae::t_4005e2aa587134 610,626-632
+backend/tests/benchmark/intensive/test_staged_schema_reads.py
+  s_5835a37a87d0ae::t_0809f68fdbd6e6 47
+dev/specs/ifc-3621-stage-schema-changes/contracts/internal-interfaces.md
+  s_5835a37a87d0ae::t_d2ac1f98e7e3ac 243-247,257-261
+dev/specs/ifc-3621-stage-schema-changes/research.md
+  s_5835a37a87d0ae::t_bb4a1e0e3b05fd 214-218,751
+dev/specs/ifc-3621-stage-schema-changes/tasks.md
+  s_5835a37a87d0ae::t_3b69ce7da27087 342,351
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9a3062c8d6fb284af0c4ba06998ba91ab80e321e",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

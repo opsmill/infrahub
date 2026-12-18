@@ -1,0 +1,29 @@
+backend/infrahub/core/merge/failure_identifier.py
+  s_e76953468a0a75::t_14b99eebf49118 157,173-174,186-188
+  s_e76953468a0a75::t_f57d2585ade363 189
+backend/tests/component/core/merge/test_failure_detection.py
+  s_e76953468a0a75::t_cda84f91dc0b6c 173-230
+  s_e76953468a0a75::t_660cee8b46baf3 172
+dev/knowledge/backend/branch-status.md
+  s_e76953468a0a75::t_dac7e41fbedcd0 31
+dev/knowledge/backend/merge-failure-recovery.md
+  s_e76953468a0a75::t_c5856215600713 74-76
+dev/knowledge/backend/schema-change-merge.md
+  s_e76953468a0a75::t_d871744924017c 266-267
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a1352a26709b0616be5f2fea0de2bf93701a73e0",
+  "prompts": {},
+  "sessions": {
+    "s_e76953468a0a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28a21d28-be34-4399-85a0-323c8a39f21b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

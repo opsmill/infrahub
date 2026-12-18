@@ -1,0 +1,65 @@
+backend/AGENTS.md
+  s_175f2a944dde1b::t_4650e01be0ca06 140
+backend/infrahub/core/branch/tasks.py
+  s_175f2a944dde1b::t_b0b78fd64aa19b 590,594,620
+backend/infrahub/core/schema_change/constants.py
+  s_175f2a944dde1b::t_e00e06c693fc46 56,61,63,65-71
+backend/infrahub/core/schema_change/staging/guard.py
+  s_175f2a944dde1b::t_b7ccf65f1bf37c 6-7,17,23,33-34,36-43,49
+backend/infrahub/graphql/mutations/branch.py
+  s_175f2a944dde1b::t_5e4eb3ee4e6da4 404,410,417
+backend/infrahub/graphql/mutations/proposed_change.py
+  s_175f2a944dde1b::t_95d0749533b9ed 198,538-539
+backend/infrahub/graphql/mutations/tasks.py
+  s_175f2a944dde1b::t_c6de11049586ee 13,20
+backend/infrahub/proposed_change/tasks.py
+  s_175f2a944dde1b::t_ef79c82eb51e67 248
+backend/tests/component/core/merge/test_merge_of_a_branch_with_a_staged_schema_change.py
+  s_175f2a944dde1b::t_f35c7318f6f5b0 43,54,85,122,125-128,130
+backend/tests/component/graphql/mutations/test_staged_schema_change_guard.py
+  s_175f2a944dde1b::t_ea8f2eacd10ae1 44,46-50,59-60,66-67,197,201,207,216-217,220,337,340,342,355-357,359,361,364
+backend/tests/unit/core/schema_change/staging/test_guard.py
+  s_175f2a944dde1b::t_5e6ee8274f06cf 23,25-29,78-86,88-89,91-92
+dev/knowledge/backend/branch-status.md
+  s_175f2a944dde1b::t_010fff53440d31 101
+dev/knowledge/backend/schema-change-apply.md
+  s_175f2a944dde1b::t_58861c035e3393 157-162,167-169,172-182
+dev/specs/ifc-3621-stage-schema-changes/contracts/internal-interfaces.md
+  s_175f2a944dde1b::t_3637645d6b4083 517-518,521-529,708-715
+dev/specs/ifc-3621-stage-schema-changes/contracts/rest-api.md
+  s_175f2a944dde1b::t_544657271397e1 88-89
+dev/specs/ifc-3621-stage-schema-changes/contracts/staged-schema-change.graphql
+  s_175f2a944dde1b::t_a30466003d0068 1,212-222,226
+dev/specs/ifc-3621-stage-schema-changes/plan.md
+  s_175f2a944dde1b::t_2e5bc48e16b3d4 39-41,103,116-119,180-181,239-240
+dev/specs/ifc-3621-stage-schema-changes/quickstart.md
+  s_175f2a944dde1b::t_f280126907d5b6 167-168,172-174,189-190
+dev/specs/ifc-3621-stage-schema-changes/research.md
+  s_175f2a944dde1b::t_279fbbd991d295 557-591,608,625-627,629,639-656,809,1083-1084,1125-1127
+dev/specs/ifc-3621-stage-schema-changes/spec.md
+  s_175f2a944dde1b::t_5ee510e0450592 90-92,109-111,378,381-409,554-555,576-577,589
+dev/specs/ifc-3621-stage-schema-changes/tasks.md
+  s_175f2a944dde1b::t_42fd439cca386b 278-279,289,292,296,311,382-383
+docs/docs/branches/merge.mdx
+  s_175f2a944dde1b::t_3a4e1104b7e628 29
+docs/docs/schema/stage-a-schema-change.mdx
+  s_175f2a944dde1b::t_97a4c82d6d172b 11,527-545,554,560-562,570,598
+schema/schema.graphql
+  s_175f2a944dde1b::t_b462d02f9df9a3 10529,10980
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "309e1acd57ecf5ba3dc5bdcc0d18ea53de71fbb9",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

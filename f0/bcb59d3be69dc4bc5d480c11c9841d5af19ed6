@@ -1,0 +1,28 @@
+backend/tests/unit/core/schema_change/test_cause_matrix.py
+  s_3faa8049e4532d::t_2c15507aeb3ded 309,311,314-316
+  s_860b3601dc887b::t_0451705cf97979 309,311,314-316
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f0bcb59d3be69dc4bc5d480c11c9841d5af19ed6",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_860b3601dc887b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2828d-95e2-7950-b71e-0298fd6aedc5",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

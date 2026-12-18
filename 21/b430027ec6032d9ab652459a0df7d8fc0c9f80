@@ -1,0 +1,39 @@
+backend/infrahub/core/merge/builder.py
+  s_419ba15eaf45b9::t_d5615b8bb6c47c 32-33,38,89,106-107
+backend/infrahub/core/schema_change/before_merge/protocols.py
+  s_419ba15eaf45b9::t_9f6e54895f9c76 11-16,23,94-121
+backend/infrahub/core/schema_change/before_merge/runner.py
+  s_419ba15eaf45b9::t_eb415094861f46 1-167
+backend/infrahub/core/schema_change/before_merge/state_reader.py
+  s_419ba15eaf45b9::t_b0ffb52923bf65 36
+backend/infrahub/core/schema_change/before_merge/tasks.py
+  s_419ba15eaf45b9::t_1903772352de2a 1-28
+backend/infrahub/core/schema_change/constants.py
+  s_419ba15eaf45b9::t_1c325edb55638f 173
+backend/infrahub/core/schema_change/factory.py
+  s_419ba15eaf45b9::t_eccf8184b70031 6-11,15,23,25,33,49,69,96-98,103,124,205-276
+backend/infrahub/workflows/catalogue.py
+  s_419ba15eaf45b9::t_07a68427b59bec 71-77,841
+backend/tests/component/core/schema_change/before_merge/test_tasks.py
+  s_419ba15eaf45b9::t_70b76f2f7f3f12 1-75
+backend/tests/unit/core/schema_change/before_merge/helpers.py
+  s_419ba15eaf45b9::t_94e68ac02114f3 8-14,17,20,28-29,168-237
+backend/tests/unit/core/schema_change/before_merge/test_runner.py
+  s_419ba15eaf45b9::t_e7e3344a58365d 1-179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "21b430027ec6032d9ab652459a0df7d8fc0c9f80",
+  "prompts": {},
+  "sessions": {
+    "s_419ba15eaf45b9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a282c7-f8a6-76d3-9a2a-68e1ebc9fbab",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

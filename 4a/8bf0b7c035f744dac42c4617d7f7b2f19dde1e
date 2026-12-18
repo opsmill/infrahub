@@ -1,0 +1,19 @@
+backend/tests/unit/core/schema_change/test_cause_matrix.py
+  s_860b3601dc887b::t_0451705cf97979 309,311,314-316
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4a8bf0b7c035f744dac42c4617d7f7b2f19dde1e",
+  "prompts": {},
+  "sessions": {
+    "s_860b3601dc887b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2828d-95e2-7950-b71e-0298fd6aedc5",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

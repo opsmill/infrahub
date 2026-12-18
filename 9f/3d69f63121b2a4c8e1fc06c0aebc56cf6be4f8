@@ -1,0 +1,26 @@
+backend/tests/component/core/constraint_validators/helpers.py
+  s_e76953468a0a75::t_1727befc1c3053 15,46-53,63-69
+  s_e76953468a0a75::t_1966145e859428 70-73
+backend/tests/component/core/constraint_validators/test_task_schema_validate_migrations.py
+  s_e76953468a0a75::t_1727befc1c3053 13-17,91-119
+  s_e76953468a0a75::t_532f1548b113f9 120
+backend/infrahub/core/validators/tasks.py
+  s_e76953468a0a75::t_c5b2cfcc14690d 62,71-72
+  s_e76953468a0a75::t_a9e41375da38da 12,46,57-61,63-70,73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9f3d69f63121b2a4c8e1fc06c0aebc56cf6be4f8",
+  "prompts": {},
+  "sessions": {
+    "s_e76953468a0a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28a21d28-be34-4399-85a0-323c8a39f21b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

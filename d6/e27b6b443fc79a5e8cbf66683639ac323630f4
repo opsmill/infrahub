@@ -1,0 +1,23 @@
+backend/infrahub/core/migrations/schema/scheduler.py
+  s_5835a37a87d0ae::t_9f7956b3e32507 45,84,86-87,93,116-118,124-125
+backend/tests/unit/core/migrations/schema/test_runner.py
+  s_5835a37a87d0ae::t_62670981c72e91 39,87-88,93,106
+backend/tests/unit/core/migrations/schema/test_scheduler.py
+  s_5835a37a87d0ae::t_d623637009d710 16-18,45,47-50,58,88-90,92,102-113,115-119,121-133,145-151,282-283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d6e27b6b443fc79a5e8cbf66683639ac323630f4",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

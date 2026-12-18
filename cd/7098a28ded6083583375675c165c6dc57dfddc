@@ -1,0 +1,46 @@
+backend/infrahub/locks/cleaner.py
+  s_175f2a944dde1b::t_b6f919952c9e2b 42-54
+backend/tests/unit/locks/test_cleaner.py
+  s_175f2a944dde1b::t_b6f919952c9e2b 15,55-70
+backend/infrahub/cli/recover.py
+  s_175f2a944dde1b::t_93dd45fb4169d3 187,190,197-200,210-212,214-215,217-222,226-227
+backend/tests/component/cli/test_recover_apply.py
+  s_175f2a944dde1b::t_b86a9011efe9da 14,17-18,29-32,44,59-60,86-87,97,122,124,126-127,129-145,147-149
+  s_175f2a944dde1b::t_8aa42401dac9c4 125,128,146,150
+backend/tests/component/core/schema_change/helpers.py
+  s_175f2a944dde1b::t_b99761050d91ff 787-789,795-796,798
+backend/infrahub/core/schema_change/constants.py
+  s_175f2a944dde1b::t_b9bc962c977f53 70,77-92
+backend/infrahub/core/schema_change/staging/apply_recoverer.py
+  s_175f2a944dde1b::t_93dd45fb4169d3 132
+  s_175f2a944dde1b::t_81b957d4b078a8 13,16-17,22,49-58,73-80,85-87,119,129,131,136-137,139,142-143,148-149,151,153,178,187,190,192,199-200,202-203,211,215-225,228-238,245-271
+  s_175f2a944dde1b::t_4be20fd939f017 130
+  s_175f2a944dde1b::t_9294d26eea861f 272
+backend/tests/unit/core/schema_change/staging/test_apply_recovery_report.py
+  s_175f2a944dde1b::t_5912fab4775765 1-60
+backend/tests/component/core/schema_change/staging/test_apply_recoverer.py
+  s_175f2a944dde1b::t_37574167de7f24 52-53,57-58,71,75,99-100,111,171,197,204,308-311,350,390,418,443,445-447,459-461,466,483,486-488,499-501,506,517,520-522,533,552,555,577,595-597,615
+  s_175f2a944dde1b::t_1d1557191493db 19-20,24
+  s_175f2a944dde1b::t_21279138f28b83 29,40,527-532,534-551,553-554,556-576,578-594,598-614,616-633
+backend/tests/component/core/schema_change/staging/helpers.py
+  s_175f2a944dde1b::t_b99761050d91ff 12,15-16,20,91-92,94-97,99-104
+  s_175f2a944dde1b::t_43f610353dd0d6 6
+backend/tests/component/core/merge/helpers.py
+  s_175f2a944dde1b::t_b99761050d91ff 488
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cd7098a28ded6083583375675c165c6dc57dfddc",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

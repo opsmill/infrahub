@@ -1,0 +1,23 @@
+backend/infrahub/core/branch/data_deleter.py
+  s_768c87ba8b21e9::t_65b6437e801f48 17,111-112,118,121-125
+backend/infrahub/core/query/template_fingerprint.py
+  s_768c87ba8b21e9::t_59bfdea99121ee 155-170
+backend/tests/component/branch/test_template_fingerprint_cleanup.py
+  s_768c87ba8b21e9::t_1f0e3a73a77684 1-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b23e56a015ebce47bb36720df965b5860d6c4000",
+  "prompts": {},
+  "sessions": {
+    "s_768c87ba8b21e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43b4b1f8-0665-474a-8bac-570ce4b8f6b2",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

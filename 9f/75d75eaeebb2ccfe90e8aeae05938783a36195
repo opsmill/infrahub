@@ -1,0 +1,24 @@
+backend/infrahub/core/schema_change/staging/migration_counter.py
+  s_ab7ffbe9780059::t_50fd4dac17786b 31-32,37-38
+backend/tests/component/core/schema_change/staging/test_data_change_counter.py
+  s_ab7ffbe9780059::t_17eaae294c12ad 129
+  s_ab7ffbe9780059::t_a1ba679993cce5 5,15,18,26-29,38-40,42,49,68,74,79-80,91,93,95-97,100-116,118,122-123,130-137,161-162,164-169,171-176
+backend/tests/component/core/schema_change/staging/test_migration_counter.py
+  s_ab7ffbe9780059::t_50fd4dac17786b 10,166-168,170,184,187-198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9f75d75eaeebb2ccfe90e8aeae05938783a36195",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

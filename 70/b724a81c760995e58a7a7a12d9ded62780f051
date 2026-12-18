@@ -1,0 +1,26 @@
+dev/knowledge/backend/schema-change-merge.md
+  s_175f2a944dde1b::t_bbee2f7634c8f7 3,312-313
+backend/AGENTS.md
+  s_175f2a944dde1b::t_bbee2f7634c8f7 138
+dev/knowledge/backend/schema-changes.md
+  s_175f2a944dde1b::t_bbee2f7634c8f7 13-15,47-49,53,74-77,117-118
+dev/knowledge/backend/schema-change-staging.md
+  s_175f2a944dde1b::t_a5e96f001e1df5 106-107
+  s_175f2a944dde1b::t_51f5800e71a1cf 3,6-105,108-154,158-159,179,200-201,209,217-227
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "70b724a81c760995e58a7a7a12d9ded62780f051",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
