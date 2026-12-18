@@ -1,16 +1,14 @@
+from __future__ import annotations
+
 import ipaddress
-from collections.abc import Iterable
 from ipaddress import IPv4Interface, IPv6Interface
 from typing import TYPE_CHECKING, Any, Self
 
 from graphene import InputObjectType, Mutation
-from graphql import GraphQLResolveInfo
 
 from infrahub import lock
 from infrahub.core import registry
-from infrahub.core.branch import Branch
 from infrahub.core.constants import NODE_METADATA_PREFIX, InfrahubKind, MetadataOptions
-from infrahub.core.file_processor import FileUploadProcessor
 from infrahub.core.ipam.reconciler import IpamReconciler
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
@@ -35,11 +33,18 @@ from .main import (
     check_delete,
     create_node_with_owners,
 )
-from .node_getter.by_default_filter import MutationNodeGetterByDefaultFilter
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from graphql import GraphQLResolveInfo
+
+    from infrahub.core.branch import Branch
+    from infrahub.core.file_processor import FileUploadProcessor
     from infrahub.graphql.initialization import GraphqlContext
     from infrahub.permissions.manager import PermissionManager
+
+    from .node_getter.by_default_filter import MutationNodeGetterByDefaultFilter
 
 log = get_logger()
 
@@ -124,7 +129,7 @@ class InfrahubIPNamespaceMutation(InfrahubMutationMixin, Mutation):
         super().__init_subclass_with_meta__(_meta=_meta, **options)
 
     @classmethod
-    async def _delete_obj(cls, graphql_context: "GraphqlContext", branch: Branch, obj: Node) -> list[Node]:
+    async def _delete_obj(cls, graphql_context: GraphqlContext, branch: Branch, obj: Node) -> list[Node]:
         if obj.get_id() == registry.default_ipnamespace:
             raise ValidationError(input_value="Cannot delete default IPAM namespace")
 
@@ -166,7 +171,7 @@ class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
         ip_address: IPv4Interface | ipaddress.IPv6Interface,
         namespace_id: str,
         owners_user_id: str,
-        permissions: "PermissionManager | None",
+        permissions: PermissionManager | None,
         sent_fields: set[str],
     ) -> Node:
         address = await create_node_with_owners(
@@ -371,7 +376,7 @@ class InfrahubIPPrefixMutation(InfrahubMutationMixin, Mutation):
         db: InfrahubDatabase,
         namespace_id: str,
         owners_user_id: str,
-        permissions: "PermissionManager | None",
+        permissions: PermissionManager | None,
         sent_fields: set[str],
     ) -> Node:
         prefix = await create_node_with_owners(
