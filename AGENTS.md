@@ -195,17 +195,12 @@ CI validates that all generated files are committed — the `validate-generated-
 
 ### Ask First
 
-- Database schema or migration changes
-- GraphQL schema modifications
-- New dependencies
-- CI/CD workflow changes
-- Authentication/authorization changes
-- Edits to files installed from another repository (`.agents/skills/speckit-*`, the skills in `skills-lock.json`, `.specify/extensions/`) — the next upgrade or install overwrites them. Make the change upstream; when this repository needs it sooner, open the upstream issue and list the local patch in the upgrade PR
+- Ask before making a change listed under *Name in the summary* in `REVIEW.md`: database schema or migrations, the GraphQL schema, dependencies, CI/CD workflows, authentication, and files installed from another repository
+- A file installed from another repository (`.agents/skills/speckit-*`, the skills in `skills-lock.json`, `.specify/extensions/`) is overwritten by the next upgrade or install. Make the change upstream; when this repository needs it sooner, open the upstream issue and list the local patch in the upgrade PR
 
 ### Never Do
 
-- Skip, quarantine, mark as expected failure, or deselect a test to address flakiness. Keep its assertions active; when the cause is unknown, collect diagnostics and report the unresolved failure.
-- Commit secrets, API keys, or credentials
+- Make a change listed under *Never accept* in `REVIEW.md`, such as a test skipped to hide flakiness or a committed secret. For a flaky test, keep its assertions active; when the cause is unknown, collect diagnostics and report the unresolved failure.
 - Edit generated files manually
 - Skip linting in CI
 - Force push to `stable` or `develop`

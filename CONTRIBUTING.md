@@ -10,7 +10,7 @@ We maintain a [list of issues that are appropriate to newcomers](https://github.
 
 ## Code review
 
-Cubic reviews pull requests automatically. The rules it applies are in [`REVIEW.md`](./REVIEW.md): the severity levels, what not to report, the changes that need agreement before they merge and the changes that are never accepted. [`cubic.yaml`](./cubic.yaml) links `REVIEW.md` to a custom Cubic review agent, and the `reviewing-pull-requests` skill applies the same file when an agent reviews a pull request locally. Cubic reads `cubic.yaml` from the default branch, and reads `REVIEW.md` from the pull request, so a change to `REVIEW.md` applies to the review of the pull request that makes it.
+Cubic reviews pull requests automatically with the rules in [`REVIEW.md`](./REVIEW.md), through the custom review agent that [`cubic.yaml`](./cubic.yaml) declares. The `reviewing-pull-requests` skill applies the same file when an agent reviews a pull request. `REVIEW.md` is the only place for review rules.
 
 ## Bug pipeline slash commands
 

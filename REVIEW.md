@@ -1,9 +1,10 @@
 # Review instructions
 
 These rules apply to every reviewer of this repository: Cubic (through the custom agent in
-`cubic.yaml`), the `reviewing-pull-requests` skill, Claude Code Review and Copilot. They collect the
-review rules from `AGENTS.md`, `backend/AGENTS.md`, `docs/AGENTS.md` and `dev/guidelines/`. Those
-files explain the reasons; this file says what to report and how to rate it.
+`cubic.yaml`), the `reviewing-pull-requests` skill, Claude Code Review and Copilot. This file is the
+only place for review rules: what to report and how to rate it. The `AGENTS.md` files point here for
+the changes that need agreement and the changes never to make, and `dev/guidelines/` and
+`dev/knowledge/` explain the reasons.
 
 ## Severity
 
@@ -33,8 +34,7 @@ A finding about behavior cites `file:line` in the source, not an inference from 
 
 ## Name in the summary
 
-Name any change that needs agreement before it merges, from the "Ask First" lists of `AGENTS.md`
-and `backend/AGENTS.md`:
+Name any change that needs agreement before it merges:
 
 - Database schema or migration changes, and new database indexes
 - Core schema definition changes
@@ -61,8 +61,6 @@ Also name:
   benchmark. See [Writing benchmarks](dev/guides/backend/writing-benchmarks.md).
 
 ## Never accept (Important)
-
-From the "Never Do" lists of `AGENTS.md` and `backend/AGENTS.md`:
 
 - A Cypher query that puts user input in its text instead of passing it as a parameter
   (`dev/knowledge/backend/query-pattern.md`). Labels, relationship types, path bounds and constants
@@ -146,12 +144,13 @@ For a change to `docs/` or to behavior a user can see, check the docs against th
 `docs/AGENTS.md` and, when it is installed, against
 `.agents/skills/opsmill-product-writing-infrahub-docs/rules/_checklist.md` and the rule files it
 links. Skip the checklist items about the writing workflow, such as the checks file, the gates and
-the "Rules read" line. Check factual claims against the code of the branch the pull request targets, with this pull
-request's changes applied.
+the "Rules read" line. Check factual claims against the code of the branch the pull request
+targets, with this pull request's changes applied.
 
-A missing docs update and a language problem are Nit at most and share the five-Nit cap. Rank a docs
-sentence that the code contradicts first, then a missing docs update, then language. Three docs
-problems are Important:
+Give each docs finding a suggested correction, and give a missing docs update the path of the page
+to change. A missing docs update and a language problem are Nit at most and share the five-Nit cap.
+Rank a docs sentence that the code contradicts first, then a missing docs update, then language.
+Three docs problems are Important:
 
 - A missing `COPY` line in `development/Dockerfile` that breaks the container image build
 - Customer or personal data in the docs
