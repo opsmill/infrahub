@@ -1,10 +1,11 @@
-import { useParams } from "react-router";
+import { useLocation, useParams } from "react-router";
 
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 import { classNames } from "@/shared/utils/common";
 
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
+import { Conflict } from "@/entities/diff/ui/node-diff/conflict";
 import type { DiffProperty, DiffStatus } from "@/entities/diff/ui/node-diff/types";
 import { DiffRow, formatPropertyName, formatValue } from "@/entities/diff/ui/node-diff/utils";
 
@@ -58,6 +59,7 @@ export const getNewValue = (property: DiffProperty) => {
 
 export const DiffNodeProperty = ({ status, property, className }: DiffNodePropertyProps) => {
   const { "*": branchName } = useParams();
+  const { pathname } = useLocation();
 
   return (
     <DiffRow
@@ -81,7 +83,9 @@ export const DiffNodeProperty = ({ status, property, className }: DiffNodeProper
       rightClassName="font-normal"
       right={getNewValue(property)}
     >
-      {property.conflict && <DataConflict conflict={property.conflict} />}
+      {property.conflict && pathname.includes("/proposed-changes") && (
+        <Conflict id={property.conflict.uuid} selectedBranch={property.conflict.selected_branch} />
+      )}
     </DiffRow>
   );
 };
