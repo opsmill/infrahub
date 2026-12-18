@@ -60,6 +60,7 @@ export type DiffRelationship = {
   uuid: string;
   name: string;
   label: string;
+  cardinality: "ONE" | "MANY";
   elements: Array<DiffRelationshipElement>;
   path_identifier: string | null;
   contains_conflict: boolean;

@@ -1,11 +1,8 @@
 import { useParams } from "react-router";
 
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
-import { DiffMetadataListRow } from "@/entities/diff/ui/node-diff/metadata-list-row";
-import {
-  attributeListsOf,
-  isMetadataListProperty,
-} from "@/entities/diff/ui/node-diff/metadata-lists";
+import { attributeListsOf, isOwnerListProperty } from "@/entities/diff/ui/node-diff/card-rows";
+import { OwnerListRow } from "@/entities/diff/ui/node-diff/owner-list-row";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
 import type { DiffRelationshipElement, DiffStatus } from "@/entities/diff/ui/node-diff/types";
 import { DiffBadge, DiffRow } from "@/entities/diff/ui/node-diff/utils";
@@ -39,19 +36,12 @@ export const DiffNodeRelationshipElement = ({ element, status }: DiffNodeElement
     >
       <div className="divide-y border-t">
         {element.properties
-          .filter(
-            (property) => property.status !== "UNCHANGED" && !isMetadataListProperty(property)
-          )
+          .filter((property) => property.status !== "UNCHANGED" && !isOwnerListProperty(property))
           .map((property, index) => (
             <DiffNodeProperty key={index} property={property} status={status} className="pl-8" />
           ))}
-        {attributeListsOf(element).map((metadataList) => (
-          <DiffMetadataListRow
-            key={metadataList.list}
-            {...metadataList}
-            status={status}
-            className="pl-8"
-          />
+        {attributeListsOf(element).map((ownerList) => (
+          <OwnerListRow key={ownerList.list} {...ownerList} status={status} className="pl-8" />
         ))}
       </div>
     </DiffRow>

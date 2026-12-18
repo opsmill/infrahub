@@ -21,13 +21,6 @@ exports[`fix ts error`] = {
       [87, 8, 15, "tsc: Type \'unknown\' is not assignable to type \'Date\'.", "140489382"],
       [133, 31, 4, "tsc: Type \'unknown\' is not assignable to type \'Date | null | number | string | undefined\'.", "2087377937"]
     ],
-    "src/entities/diff/ui/node-diff/node.tsx:3711943568": [
-      [116, 21, 13, "tsc: Binding element \'property_type\' implicitly has an \'any\' type.", "324947141"],
-      [125, 20, 13, "tsc: Type \'Element | null | string\' is not assignable to type \'string | undefined\'.\\n  Type \'null\' is not assignable to type \'string | undefined\'.", "1656119487"],
-      [129, 20, 8, "tsc: Type \'Element | null | string\' is not assignable to type \'string | undefined\'.\\n  Type \'null\' is not assignable to type \'string | undefined\'.", "288015442"],
-      [177, 22, 13, "tsc: Type \'Element | null | string\' is not assignable to type \'string | undefined\'.\\n  Type \'null\' is not assignable to type \'string | undefined\'.", "1656119487"],
-      [181, 22, 8, "tsc: Type \'Element | null | string\' is not assignable to type \'string | undefined\'.\\n  Type \'null\' is not assignable to type \'string | undefined\'.", "288015442"]
-    ],
     "src/entities/ipam/ip-addresses/ui/ip-address-table.tsx:799162721": [
       [51, 8, 7, "tsc: No overload matches this call.\\n  Overload 1 of 2, \'(props: NodeDataTableProps<NodeObject | IpAddressAvailableNode>): ReactNode\', gave the following error.\\n    Type \'ColumnDef<NodeObject>[]\' is not assignable to type \'ColumnDef<NodeObject | IpAddressAvailableNode>[]\'.\\n      Type \'ColumnDef<NodeObject>\' is not assignable to type \'ColumnDef<NodeObject | IpAddressAvailableNode>\'.\\n        Type \'ColumnDefBase<NodeObject, unknown> & StringHeaderIdentifier\' is not assignable to type \'ColumnDef<NodeObject | IpAddressAvailableNode>\'.\\n          Type \'ColumnDefBase<NodeObject, unknown> & StringHeaderIdentifier\' is not assignable to type \'AccessorFnColumnDefBase<NodeObject | IpAddressAvailableNode, unknown> | IpAddressAvailableNode, unknown> & IdIdentifier<NodeObject\'.\\n            Property \'accessorFn\' is missing in type \'ColumnDefBase<NodeObject, unknown> & StringHeaderIdentifier\' but required in type \'AccessorFnColumnDefBase<NodeObject | IpAddressAvailableNode, unknown>\'.", "3718923584"]
     ],

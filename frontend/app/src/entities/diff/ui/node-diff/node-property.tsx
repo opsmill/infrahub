@@ -17,7 +17,7 @@ type DiffNodePropertyProps = {
   status: DiffStatus;
 };
 
-export const getPreviousValue = (property: DiffProperty) => {
+export const getPreviousValue = (property: Pick<DiffProperty, "previous_value" | "conflict">) => {
   const previousValue = formatValue(property.previous_value);
   if (previousValue === null) return null;
 
@@ -39,7 +39,7 @@ export const getPreviousValue = (property: DiffProperty) => {
   );
 };
 
-export const getNewValue = (property: DiffProperty) => {
+export const getNewValue = (property: Pick<DiffProperty, "new_value" | "conflict">) => {
   const newValue = formatValue(property.new_value);
   if (newValue === null) return null;
 
