@@ -49,8 +49,8 @@ class TestArtifactPage:
 
         await admin_page.get_by_role("button", name="View node metadata").click()
 
-        await expect(admin_page.get_by_text("Created", exact=True)).to_be_visible()
-        await expect(admin_page.get_by_text("Updated", exact=True)).to_be_visible()
+        await expect(admin_page.get_by_role("dialog").get_by_text("Created", exact=True)).to_be_visible()
+        await expect(admin_page.get_by_role("dialog").get_by_text("Updated", exact=True)).to_be_visible()
 
     # --- when logged in ------------------------------------------------------
     async def test_should_not_be_able_to_create_a_new_artifact(self, admin_page: Page) -> None:
