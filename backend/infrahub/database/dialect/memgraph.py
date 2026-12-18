@@ -65,8 +65,14 @@ def _move_node_filter(match: re.Match[str]) -> str:
 # Memgraph requires a WITH before an ORDER BY that follows a WITH ... WHERE
 MEMGRAPH_REGEX_REPLACEMENTS = (
     (
-        re.compile(r"(WHERE updated_at_val IS NOT NULL\n)(\s*)(ORDER BY updated_at_val DESC)"),
-        r"\1\2WITH updated_at_val, updated_by_val\n\2\3",
+        re.compile(
+            r"(WITH one_details\[0\] AS updated_at_val(, one_details\[1\] AS updated_by_val)?\n"
+            r"\s*WHERE updated_at_val IS NOT NULL\n)(\s*)(ORDER BY updated_at_val DESC)"
+        ),
+        lambda match: (
+            f"{match.group(1)}{match.group(3)}WITH updated_at_val{', updated_by_val' if match.group(2) else ''}\n"
+            f"{match.group(3)}{match.group(4)}"
+        ),
     ),
     (
         re.compile(
