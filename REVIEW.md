@@ -27,7 +27,8 @@ A finding about behavior cites `file:line` in the source, not an inference from 
 ## Do not report
 
 - What CI already checks: ruff, ty, mypy, Biome, rumdl, vale and stale generated files
-- The generated files listed under "Generated Files" in `AGENTS.md`
+- The generated files listed under "Generated Files" in `AGENTS.md`. CI fails when one of them
+  differs from what the generator produces, so it catches a manual edit.
 - Changes inside the `python_sdk/` and `frontend/packages/schema-visualizer/` submodules
 
 ## Name in the summary
@@ -47,6 +48,8 @@ and `backend/AGENTS.md`:
 
 Also name:
 
+- A change to `REVIEW.md` or `cubic.yaml`. Cubic reads `REVIEW.md` from the pull request, so the
+  change applies to the review of the pull request that makes it.
 - A graph migration whose only step is to create an index that `backend/infrahub/core/graph/index.py`
   declares. The API server creates every declared index when it starts, so neither the migration nor
   its `GRAPH_VERSION` bump is needed. See
@@ -61,10 +64,11 @@ Also name:
 
 From the "Never Do" lists of `AGENTS.md` and `backend/AGENTS.md`:
 
-- A Cypher query built with values in its text instead of parameters
+- A Cypher query that puts user input in its text instead of passing it as a parameter
+  (`dev/knowledge/backend/query-pattern.md`). Labels, relationship types, path bounds and constants
+  can be in the text.
 - Synchronous I/O on the event loop (file or `/proc` reads, `psutil` calls) instead of
   `asyncio.to_thread`
-- A manual edit to a generated file, including `backend/infrahub/core/schema/generated/`
 - A test that is skipped, quarantined, marked as an expected failure or deselected to hide
   flakiness
 - A secret, API key or credential in the change
@@ -142,7 +146,8 @@ For a change to `docs/` or to behavior a user can see, check the docs against th
 `docs/AGENTS.md` and, when it is installed, against
 `.agents/skills/opsmill-product-writing-infrahub-docs/rules/_checklist.md` and the rule files it
 links. Skip the checklist items about the writing workflow, such as the checks file, the gates and
-the "Rules read" line. Check factual claims against the code on the branch the pull request targets.
+the "Rules read" line. Check factual claims against the code of the branch the pull request targets, with this pull
+request's changes applied.
 
 A missing docs update and a language problem are Nit at most and share the five-Nit cap. Rank a docs
 sentence that the code contradicts first, then a missing docs update, then language. Three docs

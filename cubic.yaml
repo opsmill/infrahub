@@ -9,13 +9,11 @@ reviews:
     files:
       - backend/infrahub/core/schema/generated/**
       - backend/infrahub/core/protocols.py
-      - backend/infrahub/generators/graphql_queries/*.py
-      - backend/infrahub/computed_attribute/graphql_queries/*.py
+      - backend/infrahub/generators/graphql_queries/generator_instance_fetch.py
+      - backend/infrahub/computed_attribute/graphql_queries/computed_attribute_fetch_transform.py
       - frontend/app/src/shared/api/graphql/generated/**
       - frontend/app/src/shared/api/rest/types.generated.ts
       - docs/docs/reference/infrahub-cli/**
-      - docs/docs/reference/schema/**
-      - docs/docs/reference/infrahub-events/**
       - docs/docs/reference/dotinfrahub.mdx
       - docs/docs/reference/message-bus-events.mdx
       - docs/docs/reference/configuration.mdx
