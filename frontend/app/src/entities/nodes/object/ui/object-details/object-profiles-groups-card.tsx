@@ -21,7 +21,7 @@ import type {
 } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { FieldMetadataPopover } from "@/entities/nodes/object/ui/metadata/field-metadata-popover";
-import { RelationshipMetadataList } from "@/entities/nodes/object/ui/metadata/relationship-metadata-list";
+import { RelationshipPropertiesList } from "@/entities/nodes/object/ui/metadata/relationship-properties-list";
 import { ObjectEditSheet } from "@/entities/nodes/object/ui/object-edit/object-edit-sheet";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useGetProfiles } from "@/entities/nodes/profiles/ui/queries/get-profiles.query";
@@ -132,7 +132,7 @@ function ProfilesList({ objectData, objectSchema, permission }: ProfilesListProp
                 </Badge>
               </Link>
               <FieldMetadataPopover>
-                <RelationshipMetadataList metadata={edge.properties} />
+                <RelationshipPropertiesList properties={edge.properties} />
               </FieldMetadataPopover>
             </div>
           ))}
@@ -211,7 +211,7 @@ function GroupsList({ objectData, objectSchema, permission }: GroupsListProps) {
                   </Badge>
                 </Link>
                 <FieldMetadataPopover>
-                  <RelationshipMetadataList metadata={edge.properties} />
+                  <RelationshipPropertiesList properties={edge.properties} />
                 </FieldMetadataPopover>
               </div>
             );

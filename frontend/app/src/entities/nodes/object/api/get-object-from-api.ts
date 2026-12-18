@@ -11,7 +11,8 @@ import type {
   NodeAttributeMetadata,
   NodeCore,
   NodeCorePropertyValue,
-  NodeRelationshipWithMetadata,
+  NodeRelationshipEdgeWithMetadata,
+  NodeRelationshipMany,
 } from "@/entities/nodes/object/domain/model/node";
 import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
 
@@ -20,10 +21,23 @@ export interface NodeAttributeWithMetadataResponse
     NodeAttributeMetadata,
     DataLineageResponse {}
 
+export interface NodeRelationshipOneWithMetadataResponse
+  extends NodeRelationshipEdgeWithMetadata,
+    DataLineageResponse {}
+
+export interface NodeRelationshipManyWithMetadataResponse
+  extends NodeRelationshipMany,
+    DataLineageResponse {
+  edges: Array<NodeRelationshipEdgeWithMetadata>;
+}
+
 export type NodeObjectWithMetadataResponse = NodeCore &
   Record<
     string,
-    NodeAttributeWithMetadataResponse | NodeRelationshipWithMetadata | NodeCorePropertyValue
+    | NodeAttributeWithMetadataResponse
+    | NodeRelationshipOneWithMetadataResponse
+    | NodeRelationshipManyWithMetadataResponse
+    | NodeCorePropertyValue
   >;
 
 type GetObjectResponse = Record<

@@ -9,6 +9,7 @@ import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../../tests/components/render";
 import {
+  generateDataLineage,
   generateNodeAttributeWithMetadata,
   generateRelationshipNodeWithMetadata,
 } from "../../../../../../../tests/fake/node";
@@ -552,12 +553,7 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
             },
           },
         ],
-        properties: {
-          updated_at: "2024-01-01",
-          is_protected: false,
-          source: null,
-          owner: null,
-        },
+        ...generateDataLineage(),
       },
     };
 

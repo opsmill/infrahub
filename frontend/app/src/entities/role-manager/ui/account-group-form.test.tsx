@@ -11,6 +11,7 @@ import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/sc
 
 import { render } from "../../../../tests/components/render";
 import {
+  generateDataLineage,
   generateNodeAttributeWithMetadata,
   generateRelationshipNode,
   generateRelationshipNodeWithMetadata,
@@ -119,8 +120,14 @@ describe("AccountGroupForm", () => {
       description: generateNodeAttributeWithMetadata({ value: "Builds the platform" }),
       label: generateNodeAttributeWithMetadata({ value: "Engineering" }),
       group_type: generateNodeAttributeWithMetadata({ value: "default", is_default: true }),
-      roles: { edges: [generateRelationshipNodeWithMetadata({ node: administratorRole })] },
-      members: { edges: [generateRelationshipNodeWithMetadata({ node: aliceAccount })] },
+      roles: {
+        edges: [generateRelationshipNodeWithMetadata({ node: administratorRole })],
+        ...generateDataLineage(),
+      },
+      members: {
+        edges: [generateRelationshipNodeWithMetadata({ node: aliceAccount })],
+        ...generateDataLineage(),
+      },
     };
 
     // WHEN
@@ -180,8 +187,11 @@ describe("AccountGroupForm", () => {
       description: generateNodeAttributeWithMetadata({ value: "Builds the platform" }),
       label: generateNodeAttributeWithMetadata({ value: "Engineering" }),
       group_type: generateNodeAttributeWithMetadata({ value: "default", is_default: true }),
-      roles: { edges: [generateRelationshipNodeWithMetadata({ node: administratorRole })] },
-      members: { edges: [] },
+      roles: {
+        edges: [generateRelationshipNodeWithMetadata({ node: administratorRole })],
+        ...generateDataLineage(),
+      },
+      members: { edges: [], ...generateDataLineage() },
     };
     const component = await render(
       <AccountGroupForm currentObject={currentObject} onSuccess={onSuccess} />

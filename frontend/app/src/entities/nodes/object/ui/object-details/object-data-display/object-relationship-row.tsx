@@ -1,16 +1,18 @@
-import { LockIcon } from "lucide-react";
+import * as R from "remeda";
 
-import { Row } from "@/shared/components/container";
+import { Col } from "@/shared/components/container";
 import { HOVER_REVEAL_AREA } from "@/shared/components/display/hover-reveal";
 import { Link } from "@/shared/components/ui/link";
 
 import type {
+  NodeCore,
   NodeObjectWithMetadata,
   NodeRelationshipManyWithMetadata,
   NodeRelationshipOneWithMetadata,
   NodeRelationshipWithMetadata,
 } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
+import { isNodeRelationshipOne } from "@/entities/nodes/object/domain/rules/is-node-relationship-one";
 import { FieldMetadata } from "@/entities/nodes/object/ui/metadata/field-metadata";
 import { FieldMetadataPopover } from "@/entities/nodes/object/ui/metadata/field-metadata-popover";
 import { RelationshipMetadataList } from "@/entities/nodes/object/ui/metadata/relationship-metadata-list";
@@ -19,6 +21,7 @@ import { ObjectDataRow } from "@/entities/nodes/object/ui/object-details/object-
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { Permission } from "@/entities/permission/domain/model/permission";
 import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
+import { useFieldLabel } from "@/entities/schema/ui/hooks/use-field-label";
 
 interface ObjectRelationshipRowProps {
   objectData: NodeObjectWithMetadata;
@@ -33,12 +36,12 @@ export function ObjectRelationshipRow({
   relationshipData,
   permission,
 }: ObjectRelationshipRowProps) {
-  if (relationshipSchema.cardinality === "one") {
+  if (isNodeRelationshipOne(relationshipData)) {
     return (
       <RelationshipOneRow
         objectData={objectData}
         relationshipSchema={relationshipSchema}
-        relationshipData={relationshipData as NodeRelationshipOneWithMetadata}
+        relationshipData={relationshipData}
         permission={permission}
       />
     );
@@ -46,7 +49,7 @@ export function ObjectRelationshipRow({
 
   return (
     <RelationshipManyRow
-      relationshipData={relationshipData as NodeRelationshipManyWithMetadata}
+      relationshipData={relationshipData}
       relationshipSchema={relationshipSchema}
       objectKind={objectData.__typename}
     />
@@ -91,7 +94,7 @@ function RelationshipOneRow({
               metadata={relationshipProperties}
               permission={permission}
             >
-              <RelationshipMetadataList metadata={relationshipProperties} />
+              <RelationshipMetadataList lineage={relationshipData} />
             </FieldMetadata>
           )}
 
@@ -113,56 +116,39 @@ function RelationshipManyRow({
   relationshipSchema,
   objectKind,
 }: RelationshipManyRowProps) {
-  const relatedNodeEdges = relationshipData.edges;
-  const isExtraField = relationshipSchema.display === "extra";
-
-  if (relatedNodeEdges.length === 0) {
-    return (
-      <ObjectDataRow
-        fieldSchema={relationshipSchema}
-        objectKind={objectKind}
-        value={<>-{isExtraField && <ExtraFieldIndicator className="ml-auto" />}</>}
-      />
-    );
-  }
+  const fieldLabel = useFieldLabel(relationshipSchema);
+  const relatedNodes = relationshipData.edges.map((edge) => edge.node).filter(R.isNonNullish);
 
   return (
     <ObjectDataRow
+      className={HOVER_REVEAL_AREA}
       fieldSchema={relationshipSchema}
       objectKind={objectKind}
       value={
         <>
-          <dl className="flex w-full flex-col">
-            {relatedNodeEdges.map((edge) => {
-              const relatedNode = edge.node;
-              const edgeProperties = edge.properties;
+          <RelatedNodeLinks nodes={relatedNodes} />
 
-              if (!relatedNode) return null;
+          <FieldMetadataPopover title={fieldLabel} revealOnHover>
+            <RelationshipMetadataList lineage={relationshipData} />
+          </FieldMetadataPopover>
 
-              return (
-                <Row key={relatedNode.id} className={HOVER_REVEAL_AREA}>
-                  <Link to={getObjectDetailsUrl(relatedNode.__typename, relatedNode.id)}>
-                    {getNodeLabel(relatedNode)}
-                  </Link>
-
-                  {edgeProperties && (
-                    <>
-                      {edgeProperties.is_protected && (
-                        <LockIcon className="size-3.5 text-foreground-muted" />
-                      )}
-                      <FieldMetadataPopover revealOnHover>
-                        <RelationshipMetadataList metadata={edgeProperties} />
-                      </FieldMetadataPopover>
-                    </>
-                  )}
-                </Row>
-              );
-            })}
-          </dl>
-
-          {isExtraField && <ExtraFieldIndicator className="ml-auto" />}
+          {relationshipSchema.display === "extra" && <ExtraFieldIndicator className="ml-auto" />}
         </>
       }
     />
+  );
+}
+
+function RelatedNodeLinks({ nodes }: { nodes: NodeCore[] }) {
+  if (nodes.length === 0) return "-";
+
+  return (
+    <Col className="items-start gap-0">
+      {nodes.map((node) => (
+        <Link key={node.id} to={getObjectDetailsUrl(node.__typename, node.id)}>
+          {getNodeLabel(node)}
+        </Link>
+      ))}
+    </Col>
   );
 }

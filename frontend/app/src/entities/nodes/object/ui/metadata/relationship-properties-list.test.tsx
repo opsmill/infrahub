@@ -15,9 +15,9 @@ import {
   generateProfileSchema,
   generateTemplateSchema,
 } from "../../../../../../tests/fake/schema";
-import { RelationshipMetadataList } from "./relationship-metadata-list";
+import { RelationshipPropertiesList } from "./relationship-properties-list";
 
-describe("RelationshipMetadataList", () => {
+describe("RelationshipPropertiesList", () => {
   const emptyMetadata: NodeRelationshipMetadata = {
     updated_at: null,
     source: null,
@@ -49,7 +49,7 @@ describe("RelationshipMetadataList", () => {
   });
 
   const renderList = (metadata: NodeRelationshipMetadata) =>
-    render(<RelationshipMetadataList metadata={metadata} />);
+    render(<RelationshipPropertiesList properties={metadata} />);
 
   it("shows a dash for each value the field does not have", async () => {
     // GIVEN
