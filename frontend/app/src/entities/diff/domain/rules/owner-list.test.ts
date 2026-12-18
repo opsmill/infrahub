@@ -159,6 +159,21 @@ describe("listColumns", () => {
     expect(result.next).toEqual({ state: "no-longer-copied", list: "owners" });
   });
 
+  test.each([
+    ["no owner", "[]", null],
+    ["labels that cannot be matched", '["id-1", "id-2"]', "Martin, Alice, NOC"],
+  ])("tells that a list kept %s but is no longer a copy of the template", (_, value, label) => {
+    // WHEN
+    const result = listColumns({
+      list: "owners",
+      previous: { value, label },
+      next: { value, label },
+    });
+
+    // THEN
+    expect(result.next).toEqual({ state: "no-longer-copied", list: "owners" });
+  });
+
   test("marks nothing when one column is not a list", () => {
     // WHEN
     const result = listColumns({
