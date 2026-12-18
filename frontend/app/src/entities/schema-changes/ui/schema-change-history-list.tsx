@@ -105,10 +105,9 @@ export function SchemaChangeHistoryList({
         return (
           <li
             key={change.id}
-            // The tint sits on the item, so the selected look of the button lays over it.
+            // The tint and the bar sit on the rounded item, so the bar runs its full height and follows its corners.
             className={classNames(
-              isStaged &&
-                "relative rounded-md bg-info-surface/30 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-info"
+              isStaged && "rounded-md border-info border-l-2 bg-info-surface/30"
             )}
           >
             <button
