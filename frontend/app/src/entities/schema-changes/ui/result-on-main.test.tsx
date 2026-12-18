@@ -1043,7 +1043,7 @@ describe("the result of the merge into the default branch", () => {
     expect(band.getByText("Merging into main passes").elements()).toHaveLength(0);
   });
 
-  test("lists the schema changes of main that the merge would run on the objects of the branch, with their migrations", async () => {
+  test("lists the schema changes of main that the merge would run on the objects that the branch created or changed, with their migrations", async () => {
     // GIVEN
     mockResult(
       generateBeforeMergeResultWire({}, [
@@ -1061,11 +1061,53 @@ describe("the result of the merge into the default branch", () => {
     await expect
       .element(band)
       .toMatchTextContent(
-        "From main: 1 schema change would run 1 migration on the objects of add-serial · would change 120 objects"
+        "From main: 1 schema change would run 1 migration on the objects that add-serial created or changed · would change 120 objects"
       );
     await expect.element(band.getByRole("link", { name: "00007" })).toBeVisible();
     await expect.element(band.getByText("Add role to InfraDevice")).toBeVisible();
     await expect.element(band.getByText("would change 120 objects of InfraDevice")).toBeVisible();
+  });
+
+  test("counts only the checked schema changes of the default branch, and leaves out an effect added up from part of their migrations", async () => {
+    // GIVEN
+    vi.mocked(useDefaultBranch).mockReturnValue(
+      generateBranch({ name: "trunk", is_default: true })
+    );
+    const mainStep = (
+      id: string,
+      position: number,
+      status: "PASSES" | "CONFLICT" | "NOT_CHECKED"
+    ) =>
+      generateMainOnBranchStepWire({
+        id,
+        position,
+        status,
+        schema_change: { id: `trunk-change-${position}`, branch: "trunk", version: 7 + position },
+        migrations: {
+          count: 501,
+          edges: [{ node: generateBeforeMergeMigrationWire() }],
+        },
+      });
+    mockResult(
+      generateBeforeMergeResultWire({}, [
+        mainStep("main-1", 0, "PASSES"),
+        mainStep("main-2", 1, "CONFLICT"),
+        mainStep("main-3", 2, "NOT_CHECKED"),
+        generateBeforeMergeStepWire({ position: 3, status: "NOT_CHECKED" }),
+      ])
+    );
+
+    // WHEN
+    const component = await renderBranchTab();
+
+    // THEN
+    const band = component.getByRole("region", { name: "Merge into trunk" });
+    await expect
+      .element(band.getByText(/^From trunk:/))
+      .toHaveTextContent(
+        "From trunk: 1 checked schema change of 3 would run 501 migrations on the objects that add-serial created or changed"
+      );
+    expect(band.getByText(/would change 120 objects/).elements()).toHaveLength(0);
   });
 
   test("says where the merge stops on main and on the branch, and how many schema changes after each are not checked", async () => {

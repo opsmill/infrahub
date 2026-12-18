@@ -133,25 +133,42 @@ export function getMergeStops(result: BeforeMergeResult | null): MergeStop[] {
   });
 }
 
-/** The schema changes of the default branch that the merge would run on the objects of the branch. */
+/** Whether the check checked the step: a step that the merge would refuse, or that comes after one, is not checked. */
+export function isStepChecked(step: BeforeMergeStep): boolean {
+  return (
+    step.status !== SchemaChangeStepStatus.CONFLICT &&
+    step.status !== SchemaChangeStepStatus.NOT_CHECKED
+  );
+}
+
+/** The schema changes of the default branch that the merge would run on the objects that the branch created or changed. */
 export interface MainChangesOnBranch {
   /** Their steps, in the order the merge runs them. */
   steps: BeforeMergeStep[];
-  /** The migrations that the steps would run, as the result counts them. */
+  /** The steps that the check checked; the merge counts migrations for these only. */
+  checkedCount: number;
+  /** The migrations that the checked steps would run, as the result counts them. */
   migrationCount: number;
-  /** The migrations that the result read, with their counts of changed and deleted data. */
+  /** The migrations of the checked steps that the result read, with their counts of changed and deleted data. */
   migrations: SchemaChangeMigration[];
+  /** Whether the result read every migration of the checked steps, so that their effect on the data adds up. */
+  isEveryMigrationRead: boolean;
 }
 
-/** The steps that run a schema change of the default branch on the objects that came from the branch. */
+/** The steps that run a schema change of the default branch on the objects that the branch created or changed. */
 export function getMainChangesOnBranch(result: BeforeMergeResult): MainChangesOnBranch {
   const steps = result.steps.items
     .filter((step) => getStepSide(step) === "MAIN")
     .sort((a, b) => a.position - b.position);
+  const checked = steps.filter(isStepChecked);
   return {
     steps,
-    migrationCount: steps.reduce((total, step) => total + step.migrations.count, 0),
-    migrations: steps.flatMap((step) => step.migrations.items.map(({ migration }) => migration)),
+    checkedCount: checked.length,
+    migrationCount: checked.reduce((total, step) => total + step.migrations.count, 0),
+    migrations: checked.flatMap((step) => step.migrations.items.map(({ migration }) => migration)),
+    isEveryMigrationRead: checked.every(
+      ({ migrations }) => migrations.items.length >= migrations.count
+    ),
   };
 }
 
@@ -240,11 +257,7 @@ export function getOperationOnMain(step: BeforeMergeStep, position: number): Ope
     const cause = causes.find((item) => item.position === position);
     return cause ? [{ migration, cause: cause.cause }] : [];
   });
-  const isStepChecked =
-    step.status !== SchemaChangeStepStatus.CONFLICT &&
-    step.status !== SchemaChangeStepStatus.NOT_CHECKED;
-
-  const state: OperationOnMainState = !isStepChecked
+  const state: OperationOnMainState = !isStepChecked(step)
     ? "NOT_CHECKED"
     : failedValidations.length > 0
       ? "WOULD_FAIL"

@@ -12,9 +12,9 @@ import type {
   SchemaChangeImpact,
   SchemaChangeStep,
 } from "@/entities/schema-changes/domain/model/schema-change";
-import type {
-  DeletedUnit,
-  StagedState,
+import {
+  DELETED_UNITS,
+  type StagedState,
 } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import {
   countFailedValidations,
@@ -49,8 +49,6 @@ export const IMPACT_VALIDATIONS_ID = "schema-change-impact-validations";
 export const IMPACT_DATA_ROW_ID = "schema-change-impact-data";
 
 export const JUMP_BUTTON = buttonVariants({ variant: "outline", size: "xs" });
-
-const DELETED_UNITS: DeletedUnit[] = ["object", "value", "peer"];
 
 function ApplyProgress({ change, step }: { change: SchemaChangeDetail; step: SchemaChangeStep }) {
   const { data } = useGetStagedApplyProgress({

@@ -459,6 +459,39 @@ describe("getMainChangesOnBranch", () => {
     expect(onBranch.steps.map(({ id }) => id)).toEqual(["main-1", "main-2"]);
     expect(onBranch.migrationCount).toBe(2);
     expect(onBranch.migrations).toHaveLength(2);
+    expect(onBranch.isEveryMigrationRead).toBe(true);
+  });
+
+  test("counts the migrations of the checked schema changes only", () => {
+    // GIVEN
+    const refused = result({}, [
+      generateMainOnBranchStepWire({ id: "main-1", position: 0 }),
+      generateMainOnBranchStepWire({ id: "main-2", position: 1, status: "CONFLICT" }),
+      generateMainOnBranchStepWire({ id: "main-3", position: 2, status: "NOT_CHECKED" }),
+    ]);
+
+    // WHEN
+    const onBranch = getMainChangesOnBranch(refused);
+
+    // THEN
+    expect(onBranch.steps).toHaveLength(3);
+    expect(onBranch.checkedCount).toBe(1);
+    expect(onBranch.migrationCount).toBe(1);
+    expect(onBranch.migrations).toHaveLength(1);
+  });
+
+  test("says when the result did not read every migration of a checked schema change", () => {
+    // GIVEN
+    const step = generateMainOnBranchStepWire();
+    const partlyRead = result({}, [
+      { ...step, migrations: { ...step.migrations, count: step.migrations.count + 1 } },
+    ]);
+
+    // WHEN
+    const onBranch = getMainChangesOnBranch(partlyRead);
+
+    // THEN
+    expect(onBranch.isEveryMigrationRead).toBe(false);
   });
 });
 

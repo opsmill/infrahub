@@ -2,9 +2,9 @@ import { pluralize } from "@/shared/utils/string";
 
 import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
 import type { SchemaChangeMigration } from "@/entities/schema-changes/domain/model/schema-change";
-import type {
-  DataEffect,
-  DeletedUnit,
+import {
+  type DataEffect,
+  DELETED_UNITS,
 } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import type {
   MergeOutcome,
@@ -217,8 +217,6 @@ export function getSectionDetail(count: MergeOutcomeCount): string {
     .filter(Boolean)
     .join(" · ");
 }
-
-const DELETED_UNITS: DeletedUnit[] = ["object", "value", "peer"];
 
 /** What planned migrations would do to the data, in a few words; null when they would change nothing and every one is counted. */
 export function getDataEffectText(

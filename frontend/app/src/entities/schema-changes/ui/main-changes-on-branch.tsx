@@ -6,21 +6,22 @@ import { Icon } from "@/shared/components/display/icon";
 import { Link } from "@/shared/components/ui/link";
 import { classNames } from "@/shared/utils/common";
 import { pluralize } from "@/shared/utils/string";
-import { getOffset } from "@/shared/utils/table-pagination";
 
 import type {
   BeforeMergeResult,
   BeforeMergeStep,
 } from "@/entities/schema-changes/domain/model/before-merge-result";
-import { getMainChangesOnBranch } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import {
+  getMainChangesOnBranch,
+  isStepChecked,
+} from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { getDataEffect } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { useSchemaChangeLink } from "@/entities/schema-changes/ui/hooks/use-schema-change-link";
 import { LeftOutOperations } from "@/entities/schema-changes/ui/left-out-operations";
-import { SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import { getDataEffectText } from "@/entities/schema-changes/ui/result-on-main.view";
 import { STATUS_TONE_TEXT } from "@/entities/schema-changes/ui/schema-change.view";
-import { SchemaChangeMigrationList } from "@/entities/schema-changes/ui/schema-change-migration-list";
+import { LoadedMigrationList } from "@/entities/schema-changes/ui/schema-change-migration-list";
 import { SchemaChangeStatusText } from "@/entities/schema-changes/ui/schema-change-status-text";
 
 function MainChangeVersion({ step }: { step: BeforeMergeStep }) {
@@ -35,27 +36,14 @@ function MainChangeVersion({ step }: { step: BeforeMergeStep }) {
   );
 }
 
-/** The migrations of one step that the result read, ten at a time. */
+/** The migrations of one step that the result read, and how many it did not read. */
 function StepMigrations({ step, label }: { step: BeforeMergeStep; label: string }) {
-  const [page, setPage] = React.useState(1);
-  const offset = getOffset(page, SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE);
   const read = step.migrations.items;
-  const items = read.slice(offset, offset + SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE);
   const notRead = step.migrations.count - read.length;
 
   return (
     <>
-      <SchemaChangeMigrationList
-        label={label}
-        count={read.length}
-        page={page}
-        onPageChange={setPage}
-        query={{
-          data: { count: read.length, items: items.map(({ migration }) => ({ migration })) },
-          error: null,
-          refetch: () => {},
-        }}
-      />
+      <LoadedMigrationList label={label} items={read.map(({ migration }) => ({ migration }))} />
       {notRead > 0 && (
         <p className="text-foreground-muted text-xs">
           {pluralize(notRead, "more migration")} not shown
@@ -66,10 +54,6 @@ function StepMigrations({ step, label }: { step: BeforeMergeStep; label: string 
 }
 
 function MainChangeStep({ step, branchName }: { step: BeforeMergeStep; branchName: string }) {
-  const isChecked =
-    step.status !== SchemaChangeStepStatus.CONFLICT &&
-    step.status !== SchemaChangeStepStatus.NOT_CHECKED;
-
   return (
     <li className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
@@ -81,7 +65,7 @@ function MainChangeStep({ step, branchName }: { step: BeforeMergeStep; branchNam
       {step.left_out_operations.length > 0 && (
         <LeftOutOperations leftOut={step.left_out_operations} />
       )}
-      {isChecked &&
+      {isStepChecked(step) &&
         (step.migrations.count > 0 ? (
           <StepMigrations step={step} label={`${step.summary} on ${branchName}`} />
         ) : (
@@ -99,7 +83,7 @@ interface MainChangesOnBranchProps {
 
 /**
  * The schema changes that the default branch made since the branch was created or rebased, which
- * the merge would run on the objects that came from the branch, with the migrations of each.
+ * the merge would run on the objects that the branch created or changed, with the migrations of each.
  */
 export function MainChangesOnBranch({
   result,
@@ -112,7 +96,15 @@ export function MainChangesOnBranch({
   if (onBranch.steps.length === 0) return null;
 
   const isRefused = onBranch.steps.some(({ status }) => status === SchemaChangeStepStatus.CONFLICT);
-  const effect = getDataEffectText(getDataEffect(onBranch.migrations), onBranch.migrations);
+  // An effect added up from part of the migrations would read as the whole.
+  const effect = onBranch.isEveryMigrationRead
+    ? getDataEffectText(getDataEffect(onBranch.migrations), onBranch.migrations)
+    : null;
+  const { checkedCount } = onBranch;
+  const changes =
+    checkedCount === onBranch.steps.length
+      ? pluralize(checkedCount, "schema change")
+      : `${pluralize(checkedCount, "checked schema change")} of ${onBranch.steps.length}`;
 
   return (
     <div className="flex flex-col gap-2 border-t pt-2">
@@ -127,8 +119,9 @@ export function MainChangesOnBranch({
             )}
           />
           <span>
-            From {mainBranchName}: {pluralize(onBranch.steps.length, "schema change")} would run{" "}
-            {pluralize(onBranch.migrationCount, "migration")} on the objects of {branchName}
+            From {mainBranchName}: {changes} would run{" "}
+            {pluralize(onBranch.migrationCount, "migration")} on the objects that {branchName}{" "}
+            created or changed
             {effect && <span className="text-foreground-muted"> · {effect}</span>}
           </span>
         </span>
@@ -148,8 +141,8 @@ export function MainChangesOnBranch({
         <div id={detailsId} className="flex flex-col gap-2 pb-1 pl-5">
           <p className="max-w-prose text-pretty text-foreground-muted text-sm">
             The schema changes that {mainBranchName} made since {branchName} was created or last
-            rebased. The merge runs their migrations on the objects that come from {branchName},
-            before it applies the schema changes of {branchName}.
+            rebased. The merge runs their migrations on the objects that {branchName} created or
+            changed, before it applies the schema changes of {branchName}.
           </p>
           <ul className="flex flex-col gap-4">
             {onBranch.steps.map((step) => (

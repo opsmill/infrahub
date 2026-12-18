@@ -52,8 +52,11 @@ export interface StagedSchemaChange extends StagedStateInput {
   name: string;
 }
 
+/** The units of deletion, in the order the views name them. */
+export const DELETED_UNITS = ["object", "value", "peer"] as const;
+
 /** What a unit of deletion is: an object of a removed kind, a value of a removed attribute, or a peer of a removed relationship. */
-export type DeletedUnit = "object" | "value" | "peer";
+export type DeletedUnit = (typeof DELETED_UNITS)[number];
 
 export interface DataEffect {
   /** The nodes that the migrations would change: of each kind, those of the migration that changes the most. */

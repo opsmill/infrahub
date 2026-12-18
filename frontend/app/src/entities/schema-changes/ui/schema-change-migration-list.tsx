@@ -1,3 +1,5 @@
+import React from "react";
+
 import {
   SchemaChangeMigrationCause,
   SchemaChangeMigrationCountUnknownReason,
@@ -6,6 +8,7 @@ import {
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { classNames } from "@/shared/utils/common";
 import { pluralize } from "@/shared/utils/string";
+import { getOffset } from "@/shared/utils/table-pagination";
 
 import type {
   Page,
@@ -139,6 +142,47 @@ function MigrationGroup({
   );
 }
 
+/** The migrations of one page, grouped by type because one type often repeats on many kinds. */
+function MigrationGroups({
+  items,
+  isPartOfAPage,
+}: {
+  items: MigrationItem[];
+  isPartOfAPage: boolean;
+}) {
+  return groupMigrationsByName(items).map((group) => (
+    <MigrationGroup
+      key={group.migrationName}
+      migrationName={group.migrationName}
+      items={group.items}
+      isPartOfAPage={isPartOfAPage}
+    />
+  ));
+}
+
+function MigrationPageNav({
+  label,
+  count,
+  page,
+  onPageChange,
+}: {
+  label: string;
+  count: number;
+  page: number;
+  onPageChange: (page: number) => void;
+}) {
+  return (
+    <SchemaChangePageNav
+      label={`Pages of the migrations of ${label}`}
+      page={page}
+      pageSize={SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE}
+      count={count}
+      unit="migration"
+      onPageChange={onPageChange}
+    />
+  );
+}
+
 export interface MigrationPageQuery {
   data: Page<MigrationItem> | undefined;
   error: Error | null;
@@ -155,7 +199,7 @@ interface SchemaChangeMigrationListProps {
   query: MigrationPageQuery;
 }
 
-/** Migrations ten at a time, each page grouped by type because one type often repeats on many kinds. */
+/** Migrations read a page at a time. */
 export function SchemaChangeMigrationList({
   label,
   count,
@@ -173,26 +217,31 @@ export function SchemaChangeMigrationList({
           onRetry={refetch}
         />
       ) : data ? (
-        groupMigrationsByName(data.items).map((group) => (
-          <MigrationGroup
-            key={group.migrationName}
-            migrationName={group.migrationName}
-            items={group.items}
-            isPartOfAPage={isPaged}
-          />
-        ))
+        <MigrationGroups items={data.items} isPartOfAPage={isPaged} />
       ) : (
         <LoadingIndicator message="Loading migrations..." className="justify-start" />
       )}
       {isPaged && (
-        <SchemaChangePageNav
-          label={`Pages of the migrations of ${label}`}
-          page={page}
-          pageSize={SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE}
-          count={count}
-          unit="migration"
-          onPageChange={onPageChange}
-        />
+        <MigrationPageNav label={label} count={count} page={page} onPageChange={onPageChange} />
+      )}
+    </div>
+  );
+}
+
+/** Migrations that are already loaded, shown a page at a time. */
+export function LoadedMigrationList({ label, items }: { label: string; items: MigrationItem[] }) {
+  const [page, setPage] = React.useState(1);
+  const offset = getOffset(page, SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE);
+  const isPaged = items.length > SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <MigrationGroups
+        items={items.slice(offset, offset + SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE)}
+        isPartOfAPage={isPaged}
+      />
+      {isPaged && (
+        <MigrationPageNav label={label} count={items.length} page={page} onPageChange={setPage} />
       )}
     </div>
   );

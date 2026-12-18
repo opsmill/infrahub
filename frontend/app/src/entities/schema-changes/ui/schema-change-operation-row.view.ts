@@ -6,15 +6,13 @@ import type {
   SchemaChangeOperationWithMigrationCount,
 } from "@/entities/schema-changes/domain/model/schema-change";
 import type { OperationEffect } from "@/entities/schema-changes/domain/model/schema-operation-effect";
-import type { DeletedUnit } from "@/entities/schema-changes/domain/model/staged-schema-change";
+import { DELETED_UNITS } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import { getInvalidOperationReason } from "@/entities/schema-changes/domain/rules/schema-operation";
 import {
   countOperationFailedValidations,
   getDataEffect,
   getImpactValidations,
 } from "@/entities/schema-changes/domain/rules/staged-schema-change";
-
-const DELETED_UNITS: DeletedUnit[] = ["object", "value", "peer"];
 
 /** What an operation of a past schema change did: failed, or the number of its migrations. */
 export function getEffectWords(effect: OperationEffect, migrationCount: number): string {

@@ -13,15 +13,12 @@ import type { OperationOnMain } from "@/entities/schema-changes/domain/rules/bef
 import { getOperationPath } from "@/entities/schema-changes/domain/rules/schema-operation";
 import { PagedFailingObjects } from "@/entities/schema-changes/ui/paged-failing-objects";
 import { useGetBeforeMergeFailingNodes } from "@/entities/schema-changes/ui/queries/get-before-merge-failing-nodes.query";
-import {
-  SCHEMA_CHANGE_FAILING_NODES_LIMIT,
-  SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE,
-} from "@/entities/schema-changes/ui/queries/schema-changes.constants";
+import { SCHEMA_CHANGE_FAILING_NODES_LIMIT } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import {
   formatEnumValue,
   getMigrationLabel,
 } from "@/entities/schema-changes/ui/schema-change.view";
-import { SchemaChangeMigrationList } from "@/entities/schema-changes/ui/schema-change-migration-list";
+import { LoadedMigrationList } from "@/entities/schema-changes/ui/schema-change-migration-list";
 
 /** Where the merge check of an operation is read: the branch that holds the result, the result, and the branch that the merge changes. */
 export interface OnMainLocation {
@@ -57,22 +54,6 @@ function FailingObjectsOnMain({
       laterPage={laterPage}
       page={page}
       onPageChange={setPage}
-    />
-  );
-}
-
-function MigrationsOnMain({ onMain, label }: { onMain: OperationOnMain; label: string }) {
-  const [page, setPage] = React.useState(1);
-  const offset = getOffset(page, SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE);
-  const items = onMain.migrations.slice(offset, offset + SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE);
-
-  return (
-    <SchemaChangeMigrationList
-      label={label}
-      count={onMain.migrations.length}
-      page={page}
-      onPageChange={setPage}
-      query={{ data: { count: onMain.migrations.length, items }, error: null, refetch: () => {} }}
     />
   );
 }
@@ -138,7 +119,10 @@ export function OperationOnMainDetails({
               Migrations on {main}
               <CountBadge count={onMain.migrations.length} variant="pill" />
             </h5>
-            <MigrationsOnMain onMain={onMain} label={`${getOperationPath(operation)} on ${main}`} />
+            <LoadedMigrationList
+              label={`${getOperationPath(operation)} on ${main}`}
+              items={onMain.migrations}
+            />
           </div>
         ) : (
           !onMain.leftOut && (
