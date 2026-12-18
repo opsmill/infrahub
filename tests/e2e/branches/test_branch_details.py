@@ -345,6 +345,7 @@ class TestBranchDetailsOwnersDiff:
             tracker="mutation-owned-tag-create",
         )
         tag_id = response["BuiltinTagCreate"]["object"]["id"]
+        assert admin.display_label
         yield tag_id, admin.display_label
         with contextlib.suppress(Exception):
             await (await infrahub_client.get(kind="BuiltinTag", id=tag_id)).delete()
@@ -383,13 +384,11 @@ class TestBranchDetailsOwnersDiff:
         tag_diff = admin_page.locator(f"id={tag_id}")
         await tag_diff.get_by_text("Updated", exact=True).click()
 
-        # The object's own owners sit in one row, closed until opened
         await tag_diff.get_by_text("Object metadata", exact=True).click()
         await expect(tag_diff.get_by_text(f"{group_name}(added)", exact=True)).to_be_visible()
         await expect(tag_diff.get_by_text(admin_label, exact=True).first).to_be_visible()
         await tag_diff.get_by_text("Object metadata", exact=True).click()
 
-        # The owners of an attribute sit in the row of that attribute, under its value
         await tag_diff.get_by_text("description", exact=True).click()
         await expect(tag_diff.get_by_text("Inherited", exact=True)).to_be_visible()
         await expect(tag_diff.get_by_text(group_name, exact=True)).to_be_visible()
