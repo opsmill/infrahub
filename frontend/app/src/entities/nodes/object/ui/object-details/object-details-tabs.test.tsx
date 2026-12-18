@@ -110,7 +110,7 @@ describe("ObjectDetailsTabs", () => {
     expect(popover.getByRole("button", { name: "Edit" }).query()).toBeNull();
   });
 
-  test("loads the owners of a relationship only once its tab is hovered", async () => {
+  test("does not load the owners of a relationship until its tab is hovered", async () => {
     // GIVEN
     await userEvent.hover(document.body, { position: { x: 1200, y: 700 } });
     const component = await renderDeviceTabs();

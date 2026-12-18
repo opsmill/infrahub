@@ -116,12 +116,13 @@ export function RelationshipMetadataTab({
 }
 
 function RelationshipLineageContent({
-  lineageQuery: { data, isPending, error },
+  lineageQuery: { data, error },
 }: {
   lineageQuery: UseQueryResult<DataLineage>;
 }) {
+  // The query stays mounted with the tab, so a failed refetch must not hide owners already loaded.
+  if (data) return <RelationshipMetadataList lineage={data} />;
   if (error) return <ErrorScreen className="p-4" message={error.message} />;
-  if (isPending) return <LoadingIndicator className="h-20" />;
 
-  return <RelationshipMetadataList lineage={data} />;
+  return <LoadingIndicator className="h-20" />;
 }
