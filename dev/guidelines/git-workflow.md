@@ -52,6 +52,16 @@ git diff HEAD origin/develop -- <failing file>
 A fix that exists on `develop` is cherry-picked onto the stack, not documented as a known
 failure.
 
+After the lower pull request is squash-merged, merging `develop` into the stacked branch can
+bring back files and lines the stacked branch had deleted or rewritten. Git compares both sides
+with their old common ancestor, which predates the lower branch, so the squash commit counts as
+adding everything the lower branch added. After the merge, compare each file of the squash commit
+with the branch as it was before the merge, and restore what the branch had changed on purpose:
+
+```bash
+git diff HEAD^1 HEAD -- $(git show --name-only --format= <squash commit>)
+```
+
 ## Versioning
 
 `infrahub-server` and `infrahub-testcontainers` derive their version from the `infrahub-v*` git tags
@@ -145,10 +155,6 @@ Add changelog fragments to `changelog/` using Towncrier. Use the `creating-chang
 ## Pull Requests
 
 Write the title and description as [Pull Request Descriptions](pull-requests.md) describes.
-
-Before resolving conflicts, fetch the PR's current target branch and verify that the local base
-ref matches the remote tip. A limited fetch configuration can leave a remote-tracking ref stale.
-After pushing, recheck GitHub's mergeability for the current PR head.
 
 **Scope to match the change.** A trivial, code-only fix with no behavior change ships as just the
 code diff — no spec-kit design record (`dev/specs/<feature>/`, see
