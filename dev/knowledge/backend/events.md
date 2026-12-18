@@ -259,6 +259,13 @@ Keep PostgreSQL's custom plan local to the event query transaction. A generic pl
 slow nested loop for label filters, so check repeated queries on the same connection when changing
 how these queries run.
 
+## Retention
+
+By default, Prefect's hourly cleanup removes expired events and their related resources. Infrahub
+activity follows `activity_log`. Prefect's own events stay out of the Activities page and can expire
+sooner. Explicit Prefect settings take precedence, including disabling event cleanup. See
+[event retention](task-manager-retention.md#event-retention) for the rules.
+
 ## Key Locations
 
 | Component | Location |
@@ -276,6 +283,7 @@ how these queries run.
 ## See Also
 
 - [ADR-0002: Prefect Events System](../../adr/0002-events-system.md) - Why we use Prefect Events
+- [Task Manager Retention](task-manager-retention.md) - How long events and task runs are kept, and how they are deleted
 - [Creating Events Guide](../../guides/backend/creating-events.md) - How to create a new event
 - [Authentication](authentication.md) - SSO group resolution and auto-create group events
 - [Webhooks](webhooks.md) - HTTP notification delivery triggered by events

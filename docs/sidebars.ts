@@ -604,6 +604,7 @@ const sidebars: SidebarsConfig = {
             'reference/infrahub-cli/infrahub-dev',
             'reference/infrahub-cli/infrahub-upgrade',
             'reference/infrahub-cli/infrahub-recover',
+            'reference/infrahub-cli/infrahub-tasks',
           ],
         },
         {
@@ -724,6 +725,7 @@ const sidebars: SidebarsConfig = {
                 'release-notes/deprecation-guides/restricted-namespace-extensions',
                 'release-notes/deprecation-guides/schema-load-write-contract',
                 'release-notes/deprecation-guides/sso-account-name-fallback',
+                'release-notes/deprecation-guides/task-history-retention',
               ],
             },
           ],
