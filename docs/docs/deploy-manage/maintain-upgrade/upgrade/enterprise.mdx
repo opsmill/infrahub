@@ -4,6 +4,7 @@ title: Upgrade Enterprise
 
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
+import SnippetTaskHistoryWarning from '../../../snippets/upgrade-task-history-warning.mdx';
 import EnterpriseBadge from "../../../../src/components/EnterpriseBadge";
 
 # Upgrade Enterprise <EnterpriseBadge />
@@ -27,10 +28,16 @@ In Infrahub 1.2 and later, the upgrade process has been streamlined with a unifi
 For earlier versions, please refer to the [release notes](/release-notes/infrahub) for specific upgrade instructions.
 :::
 
+<SnippetTaskHistoryWarning />
+
+If you run [separate background services](../../run-observe/tasks.mdx#background-services-in-their-own-container), choose a compatible image and Compose file or Helm chart. Check that the services start with `infrahub tasks background-services` and use the same retention settings as the task manager.
+
 ## Upgrading to Infrahub Enterprise 1.2 and after
 
 <Tabs groupId="deployment" queryString>
 <TabItem value="docker" label="Docker" default>
+
+Cleaning up a large task history increases downtime. To [defer cleanup](../../../release-notes/deprecation-guides/task-history-retention.mdx#defer-cleanup) until after the restart, add `--no-task-history-cleanup` to `infrahub upgrade`.
 
 ```bash
 # Stop the current instance
@@ -57,9 +64,14 @@ You can do this with: `docker image prune -a`
 </TabItem>
 <TabItem value="helm" label="Helm">
 
+If a Helm pre-upgrade hook runs `infrahub upgrade`, skip the manual upgrade command below. After the rollout, [check whether task history cleanup ran](../../../release-notes/deprecation-guides/task-history-retention.mdx#check-the-upgrade-result).
+
 ```bash
 # Upgrade the Helm release
 helm upgrade
+
+# Wait until the new task manager runs
+kubectl rollout status deployment/prefect-server
 
 # Run the unified upgrade command inside the server pod
 kubectl exec infrahub-infrahub-server-xxxxxx -- infrahub upgrade
