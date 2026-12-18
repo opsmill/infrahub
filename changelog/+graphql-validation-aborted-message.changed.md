@@ -1,0 +1,1 @@
+The GraphQL API now returns the error `Validation aborted.` instead of `Query is too complex to validate for overlapping fields` when the validation of overlapping fields exceeds the limit of `graphql-core`, which now counts all the work of this validation; reduce how often the query repeats the same fields.

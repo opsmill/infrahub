@@ -142,7 +142,7 @@ The Infrahub backend and workers rely on the `infrahub-sdk` package to function,
 
 ### Cloning the repository with submodules
 
-If you find that the `python_sdk` folder is empty, it may be because the repository was not cloned with the `--recursive` flag. This can be fixed using the following command:
+If you find that the `python_sdk` folder is empty, it may be because the repository was not cloned with the `--recursive` flag. `uv sync` then fails and reports that `python_sdk` "does not appear to be a Python project". This can be fixed using the following command:
 
 ```shell
 git submodule update --init
