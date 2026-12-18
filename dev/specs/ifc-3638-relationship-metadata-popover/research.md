@@ -34,7 +34,9 @@ are on the branch of the attribute metadata popover (#12106), which this work is
   - `properties` stays, because the lock icon and the edit panel of a relationship with one peer read it, and so do
     the popovers of the Profiles and Groups card.
 - **Alternatives considered**:
-  - A new option, such as `withDataLineage`. It adds a choice that every caller would set the same way.
+  - A new option, such as `withDataLineage`, that only the details page passes. Only the details card shows the
+    owners and the sources, but the object form, the profiles and the template picker keep receiving them: this was
+    decided in review on 2026-12-18.
   - Removing `properties` from the edges of a relationship with several peers. The Profiles and Groups card still
     reads them.
 
@@ -102,7 +104,8 @@ are on the branch of the attribute metadata popover (#12106), which this work is
     `properties`, as today. It passes the new `RelationshipMetadataList` as content.
   - **Relationship with several peers**: the info button and the lock icon of each peer are removed. The row has one
     `FieldMetadataPopover` with the label of the relationship and no action, after the list of peers. It reveals on
-    hover of the whole row, as the attribute row does.
+    hover of the whole row, as the attribute row does. The row centres everything it holds, so the button sits level
+    with the middle of the list. This position was kept in review on 2026-12-18.
   - **Relationship with several peers and no peer**: the row shows "-" and the same info button.
 - **Rationale**: These are FR-001, FR-002, FR-003 and FR-009 of the spec. The layout follows the prototype
   `metadata-popover` on `bab-proto-lineage-filters`, whose many-peer row puts the info button after the list of

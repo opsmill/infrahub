@@ -92,7 +92,8 @@ is set.
   peers or not.
 - **FR-002**: A relationship row with several peers MUST NOT show an info button or a lock icon beside each peer.
 - **FR-003**: The popover MUST always start with the label of the relationship. It MUST show the Edit button beside
-  the label only for a relationship with one peer that users can edit, as today.
+  the label only for a relationship that can hold only one peer, also when it has no peer, and that users can edit,
+  as today.
 
 #### Rows
 
@@ -119,6 +120,8 @@ is set.
 ### Key Entities
 
 - **Relationship**: A field of a node that links it to peers. It has owners and sources, with or without peers.
+  In this spec, "a relationship with one peer" is a relationship that can hold only one peer, also when it has no
+  peer, and "a relationship with several peers" is one that can hold several.
 - **Link**: The edge between the node and one of its peers. It has its own source and update time, which this feature
   no longer shows on the details card.
 - **Owner**: An account or an account group that is responsible for a relationship. A relationship can have several.
