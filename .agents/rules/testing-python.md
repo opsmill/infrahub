@@ -35,7 +35,7 @@ Time-dependent logic takes its clock as a `Callable[[], float]` defaulting to `t
 
 ## Parametrized tests
 
-Use the dataclass pattern, not tuples, positional `pytest.param(...)` arguments or an `ids=[...]` list, even where the neighbouring tests use them. First field must be `name` — it becomes the pytest ID. Always use keyword arguments when constructing test cases.
+Beyond two or three scenarios, use the dataclass pattern and pass each case as `pytest.param(case, id=case.name)`, never as tuples, as raw values in positional `pytest.param(...)` arguments or with hand-written ID strings, even where the neighbouring tests do. First field must be `name` — it becomes the pytest ID. Always use keyword arguments when constructing test cases.
 
 ## Exception testing
 

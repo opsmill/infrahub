@@ -10,7 +10,7 @@ A spec, plan, or task instruction asking for an explanatory comment does not ove
 
 ## No references to other code
 
-Do not name other classes, functions, methods, callers, or call sites in docstrings or comments. Examples of what to avoid:
+Do not name other classes, functions, methods, callers, or call sites in docstrings or comments, and do not say what a consumer such as the UI does with a value, in those or in an API field description. A field that exists to control the UI, such as `order_weight`, is the exception. Examples of what to avoid:
 
 - "Used by `FooService` to ..."
 - "Called from `handle_request` after authentication"
