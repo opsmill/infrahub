@@ -76,13 +76,6 @@ export type NodeFileObject = NodeObject & {
   checksum: NodeAttribute<string>;
 };
 
-export interface NodeMetadata {
-  created_at: string | null;
-  created_by: NodeCore | null;
-  updated_at: string | null;
-  updated_by: NodeCore | null;
-}
-
 export interface NodeCoreWithChildrenCount extends NodeCore {
   children: {
     count: number;

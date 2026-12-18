@@ -24,7 +24,16 @@ if TYPE_CHECKING:
 
     from data.handles import TopologyHandle
     from helpers import BranchAPI
+    from infrahub_sdk import InfrahubClient
     from playwright.async_api import Page
+
+SET_DEVICE_OWNERS = """
+mutation SetDeviceOwners($id: String!, $owners: [MetadataNodeInput!]) {
+  InfraDeviceUpdate(data: { id: $id, node_metadata: { owners: $owners } }) {
+    ok
+  }
+}
+"""
 
 
 class TestObjectDetails:
@@ -108,7 +117,26 @@ class TestObjectDetails:
 
         await admin_page.get_by_role("button", name="View node metadata").click()
 
-        await expect(admin_page.get_by_text("Created at")).to_be_visible()
-        await expect(admin_page.get_by_text("Created by")).to_be_visible()
-        await expect(admin_page.get_by_text("Updated at")).to_be_visible()
-        await expect(admin_page.get_by_text("Updated by")).to_be_visible()
+        await expect(admin_page.get_by_role("dialog").get_by_text("Created", exact=True)).to_be_visible()
+        await expect(admin_page.get_by_role("dialog").get_by_text("Updated", exact=True)).to_be_visible()
+
+    async def test_should_display_the_owners_of_the_node(
+        self, admin_page: Page, branch: str, infrahub_client: InfrahubClient
+    ) -> None:
+        device = await infrahub_client.get(kind="InfraDevice", name__value="atl1-edge1", branch=branch)
+        groups = await infrahub_client.filters(
+            kind="CoreAccountGroup", name__values=["Operations Team", "Engineering Team"], branch=branch
+        )
+        await infrahub_client.execute_graphql(
+            query=SET_DEVICE_OWNERS,
+            variables={"id": device.id, "owners": [{"id": group.id} for group in groups]},
+            branch_name=branch,
+        )
+
+        await admin_page.goto(f"/objects/InfraDevice/{device.id}?branch={branch}")
+        await admin_page.get_by_role("button", name="View node metadata").click()
+        await admin_page.get_by_role("button", name="2 owners").click()
+
+        await expect(admin_page.get_by_text("Set directly")).to_be_visible()
+        await expect(admin_page.get_by_role("link", name="Engineering Team")).to_be_visible()
+        await expect(admin_page.get_by_role("link", name="Operations Team")).to_be_visible()
