@@ -28,23 +28,20 @@ from .main import (
     DeleteResult,
     InfrahubMutationMixin,
     InfrahubMutationOptions,
-    UpsertResult,
     build_graphql_response,
     check_delete,
     create_node_with_owners,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable
 
     from graphql import GraphQLResolveInfo
 
     from infrahub.core.branch import Branch
-    from infrahub.core.file_processor import FileUploadProcessor
     from infrahub.graphql.initialization import GraphqlContext
     from infrahub.permissions.manager import PermissionManager
 
-    from .node_getter.by_default_filter import MutationNodeGetterByDefaultFilter
 
 log = get_logger()
 
@@ -108,6 +105,17 @@ def get_locked_addresses_on_ip_address_update(
     stored = ipaddress.ip_interface(stored_address)
     updated = ipaddress.ip_interface(requested_address) if requested_address else stored
     return [(stored_namespace_id, stored), (namespace_id, updated)]
+
+
+async def _with_namespace(db: InfrahubDatabase, branch: Branch, data: InputObjectType, node: Node) -> InputObjectType:
+    """Return a copy of the update input that keeps the namespace of the node when the input gives none.
+
+    The namespace goes into a copy, so that the input keeps only what the user sent, also at a retry.
+    """
+    update_data = type(data)(data)
+    namespace = await node.ip_namespace.get_peer(db)
+    await validate_namespace(db=db, branch=branch, data=update_data, existing_namespace_id=namespace.id)
+    return update_data
 
 
 class InfrahubIPNamespaceMutation(InfrahubMutationMixin, Mutation):
@@ -311,28 +319,24 @@ class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
         return address, result
 
     @classmethod
-    async def mutate_upsert(
+    async def _call_mutate_update(
         cls,
         info: GraphQLResolveInfo,
         data: InputObjectType,
         branch: Branch,
-        node_getter_default_filter: MutationNodeGetterByDefaultFilter,
-        database: InfrahubDatabase | None = None,
-        file_processor: FileUploadProcessor | None = None,
-    ) -> UpsertResult:
-        graphql_context: GraphqlContext = info.context
-        db = database or graphql_context.db
-
-        # The create sets the default namespace in its own copy and an update keeps the stored one, so here a copy only
-        # refuses a namespace that is not valid.
-        await validate_namespace(db=db, branch=branch, data=type(data)(data))
-        return await super().mutate_upsert(
+        db: InfrahubDatabase,
+        obj: Node,
+        skip_uniqueness_check: bool = False,
+        sent_fields: Collection[str] | None = None,
+    ) -> tuple[Node, Self]:
+        return await super()._call_mutate_update(
             info=info,
-            data=data,
+            data=await _with_namespace(db=db, branch=branch, data=data, node=obj),
             branch=branch,
-            node_getter_default_filter=node_getter_default_filter,
-            database=db,
-            file_processor=file_processor,
+            db=db,
+            obj=obj,
+            skip_uniqueness_check=skip_uniqueness_check,
+            sent_fields=set(data.keys()) if sent_fields is None else sent_fields,
         )
 
     @classmethod
@@ -493,28 +497,24 @@ class InfrahubIPPrefixMutation(InfrahubMutationMixin, Mutation):
         return prefix, result
 
     @classmethod
-    async def mutate_upsert(
+    async def _call_mutate_update(
         cls,
         info: GraphQLResolveInfo,
         data: InputObjectType,
         branch: Branch,
-        node_getter_default_filter: MutationNodeGetterByDefaultFilter,
-        database: InfrahubDatabase | None = None,
-        file_processor: FileUploadProcessor | None = None,
-    ) -> UpsertResult:
-        graphql_context: GraphqlContext = info.context
-        db = database or graphql_context.db
-
-        # The create sets the default namespace in its own copy and an update keeps the stored one, so here a copy only
-        # refuses a namespace that is not valid.
-        await validate_namespace(db=db, branch=branch, data=type(data)(data))
-        return await super().mutate_upsert(
+        db: InfrahubDatabase,
+        obj: Node,
+        skip_uniqueness_check: bool = False,
+        sent_fields: Collection[str] | None = None,
+    ) -> tuple[Node, Self]:
+        return await super()._call_mutate_update(
             info=info,
-            data=data,
+            data=await _with_namespace(db=db, branch=branch, data=data, node=obj),
             branch=branch,
-            node_getter_default_filter=node_getter_default_filter,
-            database=db,
-            file_processor=file_processor,
+            db=db,
+            obj=obj,
+            skip_uniqueness_check=skip_uniqueness_check,
+            sent_fields=set(data.keys()) if sent_fields is None else sent_fields,
         )
 
     @classmethod
