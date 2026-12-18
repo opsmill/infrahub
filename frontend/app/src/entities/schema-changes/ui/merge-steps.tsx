@@ -1,7 +1,10 @@
 import { Button } from "@infrahub/ui";
 import type React from "react";
 
-import { SchemaChangeStepStatus } from "@/shared/api/graphql/generated/types";
+import {
+  SchemaChangeImpactStatus,
+  SchemaChangeStepStatus,
+} from "@/shared/api/graphql/generated/types";
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 import { formatNumberDisplay } from "@/shared/utils/number";
@@ -68,12 +71,36 @@ interface MergeStepProps {
   title: string;
   where: string;
   side: MergeStepSide;
-  result: BeforeMergeResult;
+  result?: BeforeMergeResult | null;
+  checkStateLabel?: string;
   action?: React.ReactNode;
 }
 
-function MergeStep({ number, title, where, side, result, action }: MergeStepProps) {
-  const { total, counts } = countSideStepsByStatus(result, side);
+function MergeStep({
+  number,
+  title,
+  where,
+  side,
+  result,
+  checkStateLabel,
+  action,
+}: MergeStepProps) {
+  const summary =
+    result?.status === SchemaChangeImpactStatus.DONE ? countSideStepsByStatus(result, side) : null;
+  const countLabel = () => {
+    if (checkStateLabel) return checkStateLabel;
+    if (!result) return "Not checked yet";
+    if (result.status === SchemaChangeImpactStatus.FAILED) return "Check failed";
+    if (!summary) return "Awaiting check result";
+    if (result.steps.items.length < result.steps.count) {
+      return summary.total
+        ? `At least ${formatNumberDisplay(summary.total)} ${plural(summary.total, "schema change")}`
+        : "Some steps could not be loaded";
+    }
+    if (result.refusals.length && !summary.total)
+      return "Merge refused before this step was counted";
+    return `${formatNumberDisplay(summary.total)} ${plural(summary.total, "schema change")}`;
+  };
   const isMain = side === "MAIN";
   return (
     <li
@@ -98,12 +125,12 @@ function MergeStep({ number, title, where, side, result, action }: MergeStepProp
         </span>
         <span className="font-medium">{title}</span>
         <span className="text-foreground-muted">· {where}</span>
-        <span className="ml-auto text-foreground-muted tabular-nums">
-          {formatNumberDisplay(total)} {plural(total, "schema change")}
-        </span>
+        <span className="ml-auto text-foreground-muted tabular-nums">{countLabel()}</span>
       </div>
       <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
-        <StepCounts counts={counts} side={side} label={`${title}, by status`} />
+        {summary && summary.total > 0 && (
+          <StepCounts counts={summary.counts} side={side} label={`${title}, by status`} />
+        )}
         {action}
       </div>
     </li>
@@ -111,7 +138,8 @@ function MergeStep({ number, title, where, side, result, action }: MergeStepProp
 }
 
 interface MergeStepsProps {
-  result: BeforeMergeResult;
+  result?: BeforeMergeResult | null;
+  checkStateLabel?: string;
   mainBranchName: string;
   /** "this branch", or "the branch" where the view belongs to a proposed change. */
   here: string;
@@ -124,7 +152,13 @@ interface MergeStepsProps {
  * the objects of the branch, then the schema changes of the branch run on the objects of the
  * default branch. Each step counts its schema changes by status.
  */
-export function MergeSteps({ result, mainBranchName, here, onViewMainChanges }: MergeStepsProps) {
+export function MergeSteps({
+  result,
+  checkStateLabel,
+  mainBranchName,
+  here,
+  onViewMainChanges,
+}: MergeStepsProps) {
   return (
     <ol
       aria-label="The merge runs in two steps"
@@ -135,6 +169,7 @@ export function MergeSteps({ result, mainBranchName, here, onViewMainChanges }: 
         title={`From ${mainBranchName}`}
         where={`On ${here}'s objects`}
         side="MAIN"
+        checkStateLabel={checkStateLabel}
         result={result}
         action={
           onViewMainChanges && (
@@ -152,9 +187,10 @@ export function MergeSteps({ result, mainBranchName, here, onViewMainChanges }: 
       />
       <MergeStep
         number={2}
-        title={here.charAt(0).toUpperCase() + here.slice(1)}
+        title={`From ${here}`}
         where={`On ${mainBranchName}'s objects`}
         side="BRANCH"
+        checkStateLabel={checkStateLabel}
         result={result}
       />
     </ol>
