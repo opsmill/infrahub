@@ -346,8 +346,7 @@ class InfrahubMutationMixin:
         deleted_nodes: list[Node] = []
         mutation_succeeded = False
         try:
-            if "Delete" not in cls.__name__:
-                data = read_relationship_inputs(data=data, schema=cls._meta.active_schema)
+            data = read_relationship_inputs(data=data, schema=cls._meta.active_schema)
             if "Create" in cls.__name__:
                 file_stored = await cls._process_file(file_processor=file_processor, data=data)
                 obj, mutation = await cls.mutate_create(info=info, branch=graphql_context.branch, data=data)

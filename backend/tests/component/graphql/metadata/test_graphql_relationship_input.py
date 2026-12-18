@@ -44,6 +44,37 @@ SERVER_SCHEMA = SchemaRoot(
                 ),
             ],
         ),
+        NodeSchema(
+            name="DeletedServer",
+            namespace="Test",
+            attributes=[AttributeSchema(name="name", kind="Text", unique=True)],
+            relationships=[
+                RelationshipSchema(
+                    name="primary_address",
+                    peer="TestAddress",
+                    optional=True,
+                    cardinality=RelationshipCardinality.ONE,
+                    identifier="deleted_server__primary_address",
+                )
+            ],
+        ),
+        NodeSchema(
+            name="Rack",
+            namespace="Test",
+            attributes=[
+                AttributeSchema(name="name", kind="Text", unique=True),
+                AttributeSchema(name="items", kind="Text", optional=True),
+            ],
+            relationships=[
+                RelationshipSchema(
+                    name="primary_address",
+                    peer="TestAddress",
+                    optional=True,
+                    cardinality=RelationshipCardinality.ONE,
+                    identifier="rack__primary_address",
+                )
+            ],
+        ),
     ]
 )
 
@@ -126,6 +157,18 @@ REFUSED_RELATIONSHIP_INPUT_TEST_CASES = [
         relationships={"ip_addresses": {"peers": [{"id": "address-id"}], "sources": None}},
         expected_message="Sources must be a list at ip_addresses.sources",
     ),
+]
+
+
+@dataclass
+class KindTestCase:
+    name: str
+    kind: str
+
+
+KIND_TEST_CASES = [
+    KindTestCase(name="kind_name_holds_a_mutation_action", kind="TestDeletedServer"),
+    KindTestCase(name="attribute_named_like_a_dict_method", kind="TestRack"),
 ]
 
 
@@ -240,6 +283,50 @@ class TestRelationshipInput:
                 "ownership": {"state": "INHERIT", "origin": None, "origin_node": None, "owners": []},
                 "sources": [{"id": network_team}],
             },
+        }
+
+    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in KIND_TEST_CASES])
+    async def test_create_reads_the_relationship_input_of_each_kind(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        groups: dict[str, str],
+        address_ids: list[str],
+        test_case: KindTestCase,
+    ) -> None:
+        branch = default_branch_scope_class
+        network_team = groups["network-team"]
+        create_query = f"""
+        mutation($name: String!, $primary: RelationshipOneInput) {{
+            {test_case.kind}Create(data: {{name: {{value: $name}}, primary_address: $primary}}) {{ object {{ id }} }}
+        }}
+        """
+        read_query = f"""
+        query($ids: [ID]) {{
+            {test_case.kind}(ids: $ids) {{
+                edges {{
+                    node {{
+                        primary_address {{
+                            node {{ name {{ value }} }}
+                            ownership {{ state origin origin_node {{ id }} owners {{ id }} }}
+                        }}
+                    }}
+                }}
+            }}
+        }}
+        """
+
+        node_id = await create(
+            db,
+            branch,
+            create_query,
+            test_case.kind,
+            name=test_case.name,
+            primary={"peer": {"id": address_ids[0]}, "owners": peers(network_team)},
+        )
+
+        assert await read_node(db=db, branch=branch, query=read_query, kind=test_case.kind, node_id=node_id) == {
+            "primary_address": {"node": {"name": {"value": "10.0.0.0"}}, "ownership": own(node_id, network_team)}
         }
 
     @pytest.mark.parametrize(
