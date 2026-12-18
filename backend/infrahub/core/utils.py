@@ -5,6 +5,8 @@ import re
 from inspect import isclass
 from typing import TYPE_CHECKING, Any
 
+from infrahub import config
+from infrahub.constants.database import DatabaseType
 from infrahub.core.constants import RelationshipStatus
 from infrahub.core.models import NodeKind
 from infrahub.core.query import QueryType
@@ -226,6 +228,9 @@ def build_regex_attr(value: str | int | bool) -> str:
         return f'"{value}"'
     if isinstance(value, bool | int):
         value_str = str(value).lower()
+        if config.SETTINGS.database.db_type == DatabaseType.MEMGRAPH:
+            # Memgraph has no lookbehind or lookahead in a regular expression, and the pattern is matched in full
+            return rf'[^\w"\d]{value_str}[^\w"\d]'
         return rf'(?<=[^\w"\d]){value_str}(?=[^\w"\d])'
 
     raise ValueError("value was neither a string, an int or a boolean")
