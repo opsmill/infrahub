@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from uuid import UUID, uuid4
 
 import pytest
 from prefect.client.schemas.objects import FlowRun
 from prefect.client.schemas.responses import WorkerFlowRunResponse
 
-from infrahub.workers.submission import SubmissionWindow
+from infrahub.workers.submission import SubmissionWindow, scheduled_flow_runs_per_poll
 from tests.helpers.flow_run_reservations import UnreachableReservations
 
 
@@ -229,3 +230,24 @@ async def test_failed_release_still_frees_the_slot_of_every_unsubmitted_run() ->
         await window.return_unsubmitted(flow_run_ids=ids(entries))
 
     assert window.in_flight == 0
+
+
+@dataclass
+class PollSizeCase:
+    name: str
+    polling_interval_seconds: int
+    expected: int
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        PollSizeCase(name="shortest-interval", polling_interval_seconds=1, expected=50),
+        PollSizeCase(name="default-interval", polling_interval_seconds=2, expected=100),
+        PollSizeCase(name="interval-reaching-prefect-default", polling_interval_seconds=4, expected=200),
+        PollSizeCase(name="longest-interval", polling_interval_seconds=30, expected=200),
+    ],
+    ids=lambda case: case.name,
+)
+def test_poll_size_follows_the_polling_interval_up_to_prefect_default(case: PollSizeCase) -> None:
+    assert scheduled_flow_runs_per_poll(polling_interval_seconds=case.polling_interval_seconds) == case.expected

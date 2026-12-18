@@ -23,8 +23,9 @@ same default in `backend/infrahub/workers/infrahub_async.py::InfrahubWorkerAsync
 
 A worker polls the work pool every `worker_polling_interval` seconds (default 2). Each poll asks the
 Prefect server for runs due within the next 10 seconds (Prefect's prefetch window) across every queue
-in the pool, and gets back up to 200 of them, ordered by queue precedence and then by scheduled time.
-A poll changes nothing on the server: a run stays `SCHEDULED` until a worker claims it.
+in the pool, and gets back at most 100 of them at the default interval (see [Poll size](#poll-size)),
+ordered by queue precedence and then by scheduled time. A poll changes nothing on the server: a run
+stays `SCHEDULED` until a worker claims it.
 
 Claiming and starting one run takes eight sequential calls to the Prefect API in seven steps (step 3
 makes two). All of them except the `Running` report in step 6 go through the worker's own Prefect
@@ -67,6 +68,27 @@ scheduled on the server for the next poll.
 The window bounds runs being claimed, not runs executing: a worker runs any number of flows at once.
 Prefect's `--limit` caps executing flows instead, and a high-priority run then waits for a running
 flow to finish, since nothing preempts a flow that has started.
+
+## Poll size
+
+The worker asks each poll for at most 50 runs per second of `worker_polling_interval`, up to 200: 100
+runs at the default interval of 2 seconds. Prefect's client sends no limit, so the task manager would
+return up to its default of 200, and the worker overrides Prefect's private
+`_get_scheduled_flow_runs` to send one. A Prefect upgrade can rename that method;
+`backend/tests/unit/workers/test_infrahub_async.py::test_prefect_worker_polls_through_the_method_the_worker_overrides`
+fails when Prefect's poll loop no longer calls it. The task manager refuses a limit above its
+`PREFECT_SERVER_API_DEFAULT_LIMIT`, and Prefect's poll loop stops on that error, so after a refused
+limit the worker logs a warning and polls without a limit.
+
+The window takes runs only from the head of the latest poll, and the next poll replaces the rest, so
+most of a 200-run poll is never used while the task manager still reads and serializes it: a poll of
+200 runs cost the task manager about 36–42 ms of CPU and a poll of 25 runs about 13 ms. A poll smaller
+than the number of runs a worker starts between two polls leaves that worker waiting for the next
+poll: with two workers and a task manager that had CPU to spare, 50 runs per poll cleared a backlog
+23% slower than 200 runs, and 25 runs 52% slower. In most configurations measured, a poll of 100 runs
+cleared a backlog about as fast as 200; results varied between measurement runs, and one run with
+eight workers and one task manager API process found 100 slower. Only polls of 50 runs or fewer were
+consistently slower.
 
 ## Awaited child runs
 
