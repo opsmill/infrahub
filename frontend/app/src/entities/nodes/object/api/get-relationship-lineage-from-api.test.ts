@@ -49,6 +49,7 @@ describe("getRelationshipLineageFromApi", () => {
 
     // THEN
     const query = String(mockQuery.mock.calls[0]?.[0].query);
+    expect(query).toContain("($ids: [ID])");
     expect(query).toContain("InfraDevice (ids: $ids)");
     expect(query).toMatch(/interfaces\s*\{\s*ownership\s*\{/);
     expect(query).toMatch(

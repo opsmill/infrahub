@@ -38,6 +38,11 @@ export function RelationshipMetadataTab({
   // Starts on hover or focus, so the owners have usually arrived when the popover opens.
   const [shouldLoadLineage, setShouldLoadLineage] = React.useState(false);
   const startLoadingLineage = () => setShouldLoadLineage(true);
+  // A touch screen shows no info button, so a tap must not load owners that no one views.
+  const startLoadingLineageOnHover = (event: React.PointerEvent) => {
+    if (event.pointerType === "touch") return;
+    startLoadingLineage();
+  };
   const lineageQuery = useGetRelationshipLineage(
     { objectKind, objectId, relationshipName },
     { enabled: shouldLoadLineage }
@@ -46,7 +51,7 @@ export function RelationshipMetadataTab({
   return (
     <div
       ref={tabRef}
-      onPointerEnter={startLoadingLineage}
+      onPointerEnter={startLoadingLineageOnHover}
       onFocus={startLoadingLineage}
       className={classNames(
         "group/tab relative shrink-0",

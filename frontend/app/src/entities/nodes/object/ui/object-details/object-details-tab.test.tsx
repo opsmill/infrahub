@@ -18,6 +18,12 @@ const NETOPS = {
   hfid: null,
   __typename: "CoreAccountGroup",
 };
+const REPOSITORY = {
+  id: "repository-1",
+  display_label: "ipam-config",
+  hfid: null,
+  __typename: "CoreRepository",
+};
 
 const renderTab = () => {
   const relationship = generateRelationshipSchema({
@@ -41,6 +47,7 @@ describe("ObjectDetailsTab", () => {
           origin: { from: "self" },
           owners: { nodes: [NETOPS], deletedCount: 0 },
         },
+        sources: { nodes: [REPOSITORY], deletedCount: 0 },
       })
     );
   });
@@ -64,6 +71,6 @@ describe("ObjectDetailsTab", () => {
     // THEN
     const popover = component.getByTestId("metadata-tooltip");
     await expect.element(popover.getByRole("button", { name: "NetOps" })).toBeVisible();
-    await expect.element(popover.getByText("Source", { exact: true })).toBeVisible();
+    await expect.element(popover.getByRole("link", { name: REPOSITORY.id })).toBeVisible();
   });
 });

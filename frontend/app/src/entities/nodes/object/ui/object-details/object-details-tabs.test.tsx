@@ -106,7 +106,7 @@ describe("ObjectDetailsTabs", () => {
     const popover = component.getByTestId("metadata-tooltip");
     await expect.element(popover.getByText("Interfaces", { exact: true })).toBeVisible();
     await expect.element(popover.getByRole("button", { name: "NetOps" })).toBeVisible();
-    await expect.element(popover.getByText("Source", { exact: true })).toBeVisible();
+    await expect.element(popover.getByRole("link", { name: REPOSITORY.id })).toBeVisible();
     expect(popover.getByRole("button", { name: "Edit" }).query()).toBeNull();
   });
 
