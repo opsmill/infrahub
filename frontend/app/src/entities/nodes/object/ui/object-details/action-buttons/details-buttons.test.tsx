@@ -4,6 +4,7 @@ import { cleanup } from "vitest-browser-react";
 import { store } from "@/shared/stores";
 
 import { AuthContext, type AuthContextType } from "@/entities/authentication/ui/auth-provider";
+import { CHECK_INSTANCE_KIND } from "@/entities/checks/domain/model/check-definition";
 import { runCheckDefinition } from "@/entities/checks/domain/use-cases/run-check-definition";
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
 import {
@@ -58,7 +59,10 @@ const renderButtons = (objectDetailsData: NodeObject) =>
 describe("DetailsButtons", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    store.set(nodeSchemasAtom, [checkDefinitionSchema]);
+    store.set(nodeSchemasAtom, [
+      checkDefinitionSchema,
+      generateNodeSchema({ kind: CHECK_INSTANCE_KIND }),
+    ]);
     store.set(genericSchemasAtom, []);
     vi.mocked(getObjectPermissions).mockResolvedValue(PERMISSION_ALLOW_ALL);
     vi.mocked(runCheckDefinition).mockResolvedValue({ taskId: "task-1" });
