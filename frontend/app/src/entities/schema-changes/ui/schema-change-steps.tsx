@@ -11,6 +11,7 @@ import {
   getMigrationErrors,
   getUnrepeatedErrors,
 } from "@/entities/schema-changes/domain/rules/attempt-errors";
+import { Explanation } from "@/entities/schema-changes/ui/explanation";
 import { LeftOutOperations } from "@/entities/schema-changes/ui/left-out-operations";
 import { useGetSchemaChangeStepMigrations } from "@/entities/schema-changes/ui/queries/get-schema-change-step-migrations.query";
 import { SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
@@ -95,7 +96,12 @@ function StepCard({
     >
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h3 className="font-medium text-sm">{getApplicationTitle(application)}</h3>
+          <h3 className="font-medium text-sm">
+            {getApplicationTitle(application)}{" "}
+            <Explanation label="Where this step ran">
+              {getDirectionLabel(step.direction)}
+            </Explanation>
+          </h3>
           <SchemaChangeStatusText status={step.status} />
           <DateDisplay
             date={step.at ?? application.at}
@@ -108,7 +114,6 @@ function StepCard({
               : "No migration"}
           </span>
         </div>
-        <p className="text-foreground-muted text-sm">{getDirectionLabel(step.direction)}</p>
         {getUnrepeatedErrors([step.error], migrationErrors).map((error) => (
           <p key={error} className="text-danger text-sm">
             {error}
@@ -156,15 +161,13 @@ export function SchemaChangeSteps({ steps, ...location }: SchemaChangeStepsProps
 
   return (
     <section aria-labelledby="schema-change-steps-title" className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <h2 id="schema-change-steps-title" className="font-semibold text-base">
-          {pluralize(steps.count, "step")}
-        </h2>
-        <p className="max-w-prose text-pretty text-foreground-muted text-sm">
+      <h2 id="schema-change-steps-title" className="font-semibold text-base">
+        {pluralize(steps.count, "step")}{" "}
+        <Explanation label="About steps">
           Each load, merge or rebase that applied this schema change, with the migrations it ran and
           the validations it checked.
-        </p>
-      </div>
+        </Explanation>
+      </h2>
       {steps.count === 0 ? (
         <p className="text-foreground-muted text-sm">
           No load, merge or rebase applied this schema change.

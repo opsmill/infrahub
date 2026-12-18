@@ -238,9 +238,7 @@ describe("the staged schema change", () => {
     await expect
       .element(component.getByRole("region").first().getByText("Staged", { exact: true }))
       .toBeVisible();
-    await expect
-      .element(component.getByText("Would become revision 00004 if applied now"))
-      .toBeVisible();
+    await expect.element(component.getByText("Becomes 00004 if applied now")).toBeVisible();
     await expect.element(component.getByRole("link", { name: "00003" })).toBeVisible();
   });
 
@@ -254,12 +252,12 @@ describe("the staged schema change", () => {
     [
       "calculating",
       { impact: impactWith({ status: "RUNNING" }) },
-      /Calculating the impact…Nothing changes on test-branch while Infrahub calculates it\./,
+      /Calculating the impact…Nothing changes until it ends\./,
     ],
     [
       "calculating, with what the calculation is doing",
       { impact: impactWith({ status: "RUNNING", stage: "Counting the migrations" }) },
-      /Calculating the impact… · Counting the migrationsNothing changes on test-branch/,
+      /Calculating the impact… · Counting the migrationsNothing changes until it ends/,
     ],
     [
       "impact failed",
@@ -269,7 +267,7 @@ describe("the staged schema change", () => {
     [
       "out of date",
       { impact: impactWith({ out_of_date: true }) },
-      /The impact is out of dateThe schema of test-branch changed after the impact was calculated\./,
+      /The impact is out of dateThe schema of test-branch changed since\. Recalculate to view the current impact\./,
     ],
     [
       "invalid",
@@ -278,12 +276,12 @@ describe("the staged schema change", () => {
           invalid_operations: [{ position: 1, reason: "ELEMENT_REMOVED", current_value: null }],
         }),
       },
-      /The staged schema is invalid1 operation no longer fit the schema of test-branch\..*View the operations that no longer fit/,
+      /The staged schema is invalid1 operation no longer fit\. Stage the file again or discard it\..*View the operations that no longer fit/,
     ],
     [
       "applying",
       { steps: { count: 1, edges: [{ node: applyStep("RUNNING") }] } },
-      /Running: Apply on test-branchThe branch keeps its current schema until the last migration ends\.1 of 3 migrations done/,
+      /Running: ApplyThe schema changes when the last migration ends\.1 of 3 migrations done/,
     ],
     [
       "apply failed",
@@ -293,7 +291,7 @@ describe("the staged schema change", () => {
           edges: [{ node: applyStep("ROLLED_BACK", "The pool LocationRack has no number left") }],
         },
       },
-      /Apply on test-branch failedInfrahub rolled the branch back, and the schema stays staged\.View the failed step/,
+      /Apply failedRolled back\. The schema stays staged\.View the failed step/,
     ],
   ])("says where it stands when it is %s", async (_, overrides, expected) => {
     // GIVEN
@@ -356,16 +354,8 @@ describe("the staged schema change", () => {
 
     // THEN
     const rows = summaryRows(component);
-    await expect
-      .element(rows)
-      .toMatchTextContent(
-        /Impact calculated on the data of test-branch on .* · Apply calculates it again first/
-      );
-    await expect
-      .element(rows)
-      .toMatchTextContent(
-        "Objects of the kinds that the impact reads changed since the impact was calculated"
-      );
+    await expect.element(rows).toMatchTextContent(/Impact calculated on test-branch · .*/);
+    await expect.element(rows).toMatchTextContent("Objects changed since this calculation");
     await expect
       .element(rows)
       .toMatchTextContent(

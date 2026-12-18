@@ -77,7 +77,7 @@ function StagedStateLine({ change }: { change: SchemaChangeSummary }) {
     <span className={classNames("flex min-w-0 items-center gap-1 text-xs", STAGED_LINE_TEXT[tone])}>
       <Icon icon={icon} aria-hidden="true" className="block size-3.5 shrink-0" />
       <span className="truncate">
-        {getStagedStateTitle(state, branchName, staged.applies.at(-1)?.status ?? null)}
+        {getStagedStateTitle(state, staged.applies.at(-1)?.status ?? null)}
       </span>
     </span>
   );

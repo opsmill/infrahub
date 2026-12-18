@@ -22,6 +22,7 @@ import {
   getDataEffect,
   getImpactMigrations,
 } from "@/entities/schema-changes/domain/rules/staged-schema-change";
+import { BranchNameText, Explanation } from "@/entities/schema-changes/ui/explanation";
 import {
   CalculationStage,
   CalculationTaskLink,
@@ -88,19 +89,15 @@ interface StatusContent {
 /** Where a staged schema change stands, in the words of the title of its status row. */
 export function getStagedStateTitle(
   state: StagedState,
-  branch: React.ReactNode,
   lastApplyStatus: SchemaChangeApplicationStatus | null
-): React.ReactNode {
+): string {
   switch (state) {
     case "APPLYING":
-      return <>Running: Apply on {branch}</>;
+      return "Running: Apply";
     case "APPLY_FAILED":
-      return (
-        <>
-          Apply on {branch}{" "}
-          {lastApplyStatus === SchemaChangeApplicationStatus.REFUSED ? "was refused" : "failed"}
-        </>
-      );
+      return lastApplyStatus === SchemaChangeApplicationStatus.REFUSED
+        ? "Apply was refused"
+        : "Apply failed";
     case "NOT_CALCULATED":
       return "The impact is not calculated";
     case "CALCULATING":
@@ -123,16 +120,20 @@ function getStatusContent(
   state: StagedState,
   failedOperationCount: number
 ): StatusContent {
-  const branch = <Highlight>{change.branch}</Highlight>;
+  const branch = (
+    <Highlight>
+      <BranchNameText name={change.branch} />
+    </Highlight>
+  );
   const impact = change.impact;
   const lastApply = getApplySteps(change).at(-1);
-  const title = getStagedStateTitle(state, branch, lastApply?.application.status ?? null);
+  const title = getStagedStateTitle(state, lastApply?.application.status ?? null);
 
   switch (state) {
     case "APPLYING":
       return {
         title,
-        sentence: "The branch keeps its current schema until the last migration ends.",
+        sentence: "The schema changes when the last migration ends.",
       };
     case "APPLY_FAILED": {
       const isRefused = lastApply?.application.status === SchemaChangeApplicationStatus.REFUSED;
@@ -140,8 +141,8 @@ function getStatusContent(
       return {
         title,
         sentence: isRefused
-          ? "The schema of the branch did not change, and the schema stays staged."
-          : "Infrahub rolled the branch back, and the schema stays staged.",
+          ? "The schema did not change. It stays staged."
+          : "Rolled back. The schema stays staged.",
         action: lastApply && (
           <JumpLink targetId={getStepCardId(lastApply.id)} className={JUMP_BUTTON}>
             View the failed step
@@ -152,7 +153,7 @@ function getStatusContent(
     case "NOT_CALCULATED":
       return {
         title,
-        sentence: "Recalculate it to view what applying would do to the data of the branch.",
+        sentence: "Recalculate it to view what applying would do to the data.",
       };
     case "CALCULATING":
       return {
@@ -162,7 +163,7 @@ function getStatusContent(
             <CalculationStage calculation={impact} />
           </>
         ),
-        sentence: <>Nothing changes on {branch} while Infrahub calculates it.</>,
+        sentence: "Nothing changes until it ends.",
       };
     case "IMPACT_FAILED":
       return {
@@ -177,9 +178,11 @@ function getStatusContent(
         sentence:
           invalidCount > 0 ? (
             <>
-              {pluralize(invalidCount, "operation")} no longer fit the schema of {branch}. Discard
-              it or stage the schema file again. Recalculating makes it valid again once every
-              operation fits.
+              {pluralize(invalidCount, "operation")} no longer fit. Stage the file again or discard
+              it.{" "}
+              <Explanation label="How it becomes valid again">
+                Recalculating makes it valid again once every operation fits the schema of {branch}.
+              </Explanation>
             </>
           ) : (
             impact?.schema_error
@@ -195,20 +198,23 @@ function getStatusContent(
       return {
         title,
         sentence: (
-          <>
-            The schema of {branch} changed after the impact was calculated. Recalculate it to view
-            what applying would do now.
-          </>
+          <>The schema of {branch} changed since. Recalculate to view the current impact.</>
         ),
       };
     case "WOULD_FAIL": {
       const validations = pluralize(impact ? countFailedValidations(impact) : 0, "validation");
       return {
         title,
-        sentence:
-          failedOperationCount > 0
-            ? `${pluralize(failedOperationCount, "operation")} would make ${validations} fail. Fix the objects or the schema file, then recalculate the impact.`
-            : `Applying would make ${validations} fail. Fix the objects or the schema file, then recalculate the impact.`,
+        sentence: (
+          <>
+            {failedOperationCount > 0
+              ? `${pluralize(failedOperationCount, "operation")} would make ${validations} fail.`
+              : `Applying would make ${validations} fail.`}{" "}
+            <Explanation label="How to fix it">
+              Fix the objects or the schema file, then recalculate the impact.
+            </Explanation>
+          </>
+        ),
         action: (
           <JumpLink targetId={IMPACT_VALIDATIONS_ID} className={JUMP_BUTTON}>
             View the failing objects
@@ -262,29 +268,31 @@ function CalculatedAt({ date }: { date: string }) {
 
 /** On which data the impact was calculated, as a past schema change says which data it ran on. */
 export function ImpactDataRow({ change, state }: StagedRowProps) {
-  const branch = <Highlight>{change.branch}</Highlight>;
+  const branch = (
+    <Highlight>
+      <BranchNameText name={change.branch} />
+    </Highlight>
+  );
   const impact = change.impact;
 
   if (state === "APPLYING") {
     return (
       <SummaryRow id={IMPACT_DATA_ROW_ID} icon="mdi:database-outline">
-        <span>Runs on the data of {branch}</span>
+        <span>Runs on {branch}</span>
       </SummaryRow>
     );
   }
   if (state === "CALCULATING") {
     return (
       <SummaryRow id={IMPACT_DATA_ROW_ID} icon="mdi:database-outline">
-        <span>Calculating the impact on the data of {branch}</span>
+        <span>Calculating the impact on {branch}</span>
       </SummaryRow>
     );
   }
   if (!impact) {
     return (
       <SummaryRow id={IMPACT_DATA_ROW_ID} icon="mdi:database-outline">
-        <span className="text-foreground-muted">
-          No impact was calculated on the data of {branch} yet.
-        </span>
+        <span className="text-foreground-muted">No impact calculated on {branch} yet.</span>
       </SummaryRow>
     );
   }
@@ -292,9 +300,9 @@ export function ImpactDataRow({ change, state }: StagedRowProps) {
     return (
       <SummaryRow id={IMPACT_DATA_ROW_ID} icon="mdi:database-outline">
         <span>
-          The impact calculation on the data of {branch}{" "}
+          Impact calculation failed on {branch}{" "}
           <span className="text-foreground-muted">
-            failed on <CalculatedAt date={impact.calculated_at} />
+            · <CalculatedAt date={impact.calculated_at} />
           </span>
         </span>
       </SummaryRow>
@@ -303,10 +311,17 @@ export function ImpactDataRow({ change, state }: StagedRowProps) {
   return (
     <SummaryRow id={IMPACT_DATA_ROW_ID} icon="mdi:database-outline">
       <span>
-        Impact calculated on the data of {branch}{" "}
+        Impact calculated on {branch}{" "}
         <span className="text-foreground-muted">
-          on <CalculatedAt date={impact.calculated_at} />
-          {state !== "OUT_OF_DATE" && " · Apply calculates it again first"}
+          · <CalculatedAt date={impact.calculated_at} />
+          {state !== "OUT_OF_DATE" && (
+            <>
+              {" "}
+              <Explanation label="When the impact is calculated again">
+                Apply calculates it again first.
+              </Explanation>
+            </>
+          )}
         </span>
       </span>
     </SummaryRow>
@@ -318,7 +333,8 @@ export function ChangedSinceRow() {
   return (
     <SummaryRow icon="mdi:update">
       <span className="text-foreground-muted">
-        Objects of the kinds that the impact reads changed since the impact was calculated
+        Objects changed since this calculation{" "}
+        <Explanation label="Which objects">Objects of the kinds that the impact reads.</Explanation>
       </span>
     </SummaryRow>
   );

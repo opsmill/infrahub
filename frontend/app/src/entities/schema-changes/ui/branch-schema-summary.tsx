@@ -77,7 +77,7 @@ function StagedSchemaLine({ branchName }: { branchName: string }) {
       <span className="min-w-0">
         Staged schema: <span className="wrap-anywhere font-mono text-xs">{staged.name}</span> ·{" "}
         <span className={classNames("font-medium", STATUS_TONE_TEXT[tone])}>
-          {getStagedStateTitle(state, branchName, staged.applies.at(-1)?.status ?? null)}
+          {getStagedStateTitle(state, staged.applies.at(-1)?.status ?? null)}
         </span>
       </span>
       <Link to={url}>Review the staged schema</Link>

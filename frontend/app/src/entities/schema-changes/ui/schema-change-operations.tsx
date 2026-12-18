@@ -17,6 +17,7 @@ import {
   groupOperationsByEffect,
   type OperationFailures,
 } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
+import { Explanation } from "@/entities/schema-changes/ui/explanation";
 import type { OnMainLocation } from "@/entities/schema-changes/ui/operation-on-main";
 import { useOperationTarget } from "@/entities/schema-changes/ui/operation-target";
 import { useGetSchemaChangeOperations } from "@/entities/schema-changes/ui/queries/get-schema-change-operations.query";
@@ -98,17 +99,15 @@ export function SchemaChangeOperations({
 
   return (
     <section aria-labelledby="schema-change-operations-title" className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <h2 id="schema-change-operations-title" className="font-semibold text-base">
-          {data ? pluralize(data.count, "operation") : "Operations"}
-        </h2>
-        <p className="max-w-prose text-pretty text-foreground-muted text-sm">
+      <h2 id="schema-change-operations-title" className="font-semibold text-base">
+        {data ? pluralize(data.count, "operation") : "Operations"}{" "}
+        <Explanation label="About operations">
           Each operation is one change to the schema, and starts the migrations listed under it. A
           migration marked <CauseTag cause={SchemaChangeMigrationCause.DERIVED} /> runs on a kind
           the operation does not name: schema processing applies the change there, for example on
           the kinds that inherit a generic.
-        </p>
-      </div>
+        </Explanation>
+      </h2>
 
       {error ? (
         <SchemaChangeLoadFailed

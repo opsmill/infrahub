@@ -171,11 +171,11 @@ describe("the attempts that did not change the schema", () => {
     const band = screen.getByRole("region", { name: "Merge into main" });
 
     // WHEN
-    await band.getByRole("button", { name: "View the details" }).click();
+    await band.getByRole("button", { name: "Details", exact: true }).click();
 
     // THEN
     await expect
-      .element(band.getByRole("button", { name: "Hide the details" }))
+      .element(band.getByRole("button", { name: "Hide details" }))
       .toHaveAttribute("aria-expanded", "true");
     await expect.element(band.getByText(/failed for 1 object/)).toBeVisible();
     await expect
@@ -236,7 +236,7 @@ describe("the attempts that did not change the schema", () => {
     const band = screen.getByRole("region", { name: "Merge into main" });
 
     // WHEN
-    await band.getByRole("button", { name: "View the details" }).click();
+    await band.getByRole("button", { name: "Details", exact: true }).click();
 
     // THEN
     const steps = band
@@ -254,7 +254,7 @@ describe("the attempts that did not change the schema", () => {
     const band = screen.getByRole("region", { name: "Merge into main" });
 
     // WHEN
-    await band.getByRole("button", { name: "View the details" }).click();
+    await band.getByRole("button", { name: "Details", exact: true }).click();
 
     // THEN
     await expect
@@ -285,12 +285,9 @@ describe("the attempts that did not change the schema", () => {
 
     // THEN
     const band = screen.getByRole("region", { name: "Merge into main" });
+    await expect.element(band.getByText("Merging into main passes")).toBeVisible();
     await expect
-      .element(
-        band.getByText(
-          "Merging into main passes · checked again after the last merge was rolled back"
-        )
-      )
+      .element(band.getByText("Checked again after the last merge was rolled back."))
       .toBeVisible();
     const summary = screen.getByRole("list", { name: "Result of the schema change" });
     await expect.element(summary.getByText("Passes on main")).toBeVisible();
@@ -348,7 +345,7 @@ describe("the attempts that did not change the schema", () => {
     const band = screen.getByRole("region", { name: "Merge into main" });
 
     // WHEN
-    await band.getByRole("button", { name: "View the details" }).click();
+    await band.getByRole("button", { name: "Details", exact: true }).click();
 
     // THEN
     await expect
@@ -391,7 +388,7 @@ describe("the attempts that did not change the schema", () => {
       .element(screen.getByRole("link", { name: "View the failing objects" }))
       .toBeVisible();
     await expect
-      .element(screen.getByText(/^Merging is not available while a schema is staged/))
+      .element(screen.getByText("A schema is staged. Apply or discard it to merge."))
       .toBeVisible();
   });
 
@@ -426,7 +423,9 @@ describe("the attempts that did not change the schema", () => {
     // THEN
     const band = screen.getByRole("region", { name: "Merge into main" });
     await expect.element(band.getByText(refusal)).toBeVisible();
-    expect(band.getByText(/^Merging is not available/).elements()).toHaveLength(0);
+    expect(
+      band.getByText("A schema is staged. Apply or discard it to merge.").elements()
+    ).toHaveLength(0);
   });
 
   test("says merging is not available while a schema is staged, then still shows the last merge that failed", async () => {
@@ -439,14 +438,14 @@ describe("the attempts that did not change the schema", () => {
 
     // THEN
     const band = screen.getByRole("region", { name: "Merge into main" });
-    const lockLine = band.getByText(/^Merging is not available while a schema is staged/);
+    const lockLine = band.getByText("A schema is staged. Apply or discard it to merge.");
     const lastMerge = band.getByText(
       "The last merge into main was rolled back in the final check: 1 validation failed"
     );
     await expect.element(lockLine).toBeVisible();
     await expect.element(lastMerge).toBeVisible();
     const bandText = band.element().textContent ?? "";
-    expect(bandText.indexOf("Merging is not available")).toBeLessThan(
+    expect(bandText.indexOf("A schema is staged")).toBeLessThan(
       bandText.indexOf("The last merge into main")
     );
   });
@@ -467,7 +466,9 @@ describe("the attempts that did not change the schema", () => {
 
       // THEN
       const band = screen.getByRole("region", { name: "Merge into main" });
-      await expect.element(band.getByText(/^Merging is not available/)).toBeVisible();
+      await expect
+        .element(band.getByText("A schema is staged. Apply or discard it to merge."))
+        .toBeVisible();
       await expect
         .element(screen.getByRole("navigation", { name: "Newer and older schema changes" }))
         .toBeVisible();
@@ -500,7 +501,7 @@ describe("the attempts that did not change the schema", () => {
     const band = screen.getByRole("region", { name: "Merge into main" });
 
     // WHEN
-    await band.getByRole("button", { name: "View the details" }).click();
+    await band.getByRole("button", { name: "Details", exact: true }).click();
 
     // THEN
     await expect.element(band.getByRole("heading", { name: /^Operations left out/ })).toBeVisible();
@@ -524,7 +525,7 @@ describe("the attempts that did not change the schema", () => {
     await expect
       .element(screen.getByText("2 apply attempts that did not change the branch"))
       .toBeVisible();
-    await expect.element(screen.getByText("Apply failed")).toBeVisible();
+    await expect.element(screen.getByText("Apply failed").first()).toBeVisible();
     await expect.element(screen.getByText("2 migrations: 1 failed, 1 rolled back")).toBeVisible();
     // The failed migration shows the error that the apply repeats, so it shows once.
     const summary = screen.getByRole("list", { name: "Result of the schema change" });
@@ -558,7 +559,7 @@ describe("the attempts that did not change the schema", () => {
     // THEN
     await expect
       .poll(() => document.activeElement?.textContent)
-      .toMatch(/^Calculating the impact on the data of branch-1/);
+      .toMatch(/^Calculating the impact on branch-1/);
   });
 
   test("links a schema change of the default branch that the last merge ran to the history of the default branch", async () => {
@@ -579,7 +580,7 @@ describe("the attempts that did not change the schema", () => {
     const band = screen.getByRole("region", { name: "Merge into main" });
 
     // WHEN
-    await band.getByRole("button", { name: "View the details" }).click();
+    await band.getByRole("button", { name: "Details", exact: true }).click();
 
     // THEN
     const link = band.getByRole("link", { name: "locationsite_city_update · main" });
@@ -635,6 +636,6 @@ describe("the attempts that did not change the schema", () => {
       .toBeVisible();
     expect(screen.getByText(/^Last merge/).elements()).toHaveLength(0);
     expect(screen.getByText(/apply attempt/).elements()).toHaveLength(0);
-    expect(screen.getByRole("button", { name: "View the details" }).elements()).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Details", exact: true }).elements()).toHaveLength(0);
   });
 });
