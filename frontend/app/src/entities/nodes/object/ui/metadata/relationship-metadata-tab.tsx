@@ -47,6 +47,10 @@ export function RelationshipMetadataTab({
     { objectKind, objectId, relationshipName },
     { enabled: shouldLoadLineage }
   );
+  // Failed requests are not retried, so opening the popover again is how a user retries one.
+  const reloadLineageAfterError = (isOpen: boolean) => {
+    if (isOpen && lineageQuery.isError) lineageQuery.refetch();
+  };
 
   return (
     <div
@@ -74,18 +78,19 @@ export function RelationshipMetadataTab({
         </span>
       </LinkTab>
 
-      <span className="absolute inset-y-0 right-3 grid place-items-center [@media(hover:none)]:hidden">
+      {/* Lets a click beside the button reach the tab link under it. */}
+      <span className="pointer-events-none absolute inset-y-0 right-3 grid place-items-center [@media(hover:none)]:hidden">
         {/* Sizes the cell to the count, so the button is centered on it. */}
         <span aria-hidden="true" className="invisible col-start-1 row-start-1 flex">
           {badge}
         </span>
-        <PopoverTrigger>
+        <PopoverTrigger onOpenChange={reloadLineageAfterError}>
           <Button
             variant="ghost"
             size="xxs"
             aria-label={`View ${label} metadata`}
             className={classNames(
-              "col-start-1 row-start-1 size-5 h-5 rounded-sm px-0 text-foreground before:absolute before:inset-0",
+              "pointer-events-auto col-start-1 row-start-1 size-5 h-5 rounded-sm px-0 text-foreground",
               "group-has-[>a[aria-current]]/tab:text-custom-blue-600 data-hovered:bg-transparent data-pressed:bg-transparent",
               "scale-50 opacity-0 transition duration-150 ease-in motion-reduce:transition-none",
               "group-hover/tab:scale-100 group-hover/tab:opacity-100 group-hover/tab:duration-250 group-hover/tab:ease-out",

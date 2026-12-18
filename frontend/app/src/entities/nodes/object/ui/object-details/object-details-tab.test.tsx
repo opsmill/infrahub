@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { getRelationshipLineage } from "@/entities/nodes/object/domain/use-cases/get-relationship-lineage";
 
@@ -25,6 +26,15 @@ const REPOSITORY = {
   __typename: "CoreRepository",
 };
 
+const LINEAGE = generateDataLineage({
+  ownership: {
+    status: "owners",
+    origin: { from: "self" },
+    owners: { nodes: [NETOPS], deletedCount: 0 },
+  },
+  sources: { nodes: [REPOSITORY], deletedCount: 0 },
+});
+
 const renderTab = () => {
   const relationship = generateRelationshipSchema({
     name: "ip_addresses",
@@ -33,23 +43,17 @@ const renderTab = () => {
     kind: "Generic",
     cardinality: "many",
   });
+  // Tab rows are flex rows, which size each tab to its content.
   return render(
-    <ObjectDetailsTab parentKind="IpamIPPrefix" parentId="prefix-1" relationship={relationship} />
+    <div className="flex">
+      <ObjectDetailsTab parentKind="IpamIPPrefix" parentId="prefix-1" relationship={relationship} />
+    </div>
   );
 };
 
 describe("ObjectDetailsTab", () => {
   beforeEach(() => {
-    vi.mocked(getRelationshipLineage).mockResolvedValue(
-      generateDataLineage({
-        ownership: {
-          status: "owners",
-          origin: { from: "self" },
-          owners: { nodes: [NETOPS], deletedCount: 0 },
-        },
-        sources: { nodes: [REPOSITORY], deletedCount: 0 },
-      })
-    );
+    vi.mocked(getRelationshipLineage).mockResolvedValue(LINEAGE);
   });
 
   test("keeps the count in the name of an IPAM relationship tab", async () => {
@@ -72,5 +76,46 @@ describe("ObjectDetailsTab", () => {
     const popover = component.getByTestId("metadata-tooltip");
     await expect.element(popover.getByRole("button", { name: "NetOps" })).toBeVisible();
     await expect.element(popover.getByRole("link", { name: REPOSITORY.id })).toBeVisible();
+  });
+
+  test("opens the tab when a click lands above its info button", async () => {
+    // GIVEN
+    const component = await renderTab();
+    const tab = component.getByRole("link", { name: "IP Addresses 12" });
+    await tab.hover();
+    const tabBox = tab.element().getBoundingClientRect();
+    const buttonBox = component
+      .getByRole("button", { name: "View IP Addresses metadata" })
+      .element()
+      .getBoundingClientRect();
+
+    // WHEN
+    await tab.click({ position: { x: buttonBox.left + buttonBox.width / 2 - tabBox.left, y: 2 } });
+
+    // THEN
+    await expect.element(tab).toHaveAttribute("aria-current", "page");
+  });
+
+  test("loads the owners again when the popover reopens after a failed request", async () => {
+    // GIVEN
+    let isBackendDown = true;
+    vi.mocked(getRelationshipLineage).mockImplementation(async () => {
+      if (isBackendDown) throw new Error("Network error");
+      return LINEAGE;
+    });
+    const component = await renderTab();
+    await component.getByRole("link", { name: "IP Addresses 12" }).hover();
+    const infoButton = component.getByRole("button", { name: "View IP Addresses metadata" });
+    await infoButton.click();
+    await expect.element(component.getByText("Network error")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    isBackendDown = false;
+
+    // WHEN
+    await infoButton.click();
+
+    // THEN
+    const popover = component.getByTestId("metadata-tooltip");
+    await expect.element(popover.getByRole("button", { name: "NetOps" })).toBeVisible();
   });
 });
