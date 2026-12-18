@@ -5,60 +5,51 @@ are on the branch of the relationship metadata popover (#12108), which this work
 
 ## R1 - What the API returns for the relationship of a tab
 
-- **Decision**: Read `count`, `ownership` and `sources` on the relationship field of the node, with no `edges`.
+- **Decision**: Read `ownership` and `sources` on the relationship field of the node, with no `edges` and no
+  `count`.
 - **Rationale**:
   - The relationships shown as tabs have several peers. Their field is a `NestedPaginated<Kind>` type, which has
     `count`, `edges`, `ownership` and `sources` (`schema/schema.graphql`).
   - The owners and the sources exist without peers, so a relationship with no peer returns them too (research R1
     of #12108).
-  - The tab already asks for `count` on the same field, so the new request asks for the same field with 2 more
-    selections.
 - **Alternatives considered**: None. The API has no other place for the owners of a relationship.
 
-## R2 - Which request loads the owners of a tab
+## R2 - Which request loads the owners of a tab, and when
 
-- **Decision**: A new query for each tab returns the count, the owners and the sources of its relationship. Only the
-  2 relationship tabs use it. The relationship count query does not change.
+- **Decision**: Each tab sends a request of its own for the owners and the sources of its relationship, the first
+  time the tab is hovered or receives the keyboard focus. The relationship count query does not change.
 - **Rationale**:
-  - The relationship count query and its cache entry are shared by 5 callers: the object details tab, the IPAM tab,
-    the repository "Objects" tab, the relationship table and its paging
-    (`entities/nodes/relationships/ui/queries/get-relationship-count.query.ts::useGetRelationshipCount`). The
-    frontend guide says that a new data need gets its own query, and that an existing query must not change its
-    result for one caller (`dev/knowledge/frontend/entities-structure.md`, "A new feature's data need gets its own
-    query").
+  - The count is not part of the owners, so the count query stays as it is for its 5 callers: the object details
+    tab, the IPAM tab, the repository "Objects" tab, the relationship table and its paging
+    (`entities/nodes/relationships/ui/queries/get-relationship-count.query.ts::useGetRelationshipCount`).
+  - Starting on hover, before the click, gives the request the time the pointer takes to reach the button.
+  - A page with many tabs sends no request for the tabs that users never hover.
   - `toDataLineage` and `DataLineageResponse` are in `entities/nodes/object/api`. An `api/` file must not import
     from another entity, so the query lives in `entities/nodes/object`, which also owns both tab components.
-  - The user picked this option on 2026-12-18 as the smallest change in code.
+  - The user picked this option on 2026-12-18.
 - **Alternatives considered**:
-  - **Adding the owners to the count query**: the 5 callers would change, the repository "Objects" tab would ask for
-    owners it never shows, and the count query in `entities/nodes/relationships` would need the mapper of
-    `entities/nodes/object/api`, which the layer rules forbid.
-  - **A second query for the owners only**: the same code as the chosen option, with 2 requests for each tab and 2
-    loading states.
-  - **Adding the tab relationships to the request of the details page**: no added request, but it changes the
-    shared object request, its types and its mapper for every caller of `useGetObject`.
-- **Cost**: the relationship open in the table now sends 2 requests, the tab query and the count of the table, where
-  it sent 1. The other tabs send 1 request each, as today.
+  - **One request for each tab with the count and the owners**: implemented first. The query then did two things,
+    and the open relationship fetched its count twice, for the tab and for the table.
+  - **The owners in the request of the details page**: the tab relationships are not in that request. Their field
+    type requires the peers, so adding them without peers needs a new kind of field in `NodeFieldsWithMetadata`.
+    That type change broke about 25 files that read `field.value` or pass the object data as `NodeObject`.
+  - **One request for the owners of every tab relationship, sent by the tab bar**: one request for each page, even
+    when no tab is hovered.
+- **Cost**: the popover shows a loading indicator when it opens before the request ends (FR-012).
 
 ## R3 - Names
 
 - **Decision**:
-  - Domain type `RelationshipLineage extends DataLineage` with `count: number`, in
-    `entities/nodes/object/domain/model/node-metadata.ts`.
   - `getRelationshipLineageFromApi`, `getRelationshipLineage` and `useGetRelationshipLineage`, after the stack of
-    the node popover (`getNodeMetadataFromApi`, `getNodeMetadata`, `useGetNodeMetadata`).
-  - No mapper function of its own: the use case returns `{ count, ...toDataLineage(field) }`.
+    the node popover (`getNodeMetadataFromApi`, `getNodeMetadata`, `useGetNodeMetadata`). They return a
+    `DataLineage`.
+  - No mapper function of its own: the use case returns `toDataLineage(field)`.
   - Query key `objectQueryKeys.relationshipLineage`.
   - Component `RelationshipMetadataTab`, for both relationship tabs (R5).
-- **Rationale**:
-  - `DataLineage` is the name decided for owners and sources together. The type adds the count that the tab shows
-    next to them.
-  - The mapping is one line, and the guide allows a trivial mapping next to its only caller.
-- **Alternatives considered**:
-  - `RelationshipMetadata`, which reads as the metadata of one link, the meaning of the existing
-    `NodeRelationshipMetadata`.
-  - A `mapToRelationshipLineage` function next to `mapToNodeMetadata`, which would only wrap `toDataLineage`.
-  - To confirm in review: whether the count belongs in a type named after the lineage.
+- **Rationale**: `DataLineage` is the name decided for owners and sources together, and the query returns nothing
+  else.
+- **Alternatives considered**: `RelationshipMetadata`, which reads as the metadata of one link, the meaning of the
+  existing `NodeRelationshipMetadata`.
 
 ## R4 - Query key and refresh
 
@@ -66,8 +57,8 @@ are on the branch of the relationship metadata popover (#12108), which this work
   `[...objectQueryKeys.lists(params), objectId, relationshipName, "lineage"]`.
 - **Rationale**:
   - The key starts with `objectQueryKeys.all`, which the add and remove mutations of relationships invalidate
-    (`add-relationships.mutation.ts`, `remove-relationships.mutation.ts`). The count and the owners of the tab then
-    load again after a change of peers.
+    (`add-relationships.mutation.ts`, `remove-relationships.mutation.ts`). The owners of the tab then load again
+    after a change of peers, once they were loaded.
   - `objectQueryKeys.lists` holds the branch and the date, so the query follows the branch and the date that the
     user selected.
 - **Alternatives considered**: A key under `relationshipsQueryKeys.lists`. `entities/nodes/object` would then
@@ -101,11 +92,13 @@ are on the branch of the relationship metadata popover (#12108), which this work
 
 ## R6 - Count turns into info
 
-- **Decision**: `RelationshipMetadataTab` takes `to`, `scrollIntoViewOnActive`, `label`, `badge`, `lineage` and the
-  link content. `RelationshipTab` and the IPAM `ObjectDetailsTab` call the hook and pass their own badge.
+- **Decision**: `RelationshipMetadataTab` takes `objectKind`, `objectId`, `relationshipName`, `to`,
+  `scrollIntoViewOnActive`, `label`, `badge` and the link content. `RelationshipTab` and the IPAM `ObjectDetailsTab` call the hook and pass their own badge.
   - When the box is hovered, holds a focused element or has its popover open, the badge fades out and scales to
-    0.75, and the button fades in from a scale of 0.5. It enters in 250 ms with an ease-out curve and leaves in
-    150 ms with an ease-in curve. With reduced motion, there is no transition.
+    0.75, and the button fades in from a scale of 0.5. It enters in 250 ms with `ease-out` and leaves in 150 ms with
+    `ease-in`, theme values because the lint rule forbids arbitrary ones. The reveal on hover uses `group-hover`,
+    which applies only on screens with hover, so a tap never hides the count. With reduced motion, there is no
+    transition.
   - The popover opens under the whole box (`triggerRef` of the box, placement `bottom start`), with the width of the
     field popovers, 20 rem. It shows the header of the field popovers and `RelationshipMetadataList`.
   - On a screen without hover, the button is hidden and the badge stays.
@@ -133,26 +126,32 @@ are on the branch of the relationship metadata popover (#12108), which this work
 
 ## R8 - Loading
 
-- **Decision**: While the query is pending, the tab shows the spinner of today's tab in place of the badge, and no
-  button. The IPAM tab, which shows no spinner today, shows nothing.
-- **Rationale**: FR-006. The popover shows data that comes with the count, so the button has nothing to show
-  before.
+- **Decision**:
+  - `RelationshipMetadataTab` calls `useGetRelationshipLineage` with `enabled` set once the box receives a
+    `pointerenter` or a `focus` event. The popover content shows `LoadingIndicator` while the request is pending and
+    `ErrorScreen` when it fails, as the node popover does.
+  - The badge is unchanged: the spinner while the count loads on the object details tab, an empty blue badge on the
+    IPAM tab, as today. The info button shows on hover in both cases.
+- **Rationale**: FR-006, FR-011 and FR-012. The query runs in the tab, not in the popover content, because the
+  content only mounts when the popover opens.
 
 ## R9 - Tests
 
 - **Decision**:
-  - **Request**: `get-relationship-lineage-from-api.test.ts` checks that the request selects `count`, `ownership`
-    and `sources` on the relationship, for the node ID, the branch and the date.
-  - **Use case**: `get-relationship-lineage.test.ts` checks the count and the mapped owners, and the error when the
+  - **Request**: `get-relationship-lineage-from-api.test.ts` checks that the request selects `ownership` and
+    `sources` on the relationship, without its peers, for the node ID, the branch and the date.
+  - **Use case**: `get-relationship-lineage.test.ts` checks the mapped owners and sources, and the error when the
     node is not found.
   - **Key**: `object.query-keys.test.ts` adds a case for `relationshipLineage`.
-  - **Object details tabs**: `object-details-tabs.test.tsx` mocks `getRelationshipLineageFromApi` in place of the
-    count hook, and checks:
+  - **Object details tabs**: `object-details-tabs.test.tsx` mocks the use case `getRelationshipLineage`, which
+    returns domain data, and keeps the mock of the count query. Component tests mock the use case, never the `api/`
+    function, which only its own test and the use case test mock. It checks:
     - the tab link keeps its name with the count
+    - no request before the tab is hovered, and one request after
+    - the info button opens a popover with the label, the owner row and the source row, and no Edit button
     - the tab keeps its width when the button shows
-    - the info button opens a popover with the label, the owner row and the source row
-    - no info button while the request is pending
-  - **IPAM tab**: a new `object-details-tab.test.tsx` checks the blue count and the popover.
+    - the "Objects" tab of a repository has no info button
+  - **IPAM tab**: `object-details-tab.test.tsx` checks the link name and the popover rows.
   - **End-to-end**: `tests/e2e/objects/test_object_relationships.py` opens the info button of the "Devices" tab and
     checks the owner row and the source row.
 - **Rationale**: The constitution requires an end-to-end test for a user-facing feature. The guide prefers

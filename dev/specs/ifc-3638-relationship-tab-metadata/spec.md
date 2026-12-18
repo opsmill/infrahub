@@ -57,13 +57,16 @@ what is set.
 
 ### Edge Cases
 
-- **Count still loading**: The tab shows no info button until its count has loaded, because the owners and the
-  sources load with the count.
+- **Count still loading**: The tab shows its loading indicator in place of the count, and still shows the info
+  button on hover, because the owners and the sources load on their own.
+- **Popover opened before the owners load**: The popover shows the label and a loading indicator, then the rows.
+- **Owners fail to load**: The popover shows the label and the error message.
 - **Relationship without peers**: The tab shows the count 0 and keeps its info button. The popover shows the owners
   and the sources of the relationship, which exist without peers.
 - **Owners not returned**: When Infrahub returns no owner information for the relationship, the popover shows only
   the label, as the popover of the details card does.
-- **Peers added or removed**: The count of the tab loads again, and the owners and the sources load again with it.
+- **Peers added or removed**: The count of the tab loads again, and so do the owners and the sources once they
+  were loaded.
 - **Another branch or a past date**: The popover shows the owners and the sources for the branch and the date that
   the user selected, as the count does.
 - **Where the owners come from, deleted owners and sources, many owners or sources**: The popover shows them as the
@@ -90,7 +93,7 @@ what is set.
 - **FR-005**: The relationship tabs of the details page and of the IPAM details page MUST each keep their current look:
   the IPAM tabs keep the icon of the peer kind before the label and their blue count. Both MUST use the same info
   button and the same popover.
-- **FR-006**: A tab MUST NOT show the info button while its count is loading.
+- **FR-006**: A tab MUST show the info button on hover whether its count has loaded or not.
 - **FR-007**: On a screen without hover, the tab MUST show its count and MUST NOT show the info button.
 
 #### Popover
@@ -104,8 +107,10 @@ what is set.
 
 #### Loading
 
-- **FR-011**: The owners and the sources of a relationship MUST load with the count of its tab. Opening the popover
-  MUST NOT wait for data.
+- **FR-011**: The owners and the sources of a relationship MUST start loading when its tab is hovered or holds the
+  keyboard focus, and MUST NOT load before.
+- **FR-012**: While they load, the popover MUST show the label and a loading indicator. When they fail to load, it
+  MUST show the label and the error message.
 
 ### Key Entities
 
@@ -123,7 +128,8 @@ what is set.
 - **SC-001**: From any relationship tab of the details page of a node or of the IPAM details page, users view the
   owners of that relationship, and where they come from, in at most 2 clicks: open the info button, then select the
   owner row.
-- **SC-002**: The popover shows its content as soon as it opens, without a loading state.
+- **SC-002**: When users move the pointer to the info button and open it, as they do to open any popover, the
+  popover shows its rows without a loading state on a local network.
 - **SC-003**: No relationship tab changes width when it is hovered, focused or has its popover open, and every tab
   shows the same count at rest as it does today.
 - **SC-004**: For the same relationship, the popover of the tab and the popover of the details card row show the same
@@ -133,7 +139,7 @@ what is set.
 
 ### Dependencies
 
-- Infrahub returns the owners, their origin and the sources of each relationship together with its count, also for a
+- Infrahub returns the owners, their origin and the sources of a relationship asked without its peers, also for a
   relationship without peers. No change to the API is needed.
 - This work is stacked on the relationship metadata popover (#12108), and reuses the content of its popover.
 
@@ -141,7 +147,10 @@ what is set.
 
 - The tab uses the version "Count turns into info" of the prototype. The version "Unfold next to the label" was
   rejected.
-- The owners and the sources load with the count of each tab. A separate request when the popover opens was rejected.
+- The owners and the sources load in a request of their own, when the tab is hovered or focused. Rejected on
+  2026-12-18: one request with the count for each tab (the count is not part of the owners), and the owners in the
+  request of the details page (the tab relationships are not in it, and adding them without peers changes the shared
+  types of the object data).
 - The "Objects" tab of a repository has no info button, because its count is the members of the group of the
   repository, not a relationship of the repository: its owners would not be the owners of the repository.
 - This pull request adds no changelog entry. One entry covers the whole feature when all its pull requests are in the

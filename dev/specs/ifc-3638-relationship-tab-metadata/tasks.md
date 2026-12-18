@@ -41,7 +41,7 @@ for `frontend/app/src/entities/nodes/object`.
 
 **Purpose**: A worktree that builds and a backend to check against
 
-- [ ] T001 Install the frontend dependencies of the worktree with `cd frontend/app && pnpm run setup`, then check that
+- [X] T001 Install the frontend dependencies of the worktree with `cd frontend/app && pnpm run setup`, then check that
   `frontend/app/src/shared/api/graphql/generated/types.ts` has `count`, `ownership` and `sources` on a
   `NestedPaginated` type
 - [ ] T002 [P] Start a local Infrahub that runs the backend of this branch with the demo data, following the
@@ -51,65 +51,62 @@ for `frontend/app/src/entities/nodes/object`.
 
 ## Phase 2: Foundational
 
-**Purpose**: The query that returns the count, the owners and the sources of one relationship. Both tabs build on it.
+**Purpose**: The query that returns the owners and the sources of one relationship. Both tabs build on it.
 
 **⚠️ CRITICAL**: The user story cannot begin until this phase is complete
 
 ### Types
 
-- [ ] T003 In `<object>/domain/model/node-metadata.ts`, add `export interface RelationshipLineage extends DataLineage`
-  with `count: number` ([data-model.md](data-model.md)). `ownership` stays nullable, as in `DataLineage`
+- [X] T003 No new type: the query returns a `DataLineage` and its response field is a `DataLineageResponse`
+  ([data-model.md](data-model.md)). Changed on 2026-12-18: the first version added `RelationshipLineage` with a
+  `count`
 
 ### Request
 
-- [ ] T004 Create `<object>/api/get-relationship-lineage-from-api.ts`, after `get-node-metadata-from-api.ts`
+- [X] T004 Create `<object>/api/get-relationship-lineage-from-api.ts`, after `get-node-metadata-from-api.ts`
   (research R1):
-  - `export interface RelationshipLineageResponse extends DataLineageResponse` with `count: number`, importing
-    `DataLineageResponse` from `./get-node-metadata-from-api`
   - a private query builder that takes `objectKind` and `relationshipName`, names the query
     `GetRelationshipLineage${objectKind}_${relationshipName}`, asks for the node by `ids`, and selects
-    `edges { node { [relationshipName]: { count: true, ...dataLineageFragment } } }` with `dataLineageFragment` from
+    `edges { node { [relationshipName]: dataLineageFragment } }` with `dataLineageFragment` from
     `@/shared/api/graphql/fragments`, as in
     [contracts/relationship-lineage.graphql](contracts/relationship-lineage.graphql)
   - `export interface GetRelationshipLineageFromApiParams extends ContextParams` with `objectKind`, `objectId` and
     `relationshipName`
-  - `export async function getRelationshipLineageFromApi(params)` that calls `graphqlClient.query` with
-    `variables: { ids: [objectId] }` and `context: { branch: branchName, date: atDate }`, typed with a response
-    record of `{ edges: Array<{ node: Record<string, RelationshipLineageResponse> }> } | undefined`
-- [ ] T005 [P] Create `<object>/api/get-relationship-lineage-from-api.test.ts`, after
+  - `export const getRelationshipLineageFromApi` that calls `graphqlClient.query` with `variables: { ids: [objectId] }`
+    and `context: { branch: branchName, date: atDate }`, typed with a response record of
+    `{ edges: Array<{ node: Record<string, DataLineageResponse> }> } | undefined`
+- [X] T005 [P] Create `<object>/api/get-relationship-lineage-from-api.test.ts`, after
   `get-node-metadata-from-api.test.ts` (mock `@/shared/api/graphql/client`), with tests that check:
   - the request asks for the node by its ID, on the given branch and date
-  - the request selects `count`, `ownership` with `origin`, `origin_node` and `owners`, and `sources` on the
-    relationship it is given, and no `edges` under the relationship
+  - the request selects `ownership` with `origin`, `origin_node` and `owners`, and `sources` on the relationship it
+    is given, and no `edges` under the relationship
 
 ### Use case
 
-- [ ] T006 Create `<object>/domain/use-cases/get-relationship-lineage.ts`, after `get-node-metadata.ts` (research R3):
+- [X] T006 Create `<object>/domain/use-cases/get-relationship-lineage.ts`, after `get-node-metadata.ts` (research R3):
   - `export type GetRelationshipLineageParams = GetRelationshipLineageFromApiParams`
   - `getRelationshipLineage` throws the first GraphQL error message, throws
     `Cannot find ${objectKind} with id ${objectId}` when the node is missing, as
     `entities/nodes/relationships/domain/use-cases/get-relationship-count.ts::getRelationshipCount` does, and
-    returns `{ count, ...toDataLineage({ ownership, sources }) }` of the relationship field, with `toDataLineage`
-    from `<object>/api/node-metadata.mappers.ts`. No mapper function of its own
-- [ ] T007 [P] Create `<object>/domain/use-cases/get-relationship-lineage.test.ts` (mock
-  `getRelationshipLineageFromApi`), with tests that check:
-  - the count of the relationship is returned unchanged
+    returns `toDataLineage(field)` with `toDataLineage` from `<object>/api/node-metadata.mappers.ts`
+- [X] T007 [P] Create `<object>/domain/use-cases/get-relationship-lineage.test.ts` (mock
+  `getRelationshipLineageFromApi`, with the API response written in the test), with tests that check:
   - owners from a profile become `{ status: "owners", origin: { from: "profile", node } }`, and a deleted source is
     counted in `sources.deletedCount`
   - a missing node throws `Cannot find <kind> with id <id>`
 
 ### Query
 
-- [ ] T008 In `<object>/ui/queries/object.query-keys.ts`, add `relationshipLineage` with params
-  `ObjectDetailKeysParams & { relationshipName: string }`, returning
+- [X] T008 In `<object>/ui/queries/object.query-keys.ts`, add `relationshipLineage` with params
+  `RelationshipLineageKeysParams` (`ObjectKeysBaseParams` with `objectId` and `relationshipName`), returning
   `[...objectQueryKeys.lists(params), params.objectId, params.relationshipName, "lineage"] as const` (research R4)
-- [ ] T009 [P] In `<object>/ui/queries/object.query-keys.test.ts`, add a test that the key starts with the branch, the
+- [X] T009 [P] In `<object>/ui/queries/object.query-keys.test.ts`, add a test that the key starts with the branch, the
   date and the kind, and ends with the object ID, the relationship name and `"lineage"`
-- [ ] T010 Create `<object>/ui/queries/get-relationship-lineage.query.ts`, after `get-node-metadata.query.ts`:
+- [X] T010 Create `<object>/ui/queries/get-relationship-lineage.query.ts`, after `get-node-metadata.query.ts`:
   - `getRelationshipLineageQueryOptions(params: GetRelationshipLineageParams)` with the key of T008 and
     `getRelationshipLineage` as `queryFn`
-  - `useGetRelationshipLineage(params: Omit<GetRelationshipLineageParams, keyof ContextParams>)` that reads the branch
-    with `useCurrentBranch` and the date with `datetimeAtom`
+  - `useGetRelationshipLineage(params, config: QueryConfig<typeof getRelationshipLineageQueryOptions> = {})` that
+    reads the branch with `useCurrentBranch` and the date with `datetimeAtom`, so the tab can pass `enabled`
 
 **Checkpoint**: `pnpm test src/entities/nodes/object/api src/entities/nodes/object/domain src/entities/nodes/object/ui/queries` passes
 
@@ -125,16 +122,17 @@ button on hover, and the button opens the owners and the sources of the relation
 
 ### Popover header
 
-- [ ] T011 [US1] In `<object>/ui/metadata/field-metadata-popover.tsx`, export `FieldMetadataHeader` and its props
+- [X] T011 [US1] In `<object>/ui/metadata/field-metadata-popover.tsx`, export `FieldMetadataHeader` and its props
   interface, unchanged (research R6)
 
 ### Tab component
 
-- [ ] T012 [US1] Create `<object>/ui/metadata/relationship-metadata-tab.tsx` with `RelationshipMetadataTab`
-  (research R5, R6, R7; prototype `frontend/app/src/pages/proto/relationship-tab-metadata/metadata.tsx::TabCountSwap`
-  and `tabs.tsx` on the branch `bab-proto-lineage-filters`). Props interface: `to`, `scrollIntoViewOnActive?`,
-  `label`, `badge: React.ReactNode`, `lineage: RelationshipLineage | undefined`, `children` (the link content). It
-  renders:
+- [X] T012 [US1] Create `<object>/ui/metadata/relationship-metadata-tab.tsx` with `RelationshipMetadataTab`
+  (research R5, R6, R7, R8; prototype
+  `frontend/app/src/pages/proto/relationship-tab-metadata/metadata.tsx::TabCountSwap` and `tabs.tsx` on the branch
+  `bab-proto-lineage-filters`). Props interface: `objectKind`, `objectId`, `relationshipName`, `to`,
+  `scrollIntoViewOnActive?`, `label`, `badge: React.ReactNode`, `children` (the link content). It calls
+  `useGetRelationshipLineage` with `enabled` set by the first `pointerenter` or `focus` on the box, and renders:
   - a box `div` with `group/tab relative`, held in `React.useRef`, and the class
     `[&:is(:hover,:has([aria-expanded=true]))>a:not([aria-current])]:border-border-strong` with the matching
     `text-foreground`, so an inactive tab keeps its hover look while the pointer is on the button or the popover is
@@ -142,36 +140,37 @@ button on hover, and the button opens the owners and the sources of the relation
   - the unchanged `LinkTab` from `@/shared/components/ui/link` with `to` and `scrollIntoViewOnActive`, holding
     `children` and the badge in a `span` that fades out and scales to 0.75 when the box is hovered, has focus inside
     or has an open popover (`group-[:is(:hover,:focus-within,:has([aria-expanded=true]))]/tab:`), entering in 250 ms
-    with `ease-[cubic-bezier(0.23,1,0.32,1)]` and leaving in 150 ms with `ease-in`, with `motion-reduce:transition-none`
-  - only when `lineage` is defined: a `span` with `absolute inset-y-0 right-3 grid place-items-center
+    with `ease-out` and leaving in 150 ms with `ease-in`, with `motion-reduce:transition-none`
+  - a `span` with `absolute inset-y-0 right-3 grid place-items-center
     [@media(hover:none)]:hidden`, holding an `aria-hidden` invisible copy of the badge and the info button in the
     same cell (`col-start-1 row-start-1`), so the button is centered on the count
   - the button: `Button` from `@infrahub/ui`, `variant="ghost"`, `size="xxs"`, `aria-label={`View ${label} metadata`}`,
     the `mdi:information-slab-circle-outline` icon, fading in from a scale of 0.5 with the same timings
   - in a `PopoverTrigger` with the button: `Popover` with `triggerRef` of the box, `placement="bottom start"` and
     `className="w-80 overflow-y-auto"`, holding `<FieldMetadataHeader title={label} />` and
-    `<RelationshipMetadataList lineage={lineage} />`
-- [ ] T013 [US1] In `<object>/ui/object-tabs.tsx`, change `RelationshipTab` to call `useGetRelationshipLineage` in
-  place of `useGetRelationshipCount`, and render `RelationshipMetadataTab` with today's `to`,
-  `scrollIntoViewOnActive`, the relationship label as `label` and `children`, `lineage={data}`, and as `badge` the
-  `Spinner` while pending, or else today's grey `Badge` with `data.count`
-- [ ] T014 [US1] In `<object>/ui/object-details/object-details-tab.tsx`, change `ObjectDetailsTab` the same way: the
+    a small component that shows `LoadingIndicator` while the request is pending, `ErrorScreen` when it fails, and
+    `<RelationshipMetadataList lineage={data} />` when it is done
+- [X] T013 [US1] In `<object>/ui/object-tabs.tsx`, change `RelationshipTab` to render `RelationshipMetadataTab` with
+  today's `to` and `scrollIntoViewOnActive`, its object kind, object ID and relationship name, the relationship label
+  as `label` and `children`, and as `badge` today's `Spinner` while the count is pending, or else today's grey
+  `Badge` with the count. It keeps `useGetRelationshipCount`
+- [X] T014 [US1] In `<object>/ui/object-details/object-details-tab.tsx`, change `ObjectDetailsTab` the same way: the
   icon of the peer kind and the label as `children`, `to ?? constructPathForIpam(relationship.name)` as `to`, and as
-  `badge` nothing while pending, or else today's blue `Badge` with `data.count`
+  `badge` today's blue `Badge` with the count, empty while pending
 
 ### Tests
 
-- [ ] T015 [US1] In `<object>/ui/object-details/object-details-tabs.test.tsx`, add
-  `vi.mock("<object>/api/get-relationship-lineage-from-api")` with a resolved response for each relationship, keep
-  the mock of the count query for the repository "Objects" tab, and add tests that check:
-  - the link of a relationship tab is named with its label and its count, such as "Interfaces 3"
+- [X] T015 [US1] In `<object>/ui/object-details/object-details-tabs.test.tsx`, add
+  `vi.mock("<object>/domain/use-cases/get-relationship-lineage")` resolving a `DataLineage` built with
+  `generateDataLineage`, keep the mock of the count query, and add tests that check:
+  - the link of a relationship tab is named with its label and its count, such as "Interfaces 0"
+  - no request for the owners before the tab is hovered, and one request after
   - the info button "View Interfaces metadata" opens a popover with "Interfaces", the owner row and the source row,
     and no Edit button
-  - while the request is pending, the tab has no info button
   - the tab keeps its width when the info button shows (compare the width of the tab box before and after hovering it)
   - the "Objects" tab of a repository has no info button
-- [ ] T016 [P] [US1] Create `<object>/ui/object-details/object-details-tab.test.tsx` for the IPAM tab, with the same
-  API mock, and tests that check:
+- [X] T016 [P] [US1] Create `<object>/ui/object-details/object-details-tab.test.tsx` for the IPAM tab, with the same
+  use case mock and a mock of the count query, and tests that check:
   - the link is named with its label and its count
   - the info button opens the owner row and the source row
 
@@ -191,13 +190,13 @@ that open "Devices 10" and "Interfaces15" pass unchanged
 
 **Purpose**: The CI gate and the checks on a running stack
 
-- [ ] T018 Run `cd frontend && pnpm biome:fix`, then `pnpm exec biome ci .`, and from `frontend/app` run
+- [X] T018 Run `cd frontend && pnpm biome:fix`, then `pnpm exec biome ci .`, and from `frontend/app` run
   `pnpm knip` and `pnpm exec betterer ci`
 - [ ] T019 Run `uv run pytest -c tests/e2e/pytest.ini tests/e2e/objects/test_object_details.py -s --pdb` to check
   that the test opening "Interfaces15" still passes
 - [ ] T020 Follow every step of "Check on a running stack" in [quickstart.md](quickstart.md), and report each result
-- [ ] T021 Grep the diff for every name that [plan.md](plan.md) and [research.md](research.md) state
-  (`RelationshipLineage`, `getRelationshipLineageFromApi`, `getRelationshipLineage`, `useGetRelationshipLineage`,
+- [X] T021 Grep the diff for every name that [plan.md](plan.md) and [research.md](research.md) state
+  (`getRelationshipLineageFromApi`, `getRelationshipLineage`, `useGetRelationshipLineage`,
   `objectQueryKeys.relationshipLineage`, `RelationshipMetadataTab`, `FieldMetadataHeader`), and update every file of
   `dev/specs/ifc-3638-relationship-tab-metadata/` that states a name or a decision the code no longer matches
 

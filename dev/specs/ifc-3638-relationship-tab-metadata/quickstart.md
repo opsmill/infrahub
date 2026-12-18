@@ -51,5 +51,7 @@ Prerequisites: a stack of this branch, with the backend of the owners and source
    - Expected: the blue count turns into the same info button, and the popover shows the same rows.
 9. Open a repository and hover its "Objects" tab, then its "Tasks" tab.
    - Expected: no info button.
-10. In the browser's device toolbar, emulate a touch screen and view the tabs.
+10. In the browser's network panel, set a slow network, reload, hover a tab and open its info button at once.
+    - Expected: the label and a loading indicator, then the owner row and the source row.
+11. In the browser's device toolbar, emulate a touch screen and view the tabs.
     - Expected: each tab shows its count and no info button.

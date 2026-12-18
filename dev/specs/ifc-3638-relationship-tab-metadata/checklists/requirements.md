@@ -34,4 +34,5 @@
 - FR-010 (accessible names of the info button and of the tab link) was not in the idea brief. It
   follows from the chosen version, which hides the count while the button shows, and keeps the link names that
   the end-to-end tests use. FR-007 (no info button on a screen without hover) was decided while planning.
+- FR-006, FR-011, FR-012 and SC-002 changed on 2026-12-18: the owners load on hover, in a request of their own.
 - The spec names the prototype and the pull request it is stacked on, as the earlier specs of this feature do.
