@@ -223,6 +223,34 @@ describe("the attempts that did not change the schema", () => {
       .toBeVisible();
   });
 
+  test("opens from the last merge only the schema changes that its steps name by ID", async () => {
+    // GIVEN
+    mockBranch({ branchName: "asset-tag-unique" });
+    mockMergeAttempt(
+      generateMergeApplicationWire({ status: "ROLLED_BACK" }, [
+        generateMergeStepWire({ status: "ROLLED_BACK", summary: "listed_by_id" }),
+        generateMergeStepWire({
+          id: "merge-step-2",
+          status: "ROLLED_BACK",
+          summary: "same_version_other_id",
+          schema_change: { id: "change-deleted", branch: "asset-tag-unique", version: 2 },
+        }),
+      ])
+    );
+    const screen = await renderBranchTab("asset-tag-unique");
+    const band = screen.getByRole("region", { name: "Merge into main" });
+
+    // WHEN
+    await band.getByRole("button", { name: "View the details" }).click();
+
+    // THEN
+    const steps = band
+      .getByRole("region", { name: /schema changes of the merge/ })
+      .getByRole("list");
+    await expect.element(steps.getByText("same_version_other_id")).toBeVisible();
+    expect(steps.getByRole("button").elements()).toHaveLength(1);
+  });
+
   test("lists the objects that failed the final check of a rolled back merge", async () => {
     // GIVEN
     mockBranch({ branchName: "asset-tag-unique" });

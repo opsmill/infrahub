@@ -159,8 +159,6 @@ function MergeAttemptDetails({
     ? getUnrepeatedErrors([failedStep.error], getMigrationErrors(failedStep.migrations.items))
     : [];
   const failedValidations = application.final_validations.items.filter(isFailedValidation);
-  const findListed = (version: number | null, id: string | undefined) =>
-    changes.find((change) => change.id === id || (version !== null && change.version === version));
 
   return (
     <div className="flex min-w-0 flex-col gap-4 text-sm">
@@ -200,7 +198,7 @@ function MergeAttemptDetails({
               const version = step.schema_change?.version ?? null;
               const listed =
                 step.schema_change?.branch === branchName
-                  ? findListed(version, step.schema_change?.id)
+                  ? changes.find(({ id }) => id === step.schema_change?.id)
                   : undefined;
               return (
                 <li key={step.id} className="flex min-w-0 flex-col gap-1.5 px-3 py-1.5">
