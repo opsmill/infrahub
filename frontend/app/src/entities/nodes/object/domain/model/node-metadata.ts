@@ -19,6 +19,7 @@ export type Ownership =
 
 export type OwnershipOrigin =
   | { from: "self" }
+  | { from: "object" }
   | {
       from: "profile" | "template" | "parent";
       /** Null when that profile, template or parent was deleted. */

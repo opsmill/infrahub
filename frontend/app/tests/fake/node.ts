@@ -10,12 +10,15 @@ export const generateNodeAttributeWithMetadata = (
 ): NodeAttributeWithMetadata => ({
   value: "test-value",
   updated_at: "2024-01-01T00:00:00Z",
+  updated_by: null,
   is_default: false,
   is_from_profile: false,
   is_protected: false,
   is_visible: true,
   source: null,
   owner: null,
+  ownership: null,
+  sources: { nodes: [], deletedCount: 0 },
   ...overrides,
 });
 

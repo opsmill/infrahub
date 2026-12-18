@@ -93,5 +93,5 @@ class TestObjectMetadata:
 
         description_row = admin_page.get_by_text("Computed DescriptionMX204")
         await description_row.get_by_test_id("view-metadata-button").click()
-        await expect(admin_page.get_by_role("cell", name="Source")).to_be_visible()
+        await expect(admin_page.get_by_test_id("metadata-tooltip").get_by_text("Source", exact=True)).to_be_visible()
         await expect(admin_page.get_by_test_id("edit-metadata-button")).not_to_be_visible()

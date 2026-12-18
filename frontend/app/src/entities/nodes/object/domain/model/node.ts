@@ -1,5 +1,7 @@
 import type { components } from "@/shared/api/rest/types.generated";
 
+import type { DataLineage } from "@/entities/nodes/object/domain/model/node-metadata";
+
 // https://docs.infrahub.app/reference/schema/relationship/#kind
 export type RelationshipKind = components["schemas"]["RelationshipKind"];
 
@@ -16,6 +18,7 @@ export interface NodeAttribute<T = string | number | boolean | string[] | null> 
 
 export interface NodeAttributeMetadata {
   updated_at: string;
+  updated_by: NodeCore | null;
   is_default: boolean;
   is_from_profile: boolean;
   is_protected: boolean;
@@ -24,7 +27,10 @@ export interface NodeAttributeMetadata {
   owner: NodeCore | null;
 }
 
-export interface NodeAttributeWithMetadata extends NodeAttribute, NodeAttributeMetadata {}
+export interface NodeAttributeWithMetadata
+  extends NodeAttribute,
+    NodeAttributeMetadata,
+    DataLineage {}
 
 export interface NodeRelationshipOne {
   node: NodeCore | null;
@@ -57,7 +63,7 @@ export type NodeRelationshipWithMetadata =
 
 // Include NodeCore's value types so that `NodeCore & NodeFields` doesn't create
 // an impossible intersection (e.g. `id` must be both `string` and `NodeAttribute`).
-type NodeCorePropertyValue = NodeCore[keyof NodeCore];
+export type NodeCorePropertyValue = NodeCore[keyof NodeCore];
 
 export type NodeFields = Record<string, NodeAttribute | NodeRelationship | NodeCorePropertyValue>;
 export type NodeFieldsWithMetadata = Record<
