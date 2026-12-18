@@ -3,8 +3,8 @@ import { useParams } from "react-router";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 
-import { DiffMetadataListRow } from "@/entities/diff/ui/node-diff/metadata-list-row";
-import type { DiffMetadataList } from "@/entities/diff/ui/node-diff/metadata-lists";
+import type { OwnerList } from "@/entities/diff/ui/node-diff/card-rows";
+import { OwnerListRow } from "@/entities/diff/ui/node-diff/owner-list-row";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
 import type { DiffRelationship, DiffStatus } from "@/entities/diff/ui/node-diff/types";
 import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
@@ -15,13 +15,13 @@ type DiffNodeRelationshipProps = {
   relationship: DiffRelationship;
   status: DiffStatus;
   // The owners and the sources of the relationship, which the diff sends as fields of their own.
-  metadataLists?: DiffMetadataList[];
+  fieldLists?: OwnerList[];
 };
 
 export const DiffNodeRelationship = ({
   status,
   relationship,
-  metadataLists = [],
+  fieldLists = [],
 }: DiffNodeRelationshipProps) => {
   const { "*": branchName } = useParams();
 
@@ -32,7 +32,7 @@ export const DiffNodeRelationship = ({
     <DiffRow
       status={status}
       hasConflicts={
-        relationship.contains_conflict || metadataLists.some(({ property }) => !!property.conflict)
+        relationship.contains_conflict || fieldLists.some(({ property }) => !!property.conflict)
       }
       title={
         <div className="flex items-center justify-between pr-2">
@@ -67,8 +67,8 @@ export const DiffNodeRelationship = ({
       }
     >
       <div className="divide-y border-t">
-        {metadataLists.map((metadataList) => (
-          <DiffMetadataListRow key={metadataList.list} {...metadataList} status={status} />
+        {fieldLists.map((ownerList) => (
+          <OwnerListRow key={ownerList.list} {...ownerList} status={status} />
         ))}
         {relationship.elements.map((element, index: number) => (
           <DiffNodeRelationshipElement key={index} element={element} status={status} />

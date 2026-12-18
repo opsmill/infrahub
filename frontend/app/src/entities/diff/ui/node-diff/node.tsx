@@ -8,17 +8,21 @@ import { Badge } from "@/shared/components/ui/badge";
 import { QSP } from "@/shared/config/qsp";
 import { classNames } from "@/shared/utils/common";
 
-import type { DiffNode as DiffNodeType, PropertyType } from "@/entities/diff/ui/node-diff/types";
+import type {
+  DiffAttribute,
+  DiffNode as DiffNodeType,
+  DiffRelationship,
+  DiffStatus,
+} from "@/entities/diff/ui/node-diff/types";
 import { DiffBadge } from "@/entities/diff/ui/node-diff/utils";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
-import { getRelationshipLabel } from "@/entities/schema/domain/rules/get-relationship-label";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
-import { DiffMetadataGroupRow } from "./metadata-list-row";
-import { nodeMetadataListsOf } from "./metadata-lists";
+import { type DiffCardRow, diffCardRows, type OwnerList } from "./card-rows";
 import { DiffNodeAttribute } from "./node-attribute";
 import { getNewValue, getPreviousValue } from "./node-property";
 import { DiffNodeRelationship } from "./node-relationship";
+import { FieldListsRow, ObjectMetadataRow } from "./owner-list-row";
 import { DiffThread } from "./thread";
 
 type DiffNodeProps = {
@@ -34,16 +38,7 @@ export const DiffNode = ({ sourceBranch, destinationBranch, node }: DiffNodeProp
   const diffNodeRef = useRef<HTMLDivElement>(null);
 
   const isSelectedOnNavigation = hash === `#${node.uuid}`;
-
-  const { objectLists, fieldLists, attributes } = nodeMetadataListsOf(node);
-  const fieldsWithRows = new Set([
-    ...attributes.map(({ name }) => name),
-    ...node.relationships.map(({ name }) => name),
-  ]);
-  const relationshipSchemas = new Map(
-    (schema?.relationships ?? []).map((relationship) => [relationship.name, relationship])
-  );
-  const listsWithoutRow = [...fieldLists].filter(([field]) => !fieldsWithRows.has(field));
+  const rows = diffCardRows({ node, relationshipSchemas: schema?.relationships ?? [] });
 
   useEffect(() => {
     if (isSelectedOnNavigation && diffNodeRef?.current) {
@@ -104,112 +99,9 @@ export const DiffNode = ({ sourceBranch, destinationBranch, node }: DiffNodeProp
                 </Badge>
               </div>
 
-              {objectLists.length > 0 && (
-                <DiffMetadataGroupRow
-                  title="Object metadata"
-                  lists={objectLists}
-                  status={node.status}
-                />
-              )}
-
-              {attributes.map((attribute: any, index: number) => {
-                const valueProperty = attribute.properties.find(
-                  ({ property_type }) => property_type === "HAS_VALUE"
-                );
-
-                return (
-                  <DiffNodeAttribute
-                    key={index}
-                    attribute={attribute}
-                    status={node.status}
-                    metadataLists={fieldLists.get(attribute.name)}
-                    previousValue={getPreviousValue({
-                      ...valueProperty,
-                      conflict: attribute.conflict,
-                    })}
-                    newValue={getNewValue({
-                      ...valueProperty,
-                      conflict: attribute.conflict,
-                    })}
-                  />
-                );
-              })}
-
-              {listsWithoutRow
-                .filter(([field]) => !relationshipSchemas.has(field))
-                .map(([field, lists]) => (
-                  <DiffMetadataGroupRow
-                    key={field}
-                    title={field}
-                    lists={lists}
-                    status={node.status}
-                  />
-                ))}
-
-              {node.relationships.map((relationship: any, index: number) => {
-                if (relationship.cardinality === "ONE") {
-                  const element = relationship.elements[0];
-
-                  const attribute = {
-                    name: relationship.name,
-                    contains_conflict: relationship.contains_conflict,
-                    properties: element.properties,
-                    conflict: element.conflict,
-                    path_identifier: element.path_identifier,
-                    uuid: element.uuid,
-                  };
-
-                  const valueProperty = {
-                    conflict: element.conflict,
-                    new_value: element.peer_label,
-                    path_identifier: element.path_identifier,
-                    previous_value: element.conflict?.base_branch_label,
-                    property_type: "HAS_VALUE" as PropertyType,
-                    last_changed_at: element.last_changed_at,
-                    status: element.status,
-                  };
-
-                  return (
-                    <DiffNodeAttribute
-                      key={index}
-                      attribute={attribute}
-                      status={node.status}
-                      metadataLists={fieldLists.get(relationship.name)}
-                      previousValue={getPreviousValue({
-                        ...valueProperty,
-                        conflict: attribute.conflict,
-                      })}
-                      newValue={getNewValue({
-                        ...valueProperty,
-                        conflict: attribute.conflict,
-                      })}
-                    />
-                  );
-                }
-
-                return (
-                  <DiffNodeRelationship
-                    key={index}
-                    relationship={relationship}
-                    status={node.status}
-                    metadataLists={fieldLists.get(relationship.name)}
-                  />
-                );
-              })}
-
-              {listsWithoutRow.flatMap(([field, lists]) => {
-                const relationshipSchema = relationshipSchemas.get(field);
-                if (!relationshipSchema) return [];
-
-                return (
-                  <DiffMetadataGroupRow
-                    key={field}
-                    title={getRelationshipLabel(relationshipSchema)}
-                    lists={lists}
-                    status={node.status}
-                  />
-                );
-              })}
+              {rows.map((row) => (
+                <CardRow key={rowKey(row)} row={row} status={node.status} />
+              ))}
             </div>
           </Accordion>
         </CardContent>
@@ -217,3 +109,103 @@ export const DiffNode = ({ sourceBranch, destinationBranch, node }: DiffNodeProp
     </Card>
   );
 };
+
+function rowKey(row: DiffCardRow) {
+  switch (row.row) {
+    case "object-metadata":
+      return "object-metadata";
+    case "attribute":
+      return `attribute-${row.attribute.name}`;
+    case "relationship":
+      return `relationship-${row.relationship.name}`;
+    case "field-lists":
+      return `lists-${row.field}`;
+  }
+}
+
+interface CardRowProps {
+  row: DiffCardRow;
+  status: DiffStatus;
+}
+
+function CardRow({ row, status }: CardRowProps) {
+  switch (row.row) {
+    case "object-metadata":
+      return <ObjectMetadataRow lists={row.lists} status={status} />;
+    case "attribute":
+      return <AttributeRow attribute={row.attribute} fieldLists={row.fieldLists} status={status} />;
+    case "relationship":
+      return (
+        <RelationshipRow
+          relationship={row.relationship}
+          fieldLists={row.fieldLists}
+          status={status}
+        />
+      );
+    case "field-lists":
+      return <FieldListsRow title={row.title} lists={row.lists} status={status} />;
+  }
+}
+
+interface AttributeRowProps {
+  attribute: DiffAttribute;
+  fieldLists: OwnerList[];
+  status: DiffStatus;
+}
+
+function AttributeRow({ attribute, fieldLists, status }: AttributeRowProps) {
+  const valueProperty = attribute.properties.find(
+    ({ property_type }) => property_type === "HAS_VALUE"
+  );
+  const value = valueProperty && { ...valueProperty, conflict: attribute.conflict };
+
+  return (
+    <DiffNodeAttribute
+      attribute={attribute}
+      status={status}
+      fieldLists={fieldLists}
+      previousValue={value && getPreviousValue(value)}
+      newValue={value && getNewValue(value)}
+    />
+  );
+}
+
+interface RelationshipRowProps {
+  relationship: DiffRelationship;
+  fieldLists: OwnerList[];
+  status: DiffStatus;
+}
+
+// A relationship of cardinality one shows its peer as the value of a row, like an attribute.
+function RelationshipRow({ relationship, fieldLists, status }: RelationshipRowProps) {
+  const element = relationship.elements[0];
+  if (relationship.cardinality !== "ONE" || !element) {
+    return (
+      <DiffNodeRelationship relationship={relationship} fieldLists={fieldLists} status={status} />
+    );
+  }
+
+  const attribute: DiffAttribute = {
+    uuid: element.peer_id,
+    name: relationship.name,
+    contains_conflict: relationship.contains_conflict,
+    properties: element.properties,
+    conflict: element.conflict,
+    path_identifier: element.path_identifier,
+  };
+  const value = {
+    previous_value: element.conflict?.base_branch_label,
+    new_value: element.peer_label,
+    conflict: element.conflict,
+  };
+
+  return (
+    <DiffNodeAttribute
+      attribute={attribute}
+      status={status}
+      fieldLists={fieldLists}
+      previousValue={getPreviousValue(value)}
+      newValue={getNewValue(value)}
+    />
+  );
+}

@@ -1,14 +1,15 @@
+import type React from "react";
 import { useLocation, useParams } from "react-router";
 
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
-import { Conflict } from "@/entities/diff/ui/node-diff/conflict";
-import { DiffMetadataListRow } from "@/entities/diff/ui/node-diff/metadata-list-row";
 import {
   attributeListsOf,
-  type DiffMetadataList,
-  isMetadataListProperty,
-} from "@/entities/diff/ui/node-diff/metadata-lists";
+  isOwnerListProperty,
+  type OwnerList,
+} from "@/entities/diff/ui/node-diff/card-rows";
+import { Conflict } from "@/entities/diff/ui/node-diff/conflict";
 import { DiffNodeProperty } from "@/entities/diff/ui/node-diff/node-property";
+import { OwnerListRow } from "@/entities/diff/ui/node-diff/owner-list-row";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
 import type { DiffAttribute, DiffStatus } from "@/entities/diff/ui/node-diff/types";
 import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
@@ -16,10 +17,10 @@ import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
 type DiffNodeAttributeProps = {
   attribute: DiffAttribute;
   status: DiffStatus;
-  previousValue?: string;
-  newValue?: string;
+  previousValue?: React.ReactNode;
+  newValue?: React.ReactNode;
   // The lists that the diff sends as fields of their own, such as the owners given to this field.
-  metadataLists?: DiffMetadataList[];
+  fieldLists?: OwnerList[];
 };
 
 export const DiffNodeAttribute = ({
@@ -27,17 +28,15 @@ export const DiffNodeAttribute = ({
   previousValue,
   newValue,
   status,
-  metadataLists = [],
+  fieldLists = [],
 }: DiffNodeAttributeProps) => {
   const { "*": branchName } = useParams();
   const { pathname } = useLocation();
 
-  const lists = [...attributeListsOf(attribute), ...metadataLists];
-  const otherProperties = attribute.properties.filter(
-    (property) => !isMetadataListProperty(property)
-  );
+  const lists = [...attributeListsOf(attribute), ...fieldLists];
+  const otherProperties = attribute.properties.filter((property) => !isOwnerListProperty(property));
   const hasConflicts =
-    attribute.contains_conflict || metadataLists.some(({ property }) => !!property.conflict);
+    attribute.contains_conflict || fieldLists.some(({ property }) => !!property.conflict);
 
   return (
     <DiffRow
@@ -70,8 +69,8 @@ export const DiffNodeAttribute = ({
           <DiffNodeProperty key={index} property={property} status={status} />
         ))}
 
-        {lists.map((metadataList) => (
-          <DiffMetadataListRow key={metadataList.list} {...metadataList} status={status} />
+        {lists.map((ownerList) => (
+          <OwnerListRow key={ownerList.list} {...ownerList} status={status} />
         ))}
       </div>
     </DiffRow>
