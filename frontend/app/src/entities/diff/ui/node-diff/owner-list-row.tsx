@@ -1,4 +1,4 @@
-import { useLocation, useParams } from "react-router";
+import { useParams } from "react-router";
 
 import { Row } from "@/shared/components/container";
 import { classNames } from "@/shared/utils/common";
@@ -6,8 +6,8 @@ import { classNames } from "@/shared/utils/common";
 import type { OwnerListType } from "@/entities/diff/domain/model/owner-list";
 import { listColumn, listColumns } from "@/entities/diff/domain/rules/owner-list";
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
-import type { OwnerList } from "@/entities/diff/ui/node-diff/card-rows";
-import { Conflict } from "@/entities/diff/ui/node-diff/conflict";
+import { hasListConflict, type OwnerList } from "@/entities/diff/ui/node-diff/card-rows";
+import { ConflictPicker } from "@/entities/diff/ui/node-diff/conflict";
 import { OwnerListColumn } from "@/entities/diff/ui/node-diff/owner-list-column";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
 import type { DiffStatus } from "@/entities/diff/ui/node-diff/types";
@@ -27,7 +27,6 @@ interface OwnerListRowProps extends OwnerList {
 
 export function OwnerListRow({ list, property, status, className }: OwnerListRowProps) {
   const { "*": branchName } = useParams();
-  const { pathname } = useLocation();
   const { conflict } = property;
   const columns = listColumns({
     list,
@@ -74,9 +73,7 @@ export function OwnerListRow({ list, property, status, className }: OwnerListRow
             </Row>
           </div>
 
-          {pathname.includes("/proposed-changes") && (
-            <Conflict id={conflict.uuid} selectedBranch={conflict.selected_branch} />
-          )}
+          <ConflictPicker conflict={conflict} />
         </div>
       )}
     </DiffRow>
@@ -110,7 +107,7 @@ interface ListGroupRowProps {
 }
 
 function ListGroupRow({ title, lists, status }: ListGroupRowProps) {
-  const hasConflicts = lists.some(({ property }) => !!property.conflict);
+  const hasConflicts = hasListConflict(lists);
 
   return (
     <DiffRow

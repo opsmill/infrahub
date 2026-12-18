@@ -28,6 +28,9 @@ const byListOrder = (a: OwnerList, b: OwnerList) =>
 
 const isChanged = (property: DiffProperty) => property.status !== "UNCHANGED";
 
+export const hasListConflict = (lists: OwnerList[]) =>
+  lists.some(({ property }) => !!property.conflict);
+
 export const isOwnerListProperty = (property: DiffProperty) =>
   property.property_type === "HAS_OWNER" || property.property_type === "HAS_SOURCE";
 

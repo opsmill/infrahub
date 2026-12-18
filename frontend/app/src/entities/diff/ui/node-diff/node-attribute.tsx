@@ -1,13 +1,14 @@
 import type React from "react";
-import { useLocation, useParams } from "react-router";
+import { useParams } from "react-router";
 
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
 import {
   attributeListsOf,
+  hasListConflict,
   isOwnerListProperty,
   type OwnerList,
 } from "@/entities/diff/ui/node-diff/card-rows";
-import { Conflict } from "@/entities/diff/ui/node-diff/conflict";
+import { ConflictPicker } from "@/entities/diff/ui/node-diff/conflict";
 import { DiffNodeProperty } from "@/entities/diff/ui/node-diff/node-property";
 import { OwnerListRow } from "@/entities/diff/ui/node-diff/owner-list-row";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
@@ -31,12 +32,10 @@ export const DiffNodeAttribute = ({
   fieldLists = [],
 }: DiffNodeAttributeProps) => {
   const { "*": branchName } = useParams();
-  const { pathname } = useLocation();
 
   const lists = [...attributeListsOf(attribute), ...fieldLists];
   const otherProperties = attribute.properties.filter((property) => !isOwnerListProperty(property));
-  const hasConflicts =
-    attribute.contains_conflict || fieldLists.some(({ property }) => !!property.conflict);
+  const hasConflicts = attribute.contains_conflict || hasListConflict(fieldLists);
 
   return (
     <DiffRow
@@ -58,12 +57,7 @@ export const DiffNodeAttribute = ({
       right={newValue}
     >
       <div className="divide-y border-t">
-        {attribute.conflict && pathname.includes("/proposed-changes") && (
-          <Conflict
-            id={attribute.conflict.uuid}
-            selectedBranch={attribute.conflict.selected_branch}
-          />
-        )}
+        {attribute.conflict && <ConflictPicker conflict={attribute.conflict} />}
 
         {otherProperties.map((property, index: number) => (
           <DiffNodeProperty key={index} property={property} status={status} />
