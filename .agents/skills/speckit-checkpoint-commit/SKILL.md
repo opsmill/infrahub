@@ -5,6 +5,9 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: Aaron Sun
   source: checkpoint:commands/commit.md
+  version: 1.0.0
+user-invocable: true
+disable-model-invocation: false
 ---
 
 # /speckit.checkpoint.commit
