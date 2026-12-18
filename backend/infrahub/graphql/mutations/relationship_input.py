@@ -8,7 +8,7 @@ from infrahub.core.ownership.input import OWNERS_KEY, RELATIONSHIP_LISTS_KEY, SO
 from infrahub.exceptions import ValidationError
 
 if TYPE_CHECKING:
-    from graphene import InputObjectType
+    from graphene.types.inputobjecttype import InputObjectTypeContainer
 
     from infrahub.core.schema import MainSchemaTypes
 
@@ -20,7 +20,7 @@ LINK_OWNER_REFUSAL = (
 )
 
 
-def read_relationship_inputs(data: InputObjectType, schema: MainSchemaTypes) -> InputObjectType:
+def read_relationship_inputs(data: InputObjectTypeContainer, schema: MainSchemaTypes) -> InputObjectTypeContainer:
     """Return the input with the peers of each relationship in place of its object.
 
     A relationship input that leaves out its peers changes no peer, so its name leaves the input. The owners and the
@@ -30,7 +30,7 @@ def read_relationship_inputs(data: InputObjectType, schema: MainSchemaTypes) -> 
         ValidationError: When a relationship input is null, when `peers` is null, or when a peer gives a link owner.
 
     """
-    converted: dict[str, Any] = dict(data.items())
+    converted: dict[str, Any] = dict(data)
     lists: dict[str, dict[str, Any]] = {}
     for relationship in schema.relationships:
         name = relationship.name
