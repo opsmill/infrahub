@@ -148,12 +148,14 @@ export function MergeOutcomeBar({ counts, mainBranchName, onSelect }: MergeOutco
   );
 }
 
-/** The bar while a check runs: one empty section, because no outcome is known yet. */
-export function MergeOutcomeBarChecking() {
+export function EmptyMergeOutcomeBar({ message }: { message: string }) {
   return (
-    <div aria-hidden="true" className="flex min-h-10 flex-col justify-center gap-1">
-      <span className="block h-2 w-full rounded-full border border-border-strong border-dashed" />
-      <span className="block text-foreground-muted text-xs">Counts show once the check ends</span>
+    <div className="flex min-h-10 flex-col justify-center gap-1">
+      <span
+        aria-hidden="true"
+        className="block h-2 w-full rounded-full border border-border-strong border-dashed"
+      />
+      <span className="text-foreground-muted text-xs">{message}</span>
     </div>
   );
 }

@@ -37,8 +37,8 @@ import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/us
 import { CalculationTaskLink } from "@/entities/schema-changes/ui/impact-calculation";
 import { BandMergeAttempt } from "@/entities/schema-changes/ui/merge-attempt";
 import {
+  EmptyMergeOutcomeBar,
   MergeOutcomeBar,
-  MergeOutcomeBarChecking,
 } from "@/entities/schema-changes/ui/merge-outcome-bar";
 import { MergeSteps } from "@/entities/schema-changes/ui/merge-steps";
 import { useOperationTarget } from "@/entities/schema-changes/ui/operation-target";
@@ -177,7 +177,7 @@ function MergeOutcomes({ result, branchName, mainBranchName }: OutcomesProps) {
   const operationCounts = useGetSchemaChangeOperationCounts({ branchName, schemaChangeIds });
   // The counts wait for the operation counts, so that the sections do not change size once they arrive.
   if (operationCounts.isPending && schemaChangeIds.length > 0) {
-    return <div aria-hidden="true" className="min-h-10" />;
+    return <EmptyMergeOutcomeBar message="Loading operation counts…" />;
   }
 
   const getRevisionId = (step: BeforeMergeStep): string | null => {
@@ -193,7 +193,20 @@ function MergeOutcomes({ result, branchName, mainBranchName }: OutcomesProps) {
       (step.schema_change && operationCounts.data?.get(step.schema_change.id)) ??
       findListedRevision(step, changes)?.operation_count
   );
-  if (outcomes.total === 0 && outcomes.uncountedStepCount === 0) return null;
+  if (outcomes.total === 0) {
+    if (outcomes.isPartial || outcomes.uncountedStepCount > 0) {
+      return <EmptyMergeOutcomeBar message="Operation counts are unavailable for this check." />;
+    }
+    if (result.refusals.length > 0)
+      return (
+        <EmptyMergeOutcomeBar message="The merge was refused before any branch operations were counted." />
+      );
+    return (
+      <EmptyMergeOutcomeBar
+        message={`The last check found no branch schema operations to apply to ${mainBranchName}.`}
+      />
+    );
+  }
 
   const select = ({ operations }: MergeOutcomeCount) => {
     for (const { step, position } of operations) {
@@ -230,6 +243,15 @@ function MergeOutcomes({ result, branchName, mainBranchName }: OutcomesProps) {
         </p>
       )}
     </div>
+  );
+}
+
+function OutcomeSummary({ main, children }: { main: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-1">
+      <h3 className="font-medium text-sm">Branch schema operations by outcome on {main}</h3>
+      {children}
+    </section>
   );
 }
 
@@ -373,31 +395,39 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
 
   if (merge.state === "CLOSED") {
     return (
-      <section
-        aria-label={`Merge into ${main}`}
-        className="flex items-center gap-1.5 px-4 pb-3 text-foreground-muted text-sm"
-      >
-        <Icon icon="mdi:source-merge" aria-hidden="true" className="size-4 shrink-0" />
-        {merge.reason}
+      <section aria-label={`Merge into ${main}`} className="flex flex-col gap-2 px-4 pb-3 text-sm">
+        <span>{merge.reason}</span>
+        <OutcomeSummary main={main}>
+          <EmptyMergeOutcomeBar message="Merge checks are unavailable for this branch." />
+        </OutcomeSummary>
       </section>
     );
   }
 
   if (error) {
     return (
-      <SchemaChangeLoadFailed
-        className="px-4 pb-3"
-        message={`Could not load the check of the merge into ${main}: ${error.message}`}
-        onRetry={refetch}
-      />
+      <div className="space-y-2 px-4 pb-3">
+        <SchemaChangeLoadFailed
+          message={`Could not load the check of the merge into ${main}: ${error.message}`}
+          onRetry={refetch}
+        />
+        <OutcomeSummary main={main}>
+          <EmptyMergeOutcomeBar message="Retry loading the check to see operation outcomes." />
+        </OutcomeSummary>
+      </div>
     );
   }
 
   if (result === undefined) {
     return (
-      <div className="flex min-h-7 items-center gap-2 px-4 pb-3 text-foreground-muted text-sm">
-        <Spinner aria-hidden="true" />
-        Loading the check of the merge into {main}…
+      <div className="space-y-2 px-4 pb-3 text-sm">
+        <div className="flex items-center gap-2">
+          <Spinner aria-hidden="true" />
+          Loading the check of the merge into {main}…
+        </div>
+        <OutcomeSummary main={main}>
+          <EmptyMergeOutcomeBar message="Loading operation outcomes…" />
+        </OutcomeSummary>
       </div>
     );
   }
@@ -545,41 +575,50 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
           ))}
         </ul>
       )}
-      {isChecking ? (
-        <MergeOutcomeBarChecking />
-      ) : (
-        result &&
-        isDone && (
-          <>
-            <MergeOutcomes result={result} branchName={branchName} mainBranchName={main} />
-            {nextStepsError && (
-              <RetryNotice
-                message={`Could not load every schema change of the check: ${nextStepsError.error.message}`}
-                isRetrying={false}
-                onRetry={nextStepsError.retry}
-                label="Try again"
-                className="border-t-0 px-0"
-              />
-            )}
-            {areStepsShown && (
-              <MergeSteps
-                result={result}
-                mainBranchName={main}
-                here={here}
-                onViewMainChanges={
-                  firstMainChangeId ? () => setSelectedId(firstMainChangeId) : undefined
-                }
-              />
-            )}
-            <DataValidationsOnMain
+      <OutcomeSummary main={main}>
+        {result && isDone ? (
+          <MergeOutcomes result={result} branchName={branchName} mainBranchName={main} />
+        ) : (
+          <EmptyMergeOutcomeBar
+            message={
+              isChecking
+                ? "Operation counts appear when the check finishes."
+                : result
+                  ? "The check failed. A completed check shows the operations grouped by outcome."
+                  : "Check the merge to see how the branch’s schema operations would affect data."
+            }
+          />
+        )}
+      </OutcomeSummary>
+      {result && isDone && (
+        <>
+          {nextStepsError && (
+            <RetryNotice
+              message={`Could not load every schema change of the check: ${nextStepsError.error.message}`}
+              isRetrying={false}
+              onRetry={nextStepsError.retry}
+              label="Try again"
+              className="border-t-0 px-0"
+            />
+          )}
+          {areStepsShown && (
+            <MergeSteps
               result={result}
-              branchName={branchName}
               mainBranchName={main}
               here={here}
-              nextPagesError={nextDataValidationsError}
+              onViewMainChanges={
+                firstMainChangeId ? () => setSelectedId(firstMainChangeId) : undefined
+              }
             />
-          </>
-        )
+          )}
+          <DataValidationsOnMain
+            result={result}
+            branchName={branchName}
+            mainBranchName={main}
+            here={here}
+            nextPagesError={nextDataValidationsError}
+          />
+        </>
       )}
       <BandMergeAttempt branchName={branchName} mainBranchName={main} />
     </section>
