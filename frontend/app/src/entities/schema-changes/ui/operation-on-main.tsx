@@ -23,10 +23,11 @@ import {
 } from "@/entities/schema-changes/ui/schema-change.view";
 import { SchemaChangeMigrationList } from "@/entities/schema-changes/ui/schema-change-migration-list";
 
-/** Where the merge check of an operation is read: the branch that holds the result, and the branch that the merge changes. */
+/** Where the merge check of an operation is read: the branch that holds the result, the result, and the branch that the merge changes. */
 export interface OnMainLocation {
   branchName: string;
   mainBranchName: string;
+  resultId: string;
   step: BeforeMergeStep;
 }
 
@@ -41,6 +42,7 @@ function FailingObjectsOnMain({
   const laterPage = useGetBeforeMergeFailingNodes(
     {
       branchName: location.branchName,
+      resultId: location.resultId,
       stepPosition: location.step.position,
       validationPosition: validation.position,
       offset: getOffset(page, SCHEMA_CHANGE_FAILING_NODES_LIMIT),

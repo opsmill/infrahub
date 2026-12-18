@@ -8,6 +8,7 @@ const BEFORE_MERGE_DATA_FAILING_NODES = graphql(`
     $offset: Int!
   ) {
     InfrahubSchemaChangeBeforeMergeResult {
+      id
       data_validations(limit: 1, offset: $validationPosition) {
         edges {
           node {

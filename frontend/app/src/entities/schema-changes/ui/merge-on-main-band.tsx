@@ -3,6 +3,7 @@ import { Spinner } from "@infrahub/ui";
 import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { Icon } from "@/shared/components/display/icon";
+import { RetryNotice } from "@/shared/components/errors/retry-notice";
 import { Link } from "@/shared/components/ui/link";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
@@ -235,6 +236,8 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
     data: result,
     error,
     refetch,
+    nextStepsError,
+    nextDataValidationsError,
   } = useGetBeforeMergeResult({ branchName }, { enabled: isOpen });
   const calculate = useCalculateBeforeMergeResult();
   const isNotStarted = calculate.data?.started === false;
@@ -397,7 +400,21 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
         result.status === SchemaChangeImpactStatus.DONE && (
           <>
             <MergeOutcomes result={result} branchName={branchName} mainBranchName={main} />
-            <DataValidationsOnMain result={result} branchName={branchName} mainBranchName={main} />
+            {nextStepsError && (
+              <RetryNotice
+                message={`Could not load every schema change of the check: ${nextStepsError.error.message}`}
+                isRetrying={false}
+                onRetry={nextStepsError.retry}
+                label="Try again"
+                className="border-t-0 px-0"
+              />
+            )}
+            <DataValidationsOnMain
+              result={result}
+              branchName={branchName}
+              mainBranchName={main}
+              nextPagesError={nextDataValidationsError}
+            />
             <MainChangesOnBranch result={result} branchName={branchName} mainBranchName={main} />
           </>
         )

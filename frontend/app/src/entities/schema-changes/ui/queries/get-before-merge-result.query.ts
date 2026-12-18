@@ -1,4 +1,4 @@
-import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
+import { queryOptions, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
 
@@ -18,11 +18,9 @@ import {
   SCHEMA_CHANGE_VALIDATIONS_LIMIT,
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 
-const PAGE_LIMITS = {
-  stepsLimit: BEFORE_MERGE_STEPS_PAGE_SIZE,
+const STEP_LIMITS = {
   migrationsLimit: SCHEMA_CHANGE_IMPACT_MIGRATIONS_LIMIT,
   validationsLimit: SCHEMA_CHANGE_VALIDATIONS_LIMIT,
-  dataValidationsLimit: SCHEMA_CHANGE_VALIDATIONS_LIMIT,
   failingNodesLimit: SCHEMA_CHANGE_FAILING_NODES_LIMIT,
 };
 
@@ -36,19 +34,33 @@ function getPollInterval(result: BeforeMergeResult | null | undefined): number |
 export function getBeforeMergeResultQueryOptions({ branchName }: { branchName: string }) {
   return queryOptions({
     queryKey: schemaChangesQueryKeys.beforeMerge({ branchName }),
-    queryFn: () => getBeforeMergeResult({ branchName, stepsOffset: 0, ...PAGE_LIMITS }),
+    queryFn: () =>
+      getBeforeMergeResult({
+        branchName,
+        stepsLimit: BEFORE_MERGE_STEPS_PAGE_SIZE,
+        dataValidationsLimit: SCHEMA_CHANGE_VALIDATIONS_LIMIT,
+        ...STEP_LIMITS,
+      }),
     refetchInterval: ({ state }) => getPollInterval(state.data),
   });
 }
 
+/** A set of later pages that failed to load, with the action that reads the result again. */
+export interface BeforeMergeNextPagesError {
+  error: Error;
+  retry: () => void;
+}
+
 /**
- * The result of the check of a merge. It renders with the first page of its steps and of its data
- * validations, and the items of the other pages are added once they are read.
+ * The result of the check of a merge with the items of every page. It shows once each set of later
+ * pages is read or has failed; a set that failed keeps the items read so far and gives its error,
+ * which the section of those items shows.
  */
 export function useGetBeforeMergeResult(
   { branchName }: { branchName: string },
   { enabled }: { enabled: boolean }
 ) {
+  const queryClient = useQueryClient();
   const query = useQuery({ ...getBeforeMergeResultQueryOptions({ branchName }), enabled });
   const result = query.data;
   const resultKey = {
@@ -81,7 +93,8 @@ export function useGetBeforeMergeResult(
               branchName,
               resultId: result.id,
               offsets: stepOffsets,
-              ...PAGE_LIMITS,
+              limit: BEFORE_MERGE_STEPS_PAGE_SIZE,
+              ...STEP_LIMITS,
             })
         : skipToken,
     refetchInterval: getPollInterval(result),
@@ -106,25 +119,33 @@ export function useGetBeforeMergeResult(
     refetchInterval: getPollInterval(result),
   });
 
-  // A page that fails to load fails the whole read, so no step or validation goes missing unseen.
-  const failed = [query, nextSteps, nextValidations].find(({ error }) => error);
-  const error = failed?.error ?? null;
-  const refetch = failed?.refetch ?? query.refetch;
-  const isEveryPageRead =
-    (stepOffsets.length === 0 || !!nextSteps.data) &&
-    (validationOffsets.length === 0 || !!nextValidations.data);
-  if (!result || !isEveryPageRead) return { ...query, error, refetch };
+  // Reading the result again also reads the newer result that replaced it.
+  const retry = () => {
+    queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.beforeMerge({ branchName }) });
+  };
+  const toPagesError = ({ error }: { error: Error | null }): BeforeMergeNextPagesError | null =>
+    error ? { error, retry } : null;
+  const isStepsSettled = stepOffsets.length === 0 || !!nextSteps.data || !!nextSteps.error;
+  const isValidationsSettled =
+    validationOffsets.length === 0 || !!nextValidations.data || !!nextValidations.error;
+
   return {
-    ...query,
-    error,
-    refetch,
-    data: {
-      ...result,
-      steps: { ...result.steps, items: [...result.steps.items, ...(nextSteps.data ?? [])] },
-      data_validations: {
-        ...result.data_validations,
-        items: [...result.data_validations.items, ...(nextValidations.data ?? [])],
-      },
-    } satisfies BeforeMergeResult,
+    data:
+      result && isStepsSettled && isValidationsSettled
+        ? ({
+            ...result,
+            steps: { ...result.steps, items: [...result.steps.items, ...(nextSteps.data ?? [])] },
+            data_validations: {
+              ...result.data_validations,
+              items: [...result.data_validations.items, ...(nextValidations.data ?? [])],
+            },
+          } satisfies BeforeMergeResult)
+        : result === null
+          ? null
+          : undefined,
+    error: query.error,
+    refetch: query.refetch,
+    nextStepsError: toPagesError(nextSteps),
+    nextDataValidationsError: toPagesError(nextValidations),
   };
 }

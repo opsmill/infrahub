@@ -1,6 +1,7 @@
 import type { BeforeMergeDataFailingNodesResponse } from "@/entities/schema-changes/api/get-before-merge-data-failing-nodes-from-api";
 import type { BeforeMergeFailingNodesResponse } from "@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api";
 import type { BeforeMergeResultResponse } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
+import type { BeforeMergeStepsResponse } from "@/entities/schema-changes/api/get-before-merge-steps-from-api";
 
 import { generateSchemaChangeMigration } from "./schema-change";
 
@@ -122,10 +123,12 @@ export const generateMainOnBranchStepWire = (overrides: Partial<StepWire> = {}):
 
 export const generateBeforeMergeDataFailingNodesApiResult = (
   nodes: FailingNodeWire[],
-  count: number
+  count: number,
+  resultId = "before-merge-1"
 ) => ({
   data: {
     InfrahubSchemaChangeBeforeMergeResult: {
+      id: resultId,
       data_validations: {
         edges: [
           {
@@ -150,10 +153,12 @@ export const generateBeforeMergeResultApiResult = (wire: ResultWire | null) => (
 
 export const generateBeforeMergeFailingNodesApiResult = (
   nodes: FailingNodeWire[],
-  count: number
+  count: number,
+  resultId = "before-merge-1"
 ) => ({
   data: {
     InfrahubSchemaChangeBeforeMergeResult: {
+      id: resultId,
       steps: {
         edges: [
           {
@@ -178,4 +183,18 @@ export const generateBeforeMergeFailingNodesApiResult = (
       },
     },
   } satisfies BeforeMergeFailingNodesResponse,
+});
+
+/** A page of the steps of a result, as the query of a later page of steps returns it. */
+export const generateBeforeMergeStepsApiResult = (
+  steps: StepWire[],
+  count: number,
+  resultId = "before-merge-1"
+) => ({
+  data: {
+    InfrahubSchemaChangeBeforeMergeResult: {
+      id: resultId,
+      steps: { count, edges: steps.map((node) => ({ node })) },
+    },
+  } satisfies BeforeMergeStepsResponse,
 });

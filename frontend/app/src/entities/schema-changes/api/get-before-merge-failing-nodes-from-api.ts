@@ -9,6 +9,7 @@ const BEFORE_MERGE_FAILING_NODES = graphql(`
     $offset: Int!
   ) {
     InfrahubSchemaChangeBeforeMergeResult {
+      id
       steps(limit: 1, offset: $stepPosition) {
         edges {
           node {

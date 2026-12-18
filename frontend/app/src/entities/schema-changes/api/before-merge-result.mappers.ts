@@ -1,7 +1,13 @@
+import type { ResultOf } from "@/shared/api/graphql/client";
+
 import type { BeforeMergeDataFailingNodesResponse } from "@/entities/schema-changes/api/get-before-merge-data-failing-nodes-from-api";
 import type { BeforeMergeDataValidationsResponse } from "@/entities/schema-changes/api/get-before-merge-data-validations-from-api";
 import type { BeforeMergeFailingNodesResponse } from "@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api";
-import type { BeforeMergeResultResponse } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
+import type {
+  BEFORE_MERGE_STEP_FIELDS,
+  BeforeMergeResultResponse,
+} from "@/entities/schema-changes/api/get-before-merge-result-from-api";
+import type { BeforeMergeStepsResponse } from "@/entities/schema-changes/api/get-before-merge-steps-from-api";
 import {
   mapToFailingNodes,
   mapToMigration,
@@ -16,7 +22,7 @@ import type {
 import type { FailingNodes, Page } from "@/entities/schema-changes/domain/model/schema-change";
 
 type ResultWire = NonNullable<BeforeMergeResultResponse["InfrahubSchemaChangeBeforeMergeResult"]>;
-type StepWire = ResultWire["steps"]["edges"][number]["node"];
+type StepWire = ResultOf<typeof BEFORE_MERGE_STEP_FIELDS>;
 type ValidationPageWire = ResultWire["data_validations"];
 
 // gql.tada types the DateTime scalar as unknown; the wire carries an ISO 8601 string.
@@ -99,19 +105,40 @@ export function mapToBeforeMergeDataValidations(
     : null;
 }
 
-/** The page of failing objects of one validation, or null when the result no longer has that validation. */
-export function mapToBeforeMergeFailingNodes(
-  wire: BeforeMergeFailingNodesResponse
-): FailingNodes | null {
-  const validation =
-    wire.InfrahubSchemaChangeBeforeMergeResult?.steps.edges[0]?.node.validations.edges[0]?.node;
-  return validation ? mapToFailingNodes(validation.failing_nodes) : null;
+/** A page of the steps of the result, with the ID of the result that holds them; null when no result is stored. */
+export function mapToBeforeMergeSteps(
+  wire: BeforeMergeStepsResponse
+): { resultId: string; steps: Page<BeforeMergeStep> } | null {
+  const result = wire.InfrahubSchemaChangeBeforeMergeResult;
+  return result
+    ? {
+        resultId: result.id,
+        steps: {
+          count: result.steps.count,
+          items: result.steps.edges.map(({ node }) => mapToBeforeMergeStep(node)),
+        },
+      }
+    : null;
 }
 
-/** The page of failing objects of one data validation, or null when the result no longer has that validation. */
+/** A page of the failing objects of one validation, with the ID of the result that holds it; null when no result is stored or it no longer has that validation. */
+export function mapToBeforeMergeFailingNodes(
+  wire: BeforeMergeFailingNodesResponse
+): { resultId: string; failingNodes: FailingNodes } | null {
+  const result = wire.InfrahubSchemaChangeBeforeMergeResult;
+  const validation = result?.steps.edges[0]?.node.validations.edges[0]?.node;
+  return result && validation
+    ? { resultId: result.id, failingNodes: mapToFailingNodes(validation.failing_nodes) }
+    : null;
+}
+
+/** A page of the failing objects of one data validation, with the ID of the result that holds it; null when no result is stored or it no longer has that validation. */
 export function mapToBeforeMergeDataFailingNodes(
   wire: BeforeMergeDataFailingNodesResponse
-): FailingNodes | null {
-  const validation = wire.InfrahubSchemaChangeBeforeMergeResult?.data_validations.edges[0]?.node;
-  return validation ? mapToFailingNodes(validation.failing_nodes) : null;
+): { resultId: string; failingNodes: FailingNodes } | null {
+  const result = wire.InfrahubSchemaChangeBeforeMergeResult;
+  const validation = result?.data_validations.edges[0]?.node;
+  return result && validation
+    ? { resultId: result.id, failingNodes: mapToFailingNodes(validation.failing_nodes) }
+    : null;
 }

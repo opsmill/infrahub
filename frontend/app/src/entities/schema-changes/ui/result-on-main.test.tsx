@@ -4,6 +4,8 @@ import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useBranchStatus } from "@/entities/branches/ui/hooks/use-branch-status";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { calculateBeforeMergeResultFromApi } from "@/entities/schema-changes/api/calculate-before-merge-result-from-api";
+import { getBeforeMergeDataFailingNodesFromApi } from "@/entities/schema-changes/api/get-before-merge-data-failing-nodes-from-api";
+import { getBeforeMergeDataValidationsFromApi } from "@/entities/schema-changes/api/get-before-merge-data-validations-from-api";
 import { getBeforeMergeFailingNodesFromApi } from "@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
 import { getMergeApplicationFromApi } from "@/entities/schema-changes/api/get-merge-application-from-api";
@@ -16,6 +18,7 @@ import { getStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/get-
 
 import { render } from "../../../../tests/components/render";
 import {
+  generateBeforeMergeDataFailingNodesApiResult,
   generateBeforeMergeFailingNodesApiResult,
   generateBeforeMergeMigrationWire,
   generateBeforeMergeResultApiResult,
@@ -862,6 +865,127 @@ describe("the result of the merge into the default branch", () => {
     await expect.element(band.getByText("schema/InfraDevice/name/unique")).toBeVisible();
     await expect.element(band.getByText("device-01")).toBeVisible();
     expect(band.getByRole("link", { name: "device-01" }).elements()).toHaveLength(0);
+  });
+
+  test("shows the next ten objects that fail a data validation", async () => {
+    // GIVEN
+    mockResult(
+      generateBeforeMergeResultWire({
+        data_validations: {
+          count: 1,
+          edges: [
+            {
+              node: generateBeforeMergeValidationWire({
+                id: "data-1",
+                result: "FAILED",
+                causes: [],
+                failing_nodes: {
+                  count: 12,
+                  hidden_count: 0,
+                  total: 12,
+                  edges: generateFailingNodeWires(10).map((node) => ({ node })),
+                },
+              }),
+            },
+          ],
+        },
+      })
+    );
+    vi.mocked(getBeforeMergeDataFailingNodesFromApi).mockResolvedValue(
+      generateBeforeMergeDataFailingNodesApiResult(generateFailingNodeWires(2, 11), 12)
+    );
+    const component = await renderBranchTab();
+    const band = component.getByRole("region", { name: "Merge into main" });
+    await band.getByRole("button", { name: "View the validations" }).click();
+
+    // WHEN
+    await band
+      .getByRole("navigation", { name: /Pages of the objects that fail/ })
+      .getByRole("button", { name: "Next" })
+      .click();
+
+    // THEN
+    await expect.element(band.getByText("device-11")).toBeVisible();
+    expect(getBeforeMergeDataFailingNodesFromApi).toHaveBeenCalledWith(
+      expect.objectContaining({ validationPosition: 0, offset: 10, limit: 10 })
+    );
+  });
+
+  test("says that a newer check replaced the result when a later page of failing objects comes from it", async () => {
+    // GIVEN
+    mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
+    failingNodesApiMock.mockResolvedValue(
+      generateBeforeMergeFailingNodesApiResult(
+        generateFailingNodeWires(2, 11),
+        12,
+        "before-merge-2"
+      )
+    );
+    const component = await renderProposedChangeTab();
+    const operations = component.getByRole("region", { name: "2 operations" });
+    await operations
+      .getByRole("button", { name: new RegExp(OPERATION_TITLE) })
+      .first()
+      .click();
+
+    // WHEN
+    await component
+      .getByRole("navigation", { name: /Pages of the objects that fail/ })
+      .getByRole("button", { name: "Next" })
+      .click();
+
+    // THEN
+    await expect
+      .element(
+        component.getByText(
+          "Could not load the failing objects: A newer check of the merge replaced this result while it was read. Check again."
+        )
+      )
+      .toBeVisible();
+    expect(component.getByText("device-11").elements()).toHaveLength(0);
+  });
+
+  test("keeps the band when a later page of data validations fails, and offers to read it again in their section", async () => {
+    // GIVEN
+    const validationCount = 60;
+    mockResult(
+      generateBeforeMergeResultWire({
+        data_validations: {
+          count: validationCount,
+          edges: Array.from({ length: 50 }, (_, position) => ({
+            node: generateBeforeMergeValidationWire({
+              id: `data-${position}`,
+              position,
+              causes: [],
+            }),
+          })),
+        },
+      })
+    );
+    vi.mocked(getBeforeMergeDataValidationsFromApi).mockRejectedValue(
+      new Error("The server is unavailable")
+    );
+
+    // WHEN
+    const component = await renderBranchTab();
+
+    // THEN
+    const band = component.getByRole("region", { name: "Merge into main" });
+    await expect
+      .element(band.getByText("Could not read the whole check of the merge into main"))
+      .toBeVisible();
+    await expect
+      .element(band.getByText("The 50 data validations read of 60 pass on main"))
+      .toBeVisible();
+    await expect
+      .element(
+        band
+          .getByRole("alert")
+          .getByText("Could not load every data validation of the check: The server is unavailable")
+      )
+      .toBeVisible();
+    await expect.element(band.getByRole("button", { name: "Check again" })).toBeVisible();
+    expect(band.getByText("Merging into main passes").elements()).toHaveLength(0);
   });
 
   test("lists the schema changes of main that the merge would run on the objects of the branch, with their migrations", async () => {

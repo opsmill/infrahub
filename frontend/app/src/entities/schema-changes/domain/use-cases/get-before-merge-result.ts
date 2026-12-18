@@ -1,6 +1,7 @@
 import {
   mapToBeforeMergeDataValidations,
   mapToBeforeMergeResult,
+  mapToBeforeMergeSteps,
 } from "@/entities/schema-changes/api/before-merge-result.mappers";
 import {
   type GetBeforeMergeDataValidationsFromApiParams,
@@ -10,11 +11,16 @@ import {
   type GetBeforeMergeResultFromApiParams,
   getBeforeMergeResultFromApi,
 } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
+import {
+  type GetBeforeMergeStepsFromApiParams,
+  getBeforeMergeStepsFromApi,
+} from "@/entities/schema-changes/api/get-before-merge-steps-from-api";
 import type {
   BeforeMergeResult,
   BeforeMergeStep,
   BeforeMergeValidation,
 } from "@/entities/schema-changes/domain/model/before-merge-result";
+import { BeforeMergeResultReplacedError } from "@/entities/schema-changes/domain/model/before-merge-result-replaced-error";
 import { throwOnGraphQLErrors } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 
 export type GetBeforeMergeResultParams = GetBeforeMergeResultFromApiParams;
@@ -33,14 +39,14 @@ export const getBeforeMergeResult: GetBeforeMergeResult = async (params) => {
 };
 
 export interface GetBeforeMergeNextStepsParams
-  extends Omit<GetBeforeMergeResultFromApiParams, "stepsOffset"> {
+  extends Omit<GetBeforeMergeStepsFromApiParams, "offset"> {
   resultId: string;
   offsets: number[];
 }
 
 /**
- * The steps of the result on the pages at these offsets, in their order. A page read from a result
- * that replaced this one adds no step.
+ * The steps of the result on the pages at these offsets, in their order. Throws
+ * BeforeMergeResultReplacedError when a page comes from a result that replaced this one.
  */
 export type GetBeforeMergeNextSteps = (
   params: GetBeforeMergeNextStepsParams
@@ -52,9 +58,12 @@ export const getBeforeMergeNextSteps: GetBeforeMergeNextSteps = async ({
   ...params
 }) => {
   const pages = await Promise.all(
-    offsets.map(async (stepsOffset) => {
-      const result = await getBeforeMergeResult({ ...params, stepsOffset });
-      return result?.id === resultId ? result.steps.items : [];
+    offsets.map(async (offset) => {
+      const { data, errors } = await getBeforeMergeStepsFromApi({ ...params, offset });
+      throwOnGraphQLErrors(errors);
+      const page = data ? mapToBeforeMergeSteps(data) : null;
+      if (page?.resultId !== resultId) throw new BeforeMergeResultReplacedError();
+      return page.steps.items;
     })
   );
   return pages.flat();
@@ -67,8 +76,8 @@ export interface GetBeforeMergeNextDataValidationsParams
 }
 
 /**
- * The data validations of the result on the pages at these offsets, in their order. A page read
- * from a result that replaced this one adds no validation.
+ * The data validations of the result on the pages at these offsets, in their order. Throws
+ * BeforeMergeResultReplacedError when a page comes from a result that replaced this one.
  */
 export type GetBeforeMergeNextDataValidations = (
   params: GetBeforeMergeNextDataValidationsParams
@@ -84,7 +93,8 @@ export const getBeforeMergeNextDataValidations: GetBeforeMergeNextDataValidation
       const { data, errors } = await getBeforeMergeDataValidationsFromApi({ ...params, offset });
       throwOnGraphQLErrors(errors);
       const page = data ? mapToBeforeMergeDataValidations(data) : null;
-      return page?.resultId === resultId ? page.validations.items : [];
+      if (page?.resultId !== resultId) throw new BeforeMergeResultReplacedError();
+      return page.validations.items;
     })
   );
   return pages.flat();

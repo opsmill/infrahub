@@ -43,6 +43,7 @@ export const MERGE_CHECK_LOOK: Record<MergeCheckState, StatusLook> = {
   CHECK_FAILED: WOULD_FAIL_LOOK,
   REFUSED: WOULD_FAIL_LOOK,
   WOULD_FAIL: WOULD_FAIL_LOOK,
+  PARTLY_READ: { icon: "mdi:alert-outline", tone: "warning" },
   PASSES: PASSES_LOOK,
 };
 
@@ -138,6 +139,8 @@ export function getMergeCheckTitle(
         ? `Merging into ${main} would fail · ${getFailedValidationsText(failed)}`
         : `Merging into ${main} would fail`;
     }
+    case "PARTLY_READ":
+      return `Could not read the whole check of the merge into ${main}`;
     case "PASSES":
       return `Merging into ${main} passes`;
   }

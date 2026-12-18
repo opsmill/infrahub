@@ -459,7 +459,6 @@ describe("getMainChangesOnBranch", () => {
     expect(onBranch.steps.map(({ id }) => id)).toEqual(["main-1", "main-2"]);
     expect(onBranch.migrationCount).toBe(2);
     expect(onBranch.migrations).toHaveLength(2);
-    expect(onBranch.isPartial).toBe(false);
   });
 });
 

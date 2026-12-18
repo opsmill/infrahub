@@ -7,11 +7,58 @@ import {
   SCHEMA_CHANGE_VALIDATION_FIELDS,
 } from "@/entities/schema-changes/api/schema-change-fields-query";
 
+/** The fields of a step of the result, with the first page of its migrations and of its validations. */
+export const BEFORE_MERGE_STEP_FIELDS = graphql(
+  `
+  fragment BeforeMergeStepFields on InfrahubSchemaChangeStep @_unmask {
+    id
+    position
+    direction
+    status
+    error
+    summary
+    target_version
+    schema_change {
+      id
+      branch
+      version
+    }
+    left_out_operations {
+      reason
+      operation {
+        ...SchemaChangeOperationFields
+      }
+    }
+    migrations(limit: $migrationsLimit) {
+      count
+      edges {
+        node {
+          ...SchemaChangeMigrationFields
+          causes {
+            cause
+            position
+          }
+        }
+      }
+    }
+    validations(limit: $validationsLimit) {
+      count
+      edges {
+        node {
+          position
+          ...SchemaChangeValidationFields
+        }
+      }
+    }
+  }
+`,
+  [SCHEMA_CHANGE_MIGRATION_FIELDS, SCHEMA_CHANGE_OPERATION_FIELDS, SCHEMA_CHANGE_VALIDATION_FIELDS]
+);
+
 const BEFORE_MERGE_RESULT = graphql(
   `
   query GetSchemaChangeBeforeMergeResult(
     $stepsLimit: Int
-    $stepsOffset: Int
     $migrationsLimit: Int
     $validationsLimit: Int
     $dataValidationsLimit: Int
@@ -35,70 +82,31 @@ const BEFORE_MERGE_RESULT = graphql(
           }
         }
       }
-      steps(limit: $stepsLimit, offset: $stepsOffset) {
+      steps(limit: $stepsLimit) {
         count
         edges {
           node {
-            id
-            position
-            direction
-            status
-            error
-            summary
-            target_version
-            schema_change {
-              id
-              branch
-              version
-            }
-            left_out_operations {
-              reason
-              operation {
-                ...SchemaChangeOperationFields
-              }
-            }
-            migrations(limit: $migrationsLimit) {
-              count
-              edges {
-                node {
-                  ...SchemaChangeMigrationFields
-                  causes {
-                    cause
-                    position
-                  }
-                }
-              }
-            }
-            validations(limit: $validationsLimit) {
-              count
-              edges {
-                node {
-                  position
-                  ...SchemaChangeValidationFields
-                }
-              }
-            }
+            ...BeforeMergeStepFields
           }
         }
       }
     }
   }
 `,
-  [SCHEMA_CHANGE_MIGRATION_FIELDS, SCHEMA_CHANGE_OPERATION_FIELDS, SCHEMA_CHANGE_VALIDATION_FIELDS]
+  [BEFORE_MERGE_STEP_FIELDS, SCHEMA_CHANGE_VALIDATION_FIELDS]
 );
 
 export type BeforeMergeResultResponse = ResultOf<typeof BEFORE_MERGE_RESULT>;
 
 export interface GetBeforeMergeResultFromApiParams extends BranchContextParams {
   stepsLimit: number;
-  stepsOffset: number;
   migrationsLimit: number;
   validationsLimit: number;
   dataValidationsLimit: number;
   failingNodesLimit: number;
 }
 
-/** The result stored for a merge of the branch into the default branch; the branch of the request selects it. */
+/** The result stored for a merge of the branch into the default branch, with the first page of its steps and of its data validations; the branch of the request selects it. */
 export function getBeforeMergeResultFromApi({
   branchName,
   ...variables

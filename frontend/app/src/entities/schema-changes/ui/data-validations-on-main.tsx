@@ -2,6 +2,7 @@ import { Button } from "@infrahub/ui";
 import React from "react";
 
 import { Icon } from "@/shared/components/display/icon";
+import { RetryNotice } from "@/shared/components/errors/retry-notice";
 import { classNames } from "@/shared/utils/common";
 import { pluralize } from "@/shared/utils/string";
 import { getOffset } from "@/shared/utils/table-pagination";
@@ -13,6 +14,7 @@ import type {
 import { getFailedDataValidations } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { PagedFailingObjects } from "@/entities/schema-changes/ui/paged-failing-objects";
 import { useGetBeforeMergeDataFailingNodes } from "@/entities/schema-changes/ui/queries/get-before-merge-data-failing-nodes.query";
+import type { BeforeMergeNextPagesError } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
 import { SCHEMA_CHANGE_FAILING_NODES_LIMIT } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import {
   getMigrationLabel,
@@ -22,15 +24,18 @@ import {
 
 function DataFailingObjects({
   branchName,
+  resultId,
   validation,
 }: {
   branchName: string;
+  resultId: string;
   validation: BeforeMergeValidation;
 }) {
   const [page, setPage] = React.useState(1);
   const laterPage = useGetBeforeMergeDataFailingNodes(
     {
       branchName,
+      resultId,
       validationPosition: validation.position,
       offset: getOffset(page, SCHEMA_CHANGE_FAILING_NODES_LIMIT),
     },
@@ -52,6 +57,8 @@ interface DataValidationsOnMainProps {
   result: BeforeMergeResult;
   branchName: string;
   mainBranchName: string;
+  /** Why the later pages of data validations could not be read; null once every page is read. */
+  nextPagesError: BeforeMergeNextPagesError | null;
 }
 
 /**
@@ -62,6 +69,7 @@ export function DataValidationsOnMain({
   result,
   branchName,
   mainBranchName,
+  nextPagesError,
 }: DataValidationsOnMainProps) {
   const [isOpen, setIsOpen] = React.useState(false);
   const detailsId = React.useId();
@@ -69,6 +77,7 @@ export function DataValidationsOnMain({
   if (count === 0) return null;
 
   const failed = getFailedDataValidations(result);
+  const read = result.data_validations.items.length;
   const { icon, tone } = getStatusLook(failed.length > 0 ? "FAILED" : "PASSED");
 
   return (
@@ -84,7 +93,9 @@ export function DataValidationsOnMain({
           <span>
             {failed.length > 0
               ? `${failed.length} of ${pluralize(count, "data validation")} would fail on ${mainBranchName}`
-              : `${pluralize(count, "data validation")} ${count === 1 ? "passes" : "pass"} on ${mainBranchName}`}
+              : read < count
+                ? `The ${read} data validations read of ${count} pass on ${mainBranchName}`
+                : `${pluralize(count, "data validation")} ${count === 1 ? "passes" : "pass"} on ${mainBranchName}`}
             <span className="text-foreground-muted">
               {" "}
               · constraints that the data changes of {branchName} raise
@@ -105,6 +116,15 @@ export function DataValidationsOnMain({
           </Button>
         )}
       </div>
+      {nextPagesError && (
+        <RetryNotice
+          message={`Could not load every data validation of the check: ${nextPagesError.error.message}`}
+          isRetrying={false}
+          onRetry={nextPagesError.retry}
+          label="Try again"
+          className="border-t-0 px-0"
+        />
+      )}
       {isOpen && (
         <ul id={detailsId} className="flex flex-col gap-3 pb-1 pl-5">
           {failed.map((validation) => (
@@ -122,7 +142,11 @@ export function DataValidationsOnMain({
               </p>
               {validation.error && <p className="text-danger text-sm">{validation.error}</p>}
               {validation.failing_nodes.count > 0 && (
-                <DataFailingObjects branchName={branchName} validation={validation} />
+                <DataFailingObjects
+                  branchName={branchName}
+                  resultId={result.id}
+                  validation={validation}
+                />
               )}
             </li>
           ))}

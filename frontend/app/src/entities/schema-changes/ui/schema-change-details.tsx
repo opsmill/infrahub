@@ -139,10 +139,11 @@ export function SchemaChangeDetails({
         failures={failures}
         impact={change.impact}
         onMainLocation={
-          resultOnMain && onMainStep
+          resultOnMain?.result && onMainStep
             ? {
                 branchName: change.branch,
                 mainBranchName: resultOnMain.mainBranchName,
+                resultId: resultOnMain.result.id,
                 step: onMainStep,
               }
             : null

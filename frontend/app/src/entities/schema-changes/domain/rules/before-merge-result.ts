@@ -25,8 +25,18 @@ export type MergeCheckState =
   | "CHECK_FAILED"
   | "REFUSED"
   | "WOULD_FAIL"
+  | "PARTLY_READ"
   | "PASSES";
 
+/** Whether the view read every step and every data validation of the result. */
+function isEveryItemRead(result: BeforeMergeResult): boolean {
+  return (
+    result.steps.items.length >= result.steps.count &&
+    result.data_validations.items.length >= result.data_validations.count
+  );
+}
+
+/** Where the check stands; a result that the view did not read in full never passes, because an unread page can hold a failure. */
 export function getMergeCheckState(result: BeforeMergeResult | null): MergeCheckState {
   if (!result) return "NOT_CHECKED";
   if (result.status === SchemaChangeImpactStatus.RUNNING) return "CHECKING";
@@ -42,7 +52,7 @@ export function getMergeCheckState(result: BeforeMergeResult | null): MergeCheck
   ) {
     return "WOULD_FAIL";
   }
-  return "PASSES";
+  return isEveryItemRead(result) ? "PASSES" : "PARTLY_READ";
 }
 
 /**
@@ -131,8 +141,6 @@ export interface MainChangesOnBranch {
   migrationCount: number;
   /** The migrations that the result read, with their counts of changed and deleted data. */
   migrations: SchemaChangeMigration[];
-  /** Whether the result holds steps on a page that the view did not read. */
-  isPartial: boolean;
 }
 
 /** The steps that run a schema change of the default branch on the objects that came from the branch. */
@@ -144,7 +152,6 @@ export function getMainChangesOnBranch(result: BeforeMergeResult): MainChangesOn
     steps,
     migrationCount: steps.reduce((total, step) => total + step.migrations.count, 0),
     migrations: steps.flatMap((step) => step.migrations.items.map(({ migration }) => migration)),
-    isPartial: result.steps.items.length < result.steps.count,
   };
 }
 
