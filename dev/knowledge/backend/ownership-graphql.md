@@ -56,7 +56,10 @@ can name a field only once. How the nodes take these sources is in
   `ValidationError` with "not found on the default branch". For a source that a profile sets, the error starts with
   "Profile" (`PROFILE_SOURCE_RULE`): the update and the profile refresh on the branch fail until the default branch
   holds the profile. A create checks the deprecated `source` this way only for a branch-agnostic node, because the
-  default branch does not see a new branch-aware node.
+  default branch does not see a new branch-aware node. `NodeProfilesApplier.apply_profiles` checks each list that a
+  profile plans for a holder that writes on the global branch in the same way, before any write: the given sources
+  with `SOURCE_RULE`, and the profile with `PROFILE_SOURCE_RULE`, at the path `<field>.sources` or
+  `node_metadata.sources`.
 - A link has no owner, so no write checks an `owner` given to a link. The GraphQL schema marks `_relation__owner`
   and `properties { owner }` of a link as deprecated.
 
