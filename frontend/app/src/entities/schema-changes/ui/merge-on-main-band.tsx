@@ -19,7 +19,7 @@ import {
 import {
   findListedRevision,
   getMergeCheckState,
-  getMergeStop,
+  getMergeStops,
   type MergeStop,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { isCheckedAfterAttempt } from "@/entities/schema-changes/domain/rules/merge-application";
@@ -76,6 +76,8 @@ interface MergeStopTextProps {
   stop: MergeStop;
   branchName: string;
   mainBranchName: string;
+  /** Whether the merge also stops at a schema change of the default branch, which the band names first. */
+  isAfterMainStop: boolean;
 }
 
 /** The place where the merge would stop, out of the applied schema changes of the branch as the history counts them. */
@@ -96,7 +98,7 @@ function MainStopVersion({ stop, version }: { stop: MergeStop; version: string }
 }
 
 /** Where the merge would stop, with the version of that schema change selecting it when the history lists it. */
-function MergeStopText({ stop, branchName, mainBranchName }: MergeStopTextProps) {
+function MergeStopText({ stop, branchName, mainBranchName, isAfterMainStop }: MergeStopTextProps) {
   const [, setSelectedId] = useSelectedSchemaChangeId();
   const changes = useLoadedSchemaChanges();
   const listed = findListedRevision(stop.step, changes);
@@ -117,7 +119,7 @@ function MergeStopText({ stop, branchName, mainBranchName }: MergeStopTextProps)
 
   return (
     <>
-      {" · stops at "}
+      {isAfterMainStop ? ` · and at ${branchName}'s schema change ` : " · stops at "}
       {version &&
         (listed ? (
           <button
@@ -280,7 +282,8 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
   }
 
   const state = getMergeCheckState(result);
-  const stop = getMergeStop(result);
+  const stops = getMergeStops(result);
+  const hasMainStop = stops.some(({ side }) => side === "MAIN");
   const { icon, tone } = MERGE_CHECK_LOOK[state];
   const isChecking = state === "CHECKING";
 
@@ -302,7 +305,15 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
             <span>
               {getMergeCheckTitle(state, result, main)}
               <CalculationStage calculation={result} />
-              {stop && <MergeStopText stop={stop} branchName={branchName} mainBranchName={main} />}
+              {stops.map((stop) => (
+                <MergeStopText
+                  key={stop.side}
+                  stop={stop}
+                  branchName={branchName}
+                  mainBranchName={main}
+                  isAfterMainStop={stop.side === "BRANCH" && hasMainStop}
+                />
+              ))}
               {state === "PASSES" &&
                 lastMerge &&
                 isCheckedAfterAttempt(result?.calculated_at, lastMerge) &&

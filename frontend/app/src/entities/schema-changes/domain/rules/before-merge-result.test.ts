@@ -22,7 +22,7 @@ import {
   getFailedDataValidations,
   getMainChangesOnBranch,
   getMergeCheckState,
-  getMergeStop,
+  getMergeStops,
   getOperationOnMain,
   getRevisionOnMain,
 } from "./before-merge-result";
@@ -290,7 +290,7 @@ describe("getOperationOnMain", () => {
   });
 });
 
-describe("getMergeStop", () => {
+describe("getMergeStops", () => {
   const step = (position: number, status: string, version: number) =>
     generateBeforeMergeStepWire({
       id: `step-${position}`,
@@ -314,7 +314,7 @@ describe("getMergeStop", () => {
     ]);
 
     // WHEN
-    const stop = getMergeStop(failing);
+    const [stop] = getMergeStops(failing);
 
     // THEN
     expect(stop?.step.id).toBe("step-1");
@@ -335,7 +335,7 @@ describe("getMergeStop", () => {
     ]);
 
     // WHEN
-    const stop = getMergeStop(refused);
+    const [stop] = getMergeStops(refused);
 
     // THEN
     expect(stop?.place).toBe(2);
@@ -348,7 +348,7 @@ describe("getMergeStop", () => {
     const partial = mapToBeforeMergeResult({ ...wire, steps: { ...wire.steps, count: 80 } });
 
     // WHEN
-    const stop = getMergeStop(partial);
+    const [stop] = getMergeStops(partial);
 
     // THEN
     expect(stop?.place).toBe(1);
@@ -364,30 +364,40 @@ describe("getMergeStop", () => {
     ];
 
     // WHEN
-    const stops = results.map(getMergeStop);
+    const stops = results.map(getMergeStops);
 
     // THEN
-    expect(stops).toEqual([null, null, null]);
+    expect(stops).toEqual([[], [], []]);
   });
 
-  test("stops at a refused schema change of main and counts every schema change after it that is not checked", () => {
+  test("finds a stop on each side, each counting only the schema changes of its side after it that are not checked", () => {
     // GIVEN
-    const refusedOnMain = result({}, [
+    const refusedOnBoth = result({}, [
       generateMainOnBranchStepWire({ id: "main-1", position: 0 }),
       generateMainOnBranchStepWire({ id: "main-2", position: 1, status: "CONFLICT" }),
-      step(2, "NOT_CHECKED", 1),
-      step(3, "NOT_CHECKED", 2),
+      generateMainOnBranchStepWire({ id: "main-3", position: 2, status: "NOT_CHECKED" }),
+      step(3, "PASSES", 1),
+      step(4, "CONFLICT", 2),
+      step(5, "NOT_CHECKED", 3),
+      step(6, "NOT_CHECKED", 4),
     ]);
 
     // WHEN
-    const stop = getMergeStop(refusedOnMain);
+    const stops = getMergeStops(refusedOnBoth);
 
     // THEN
-    expect(stop?.step.id).toBe("main-2");
-    expect(stop?.side).toBe("MAIN");
-    expect(stop?.place).toBe(2);
-    expect(stop?.total).toBe(2);
-    expect(stop?.notCheckedAfter).toBe(2);
+    expect(
+      stops.map(({ side, step: { id }, place, total, notCheckedAfter }) => ({
+        side,
+        id,
+        place,
+        total,
+        notCheckedAfter,
+      }))
+    ).toEqual([
+      { side: "MAIN", id: "main-2", place: 2, total: 3, notCheckedAfter: 1 },
+      { side: "BRANCH", id: "step-4", place: 2, total: 4, notCheckedAfter: 2 },
+    ]);
   });
 });
 

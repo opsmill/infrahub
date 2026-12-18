@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { mapToBeforeMergeResult } from "@/entities/schema-changes/api/before-merge-result.mappers";
 import type { MergeOutcomeCount } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
-import { getMergeStop } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import { getMergeStops } from "@/entities/schema-changes/domain/rules/before-merge-result";
 
 import {
   generateBeforeMergeResultWire,
@@ -28,7 +28,9 @@ const step = (position: number, status: StepWire["status"], version: number | nu
 
 function stopOf(steps: StepWire[], count = steps.length) {
   const wire = generateBeforeMergeResultWire({}, steps);
-  const stop = getMergeStop(mapToBeforeMergeResult({ ...wire, steps: { ...wire.steps, count } }));
+  const [stop] = getMergeStops(
+    mapToBeforeMergeResult({ ...wire, steps: { ...wire.steps, count } })
+  );
   if (!stop) throw new Error("The result has no stop");
   return stop;
 }

@@ -882,7 +882,7 @@ describe("the result of the merge into the default branch", () => {
     await expect.element(band.getByText("would change 120 objects of InfraDevice")).toBeVisible();
   });
 
-  test("says that the merge stops at a refused schema change of main, and that the ones after it are not checked", async () => {
+  test("says where the merge stops on main and on the branch, and how many schema changes after each are not checked", async () => {
     // GIVEN
     mockResult(
       generateBeforeMergeResultWire({}, [
@@ -892,7 +892,13 @@ describe("the result of the merge into the default branch", () => {
           error: "The default branch removed InfraDevice.role, which the branch changed.",
           migrations: { count: 0, edges: [] },
         }),
-        generateBeforeMergeStepWire({ position: 1, status: "NOT_CHECKED" }),
+        generateBeforeMergeStepWire({ id: "step-1", position: 1, status: "CONFLICT" }),
+        generateBeforeMergeStepWire({
+          id: "step-2",
+          position: 2,
+          status: "NOT_CHECKED",
+          schema_change: { id: "change-1", branch: "add-serial", version: 1 },
+        }),
       ])
     );
 
@@ -903,7 +909,7 @@ describe("the result of the merge into the default branch", () => {
     await expect
       .element(component.getByRole("region", { name: "Merge into main" }))
       .toMatchTextContent(
-        "Merging into main would be refused · stops at main's schema change 00007, 1 of 1; 1 schema change after it isn't checked"
+        "Merging into main would be refused · stops at main's schema change 00007, 1 of 1 · and at add-serial's schema change 00002, 1 of 2; 1 schema change after it isn't checked"
       );
   });
 

@@ -74,7 +74,7 @@ export function getFailedDataValidations(result: BeforeMergeResult): BeforeMerge
 /** Which branch holds a schema change of the merge: the branch that merges, or the default branch. */
 export type MergeStepSide = "BRANCH" | "MAIN";
 
-/** Where the merge would stop: the first schema change that it would refuse or that would fail. */
+/** Where the merge would stop on one side: the first schema change of that side that it would refuse or that would fail. */
 export interface MergeStop {
   step: BeforeMergeStep;
   side: MergeStepSide;
@@ -83,9 +83,9 @@ export interface MergeStop {
   /** How many schema changes of its side the merge applies; null when the view did not read every step. */
   total: number | null;
   failingNodes: number;
-  /** The schema changes after it, of either side, that the check did not check. */
+  /** The schema changes of its side after it that the check did not check. */
   notCheckedAfter: number;
-  /** The schema changes of the branch after it that would fail too. */
+  /** The schema changes of its side after it that would fail too. */
   failingAfter: number;
 }
 
@@ -94,37 +94,43 @@ const STOP_STATUSES: ReadonlySet<string> = new Set([
   SchemaChangeStepStatus.WOULD_FAIL,
 ]);
 
+const STEP_SIDES: MergeStepSide[] = ["MAIN", "BRANCH"];
+
 export function getStepSide(step: BeforeMergeStep): MergeStepSide {
   return step.direction === SchemaChangeStepDirection.DEFAULT_ON_BRANCH ? "MAIN" : "BRANCH";
 }
 
 /**
- * The first schema change that the merge would refuse or that would fail, from the steps of the
- * result. Null when none of the steps read is one.
+ * Where the merge would stop on each side, from the steps of the result: the first schema change
+ * of the default branch, then of the branch, that the merge would refuse or that would fail. The
+ * check plans each side on its own, so a refused schema change leaves unchecked only the ones after
+ * it on its side.
  */
-export function getMergeStop(result: BeforeMergeResult | null): MergeStop | null {
-  if (!result || result.status !== SchemaChangeImpactStatus.DONE) return null;
+export function getMergeStops(result: BeforeMergeResult | null): MergeStop[] {
+  if (!result || result.status !== SchemaChangeImpactStatus.DONE) return [];
 
   const steps = [...result.steps.items].sort((a, b) => a.position - b.position);
-  const first = steps.find((step) => STOP_STATUSES.has(step.status));
-  if (!first) return null;
-
-  const side = getStepSide(first);
-  const ofSide = steps.filter((step) => getStepSide(step) === side);
-  const after = steps.slice(steps.indexOf(first) + 1);
   const isEveryStepRead = steps.length >= result.steps.count;
-  return {
-    step: first,
-    side,
-    place: ofSide.indexOf(first) + 1,
-    total: isEveryStepRead ? ofSide.length : null,
-    failingNodes: countStepFailingNodes(first),
-    notCheckedAfter: after.filter((step) => step.status === SchemaChangeStepStatus.NOT_CHECKED)
-      .length,
-    failingAfter: after.filter(
-      (step) => getStepSide(step) === "BRANCH" && STOP_STATUSES.has(step.status)
-    ).length,
-  };
+  return STEP_SIDES.flatMap((side): MergeStop[] => {
+    const ofSide = steps.filter((step) => getStepSide(step) === side);
+    const index = ofSide.findIndex((step) => STOP_STATUSES.has(step.status));
+    const first = ofSide[index];
+    if (!first) return [];
+
+    const after = ofSide.slice(index + 1);
+    return [
+      {
+        step: first,
+        side,
+        place: index + 1,
+        total: isEveryStepRead ? ofSide.length : null,
+        failingNodes: countStepFailingNodes(first),
+        notCheckedAfter: after.filter(({ status }) => status === SchemaChangeStepStatus.NOT_CHECKED)
+          .length,
+        failingAfter: after.filter(({ status }) => STOP_STATUSES.has(status)).length,
+      },
+    ];
+  });
 }
 
 /** The schema changes of the default branch that the merge would run on the objects of the branch. */
