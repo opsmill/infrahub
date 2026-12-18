@@ -7,7 +7,7 @@ from infrahub_sdk.uuidt import UUIDT
 
 from infrahub import lock
 from infrahub.core import registry
-from infrahub.core.attribute import PayloadPresence
+from infrahub.core.attribute import PayloadPresence, gives_only_owners_or_sources
 from infrahub.core.constants import (
     PROFILES_RELATIONSHIP_NAME,
     SYSTEM_USER_ID,
@@ -37,7 +37,7 @@ from infrahub.pools.scope import AllocationScope
 from infrahub.profiles.data_reader import ProfileDataReader
 from infrahub.profiles.mandatory_fields_checker import ProfilesMandatoryFieldGetter
 from infrahub.profiles.node_applier import NodeProfilesApplier
-from infrahub.templates.node_applier import get_relationship_names_to_read, gives_only_properties
+from infrahub.templates.node_applier import get_relationship_names_to_read
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping
@@ -920,11 +920,11 @@ async def create_node(
             obj=preview_obj,
             template=object_template,
             components=template_components,
-            # The pool of the template fills an attribute that the payload gives only properties to.
+            # The pool of the template fills an attribute that the payload gives only owners or sources to.
             user_fields=[
                 name
                 for name in fields_to_validate
-                if name not in schema.attribute_names or not gives_only_properties(value=data[name])
+                if name not in schema.attribute_names or not gives_only_owners_or_sources(value=data[name])
             ],
             pool_applier=components.pool_applier,
             user_id=user_id,

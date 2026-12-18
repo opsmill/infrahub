@@ -240,3 +240,87 @@ async def test_is_default_on_create_keeps_the_schema_default_over_the_object_tem
     )
 
     assert widget["color"] == {"value": "grey", "is_default": True}
+
+
+async def test_deprecated_source_without_value_on_create_keeps_the_given_source_over_the_profile(
+    db: InfrahubDatabase, default_branch: Branch, group_id: str, session_admin: AccountSession
+) -> None:
+    profile_id = await create(
+        db,
+        default_branch,
+        CREATE_PROFILE,
+        "ProfileTestWidget",
+        session=session_admin,
+        name="profile-p",
+        description="P",
+    )
+    widget_id = await create(
+        db,
+        default_branch,
+        CREATE_WIDGET_WITH_PROFILE,
+        "TestWidget",
+        session=session_admin,
+        name="widget",
+        profile=profile_id,
+        description={"source": group_id},
+    )
+
+    widget = await read_node(db=db, branch=default_branch, query=READ_WIDGET, kind="TestWidget", node_id=widget_id)
+
+    assert widget["description"] == {"value": None, "is_from_profile": False, "sources": [{"id": group_id}]}
+
+
+async def test_deprecated_source_without_value_on_create_keeps_the_given_source_over_the_object_template(
+    db: InfrahubDatabase, default_branch: Branch, group_id: str, session_admin: AccountSession
+) -> None:
+    template_id = await create(
+        db,
+        default_branch,
+        CREATE_TEMPLATE,
+        "TemplateTestWidget",
+        session=session_admin,
+        name="template-t",
+        description="T",
+    )
+    widget_id = await create(
+        db,
+        default_branch,
+        CREATE_WIDGET_FROM_TEMPLATE,
+        "TestWidget",
+        session=session_admin,
+        name="widget",
+        template=template_id,
+        description={"source": group_id},
+    )
+
+    widget = await read_node(db=db, branch=default_branch, query=READ_WIDGET, kind="TestWidget", node_id=widget_id)
+
+    assert widget["description"] == {"value": None, "is_from_profile": False, "sources": [{"id": group_id}]}
+
+
+async def test_deprecated_owner_without_value_on_create_does_not_leave_the_value_to_the_profile(
+    db: InfrahubDatabase, default_branch: Branch, group_id: str, session_admin: AccountSession
+) -> None:
+    profile_id = await create(
+        db,
+        default_branch,
+        CREATE_PROFILE,
+        "ProfileTestWidget",
+        session=session_admin,
+        name="profile-p",
+        description="P",
+    )
+    widget_id = await create(
+        db,
+        default_branch,
+        CREATE_WIDGET_WITH_PROFILE,
+        "TestWidget",
+        session=session_admin,
+        name="widget",
+        profile=profile_id,
+        description={"owner": group_id},
+    )
+
+    widget = await read_node(db=db, branch=default_branch, query=READ_WIDGET, kind="TestWidget", node_id=widget_id)
+
+    assert widget["description"] == {"value": None, "is_from_profile": False, "sources": []}

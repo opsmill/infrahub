@@ -63,6 +63,14 @@ LIST_INPUT_KEYS = {NodeProperty.OWNER.value: OWNERS_KEY, NodeProperty.SOURCE.val
 """The key of the list that an attribute input gives in place of each deprecated single property."""
 
 
+def gives_only_owners_or_sources(value: Any) -> bool:
+    """Whether an attribute input gives `owners`, `sources` or both, and nothing else.
+
+    Only such an input leaves its value to a profile, an object template or the pool of a template.
+    """
+    return isinstance(value, dict) and bool(value) and value.keys() <= {OWNERS_KEY, SOURCES_KEY}
+
+
 def validate_string_length(value: str | None) -> None:
     """Validates input string length does not exceed a given threshold.
 
@@ -181,9 +189,7 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
             self.value_presence = PayloadPresence.of(data=data, key="value")
             self.from_pool_presence = PayloadPresence.of(data=data, key="from_pool")
 
-            # An input with only properties leaves the value to a profile or to the schema default.
-            gives_only_properties = "value" not in data and "from_pool" not in data
-            self.is_default = data.get("is_default", self.is_default or gives_only_properties)
+            self.is_default = data.get("is_default", self.is_default or gives_only_owners_or_sources(value=data))
             if "is_from_profile" in data:
                 self.is_from_profile = data.get("is_from_profile")
 

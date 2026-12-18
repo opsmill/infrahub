@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from infrahub.core.attribute import gives_only_owners_or_sources
 from infrahub.core.constants import (
     OBJECT_TEMPLATE_NAME_ATTR,
     OBJECT_TEMPLATE_RELATIONSHIP_NAME,
@@ -42,11 +43,6 @@ TEMPLATE_APPLICATION_RELATIONSHIP_KINDS = frozenset(
 def get_relationship_names_to_read(schema: MainSchemaTypes) -> set[str]:
     """Return the names of the relationships an object template is read for."""
     return {rel.name for rel in schema.relationships if rel.kind in TEMPLATE_APPLICATION_RELATIONSHIP_KINDS}
-
-
-def gives_only_properties(value: Any) -> bool:
-    """Whether the input of an attribute gives properties, such as owners, but no value, no pool and no reset."""
-    return isinstance(value, dict) and not {"value", "from_pool", "is_default"} & value.keys()
 
 
 @dataclass(frozen=True)
@@ -109,7 +105,7 @@ class NodeTemplateApplier:
         for attr_name in template.get_schema().attribute_names:
             given = fields.get(attr_name)
             if attr_name == OBJECT_TEMPLATE_NAME_ATTR or (
-                attr_name in fields and not gives_only_properties(value=given)
+                attr_name in fields and not gives_only_owners_or_sources(value=given)
             ):
                 continue
 
@@ -195,7 +191,7 @@ class NodeTemplateApplier:
         given = fields.get(original_name)
         is_attribute = original_name in target_schema.attribute_names
 
-        if original_name in fields and not (is_attribute and gives_only_properties(value=given)):
+        if original_name in fields and not (is_attribute and gives_only_owners_or_sources(value=given)):
             return
 
         pool_relationship = template.get_relationship(name=pool_rel_name)
