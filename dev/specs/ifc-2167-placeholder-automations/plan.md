@@ -95,8 +95,16 @@ backend/infrahub/
 ├── trigger/
 │   ├── placeholder_fingerprint_recorder.py # NEW: parse eligible placeholder automations into records
 │   ├── constants.py                        # TRIGGER_PLACEHOLDER_FIELD kept: the carry-over matches on it
-│   └── tasks.py                            # trigger_configure_all: commit both families from live automations before setup_triggers
-├── workflows/initialization.py             # setup_task_manager_identifiers: first-start seed
+│   ├── configurator.py                     # NEW: TriggerConfigurator: under both family locks, commit both families from live automations before setup_triggers
+│   ├── template_trigger_gatherer.py        # NEW: TemplateTriggerGatherer: display label and HFID trigger definitions
+│   ├── automation_store.py                 # NEW: PrefectAutomationStore: read and configure the task manager automations
+│   └── tasks.py                            # trigger_configure_all: builds TriggerConfigurator
+├── schema/storage/branches.py              # NEW: RegistrySchemaBranches: the schema branches in scope, from the registry
+├── schema/storage/loader.py                # NEW: StoredSchemaLoader: load the stored schemas, return the schema branches in scope
+├── core/template_fingerprint/seeder.py     # NEW: TemplateFingerprintSeeder: first-start seed
+├── services/adapters/workflow/task_manager_setup.py # NEW: PrefectTaskManagerSetup: task manager and identifier setup
+├── services/adapters/workflow/initializer.py # NEW: TaskManagerInitializer: initial setup, identifiers and seed under both family locks
+├── services/adapters/workflow/worker.py    # builds TaskManagerInitializer
 ├── display_labels/
 │   ├── models.py                           # stop emitting the self-targeting placeholder definitions
 │   └── tasks.py                            # display_labels_setup_jinja2: lock, carry-over, decision, submit, record

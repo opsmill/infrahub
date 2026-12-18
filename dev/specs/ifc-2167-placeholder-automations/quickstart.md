@@ -17,6 +17,7 @@ uv run pytest backend/tests/unit/core/template_fingerprint/            # decisio
 uv run pytest backend/tests/component/core/template_fingerprint/       # repository queries on Neo4j
 uv run pytest backend/tests/unit/trigger/test_placeholder_fingerprint_recorder.py \
               backend/tests/component/trigger/test_placeholder_fingerprint_recorder.py  # placeholder parsing and recording
+uv run pytest backend/tests/functional/trigger/test_global_upgrade.py      # global upgrade on the Prefect test server
 uv run pytest backend/tests/component/display_labels/ backend/tests/component/hfid/ \
               backend/tests/component/computed_attribute/              # setup flows, submissions recorded
 uv run pytest backend/tests/functional/computed_attributes/test_local_computation.py
@@ -74,7 +75,7 @@ Expected: no placeholder automation remains; one `TemplateFingerprint` per carri
 
 Expected: no recompute run, except one for the kind whose automation was deleted in step 2.
 
-For the interruption variant (US3 scenario 5), use the Phase E component test (T056) to stop immediately before cleanup, after both families commit. Verify from a separate transaction that the fingerprints exist while the placeholders still exist. Retry and check that cleanup completes with one unchanged record per eligible key and no recompute for those keys.
+For the interruption variant (US3 scenario 5), use the Phase E component test (T056) to stop immediately before cleanup, after both families commit. Verify from a separate transaction that the fingerprints exist while the placeholders still exist. Retry and check that cleanup completes with one unchanged record per eligible key and no recompute for those keys. Until PR F, the test checks the cleanup on a placeholder of a branch out of scope and the absence of recompute with the recompute decision, because the gatherers still emit the self placeholders.
 
 ## Performance check (SC-005)
 

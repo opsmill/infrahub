@@ -20,7 +20,7 @@ Every writer, including callers of `insert_missing`, holds the family lock from 
 
 ## Collector
 
-`TemplateFingerprintCollector(schema_manager, default_branch, altered_branches)` takes the schema manager, the name of the default branch and the names of the branches that own their schema. The setup flow reads them from `registry.schema`, `registry.default_branch` and `registry.get_altered_schema_branches()` and builds the collector. `collect(family) -> SchemaFingerprints` reads `get_template_nodes()` of the family from the schema branch of the default branch and of each altered branch, and takes `get_hash()` of each entry. No database or task manager access.
+`TemplateFingerprintCollector(schema_branches)` takes the schema branches to read, by branch name: the default branch and the branches that own their schema. `schema/storage/branches.py::RegistrySchemaBranches.in_scope()` reads them from `registry.schema` for `registry.default_branch` and `registry.get_altered_schema_branches()`: the first-start seed calls it directly, and the global upgrade gets them from `StoredSchemaLoader.load`, which calls it once the stored schemas are loaded. `collect(family) -> SchemaFingerprints` reads `get_template_nodes()` of the family from each given schema branch, and takes `get_hash()` of each entry. No database or task manager access.
 
 ## Carry-over
 
@@ -44,9 +44,9 @@ Callers:
 
 | Caller | When |
 |---|---|
-| `trigger/tasks.py::trigger_configure_all` | Gather live automations, commit missing records for both families, then call `setup_triggers` to remove placeholders. On failure before cleanup, retry the same sequence. |
+| `trigger/tasks.py::trigger_configure_all` | At the start of the flow, and again once it holds the two family locks, `schema/storage/loader.py::StoredSchemaLoader` loads from the database the schema of the default branch and of each branch that owns its schema when the registry of the process holds another schema or none: `infrahub upgrade` loads only the default branch's schema at its start, and a setup flow can store a newer one before the locks are taken. The flow then calls `trigger/configurator.py::TriggerConfigurator.configure_all`, which takes the locks, reloads the stored schemas, builds the collector from the schema branches that the reload returns, gathers the display label and HFID trigger definitions and the live automations, commits missing records for both families in one `insert_missing` call, then calls `setup_triggers` to remove placeholders. On failure before cleanup, retry the same sequence. |
 | Display label and HFID setup flows | Copy from `report.deleted` before the recompute decision, as in step 2 of [recompute-decision.md](./recompute-decision.md) |
 
 ## First-start seed
 
-`workflows/initialization.py::setup_task_manager_identifiers` calls `insert_missing` with the collector output of both families for every branch in scope. No recompute is submitted (research Decision 9).
+`core/template_fingerprint/seeder.py::TemplateFingerprintSeeder(db, schema_branches).seed()` calls `insert_missing` with the collector output of both families for every branch in scope. On initial setup (the database has no `Root` node yet), the API server startup in `server.py` calls `InfrahubServices.initialize_workflow`, which calls `WorkflowWorkerExecution.initialize` when the workflow adapter of the server is `WorkflowWorkerExecution`; that method delegates to `services/adapters/workflow/initializer.py::TaskManagerInitializer`, which runs the identifier setup of `services/adapters/workflow/task_manager_setup.py::PrefectTaskManagerSetup` and then the seed, both under the two family locks. No recompute is submitted (research Decision 9).
