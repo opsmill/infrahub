@@ -87,7 +87,7 @@ async def merge_branch(branch: str, context: InfrahubContext) -> None:
         await merger.merge()
 ```
 
-Singleton getters belong at this entry point only — do not call `get_database()`/`get_workflow()` inside helper functions or component internals; pass the resolved services down as constructor arguments.
+Singleton getters belong at this entry point only — do not call `get_database()`/`get_workflow()` inside helper functions or component internals; pass the resolved services down as constructor arguments. The `db` a flow passes to a component comes from `start_session()` or `start_transaction()`, as above, because `get_database()` returns the object every flow run in the worker shares; a component that holds that object instead opens a session for each unit of work (see [Database Sessions in Application Code](database-sessions.md)).
 
 ### Task Functions
 
