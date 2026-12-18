@@ -50,6 +50,8 @@ from .main import run_change_check
 from .profile import PROFILE_PEER_RELATIONSHIP_NAMES
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from graphql import GraphQLResolveInfo
 
     from infrahub.core.branch import Branch
@@ -341,6 +343,7 @@ class RelationshipAdd(Mutation):
                 rel_schema=rel_schema,
                 relationship_modified=relationship_modified,
                 profile_sourced_peers=profile_sourced_peers,
+                profile_ids=_profile_ids(peers=existing_peers.values()),
                 user_id=graphql_context.assigned_user_id,
             )
             _add_profile_changes(node_changelog=node_changelog, profile_changelog=profile_changelog)
@@ -459,6 +462,8 @@ class RelationshipRemove(Mutation):
                 rel_schema=rel_schema,
                 relationship_modified=relationship_modified,
                 profile_sourced_peers=profile_sourced_peers,
+                # The removed peers also name the profiles whose list the relationship holds.
+                profile_ids=_profile_ids(peers=existing_peers.values()),
                 user_id=graphql_context.assigned_user_id,
             )
             _add_profile_changes(node_changelog=node_changelog, profile_changelog=profile_changelog)
@@ -807,6 +812,7 @@ async def _detach_relationship_from_profiles(
     source: Node,
     rel_schema: RelationshipSchema,
     profile_sourced_peers: list[RelationshipPeerData],
+    profile_ids: set[str],
     user_id: str,
 ) -> None:
     """Detach a relationship from its profile by clearing the source from its profile-sourced peers.
@@ -828,9 +834,13 @@ async def _detach_relationship_from_profiles(
         branch=branch,
         node=source,
         field_name=rel_schema.name,
-        profile_ids={str(peer_data.profile_id) for peer_data in profile_sourced_peers if peer_data.profile_id},
+        profile_ids=profile_ids,
         user_id=user_id,
     )
+
+
+def _profile_ids(peers: Iterable[RelationshipPeerData]) -> set[str]:
+    return {str(peer.profile_id) for peer in peers if peer.is_from_profile and peer.profile_id}
 
 
 async def _validate_profile_removal(
@@ -894,6 +904,7 @@ async def _update_source_profile_values(
     rel_schema: RelationshipSchema,
     relationship_modified: bool,
     profile_sourced_peers: list[RelationshipPeerData],
+    profile_ids: set[str],
     user_id: str,
 ) -> NodeChangelog | None:
     """Keep the profile values of ``source`` in line with a change to one of its relationships.
@@ -911,6 +922,7 @@ async def _update_source_profile_values(
             source=source,
             rel_schema=rel_schema,
             profile_sourced_peers=profile_sourced_peers,
+            profile_ids=profile_ids,
             user_id=user_id,
         )
     return None

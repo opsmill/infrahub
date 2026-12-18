@@ -442,6 +442,43 @@ class TestProfileSources:
         router = await change(mutation="RelationshipRemove", name="profiles", peer_id=profile_id)
         assert router["sources"] == []
 
+    async def test_relationship_remove_of_every_peer_of_the_profile_clears_its_list(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        profile_id = await self.create_profile(
+            db,
+            branch,
+            session,
+            "remove-every-peer",
+            tags=[{"id": dataset["blue"]}],
+            metadata={"target_field_sources": [{"field": "tags", "sources": [{"id": dataset["security"]}]}]},
+        )
+        router_id = await self.create_router(db, branch, session, "router-remove-every-peer", profile_id)
+        router = await read_router(db=db, branch=branch, router_id=router_id)
+        assert sorted(router["tags_sources"]) == sorted([dataset["security"], profile_id])
+
+        await run(
+            db=db,
+            branch=branch,
+            query=CHANGE_RELATIONSHIP % {"mutation": "RelationshipRemove"},
+            variables={"id": router_id, "name": "tags", "nodes": [{"id": dataset["blue"]}]},
+        )
+        await run(
+            db=db,
+            branch=branch,
+            query=CHANGE_RELATIONSHIP % {"mutation": "RelationshipAdd"},
+            variables={"id": router_id, "name": "tags", "nodes": [{"id": dataset["red"]}]},
+        )
+
+        router = await read_router(db=db, branch=branch, router_id=router_id)
+        assert router["tag_link_sources"] == [""]
+        assert router["tags_sources"] == []
+
     @pytest.mark.parametrize(
         ("name", "sent", "refused"),
         [
