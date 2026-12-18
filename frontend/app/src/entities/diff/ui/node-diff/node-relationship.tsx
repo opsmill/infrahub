@@ -3,7 +3,7 @@ import { useParams } from "react-router";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 
-import type { OwnerList } from "@/entities/diff/ui/node-diff/card-rows";
+import { hasListConflict, type OwnerList } from "@/entities/diff/ui/node-diff/card-rows";
 import { OwnerListRow } from "@/entities/diff/ui/node-diff/owner-list-row";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
 import type { DiffRelationship, DiffStatus } from "@/entities/diff/ui/node-diff/types";
@@ -31,9 +31,7 @@ export const DiffNodeRelationship = ({
   return (
     <DiffRow
       status={status}
-      hasConflicts={
-        relationship.contains_conflict || fieldLists.some(({ property }) => !!property.conflict)
-      }
+      hasConflicts={relationship.contains_conflict || hasListConflict(fieldLists)}
       title={
         <div className="flex items-center justify-between pr-2">
           <div className="py-2 font-semibold">{relationship.label}</div>
