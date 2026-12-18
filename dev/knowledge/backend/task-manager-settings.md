@@ -14,6 +14,7 @@ The image, the compose files and the Helm charts carry none of these variables.
 |---|---|
 | A process imports Prefect with `PREFECT_PLUGINS_ENABLED=1`, which the image sets | Prefect calls `prefect_plugin/hooks.py::setup_environment` before any other Prefect code runs. The hook loads the whole configuration from the file `INFRAHUB_CONFIG` names, else `infrahub.toml`, and from the environment, and returns the variables. Prefect writes them to `os.environ` and rebuilds its settings |
 | The configuration is invalid | The hook prints the errors like `config.load_and_exit` and exits 1, whatever Prefect's strict mode is. Any other error in the hook stops the process only with `PREFECT_PLUGINS_STRICT=1`, which the image sets |
+| A setting of a section that `config.py` builds at import, such as `main.size`, is invalid | Importing `infrahub.config` already fails, so Prefect logs `Failed to load plugin infrahub` and goes on without it, and the Infrahub process stops on the same error when it imports its configuration |
 | A Prefect source already sets a derived setting: the environment under any name Prefect accepts, a `.env` file, `prefect.toml`, `pyproject.toml` or the active profile | The setting is left as it is. Each component logs one warning per Infrahub setting that the value replaces, at its start. A value equal to the derived one, or one that replaces a value Infrahub fixes, logs nothing |
 | The environment holds a `PREFECT_*` name that no Prefect setting reads | Each component logs a warning that the variable has no effect. Names that Prefect reads outside its settings models are not checked (`sources.py::_PREFIXES_NOT_IN_SETTINGS`), nor are the variables that Kubernetes adds to a pod for a Service, such as `PREFECT_SERVER_PORT` for a Service named `prefect-server` |
 | Infrahub derives a variable that the installed Prefect does not read | `UnknownPrefectVariableError` stops the process, and `test_every_variable_that_infrahub_derives_is_a_setting_of_the_installed_prefect` fails first. Update `prefect_plugin/variables.py` in the Prefect upgrade |
@@ -32,7 +33,7 @@ worker, and one list is what makes the components comparable.
 |---|---|
 | `workflow.address`, `port`, `tls_enabled` | `PREFECT_API_URL` |
 | `workflow.worker_polling_interval` | `PREFECT_WORKER_QUERY_SECONDS` |
-| `task_manager.batch_sizes` | The publisher batch size of Prefect's Redis messaging, and the read and write batch sizes of the event persister, the task run recorder and the triggers service (`BATCH_SIZES`) |
+| `main.size` | The publisher batch size of Prefect's Redis messaging, and the read and write batch sizes of the event persister, the task run recorder and the triggers service (`BATCH_SIZES`). The size is a setting of the whole deployment, so tuning that has nothing to do with Prefect can read it too. `medium-data` takes the batch sizes of `medium`, and `large-data` those of `large` |
 | `task_manager.retention` | The four variables in [Task Manager Retention](task-manager-retention.md#settings-and-their-translation) |
 | `task_manager.distributed` | Redis as messaging broker, messaging cache, event ordering and concurrency lease storage, and no database migration or block registration at the start of Prefect |
 | `cache`, with `task_manager.distributed` | `PREFECT_REDIS_MESSAGING_URL` on Redis database 1 and `PREFECT_SERVER_DOCKET_URL` on database 2, built from the cache connection, including a Sentinel URL and its TLS options |
@@ -114,6 +115,6 @@ calls import what they need.
 | Derived variables | `backend/infrahub/prefect_plugin/variables.py` |
 | Precedence, warnings, fingerprint | `backend/infrahub/prefect_plugin/environment.py` |
 | Settings that Prefect's own sources supply | `backend/infrahub/prefect_plugin/sources.py` |
-| Settings | `backend/infrahub/task_manager/settings.py::TaskManagerSettings`, `backend/infrahub/config.py::WorkflowSettings` |
+| Settings | `backend/infrahub/task_manager/settings.py::TaskManagerSettings`, `backend/infrahub/config.py::WorkflowSettings`, `backend/infrahub/config.py::MainSettings.size` |
 | Entry point | `pyproject.toml`, `[project.entry-points."prefect.plugins"]` |
 | Plugin switches of the image | `development/Dockerfile` |

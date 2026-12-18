@@ -33,8 +33,8 @@ address = "task-manager"
 port = 4200
 worker_polling_interval = 4
 
-[task_manager]
-batch_sizes = "medium"
+[main]
+size = "medium"
 
 [task_manager.retention]
 task_history = "12d"

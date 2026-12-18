@@ -127,7 +127,7 @@ Set these settings to the same values on every Infrahub container: the Infrahub 
 | Address, port and TLS of the task manager API | `INFRAHUB_WORKFLOW_ADDRESS`, `INFRAHUB_WORKFLOW_PORT`, `INFRAHUB_WORKFLOW_TLS_ENABLED` | Set by the Docker Compose files and the Helm charts |
 | How often a task worker asks the task manager for tasks, in seconds | `INFRAHUB_WORKFLOW_WORKER_POLLING_INTERVAL` | `2` |
 | Whether the background services run in [their own container](#background-services-in-their-own-container) | `INFRAHUB_TASK_MANAGER_DISTRIBUTED` | `false` |
-| How many events and task runs the background services read and store in one batch: `small`, `medium` or `large` | `INFRAHUB_TASK_MANAGER_BATCH_SIZES` | `small` |
+| Size of the deployment, from which Infrahub sets how many events and task runs the background services read and store in one batch: `small`, `medium`, `large`, `medium-data` or `large-data` | `INFRAHUB_SIZE` | `small` |
 | [How long records are kept](#set-the-retention) | `INFRAHUB_TASK_MANAGER_RETENTION_*` | See the retention table |
 
 The [configuration reference](../../reference/configuration.mdx) lists every setting. The connection to the PostgreSQL database of the task manager is the one Prefect variable you still set, `PREFECT_API_DATABASE_CONNECTION_URL`, on the task manager containers.

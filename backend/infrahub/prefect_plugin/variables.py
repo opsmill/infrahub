@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from infrahub.config import InfrahubSize
 from infrahub.prefect_server.retention import (
     EVENT_RETENTION_OVERRIDES,
     EVENTS_RETENTION_PERIOD,
@@ -12,7 +13,6 @@ from infrahub.prefect_server.retention import (
     build_prefect_retention_env,
 )
 from infrahub.redis_connection import build_cache_connection_string
-from infrahub.task_manager.settings import TaskManagerBatchSizes
 
 if TYPE_CHECKING:
     from infrahub.config import CacheSettings, Settings, WorkflowSettings
@@ -80,31 +80,38 @@ class BatchSizes:
     triggers_read: int
 
 
-BATCH_SIZES: dict[TaskManagerBatchSizes, BatchSizes] = {
-    TaskManagerBatchSizes.SMALL: BatchSizes(
-        publisher=5,
-        event_persister_read=1,
-        event_persister=20,
-        task_run_recorder_read=1,
-        task_run_recorder=1,
-        triggers_read=1,
-    ),
-    TaskManagerBatchSizes.MEDIUM: BatchSizes(
-        publisher=10,
-        event_persister_read=40,
-        event_persister=40,
-        task_run_recorder_read=10,
-        task_run_recorder=10,
-        triggers_read=10,
-    ),
-    TaskManagerBatchSizes.LARGE: BatchSizes(
-        publisher=20,
-        event_persister_read=80,
-        event_persister=80,
-        task_run_recorder_read=20,
-        task_run_recorder=20,
-        triggers_read=20,
-    ),
+_SMALL_BATCHES = BatchSizes(
+    publisher=5,
+    event_persister_read=1,
+    event_persister=20,
+    task_run_recorder_read=1,
+    task_run_recorder=1,
+    triggers_read=1,
+)
+_MEDIUM_BATCHES = BatchSizes(
+    publisher=10,
+    event_persister_read=40,
+    event_persister=40,
+    task_run_recorder_read=10,
+    task_run_recorder=10,
+    triggers_read=10,
+)
+_LARGE_BATCHES = BatchSizes(
+    publisher=20,
+    event_persister_read=80,
+    event_persister=80,
+    task_run_recorder_read=20,
+    task_run_recorder=20,
+    triggers_read=20,
+)
+
+# The data sizes hold more data than their base size and run as many tasks, so they take its batch sizes.
+BATCH_SIZES: dict[InfrahubSize, BatchSizes] = {
+    InfrahubSize.SMALL: _SMALL_BATCHES,
+    InfrahubSize.MEDIUM: _MEDIUM_BATCHES,
+    InfrahubSize.MEDIUM_DATA: _MEDIUM_BATCHES,
+    InfrahubSize.LARGE: _LARGE_BATCHES,
+    InfrahubSize.LARGE_DATA: _LARGE_BATCHES,
 }
 
 
@@ -146,9 +153,9 @@ def _server_variables() -> list[DerivedVariable]:
     ]
 
 
-def _batch_size_variables(batch_sizes: TaskManagerBatchSizes) -> list[DerivedVariable]:
-    sizes = BATCH_SIZES[batch_sizes]
-    setting = "task_manager.batch_sizes"
+def _batch_size_variables(size: InfrahubSize) -> list[DerivedVariable]:
+    sizes = BATCH_SIZES[size]
+    setting = "main.size"
     return [
         DerivedVariable(name=REDIS_MESSAGING_PUBLISHER_BATCH_SIZE, value=str(sizes.publisher), setting=setting),
         DerivedVariable(name=EVENT_PERSISTER_READ_BATCH_SIZE, value=str(sizes.event_persister_read), setting=setting),
@@ -211,11 +218,11 @@ def _retention_variables(
 
 
 def _task_manager_variables(
-    task_manager: TaskManagerSettings, cache: CacheSettings, events_retention_set_in_prefect: bool
+    task_manager: TaskManagerSettings, cache: CacheSettings, size: InfrahubSize, events_retention_set_in_prefect: bool
 ) -> list[DerivedVariable]:
     variables = [
         *_server_variables(),
-        *_batch_size_variables(batch_sizes=task_manager.batch_sizes),
+        *_batch_size_variables(size=size),
         *_retention_variables(
             retention=task_manager.retention, events_retention_set_in_prefect=events_retention_set_in_prefect
         ),
@@ -238,6 +245,7 @@ def derive_prefect_variables(settings: Settings, events_retention_set_in_prefect
         *_task_manager_variables(
             task_manager=settings.task_manager,
             cache=settings.cache,
+            size=settings.main.size,
             events_retention_set_in_prefect=events_retention_set_in_prefect,
         ),
     ]

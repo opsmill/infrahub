@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from infrahub.config import TaskManagerRetentionSettings, load
-from infrahub.task_manager.settings import TaskManagerBatchSizes, TaskManagerSettings
+from infrahub.task_manager.settings import TaskManagerSettings
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -270,10 +270,7 @@ def test_task_manager_section_is_read_from_the_file_and_the_environment(
     )
 
 
-def test_the_task_manager_runs_in_one_process_with_small_batches_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("INFRAHUB_TASK_MANAGER_DISTRIBUTED", "INFRAHUB_TASK_MANAGER_BATCH_SIZES"):
-        monkeypatch.delenv(name, raising=False)
+def test_the_task_manager_runs_in_one_process_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("INFRAHUB_TASK_MANAGER_DISTRIBUTED", raising=False)
 
-    settings = TaskManagerSettings()
-
-    assert (settings.distributed, settings.batch_sizes) == (False, TaskManagerBatchSizes.SMALL)
+    assert TaskManagerSettings().distributed is False

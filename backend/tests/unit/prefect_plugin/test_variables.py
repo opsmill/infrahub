@@ -102,41 +102,42 @@ def test_the_workflow_section_gives_the_api_url_and_the_polling_interval(test_ca
     assert derived["PREFECT_WORKER_QUERY_SECONDS"] == test_case.expected_worker_query_seconds
 
 
+MEDIUM_BATCH_SIZES = {
+    "PREFECT_REDIS_MESSAGING_PUBLISHER_BATCH_SIZE": "10",
+    "PREFECT_SERVER_SERVICES_EVENT_PERSISTER_READ_BATCH_SIZE": "40",
+    "PREFECT_SERVER_SERVICES_EVENT_PERSISTER_BATCH_SIZE": "40",
+    "PREFECT_SERVER_SERVICES_TASK_RUN_RECORDER_READ_BATCH_SIZE": "10",
+    "PREFECT_SERVER_SERVICES_TASK_RUN_RECORDER_BATCH_SIZE": "10",
+    "PREFECT_SERVER_SERVICES_TRIGGERS_READ_BATCH_SIZE": "10",
+}
+LARGE_BATCH_SIZES = {
+    "PREFECT_REDIS_MESSAGING_PUBLISHER_BATCH_SIZE": "20",
+    "PREFECT_SERVER_SERVICES_EVENT_PERSISTER_READ_BATCH_SIZE": "80",
+    "PREFECT_SERVER_SERVICES_EVENT_PERSISTER_BATCH_SIZE": "80",
+    "PREFECT_SERVER_SERVICES_TASK_RUN_RECORDER_READ_BATCH_SIZE": "20",
+    "PREFECT_SERVER_SERVICES_TASK_RUN_RECORDER_BATCH_SIZE": "20",
+    "PREFECT_SERVER_SERVICES_TRIGGERS_READ_BATCH_SIZE": "20",
+}
+
+
 @dataclass
 class BatchSizesTestCase:
     name: str
+    size: str
     expected: dict[str, str]
 
 
 BATCH_SIZES_TEST_CASES: list[BatchSizesTestCase] = [
-    BatchSizesTestCase(
-        name="medium",
-        expected={
-            "PREFECT_REDIS_MESSAGING_PUBLISHER_BATCH_SIZE": "10",
-            "PREFECT_SERVER_SERVICES_EVENT_PERSISTER_READ_BATCH_SIZE": "40",
-            "PREFECT_SERVER_SERVICES_EVENT_PERSISTER_BATCH_SIZE": "40",
-            "PREFECT_SERVER_SERVICES_TASK_RUN_RECORDER_READ_BATCH_SIZE": "10",
-            "PREFECT_SERVER_SERVICES_TASK_RUN_RECORDER_BATCH_SIZE": "10",
-            "PREFECT_SERVER_SERVICES_TRIGGERS_READ_BATCH_SIZE": "10",
-        },
-    ),
-    BatchSizesTestCase(
-        name="large",
-        expected={
-            "PREFECT_REDIS_MESSAGING_PUBLISHER_BATCH_SIZE": "20",
-            "PREFECT_SERVER_SERVICES_EVENT_PERSISTER_READ_BATCH_SIZE": "80",
-            "PREFECT_SERVER_SERVICES_EVENT_PERSISTER_BATCH_SIZE": "80",
-            "PREFECT_SERVER_SERVICES_TASK_RUN_RECORDER_READ_BATCH_SIZE": "20",
-            "PREFECT_SERVER_SERVICES_TASK_RUN_RECORDER_BATCH_SIZE": "20",
-            "PREFECT_SERVER_SERVICES_TRIGGERS_READ_BATCH_SIZE": "20",
-        },
-    ),
+    BatchSizesTestCase(name="medium", size="medium", expected=MEDIUM_BATCH_SIZES),
+    BatchSizesTestCase(name="medium_data", size="medium-data", expected=MEDIUM_BATCH_SIZES),
+    BatchSizesTestCase(name="large", size="large", expected=LARGE_BATCH_SIZES),
+    BatchSizesTestCase(name="large_data", size="large-data", expected=LARGE_BATCH_SIZES),
 ]
 
 
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in BATCH_SIZES_TEST_CASES])
-def test_batch_sizes_follow_the_selected_size(test_case: BatchSizesTestCase) -> None:
-    derived = _derived(settings=Settings(task_manager={"batch_sizes": test_case.name}))
+def test_batch_sizes_follow_the_size_of_the_deployment(test_case: BatchSizesTestCase) -> None:
+    derived = _derived(settings=Settings(main={"size": test_case.size}))
 
     assert {name: derived[name] for name in test_case.expected} == test_case.expected
 

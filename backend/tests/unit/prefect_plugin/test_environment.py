@@ -66,8 +66,8 @@ REDIS_VARIABLES_OF_A_DISTRIBUTED_TASK_MANAGER = {
 SETTINGS: dict[str, Any] = {"workflow": {"address": "task-manager", "port": 4200}, "cache": {"address": "cache"}}
 
 
-def _resolve(task_manager: dict[str, Any] | None = None) -> PrefectEnvironment:
-    settings = Settings(**SETTINGS, task_manager=task_manager or {})
+def _resolve(task_manager: dict[str, Any] | None = None, main: dict[str, Any] | None = None) -> PrefectEnvironment:
+    settings = Settings(**SETTINGS, task_manager=task_manager or {}, main=main or {})
     return resolve_prefect_environment(settings=settings, sources=PrefectSources.read(), environ=os.environ)
 
 
@@ -133,7 +133,7 @@ REPLACED_TEST_CASES: list[ReplacedTestCase] = [
     ReplacedTestCase(
         name="batch_size",
         environ={EVENT_PERSISTER_BATCH_SIZE: "200"},
-        expected_warnings=[f"{EVENT_PERSISTER_BATCH_SIZE} is set and {REPLACES} task_manager.batch_sizes"],
+        expected_warnings=[f"{EVENT_PERSISTER_BATCH_SIZE} is set and {REPLACES} main.size"],
         expected_not_written={EVENT_PERSISTER_BATCH_SIZE},
     ),
     ReplacedTestCase(
@@ -266,13 +266,14 @@ class FingerprintTestCase:
     task_manager: dict[str, Any]
     differs: bool
     cache: dict[str, Any] = field(default_factory=lambda: {"address": "cache"})
+    main: dict[str, Any] = field(default_factory=dict)
 
 
 FINGERPRINT_TEST_CASES: list[FingerprintTestCase] = [
     FingerprintTestCase(
         name="another_retention", environ={}, task_manager={"retention": {"task_history": "45d"}}, differs=True
     ),
-    FingerprintTestCase(name="another_batch_size", environ={}, task_manager={"batch_sizes": "large"}, differs=True),
+    FingerprintTestCase(name="another_size", environ={}, task_manager={}, main={"size": "large"}, differs=True),
     FingerprintTestCase(
         name="a_variable_set_in_prefect", environ={WORKER_QUERY_SECONDS: "3"}, task_manager={}, differs=True
     ),
@@ -295,7 +296,9 @@ def test_the_fingerprint_follows_the_settings_and_leaves_out_connection_urls(
     reference = _resolve(task_manager=reference_task_manager).fingerprint()
     for name, value in test_case.environ.items():
         monkeypatch.setenv(name, value)
-    settings = Settings(workflow=SETTINGS["workflow"], cache=test_case.cache, task_manager=test_case.task_manager)
+    settings = Settings(
+        workflow=SETTINGS["workflow"], cache=test_case.cache, task_manager=test_case.task_manager, main=test_case.main
+    )
 
     environment = resolve_prefect_environment(settings=settings, sources=PrefectSources.read(), environ=os.environ)
 

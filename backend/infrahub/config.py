@@ -223,6 +223,14 @@ class CacheDriver(StrEnum):
                 return "RedisCache"
 
 
+class InfrahubSize(StrEnum):
+    SMALL = "small"
+    MEDIUM = "medium"
+    LARGE = "large"
+    MEDIUM_DATA = "medium-data"
+    LARGE_DATA = "large-data"
+
+
 class WorkflowDriver(StrEnum):
     LOCAL = "local"
     WORKER = "worker"
@@ -238,6 +246,15 @@ class ExtraLogLevel(StrEnum):
 
 class MainSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="INFRAHUB_")
+    size: InfrahubSize = Field(
+        default=InfrahubSize.SMALL,
+        description=(
+            "Size of the deployment: `small`, `medium`, `large`, `medium-data` or `large-data`, as in the "
+            "Enterprise size presets. Infrahub tunes itself for this size. It sets how many events and task runs "
+            "the background services of the task manager read and store in one batch, where a Prefect batch size "
+            "variable takes precedence when set. Set the same value on every Infrahub component."
+        ),
+    )
     docs_index_path: Path = Field(
         default=Path("/opt/infrahub/docs/build/search-index.json"),
         description="Full path of saved json containing pre-indexed documentation",

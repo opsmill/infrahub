@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import re
 from datetime import timedelta
-from enum import StrEnum
 from typing import Any, Self
 
 from pydantic import Field, TypeAdapter, ValidationError, ValidationInfo, field_validator, model_validator
@@ -128,12 +127,6 @@ class TaskManagerRetentionSettings(BaseSettings):
         return self
 
 
-class TaskManagerBatchSizes(StrEnum):
-    SMALL = "small"
-    MEDIUM = "medium"
-    LARGE = "large"
-
-
 class TaskManagerSettings(BaseSettings):
     """How the task manager runs, and how long it keeps its task history and activity log."""
 
@@ -146,14 +139,6 @@ class TaskManagerSettings(BaseSettings):
             "requests, one of them migrates the task manager database when it starts, and every process of the "
             "task manager exchanges events through the Redis server of the `cache` section, on databases 1 and 2. "
             "Set the same value on every Infrahub component."
-        ),
-    )
-    batch_sizes: TaskManagerBatchSizes = Field(
-        default=TaskManagerBatchSizes.SMALL,
-        description=(
-            "How many events and task runs the background services of the task manager read and store in one "
-            "batch: `small`, `medium` or `large`. Larger batches store a high volume of task runs with fewer "
-            "database transactions. A Prefect batch size variable takes precedence when set."
         ),
     )
     retention: TaskManagerRetentionSettings = Field(
