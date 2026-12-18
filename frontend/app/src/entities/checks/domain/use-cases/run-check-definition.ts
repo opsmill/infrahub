@@ -9,7 +9,7 @@ export type RunCheckDefinitionParams = RunCheckDefinitionFromApiParams;
 export type RunCheckDefinition = (params: RunCheckDefinitionParams) => Promise<{ taskId: string }>;
 
 export const runCheckDefinition: RunCheckDefinition = async (params) => {
-  const { data, errors } = await runCheckDefinitionFromApi(params);
+  const { data } = await runCheckDefinitionFromApi(params);
 
-  return getDefinitionRunTask(data?.CoreCheckDefinitionRun?.task?.id, errors);
+  return getDefinitionRunTask(data?.CoreCheckDefinitionRun?.task?.id);
 };

@@ -35,16 +35,14 @@ describe("runCheckDefinition", () => {
 
   it("raises the message the backend gave", async () => {
     // GIVEN
-    vi.mocked(runCheckDefinitionFromApi).mockResolvedValue({
-      data: { CoreCheckDefinitionRun: null },
-      errors: [{ message: "Unable to find the check definition" }, { message: "Second error" }],
-    } as any);
+    const error = new Error("Unable to find the check definition");
+    vi.mocked(runCheckDefinitionFromApi).mockRejectedValue(error);
 
     // WHEN
     const result = runCheckDefinition({ branchName: "branch-1", checkDefinitionId: "check-1" });
 
     // THEN
-    await expect(result).rejects.toThrow("Unable to find the check definition; Second error");
+    await expect(result).rejects.toBe(error);
   });
 
   it("raises an error when no task comes back", async () => {

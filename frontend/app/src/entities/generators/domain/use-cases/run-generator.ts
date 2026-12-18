@@ -9,7 +9,7 @@ export type RunGeneratorParams = RunGeneratorFromApiParams;
 export type RunGenerator = (params: RunGeneratorParams) => Promise<{ taskId: string }>;
 
 export const runGenerator: RunGenerator = async (params) => {
-  const { data, errors } = await runGeneratorFromApi(params);
+  const { data } = await runGeneratorFromApi(params);
 
-  return getDefinitionRunTask(data?.CoreGeneratorDefinitionRun?.task?.id, errors);
+  return getDefinitionRunTask(data?.CoreGeneratorDefinitionRun?.task?.id);
 };
