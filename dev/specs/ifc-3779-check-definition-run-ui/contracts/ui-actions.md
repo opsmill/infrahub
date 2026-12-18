@@ -63,8 +63,11 @@ successfully.").
 | Tooltip, disabled item | {node} is not a member of the target group {group} |
 | Success notification | Check {definition} started for {node}. — link "View task" |
 | Error notification | Could not start check {definition}: {reason} |
+| Item when the list fails to load (disabled) | Could not load checks — tooltip "Open the menu again to retry." |
 
-Generator items use the same enabled tooltip with the generator's name (FR-012); their other text stays.
+Generator items use the same enabled tooltip with the generator's name (FR-012); their other text stays. When the
+list of Generator definitions fails to load, the Generators section shows one disabled item, "Could not load
+Generators", with the same tooltip as for checks (FR-012).
 
 ## CI Pipeline tab (FR-016 to FR-021)
 

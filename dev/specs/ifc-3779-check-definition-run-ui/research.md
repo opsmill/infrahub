@@ -8,8 +8,12 @@ below was checked against the code on this branch.
 - **Decision**: extract `TargetGroupMemberSelectionForm` and a presentational `TargetGroupRunButton` from
   `entities/generators/ui/generator-definition-run-button.tsx` into `entities/groups/ui/`. Props: `copy` (labels and
   descriptions), `isPending`, `isDisabled`, `disabledReason`, `onRun(nodeIds?)`. Each entity keeps its mutation and
-  its notifications. A global check renders a plain button in `CheckDefinitionRunButton`, outside the shared
-  popover.
+  the text of its notifications. A global check renders a plain button in `CheckDefinitionRunButton`, outside the
+  shared popover.
+- **Shared run parts (decision after code review)**: the run-started and run-not-started notifications
+  (`run-started-alert.tsx`, `run-not-started-alert.tsx`), `DisabledRunButton` and `RunButtonLabel` are shared, and
+  live in a separate entity, `entities/definition-runs/ui/`. Checks and generators both use them, and they are not
+  about target groups, so they do not belong in `entities/groups/`.
 - **Rationale**: the generator button is about 200 lines; a second copy would duplicate the popover, the member
   picker and its filter. Both popovers say "All targets" and "Selected targets" (user decision), so the copy differs
   only in the submit label and the descriptions.
@@ -72,7 +76,10 @@ below was checked against the code on this branch.
 ## R5. Permission rule for check runs
 
 - **Decision**: `checks/domain/rules/can-run-check-definitions.ts` returns `{ isAllowed, message }` from: signed in,
-  the create and update decisions on `CoreCheckInstance` (from `useGetObjectPermissions`, which queries the branch
+  whether the schema of the branch has the `CoreCheckInstance` kind (a branch lacks it until it is rebased, and a
+  permission request for a missing kind fails, so the hook sends no permission request and the rule returns
+  "Rebase this branch to bring it up to date with the default branch, then run checks."), the create and update
+  decisions on `CoreCheckInstance` (from `useGetObjectPermissions`, which queries the branch
   the user views and refuses edits on a merged branch), whether the branch is the default branch, and
   `EDIT_DEFAULT_BRANCH` (from `useHasGlobalPermission`). A permission that has not loaded yet counts as denied.
 - **Rationale**: mirrors `backend/infrahub/graphql/mutations/check_definition.py::CheckDefinitionRequestRun.mutate`
@@ -95,13 +102,13 @@ below was checked against the code on this branch.
   | Scope | Label |
   |---|---|
   | `CoreArtifactValidator` row | "Run all" (runs that definition only; unchanged) |
-  | `CoreGeneratorValidator` row | "Run all generator checks" |
+  | `CoreGeneratorValidator` row | "Run all Generator checks" |
   | `CoreUserValidator` row | "Run all user-defined checks" |
   | `CoreRepositoryValidator` row | "Run all repository checks" |
   | Repository tests row (check type `TEST`) | "Run all repository tests" |
   | `CoreDataValidator` row | "Run data integrity check" |
   | `CoreSchemaValidator` row | "Run schema integrity check" |
-  | Groups | "Run all artifact checks", "Run all generator checks", "Run all user-defined checks", "Run all system checks" |
+  | Groups | "Run all artifact checks", "Run all Generator checks", "Run all user-defined checks", "Run all system checks" |
   | Summary | "Run all checks again" (unchanged) |
 
   Each check type runs alone: `entities/diff/domain/rules/check.ts::checkTypesToRun` only removes duplicates, and
@@ -144,7 +151,8 @@ below was checked against the code on this branch.
 | Requirement | Test | Level |
 |---|---|---|
 | FR-011, FR-015 | `shared/components/aria/menu-item-tooltip.test.tsx` | Component |
-| FR-012 | `entities/generators/ui/node-generators-menu-section.test.tsx` (the member case expects the scope tooltip) | Component |
+| FR-012 | `entities/generators/ui/node-generators-menu-section.test.tsx` (the scope tooltip, the pending item, the failed load, the failed edit-default-branch permission request) | Component |
+| FR-012, FR-014 (failed-load item) | `entities/groups/ui/run-for-node-menu-section.test.tsx` | Component |
 | Refactor guard | `entities/generators/ui/generator-definition-run-button.test.tsx` | Component |
 | FR-009 | `entities/groups/domain/rules/select-definitions-targeting-node.test.ts` (global definition dropped) | Unit |
 | FR-004 | `entities/checks/api/run-check-definition-from-api.test.ts`, `domain/use-cases/run-check-definition.test.ts` | API, unit |
@@ -170,7 +178,7 @@ reload during a run drops `vi.mock` registrations (`dev/guides/frontend/writing-
   `request-check-definition-run` does not lead to the member results, link the definition-page notification to the
   definition's Tasks tab instead, as the generator definition button does (critique P1).
 - **Link in the code**: on the definition's page, the notification already opens the run's task in the
-  definition's Tasks tab, through `groups/ui/run-started-alert.tsx::useShowDefinitionRunStartedAlert`, which the
+  definition's Tasks tab, through `definition-runs/ui/run-started-alert.tsx::useShowDefinitionRunStartedAlert`, which the
   generator definition button also uses. Following the link on a development stack has not been done (T023).
 - **Rationale**: `CoreCheckInstance` is not in the menu and a results view is out of scope, so the task log is the
   only place a user reads pass or fail.

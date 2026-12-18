@@ -28,7 +28,7 @@
 
 - [x] All functional requirements have clear acceptance criteria
 - [x] User scenarios cover primary flows
-- [x] Feature meets measurable outcomes defined in Success Criteria
+- [ ] Feature meets measurable outcomes defined in Success Criteria
 - [x] No implementation details leak into specification
 
 ## Notes
@@ -39,3 +39,5 @@
   user-defined checks and no run of one definition or one check from the CI Pipeline tab (IFC-3781); labels that
   state the scope at every level of the CI Pipeline tab; an opt-in tooltip on enabled menu items for generators and
   checks; no global checks on a node's page.
+- "Feature meets measurable outcomes" is not ticked: the [implementation report](../opsmill-implement-report.md)
+  has the status INCOMPLETE, because three end-to-end tests have no passing run at its head commit.

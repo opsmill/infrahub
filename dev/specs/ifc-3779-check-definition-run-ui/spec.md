@@ -40,12 +40,24 @@ change.
   targets", for check definitions and generator definitions alike, so the generator definition page does not change.
   The descriptions under them say "members of the target group", as they do today.
 - Q: Do the group menus of the CI Pipeline tab name their scope too? → A: Yes. Each group's action names its group:
-  "Run all artifact checks", "Run all generator checks", "Run all user-defined checks" and "Run all system checks".
+  "Run all artifact checks", "Run all Generator checks", "Run all user-defined checks" and "Run all system checks".
   The summary's "Run all checks again" stays, because it already says what it runs.
 - Q: (code review) Do the fixes made for checks on a node's page also apply to generators? → A: Yes. A generator
   item on a node's page had the same gap: reopening the Actions menu while its request was pending enabled it again,
   so FR-012 now requires it to stay disabled. The run-started notification is one shared component, so the task link
   in the generator definition and instance pages' notification takes the shared link style.
+
+### Session 2026-12-18
+
+- Q: (code review) Must the Generators section behave as the Checks section when its list fails to load, and when
+  the request for the permission to edit the default branch fails? → A: Yes. Both sections are in one Actions menu,
+  so they must behave the same. Before, the Generators section was hidden in both cases. Now it shows a disabled
+  "Could not load Generators" item when its list fails to load, and it stays shown on the default branch when the
+  permission request fails; the backend still refuses a run that the user may not start. FR-012 records this.
+- Q: What do the Run actions do on a branch whose schema has no check instance kind? → A: A branch
+  created before the upgrade has no such kind until it is rebased. The Run action on the definition page is disabled
+  with a tooltip that asks the user to rebase the branch, and the node page's Checks section does not appear
+  (FR-005, FR-014).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -165,6 +177,8 @@ task list shows a readable name for each task.
   the item does not appear.
 - The user views the default branch without the permission to edit it: the Run action on the definition page is
   disabled with that reason, and the node page's Checks section does not appear, as the Generators section does not.
+  When the request for that permission fails, the Run action and both sections stay available, and the error
+  notification shows the backend's refusal.
 - The check definition is deleted, or a run of it is already in progress, between the page load and the run: the
   backend's answer is shown in the error notification.
 - The user starts a run, then starts a second one before the first request returns: the item or button that sent
@@ -187,9 +201,11 @@ task list shows a readable name for each task.
 - **FR-004**: The run MUST start without waiting for it to finish. When the backend accepts the request, a
   notification MUST link to the run's task. When it refuses it, a notification MUST show the reason it gave.
 - **FR-005**: The Run action MUST be disabled, with a tooltip that gives the reason, when the user is signed out,
-  when their account lacks the create and update permissions on check instances for the branch they view, or when
-  the branch is the default branch and their account lacks the permission to edit it. These are the conditions
-  under which the backend refuses the run.
+  when the schema of the branch they view has no check instance kind (a branch created before the upgrade and not
+  rebased since; the tooltip reads "Rebase this branch to bring it up to date with the default branch, then run
+  checks."), when their account lacks the create and update permissions on check instances for the branch they
+  view, or when the branch is the default branch and their account lacks the permission to edit it. These are the
+  conditions under which the backend refuses the run.
 - **FR-006**: While a run request is being sent, the action that sent it MUST be disabled.
 
 #### Run action on a node's page
@@ -204,13 +220,20 @@ task list shows a readable name for each task.
 - **FR-011**: An enabled item MUST show a tooltip, on hover and on keyboard focus, saying that the run covers this
   node only and not every member of the target group, and naming the group.
 - **FR-012**: The "Run" items of the Generators section MUST show the same kind of tooltip, and each item MUST stay
-  disabled while the request it sent is pending, as FR-013 requires for checks. Apart from these, the Generators
-  section MUST NOT change.
+  disabled while the request it sent is pending, as FR-013 requires for checks. The Generators section MUST also
+  behave as the Checks section in two cases (see Clarifications, session 2026-12-18):
+  - When its list of Generator definitions fails to load, it MUST show one disabled item, "Could not load
+    Generators", with the tooltip "Open the menu again to retry."
+  - On the default branch, when the request for the permission to edit the default branch fails, it MUST stay shown.
+
+  Apart from these, the Generators section MUST NOT change.
 - **FR-013**: When the backend accepts the request, a notification MUST name the check definition and the node and
   link to the task. When it refuses it, a notification MUST show the reason. Only the item that sent the request
   MUST be disabled while it is sent.
 - **FR-014**: The section MUST NOT appear when the user cannot run check definitions on the branch they view, under
-  the conditions of FR-005, or when no check definition lists the node.
+  the conditions of FR-005 (including a branch whose schema has no check instance kind), or when no check
+  definition lists the node. When the list of check definitions that target the node fails to load, the section
+  MUST show one disabled item, "Could not load checks", with the tooltip "Open the menu again to retry."
 - **FR-015**: Menu items elsewhere in the application MUST keep their current tooltip behavior: a tooltip on an
   enabled item appears only where an item asks for it.
 

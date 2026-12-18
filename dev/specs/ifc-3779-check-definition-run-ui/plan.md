@@ -36,10 +36,11 @@ definition page's Run button, which no test covers today. Decisions and rejected
 
 **Performance Goals**: Opening a node's Actions menu sends at most three more requests (the CheckInstance permission,
 `GetCheckDefinitionsTargetingNode` and `GetTargetGroupKindCountsForCoreCheckDefinition`), and only when the user is
-signed in. The two check definition requests are sent only when the permission allows a run. On the default branch, the `edit_default_branch` request is not an extra
+signed in and the schema of the branch has the `CoreCheckInstance` kind. The two check definition requests are sent only when the permission allows a run. On the default branch, the `edit_default_branch` request is not an extra
 one: the "Generators" section sends the same query, with the same query key.
 
 **Constraints**:
+
 - `CoreCheckDefinitionRun` waits for the run by default, so the UI passes `wait_until_completion: false` to get the
   task ID.
 - A check definition's `targets` is optional; a definition without it is a global check.
@@ -48,9 +49,12 @@ one: the "Generators" section sends the same query, with the same query key.
 - Layer rules of `dev/knowledge/frontend/entities-structure.md`: a `domain/use-cases` file calls only its own
   `api/`; a `ui/` file may import another entity's `domain/` and `ui/`, never its `api/`.
 - gql.tada: one static document per definition kind.
-- Generator behavior and copy stay as they are, apart from the scope tooltip on the node page's Run items.
+- Generator behavior and copy stay as they are, apart from the node page's Generators section (spec FR-012): the
+  scope tooltip and the pending state of its Run items, the "Could not load Generators" item, and staying shown when
+  the request for the permission to edit the default branch fails.
 
-**Scale/Scope**: About 25 front-end files (5 new in `entities/checks/`, about 8 moved or new in `entities/groups/`),
+**Scale/Scope**: About 25 front-end files (5 new in `entities/checks/`, about 8 moved or new in `entities/groups/`,
+4 new in `entities/definition-runs/`),
 one file in `frontend/packages/ui`, 3 files in the demo repository fixture, 4 end-to-end test modules plus `tests/e2e/conftest.py`, one user docs page.
 
 ## Constitution Check
@@ -107,8 +111,10 @@ frontend/app/src/
 │       ├── target-group-member-selection-form.tsx         # extracted from the generator button
 │       ├── target-group-run-button.tsx                    # extracted popover: All targets / Selected targets
 │       ├── run-for-node-menu-item.tsx                     # extracted node-page Run item with scope tooltip
-│       ├── disabled-run-button.tsx, run-button-label.tsx  # Run button parts
-│       └── run-started-alert.tsx                          # run-started notifications
+│       └── run-for-node-menu-section.tsx                  # node-page menu section, with the failed-load item
+├── entities/definition-runs/ui/              # new; run parts shared by checks and generators, not about target groups
+│   ├── disabled-run-button.tsx, run-button-label.tsx      # Run button parts
+│   └── run-started-alert.tsx, run-not-started-alert.tsx   # run-started and run-not-started notifications
 ├── entities/generators/                      # keeps its document, use case, mutation, query keys and copy
 │   ├── api/get-generator-definitions-for-node-from-api.ts
 │   ├── domain/use-cases/get-node-generator-definitions.ts
@@ -141,7 +147,8 @@ tests/e2e/
 **Structure Decision**: front-end changes follow the entity layout (`api/`, `domain/{model,rules,use-cases}`, `ui/`).
 Checks and generators each own the request, use case and query for "which definitions target this node";
 `entities/groups/` holds the target-group parts both use, which take plain values, so imports go one way (research
-R4).
+R4). `entities/definition-runs/` holds the Run button parts and the run notifications that both use, which are not
+about target groups (research R1).
 
 ## Delivery order
 

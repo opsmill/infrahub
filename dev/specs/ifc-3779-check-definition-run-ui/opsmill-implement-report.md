@@ -174,3 +174,9 @@ session's data, before any of the three tests ran:
   notification after running a Generator from its definition page.
 
 In §5, `generator-run-button.tsx` used the shared started notification only, not `groups/ui/disabled-run-button.tsx`.
+
+## Erratum, 2026-12-18
+
+After the second review, the run-started and run-not-started notifications, `DisabledRunButton` and `RunButtonLabel`
+moved from `entities/groups/ui/` to `entities/definition-runs/ui/` (`7d948a1e1e`). The `groups/ui/` paths above name
+where these files were when this report was written.

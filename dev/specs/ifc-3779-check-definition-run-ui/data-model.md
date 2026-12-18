@@ -39,6 +39,7 @@ Input:
 | Field | Type |
 |---|---|
 | `isAuthenticated` | boolean |
+| `hasCheckInstanceKind` | boolean, whether the schema of the branch has `CoreCheckInstance`, or undefined while the schema loads |
 | `create`, `update` | permission decision on `CoreCheckInstance` for the branch (`{ isAllowed, message?, reason? }`, where `reason` is the stored decision `DENY`, `ALLOW_DEFAULT` or `ALLOW_OTHER`), or undefined while loading |
 | `isDefaultBranch` | boolean |
 | `hasEditDefaultBranch` | boolean or undefined while loading |
@@ -46,12 +47,14 @@ Input:
 Output: `{ isAllowed: boolean, message?: string }`. Denied, in this order:
 
 1. Signed out.
-2. Create or update not loaded yet, or denied. A denial shows the message for its `reason`:
+2. Schema not loaded yet ("Loading permissions..."), or no `CoreCheckInstance` kind in the schema of the branch:
+   "Rebase this branch to bring it up to date with the default branch, then run checks."
+3. Create or update not loaded yet, or denied. A denial shows the message for its `reason`:
    - `DENY`: "You need permission to create and update Check Instance objects to run checks"
    - `ALLOW_DEFAULT`: "Switch to the default branch to run checks"
    - `ALLOW_OTHER`: "Switch to a branch other than the default branch to run checks"
    - no `reason`, such as on a merged branch: the decision's message
-3. Default branch without `edit_default_branch`.
+4. Default branch without `edit_default_branch`.
 
 A failed permission request reads as allowed only when no result was loaded before; a loaded result is kept when a
 later request fails (research R5). The backend's refusal is then shown in the error notification.
