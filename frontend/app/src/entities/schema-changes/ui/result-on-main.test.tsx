@@ -607,6 +607,22 @@ describe("the result of the merge into the default branch", () => {
     expect(document.body.textContent).not.toMatch(/\bmain\b/);
   });
 
+  test.each([
+    [null, "Check the merge to see how the branch’s schema operations would affect data."],
+    [
+      generateBeforeMergeResultWire({}, [generateMainOnBranchStepWire()]),
+      "The last check found no branch schema operations to apply to main.",
+    ],
+  ] as const)("keeps the empty outcome bar visible: %s", async (result, message) => {
+    mockResult(result);
+    const component = await renderProposedChangeTab();
+    const band = component.getByRole("region", { name: "Merge into main" });
+    await expect
+      .element(band.getByRole("heading", { name: "Branch schema operations by outcome on main" }))
+      .toBeVisible();
+    await expect.element(band.getByText(message)).toBeVisible();
+  });
+
   test("counts the operations of the merge by their outcome on the default branch", async () => {
     // GIVEN
     mockResult(
