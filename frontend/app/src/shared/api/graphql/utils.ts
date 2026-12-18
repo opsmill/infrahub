@@ -120,9 +120,14 @@ export const addRelationshipsToRequest = (
       };
     }
 
+    const relationshipFragment =
+      relationship.cardinality === "one" ? fragment : { edges: fragment };
+
     return {
       ...acc,
-      [relationship.name]: relationship.cardinality === "one" ? fragment : { edges: fragment },
+      [relationship.name]: withMetadata
+        ? { ...relationshipFragment, ...dataLineageFragment }
+        : relationshipFragment,
     };
   }, {});
 };

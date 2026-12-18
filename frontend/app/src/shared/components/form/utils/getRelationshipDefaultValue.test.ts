@@ -17,6 +17,7 @@ import { RESOURCE_GENERIC_KIND } from "@/entities/resource-manager/domain/model/
 import type { NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
 import { nodeSchemasAtom, profileSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
+import { generateDataLineage } from "../../../../../tests/fake/node";
 import { generateNodeSchema, generateRelationshipSchema } from "../../../../../tests/fake/schema";
 
 type DeepPartial<T> = T extends object
@@ -40,6 +41,7 @@ const buildRelationshipOneData = (
       source: null,
       owner: null,
     },
+    ...generateDataLineage(),
   };
 
   if (!override) return base;
@@ -393,6 +395,7 @@ describe("getRelationshipDefaultValue", () => {
             source: null,
             updated_at: null,
           },
+          ...generateDataLineage(),
         } as NodeRelationshipOneWithMetadata,
         ip_address_from_resource_pool: {
           node: {
@@ -407,6 +410,7 @@ describe("getRelationshipDefaultValue", () => {
             source: null,
             updated_at: null,
           },
+          ...generateDataLineage(),
         } as NodeRelationshipOneWithMetadata,
       };
 
@@ -446,6 +450,7 @@ describe("getRelationshipDefaultValue", () => {
             source: null,
             updated_at: null,
           },
+          ...generateDataLineage(),
         } as NodeRelationshipOneWithMetadata,
         ip_address_from_resource_pool: {
           node: null,
@@ -455,6 +460,7 @@ describe("getRelationshipDefaultValue", () => {
             source: null,
             updated_at: null,
           },
+          ...generateDataLineage(),
         } as NodeRelationshipOneWithMetadata,
       };
 
@@ -486,6 +492,7 @@ describe("getRelationshipDefaultValue", () => {
             source: null,
             updated_at: null,
           },
+          ...generateDataLineage(),
         } as NodeRelationshipOneWithMetadata,
       };
 
@@ -518,6 +525,7 @@ describe("getRelationshipDefaultValue", () => {
           source: null,
           updated_at: null,
         },
+        ...generateDataLineage(),
       };
       const objectTemplate = null;
       const profiles: Array<ProfileData> = [
@@ -565,7 +573,10 @@ describe("getRelationshipDefaultValue", () => {
     it("returns default value if relationships are empty (allowing profile fallback)", () => {
       // GIVEN
       const relationshipName = "testRelationship";
-      const relationshipData: NodeRelationshipManyWithMetadata = { edges: [] };
+      const relationshipData: NodeRelationshipManyWithMetadata = {
+        edges: [],
+        ...generateDataLineage(),
+      };
       const objectTemplate = null;
 
       // WHEN - no profiles provided, so falls back to default
@@ -582,7 +593,10 @@ describe("getRelationshipDefaultValue", () => {
     it("returns profile value when relationships are empty and profile is provided", () => {
       // GIVEN
       const relationshipName = "my_relationship";
-      const relationshipData: NodeRelationshipManyWithMetadata = { edges: [] };
+      const relationshipData: NodeRelationshipManyWithMetadata = {
+        edges: [],
+        ...generateDataLineage(),
+      };
       const objectTemplate = null;
       const profiles: Array<ProfileData> = [
         {
@@ -635,6 +649,7 @@ describe("getRelationshipDefaultValue", () => {
       const relationshipName = "testRelationship";
       const relationshipData: NodeRelationshipManyWithMetadata = {
         edges: [buildRelationshipOneData({ properties: { source: null } })],
+        ...generateDataLineage(),
       };
       const objectTemplate = null;
 
@@ -692,6 +707,7 @@ describe("getRelationshipDefaultValue", () => {
             },
           }),
         ],
+        ...generateDataLineage(),
       };
       const objectTemplate = null;
       const profiles: Array<ProfileData> = [
@@ -786,6 +802,7 @@ describe("getRelationshipDefaultValue", () => {
             },
           }),
         ],
+        ...generateDataLineage(),
       };
       const objectTemplate = null;
       const profiles: ProfileData[] = []; // Profile was removed

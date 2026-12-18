@@ -4,133 +4,226 @@ import { userEvent } from "vitest/browser";
 import { store } from "@/shared/stores";
 
 import type {
+  NodeCore,
   NodeObjectWithMetadata,
   NodeRelationshipManyWithMetadata,
   NodeRelationshipOneWithMetadata,
 } from "@/entities/nodes/object/domain/model/node";
+import type { DataLineage } from "@/entities/nodes/object/domain/model/node-metadata";
 import type { Permission } from "@/entities/permission/domain/model/permission";
 import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
-import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
+import { nodeSchemasAtom, profileSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../../tests/components/render";
 import { visibleOpacity } from "../../../../../../../tests/components/utils";
+import { generateDataLineage } from "../../../../../../../tests/fake/node";
 import {
   generateNodeSchema,
+  generateProfileSchema,
   generateRelationshipSchema,
 } from "../../../../../../../tests/fake/schema";
 import { ObjectRelationshipRow } from "./object-relationship-row";
 
+const node = (id: string, displayLabel: string, kind: string): NodeCore => ({
+  id,
+  display_label: displayLabel,
+  __typename: kind,
+});
+
+const NETOPS = node("group-netops", "NetOps", "CoreAccountGroup");
+const REPOSITORY = node("repo-1", "infrahub-demo", "CoreRepository");
+const PROFILE = node("profile-1", "Edge devices", "ProfileTestDevice");
+
+const linkProperties = {
+  is_protected: false,
+  updated_at: "2024-01-01T00:00:00Z",
+  source: null,
+  owner: null,
+};
+
+const objectData: NodeObjectWithMetadata = {
+  id: "device-1",
+  display_label: "atl1-core1",
+  __typename: "TestDevice",
+};
+
+const allowedPermission: Permission = {
+  view: { isAllowed: true },
+  create: { isAllowed: true },
+  update: { isAllowed: true },
+  delete: { isAllowed: true },
+};
+
+const deniedPermission: Permission = {
+  view: { isAllowed: true },
+  create: { isAllowed: true },
+  update: { isAllowed: false, message: "You do not have permission to update" },
+  delete: { isAllowed: true },
+};
+
+const ownersFromProfile: DataLineage = {
+  ownership: {
+    status: "owners",
+    origin: { from: "profile", node: PROFILE },
+    owners: { nodes: [NETOPS], deletedCount: 0 },
+  },
+  sources: { nodes: [REPOSITORY], deletedCount: 0 },
+};
+
+const renderRow = ({
+  relationshipSchema,
+  relationshipData,
+  permission = allowedPermission,
+}: {
+  relationshipSchema: RelationshipSchema;
+  relationshipData: NodeRelationshipOneWithMetadata | NodeRelationshipManyWithMetadata;
+  permission?: Permission;
+}) =>
+  render(
+    <ObjectRelationshipRow
+      objectData={objectData}
+      relationshipSchema={relationshipSchema}
+      relationshipData={relationshipData}
+      permission={permission}
+    />
+  );
+
+const termNames = (component: Awaited<ReturnType<typeof render>>) =>
+  component
+    .getByTestId("metadata-tooltip")
+    .getByRole("term")
+    .elements()
+    .map((term) => term.textContent);
+
 describe("ObjectRelationshipRow", () => {
-  const relatedNodeSchema = generateNodeSchema({
-    kind: "TestPeer",
-    name: "Peer",
-    namespace: "Test",
-    display_labels: ["name__value"],
-  });
-
-  const objectData: NodeObjectWithMetadata = {
-    id: "device-1",
-    display_label: "atl1-core1",
-    __typename: "TestDevice",
-  };
-
-  const allowedPermission: Permission = {
-    view: { isAllowed: true },
-    create: { isAllowed: true },
-    update: { isAllowed: true },
-    delete: { isAllowed: true },
-  };
-
-  const deniedPermission: Permission = {
-    view: { isAllowed: true },
-    create: { isAllowed: true },
-    update: { isAllowed: false, message: "You do not have permission to update" },
-    delete: { isAllowed: true },
-  };
-
   beforeEach(() => {
-    store.set(nodeSchemasAtom, [relatedNodeSchema]);
+    store.set(nodeSchemasAtom, [
+      generateNodeSchema({
+        kind: "TestPeer",
+        name: "Peer",
+        namespace: "Test",
+        display_labels: ["name__value"],
+      }),
+      generateNodeSchema({ kind: "CoreAccountGroup", name: "AccountGroup", namespace: "Core" }),
+      generateNodeSchema({ kind: "CoreRepository", name: "Repository", namespace: "Core" }),
+    ]);
+    store.set(profileSchemasAtom, [
+      generateProfileSchema({
+        kind: "ProfileTestDevice",
+        name: "TestDevice",
+        namespace: "Profile",
+      }),
+    ]);
   });
 
   describe("Cardinality one", () => {
     const relationshipSchemaOne: RelationshipSchema = generateRelationshipSchema({
-      name: "device",
-      label: "Device",
+      name: "site",
+      label: "Site",
       peer: "TestPeer",
       cardinality: "one",
       read_only: false,
     });
 
     const relationshipDataWithNode: NodeRelationshipOneWithMetadata = {
-      node: {
-        id: "node-123",
-        display_label: "My Device",
-        __typename: "TestPeer",
-      },
-      properties: {
-        is_protected: false,
-        updated_at: "2024-01-01T00:00:00Z",
-        source: null,
-        owner: null,
-      },
+      node: { id: "node-123", display_label: "atl1", __typename: "TestPeer" },
+      properties: linkProperties,
+      ...generateDataLineage(),
     };
 
     const relationshipDataWithoutNode: NodeRelationshipOneWithMetadata = {
       node: null,
-      properties: {
-        is_protected: false,
-        updated_at: "2024-01-01T00:00:00Z",
-        source: null,
-        owner: null,
-      },
+      properties: linkProperties,
+      ...generateDataLineage(),
     };
 
     it("renders relationship label and link to related node", async () => {
       // GIVEN
-      const component = await render(
-        <ObjectRelationshipRow
-          objectData={objectData}
-          relationshipSchema={relationshipSchemaOne}
-          relationshipData={relationshipDataWithNode}
-          permission={allowedPermission}
-        />
-      );
+      const props = {
+        relationshipSchema: relationshipSchemaOne,
+        relationshipData: relationshipDataWithNode,
+      };
+
+      // WHEN
+      const component = await renderRow(props);
 
       // THEN
-      await expect.element(component.getByText("Device", { exact: true })).toBeVisible();
-      const link = component.getByRole("link", { name: "My Device" });
+      await expect.element(component.getByText("Site", { exact: true })).toBeVisible();
+      const link = component.getByRole("link", { name: "atl1" });
       await expect.element(link).toBeVisible();
       await expect.element(link).toHaveAttribute("href", "/objects/TestPeer/node-123");
     });
 
-    it('renders "-" when node is null', async () => {
+    it("shows a dash and the owners of a relationship without peer", async () => {
       // GIVEN
-      const component = await render(
-        <ObjectRelationshipRow
-          objectData={objectData}
-          relationshipSchema={relationshipSchemaOne}
-          relationshipData={relationshipDataWithoutNode}
-          permission={allowedPermission}
-        />
-      );
+      const component = await renderRow({
+        relationshipSchema: relationshipSchemaOne,
+        relationshipData: { ...relationshipDataWithoutNode, ...ownersFromProfile },
+      });
+
+      // WHEN
+      await component.getByRole("button", { name: "View metadata" }).click();
 
       // THEN
-      await expect.element(component.getByText("Device", { exact: true })).toBeVisible();
-      await expect.element(component.getByText("-")).toBeVisible();
+      await expect.element(component.getByText("-", { exact: true })).toBeVisible();
+      expect(termNames(component)).toEqual(["Owner", "Source"]);
+      await expect
+        .element(component.getByTestId("metadata-tooltip").getByRole("button", { name: "NetOps" }))
+        .toBeVisible();
+    });
+
+    it("shows the owners, then the source, under the label, and not the metadata of the link", async () => {
+      // GIVEN
+      const component = await renderRow({
+        relationshipSchema: relationshipSchemaOne,
+        relationshipData: { ...relationshipDataWithNode, ...ownersFromProfile },
+      });
+
+      // WHEN
+      await component.getByRole("button", { name: "View metadata" }).click();
+
+      // THEN
+      const popover = component.getByTestId("metadata-tooltip");
+      await expect.element(popover.getByText("Site", { exact: true })).toBeVisible();
+      expect(termNames(component)).toEqual(["Owner", "Source"]);
+      await expect.element(popover.getByRole("button", { name: "NetOps" })).toBeVisible();
+      await expect
+        .element(popover.getByRole("link", { name: "infrahub-demo" }))
+        .toHaveAttribute("href", "/objects/CoreRepository/repo-1");
+      await expect.element(popover.getByText("Updated at")).not.toBeInTheDocument();
+      await expect.element(popover.getByText("Update time")).not.toBeInTheDocument();
+      await expect.element(popover.getByText("Is protected")).not.toBeInTheDocument();
+    });
+
+    it("lists the owners under the profile that gives them", async () => {
+      // GIVEN
+      const component = await renderRow({
+        relationshipSchema: relationshipSchemaOne,
+        relationshipData: { ...relationshipDataWithNode, ...ownersFromProfile },
+      });
+      await component.getByRole("button", { name: "View metadata" }).click();
+
+      // WHEN
+      await component.getByRole("button", { name: "NetOps" }).click();
+
+      // THEN
+      await expect.element(component.getByText("Inherited from")).toBeVisible();
+      await expect
+        .element(component.getByRole("link", { name: "Edge devices" }))
+        .toHaveAttribute("href", "/objects/ProfileTestDevice/profile-1");
+      await expect
+        .element(component.getByRole("link", { name: "NetOps" }))
+        .toHaveAttribute("href", "/objects/CoreAccountGroup/group-netops");
     });
 
     it("lets a user who can update the object edit the metadata of the relationship", async () => {
       // GIVEN
-      const component = await render(
-        <ObjectRelationshipRow
-          objectData={objectData}
-          relationshipSchema={relationshipSchemaOne}
-          relationshipData={relationshipDataWithNode}
-          permission={allowedPermission}
-        />
-      );
+      const component = await renderRow({
+        relationshipSchema: relationshipSchemaOne,
+        relationshipData: relationshipDataWithNode,
+      });
 
-      // WHEN - click the metadata button to open the tooltip
+      // WHEN
       await component.getByRole("button", { name: "View metadata" }).click();
 
       // THEN
@@ -141,16 +234,13 @@ describe("ObjectRelationshipRow", () => {
 
     it("does not let a user who cannot update the object edit the metadata of the relationship", async () => {
       // GIVEN
-      const component = await render(
-        <ObjectRelationshipRow
-          objectData={objectData}
-          relationshipSchema={relationshipSchemaOne}
-          relationshipData={relationshipDataWithNode}
-          permission={deniedPermission}
-        />
-      );
+      const component = await renderRow({
+        relationshipSchema: relationshipSchemaOne,
+        relationshipData: relationshipDataWithNode,
+        permission: deniedPermission,
+      });
 
-      // WHEN - click the metadata button to open the tooltip
+      // WHEN
       await component.getByRole("button", { name: "View metadata" }).click();
 
       // THEN
@@ -159,39 +249,29 @@ describe("ObjectRelationshipRow", () => {
       await expect.element(editButton).toBeDisabled();
     });
 
-    it("shows lock icon when relationship is protected", async () => {
+    it("shows the lock icon when the link to the peer is protected", async () => {
       // GIVEN
-      const protectedRelationshipData: NodeRelationshipOneWithMetadata = {
+      const protectedLink: NodeRelationshipOneWithMetadata = {
         ...relationshipDataWithNode,
-        properties: {
-          ...relationshipDataWithNode.properties,
-          is_protected: true,
-        },
+        properties: { ...linkProperties, is_protected: true },
       };
-      const component = await render(
-        <ObjectRelationshipRow
-          objectData={objectData}
-          relationshipSchema={relationshipSchemaOne}
-          relationshipData={protectedRelationshipData}
-          permission={allowedPermission}
-        />
-      );
 
-      // THEN - LockClosedIcon renders as an SVG element
-      const lockIcon = component.container.querySelector("svg");
-      expect(lockIcon).not.toBeNull();
+      // WHEN
+      const component = await renderRow({
+        relationshipSchema: relationshipSchemaOne,
+        relationshipData: protectedLink,
+      });
+
+      // THEN
+      expect(component.container.querySelector("svg.lucide-lock")).not.toBeNull();
     });
 
     it("keeps the metadata icon visible while its details are open", async () => {
       // GIVEN
-      const component = await render(
-        <ObjectRelationshipRow
-          objectData={objectData}
-          relationshipSchema={relationshipSchemaOne}
-          relationshipData={relationshipDataWithNode}
-          permission={allowedPermission}
-        />
-      );
+      const component = await renderRow({
+        relationshipSchema: relationshipSchemaOne,
+        relationshipData: relationshipDataWithNode,
+      });
       const metadataButton = component.getByRole("button", { name: "View metadata" });
 
       // WHEN
@@ -215,65 +295,36 @@ describe("ObjectRelationshipRow", () => {
 
     const relationshipDataEmpty: NodeRelationshipManyWithMetadata = {
       edges: [],
+      ...generateDataLineage(),
     };
 
     const relationshipDataWithEdges: NodeRelationshipManyWithMetadata = {
       edges: [
         {
-          node: {
-            id: "tag-1",
-            display_label: "Tag One",
-            __typename: "TestPeer",
-          },
-          properties: {
-            is_protected: false,
-            updated_at: "2024-01-01T00:00:00Z",
-            source: null,
-            owner: null,
-          },
+          node: { id: "tag-1", display_label: "Tag One", __typename: "TestPeer" },
+          properties: linkProperties,
         },
         {
-          node: {
-            id: "tag-2",
-            display_label: "Tag Two",
-            __typename: "TestPeer",
-          },
-          properties: {
-            is_protected: true,
-            updated_at: "2024-01-02T00:00:00Z",
-            source: null,
-            owner: null,
-          },
+          node: { id: "tag-2", display_label: "Tag Two", __typename: "TestPeer" },
+          properties: { ...linkProperties, is_protected: true },
+        },
+        {
+          node: { id: "tag-3", display_label: "Tag Three", __typename: "TestPeer" },
+          properties: linkProperties,
         },
       ],
+      ...generateDataLineage(),
     };
-
-    it('renders "-" when edges is empty', async () => {
-      // GIVEN
-      const component = await render(
-        <ObjectRelationshipRow
-          objectData={objectData}
-          relationshipSchema={relationshipSchemaMany}
-          relationshipData={relationshipDataEmpty}
-          permission={allowedPermission}
-        />
-      );
-
-      // THEN
-      await expect.element(component.getByText("Tags")).toBeVisible();
-      await expect.element(component.getByText("-")).toBeVisible();
-    });
 
     it("renders multiple related node links when edges exist", async () => {
       // GIVEN
-      const component = await render(
-        <ObjectRelationshipRow
-          objectData={objectData}
-          relationshipSchema={relationshipSchemaMany}
-          relationshipData={relationshipDataWithEdges}
-          permission={allowedPermission}
-        />
-      );
+      const props = {
+        relationshipSchema: relationshipSchemaMany,
+        relationshipData: relationshipDataWithEdges,
+      };
+
+      // WHEN
+      const component = await renderRow(props);
 
       // THEN
       await expect.element(component.getByText("Tags")).toBeVisible();
@@ -287,28 +338,113 @@ describe("ObjectRelationshipRow", () => {
       await expect.element(linkTwo).toHaveAttribute("href", "/objects/TestPeer/tag-2");
     });
 
-    it("shows only the metadata icon of the hovered related node", async () => {
+    it("has one metadata button for the whole relationship, and no lock icon beside a peer", async () => {
       // GIVEN
-      const component = await render(
-        <ObjectRelationshipRow
-          objectData={objectData}
-          relationshipSchema={relationshipSchemaMany}
-          relationshipData={relationshipDataWithEdges}
-          permission={allowedPermission}
-        />
-      );
-      const item = component.getByRole("link", { name: "Tag One" }).element().parentElement;
-      if (!item) throw new Error("Missing related node item");
-      const icons = component.container.querySelectorAll(
-        '[data-testid="view-metadata-button"] iconify-icon'
-      );
-      const opacities = () => Array.from(icons, visibleOpacity);
+      const props = {
+        relationshipSchema: relationshipSchemaMany,
+        relationshipData: relationshipDataWithEdges,
+      };
 
       // WHEN
-      await userEvent.hover(item, { position: { x: item.clientWidth - 5, y: 5 } });
+      const component = await renderRow(props);
 
       // THEN
-      await expect.poll(opacities).toEqual([1, 0]);
+      expect(component.getByRole("button", { name: "View metadata" }).elements()).toHaveLength(1);
+      expect(component.container.querySelector("svg.lucide-lock")).toBeNull();
+    });
+
+    it("shows the label of the relationship without the edit button", async () => {
+      // GIVEN
+      const component = await renderRow({
+        relationshipSchema: relationshipSchemaMany,
+        relationshipData: { ...relationshipDataWithEdges, ...ownersFromProfile },
+      });
+
+      // WHEN
+      await component.getByRole("button", { name: "View metadata" }).click();
+
+      // THEN
+      const popover = component.getByTestId("metadata-tooltip");
+      await expect.element(popover.getByText("Tags", { exact: true })).toBeVisible();
+      expect(termNames(component)).toEqual(["Owner", "Source"]);
+      await expect
+        .element(popover.getByRole("button", { name: "Edit metadata" }))
+        .not.toBeInTheDocument();
+    });
+
+    it("shows a dash and the metadata button for a relationship without peers", async () => {
+      // GIVEN
+      const props = {
+        relationshipSchema: relationshipSchemaMany,
+        relationshipData: relationshipDataEmpty,
+      };
+
+      // WHEN
+      const component = await renderRow(props);
+
+      // THEN
+      await expect.element(component.getByText("-", { exact: true })).toBeVisible();
+      await expect
+        .element(component.getByRole("button", { name: "View metadata" }))
+        .toBeInTheDocument();
+    });
+
+    it("says that a relationship without peers takes its owners from the object", async () => {
+      // GIVEN
+      const component = await renderRow({
+        relationshipSchema: relationshipSchemaMany,
+        relationshipData: {
+          ...relationshipDataEmpty,
+          ownership: {
+            status: "owners",
+            origin: { from: "object" },
+            owners: { nodes: [NETOPS], deletedCount: 0 },
+          },
+        },
+      });
+      await component.getByRole("button", { name: "View metadata" }).click();
+
+      // WHEN
+      await component.getByRole("button", { name: "NetOps" }).click();
+
+      // THEN
+      await expect.element(component.getByText("Inherited from the object")).toBeVisible();
+    });
+
+    it("shows a dash for the owners and the source when nothing is set", async () => {
+      // GIVEN
+      const component = await renderRow({
+        relationshipSchema: relationshipSchemaMany,
+        relationshipData: { ...relationshipDataWithEdges, ownership: { status: "not-set" } },
+      });
+
+      // WHEN
+      await component.getByRole("button", { name: "View metadata" }).click();
+
+      // THEN
+      expect(
+        component.getByTestId("metadata-tooltip").getByText("-", { exact: true }).elements()
+      ).toHaveLength(2);
+    });
+
+    it("shows the metadata button only while the pointer is over the row", async () => {
+      // GIVEN
+      const component = await renderRow({
+        relationshipSchema: relationshipSchemaMany,
+        relationshipData: relationshipDataWithEdges,
+      });
+      const icon = component
+        .getByRole("button", { name: "View metadata" })
+        .element()
+        .querySelector("iconify-icon");
+      await userEvent.hover(document.body, { position: { x: 1200, y: 700 } });
+      await expect.poll(() => visibleOpacity(icon)).toBe(0);
+
+      // WHEN
+      await component.getByText("Tags", { exact: true }).hover();
+
+      // THEN
+      await expect.poll(() => visibleOpacity(icon)).toBe(1);
     });
   });
 });

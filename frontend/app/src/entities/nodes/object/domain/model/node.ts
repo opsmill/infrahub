@@ -49,12 +49,16 @@ export interface NodeRelationshipMetadata {
   owner: NodeCore | null;
 }
 
-export interface NodeRelationshipOneWithMetadata extends NodeRelationshipOne {
+export interface NodeRelationshipEdgeWithMetadata extends NodeRelationshipOne {
   properties: NodeRelationshipMetadata;
 }
 
-export interface NodeRelationshipManyWithMetadata extends NodeRelationshipMany {
-  edges: Array<NodeRelationshipOneWithMetadata>;
+export interface NodeRelationshipOneWithMetadata
+  extends NodeRelationshipEdgeWithMetadata,
+    DataLineage {}
+
+export interface NodeRelationshipManyWithMetadata extends NodeRelationshipMany, DataLineage {
+  edges: Array<NodeRelationshipEdgeWithMetadata>;
 }
 
 export type NodeRelationshipWithMetadata =

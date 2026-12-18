@@ -1,36 +1,24 @@
 import * as R from "remeda";
 
-import type {
-  NodeAttributeWithMetadataResponse,
-  NodeObjectWithMetadataResponse,
-} from "@/entities/nodes/object/api/get-object-from-api";
+import type { DataLineageResponse } from "@/entities/nodes/object/api/get-node-metadata-from-api";
+import type { NodeObjectWithMetadataResponse } from "@/entities/nodes/object/api/get-object-from-api";
 import { toDataLineage } from "@/entities/nodes/object/api/node-metadata.mappers";
-import type {
-  NodeAttributeWithMetadata,
-  NodeObjectWithMetadata,
-} from "@/entities/nodes/object/domain/model/node";
+import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
 
 type NodeFieldResponse = NodeObjectWithMetadataResponse[string];
 
-// Only attributes carry `ownership` in a request with metadata: relationships carry `properties`.
-function isNodeAttributeWithMetadataResponse(
-  field: NodeFieldResponse
-): field is NodeAttributeWithMetadataResponse {
+type NodeFieldWithDataLineageResponse = Extract<NodeFieldResponse, DataLineageResponse>;
+
+// Attributes and relationships carry `ownership` in a request with metadata.
+function hasDataLineage(field: NodeFieldResponse): field is NodeFieldWithDataLineageResponse {
   return typeof field === "object" && field !== null && "ownership" in field;
 }
 
-function toNodeAttributeWithMetadata({
-  ownership,
-  sources,
-  ...attribute
-}: NodeAttributeWithMetadataResponse): NodeAttributeWithMetadata {
-  return { ...attribute, ...toDataLineage({ ownership, sources }) };
-}
-
 function toNodeField(field: NodeFieldResponse) {
-  if (isNodeAttributeWithMetadataResponse(field)) return toNodeAttributeWithMetadata(field);
+  if (!hasDataLineage(field)) return field;
 
-  return field;
+  const { ownership, sources, ...rest } = field;
+  return { ...rest, ...toDataLineage({ ownership, sources }) };
 }
 
 export function mapToNodeObjectWithMetadata(
