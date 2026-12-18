@@ -1,0 +1,1 @@
+Changed the "Run all" item in the menu of each group of the "CI Pipeline" tab to name the checks it runs: "Run all artifact checks", "Run all Generator checks", "Run all user-defined checks" or "Run all system checks".

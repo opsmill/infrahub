@@ -1,6 +1,6 @@
-import type { NodeGeneratorDefinition } from "@/entities/generators/domain/model/node-generator-definition";
+import type { NodeTargetingDefinition } from "@/entities/groups/domain/model/node-targeting-definition";
 
-export interface GeneratorDefinitionTargetData {
+export interface DefinitionTargetData {
   id: string;
   display_label?: string | null;
   targets: {
@@ -12,17 +12,17 @@ export interface GeneratorDefinitionTargetData {
   };
 }
 
-export interface SelectNodeGeneratorDefinitionsParams {
-  definitions: GeneratorDefinitionTargetData[];
+export interface SelectDefinitionsTargetingNodeParams {
+  definitions: DefinitionTargetData[];
   kindCountByGroupId: Map<string, number>;
 }
 
 // A definition targets the node's kind when its target group already holds a node of that kind,
-// because a generator definition does not declare the kind it targets.
-export const selectNodeGeneratorDefinitions = ({
+// because a definition does not declare the kind it targets.
+export const selectDefinitionsTargetingNode = ({
   definitions,
   kindCountByGroupId,
-}: SelectNodeGeneratorDefinitionsParams): NodeGeneratorDefinition[] => {
+}: SelectDefinitionsTargetingNodeParams): NodeTargetingDefinition[] => {
   return definitions.flatMap((definition) => {
     const group = definition.targets.node;
     if (!group?.id) return [];

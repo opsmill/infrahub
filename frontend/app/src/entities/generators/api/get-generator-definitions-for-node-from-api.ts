@@ -32,14 +32,15 @@ export const getGeneratorDefinitionsForNodeFromApi = async ({
   branchName,
   atDate,
 }: GetGeneratorDefinitionsForNodeFromApiParams) => {
-  return graphqlClient.query({
+  const { data } = await graphqlClient.query({
     query: GET_GENERATOR_DEFINITIONS_FOR_NODE,
     variables: { nodeId },
     context: {
       branch: branchName,
       date: atDate,
-      // A failed read only means no generator can be offered, which is not worth an error toast.
+      // The failed read is shown in place of the list, so an error toast would report it twice.
       processErrorMessage: () => {},
     },
   });
+  return data.CoreGeneratorDefinition;
 };

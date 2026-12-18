@@ -35,13 +35,13 @@ A check definition does not run on every member of its target group each time so
 
 - **In a proposed change**, for the check definitions and the members that the branch affects.
 - **On the default branch**, after a merge and after a repository import, to keep a stored result for each member.
-- **When you run it**, on any branch, through the GraphQL API. See [Run a check definition](./run-check-definition.mdx).
+- **When you run it**, on any branch, from the page of the check definition, from the page of an object for that object only, or through the GraphQL API. See [Run a check definition](./run-check-definition.mdx).
 
 Infrahub stores the last result of each check definition for each member of its target group, on each branch, as a check instance (`CoreCheckInstance`). A global check, which has no target group, has one check instance on each branch. The check instance records the conclusion, the severity, the message and the time of the last run, and it is what Infrahub uses to decide whether a member has to run again.
 
 ### In a proposed change
 
-When a check definition targets a group of several hundred devices and the branch changes one device, Infrahub runs the check for that device only. A check definition that reads none of the data the branch changes does not run at all. Each check definition that does not run has no validator in the **Checks** tab of the proposed change, so it does not block the merge.
+When a check definition targets a group of several hundred devices and the branch changes one device, Infrahub runs the check for that device only. A check definition that reads none of the data the branch changes does not run at all. Each check definition that does not run has no validator in the **CI Pipeline** tab of the proposed change, so it does not block the merge.
 
 Infrahub runs a check definition in a proposed change when the branch changes one of the following:
 
@@ -59,7 +59,7 @@ Some members run whatever the branch changes:
 - **A member whose check instance is not subscribed to the query of the check.** Infrahub records which data a member's check reads when the check runs its query. Until that has happened, the member runs every time. See [Checks that override `collect_data`](#checks-that-override-collect_data).
 - **A member that the branch adds to the target group.** It runs in every run of the proposed change, so a failed result for it stays until you fix the data on the branch.
 
-When the pipeline runs, or when you retry the **User** checks, Infrahub also deletes what no longer applies to the branch. It deletes the results of each check definition for the members that did not run, including members that left the target group, and deletes the validator of each check definition that did not run. When a check failed for a device and you then revert the change to that device on the branch, the failed result no longer blocks the merge after the next run.
+When the pipeline runs, or when you select **Run all user-defined checks** in the **CI Pipeline** tab, Infrahub also deletes what no longer applies to the branch. It deletes the results of each check definition for the members that did not run, including members that left the target group, and deletes the validator of each check definition that did not run. When a check failed for a device and you then revert the change to that device on the branch, the failed result no longer blocks the merge after the next run.
 
 The task log of the proposed change records each decision:
 
@@ -158,7 +158,7 @@ Walk through [Build a check](../learn/tutorials/build-a-check.mdx) in Academy to
 
 ## Related
 
-- [Run a check definition](./run-check-definition.mdx): run a check on a branch through the GraphQL API and read its results
+- [Run a check definition](./run-check-definition.mdx): run a check on a branch from the web interface or the GraphQL API, and read its results
 - [Proposed Changes](../proposed-changes/overview.mdx): where checks run
 - [Repository Management](../git-integration/overview.mdx): where check code is stored
 - [Groups](../groups/overview.mdx): used to target checks at specific subsets of objects

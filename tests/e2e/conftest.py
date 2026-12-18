@@ -58,10 +58,12 @@ from constants import (
     ADMIN_API_TOKEN,
     ADMIN_CREDENTIALS,
     BASE_SCHEMA_FILES,
+    CHECK_DEVICE_DEFINITION,
+    CHECK_DEVICE_TARGET_GROUP,
     READ_ONLY_CREDENTIALS,
     READ_WRITE_CREDENTIALS,
 )
-from helpers import BranchAPI, login
+from helpers import BranchAPI, get_group_member_ids, login, wait_for_new_runs
 
 # Composable demo-dataset slices built on the async SDK (tests/e2e/data/).
 pytest_plugins = [
@@ -413,6 +415,18 @@ async def demo_edge_repo(
             raise RuntimeError("The demo-edge repository import errored")
         await asyncio.sleep(5)
     raise RuntimeError("The demo-edge repository did not reach the in-sync state")
+
+
+@pytest.fixture(scope="session")
+async def check_device_instances(infrahub_client: InfrahubClient, demo_edge_repo: None) -> None:
+    """Wait until the repository import has run `check_device` on main for every member of its target group.
+
+    The import runs the check asynchronously. A branch cut before every member has a check instance starts with
+    members that have none, and a proposed change then runs the check for them.
+    """
+    member_ids = tuple((await get_group_member_ids(infrahub_client, CHECK_DEVICE_TARGET_GROUP, "main")).values())
+    assert member_ids, f"The group {CHECK_DEVICE_TARGET_GROUP} has no member on main"
+    await wait_for_new_runs(infrahub_client, CHECK_DEVICE_DEFINITION, "main", {}, member_ids)
 
 
 @pytest.fixture(scope="session")

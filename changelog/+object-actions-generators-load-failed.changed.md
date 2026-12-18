@@ -1,0 +1,1 @@
+Changed the "Generators" section of the "Actions" menu of an object's page to show a disabled "Could not load Generators" item when the list of Generators fails to load, where the section was hidden before.

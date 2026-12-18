@@ -1,28 +1,94 @@
 import { sumBy } from "remeda";
 
+import type { CheckType } from "@/shared/api/graphql/generated/types";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
-import type { ValidatorKind } from "@/entities/diff/domain/model/check";
+import type { CategoryId } from "@/entities/diff/domain/model/check";
 import { checkTypeOf, isKnownKind } from "@/entities/diff/domain/rules/check";
 import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-details";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 
-/** Only artifact checks can retry or run some of their checks; the other types run as a whole. */
-export const RUN_KIND_DESCRIPTIONS: Record<ValidatorKind, string> = {
-  CoreArtifactValidator: "Renders the artifacts that this branch changes, as the pipeline does",
-  CoreGeneratorValidator: "Runs all generator checks again",
-  CoreUserValidator: "Runs all user-defined checks and repository checks again",
-  CoreRepositoryValidator: "Runs all repository checks and user-defined checks again",
-  CoreDataValidator: "Runs the data integrity check again",
-  CoreSchemaValidator: "Runs the schema integrity check again",
+export type RunText = { label: string; description: string; notification: string };
+
+/** An artifact definition's row runs that definition only, so it keeps its own texts. */
+type RowScope = Exclude<CheckType, "ALL" | "ARTIFACT">;
+
+export type RunTextScope = RowScope | `group:${CategoryId}`;
+
+/**
+ * The run texts of each check category, and of each validator row other than an artifact definition's, which runs
+ * every check of its type.
+ */
+export const RUN_TEXTS: Record<RunTextScope, RunText> = {
+  GENERATOR: {
+    label: "Run all Generator checks",
+    description: "Runs all Generator checks again, not only this one",
+    notification: "Running all Generator checks again.",
+  },
+  USER: {
+    label: "Run all user-defined checks",
+    description:
+      "Runs every user-defined check that this branch affects, not only this one, and can remove the results of checks that it no longer selects",
+    notification: "Running all user-defined checks again.",
+  },
+  REPOSITORY: {
+    label: "Run all repository checks",
+    description: "Runs all repository checks again, not only the checks of this repository",
+    notification: "Running all repository checks again.",
+  },
+  TEST: {
+    label: "Run all repository tests",
+    description: "Runs the repository tests again",
+    notification: "Running all repository tests again.",
+  },
+  DATA: {
+    label: "Run data integrity check",
+    description: "Runs the data integrity check again",
+    notification: "Running the data integrity check again.",
+  },
+  SCHEMA: {
+    label: "Run schema integrity check",
+    description: "Runs the schema integrity check again",
+    notification: "Running the schema integrity check again.",
+  },
+  "group:artifacts": {
+    label: "Run all artifact checks",
+    description: "Renders the artifacts that this branch changes, as the pipeline does",
+    notification: "Running all artifact checks again.",
+  },
+  "group:generators": {
+    label: "Run all Generator checks",
+    description: "Runs all Generator checks again",
+    notification: "Running all Generator checks again.",
+  },
+  "group:user": {
+    label: "Run all user-defined checks",
+    description:
+      "Runs every user-defined check that this branch affects, and can remove the results of checks that it no longer selects",
+    notification: "Running all user-defined checks again.",
+  },
+  "group:system": {
+    label: "Run all system checks",
+    description:
+      "Runs the data integrity, schema integrity and repository checks again, and the repository tests that this group lists",
+    notification: "Running all system checks again.",
+  },
 };
 
-export const runDescriptionOf = (validator: ValidatorItem) => {
+const ARTIFACT_ROW_LABEL = "Run all";
+
+/** Undefined for an artifact definition and for a validator type this page does not know. */
+export const rowRunTextOf = (validator: ValidatorItem): RunText | undefined => {
   if (!isKnownKind(validator.__typename)) return;
-  return checkTypeOf(validator) === "TEST"
-    ? "Runs the repository tests again"
-    : RUN_KIND_DESCRIPTIONS[validator.__typename];
+  const checkType = checkTypeOf(validator);
+  if (checkType === "ALL" || checkType === "ARTIFACT") return;
+  return RUN_TEXTS[checkType];
 };
+
+export const runLabelOf = (validator: ValidatorItem) =>
+  isKnownKind(validator.__typename)
+    ? (rowRunTextOf(validator)?.label ?? ARTIFACT_ROW_LABEL)
+    : "Run check";
 
 const TYPE_PREFIX =
   /^(Artifact Validator|Generator Validator|Repository Validator|Generator|Repository|Check): /;
@@ -73,7 +139,7 @@ export const bannerText = ({
   hasValidators,
   checkCount,
   failedByCategory,
-  failedToRunCount,
+  failedToRunLabels,
   retryingCount,
   waitingCount,
   isStarting,
@@ -83,7 +149,8 @@ export const bannerText = ({
   hasValidators: boolean;
   checkCount: number;
   failedByCategory: { label: string; count: number }[];
-  failedToRunCount: number;
+  /** The label of the run action of each validator that failed to run. */
+  failedToRunLabels: string[];
   retryingCount: number;
   waitingCount: number;
   isStarting: boolean;
@@ -91,6 +158,7 @@ export const bannerText = ({
   blocked?: string;
 }): { tone: StateTone; headline: string; details: string } => {
   const failed = sumBy(failedByCategory, (g) => g.count);
+  const failedToRunCount = failedToRunLabels.length;
   const status = isStarting
     ? STARTING
     : retryingCount > 0
@@ -120,10 +188,13 @@ export const bannerText = ({
     };
   }
   if (failedToRunCount > 0) {
+    const labels = [...new Set(failedToRunLabels)];
     const nextStep =
-      failedToRunCount === 1
-        ? "Run all in its menu runs it again"
-        : "Run all in their menus runs them again";
+      labels.length > 1
+        ? "The menu of each check can run it again"
+        : failedToRunCount === 1
+          ? `${labels[0]} in its menu runs it again`
+          : `${labels[0]} in their menus runs them again`;
     return {
       tone: "failed",
       headline: failedToRun,

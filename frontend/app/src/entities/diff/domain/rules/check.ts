@@ -71,12 +71,4 @@ export const checkTypeOf = (
     ? "TEST"
     : CHECK_TYPES[validator.__typename];
 
-/** The user-defined check type also runs the repository checks, so asking for both would run them twice. */
-export const checkTypesToRun = (checkTypes: CheckType[]): CheckType[] => {
-  const unique = [...new Set(checkTypes)];
-  return unique.filter((type) => type !== "REPOSITORY" || !unique.includes("USER"));
-};
-
-/** The check types that a request of `checkType` runs: user-defined and repository checks run together. */
-export const checkTypesRunBy = (checkType: CheckType): CheckType[] =>
-  checkType === "USER" || checkType === "REPOSITORY" ? ["USER", "REPOSITORY"] : [checkType];
+export const checkTypesToRun = (checkTypes: CheckType[]): CheckType[] => [...new Set(checkTypes)];

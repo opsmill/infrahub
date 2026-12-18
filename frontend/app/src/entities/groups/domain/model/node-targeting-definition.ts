@@ -1,4 +1,4 @@
-export interface NodeGeneratorDefinition {
+export interface NodeTargetingDefinition {
   id: string;
   label: string;
   groupId: string;

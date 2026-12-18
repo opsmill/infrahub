@@ -6,11 +6,12 @@ import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query
 export const generatorsQueryKeys = {
   all: (context: ContextParams) =>
     [...objectQueryKeys.allWithContext(context), "generators"] as const,
-  nodeDefinitions: ({ branchName, atDate, nodeKind, nodeId }: GetNodeGeneratorDefinitionsParams) =>
-    [
-      ...generatorsQueryKeys.all({ branchName, atDate }),
-      "node-definitions",
-      nodeKind,
-      nodeId,
-    ] as const,
+  nodeDefinitions: ({ branchName, atDate, ...params }: GetNodeGeneratorDefinitionsParams) =>
+    [...generatorsQueryKeys.all({ branchName, atDate }), "node-definitions", params] as const,
+} as const;
+
+export const generatorsMutationKeys = {
+  run: ["generators", "run"] as const,
+  runForNode: (params: { generatorId: string; nodeId: string; branchName: string }) =>
+    [...generatorsMutationKeys.run, params] as const,
 } as const;

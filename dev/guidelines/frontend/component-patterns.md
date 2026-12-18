@@ -214,6 +214,20 @@ Always pass the boolean to `isOpen`. Don't conditionally render the overlay — 
 
 Applies to all react-aria overlays in `src/shared/components/aria/` (`Sheet`, `Modal`, `Popover`, `Tooltip`).
 
+## Mutations started from a menu item
+
+Selecting a `MenuItem` closes the menu and unmounts the item before its request returns. A
+`useMutation` inside the item loses its state with it: callbacks passed to `mutate` never run, and
+`isPending` is `false` again when the menu reopens, so the user can send the same request twice.
+Pass the callbacks as hook options, give the mutation a `mutationKey` that names what it runs (the
+definition, the node and the branch), and read the pending state from the mutation cache:
+
+```tsx
+const mutationKey = checksMutationKeys.runForNode({ checkDefinitionId, nodeId, branchName });
+const { mutate } = useRunCheckDefinitionMutation({ mutationKey, onSuccess, onError });
+const isPending = useIsMutating({ mutationKey }) > 0;
+```
+
 ## Comments
 
 Comment the non-obvious *why* — rationale, gotchas, invariants. Never narrate the *what*: the code already shows it, and a comment restating it is noise that rots as the code changes.

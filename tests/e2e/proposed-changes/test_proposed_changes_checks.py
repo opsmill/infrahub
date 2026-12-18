@@ -9,7 +9,9 @@ creates and the class-scoped `checks_branch` it is opened against. They live in
 one class and the chain relies on pytest's default definition-order collection
 (see the README's serial-specs gotcha). The checks (repository / data / schema /
 artifact / generator / user validators) come from the demo-edge repository and
-the demo dataset behind it, hence the `demo_edge_repo` dependency.
+the demo dataset behind it. The branch is cut once the import has run the
+targeted `check_device` check for every member, so the proposed change does not
+run it; the branch fixture waits for those runs.
 
 Once the repository import has run the check on main, a proposed change runs it
 again only for a reason such as a change to data that the check's query reads.
@@ -29,6 +31,7 @@ import re
 from typing import TYPE_CHECKING
 
 import pytest
+from constants import BACKBONE_LINK_REDUNDANCY_DEFINITION
 from helpers import Deadline, generate_random_branch_name, save_screenshot_for_docs
 from playwright.async_api import expect
 
@@ -41,12 +44,11 @@ if TYPE_CHECKING:
     from playwright.async_api import Page
 
 PROPOSED_CHANGE_NAME = "pc-checks"
-USER_CHECK_DEFINITION = "backbone_link_redundancy"
 
 
 class TestProposedChangesChecks:
     @pytest.fixture(scope="class")
-    async def checks_branch(self, infrahub_client: InfrahubClient, demo_edge_repo: None) -> AsyncGenerator[str]:
+    async def checks_branch(self, infrahub_client: InfrahubClient, check_device_instances: None) -> AsyncGenerator[str]:
         name = generate_random_branch_name("pc-checks-")
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
         circuits = await infrahub_client.filters(kind="InfraCircuit", role__value="backbone", branch=name, limit=1)
@@ -79,7 +81,9 @@ class TestProposedChangesChecks:
             )
         ) or any(validator.state.value != "completed" for validator in validators):
             await deadline.tick(pause=2)
-        assert [validator.check_definition.peer.name.value for validator in validators] == [USER_CHECK_DEFINITION]
+        assert [validator.check_definition.peer.name.value for validator in validators] == [
+            BACKBONE_LINK_REDUNDANCY_DEFINITION
+        ]
 
         await admin_page.get_by_label("Tabs").get_by_text("CI Pipeline").click()
         if os.environ.get("UPDATE_DOCS_SCREENSHOTS"):

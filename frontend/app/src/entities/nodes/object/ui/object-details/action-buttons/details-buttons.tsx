@@ -8,6 +8,8 @@ import { classNames } from "@/shared/utils/common";
 
 import { ARTIFACT_DEFINITION_KIND } from "@/entities/artifacts/domain/model/artifact";
 import { ArtifactGenerateButton } from "@/entities/artifacts/ui/artifact-generate-button";
+import { CHECK_DEFINITION_KIND } from "@/entities/checks/domain/model/check-definition";
+import { CheckDefinitionRunButton } from "@/entities/checks/ui/check-definition-run-button";
 import {
   GENERATOR_DEFINITION_KIND,
   GENERATOR_INSTANCE_KIND,
@@ -16,6 +18,7 @@ import { GeneratorDefinitionRunButton } from "@/entities/generators/ui/generator
 import { GeneratorRunButton } from "@/entities/generators/ui/generator-run-button";
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
+import { isNodeRelationshipOne } from "@/entities/nodes/object/domain/rules/is-node-relationship-one";
 import { ObjectEditSheet } from "@/entities/nodes/object/ui/object-edit/object-edit-sheet";
 import type { Permission } from "@/entities/permission/domain/model/permission";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
@@ -50,6 +53,19 @@ export function DetailsButtons({
           <GeneratorDefinitionRunButton
             generatorId={objectDetailsData.id}
             groupId={objectDetailsData.targets.node.id}
+            size="sm"
+          />
+        )}
+
+        {isOfKind(CHECK_DEFINITION_KIND, schema) && (
+          <CheckDefinitionRunButton
+            checkDefinitionId={objectDetailsData.id}
+            checkDefinitionLabel={nodeLabel}
+            groupId={
+              isNodeRelationshipOne(objectDetailsData.targets)
+                ? objectDetailsData.targets.node?.id
+                : undefined
+            }
             size="sm"
           />
         )}

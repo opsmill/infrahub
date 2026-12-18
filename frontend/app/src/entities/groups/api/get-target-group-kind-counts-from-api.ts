@@ -6,11 +6,13 @@ import type { ContextParams } from "@/shared/api/types";
 export const TARGET_GROUP_ALIAS_PREFIX = "group";
 
 export interface GetTargetGroupKindCountsFromApiParams extends ContextParams {
+  definitionKind: string;
   nodeKind: string;
   groupIds: string[];
 }
 
 export const getTargetGroupKindCountsFromApi = async ({
+  definitionKind,
   nodeKind,
   groupIds,
   branchName,
@@ -25,7 +27,7 @@ export const getTargetGroupKindCountsFromApi = async ({
   const query = graphql(
     jsonToGraphQLQuery({
       query: {
-        __name: "GetTargetGroupKindCounts",
+        __name: `GetTargetGroupKindCountsFor${definitionKind}`,
         __variables: Object.fromEntries(aliasedGroupIds.map(({ variable }) => [variable, "[ID]"])),
         ...Object.fromEntries(
           aliasedGroupIds.map(({ alias, variable }) => [
@@ -49,7 +51,7 @@ export const getTargetGroupKindCountsFromApi = async ({
     context: {
       branch: branchName,
       date: atDate,
-      // A failed read only means no generator can be offered, which is not worth an error toast.
+      // The failed read is shown in place of the list, so an error toast would report it twice.
       processErrorMessage: () => {},
     },
   });

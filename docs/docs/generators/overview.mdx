@@ -38,7 +38,7 @@ Generators can be executed in several ways, depending on your workflow and where
 
    From the Infrahub UI, open the Generator Definition detail page (Actions > Generator Definitions) and click Run to trigger the Generator on demand.
 
-   To run a Generator for one target only, open that target's detail page, open the Actions menu, and select the Generator in the Generators section. The section lists the Generator definitions whose target group contains objects of the same kind. An entry is disabled when the object is not a member of that target group.
+   To run a Generator for one target only, open that target's detail page, open the Actions menu, and select the Generator in the Generators section. The section lists the Generator definitions whose target group contains objects of the same kind. An available item shows a tooltip saying that it runs the Generator for that object only, not for every member of the target group. An item is disabled when the object is not a member of that target group. After you select an item, it stays disabled until Infrahub accepts or refuses the run, also when you open the menu again. When the list of Generators fails to load, the section shows one disabled item, **Could not load Generators**, whose tooltip says "Open the menu again to retry."
 3. Automatically via Proposed Changes
 
    When you open a Proposed Change that affects the Generator's targets, the Generator runs as part of Infrahub's CI checks. Review the results in the **CI Pipeline** and **Data** tabs of the Proposed Change. This behavior can also be disabled per Generator in the repository configuration file.

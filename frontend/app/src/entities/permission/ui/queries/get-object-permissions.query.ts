@@ -1,7 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 
-import type { ContextParams } from "@/shared/api/types";
+import type { ContextParams, QueryConfig } from "@/shared/api/types";
 import { datetimeAtom } from "@/shared/stores/time.atom";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
@@ -29,18 +29,22 @@ export const getObjectPermissionsQueryOptions = ({
   });
 };
 
-export const useGetObjectPermissions = (kind: string) => {
+export const useGetObjectPermissions = (
+  kind: string,
+  config?: QueryConfig<typeof getObjectPermissionsQueryOptions>
+) => {
   const auth = useAuth();
   const { currentBranch } = useCurrentBranch();
   const timeMachineDate = useAtomValue(datetimeAtom);
 
-  return useQuery(
-    getObjectPermissionsQueryOptions({
+  return useQuery({
+    ...getObjectPermissionsQueryOptions({
       userId: auth.user?.id,
       branchName: currentBranch.name,
       atDate: timeMachineDate,
       branch: currentBranch,
       kind,
-    })
-  );
+    }),
+    ...config,
+  });
 };
