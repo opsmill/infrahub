@@ -111,6 +111,15 @@ MEMGRAPH_REGEX_REPLACEMENTS = (
         r"OPTIONAL MATCH (dr)-[:DIFF_HAS_ELEMENT]->(:DiffRelationshipElement)-[*..4]->(conflict_dc:DiffConflict)"
         r"\1WITH dr, count(conflict_dc) AS num_conflicts",
     ),
+    # Memgraph sets an imported variable to null when a subquery starts with an OPTIONAL MATCH of two patterns, so the
+    # subquery imports its variables again with a WITH
+    (
+        re.compile(
+            r"(CALL \((\w+), (\w+)\) \{\n)(\s*)"
+            r"(OPTIONAL MATCH \(peer:Node\)-\[peer_ir:IS_RELATED\]-\(\3\), \(peer\)-\[p_ipo)"
+        ),
+        r"\1\4WITH \2, \3\n\4\5",
+    ),
     # Memgraph does not accept ORDER BY or LIMIT right after a MATCH of a schema maintenance query
     (
         re.compile(r"(MATCH \(a\)-\[e:HAS_VALUE\]->\(:AttributeValue\)\n)(\s*)(ORDER BY e\.from ASC)"),
