@@ -21,9 +21,9 @@ export type RunTextScope = RowScope | `group:${CategoryId}`;
  */
 export const RUN_TEXTS: Record<RunTextScope, RunText> = {
   GENERATOR: {
-    label: "Run all generator checks",
-    description: "Runs all generator checks again, not only this one",
-    notification: "Running all generator checks again.",
+    label: "Run all Generator checks",
+    description: "Runs all Generator checks again, not only this one",
+    notification: "Running all Generator checks again.",
   },
   USER: {
     label: "Run all user-defined checks",
@@ -57,9 +57,9 @@ export const RUN_TEXTS: Record<RunTextScope, RunText> = {
     notification: "Running all artifact checks again.",
   },
   "group:generators": {
-    label: "Run all generator checks",
-    description: "Runs all generator checks again",
-    notification: "Running all generator checks again.",
+    label: "Run all Generator checks",
+    description: "Runs all Generator checks again",
+    notification: "Running all Generator checks again.",
   },
   "group:user": {
     label: "Run all user-defined checks",

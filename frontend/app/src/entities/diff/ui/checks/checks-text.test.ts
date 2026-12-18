@@ -117,7 +117,7 @@ describe("bannerText", () => {
     // GIVEN
     const state = {
       ...IDLE,
-      failedToRunLabels: ["Run all generator checks", "Run all generator checks"],
+      failedToRunLabels: ["Run all Generator checks", "Run all Generator checks"],
     };
 
     // WHEN
@@ -127,7 +127,7 @@ describe("bannerText", () => {
     expect(banner).toEqual({
       tone: "failed",
       headline: "2 checks failed to run",
-      details: "Run all generator checks in their menus runs them again",
+      details: "Run all Generator checks in their menus runs them again",
     });
   });
 
@@ -135,7 +135,7 @@ describe("bannerText", () => {
     // GIVEN
     const state = {
       ...IDLE,
-      failedToRunLabels: ["Run all generator checks", "Run data integrity check"],
+      failedToRunLabels: ["Run all Generator checks", "Run data integrity check"],
     };
 
     // WHEN
@@ -153,9 +153,9 @@ describe("bannerText", () => {
 const EXPECTED_RUN_TEXTS: [RunTextScope, string, string, string][] = [
   [
     "GENERATOR",
-    "Run all generator checks",
-    "Runs all generator checks again, not only this one",
-    "Running all generator checks again.",
+    "Run all Generator checks",
+    "Runs all Generator checks again, not only this one",
+    "Running all Generator checks again.",
   ],
   [
     "USER",
@@ -195,9 +195,9 @@ const EXPECTED_RUN_TEXTS: [RunTextScope, string, string, string][] = [
   ],
   [
     "group:generators",
-    "Run all generator checks",
-    "Runs all generator checks again",
-    "Running all generator checks again.",
+    "Run all Generator checks",
+    "Runs all Generator checks again",
+    "Running all Generator checks again.",
   ],
   [
     "group:user",

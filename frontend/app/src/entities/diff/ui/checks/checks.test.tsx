@@ -202,7 +202,7 @@ describe("CI Pipeline tab", () => {
       .toBeVisible();
   });
 
-  test("offers only Run all generator checks in the menu of failed generators", async () => {
+  test("offers only Run all Generator checks in the menu of failed Generators", async () => {
     // GIVEN
     givenValidators([
       generateOtherValidator("CoreGeneratorValidator", {
@@ -219,7 +219,7 @@ describe("CI Pipeline tab", () => {
 
     // THEN
     await expect
-      .element(component.getByRole("menuitem", { name: /^Run all generator checks/ }))
+      .element(component.getByRole("menuitem", { name: /^Run all Generator checks/ }))
       .toBeVisible();
     expect(component.getByRole("menuitem", { name: /^Retry/ }).query()).toBeNull();
     expect(
@@ -823,7 +823,7 @@ describe("CI Pipeline tab", () => {
     await expect
       .element(
         component
-          .getByRole("menuitem", { name: /^Run all generator checks/ })
+          .getByRole("menuitem", { name: /^Run all Generator checks/ })
           .getByText("Wait for the current run to finish")
       )
       .toBeVisible();
