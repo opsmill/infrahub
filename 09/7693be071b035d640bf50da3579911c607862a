@@ -1,0 +1,22 @@
+backend/tests/unit/trigger/test_setup_locks.py
+  s_d2c7f2debccd8a::t_28cdff36ec1f43 13-14,27-29
+  s_d2c7f2debccd8a::t_e8c95a535d70db 1-12,15-26,30-37
+backend/infrahub/trigger/setup.py
+  s_d2c7f2debccd8a::t_450d32f72949f2 1-2,14,51-68,75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "097693be071b035d640bf50da3579911c607862a",
+  "prompts": {},
+  "sessions": {
+    "s_d2c7f2debccd8a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06351a64-8d8f-4b8e-8988-ab6058c44b8f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
