@@ -3028,8 +3028,7 @@ class SchemaBranch:
     def add_hierarchy_node(self) -> list[SchemaDerivation]:
         """Add or update the `parent` and `children` relationships of each node in a hierarchy.
 
-        Returns the relationships it adds and the `peer` it changes, from `parent` or `children` and `hierarchy` of the
-        node.
+        Returns a record for each relationship it adds and for each `peer`, `optional` and `min_count` it changes.
         """
         derivations: list[SchemaDerivation] = []
         for node_name in self.nodes:
@@ -3045,24 +3044,31 @@ class SchemaBranch:
             parent_peer = node.parent or node.hierarchy
             if parent_peer is not None:
                 parent_sources = (node_property_value(kind=node_name, property_name=PARENT_PROPERTY), hierarchy_value)
+                # A node can sit at the top of a tree, without a parent, only when its parent is its own kind or a generic
+                # it inherits.
+                optional = parent_peer in {node_name, node.hierarchy, *node.inherit_from}
+                inherit_from_source = (
+                    inherit_from_value(kind=node_name, generic_kind=parent_peer)
+                    if parent_peer in node.inherit_from
+                    else node_property_value(kind=node_name, property_name=INHERIT_FROM_PROPERTY)
+                )
+                optional_sources = (*parent_sources, inherit_from_source)
                 if "parent" not in node.relationship_names:
                     node.relationships.append(
                         self._get_hierarchy_parent_rel(
-                            peer=parent_peer,
-                            hierarchical=node.hierarchy,
-                            read_only=read_only,
-                            optional=parent_peer in [node_name] + self.generic_names,
+                            peer=parent_peer, hierarchical=node.hierarchy, read_only=read_only, optional=optional
                         )
                     )
                     derivations.append(
                         SchemaDerivation(
                             derived=relationship_value(kind=node_name, relationship_name=HierarchySide.PARENT.value),
-                            sources=parent_sources,
+                            sources=optional_sources,
                         )
                     )
                 else:
                     parent_rel = node.get_relationship(name="parent")
-                    if parent_rel.peer != parent_peer:
+                    retargeted = parent_rel.peer != parent_peer
+                    if retargeted:
                         parent_rel.peer = parent_peer
                         derivations.append(
                             SchemaDerivation(
@@ -3074,6 +3080,27 @@ class SchemaBranch:
                                 sources=parent_sources,
                             )
                         )
+                    # A `parent` that the schema owner wrote keeps its own `optional`.
+                    follows_hierarchy = parent_rel.inherited or retargeted
+                    min_count = 0 if optional else 1
+                    changed_properties: list[str] = []
+                    if follows_hierarchy and parent_rel.optional != optional:
+                        parent_rel.optional = optional
+                        changed_properties.append(OPTIONAL_PROPERTY)
+                    if follows_hierarchy and parent_rel.min_count != min_count:
+                        parent_rel.min_count = min_count
+                        changed_properties.append(MIN_COUNT_PROPERTY)
+                    derivations.extend(
+                        SchemaDerivation(
+                            derived=relationship_value(
+                                kind=node_name,
+                                relationship_name=HierarchySide.PARENT.value,
+                                property_name=property_name,
+                            ),
+                            sources=optional_sources,
+                        )
+                        for property_name in changed_properties
+                    )
 
             children_peer = node.children or node.hierarchy
             if children_peer is not None:

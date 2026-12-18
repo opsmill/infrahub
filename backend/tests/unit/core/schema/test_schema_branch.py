@@ -469,6 +469,212 @@ class TestHierarchySchemaProcessingSetsCorrectPeerAndHierarchical:
         assert parent_rel.peer == parent_rel.hierarchical
 
 
+def _location_generic() -> GenericSchema:
+    return GenericSchema(
+        name="Location",
+        namespace="Testing",
+        hierarchical=True,
+        default_filter="name__value",
+        attributes=[AttributeSchema(name="name", kind="Text", unique=True)],
+    )
+
+
+def _location_node(name: str, parent: str, children: str = "", inherit_from: list[str] | None = None) -> NodeSchema:
+    return NodeSchema(
+        name=name,
+        namespace="Testing",
+        inherit_from=inherit_from or ["TestingLocation"],
+        parent=parent,
+        children=children,
+    )
+
+
+def _non_hierarchical_building_generic() -> GenericSchema:
+    return GenericSchema(
+        name="BuildingGeneric",
+        namespace="Testing",
+        default_filter="name__value",
+        attributes=[AttributeSchema(name="name", kind="Text", unique=True)],
+    )
+
+
+def _building_with_racks() -> NodeSchema:
+    return _location_node(
+        name="Building",
+        parent="",
+        children="TestingRack",
+        inherit_from=["TestingLocation", "TestingBuildingGeneric"],
+    )
+
+
+@dataclass
+class HierarchyParentCase:
+    name: str
+    stages: list[SchemaRoot]
+    """Each stage is loaded on a copy of the branch processed after the previous stage."""
+    kind: str
+
+
+HIERARCHY_MANDATORY_PARENT_CASES = [
+    HierarchyParentCase(
+        name="parent_is_a_non_hierarchical_generic",
+        stages=[
+            SchemaRoot(
+                generics=[_location_generic(), _non_hierarchical_building_generic()],
+                nodes=[_building_with_racks(), _location_node(name="Rack", parent="TestingBuildingGeneric")],
+            )
+        ],
+        kind="TestingRack",
+    ),
+    HierarchyParentCase(
+        name="hierarchical_generic_stored_before_its_nodes",
+        stages=[
+            SchemaRoot(generics=[_location_generic()]),
+            SchemaRoot(
+                nodes=[
+                    _location_node(name="Country", parent="", children="TestingState"),
+                    _location_node(name="State", parent="TestingCountry"),
+                ]
+            ),
+        ],
+        kind="TestingState",
+    ),
+    HierarchyParentCase(
+        name="parent_changed_on_an_existing_node",
+        stages=[
+            SchemaRoot(
+                generics=[_location_generic()],
+                nodes=[
+                    _location_node(name="Country", parent=""),
+                    _location_node(name="State", parent=""),
+                ],
+            ),
+            SchemaRoot(
+                nodes=[
+                    _location_node(name="Country", parent="", children="TestingState"),
+                    _location_node(name="State", parent="TestingCountry"),
+                ]
+            ),
+        ],
+        kind="TestingState",
+    ),
+]
+
+
+def _process_stages(stages: list[SchemaRoot]) -> SchemaBranch:
+    branch = SchemaBranch(cache={}, name="test")
+    branch.load_schema(schema=SchemaRoot(**internal_schema))
+    branch.load_schema(schema=SchemaRoot(**core_models))
+    for index, stage in enumerate(stages):
+        if index:
+            branch = branch.duplicate()
+        branch.load_schema(schema=stage)
+        branch.process()
+    return branch
+
+
+HIERARCHY_OPTIONAL_PARENT_CASES = [
+    HierarchyParentCase(
+        name="root_node",
+        stages=[
+            SchemaRoot(
+                generics=[_location_generic()],
+                nodes=[
+                    _location_node(name="Country", parent="", children="TestingState"),
+                    _location_node(name="State", parent="TestingCountry"),
+                ],
+            )
+        ],
+        kind="TestingCountry",
+    ),
+    HierarchyParentCase(
+        name="parent_is_its_own_kind",
+        stages=[
+            SchemaRoot(
+                generics=[_location_generic()],
+                nodes=[_location_node(name="Area", parent="TestingArea", children="TestingArea")],
+            )
+        ],
+        kind="TestingArea",
+    ),
+    HierarchyParentCase(
+        name="parent_is_a_non_hierarchical_generic_it_inherits",
+        stages=[
+            SchemaRoot(
+                generics=[_location_generic(), _non_hierarchical_building_generic()],
+                nodes=[
+                    _location_node(
+                        name="Building",
+                        parent="TestingBuildingGeneric",
+                        children="TestingBuilding",
+                        inherit_from=["TestingLocation", "TestingBuildingGeneric"],
+                    ),
+                ],
+            )
+        ],
+        kind="TestingBuilding",
+    ),
+    HierarchyParentCase(
+        name="parent_changed_to_the_top_of_the_tree",
+        stages=[
+            SchemaRoot(
+                generics=[_location_generic()],
+                nodes=[
+                    _location_node(name="Country", parent="", children="TestingState"),
+                    _location_node(name="State", parent="TestingCountry"),
+                ],
+            ),
+            SchemaRoot(
+                nodes=[
+                    _location_node(name="Country", parent=""),
+                    _location_node(name="State", parent=""),
+                ]
+            ),
+        ],
+        kind="TestingState",
+    ),
+]
+
+
+class TestHierarchyParentIsMandatoryOrOptional:
+    @pytest.mark.parametrize("case", [pytest.param(c, id=c.name) for c in HIERARCHY_MANDATORY_PARENT_CASES])
+    def test_parent_is_mandatory(self, case: HierarchyParentCase) -> None:
+        branch = _process_stages(stages=case.stages)
+
+        parent_rel = branch.get_node(name=case.kind, duplicate=False).get_relationship(name="parent")
+
+        assert (parent_rel.optional, parent_rel.min_count) == (False, 1)
+
+    @pytest.mark.parametrize(
+        "constraint",
+        [
+            pytest.param({"uniqueness_constraints": [["parent", "name__value"]]}, id="uniqueness_constraints"),
+            pytest.param({"human_friendly_id": ["parent__name__value", "name__value"]}, id="human_friendly_id"),
+        ],
+    )
+    def test_parent_of_a_node_under_a_non_hierarchical_generic_can_be_used_in_a_constraint(
+        self, constraint: dict[str, list[list[str]] | list[str]]
+    ) -> None:
+        rack = _location_node(name="Rack", parent="TestingBuildingGeneric").model_copy(update=constraint)
+        stage = SchemaRoot(
+            generics=[_location_generic(), _non_hierarchical_building_generic()],
+            nodes=[_building_with_racks(), rack],
+        )
+
+        branch = _process_stages(stages=[stage])
+
+        parent_rel = branch.get_node(name="TestingRack", duplicate=False).get_relationship(name="parent")
+        assert (parent_rel.optional, parent_rel.min_count) == (False, 1)
+
+    @pytest.mark.parametrize("case", [pytest.param(c, id=c.name) for c in HIERARCHY_OPTIONAL_PARENT_CASES])
+    def test_parent_is_optional(self, case: HierarchyParentCase) -> None:
+        branch = _process_stages(stages=case.stages)
+
+        parent_rel = branch.get_node(name=case.kind, duplicate=False).get_relationship(name="parent")
+
+        assert (parent_rel.optional, parent_rel.min_count) == (True, 0)
+
+
 def _processed_profile_schema_branch(cross_relationship_hfid: bool) -> SchemaBranch:
     schema_branch = SchemaBranch(cache={}, name="test")
     schema_branch.load_schema(schema=build_profile_schema(cross_relationship_hfid=cross_relationship_hfid))
