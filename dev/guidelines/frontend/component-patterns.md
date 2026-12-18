@@ -121,6 +121,31 @@ For mutation-based components, check states in this order:
 3. `isSuccess` - success state
 4. Default - initial state
 
+### A failed refetch keeps the data
+
+Render a query's error state only when the query has no data. A failed refetch keeps `data` and sets
+`error`, so blocks that each check one flag show the error next to the old rows, or next to the empty
+state. Keep the rows, and show a notice with a retry while `isRefetchError` is true.
+
+```tsx
+// ❌ Bad: after a failed refetch, the error and the old rows render together
+{error && <Error />}
+{data && <Rows rows={data} />}
+
+// ✅ Good: the error replaces the content only when nothing was loaded
+if (isPending) return <Loading />;
+if (!data) return <Error />;
+
+return (
+  <Col>
+    {isRefetchError && <RefreshFailed onRetry={() => refetch()} />}
+    <Rows rows={data} />
+  </Col>
+);
+```
+
+`PagedTableCard` follows this order for server-paged tables.
+
 ### Inactive states: dim, don't disable
 
 A state that only *looks* inactive (nothing to act on, but the tooltip still explains it) keeps the
