@@ -76,6 +76,14 @@ branch, or neither.
 | Other branches only | You can edit {field} in any branch except the default branch. Switch to a branch from the branch selector to edit it. |
 | The default branch only | You can edit {field} only in the default branch. Switch to it from the branch selector to edit it. |
 
+On a merged branch, or a branch that needs a rebase, Infrahub returns `DENY` for every role. The sentence then comes
+from the branch status, and the "All permissions" rows are hidden:
+
+| Branch status | Sentence |
+| --- | --- |
+| `MERGED` | This branch is merged, so you can no longer edit {field} in it. |
+| `NEED_REBASE` | This branch needs a rebase. Rebase it to edit {field}. |
+
 "All permissions" rows: "Read" (always Yes), "Edit in the default branch" (`allowsEditInDefaultBranch`), "Edit in other
 branches" (`allowsEditInOtherBranches`), the same on every branch. The lock button is named
 "Why can't I edit {field}?".

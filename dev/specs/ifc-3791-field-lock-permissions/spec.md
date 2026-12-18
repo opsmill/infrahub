@@ -66,6 +66,8 @@ permission of the role.
   an IP address, shows no lock, whatever the permission of the user.
 - **Field without a permission**: When Infrahub returns no permission for a field, the field shows no lock.
 - **Relationship with several peers**: The row shows one lock for the relationship, as it shows one info button.
+- **Merged branch, or branch that needs a rebase**: Infrahub refuses every edit on these branches, for every role
+  including administrators, so every editable field shows its lock. The reason is the branch, not a permission (FR-009).
 - **Page fails to load**: The page shows its existing error. The lock has no error state of its own, because its
   permissions load with the page.
 
@@ -103,6 +105,9 @@ permission of the role.
 
   The rows MUST be the same on every branch, with no mark for the branch the user is on: the sentence above them
   already says where the user can edit.
+- **FR-009**: On a merged branch, the sentence MUST be "This branch is merged, so you can no longer edit {field} in
+  it." On a branch that needs a rebase, it MUST be "This branch needs a rebase. Rebase it to edit {field}." In both
+  cases the popover MUST NOT show the "All permissions" button, because Infrahub refuses the edit for every role.
 
 #### Loading
 

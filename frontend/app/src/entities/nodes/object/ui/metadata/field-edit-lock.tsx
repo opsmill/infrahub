@@ -1,11 +1,13 @@
 import { Button, Popover, PopoverTrigger } from "@infrahub/ui";
 import { CheckIcon, ChevronDownIcon, LockIcon, XIcon } from "lucide-react";
+import type React from "react";
 import {
   Button as AriaButton,
   Disclosure as AriaDisclosure,
   DisclosurePanel as AriaDisclosurePanel,
 } from "react-aria-components";
 
+import { BranchStatus } from "@/shared/api/graphql/generated/types";
 import { Col, Row } from "@/shared/components/container";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
@@ -55,15 +57,51 @@ export function FieldEditLock({ fieldSchema, fieldData }: FieldEditLockProps) {
       </Button>
 
       <Popover className="w-72 text-xs">
-        <Col className="gap-1 p-3">
-          <div className="font-semibold">Read only</div>
-          <p className="text-foreground-muted">
-            <LockReason fieldLabel={fieldLabel} decision={permissions.edit} />
-          </p>
-        </Col>
-        <AllPermissions decision={permissions.edit} />
+        <LockDetails
+          fieldLabel={fieldLabel}
+          decision={permissions.edit}
+          branchStatus={currentBranch.status}
+        />
       </Popover>
     </PopoverTrigger>
+  );
+}
+
+interface LockDetailsProps {
+  fieldLabel: string;
+  decision: PermissionDecisionData;
+  branchStatus: BranchStatus;
+}
+
+// Infrahub refuses every edit on these branches whatever the role, so the permission rows would be wrong.
+function LockDetails({ fieldLabel, decision, branchStatus }: LockDetailsProps) {
+  switch (branchStatus) {
+    case BranchStatus.MERGED:
+      return (
+        <LockSummary>
+          This branch is merged, so you can no longer edit {fieldLabel} in it.
+        </LockSummary>
+      );
+    case BranchStatus.NEED_REBASE:
+      return <LockSummary>This branch needs a rebase. Rebase it to edit {fieldLabel}.</LockSummary>;
+    default:
+      return (
+        <>
+          <LockSummary>
+            <LockReason fieldLabel={fieldLabel} decision={decision} />
+          </LockSummary>
+          <AllPermissions decision={decision} />
+        </>
+      );
+  }
+}
+
+function LockSummary({ children }: { children: React.ReactNode }) {
+  return (
+    <Col className="gap-1 p-3">
+      <div className="font-semibold">Read only</div>
+      <p className="text-foreground-muted">{children}</p>
+    </Col>
   );
 }
 

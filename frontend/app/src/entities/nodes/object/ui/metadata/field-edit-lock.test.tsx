@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { BranchStatus } from "@/shared/api/graphql/generated/types";
+
 import { BranchContext } from "@/entities/branches/ui/branches-provider";
 import type { FieldPermissions } from "@/entities/nodes/object/domain/model/node";
 import type { PermissionDecisionData } from "@/entities/permission/domain/model/permission";
@@ -15,13 +17,19 @@ interface RenderLockParams {
   permissions: FieldPermissions["permissions"];
   isDefaultBranch: boolean;
   isReadOnly?: boolean;
+  branchStatus?: BranchStatus;
 }
 
-const renderLock = ({ permissions, isDefaultBranch, isReadOnly = false }: RenderLockParams) =>
+const renderLock = ({
+  permissions,
+  isDefaultBranch,
+  isReadOnly = false,
+  branchStatus = BranchStatus.OPEN,
+}: RenderLockParams) =>
   render(
     <BranchContext
       value={{
-        currentBranch: generateBranch({ is_default: isDefaultBranch }),
+        currentBranch: generateBranch({ is_default: isDefaultBranch, status: branchStatus }),
         setCurrentBranch: () => {},
       }}
     >
@@ -203,4 +211,29 @@ describe("FieldEditLock", () => {
     // THEN
     await expect.element(component.getByText("Read only", { exact: true })).toBeVisible();
   });
+
+  it.each([
+    [BranchStatus.MERGED, "This branch is merged, so you can no longer edit Description in it."],
+    [BranchStatus.NEED_REBASE, "This branch needs a rebase. Rebase it to edit Description."],
+  ])(
+    "gives the branch as the reason when the branch is %s, without the permission rows",
+    async (branchStatus, reason) => {
+      // GIVEN
+      const component = await renderLock({
+        permissions: { edit: "DENY" },
+        isDefaultBranch: false,
+        branchStatus,
+      });
+
+      // WHEN
+      await component.getByRole("button", { name: LOCK_NAME }).click();
+
+      // THEN
+      await expect.element(component.getByText("Read only", { exact: true })).toBeVisible();
+      await expect.element(component.getByText(reason)).toBeVisible();
+      await expect
+        .element(component.getByRole("button", { name: "All permissions" }))
+        .not.toBeInTheDocument();
+    }
+  );
 });
