@@ -44,7 +44,7 @@ function toOrigin({ origin, origin_node }: OwnershipResponse): OwnershipOrigin |
     case OwnerOrigin.PARENT:
       return { from: "parent", node };
     case OwnerOrigin.OBJECT:
-      throw new Error(`A node cannot take its owners from the origin ${origin}`);
+      return { from: "object" };
   }
 }
 
@@ -56,7 +56,7 @@ function toOwnership(ownership: OwnershipResponse): Ownership {
   return { status: "owners", origin, owners: toMetadataNodes(ownership.owners) };
 }
 
-function toDataLineage({ ownership, sources }: DataLineageResponse): DataLineage {
+export function toDataLineage({ ownership, sources }: DataLineageResponse): DataLineage {
   return { ownership: ownership && toOwnership(ownership), sources: toMetadataNodes(sources) };
 }
 

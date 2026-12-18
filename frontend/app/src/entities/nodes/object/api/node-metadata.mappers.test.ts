@@ -196,7 +196,7 @@ describe("mapToNodeMetadata", () => {
     });
   });
 
-  it("refuses the origin that only a field can have", () => {
+  it("maps the OBJECT origin to the object origin, without its node", () => {
     // GIVEN
     const nodeMetadata = response({
       origin: OwnerOrigin.OBJECT,
@@ -205,10 +205,14 @@ describe("mapToNodeMetadata", () => {
     });
 
     // WHEN
-    const map = () => mapToNodeMetadata(nodeMetadata);
+    const metadata = mapToNodeMetadata(nodeMetadata);
 
     // THEN
-    expect(map).toThrow("OBJECT");
+    expect(metadata.ownership).toEqual({
+      status: "owners",
+      origin: { from: "object" },
+      owners: { nodes: [expect.objectContaining({ id: "group-netops" })], deletedCount: 0 },
+    });
   });
 
   it("keeps the sources in the order Infrahub returns them and counts the deleted ones", () => {

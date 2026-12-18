@@ -5,7 +5,31 @@ import { nodeCoreFragment } from "@/shared/api/graphql/fragments";
 import { addAttributesToRequest, addRelationshipsToRequest } from "@/shared/api/graphql/utils";
 import type { ContextParams } from "@/shared/api/types";
 
+import type { DataLineageResponse } from "@/entities/nodes/object/api/get-node-metadata-from-api";
+import type {
+  NodeAttribute,
+  NodeAttributeMetadata,
+  NodeCore,
+  NodeCorePropertyValue,
+  NodeRelationshipWithMetadata,
+} from "@/entities/nodes/object/domain/model/node";
 import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
+
+export interface NodeAttributeWithMetadataResponse
+  extends NodeAttribute,
+    NodeAttributeMetadata,
+    DataLineageResponse {}
+
+export type NodeObjectWithMetadataResponse = NodeCore &
+  Record<
+    string,
+    NodeAttributeWithMetadataResponse | NodeRelationshipWithMetadata | NodeCorePropertyValue
+  >;
+
+type GetObjectResponse = Record<
+  string,
+  { edges: Array<{ node: NodeObjectWithMetadataResponse }> } | undefined
+>;
 
 interface GetObjectQueryParams {
   schemaKind: string;
@@ -59,7 +83,7 @@ export async function getObjectFromApi({
   branchName,
   atDate,
 }: GetObjectFromApiParams) {
-  return graphqlClient.query({
+  return graphqlClient.query<GetObjectResponse>({
     query: getObjectQuery({
       schemaKind,
       attributes,

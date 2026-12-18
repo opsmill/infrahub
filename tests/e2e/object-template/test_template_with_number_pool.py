@@ -90,4 +90,6 @@ class TestTemplateWithNumberPool:
         await admin_page.get_by_role("link", name="patch-panel-from-pool-template").click()
         await expect(admin_page.get_by_text("Module Capacity100")).to_be_visible()
         await admin_page.get_by_role("definition").filter(has_text="100").get_by_test_id("view-metadata-button").click()
-        await expect(admin_page.get_by_role("cell", name="module capacity pool")).to_be_visible()
+        await expect(
+            admin_page.get_by_test_id("metadata-tooltip").get_by_role("link", name="module capacity pool")
+        ).to_be_visible()
