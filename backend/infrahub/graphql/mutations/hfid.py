@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from graphene import Boolean, InputObjectType, List, Mutation, NonNull, String
+from graphene import Boolean, Field, InputObjectType, List, Mutation, NonNull, String
 
 from infrahub.core.account import ObjectPermission
 from infrahub.core.constants import GlobalPermissions, PermissionAction, PermissionDecision
@@ -10,11 +10,15 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.registry import registry
 from infrahub.database import retry_db_transaction
 from infrahub.events import EventMeta
+from infrahub.events.affected_nodes import AffectedNodesBuilder
 from infrahub.events.constants import NodeMutationOrigin
 from infrahub.events.node_action import NodeUpdatedEvent
 from infrahub.exceptions import NodeNotFoundError, ValidationError
 from infrahub.graphql.context import apply_external_context
+from infrahub.graphql.field_extractor import extract_graphql_fields
+from infrahub.graphql.mutations.report import MutationReporter, RequestedNodeOutcome, selected_report_fields
 from infrahub.graphql.types.context import ContextInput
+from infrahub.graphql.types.mutation_report import InfrahubNodeMutationAction, report_to_payload
 from infrahub.log import get_log_data
 from infrahub.permissions import define_global_permission_from_branch
 from infrahub.worker import WORKER_IDENTITY
@@ -37,6 +41,7 @@ class UpdateHFID(Mutation):
         context = ContextInput(required=False)
 
     ok = Boolean()
+    action = Field(InfrahubNodeMutationAction)
 
     @classmethod
     @retry_db_transaction(name="update_hfid")
@@ -48,6 +53,8 @@ class UpdateHFID(Mutation):
         context: ContextInput | None = None,
     ) -> UpdateHFID:
         graphql_context: GraphqlContext = info.context
+        reporter = MutationReporter(affected_nodes_source=AffectedNodesBuilder())
+        selected = selected_report_fields(fields=extract_graphql_fields(info=info))
         node_schema = registry.schema.get_node_schema(
             name=str(data.kind), branch=graphql_context.branch.name, duplicate=False
         )
@@ -97,7 +104,9 @@ class UpdateHFID(Mutation):
             )
 
         existing = await target_node.get_hfid(db=graphql_context.db) if target_node.has_human_friendly_id() else None
+        outcome = RequestedNodeOutcome.UNCHANGED
         if updated_hfid != existing:
+            outcome = RequestedNodeOutcome.UPDATED
             await target_node.set_human_friendly_id(value=updated_hfid)
 
             async with graphql_context.db.start_transaction() as dbt:
@@ -122,6 +131,7 @@ class UpdateHFID(Mutation):
             )
             await graphql_context.active_service.event.send(event=event)
 
-        result: dict[str, Any] = {"ok": True}
+        report = reporter.report(selected=selected, outcome=outcome, events=None, known_changelogs=[])
+        result: dict[str, Any] = {"ok": True, "action": report_to_payload(report=report)["action"]}
 
         return cls(**result)
