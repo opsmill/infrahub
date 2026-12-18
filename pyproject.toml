@@ -429,6 +429,8 @@ exclude = [
     "dist",
     "examples",
     ".specify",
+    "dev/specs/**",
+    "python_sdk",
 ]
 
 
