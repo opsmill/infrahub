@@ -56,6 +56,8 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
 
+
+pytestmark = pytest.mark.neo4j
 SHARED_SERIAL = 8500
 """One serial on two widgets, so de-duplication points both attributes at a single value vertex."""
 
