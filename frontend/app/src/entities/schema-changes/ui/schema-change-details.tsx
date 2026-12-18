@@ -142,7 +142,7 @@ export function SchemaChangeDetails({
           resultOnMain?.result && onMainStep
             ? {
                 branchName: change.branch,
-                mainBranchName: resultOnMain.mainBranchName,
+                targetLabel: resultOnMain.mainBranchName,
                 resultId: resultOnMain.result.id,
                 step: onMainStep,
               }

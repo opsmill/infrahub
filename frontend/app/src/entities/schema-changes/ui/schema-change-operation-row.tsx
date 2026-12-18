@@ -8,6 +8,7 @@ import { getOffset } from "@/shared/utils/table-pagination";
 
 import type {
   SchemaChangeImpact,
+  SchemaChangeOperation,
   SchemaChangeOperationWithMigrationCount,
 } from "@/entities/schema-changes/domain/model/schema-change";
 import type { OperationEffect } from "@/entities/schema-changes/domain/model/schema-operation-effect";
@@ -17,8 +18,8 @@ import {
   getOperationTitle,
 } from "@/entities/schema-changes/domain/rules/schema-operation";
 import {
-  type OnMainLocation,
-  OperationOnMainDetails,
+  MergeOperationDetails,
+  type MergeOperationLocation,
 } from "@/entities/schema-changes/ui/operation-on-main";
 import { useGetSchemaChangeOperationMigrations } from "@/entities/schema-changes/ui/queries/get-schema-change-operation-migrations.query";
 import { SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
@@ -72,7 +73,7 @@ function OperationMigrations({ schemaChangeId, operation }: OperationMigrationsP
 interface SchemaChangeOperationRowProps {
   schemaChangeId: string;
   /** The merge check of the revision, which says what the merge would do with the operation; null when the view shows none. */
-  onMainLocation: OnMainLocation | null;
+  onMainLocation: MergeOperationLocation | null;
   operation: SchemaChangeOperationWithMigrationCount;
   effect: OperationEffect;
   tense: EffectTense;
@@ -91,7 +92,6 @@ export function SchemaChangeOperationRow({
   isOpen,
   onToggle,
 }: SchemaChangeOperationRowProps) {
-  const panelId = `schema-change-operation-${operation.position}`;
   const migrationCount = operation.migration_count;
   // The effect at the end of the row already counts the migrations, except a failure or a planned effect.
   const isMigrationCountApart = tense === "PLANNED" || effect === "FAILED";
@@ -99,9 +99,63 @@ export function SchemaChangeOperationRow({
     ? getOperationOnMain(onMainLocation.step, operation.position)
     : null;
   const onMainWords =
-    onMain && onMainLocation ? getOperationOnMainText(onMain, onMainLocation.mainBranchName) : null;
+    onMain && onMainLocation ? getOperationOnMainText(onMain, onMainLocation.targetLabel) : null;
   const isInvalid = tense === "PLANNED" && !!findInvalidOperation(operation, impact);
 
+  return (
+    <OperationRowFrame
+      operation={operation}
+      isOpen={isOpen}
+      onToggle={onToggle}
+      migrationCount={isMigrationCountApart ? migrationCount : 0}
+      isInvalid={isInvalid}
+      outcome={
+        <>
+          <span className={EFFECT_TEXT[effect]}>
+            {tense === "PLANNED"
+              ? getPlannedEffectWords(effect, operation, impact)
+              : getEffectWords(effect, migrationCount)}
+          </span>
+          {onMainWords && (
+            <span className={classNames("text-xs", onMainWords.className)}>{onMainWords.text}</span>
+          )}
+        </>
+      }
+    >
+      {migrationCount === 0 ? (
+        <p className="text-foreground-muted text-sm">
+          No migration: this operation changes the schema only, and the data stays as it is.
+        </p>
+      ) : (
+        <OperationMigrations schemaChangeId={schemaChangeId} operation={operation} />
+      )}
+      {onMain && onMainLocation && (
+        <MergeOperationDetails location={onMainLocation} result={onMain} operation={operation} />
+      )}
+    </OperationRowFrame>
+  );
+}
+
+interface OperationRowFrameProps {
+  operation: SchemaChangeOperation;
+  isOpen: boolean;
+  onToggle: () => void;
+  migrationCount: number;
+  isInvalid?: boolean;
+  outcome: React.ReactNode;
+  children: React.ReactNode;
+}
+
+export function OperationRowFrame({
+  operation,
+  isOpen,
+  onToggle,
+  migrationCount,
+  isInvalid,
+  outcome,
+  children,
+}: OperationRowFrameProps) {
+  const panelId = `schema-change-operation-${operation.position}`;
   return (
     <li>
       <button
@@ -124,9 +178,7 @@ export function SchemaChangeOperationRow({
           <span className="break-words">{getOperationTitle(operation)}</span>
           <span className="text-foreground-muted text-xs">
             <span className="wrap-anywhere font-mono">{getOperationPath(operation)}</span>
-            {isMigrationCountApart && migrationCount > 0 && (
-              <> · {pluralize(migrationCount, "migration")}</>
-            )}
+            {migrationCount > 0 && <> · {pluralize(migrationCount, "migration")}</>}
           </span>
           <SchemaChangeOperationDiffInline operation={operation} />
         </span>
@@ -137,14 +189,7 @@ export function SchemaChangeOperationRow({
             isInvalid ? "max-w-xs text-pretty" : "shrink-0"
           )}
         >
-          <span className={EFFECT_TEXT[effect]}>
-            {tense === "PLANNED"
-              ? getPlannedEffectWords(effect, operation, impact)
-              : getEffectWords(effect, migrationCount)}
-          </span>
-          {onMainWords && (
-            <span className={classNames("text-xs", onMainWords.className)}>{onMainWords.text}</span>
-          )}
+          {outcome}
         </span>
       </button>
 
@@ -154,20 +199,7 @@ export function SchemaChangeOperationRow({
           className="flex flex-col gap-4 border-t bg-content-muted px-3 py-4 sm:pl-10"
         >
           <SchemaChangeOperationDiff operation={operation} />
-          {migrationCount === 0 ? (
-            <p className="text-foreground-muted text-sm">
-              No migration: this operation changes the schema only, and the data stays as it is.
-            </p>
-          ) : (
-            <OperationMigrations schemaChangeId={schemaChangeId} operation={operation} />
-          )}
-          {onMain && onMainLocation && (
-            <OperationOnMainDetails
-              location={onMainLocation}
-              onMain={onMain}
-              operation={operation}
-            />
-          )}
+          {children}
         </div>
       )}
     </li>

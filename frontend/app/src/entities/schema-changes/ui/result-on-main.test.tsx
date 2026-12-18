@@ -1135,18 +1135,97 @@ describe("the result of the merge into the default branch", () => {
       .toMatchTextContent(
         "Passes on this branch's objects · 1 migration · would change 120 objects"
       );
+    await expect.element(article.getByRole("heading", { name: /Would change data/ })).toBeVisible();
+    await expect.element(article.getByRole("heading", { name: /No data change/ })).toBeVisible();
     await expect
-      .element(article.getByRole("heading", { name: "Migrations on this branch's objects" }))
-      .toBeVisible();
+      .element(article.getByRole("button", { name: new RegExp(OPERATION_TITLE) }))
+      .toMatchTextContent("would change 120 objects");
+  });
+
+  test("keeps unassigned migrations visible and avoids zero counts when a page is missing", async () => {
+    // GIVEN
+    mockResult(
+      generateBeforeMergeResultWire({}, [
+        generateMainOnBranchStepWire({
+          migrations: {
+            count: 2,
+            edges: [{ node: generateBeforeMergeMigrationWire({ causes: [] }) }],
+          },
+        }),
+      ])
+    );
+    const component = await renderBranchTab();
+    await component.getByRole("button", { name: "View in the history" }).click();
+    const article = component.getByRole("article");
+    const group = article.getByRole("region", { name: /Incomplete result/ });
+
+    // WHEN
+    await group.getByRole("button", { name: new RegExp(OPERATION_TITLE) }).click();
+
+    // THEN
+    await expect.element(group.getByText("Only part of this check is available.")).toBeVisible();
+    expect(group.getByText(/no migration|0 migrations/i).elements()).toHaveLength(0);
     await expect
       .element(article.getByText("would change 120 objects of InfraDevice"))
       .toBeVisible();
+    await expect.element(article.getByText("1 more migration not shown")).toBeVisible();
+  });
+
+  test("folds the group again after selecting a change from main", async () => {
+    // GIVEN
+    mockResult(generateBeforeMergeResultWire({}, [generateMainOnBranchStepWire()]));
+    const component = await renderBranchTab();
+    await component.getByRole("button", { name: "View in the history" }).click();
+    const groupButton = component
+      .getByRole("complementary")
+      .getByRole("button", { name: /^From main/ });
 
     // WHEN
     await groupButton.click();
 
     // THEN
     await expect.element(groupButton).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("reads operations from the named default branch but shows only the migrations planned on the proposed change's branch", async () => {
+    // GIVEN
+    vi.mocked(useDefaultBranch).mockReturnValue(
+      generateBranch({ name: "trunk", is_default: true })
+    );
+    mockResult(
+      generateBeforeMergeResultWire({}, [
+        generateMainOnBranchStepWire({
+          schema_change: { id: "main-change-7", branch: "trunk", version: 7 },
+        }),
+        generateBeforeMergeStepWire({ position: 1 }),
+      ])
+    );
+    vi.mocked(getSchemaChangeOperationsFromApi).mockImplementation(async ({ schemaChangeId }) =>
+      generateOperationsApiResult(schemaChangeId, [
+        generateOperationWire({ position: 0 }, 3, ["APPLIED"]),
+      ])
+    );
+    const component = await renderProposedChangeTab();
+    await component.getByRole("button", { name: "View in the history" }).click();
+    const article = component.getByRole("article");
+    const operations = article.getByRole("region", { name: /1 operation on the branch's objects/ });
+    const row = operations.getByRole("button", { name: new RegExp(OPERATION_TITLE) });
+
+    // WHEN
+    await row.click();
+
+    // THEN
+    expect(getSchemaChangeOperationsFromApi).toHaveBeenCalledWith(
+      expect.objectContaining({ branchName: "trunk", schemaChangeId: "main-change-7" })
+    );
+    await expect.element(row).toMatchTextContent("1 migration");
+    await expect
+      .element(operations.getByRole("heading", { name: /Migrations on the branch's objects/ }))
+      .toBeVisible();
+    await expect
+      .element(operations.getByText("would change 120 objects of InfraDevice"))
+      .toBeVisible();
+    expect(operations.getByText(/on trunk/i).elements()).toHaveLength(0);
   });
 
   test("says where the merge stops on the default branch, named as it is, and on the branch, and how many schema changes after each are not checked", async () => {
