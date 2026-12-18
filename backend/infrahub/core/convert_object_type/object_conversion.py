@@ -266,7 +266,7 @@ async def convert_object_type(
         db=db,
         branch=branch,
         schema=target_schema,
-        owner_write=OwnerStatesWrite(owner_states=owner_states, user_id=user_id),
+        owner_write=OwnerStatesWrite(owner_states=owner_states, user_id=user_id, copied=True),
         change_check=change_check,
     )
 

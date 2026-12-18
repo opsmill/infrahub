@@ -872,7 +872,7 @@ async def _do_create_node(
         )
         if _has_profiles_set(node=obj):
             await _apply_profiles_before_create(db=db, node=obj, profiles_applier=profiles_applier)
-        if owner_write:
+        if owner_write and not owner_write.copied:
             await profiles_applier.check_sent_sources(node=obj, owner_states=owner_write.owner_states)
         # The owners get the time of the save, but the components do not, because a pool can create their peers later.
         saved_at = Timestamp(at)

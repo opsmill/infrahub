@@ -35,6 +35,8 @@ class OwnerStatesWrite:
 
     owner_states: Mapping[HolderKey, StoredOwnerState]
     user_id: str
+    copied: bool = False
+    """The states are the stored lists of another node, so they need no check against the profiles of the new node."""
 
 
 class OwnershipWriter:
