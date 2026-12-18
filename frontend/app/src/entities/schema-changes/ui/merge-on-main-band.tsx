@@ -199,6 +199,10 @@ function MergeOutcomes({ result, branchName, mainBranchName }: OutcomesProps) {
         <EmptyMergeOutcomeBar message="Could not load all branch operations for this check." />
       );
     }
+    if (result.out_of_date)
+      return (
+        <EmptyMergeOutcomeBar message="The last check is out of date. Current merge outcomes have not been calculated." />
+      );
     if (result.refusals.length > 0)
       return (
         <EmptyMergeOutcomeBar message="The merge was refused before any branch operations were counted." />
@@ -573,28 +577,35 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
           </>
         }
       />
-      {notices.length > 0 && (
-        <ul aria-label="Notices" className="flex flex-col gap-1.5">
-          {notices.map(({ key, ...notice }) => (
-            <BandNotice key={key} {...notice} />
-          ))}
-        </ul>
-      )}
-      <OutcomeSummary main={main}>
-        {result && isDone ? (
-          <MergeOutcomes result={result} branchName={branchName} mainBranchName={main} />
-        ) : (
-          <EmptyMergeOutcomeBar
-            message={
-              isChecking
-                ? "Operation counts appear when the check finishes."
-                : result
-                  ? "The check failed. A completed check shows the operations grouped by outcome."
-                  : "Check the merge to see how the branch’s schema operations would affect data."
-            }
-          />
+      <div
+        className={classNames(
+          "grid min-w-0 items-start gap-3",
+          notices.length > 0 && "lg:grid-cols-2 lg:gap-8"
         )}
-      </OutcomeSummary>
+      >
+        {notices.length > 0 && (
+          <ul aria-label="Notices" className="flex flex-col gap-1.5">
+            {notices.map(({ key, ...notice }) => (
+              <BandNotice key={key} {...notice} />
+            ))}
+          </ul>
+        )}
+        <OutcomeSummary main={main}>
+          {result && isDone ? (
+            <MergeOutcomes result={result} branchName={branchName} mainBranchName={main} />
+          ) : (
+            <EmptyMergeOutcomeBar
+              message={
+                isChecking
+                  ? "Operation counts appear when the check finishes."
+                  : result
+                    ? "The check failed. A completed check shows the operations grouped by outcome."
+                    : "Check the merge to see how the branch’s schema operations would affect data."
+              }
+            />
+          )}
+        </OutcomeSummary>
+      </div>
       <MergeSteps
         result={result}
         mainBranchName={main}

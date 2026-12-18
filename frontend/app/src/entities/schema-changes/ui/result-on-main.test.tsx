@@ -629,6 +629,18 @@ describe("the result of the merge into the default branch", () => {
     await expect.element(band.getByText(message)).toBeVisible();
   });
 
+  test("explains an empty bar when the stored check is out of date", async () => {
+    mockResult(generateBeforeMergeResultWire({ out_of_date: true }, []));
+    const component = await renderProposedChangeTab();
+    await expect
+      .element(
+        component.getByText(
+          "The last check is out of date. Current merge outcomes have not been calculated."
+        )
+      )
+      .toBeVisible();
+  });
+
   test("counts the operations of the merge by their outcome on the default branch", async () => {
     // GIVEN
     mockResult(
