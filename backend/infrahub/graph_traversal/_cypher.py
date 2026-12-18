@@ -37,6 +37,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
+from infrahub import config
+from infrahub.constants.database import DatabaseType
 from infrahub.core.constants import GLOBAL_BRANCH_NAME
 from infrahub.core.timestamp import Timestamp
 from infrahub.graph_traversal.planning.models import Plan, TerminalById
@@ -315,9 +317,8 @@ RETURN collect(DISTINCT b.uuid) AS frontier
 _CANONICAL_JOIN = """
 %(source_match)s%(target_match)s
 WITH source, target
-MATCH lpath = (source) %(left_unit)s{%(left_len)d} (mid:Node)
-WHERE mid.uuid IN $tier_middles
-MATCH rpath = (mid) %(right_unit)s{%(right_len)d} (target)
+%(left_match)s
+%(right_match)s
 WITH source, lpath, rpath
 WITH
     source.uuid AS start_node_uuid,
@@ -347,7 +348,7 @@ RETURN start_node_uuid, start_node_kind, hops, depth
 _DIRECT_JOIN = """
 %(source_match)s%(target_match)s
 WITH source, target
-MATCH rpath = (source) %(right_unit)s{%(right_len)d} (target)
+%(right_match)s
 WITH source, rpath
 WITH
     source.uuid AS start_node_uuid,
@@ -378,7 +379,7 @@ RETURN start_node_uuid, start_node_kind, hops, depth
 # mid→target for the right).
 _HALF_FROM_SOURCE = """
 %(source_match)s
-MATCH lpath = (source) %(unit)s{%(length)d} (mid:Node)
+%(match)s
 WITH [i IN range(0, %(last)d) | {
         relationship_identifier: nodes(lpath)[i * 2 + 1].name,
         uuid: nodes(lpath)[i * 2 + 2].uuid,
@@ -403,7 +404,7 @@ CALL (middle_uuid) {
 }
 WITH m, target
 WHERE part_of.status = "active"
-MATCH rpath = (m) %(unit)s{%(length)d} (target)
+%(match)s
 WITH m, [i IN range(0, %(last)d) | {
         relationship_identifier: nodes(rpath)[i * 2 + 1].name,
         uuid: nodes(rpath)[i * 2 + 2].uuid,
@@ -644,7 +645,7 @@ class GraphTraversalCypherRenderer:
             raise ValueError(f"left_len must be >= 0, got {left_len}")
 
         at = at if at is not None else Timestamp()
-        right_unit = self._join_unit(_QppVars(start="c", edge_in="si", rel="srel", edge_out="so", end="d"))
+        right_qpp = _QppVars(start="c", edge_in="si", rel="srel", edge_out="so", end="d")
         depth = left_len + right_len
         params: dict[str, Any] = {
             **self._base_params(source_id=source_id, at=at),
@@ -656,20 +657,29 @@ class GraphTraversalCypherRenderer:
             text = _DIRECT_JOIN % {
                 "source_match": _SOURCE_MATCH,
                 "target_match": _TARGET_BY_ID_MATCH,
-                "right_unit": right_unit,
-                "right_len": right_len,
+                "right_match": self._path_match(
+                    path_var="rpath", start_var="source", qpp=right_qpp, length=right_len, end_var="target"
+                ),
                 "right_last": right_len - 1,
                 "depth": depth,
             }
         else:
-            left_unit = self._join_unit(_QppVars(start="a", edge_in="ri", rel="relx", edge_out="ro", end="b"))
+            left_qpp = _QppVars(start="a", edge_in="ri", rel="relx", edge_out="ro", end="b")
             text = _CANONICAL_JOIN % {
                 "source_match": _SOURCE_MATCH,
                 "target_match": _TARGET_BY_ID_MATCH,
-                "left_unit": left_unit,
-                "right_unit": right_unit,
-                "left_len": left_len,
-                "right_len": right_len,
+                "left_match": self._path_match(
+                    path_var="lpath",
+                    start_var="source",
+                    qpp=left_qpp,
+                    length=left_len,
+                    end_var="mid",
+                    end_label="Node",
+                    end_where="mid.uuid IN $tier_middles",
+                ),
+                "right_match": self._path_match(
+                    path_var="rpath", start_var="mid", qpp=right_qpp, length=right_len, end_var="target"
+                ),
                 "left_last": left_len - 1,
                 "right_last": right_len - 1,
                 "depth": depth,
@@ -693,8 +703,11 @@ class GraphTraversalCypherRenderer:
         if length < 1:
             raise ValueError(f"length must be >= 1, got {length}")
         at = at if at is not None else Timestamp()
-        unit = self._join_unit(_QppVars(start="a", edge_in="ri", rel="relx", edge_out="ro", end="b"))
-        text = _HALF_FROM_SOURCE % {"source_match": _SOURCE_MATCH, "unit": unit, "length": length, "last": length - 1}
+        qpp = _QppVars(start="a", edge_in="ri", rel="relx", edge_out="ro", end="b")
+        match = self._path_match(
+            path_var="lpath", start_var="source", qpp=qpp, length=length, end_var="mid", end_label="Node"
+        )
+        text = _HALF_FROM_SOURCE % {"source_match": _SOURCE_MATCH, "match": match, "last": length - 1}
         params: dict[str, Any] = {
             **self._base_params(source_id=source_id, at=at),
             "legal_triples": _legal_triples(plan),
@@ -727,11 +740,10 @@ class GraphTraversalCypherRenderer:
         if length < 1:
             raise ValueError(f"length must be >= 1, got {length}")
         at = at if at is not None else Timestamp()
-        unit = self._join_unit(_QppVars(start="c", edge_in="si", rel="srel", edge_out="so", end="d"))
+        qpp = _QppVars(start="c", edge_in="si", rel="srel", edge_out="so", end="d")
         text = _HALF_TO_TARGET % {
             "target_match": _TARGET_ONLY_MATCH,
-            "unit": unit,
-            "length": length,
+            "match": self._path_match(path_var="rpath", start_var="m", qpp=qpp, length=length, end_var="target"),
             "last": length - 1,
             "visible_r": _BRANCH_VISIBLE.format(rv="r"),
         }
@@ -744,8 +756,8 @@ class GraphTraversalCypherRenderer:
         }
         return RenderedCypher(text=text, params=params, return_labels=_HALF_RETURN_LABELS)
 
-    def _join_unit(self, qpp: _QppVars) -> str:
-        """One forward quantified-path-pattern hop for the canonical join."""
+    def _join_unit_predicates(self, qpp: _QppVars) -> list[str]:
+        """The predicates of one forward hop ``(start)-[edge_in]-(rel)-[edge_out]-(end)`` of the canonical join."""
         preds = [
             _EDGE_ACTIVE_PREDICATE.format(rv=qpp.edge_in),
             _EDGE_ACTIVE_PREDICATE.format(rv=qpp.edge_out),
@@ -763,10 +775,56 @@ class GraphTraversalCypherRenderer:
                     ),
                 )
             )
+        return preds
+
+    def _join_unit(self, qpp: _QppVars) -> str:
+        """One forward quantified-path-pattern hop for the canonical join."""
+        preds = self._join_unit_predicates(qpp)
         return (
             f"( ({qpp.start})-[{qpp.edge_in}:IS_RELATED]-({qpp.rel}:Relationship)"
             f"-[{qpp.edge_out}:IS_RELATED]-({qpp.end}:Node)\n    WHERE {' AND '.join(preds)} )"
         )
+
+    def _path_match(
+        self,
+        *,
+        path_var: str,
+        start_var: str,
+        qpp: _QppVars,
+        length: int,
+        end_var: str,
+        end_label: str = "",
+        end_where: str | None = None,
+    ) -> str:
+        """A ``MATCH`` of ``length`` forward hops from ``start_var`` to ``end_var``, bound to ``path_var``.
+
+        Neo4j matches the hops with a quantified path pattern. Memgraph has no quantified path
+        patterns, so the same hops are written one after the other, each with its own variables.
+        """
+        end_pattern = f"({end_var}:{end_label})" if end_label else f"({end_var})"
+        if config.SETTINGS.database.db_type != DatabaseType.MEMGRAPH:
+            match = f"MATCH {path_var} = ({start_var}) {self._join_unit(qpp)}{{{length}}} {end_pattern}"
+            return f"{match}\nWHERE {end_where}" if end_where else match
+
+        segments: list[str] = []
+        preds: list[str] = [end_where] if end_where else []
+        previous = start_var
+        for hop in range(1, length + 1):
+            current = end_var if hop == length else f"{qpp.end}{hop}"
+            hop_vars = _QppVars(
+                start=previous,
+                edge_in=f"{qpp.edge_in}{hop}",
+                rel=f"{qpp.rel}{hop}",
+                edge_out=f"{qpp.edge_out}{hop}",
+                end=current,
+            )
+            segments.append(
+                f"-[{hop_vars.edge_in}:IS_RELATED]-({hop_vars.rel}:Relationship)"
+                f"-[{hop_vars.edge_out}:IS_RELATED]-({current}:Node)"
+            )
+            preds.extend(self._join_unit_predicates(hop_vars))
+            previous = current
+        return f"MATCH {path_var} = ({start_var}){''.join(segments)}\nWHERE {' AND '.join(preds)}"
 
     def _feasible_for_depths(
         self, *, plan: Plan, terminal_kinds: frozenset[str], depths: Iterable[int] | None
