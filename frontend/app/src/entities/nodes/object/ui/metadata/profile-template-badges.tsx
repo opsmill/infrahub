@@ -13,20 +13,34 @@ interface BadgeProps {
 }
 
 export function ProfileBadge({ node }: BadgeProps) {
+  const label = getNodeLabel(node);
+
   return (
-    <Link to={getObjectDetailsUrl(node.__typename, node.id)}>
-      <Badge variant="green" className="font-normal hover:underline">
-        <Icon icon="mdi:shape-plus-outline" className="mr-1" /> {getNodeLabel(node)}
+    <Link
+      to={getObjectDetailsUrl(node.__typename, node.id)}
+      title={label}
+      className="min-w-0 max-w-full"
+    >
+      <Badge variant="green" className="max-w-full font-normal hover:underline">
+        <Icon icon="mdi:shape-plus-outline" className="mr-1 shrink-0" />
+        <span className="min-w-0 truncate">{label}</span>
       </Badge>
     </Link>
   );
 }
 
 export function TemplateBadge({ node }: BadgeProps) {
+  const label = getNodeLabel(node);
+
   return (
-    <Link to={getObjectDetailsUrl(node.__typename, node.id)}>
-      <Badge variant="blue" className="font-normal hover:underline">
-        <FileBoxIcon className="mr-1 size-3" /> {getNodeLabel(node)}
+    <Link
+      to={getObjectDetailsUrl(node.__typename, node.id)}
+      title={label}
+      className="min-w-0 max-w-full"
+    >
+      <Badge variant="blue" className="max-w-full font-normal hover:underline">
+        <FileBoxIcon className="mr-1 size-3 shrink-0" />
+        <span className="min-w-0 truncate">{label}</span>
       </Badge>
     </Link>
   );

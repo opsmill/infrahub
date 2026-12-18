@@ -93,7 +93,7 @@ story builds on it.
   - Keep `owners` and `sources` in the order of the response
   - Never read `state` (depends on T005, T006)
 - [X] T008 [P] Create `<object>/api/node-metadata.mappers.test.ts` with one test for each mapping rule in T007: the
-  5 rows of the table in [research.md](research.md), R4, a deleted owner, a deleted source, a deleted origin node,
+  3 rows of the table in [research.md](research.md), R4, a deleted owner, a deleted source, a deleted origin node,
   `OBJECT`, the order of the response, and `ownership: null` (depends on T007)
 - [X] T009 Change `<object>/domain/use-cases/get-node-metadata.ts` so that `getNodeMetadata` returns
   `mapToNodeMetadata(nodeMetadata)` and its `GetNodeMetadata` type returns

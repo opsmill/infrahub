@@ -42,9 +42,9 @@ content is taller than the space available.
 
 | Principle | Result | Reason |
 | --- | --- | --- |
-| I. Schema-driven integrity | Pass | The types of the response are the generated ones. No generated file changes by hand |
+| I. Schema-driven integrity | Pass | The response type takes the metadata node and the origin from the generated types. No generated file changes by hand |
 | II. Branch-safe by default | Pass | The query sends the branch and the date, and both are in its key, as today |
-| III. Type safety | Pass | The mapper takes the generated `InfrahubNodeMetadata` as input. No `any`, `as` or `!` in new code |
+| III. Type safety | Pass | The mapper takes `NodeMetadataResponse`, written by hand ([research.md](research.md), R2). No `any`, `as` or `!` in new code |
 | IV. Test discipline | Pass | Unit tests for the mapper, a component test for the popover, browser tests updated and one added |
 | V. Query performance | Pass | One node by its ID. The API reads owners and sources with batch loaders |
 | VI. Security | Pass | Read only. The API decides what a user can read |
@@ -116,7 +116,7 @@ request.
 
 - `get-node-metadata-from-api.ts` builds the query for the kind, as today, with the selection in
   [contracts/get-node-metadata.graphql](contracts/get-node-metadata.graphql).
-- `node-metadata.mappers.ts` takes the generated type and returns `NodeMetadata`, by the rules in
+- `node-metadata.mappers.ts` takes `NodeMetadataResponse` and returns `NodeMetadata`, by the rules in
   [data-model.md](data-model.md). It is the only place that knows the API's shape of owners.
 - The mapper keeps the owners and the sources in the order Infrahub returns them ([research.md](research.md), R7).
 - `getNodeMetadata` calls the API, throws on an error as today, and returns the mapped response.
@@ -162,7 +162,7 @@ request.
 | The owners API changes its names before it merges | The mapper and the selection are the only places that know them |
 | The backend branch rewrites its history when it updates | Move only the frontend commits with `git rebase --onto`, as for the rest of the stack |
 | The field popover keeps the old layout until the next pull request | Accepted: both reach `develop` together through the feature branch |
-| A future origin, or `OBJECT` on a node, breaks the popover | The mapper throws a clear error, which the popover shows, and its test covers it |
+| A future origin, or `OBJECT` on a node, breaks the popover | `OBJECT` on a node makes the mapper throw a clear error, which the popover shows, and its test covers it. An origin that the frontend does not know shows as "-" |
 
 ## Complexity Tracking
 

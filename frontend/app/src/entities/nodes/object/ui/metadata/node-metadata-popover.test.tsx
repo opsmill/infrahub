@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { graphqlClient } from "@/shared/api/graphql/client";
@@ -6,7 +6,6 @@ import { OwnerOrigin } from "@/shared/api/graphql/generated/types";
 import { store } from "@/shared/stores";
 
 import type {
-  MetadataNodeResponse,
   NodeMetadataResponse,
   OwnershipResponse,
 } from "@/entities/nodes/object/api/get-node-metadata-from-api";
@@ -17,6 +16,10 @@ import {
 } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../tests/components/render";
+import {
+  generateDeletedMetadataNode,
+  generateMetadataNode,
+} from "../../../../../../tests/fake/node";
 import {
   generateNodeSchema,
   generateProfileSchema,
@@ -29,29 +32,25 @@ vi.mock("@/shared/api/graphql/client", () => ({
   graphqlClient: { query: vi.fn() },
 }));
 
-const metadataNode = (id: string, displayLabel: string, kind: string): MetadataNodeResponse => ({
-  id,
-  kind,
-  display_label: displayLabel,
-  hfid: null,
-  is_deleted: false,
+const DEVICE = generateMetadataNode({
+  id: "device-1",
+  display_label: "atl1-edge1",
+  kind: "InfraDevice",
 });
-
-const deletedNode = (id: string): MetadataNodeResponse => ({
-  id,
-  kind: null,
-  display_label: null,
-  hfid: null,
-  is_deleted: true,
+const SITE = generateMetadataNode({ id: "site-1", display_label: "atl1", kind: "LocationSite" });
+const NETOPS = generateMetadataNode({ id: "group-netops", display_label: "NetOps" });
+const SECURITY = generateMetadataNode({ id: "group-security", display_label: "Security" });
+const ROUTING = generateMetadataNode({ id: "group-routing", display_label: "Routing" });
+const REPOSITORY = generateMetadataNode({
+  id: "repo-1",
+  display_label: "infrahub-demo",
+  kind: "CoreRepository",
 });
-
-const DEVICE = metadataNode("device-1", "atl1-edge1", "InfraDevice");
-const SITE = metadataNode("site-1", "atl1", "LocationSite");
-const NETOPS = metadataNode("group-netops", "NetOps", "CoreAccountGroup");
-const SECURITY = metadataNode("group-security", "Security", "CoreAccountGroup");
-const ROUTING = metadataNode("group-routing", "Routing", "CoreAccountGroup");
-const REPOSITORY = metadataNode("repo-1", "infrahub-demo", "CoreRepository");
-const ADMIN = metadataNode("account-admin", "admin", "CoreAccount");
+const ADMIN = generateMetadataNode({
+  id: "account-admin",
+  display_label: "admin",
+  kind: "CoreAccount",
+});
 
 const NOTHING_SET: OwnershipResponse = { origin: null, origin_node: null, owners: [] };
 
@@ -96,9 +95,18 @@ const linkNames = (component: Awaited<ReturnType<typeof render>>, names: string[
     .map((link) => link.textContent ?? "")
     .filter((name) => names.includes(name));
 
+const rowValue = (component: Awaited<ReturnType<typeof render>>, label: string) =>
+  component.getByText(label, { exact: true }).element().nextElementSibling;
+
+const isAfter = (element: Element, other: Element) =>
+  other.compareDocumentPosition(element) === Node.DOCUMENT_POSITION_FOLLOWING;
+
 describe("NodeMetadataPopover", () => {
-  beforeEach(() => {
-    vi.mocked(graphqlClient.query).mockReset();
+  const initialNodeSchemas = store.get(nodeSchemasAtom);
+  const initialProfileSchemas = store.get(profileSchemasAtom);
+  const initialTemplateSchemas = store.get(templateSchemasAtom);
+
+  beforeAll(() => {
     store.set(nodeSchemasAtom, [
       generateNodeSchema({ kind: "CoreAccount", name: "Account", namespace: "Core" }),
       generateNodeSchema({ kind: "CoreAccountGroup", name: "AccountGroup", namespace: "Core" }),
@@ -120,6 +128,16 @@ describe("NodeMetadataPopover", () => {
         namespace: "Template",
       }),
     ]);
+  });
+
+  afterAll(() => {
+    store.set(nodeSchemasAtom, initialNodeSchemas);
+    store.set(profileSchemasAtom, initialProfileSchemas);
+    store.set(templateSchemasAtom, initialTemplateSchemas);
+  });
+
+  beforeEach(() => {
+    vi.mocked(graphqlClient.query).mockReset();
   });
 
   describe("loading", () => {
@@ -190,6 +208,31 @@ describe("NodeMetadataPopover", () => {
         .element(component.getByRole("link", { name: "[Infrahub System]" }))
         .not.toBeInTheDocument();
     });
+
+    it("keeps a long account name on one line, with the full name on hover", async () => {
+      // GIVEN
+      const longName = "service_account_".repeat(8);
+      respondWith(
+        nodeMetadata({
+          created_by: {
+            id: "account-long",
+            display_label: longName,
+            hfid: null,
+            __typename: "CoreAccount",
+          },
+        })
+      );
+
+      // WHEN
+      const component = await openPopover();
+
+      // THEN
+      await expect
+        .element(component.getByRole("link", { name: longName }))
+        .toHaveAttribute("title", longName);
+      const popover = component.getByRole("dialog").element();
+      expect(popover.scrollWidth).toBe(popover.clientWidth);
+    });
   });
 
   describe("owners", () => {
@@ -239,11 +282,19 @@ describe("NodeMetadataPopover", () => {
     it.each([
       {
         origin: OwnerOrigin.PROFILE,
-        originNode: metadataNode("profile-1", "Edge defaults", "ProfileInfraDevice"),
+        originNode: generateMetadataNode({
+          id: "profile-1",
+          display_label: "Edge defaults",
+          kind: "ProfileInfraDevice",
+        }),
       },
       {
         origin: OwnerOrigin.TEMPLATE,
-        originNode: metadataNode("template-1", "Edge defaults", "TemplateInfraDevice"),
+        originNode: generateMetadataNode({
+          id: "template-1",
+          display_label: "Edge defaults",
+          kind: "TemplateInfraDevice",
+        }),
       },
     ])("names the $origin that gives the owners", async ({ origin, originNode }) => {
       // GIVEN
@@ -293,17 +344,17 @@ describe("NodeMetadataPopover", () => {
 
       // THEN
       await expect.element(component.getByText("Owner", { exact: true })).toBeVisible();
+      expect(rowValue(component, "Owner")?.textContent).toBe("-");
       expect(component.getByRole("button", { expanded: false }).elements()).toHaveLength(0);
     });
 
     it("scrolls a long list of owners inside its card, keeping where they come from in view", async () => {
       // GIVEN
       const owners = Array.from({ length: 12 }, (_, index) =>
-        metadataNode(
-          `group-${index}`,
-          `Team ${String(index + 1).padStart(2, "0")}`,
-          "CoreAccountGroup"
-        )
+        generateMetadataNode({
+          id: `group-${index}`,
+          display_label: `Team ${String(index + 1).padStart(2, "0")}`,
+        })
       );
       respondWith(
         nodeMetadata({ ownership: { origin: OwnerOrigin.SELF, origin_node: DEVICE, owners } })
@@ -369,7 +420,7 @@ describe("NodeMetadataPopover", () => {
 
       // THEN
       await expect.element(component.getByText("Source", { exact: true })).toBeVisible();
-      expect(component.getByText("-", { exact: true }).elements()).toHaveLength(2);
+      expect(rowValue(component, "Source")?.textContent).toBe("-");
     });
 
     it("links a single source without a card", async () => {
@@ -402,7 +453,13 @@ describe("NodeMetadataPopover", () => {
       // GIVEN
       respondWith(
         nodeMetadata({
-          sources: [metadataNode("profile-1", "Edge profile", "ProfileInfraDevice")],
+          sources: [
+            generateMetadataNode({
+              id: "profile-1",
+              display_label: "Edge profile",
+              kind: "ProfileInfraDevice",
+            }),
+          ],
         })
       );
 
@@ -415,6 +472,32 @@ describe("NodeMetadataPopover", () => {
       expect(
         sourceLink.element().querySelector('iconify-icon[icon="mdi:shape-plus-outline"]')
       ).not.toBeNull();
+    });
+
+    it("keeps a long profile name on one line, with the full name on hover", async () => {
+      // GIVEN
+      const longName = "edge_profile_".repeat(10);
+      respondWith(
+        nodeMetadata({
+          sources: [
+            generateMetadataNode({
+              id: "profile-1",
+              display_label: longName,
+              kind: "ProfileInfraDevice",
+            }),
+          ],
+        })
+      );
+
+      // WHEN
+      const component = await openPopover();
+
+      // THEN
+      await expect
+        .element(component.getByRole("link", { name: longName }))
+        .toHaveAttribute("title", longName);
+      const popover = component.getByRole("dialog").element();
+      expect(popover.scrollWidth).toBe(popover.clientWidth);
     });
   });
 
@@ -455,7 +538,7 @@ describe("NodeMetadataPopover", () => {
           ownership: {
             origin: OwnerOrigin.SELF,
             origin_node: DEVICE,
-            owners: [NETOPS, deletedNode("group-old"), SECURITY],
+            owners: [NETOPS, generateDeletedMetadataNode({ id: "group-old" }), SECURITY],
           },
         })
       );
@@ -465,8 +548,11 @@ describe("NodeMetadataPopover", () => {
       await component.getByRole("button", { name: "3 owners" }).click();
 
       // THEN
-      await expect.element(component.getByText("1 deleted owner")).toBeVisible();
-      await expect.element(component.getByRole("link", { name: "Security" })).toBeVisible();
+      const deletedLine = component.getByText("1 deleted owner");
+      await expect.element(deletedLine).toBeVisible();
+      expect(
+        isAfter(deletedLine.element(), component.getByRole("link", { name: "Security" }).element())
+      ).toBe(true);
     });
 
     it("shows a single deleted owner as a deleted owner", async () => {
@@ -476,7 +562,7 @@ describe("NodeMetadataPopover", () => {
           ownership: {
             origin: OwnerOrigin.SELF,
             origin_node: DEVICE,
-            owners: [deletedNode("old")],
+            owners: [generateDeletedMetadataNode({ id: "group-old" })],
           },
         })
       );
@@ -494,7 +580,7 @@ describe("NodeMetadataPopover", () => {
         nodeMetadata({
           ownership: {
             origin: OwnerOrigin.TEMPLATE,
-            origin_node: deletedNode("template-old"),
+            origin_node: generateDeletedMetadataNode({ id: "template-old" }),
             owners: [NETOPS],
           },
         })
@@ -510,7 +596,7 @@ describe("NodeMetadataPopover", () => {
 
     it("shows a single deleted source as a deleted source", async () => {
       // GIVEN
-      respondWith(nodeMetadata({ sources: [deletedNode("pool-old")] }));
+      respondWith(nodeMetadata({ sources: [generateDeletedMetadataNode({ id: "pool-old" })] }));
 
       // WHEN
       const component = await openPopover();
@@ -521,14 +607,23 @@ describe("NodeMetadataPopover", () => {
 
     it("counts deleted sources in the total and lists them last", async () => {
       // GIVEN
-      respondWith(nodeMetadata({ sources: [REPOSITORY, deletedNode("pool-old")] }));
+      respondWith(
+        nodeMetadata({ sources: [REPOSITORY, generateDeletedMetadataNode({ id: "pool-old" })] })
+      );
       const component = await openPopover();
 
       // WHEN
       await component.getByRole("button", { name: "2 sources" }).click();
 
       // THEN
-      await expect.element(component.getByText("1 deleted source")).toBeVisible();
+      const deletedLine = component.getByText("1 deleted source");
+      await expect.element(deletedLine).toBeVisible();
+      expect(
+        isAfter(
+          deletedLine.element(),
+          component.getByRole("link", { name: "infrahub-demo" }).element()
+        )
+      ).toBe(true);
     });
   });
 });

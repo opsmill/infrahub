@@ -27,7 +27,7 @@ export function MetadataDateRow({ label, date, account }: MetadataDateRowProps) 
   return (
     <MetadataRow label={label}>
       <MetadataRowValue>
-        <div>
+        <div className="truncate">
           {formatDate(date, "relative")}
           {account && (
             <>
@@ -45,7 +45,11 @@ export function MetadataDateRow({ label, date, account }: MetadataDateRowProps) 
 function AccountName({ account }: { account: NodeCore }) {
   if (account.id === SYSTEM_ACCOUNT_ID) return account.display_label;
 
+  const label = getNodeLabel(account);
+
   return (
-    <Link to={getObjectDetailsUrl(account.__typename, account.id)}>{getNodeLabel(account)}</Link>
+    <Link to={getObjectDetailsUrl(account.__typename, account.id)} title={label}>
+      {label}
+    </Link>
   );
 }

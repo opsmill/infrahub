@@ -55,7 +55,7 @@ Then check:
 ## Run the tests
 
 ```bash
-cd frontend/app && pnpm test src/entities/nodes/object
+(cd frontend/app && pnpm test src/entities/nodes/object)
 uv run pytest -c tests/e2e/pytest.ini tests/e2e/objects/test_object_details.py -s --pdb
 ```
 

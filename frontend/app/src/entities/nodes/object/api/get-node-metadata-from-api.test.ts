@@ -19,13 +19,16 @@ describe("getNodeMetadataFromApi", () => {
   });
 
   it("asks for the node by its ID, on the given branch and date", async () => {
-    // WHEN
-    await getNodeMetadataFromApi({
+    // GIVEN
+    const params = {
       objectKind: "InfraDevice",
       objectId: "device-1",
       branchName: "feature",
       atDate,
-    });
+    };
+
+    // WHEN
+    await getNodeMetadataFromApi(params);
 
     // THEN
     expect(mockQuery).toHaveBeenCalledWith(
@@ -37,13 +40,16 @@ describe("getNodeMetadataFromApi", () => {
   });
 
   it("selects the owners, where they come from, and the sources of the kind it is given", async () => {
-    // WHEN
-    await getNodeMetadataFromApi({
+    // GIVEN
+    const params = {
       objectKind: "InfraDevice",
       objectId: "device-1",
       branchName: "main",
       atDate: null,
-    });
+    };
+
+    // WHEN
+    await getNodeMetadataFromApi(params);
 
     // THEN
     const query = String(mockQuery.mock.calls[0]?.[0].query);

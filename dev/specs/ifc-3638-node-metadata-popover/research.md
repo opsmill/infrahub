@@ -19,11 +19,13 @@ The facts about the API come from the code of the backend branch that this work 
 ## R2: How the popover loads the owners and the sources
 
 - **Decision**: Keep the query that `api/get-node-metadata-from-api.ts` builds for each kind, and add `ownership`
-  and `sources` to its selection. Type the response with the generated `InfrahubNodeMetadata` and convert it in a
-  mapper in `api/`.
+  and `sources` to its selection. Type the response by hand as `NodeMetadataResponse` and convert it in a mapper in
+  `api/`. The type takes the metadata node from the generated `InfrahubMetadataNode` and the origin from the
+  generated `InfrahubOwnership`.
 - **Rationale**: The popover keeps one request, sent when it opens, with its query key and its loading state. The
-  response of a query built at runtime is `any` (`shared/api/graphql/client.ts::graphqlClient.query`), so the mapper
-  takes the generated type as its input: a field that the API renames or removes fails to compile in the mapper.
+  response of a query built at runtime is `any` (`shared/api/graphql/client.ts::graphqlClient.query`), so the
+  response type is written by hand. A renamed field of the metadata node, or a renamed origin, fails to compile in
+  the mapper. A renamed `ownership`, `sources`, `owners` or `origin_node` still compiles.
 - **Alternatives considered**: One fixed `graphql()` query on the generic `CoreNode` query, which gql.tada types from
   `schema/schema.graphql`. It removes the `any` and sends the same query text for every kind, but a branch is not a
   `CoreNode`, so the branch header would need its own popover. The user chose the query for each kind.
