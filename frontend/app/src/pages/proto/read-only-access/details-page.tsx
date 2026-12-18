@@ -1,9 +1,11 @@
 import { Button, Card, CardHeader, Popover, PopoverTrigger, Tooltip } from "@infrahub/ui";
+import { useQuery } from "@tanstack/react-query";
 import { CheckIcon, ChevronDownIcon, EyeIcon, EyeOffIcon, LockIcon, XIcon } from "lucide-react";
 import React from "react";
 import { Button as AriaButton, DialogTrigger } from "react-aria-components";
 import { toast } from "react-toastify";
 
+import { graphqlClient } from "@/shared/api/graphql/client";
 import { CopyToClipboardButton } from "@/shared/components/buttons/copy-to-clipboard-button";
 import { RefreshButton } from "@/shared/components/buttons/refresh-button";
 import { Row } from "@/shared/components/container";
@@ -70,7 +72,7 @@ import {
 export type Variant = "value" | "explain" | "where" | "reason-then-all";
 
 const DEFAULT_KIND = "InfraDevice";
-const DEFAULT_ID = "18eef3ff-7e7c-3e4d-394f-c519cc26db2d";
+const DEFAULT_NAME = "atl1-core1";
 const NODE_SOURCE: Source = {
   id: "repo-edge",
   label: "infrahub-demo-edge-configuration-and-topology",
@@ -787,13 +789,37 @@ function DetailsBody({
   );
 }
 
+/** The demo device is found by name, because its id changes each time the demo data is loaded. */
+function useDefaultObjectId({ isEnabled }: { isEnabled: boolean }) {
+  const { currentBranch } = useCurrentBranch();
+  return useQuery({
+    queryKey: ["proto-read-only-access", currentBranch.name],
+    queryFn: async () => {
+      const result = await graphqlClient.query<{
+        [DEFAULT_KIND]: { edges: Array<{ node: { id: string } }> };
+      }>({
+        query: `query { ${DEFAULT_KIND}(name__value: "${DEFAULT_NAME}") { edges { node { id } } } }`,
+        context: { branch: currentBranch.name },
+      });
+      return result.data?.[DEFAULT_KIND]?.edges[0]?.node.id ?? null;
+    },
+    enabled: isEnabled,
+  });
+}
+
 export function DetailsPage({ variant, scenario }: { variant: Variant; scenario: AccessScenario }) {
   const params = new URLSearchParams(window.location.search);
   const objectKind = params.get("kind") ?? DEFAULT_KIND;
-  const objectId = params.get("id") ?? DEFAULT_ID;
+  const idParam = params.get("id");
+  const defaultObjectId = useDefaultObjectId({ isEnabled: !idParam });
+  const objectId = idParam ?? defaultObjectId.data;
   const { schema } = useSchema(objectKind);
 
   if (!schema) return <ErrorScreen message={`Schema ${objectKind} not found.`} />;
+  if (!objectId) {
+    if (defaultObjectId.isPending) return <LoadingIndicator className="p-4" />;
+    return <ErrorScreen message={`${DEFAULT_KIND} ${DEFAULT_NAME} not found.`} />;
+  }
 
   return (
     <ProtoContext value={{ variant, scenario, objectLabel: schema.label ?? schema.name }}>
