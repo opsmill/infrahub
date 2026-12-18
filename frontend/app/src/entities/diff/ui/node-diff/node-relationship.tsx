@@ -14,7 +14,7 @@ import { DiffNodeRelationshipElement } from "./node-relationship-element";
 type DiffNodeRelationshipProps = {
   relationship: DiffRelationship;
   status: DiffStatus;
-  /** The owners and the sources of the relationship, which the diff sends as fields of their own. */
+  // The owners and the sources of the relationship, which the diff sends as fields of their own.
   metadataLists?: DiffMetadataList[];
 };
 

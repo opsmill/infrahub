@@ -9,7 +9,7 @@ import {
 
 const LABEL_SEPARATOR = ", ";
 
-/** Null for the name of an attribute or a relationship, which never holds a double underscore. */
+// Null for the name of an attribute or a relationship, which never holds a double underscore.
 export function metadataListPlaceOf(fieldName: string): MetadataListPlace | null {
   const objectList = Object.hasOwn(OBJECT_METADATA_FIELDS, fieldName)
     ? OBJECT_METADATA_FIELDS[fieldName]
@@ -88,7 +88,7 @@ export function branchListItems({
   return itemsByLabel([...kept, ...removed]);
 }
 
-/** An update that keeps the same items changes what the list does not show: it is no longer a copy of a template. */
+// An update that keeps the same items changes what the list does not show: it is no longer a copy of a template.
 export function hasSameItems({
   previous,
   next,

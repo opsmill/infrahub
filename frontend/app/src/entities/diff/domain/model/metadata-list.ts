@@ -1,7 +1,7 @@
 export type MetadataListType =
   | "owners"
   | "sources"
-  /** The owners that a profile or an object template gives to the objects it applies to. */
+  // The owners that a profile or an object template gives to the objects it applies to.
   | "given_owners";
 
 export type MetadataListPlace =
@@ -28,17 +28,17 @@ export const DELETED_ITEM_LABELS = {
 
 export interface MetadataListItem {
   id: string;
-  /** Null when the diff gives no label for this item. */
+  // Null when the diff gives no label for this item.
   label: string | null;
 }
 
 export type MetadataListEnd =
-  /** The owners are inherited, or there are no sources, or nothing is given. */
+  // The owners are inherited, or there are no sources, or nothing is given.
   | { state: "unset" }
-  /** "No owner" was set. */
+  // "No owner" was set.
   | { state: "empty" }
   | { state: "items"; items: MetadataListItem[] }
-  /** The diff gives labels that cannot be matched to the items, such as a label that holds the separator. */
+  // The diff gives labels that cannot be matched to the items, such as a label that holds the separator.
   | { state: "unmatched-labels"; ids: string[]; labels: string };
 
 export type MetadataItemChange = "added" | "removed" | null;

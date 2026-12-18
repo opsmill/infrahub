@@ -18,7 +18,7 @@ type DiffNodeAttributeProps = {
   status: DiffStatus;
   previousValue?: string;
   newValue?: string;
-  /** The lists that the diff sends as fields of their own, such as the owners given to this field. */
+  // The lists that the diff sends as fields of their own, such as the owners given to this field.
   metadataLists?: DiffMetadataList[];
 };
 

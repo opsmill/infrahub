@@ -65,7 +65,7 @@ const diffNode = (overrides: Partial<DiffNodeType>): DiffNodeType => ({
   ...overrides,
 });
 
-/** The card starts open when the URL selects its object. */
+// The card starts open when the URL selects its object.
 const renderDiffNode = (node: DiffNodeType) => {
   window.history.replaceState(null, "", `#${node.uuid}`);
   return render(<DiffNode node={node} sourceBranch="main" destinationBranch="test-branch" />);
