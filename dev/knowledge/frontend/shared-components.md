@@ -119,8 +119,8 @@ The `tab` argument on each helper is a string-literal union (e.g. `BranchDetails
 or cardinality-one relationship of a node: the lock icon of a protected field, the info button with
 its popover, and the edit button with the side panel it opens. It keeps the open state of the panel,
 so a row only renders it next to the value. Its popover always shows the label of the field, and only a
-field that users can edit gets the edit button and the panel. The row passes the content of the popover as
-`children`.
+field that is not read-only gets the edit button and the panel. The button is disabled when the user cannot
+update the object. The row passes the content of the popover as `children`.
 
 `FieldMetadataPopover`, in the same folder, is the info button and its popover alone, for metadata that
 users cannot edit where it shows: a cardinality-many relationship row, and each profile or group in the

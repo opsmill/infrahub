@@ -113,7 +113,8 @@ is set.
   the details page.
 - **FR-009**: For a relationship with one peer, the lock icon and the edit panel that the Edit button opens MUST behave
   as they do today.
-- **FR-010**: The relationship tabs and the Profiles and Groups card MUST stay as they are.
+- **FR-010**: The relationship tabs MUST stay as they are. The Profiles and Groups card MUST keep its rows, and the
+  table of these rows MUST fill the width of the popover.
 
 ### Key Entities
 
@@ -165,7 +166,7 @@ is set.
 ### Out of scope
 
 - The relationship tabs, and the button that the prototype `relationship-tab-metadata` adds to each tab.
-- The Profiles and Groups card of the details page.
+- Changing the rows of the Profiles and Groups card of the details page.
 - The new edit panel for owners and sources, and changing owners or sources from the popover.
 - Showing the metadata of each link anywhere else.
 - Removing the lock icon and the Edit button of a relationship with one peer.

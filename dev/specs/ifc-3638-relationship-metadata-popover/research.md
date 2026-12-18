@@ -80,7 +80,7 @@ are on the branch of the attribute metadata popover (#12106), which this work is
 - **Decision**:
   - Rename `RelationshipMetadataList` to `RelationshipPropertiesList`, and its prop `metadata` to `properties`. It
     keeps today's rows: Source, Updated at, Update time, Owner and Is protected. Only the Profiles and Groups card
-    uses it.
+    uses it. Its table fills the width of the popover, which is 20 rem since the attribute pull request.
   - A new `RelationshipMetadataList` takes a `DataLineage` and renders `DataLineageRows` in a `MetadataList`. Both
     relationship rows use it.
 - **Rationale**:

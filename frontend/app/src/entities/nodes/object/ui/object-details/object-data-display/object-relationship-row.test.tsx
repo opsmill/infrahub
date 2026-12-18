@@ -187,6 +187,9 @@ describe("ObjectRelationshipRow", () => {
       await expect
         .element(popover.getByRole("link", { name: "infrahub-demo" }))
         .toHaveAttribute("href", "/objects/CoreRepository/repo-1");
+      await expect.element(popover.getByText("Updated at")).not.toBeInTheDocument();
+      await expect.element(popover.getByText("Update time")).not.toBeInTheDocument();
+      await expect.element(popover.getByText("Is protected")).not.toBeInTheDocument();
     });
 
     it("lists the owners under the profile that gives them", async () => {

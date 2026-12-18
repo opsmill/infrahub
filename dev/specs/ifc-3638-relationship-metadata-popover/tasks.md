@@ -120,8 +120,9 @@ from the profile "Edge devices", open the info button of the "Site" row, and com
 
 - [X] T010 [US1] Rename `<object>/ui/metadata/relationship-metadata-list.tsx` to
   `<object>/ui/metadata/relationship-properties-list.tsx`, its component to `RelationshipPropertiesList` and its prop
-  `metadata` to `properties`, with no other change. Rename its test to `relationship-properties-list.test.tsx` and
-  change only the names in it. In `<object>/ui/object-details/object-profiles-groups-card.tsx`, use
+  `metadata` to `properties`, and give its `PropertyList` `className="w-full"` so that the table fills the popover.
+  Rename its test to `relationship-properties-list.test.tsx` and change only the names in it. In
+  `<object>/ui/object-details/object-profiles-groups-card.tsx`, use
   `<RelationshipPropertiesList properties={edge.properties} />` (research R5)
 - [X] T011 [US1] Create `<object>/ui/metadata/relationship-metadata-list.tsx` with
   `RelationshipMetadataList({ lineage }: { lineage: DataLineage })`: a `MetadataList` that holds
@@ -163,7 +164,7 @@ from the profile "Edge devices", open the info button of the "Site" row, and com
   changing its peer" passing. No pool row test: the row has no logic of its own for pools (depends on T013)
 
 **Checkpoint**: User story 1 works: every relationship row of the details card has one info button that shows the
-owners and the sources of the relationship. The Profiles and Groups card is unchanged.
+owners and the sources of the relationship. The Profiles and Groups card keeps its rows.
 
 ---
 
