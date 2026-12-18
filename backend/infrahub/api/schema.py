@@ -51,6 +51,7 @@ from infrahub.core.schema import (
     SchemaWarningType,
     TemplateSchema,
 )
+from infrahub.core.schema.branch_synchronizer import BranchSchemaSynchronizer
 from infrahub.core.schema.constants import SchemaNamespace  # noqa: TC001
 from infrahub.core.schema.update_coordinator import MigrationExecutor, SchemaUpdateCoordinator
 from infrahub.core.timestamp import Timestamp
@@ -383,6 +384,10 @@ async def _refuse_blocked_branch(branch_status_checker: BranchStatusChecker, bra
         raise ValidationError(input_value=str(err)) from err
 
 
+def build_branch_schema_synchronizer(db: InfrahubDatabase = Depends(get_db)) -> BranchSchemaSynchronizer:
+    return BranchSchemaSynchronizer(db=db, schema_manager=registry.schema)
+
+
 @router.post("/load")
 async def load_schema(
     request: Request,
@@ -392,6 +397,7 @@ async def load_schema(
     account_session: AccountSession = Depends(get_current_user),
     permission_manager: PermissionManager = Depends(get_permission_manager),
     context: InfrahubContext = Depends(get_context),
+    schema_synchronizer: BranchSchemaSynchronizer = Depends(build_branch_schema_synchronizer),
 ) -> SchemaUpdate:
     branch_status_checker = BranchStatusChecker(
         db=db, merge_write_blocker=MergeWriteBlocker(cache=request.app.state.service.cache)
@@ -431,6 +437,8 @@ async def load_schema(
         # The branch may have changed while this load waited for the lock, so it is read again and used from here on.
         stored_branch = await Branch.get_by_name(db=db, name=branch.name)
         await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=stored_branch)
+        # The candidate is evaluated and hashed against the registry, which lags a schema another process stored.
+        await schema_synchronizer.synchronize(cached_branch=branch, stored_branch=stored_branch)
 
         branch_schema = registry.schema.get_schema_branch(name=branch.name)
         original_hash = branch_schema.get_hash()

@@ -55,6 +55,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.utils import delete_all_nodes
 from infrahub.database import InfrahubDatabase, load_signal_registry
 from infrahub.database.load_signal import ReferenceQueryLoadTracker
+from infrahub.exceptions import BranchNotFoundError
 from infrahub.git import InfrahubRepository
 from infrahub.graphql.manager import registry as graphql_registry
 from infrahub.lock import initialize_lock
@@ -87,6 +88,7 @@ from tests.helpers.file_repo import FileRepo
 from tests.helpers.git import clone_repository
 from tests.helpers.prefect_services import prefect_api_target
 from tests.helpers.schema_cache import install_processed_core_schema_branch, install_processed_internal_schema_branch
+from tests.helpers.schema_load import store_the_registry_schema_hash
 from tests.helpers.test_client import dummy_async_request
 from tests.helpers.utils import get_exposed_port, start_neo4j_container, start_prefect_server_container
 
@@ -1551,11 +1553,28 @@ async def branch(request: pytest.FixtureRequest, db: InfrahubDatabase, default_b
     if request.param == "main":
         return default_branch
 
-    return await create_branch(branch_name=str(request.param), db=db)
+    # A database shared by a test class keeps the branch an earlier test created, so it is reset instead of duplicated.
+    try:
+        existing = await Branch.get_by_name(db=db, name=str(request.param))
+    except BranchNotFoundError:
+        return await create_branch(branch_name=str(request.param), db=db)
+    origin_schema = registry.schema.get_schema_branch(name=existing.origin_branch)
+    registry.schema.set_schema_branch(name=existing.name, schema=origin_schema.duplicate(name=existing.name))
+    existing.update_schema_hash()
+    await existing.save(db=db)
+    return existing
 
 
 @pytest.fixture
-async def schemas_conversion(db: InfrahubDatabase, node_group_schema: None, data_schema: None) -> dict:
+async def conversion_base_schema(
+    db: InfrahubDatabase, default_branch: Branch, node_group_schema: None, data_schema: None
+) -> None:
+    """Register the kinds the conversion schemas reference, and store the hash of the resulting registry schema."""
+    await store_the_registry_schema_hash(db=db, branch_names=[default_branch.name])
+
+
+@pytest.fixture
+async def schemas_conversion(db: InfrahubDatabase, conversion_base_schema: None) -> dict:
     schema: dict[str, Any] = {
         "version": "1.0",
         "generics": [
@@ -1662,7 +1681,7 @@ async def schemas_conversion(db: InfrahubDatabase, node_group_schema: None, data
 
 
 @pytest.fixture
-async def schema_conversion_mandatory_owner(db: InfrahubDatabase, node_group_schema: None, data_schema: None) -> dict:
+async def schema_conversion_mandatory_owner(db: InfrahubDatabase, conversion_base_schema: None) -> dict:
     schema: dict[str, Any] = {
         "version": "1.0",
         "generics": [
@@ -1718,7 +1737,7 @@ async def schema_conversion_mandatory_owner(db: InfrahubDatabase, node_group_sch
 
 
 @pytest.fixture
-async def schema_conversion_aware_agnostic(db: InfrahubDatabase, node_group_schema: None, data_schema: None) -> dict:
+async def schema_conversion_aware_agnostic(db: InfrahubDatabase, conversion_base_schema: None) -> dict:
     schema: dict[str, Any] = {
         "version": "1.0",
         "generics": [
@@ -1786,7 +1805,7 @@ async def schema_conversion_aware_agnostic(db: InfrahubDatabase, node_group_sche
 
 @pytest.fixture
 async def schema_conversion_agnostic_node_with_aware_attributes(
-    db: InfrahubDatabase, node_group_schema: None, data_schema: None
+    db: InfrahubDatabase, conversion_base_schema: None
 ) -> dict:
     schema: dict[str, Any] = {
         "version": "1.0",
@@ -1879,9 +1898,7 @@ async def schema_conversion_agnostic_node_with_aware_attributes(
 
 
 @pytest.fixture
-async def schema_conversion_unidirectional_relationships(
-    db: InfrahubDatabase, node_group_schema: None, data_schema: None
-) -> dict:
+async def schema_conversion_unidirectional_relationships(db: InfrahubDatabase, conversion_base_schema: None) -> dict:
     schema: dict[str, Any] = {
         "version": "1.0",
         "generics": [
