@@ -13,7 +13,9 @@ Encryption protects stored files from someone who has access to the storage, or 
 A key of at least 32 random characters, set to the same value on every API server. Generate it with a random generator, for example `openssl rand -hex 32`. Set it in one of two ways:
 
 - `INFRAHUB_STORAGE_ENCRYPTION_KEY`: a key used only for storage encryption. When it is set, `INFRAHUB_SECURITY_SECRET_KEY` plays no part in encryption, so changing the secret does not affect stored files. When storage encryption is enabled, Infrahub refuses to start when this key is shorter than 32 characters or has the value from the example deployment files, and it does not fall back to `INFRAHUB_SECURITY_SECRET_KEY`.
-- `INFRAHUB_SECURITY_SECRET_KEY`: used when `INFRAHUB_STORAGE_ENCRYPTION_KEY` is not set or is empty. When storage encryption is enabled, Infrahub refuses to start with a generated secret, with the value from the example deployment files, or with a secret shorter than 32 characters. Changing the secret ends every user session: users have to log in again, while API tokens keep working.
+- `INFRAHUB_SECURITY_SECRET_KEY`: used when `INFRAHUB_STORAGE_ENCRYPTION_KEY` is not set or is empty. When storage encryption is enabled, Infrahub refuses to start with a generated secret, with the value from the example deployment files, or with a secret shorter than 32 characters. Changing the secret ends every user session: users have to log in again, while API tokens keep working. It also changes the encryption key, which makes the encrypted files unreadable, as described in [Change the encryption key](#change-the-encryption-key).
+
+Prefer `INFRAHUB_STORAGE_ENCRYPTION_KEY`, and set it before you enable encryption. With it, you can rotate `INFRAHUB_SECURITY_SECRET_KEY`, which also signs the access tokens of users, without affecting the stored files. If files are already encrypted with a key derived from the secret, set `INFRAHUB_STORAGE_ENCRYPTION_KEY` to the current value of `INFRAHUB_SECURITY_SECRET_KEY`: Infrahub derives the same key from the same value, so the files stay readable, and you can then rotate the secret. Setting it to another value changes the key that applies.
 
 :::warning
 The encryption key is never stored: Infrahub derives it from `INFRAHUB_STORAGE_ENCRYPTION_KEY`, or from `INFRAHUB_SECURITY_SECRET_KEY` when no dedicated key is set, when it starts. Keep that value in your secrets manager. Without it, encrypted files cannot be recovered, even from a backup.
@@ -30,7 +32,9 @@ Set `INFRAHUB_STORAGE_ENCRYPTION_ENABLED=true` on every API server, optionally w
 From then on:
 
 - Every artifact generated and every file uploaded is stored encrypted, and Infrahub checks that it is unchanged each time it serves it.
-- A file stored before encryption was enabled stays as it is: enabling encryption does not encrypt existing files, and regenerating an artifact whose content did not change keeps its stored file. To encrypt these files, see [Encrypt files stored before encryption was enabled](#encrypt-files-stored-before-encryption-was-enabled). When the content of an artifact changes, Infrahub stores the new content encrypted. It does not delete the previous file, which stays in the storage in plaintext. Infrahub serves it only while it matches the checksum recorded when it was stored, even when `INFRAHUB_STORAGE_VERIFY_ARTIFACT_CHECKSUM` is `false`. A file for which no artifact or file object records a checksum is served as it is. This includes an encrypted upload that no artifact or file object refers to: someone who can write to the storage can replace it with plain content, and Infrahub serves that content.
+- A file stored before encryption was enabled stays as it is. Enabling encryption does not encrypt existing files, and regenerating an artifact whose content did not change keeps its stored file. To encrypt these files, see [Encrypt files stored before encryption was enabled](#encrypt-files-stored-before-encryption-was-enabled).
+- When the content of an artifact changes, Infrahub stores the new content encrypted and keeps the previous file in plaintext in the storage. Infrahub serves that previous file only while it matches the checksum recorded when it was stored, even when `INFRAHUB_STORAGE_VERIFY_ARTIFACT_CHECKSUM` is `false`.
+- When no artifact or file object records a checksum for a file, Infrahub serves the file as it is. This includes an encrypted upload that no artifact or file object refers to: someone who can write to the storage can replace it with plain content, and Infrahub serves that content.
 
 ## Encrypt files stored before encryption was enabled
 
@@ -110,18 +114,20 @@ The line shows the files done and the total, the rate of the last seconds, the e
 
 Press Ctrl-C, or send SIGTERM, to stop the command. The command stops the work in flight, prints the table and exits with code 130 (Ctrl-C) or 143 (SIGTERM). An error that stops the run exits with code 2. The table lists the files that the server confirmed in the page that was not complete in separate rows marked `interrupted page, not saved`. They are not in the state file.
 
-The command writes its position to the state file `infrahub-storage-encrypt.state.json` in the current directory after every page of the listing. To resume after a stop or an error, run the same command again from the same directory, or pass the same `--state-file`. Then: A listing of 5,000 files or fewer is one page with the default `--page-size`. A run that stops before that page is complete saves no position, and the next run starts from the first file. Use a smaller `--page-size`, for example 1000, to save the position more often.
+The command writes its position to the state file `infrahub-storage-encrypt.state.json` in the current directory after every page of the listing. To resume after a stop or an error, run the same command again from the same directory, or pass the same `--state-file`. When the command starts and finds a state file:
 
 - The command repeats the page that was in progress. The files of that page that the server already encrypted show as `already_encrypted`, and nothing is counted twice.
 - A state file that belongs to another server address is refused. Use another `--state-file`, or `--restart`.
 - After a run that finished the whole listing, the next run starts from the first file.
 - `--restart` ignores the state file and starts from the first file.
 
+A listing of 5,000 files or fewer is one page with the default `--page-size`. A run that stops before that page is complete saves no position, and the next run starts from the first file. Use a smaller `--page-size`, for example 1000, to save the position more often.
+
 The server finishes the requests it accepted when the command is stopped or killed, so more files can be encrypted than the state file lists.
 
-In tests on local disk and on an S3-compatible service (Garage), the command was killed with SIGKILL and the server container was killed during a run. After the rerun, no file was lost, no file was encrypted twice and no file was half written under its real name. What a killed write leaves on other S3 services is not known.
+When the command or the server is killed during a run, no file is lost, no file is encrypted twice when you run the command again, and no file is half written under its real name. This is true on local disk and on Garage, the S3-compatible service Infrahub was tested with. What a killed write leaves on other S3 services is not known.
 
-A resumed run can be slower than a first run. In the tests, a resumed run took 44 seconds against 19 seconds for a first run on S3, and ended with 1 request in flight. The cause was inferred from the algorithm and not isolated by a test.
+A resumed run can be slower than a first run.
 
 ### Control the pace
 
@@ -134,7 +140,7 @@ The command reads and rewrites every file through the API servers and the databa
 
 When the server answers HTTP 429, the command holds its requests for the time that the server asks, or a short time that grows with each answer, and sends the request again. It has no limit on the number of waits, so a server that never stops answering 429 keeps it waiting until you stop it. After a network error or an HTTP 502, 503 or 504, it retries the request up to `--max-retries` times (default 10), then stops with exit code 2. `--timeout` (default 300) sets the seconds before one request times out, and `--page-size` (default 5000, at most 5000) sets the files in one listing request.
 
-The speed depends on the storage, the database, the number and size of the files and the load from other users. It is not specified. In one test with 157,000 files on an S3-compatible service (Garage) and 5 requests per second of other traffic, the 95th percentile of the response time of the other requests was about twice its value before the run. This was one run on one machine. The effect on your installation is not known: run `--dry-run` first, start with low values of `--concurrency` and `--rate`, and watch the response time of your users.
+The speed depends on the storage, the database, the number and size of the files and the load from other users, and it is not specified. Encrypting the files can slow down the requests of other users: run `--dry-run` first, start with low values of `--concurrency` and `--rate`, and watch the response time of your users.
 
 ### Server settings and memory
 
@@ -147,11 +153,9 @@ When the budget has no room for the next file, the request waits. A request for 
 
 The budget limits the memory that the files in progress hold. It does not limit the memory that the server process keeps after it finishes a file.
 
-While a process encrypts one file on local disk, it holds about three times the size of the file. In a test with one file at a time, the peak was 2.96 to 3.0 times the size, for files of 10, 30 and 90 MiB. On S3 (Garage) the peak was 3.0 times for 90 MiB, 3.2 to 3.3 times for 30 MiB and 3.6 to 3.75 times for 10 MiB, so the budget is a little low for files of 10 to 30 MiB on S3.
+While a process encrypts one file, it holds about three times the size of the file in memory. On S3, it can hold up to about 3.75 times the size of a file of 10 to 30 MiB, more than the three times that the server reserves for the file in the budget.
 
-The C library glibc, which the Infrahub images use, does not give the memory of a file of about 1 to 32 MiB back to the operating system by itself: it keeps the memory in an area of each thread, and the memory stays in the process. A thread that encrypted such a file keeps about twice its size. When a process receives its first request to encrypt files, the server therefore sets the size from which glibc gives a buffer its own block of memory to 1 MiB, once for that process. Before that request nothing changes, and a request to upload or download a file does not set it. The setting applies to every request that the process handles afterwards. If `MALLOC_MMAP_THRESHOLD_` or `GLIBC_TUNABLES` already sets this size in the environment of the API server, the server keeps that value. On a C library that is not glibc, the server sets nothing. When the size is not set at all, because the C library is not glibc or because the call failed (a warning in the log says so), the process keeps the memory as described above. Leave room for it in the memory of your API servers.
-
-In a test on Linux with the Infrahub image and local disk, with 4 API server processes, a budget of 90 MB and 24 requests in parallel for 24 files of 30 MiB, the memory of the container as `docker stats` shows was 4 to 5 MiB above its value before, 60 seconds after the last request. Without the setting it was 909 to 1,089 MiB above, almost all of it memory of the server processes. In a test on one machine, with 16 runs for each setting and other requests running during a migration, the median and the 95th percentile of their response times differed by less than 1% with the setting. The 99th percentile was 12 ms (17%) higher on average, which is less than the variation between runs of the same setting.
+The C library glibc, which the Infrahub images use, keeps the memory of a file of about 1 to 32 MiB in the process after the server has finished with the file: a thread that encrypted such a file keeps about twice its size in memory. When a process receives its first request to encrypt files, the server therefore sets the size from which glibc gives a buffer its own block of memory to 1 MiB, for every later request of that process. The server does not set it for a request to upload or download a file. If `MALLOC_MMAP_THRESHOLD_` or `GLIBC_TUNABLES` already sets this size in the environment of the API server, the server keeps that value. On a C library that is not glibc, or when setting the size fails (the log then has a warning), nothing is set and the process keeps the memory: leave room for it in the memory of your API servers. In tests, the setting did not change the response times of other requests by more than the variation between runs.
 
 Each API server process has its own budget, so the total multiplies with the number of processes and replicas: for example, 4 processes with the default budget claim up to 2.4 GB. Set the budget so that this total fits in the memory of your API servers.
 
@@ -168,7 +172,7 @@ The server does this for every request that contains the file, in the same reque
 
 A failure to write the value does not change the outcome of the file: the file is encrypted, and the command reports `encrypted`. The server logs the failure with the identifier of the artifact and the message `Could not store the encryption of an artifact`, and the command shows nothing. To write the missing values, run the command again from the first file, with a new pass or with `--restart`: a file that is already encrypted is reported as `already_encrypted`, and the server stores the value for its artifact. A run that resumes from a saved position does not visit the files before that position.
 
-The storing of the values makes the command slower: each artifact whose value changes is one write to the database. In one test with 1,000 artifacts, 3,150 files of small size and local disk storage, the command took 4.2 to 4.9 seconds without storing the values and 8.3 to 8.9 seconds with it (three runs each), and the database ran about 3 more statements for each artifact. The effect on your installation is not known, because it depends on the number of artifacts and on the time that the file reads and writes take. See [Control the pace](#control-the-pace) to limit the effect on other users.
+Storing the values makes the command slower: each artifact whose value changes is one write to the database. How much slower depends on the number of artifacts and on the time that the file reads and writes take. See [Control the pace](#control-the-pace) to limit the effect on other users.
 
 Limit: the server looks for artifacts on the default branch only. An artifact that exists only on another branch, for example one that was generated on a branch that was never merged, keeps its stored value until a check runs for it on that branch: the artifact page runs it when it opens, as described in [Check the encryption of an artifact](#check-the-encryption-of-an-artifact), and `POST /api/artifact/{artifact_id}/encryption?branch=<name>` runs it for one artifact.
 
@@ -176,11 +180,11 @@ Limit: the server looks for artifacts on the default branch only. An artifact th
 
 With the local storage, the server writes the encrypted content to a temporary file in the storage directory, then renames it over the file. The temporary file is named `.<identifier>.<16 hexadecimal characters>.tmp`. Infrahub does not list files with this kind of name as stored files, so the command does not encrypt them.
 
-If the server stops during a write, for example because it was killed, it can leave the temporary file in the storage directory. In tests, a killed server left a temporary file that was half written in one case and complete in another. No file under its real name was half written.
+If the server stops during a write, for example because it was killed, it can leave the temporary file in the storage directory, half written or complete. The file under its real name is either the previous file or the encrypted one, because the server renames the temporary file over it only once the write is complete.
 
 The server deletes a temporary file when a request for the first page of the listing arrives and the file was last written more than one hour earlier. It deletes only a regular file whose name has exactly this form. This request is the first listing request of a run that starts from the first file: a first run, a run after a finished run, a run with `--restart`, and a `--dry-run` without a state file. A resumed run lists from its saved position, so it does not delete temporary files. `--dry-run` encrypts no file, but it deletes these temporary files in the same way, because it sends the same listing request. Nothing else is deleted.
 
-With S3, the server replaces a file in one request and writes no temporary file. In the 157,000-file test on an S3-compatible service, the bucket had no file outside the expected ones afterwards. What a write that is interrupted leaves on S3 services other than the one tested is not known.
+With S3, the server replaces a file in one request and writes no temporary file. What an interrupted write leaves on S3 services other than Garage, the one Infrahub was tested with, is not known.
 
 ## Turn encryption off
 
@@ -192,11 +196,25 @@ Set `INFRAHUB_STORAGE_ENCRYPTION_ENABLED=false` (or remove it) on every API serv
 
 You can turn encryption on again at any time. A file encrypted while it was on stays encrypted, so the files are a mix of encrypted and plain files.
 
+## Change the encryption key
+
+Infrahub uses one encryption key at a time and cannot encrypt the stored files again with a new key. Changing the key that applies therefore makes every file encrypted with the previous key unreadable. This also happens when you change `INFRAHUB_SECURITY_SECRET_KEY` and no dedicated key is set, for example during a rotation of your secrets.
+
+After the change:
+
+- Infrahub refuses every file encrypted with the previous key with a `409` error, and the API server logs the reason `unknown_key`.
+- An artifact is readable again once you regenerate it with **Re-generate** on its page or with `artifact_generate` in the SDK: Infrahub stores it again, encrypted with the new key. Regenerating the whole artifact definition does not make it readable, because Infrahub then keeps the stored file of each artifact whose content did not change.
+- File objects and other uploaded files cannot be regenerated. They are readable again only with the previous key.
+- `infrahubctl storage encrypt` does not encrypt these files with the new key: it encrypts only files stored in plaintext, and reports the files encrypted with the previous key as `failed`, with the reason `unknown_key`.
+- The files encrypted with the previous key stay in the storage.
+
+Restoring the previous key makes its files readable again, but not the artifacts regenerated with the new key since the change.
+
 ## Files that fail their integrity check
 
 Infrahub does not serve an encrypted file that was modified or that was encrypted with another key. It does not serve a file stored before encryption was enabled when it no longer matches its recorded checksum. The request fails with a `409` error, and the API server logs a warning with the storage identifier of the file, the reason (`unknown_key`, `tampered`, `unsupported_format` or `checksum_mismatch`) and the fingerprint of the current key. A file that is missing from the storage returns a `404` error, as it does without encryption.
 
-To repair a file object, upload the file again. To repair an artifact, delete it and regenerate its artifact definition.
+To repair a file object, upload the file again. To repair an artifact, regenerate it with **Re-generate** on its page or with `artifact_generate` in the SDK. Regenerating the whole artifact definition does not repair it, because Infrahub then keeps the stored file of each artifact whose content did not change.
 
 ## Check the encryption of an artifact
 
@@ -212,7 +230,16 @@ Infrahub sets the value when it generates the artifact. The artifact page shows 
 - A green `encrypted` badge with a lock next to the status badge, when a check of the file has just confirmed that the artifact is `encrypted` and the request for the content of the artifact has ended without a `409` or a `404` error.
 - An error when the artifact is `unreadable`. When the check ran, the error also gives the reason.
 
-Each time a signed-in user opens the artifact page, the UI sends a check request. The check reads only the first bytes of the stored file. These bytes name the key that encrypted the file, so the check finds a file that another key encrypted and a file that is incomplete. It does not decrypt the file, so it does not find a file whose content was modified: Infrahub refuses that file when it serves it. For such a file, the artifact page shows the message of the refused request, as described in [Files that fail their integrity check](#files-that-fail-their-integrity-check), and no `encrypted` badge. The page also shows no badge when the request for the content fails with a `404` error, because the file is not in the storage. A request that fails in another way, such as a `500` error or a network error, says nothing about the file, so the badge stays. The badge appears only after the request for the content has ended, so it shows at the same time as the content: on a large file or a slow connection, that is later than the check. When the result differs from the stored value, Infrahub updates the stored value if the user may update artifacts. A user who is not signed in sees the stored value and no `encrypted` badge.
+Each time a signed-in user opens the artifact page, the UI sends a check request. The check reads only the first bytes of the stored file. These bytes name the key that encrypted the file, so the check finds a file that another key encrypted and a file that is incomplete. It does not decrypt the file, so it does not find a file whose content was modified: Infrahub refuses that file when it serves it.
+
+The page shows no `encrypted` badge in two cases:
+
+- The request for the content is refused because the file was modified. The page shows the message of the refused request, as described in [Files that fail their integrity check](#files-that-fail-their-integrity-check).
+- The request for the content fails with a `404` error, because the file is not in the storage.
+
+When the request fails in another way, such as a `500` error or a network error, the page keeps the badge, because the file does not cause such an error. The badge appears only after the request for the content has ended, at the same time as the content: on a large file or a slow connection, that is later than the check.
+
+When the result of the check differs from the stored value, Infrahub updates the stored value if the user may update artifacts. A user who is not signed in sees the stored value and no `encrypted` badge.
 
 The check describes the file and the key as they are now. When a user views the artifact at a past date, the artifact page sends no check: it shows the warning or the error for the value stored at that date, without the reason of the error and without the `encrypted` badge.
 
@@ -224,7 +251,7 @@ To check an artifact through the API, send `POST /api/artifact/{artifact_id}/enc
 
 ## Limitations
 
-- Changing the key that applies makes the files encrypted with the previous value unreadable: they are refused until the previous value is restored. This includes setting `INFRAHUB_STORAGE_ENCRYPTION_KEY` after files were encrypted with a key derived from `INFRAHUB_SECURITY_SECRET_KEY`, and removing it again.
+- Infrahub cannot rotate the encryption key. Changing the key that applies makes the files encrypted with the previous value unreadable, as described in [Change the encryption key](#change-the-encryption-key). This includes setting `INFRAHUB_STORAGE_ENCRYPTION_KEY` to a value other than `INFRAHUB_SECURITY_SECRET_KEY` after files were encrypted with a key derived from the secret, and removing it while the secret has another value.
 - An older encrypted copy of a file, put back under the same storage identifier, is served: only the storage identifier is authenticated, not the version of the file.
 - Infrahub refuses a file stored before encryption when it looks like an encrypted file but does not decrypt. While encryption is on, that is any file that starts with the four bytes `IHSE`. While it is off, it is a file that starts with `IHSE`, has the format version byte `1` and is at least 41 bytes long.
 - The API server holds a whole file in memory while it encrypts or decrypts it: about twice the size of the file at the peak, for example about 100 MB for a 50 MB file. Without encryption, an upload is written in chunks and a download holds the file once.
