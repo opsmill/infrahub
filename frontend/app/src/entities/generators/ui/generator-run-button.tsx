@@ -3,6 +3,7 @@ import type React from "react";
 
 import { RunButtonLabel } from "@/entities/definition-runs/ui/run-button-label";
 import { useShowDefinitionRunStartedAlert } from "@/entities/definition-runs/ui/run-started-alert";
+import { useCanRunGenerators } from "@/entities/generators/ui/hooks/use-can-run-generators";
 import { useRunGeneratorMutation } from "@/entities/generators/ui/queries/run-generator.mutation";
 
 export interface GeneratorRunButtonProps extends ButtonProps {
@@ -16,8 +17,10 @@ export function GeneratorRunButton({
   targetNodeIds,
   children,
   variant = "active",
+  isDisabled,
   ...props
 }: GeneratorRunButtonProps) {
+  const canRun = useCanRunGenerators();
   const { isPending, mutate } = useRunGeneratorMutation();
   const showRunStartedAlert = useShowDefinitionRunStartedAlert();
 
@@ -35,7 +38,7 @@ export function GeneratorRunButton({
   return (
     <Button
       isPending={isPending}
-      isDisabled={isPending}
+      isDisabled={isDisabled || isPending || !canRun}
       variant={variant}
       onPress={handleRunGenerator}
       {...props}

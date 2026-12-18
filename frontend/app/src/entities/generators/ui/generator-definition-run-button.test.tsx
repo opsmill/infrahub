@@ -5,17 +5,21 @@ import { cleanup } from "vitest-browser-react";
 import { store } from "@/shared/stores";
 
 import { AuthContext, type AuthContextType } from "@/entities/authentication/ui/auth-provider";
+import { BranchContext } from "@/entities/branches/ui/branches-provider";
 import { runGenerator } from "@/entities/generators/domain/use-cases/run-generator";
 import { getObjectsCount } from "@/entities/nodes/object/domain/use-cases/get-objects-count";
 import type { RelationshipNode } from "@/entities/nodes/relationships/domain/model/relationships";
 import { getRelationships } from "@/entities/nodes/relationships/domain/use-cases/get-relationships";
+import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../tests/components/render";
+import { generateBranch } from "../../../../tests/fake/branch";
 import { generateNodeSchema } from "../../../../tests/fake/schema";
 import { GeneratorDefinitionRunButton } from "./generator-definition-run-button";
 
 vi.mock("@/entities/generators/domain/use-cases/run-generator");
+vi.mock("@/entities/permission/domain/use-cases/has-global-permission");
 vi.mock("@/entities/nodes/relationships/domain/use-cases/get-relationships");
 vi.mock("@/entities/nodes/object/domain/use-cases/get-objects-count");
 
@@ -43,18 +47,26 @@ const members: RelationshipNode[] = [
 
 const initialPath = window.location.pathname;
 
-const renderButton = ({ auth = signedIn }: { auth?: AuthContextType } = {}) => {
+const renderButton = ({
+  auth = signedIn,
+  branch = generateBranch(),
+}: {
+  branch?: ReturnType<typeof generateBranch>;
+  auth?: AuthContextType;
+} = {}) => {
   window.history.replaceState(null, "", DEFINITION_PATH);
 
   return render(
-    <AuthContext value={auth}>
-      <Routes>
-        <Route
-          path="/objects/:objectKind/:objectId"
-          element={<GeneratorDefinitionRunButton generatorId="gen-1" groupId="fabrics-id" />}
-        />
-      </Routes>
-    </AuthContext>
+    <BranchContext value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
+      <AuthContext value={auth}>
+        <Routes>
+          <Route
+            path="/objects/:objectKind/:objectId"
+            element={<GeneratorDefinitionRunButton generatorId="gen-1" groupId="fabrics-id" />}
+          />
+        </Routes>
+      </AuthContext>
+    </BranchContext>
   );
 };
 
@@ -125,6 +137,15 @@ describe("GeneratorDefinitionRunButton", () => {
 
     // THEN
     await expect.element(component.getByRole("button", { name: "Run" })).toBeDisabled();
+  });
+
+  test.each([true, false])("applies default branch edit permission (%s)", async (allowed) => {
+    vi.mocked(hasGlobalPermission).mockResolvedValue(allowed);
+    const component = await renderButton({ branch: generateBranch({ is_default: true }) });
+    await expect.poll(() => vi.mocked(hasGlobalPermission).mock.calls.length).toBe(1);
+    const button = component.getByRole("button", { name: "Run" });
+    if (allowed) await expect.element(button).toBeEnabled();
+    else await expect.element(button).toBeDisabled();
   });
 
   test("confirms the start with a link to the task", async () => {

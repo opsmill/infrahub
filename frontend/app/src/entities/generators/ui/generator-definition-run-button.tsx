@@ -1,7 +1,7 @@
 import type { ButtonProps } from "@infrahub/ui";
 
-import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useShowDefinitionRunStartedAlert } from "@/entities/definition-runs/ui/run-started-alert";
+import { useCanRunGenerators } from "@/entities/generators/ui/hooks/use-can-run-generators";
 import { useRunGeneratorMutation } from "@/entities/generators/ui/queries/run-generator.mutation";
 import {
   TargetGroupRunButton,
@@ -29,7 +29,7 @@ export function GeneratorDefinitionRunButton({
   variant,
 }: RunGeneratorActionProps) {
   const { isPending, mutate } = useRunGeneratorMutation();
-  const { isAuthenticated } = useAuth();
+  const canRun = useCanRunGenerators();
   const showRunStartedAlert = useShowDefinitionRunStartedAlert();
 
   const handleRunGenerator = (targetNodeIds?: string[]) => {
@@ -48,7 +48,7 @@ export function GeneratorDefinitionRunButton({
       groupId={groupId}
       copy={GENERATOR_RUN_COPY}
       isPending={isPending}
-      isDisabled={!isAuthenticated}
+      isDisabled={!canRun}
       onRun={handleRunGenerator}
       size={size}
       variant={variant}

@@ -1,14 +1,18 @@
 import { expect, test, vi } from "vitest";
 
 import { runGeneratorFromApi } from "@/entities/generators/api/run-generator-from-api";
+import { useCanRunGenerators } from "@/entities/generators/ui/hooks/use-can-run-generators";
 
 import { render } from "../../../../tests/components/render";
 import { GeneratorRunButton } from "./generator-run-button";
 
 vi.mock("@/entities/generators/api/run-generator-from-api");
 
+vi.mock("@/entities/generators/ui/hooks/use-can-run-generators");
+
 test("runs a generator for the supplied nodes and links to the task outside a node page", async () => {
   // GIVEN
+  vi.mocked(useCanRunGenerators).mockReturnValue(true);
   vi.mocked(runGeneratorFromApi).mockResolvedValue({
     data: { CoreGeneratorDefinitionRun: { task: { id: "task-1" } } },
   });
@@ -28,4 +32,10 @@ test("runs a generator for the supplied nodes and links to the task outside a no
   expect(runGeneratorFromApi).toHaveBeenCalledWith(
     expect.objectContaining({ generatorId: "gen-1", targetNodeIds: ["node-a"] })
   );
+});
+
+test("disables the instance action when generator runs are denied", async () => {
+  vi.mocked(useCanRunGenerators).mockReturnValue(false);
+  const component = await render(<GeneratorRunButton generatorId="gen-1" isDisabled={false} />);
+  await expect.element(component.getByRole("button", { name: "Run" })).toBeDisabled();
 });
