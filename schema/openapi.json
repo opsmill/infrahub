@@ -1308,6 +1308,18 @@
                         }
                     },
                     {
+                        "name": "staged",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "description": "Describe the schema that the schema change staged on the branch would produce.",
+                            "default": false,
+                            "title": "Staged"
+                        },
+                        "description": "Describe the schema that the schema change staged on the branch would produce."
+                    },
+                    {
                         "name": "branch",
                         "in": "query",
                         "required": false,
@@ -1363,6 +1375,18 @@
                     }
                 ],
                 "parameters": [
+                    {
+                        "name": "staged",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "description": "Describe the schema that the schema change staged on the branch would produce.",
+                            "default": false,
+                            "title": "Staged"
+                        },
+                        "description": "Describe the schema that the schema change staged on the branch would produce."
+                    },
                     {
                         "name": "branch",
                         "in": "query",
@@ -1511,6 +1535,18 @@
                             "type": "string",
                             "title": "Schema Kind"
                         }
+                    },
+                    {
+                        "name": "staged",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "description": "Describe the schema that the schema change staged on the branch would produce.",
+                            "default": false,
+                            "title": "Staged"
+                        },
+                        "description": "Describe the schema that the schema change staged on the branch would produce."
                     },
                     {
                         "name": "branch",

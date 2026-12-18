@@ -39,6 +39,8 @@ class ValidationOutcome:
     """The number of distinct failing nodes, which can be higher than the number of IDs kept."""
 
     failing_node_ids: tuple[str, ...]
+    """The IDs of the failing nodes in ascending order, up to the number of IDs kept."""
+
     failing_node_details: tuple[str, ...]
     """What the validation reported for the node at the same index of `failing_node_ids`; an empty text for none."""
 
@@ -161,7 +163,8 @@ class StepValidationRunner:
             )
 
         details_by_node = self._details_by_node(violations=response.violations)
-        kept_node_ids = tuple(details_by_node)[:SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES]
+        # The validation queries return their rows in no fixed order, so each calculation stores and pages the same nodes.
+        kept_node_ids = tuple(sorted(details_by_node))[:SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES]
         return ValidationOutcome(
             constraint_name=response.constraint_name,
             schema_path=response.schema_path,
@@ -176,7 +179,7 @@ class StepValidationRunner:
         )
 
     def _details_by_node(self, violations: Sequence[SchemaViolation]) -> dict[str, list[str]]:
-        """Return what the violations report for each node, each detail once, with the nodes in the order of their first violation."""
+        """Return what the violations report for each node, each detail once in the order of the violations."""
         details_by_node: dict[str, list[str]] = {}
         for violation in violations:
             details = details_by_node.setdefault(violation.node_id, [])

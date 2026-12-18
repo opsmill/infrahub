@@ -10,7 +10,12 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
+from infrahub.core.schema_change.enums import (
+    SchemaChangeInvalidOperationReason,
+    SchemaOperationSection,
+    SchemaOperationType,
+)
+from infrahub.core.schema_change.models import StagedOperationProblem
 from infrahub.core.validators.model import SchemaViolation
 from infrahub.exceptions import (
     CommitNotFoundError,
@@ -35,6 +40,7 @@ from infrahub.exceptions import (
     SchemaOperationsRebuildError,
     SchemaOperationTargetExistsError,
     SchemaOperationTargetNotFoundError,
+    StagedSchemaChangeInvalidError,
     ValidationError,
 )
 from infrahub.git.models import PushRejectionReason
@@ -510,3 +516,36 @@ def test_schema_change_record_not_found_has_a_status_that_clients_do_not_retry_a
         "The schema change 2f1c9a64-8d3e-4b7a-9c51-0e6d4f3a8b21, its application or its parent was deleted before the "
         "schema update completed, so the update was rolled back. Deleting the branch deletes its schema changes."
     )
+
+
+@dataclass(frozen=True)
+class StagedSchemaChangeInvalidArgumentsCase:
+    name: str
+    invalid_operations: tuple[StagedOperationProblem, ...]
+    schema_error: str | None
+
+
+STAGED_SCHEMA_CHANGE_INVALID_ARGUMENTS_CASES = [
+    StagedSchemaChangeInvalidArgumentsCase(name="neither", invalid_operations=(), schema_error=None),
+    StagedSchemaChangeInvalidArgumentsCase(
+        name="both",
+        invalid_operations=(
+            StagedOperationProblem(
+                position=0, reason=SchemaChangeInvalidOperationReason.ELEMENT_REMOVED, current_value=None
+            ),
+        ),
+        schema_error="Unable to find the schema 'TestingRack' in the registry",
+    ),
+]
+
+
+@pytest.mark.parametrize("case", STAGED_SCHEMA_CHANGE_INVALID_ARGUMENTS_CASES, ids=lambda case: case.name)
+def test_staged_schema_change_invalid_error_takes_either_the_invalid_operations_or_the_schema_error(
+    case: StagedSchemaChangeInvalidArgumentsCase,
+) -> None:
+    with pytest.raises(
+        ValueError, match=r"^Give either the invalid operations or the schema error of a staged schema change$"
+    ):
+        StagedSchemaChangeInvalidError(
+            branch_name="add-serial", invalid_operations=case.invalid_operations, schema_error=case.schema_error
+        )

@@ -185,8 +185,8 @@ class StagedImpactCalculator:
 its validation outcomes, the planned step and the error of a failed calculation, so the apply can
 decide without reading the impact back. Its `__post_init__` raises `ValueError` for invalid
 operations with a schema error, for either of them with validations, a step or an error, and for an
-error with validations. `StagedOperationCheck` raises `ValueError` for problems with a schema
-error.
+error with validations. `StagedOperationCheck` raises `ValueError` unless it holds exactly one of
+problems, a schema error and a schema.
 
 - `task_id` is the ID of the task that runs the calculation: the flow passes the ID of its flow run,
   and an apply passes its own. `StagedImpactStore.set_impact_task_id(*, impact_id, task_id) -> bool`
@@ -240,10 +240,11 @@ takes the local schema lock only when the hashes differ, and returns the schema 
 without a copy. The staging candidate reader, under the global schema lock, and
 `StagedDataChangeChecker` read the schema through it.
 
-`read_copy` (protocol `BranchSchemaCopyReader`) reads as `read` does and returns a copy made with
-`SchemaBranch.duplicate_with_own_cache` under the same lock, with no await between the read and the
-copy, because a refresh of the registry changes the registry's schema in place. The staged schema
-view reads through it.
+`read` copies the schema with `SchemaBranch.duplicate` under the local schema lock, so the copy
+shares the node cache of the registry, and the schema that an apply builds from it and installs in
+the registry is purged with the other branches. `read_with_own_cache` (protocol
+`BranchSchemaOwnCacheReader`) runs the same read and copies the schema with
+`SchemaBranch.duplicate_with_own_cache`, so the copy has a node cache of its own (research R14).
 
 `read` holds `lock_registry.local_schema_lock()`, which the recurring refresh of the registry also
 holds. It reads the stored branch by its name (`Branch.get_by_name`) and returns it, so that the
@@ -253,9 +254,11 @@ the schema in the registry and, when they differ, calls `registry_reloader`, whi
 replaces the branch that the registry caches and builds the GraphQL schema, as
 `update_branch_registry` does. The cached branch, its hash and the schema so change together.
 `BranchSchemaState.schema_hash` is the hash of the schema returned (`schema.get_hash()`), not the
-hash read before the load. The schema returned is a copy (`SchemaBranch.duplicate`), made under the
-lock, because a later refresh of the registry changes the registry's schema in place while the
-calculation awaits its validations.
+hash read before the load. The schema returned is a copy, made under the lock with no await between
+the read and the copy, because a later refresh of the registry changes the registry's schema in
+place while the calculation awaits its validations. The calculation and the apply read through
+`read`, and the staged schema view, which purges the cache of its copy, through
+`read_with_own_cache`; `refresh_registry` is the one method that makes no copy.
 
 ### `StagedSchemaChangeApplier` (`applier.py`)
 
@@ -337,16 +340,15 @@ class StagedSchemaChangeApplier:
 schema hash (`refresh(*, branch)`) and the send of `SchemaUpdatedEvent`
 (`send_schema_updated(*, branch, diff, meta)`, with the meta from its caller, research R20);
 `notify` calls both. `SchemaLoadApplier` takes it as `notifier` through the `SchemaUpdateAnnouncer`
-protocol. `SchemaChangeAppliedNotifier(*, schema_update_notifier, event_service, staged_schemas)` calls
-`refresh`, clears the branch's entry of `staged_schemas` (the `StagedSchemaCache` of the worker), sends
-`SchemaChangeAppliedEvent`, then calls `send_schema_updated` with a meta built from that event.
+protocol. `SchemaChangeAppliedNotifier(*, schema_update_notifier, event_service)` calls
+`refresh`, sends `SchemaChangeAppliedEvent`, logs that event when it cannot be sent, then calls `send_schema_updated` with
+a meta built from that event.
 
-`StagedSchemaChangeDiscarder(*, gate, store, staged_schemas)` (`discarder.py`) is the discard:
+`StagedSchemaChangeDiscarder(*, gate, store)` (`discarder.py`) is the discard:
 `discard(*, branch_name, schema_change_id) -> None`. It reads the gate, runs `discard_staged_schema_change`
 with the reviewed ID, and reads the gate again when the statement deleted nothing, to raise
 `StagedSchemaChangeReplacedError` (409) when the branch stages another schema change, or
 `StagedSchemaChangeNotFoundError`.
-After a discard it clears the branch's entry of `staged_schemas`.
 
 ### `SchemaChangeStager` (`stager.py`) and `StoredBranchStagingCandidateReader` (`candidate_reader.py`)
 
@@ -384,10 +386,10 @@ unfinished apply again, reloads the registry when it holds an older schema of th
 default branch, builds the candidate of the files and stores it with
 `stage_schema_change`. Files that change nothing return a result with no schema change ID and no
 task ID. A diff with no operation raises `SchemaChangeWithoutOperationError`. Once the change is
-stored, it sends `SchemaChangeStagedEvent` (a send that raises is logged) and submits the
-calculation through `StagedImpactCalculationSubmitter`. The whole staging, from the lock to the
-submission, is shielded from a cancellation of the caller, so a stored change always has its event
-and its submission.
+stored, it clears the staged schema of the branch from the cache of its process, sends
+`SchemaChangeStagedEvent` (a send that raises is logged) and submits the calculation through
+`StagedImpactCalculationSubmitter`. The whole staging, from the lock to the submission, is shielded
+from a cancellation of the caller, so a stored change always has its event and its submission.
 `SchemaStageResult` holds `schema_change_id`, `task_id`, `diff` and `warnings`; `task_id` is `None`
 when the submitter set the impact to `failed`, and `stage` raises `StagedImpactNotSubmittedError`
 when the impact is left `running` (spec FR-010).
@@ -556,9 +558,8 @@ update of a proposed change to `merged`, called before the proposed change is se
 ```python
 class StagedSchemaProvider:
     def __init__(
-        self, *, versions: StagedSchemaVersionReader, schema_changes: StagedSchemaChangeReader,
-        branch_reader: BranchStateReader, schema_reader: BranchSchemaCopyReader,
-        operation_checker: StagedOperationFitChecker,
+        self, *, versions: StagedSchemaVersionReader, gate: StagedApplyGate,
+        schema_reader: BranchSchemaOwnCacheReader, operation_checker: StagedOperationFitChecker,
         cache: StagedSchemaCache, default_branch_name: str,
     ) -> None: ...
     async def get(self, *, branch: Branch) -> SchemaBranch: ...
@@ -579,23 +580,34 @@ class StagedSchemaCache:
 ```
 
 `build_staged_schema_provider(*, db, schema_manager, lock_registry, registry_reloader,
-default_branch_name, cache)` builds the provider. `versions` and `schema_changes` are
-`SchemaChangeRepository`: `get_staged_schema_version(*, branch, default_branch) -> StagedSchemaVersion`
+default_branch_name, cache, infrahub_cache, worker_liveness)` builds the provider. `versions` is
+`SchemaChangeRepository`, and `gate` is `build_staged_apply_gate` of the same database, cache and
+worker liveness: `get_staged_schema_version(*, branch, default_branch) -> StagedSchemaVersion`
 (`SchemaChangeStagedVersionQuery`) reads, in one statement that starts from the `Branch(name)` index,
 the `schema_hash.main` that the branch stores, the one that the default branch stores, and the ID of
 the branch's staged change (`None` when it holds none), and raises `BranchNotFoundError` for a branch
 that is not stored or is being deleted. The cache entry is current when both hashes and the ID are
-those it was built from. On a build, the provider reads the staged change, then the copies of the
-schemas of the branch and of the default branch through `schema_reader.read_copy`, so neither the
-check nor the processing works on the registry's objects. The operation checker of the view, built
-with `SchemaChangeApplier(processor=SavedSchemaProcessor())`, checks and processes the schema once and
+those it was built from. On a build, the provider reads the staged change through
+`gate.refuse_unfinished_apply(branch_name=...)`, which raises `StagedSchemaChangeApplyUnfinishedError`
+(HTTP 422) while an apply of it runs or after one stopped, because the apply saves the schema of the
+branch before it marks the change applied. It then reads the copies of the schemas of the branch and
+of the default branch through `schema_reader.read_with_own_cache(branch_name=...)`, so
+neither the check nor the processing works on the registry's objects. The operation checker of the
+view, built with `SchemaChangeApplier(processor=SavedSchemaProcessor())`, checks and processes the
+schema once and
 returns it; the provider stores it after `SchemaBranch.purge_unused_cache_entries`, which keeps in
-the copy's node cache only the nodes of its kinds. Every error of that processing that the checker
-catches becomes `StagedSchemaChangeInvalidError` with the schema error, and the earlier cache entry
-stays.
+the copy's node cache only the nodes of its kinds. A `SchemaOperationTargetExistsError` becomes an
+`element_exists` invalid operation, and every other error that the checker catches becomes the schema
+error; both raise `StagedSchemaChangeInvalidError`, and the refusal (`StagedSchemaRefusal`, with the
+invalid operations or the schema error) becomes the branch's entry under the hashes and the ID it was
+built from, so a repeated request raises it again without a build.
 
-Raises `StagedSchemaChangeNotFoundError` (HTTP 404) when the branch has no staged change, and
-`StagedSchemaChangeInvalidError` (HTTP 422) with the invalid operations or the schema error. With
+Raises `StagedSchemaChangeNotFoundError` (HTTP 404) when the branch has no staged change, with the
+next step `STAGED_SCHEMA_VIEW_NOT_FOUND_NEXT_STEP` ("Stage schema files on the branch with POST
+/api/schema/stage, or read the schema without staged=true."), and drops the branch's entry then and
+when the version read or the schema read raises `BranchNotFoundError`. When the operations do not fit, it reads the
+version again before it raises: a change that is no longer staged gives the 404, and a change that a
+staging replaced is built once more. It raises `StagedSchemaChangeInvalidError` (HTTP 422) with the invalid operations or the schema error. With
 invalid operations, the error holds one entry of `errors` for each, and `error_extensions` holds its
 `position`, `reason` and `current_value`; `Error.error_extensions` and the REST envelope take JSON
 values for that. Each message ends with `STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP` ("Stage the file
@@ -613,13 +625,10 @@ class RefreshRegistryStagedSchema(InfrahubMessage):
 ```
 
 Routing key `refresh.registry.staged_schema`, registered in `message_bus/messages/__init__.py`.
-Handler in `message_bus/operations/refresh/registry.py`: skips a message of its own process, then
-clears the branch's entry. Returned by the `get_messages` of the staging, discard and apply events
-and of `BranchDeletedEvent`, with `meta.initiator_id` set to the event's `initiator_id`, so the
-process that sent the event skips it. Each sender clears its own entry before the send: the
-`stage_schema` endpoint, `StagedSchemaChangeDiscarder`, `SchemaChangeAppliedNotifier`, and
-`BranchDeleteOrchestrator`, which takes `staged_schemas: StagedSchemaCache` as a required
-constructor argument.
+Handler in `message_bus/operations/refresh/registry.py`: clears the branch's entry, also for a
+message of its own process, because dropping an entry cannot cause a loop. Returned by the
+`get_messages` of the staging, discard and apply events and of `BranchDeletedEvent`, with
+`meta.initiator_id` set to the event's `initiator_id`.
 
 ### The workflows (`tasks.py`)
 
@@ -643,7 +652,7 @@ the factory. `apply_staged_schema_change` builds the same two collaborators, and
 them to `build_staged_schema_change_applier(*, db, schema_manager, lock_registry, registry_reloader,
 default_branch_name, validation_runner, migration_counter, status_checker, update_executor,
 announcer, cache, worker_liveness)`. `build_staged_schema_change_discarder(db, cache,
-worker_liveness, staged_schemas)` builds the discarder. `build_staged_apply_state_reader(cache,
+worker_liveness)` builds the discarder. `build_staged_apply_state_reader(cache,
 worker_liveness)` reads the grace period from the settings, and
 `build_staged_schema_change_recorder(db, default_branch_name)` builds the recorder. Definitions `SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE`
 and `SCHEMA_CHANGE_STAGED_APPLY` in `workflows/catalogue.py`, added to `WORKFLOWS`, with the tag

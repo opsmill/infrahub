@@ -32,7 +32,10 @@ Sender ──► Message Bus ──► Worker 1
                       └──► Worker 3
 ```
 
-Workers ignore messages they originated (via `initiator_id` check) to prevent loops.
+Workers ignore messages they originated (via `initiator_id` check) to prevent loops. A handler that
+cannot cause a loop, because it sends nothing and writes nothing, may act on the messages of its own
+process too, so the sender needs no separate step for itself: `RefreshRegistryStagedSchema` only
+drops an entry from a cache of the process.
 
 A broadcast message is never delivered with a delay, so a failed broadcast is not retried. Both drivers drop it: RabbitMQ's dead-letter exchange routes only work-queue keys, and the Redis driver logs a warning instead of scheduling it. A delayed broadcast would reach every worker again, and each worker that failed it would publish another retry.
 
@@ -155,7 +158,8 @@ async def branches(message: messages.RefreshRegistryBranches) -> None:
 
 Handlers:
 
-- Check `initiator_id` for broadcast messages (loop prevention)
+- Check `initiator_id` for broadcast messages (loop prevention), unless handling the message of the
+  process itself cannot cause a loop (see [Broadcast Messages](#broadcast-messages))
 - Use dependency injection for services
 - Return nothing for broadcasts, or response object for RPC
 

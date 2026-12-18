@@ -62,7 +62,10 @@ change removes is left out, and the profile and template of a removed kind with 
 or relationship that the change adds has no ID (`id` is `null`), because the database gives it one
 when the apply stores it. `id` is part of the hash of a kind (only `attributes` and `relationships`
 are left out of it), so the hash of an added kind, the hash of a kind that gains an attribute or
-relationship, and the `main` hash differ from the ones after the apply. One call differs too: on a
+relationship, and the `main` hash differ from the ones after the apply. The order of `attributes` and
+`relationships` can differ too: the applier appends an element that the change adds to its section,
+and after the apply a process that reads the kind from the database again lists its elements in no
+fixed order. One call differs too: on a
 branch other than the default branch, `GET /api/schema/{schema_kind}` for a kind that the change
 removes returns 422 with `staged=true`, while after the apply the call without `staged` returns the
 default branch's definition of that kind when the default branch has it (`SchemaManager.get` reads a

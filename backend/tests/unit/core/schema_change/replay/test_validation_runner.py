@@ -110,7 +110,7 @@ OUTCOME_CASES: list[OutcomeCase] = [
         ),
     ),
     OutcomeCase(
-        name="response_with_violations_fails_with_each_node_and_its_detail_in_the_order_given",
+        name="response_with_violations_fails_with_each_node_and_its_detail_sorted_by_node_id",
         response=SchemaValidatorPathResponseData(
             constraint_name=UNIQUE_CONSTRAINT,
             schema_path=SERIAL_UNIQUE_PATH,
@@ -122,8 +122,8 @@ OUTCOME_CASES: list[OutcomeCase] = [
             result=SchemaChangeValidationResult.FAILED,
             error=None,
             failing_nodes_total=2,
-            failing_node_ids=(BOSTON_ID, ATLANTA_ID),
-            failing_node_details=("serial='SN-1'", ""),
+            failing_node_ids=(ATLANTA_ID, BOSTON_ID),
+            failing_node_details=("", "serial='SN-1'"),
             causes=(),
         ),
     ),
@@ -174,14 +174,14 @@ async def test_run_turns_a_response_into_its_outcome(case: OutcomeCase) -> None:
     assert await run_one(response=case.response) == case.expected
 
 
-async def test_run_stores_the_total_and_the_nodes_up_to_the_limit_of_a_validation_that_fails_on_more() -> None:
+async def test_run_stores_the_total_and_the_lowest_node_ids_up_to_the_limit_when_more_nodes_fail() -> None:
     node_ids = [f"node-{index:04d}" for index in range(NBR_FAILING_NODES_OVER_THE_STORED_LIMIT)]
 
     outcome = await run_one(
         response=SchemaValidatorPathResponseData(
             constraint_name=UNIQUE_CONSTRAINT,
             schema_path=SERIAL_UNIQUE_PATH,
-            violations=[violation(node_id, detail=f"serial='{node_id}'") for node_id in node_ids],
+            violations=[violation(node_id, detail=f"serial='{node_id}'") for node_id in reversed(node_ids)],
         )
     )
 

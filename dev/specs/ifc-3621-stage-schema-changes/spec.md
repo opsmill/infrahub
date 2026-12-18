@@ -426,9 +426,9 @@ Each requirement is followed by how it is verified.
 - **FR-018**: `staged=true` on `GET /api/schema`, `GET /api/schema/summary` and
   `GET /api/schema/{schema_kind}` MUST return the schema the staged change would produce. It MUST
   be built in memory with the `SchemaChangeApplier` and cached in each worker. Staging again MUST
-  create a staged change with a new ID. On each request, the worker reads the branch's schema hash
-  and the ID of its staged change from the database, and uses the cached schema only when both
-  match the ones it was built from, so a load, a replacement or a discard on another worker is
+  create a staged change with a new ID. On each request, the worker reads the schema hashes of the
+  branch and of the default branch and the ID of the branch's staged change from the database, and
+  uses the cached schema only when all three match the ones it was built from, so a load, a replacement or a discard on another worker is
   seen on the next request even when a message between workers is lost. Each worker keeps at most
   one cached schema per branch. A discard, a successful apply, staging again and the deletion of
   the branch MUST also clear the branch's cached schema in every API server and task worker,

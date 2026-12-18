@@ -3,9 +3,10 @@ from typing import ClassVar
 from pydantic import Field
 
 from infrahub.core.constants import InfrahubKind
-from infrahub.message_bus import InfrahubMessage
+from infrahub.message_bus import InfrahubMessage, Meta
 from infrahub.message_bus.messages.refresh_registry_branches import RefreshRegistryBranches
 from infrahub.message_bus.messages.refresh_registry_rebasedbranch import RefreshRegistryRebasedBranch
+from infrahub.message_bus.messages.refresh_registry_staged_schema import RefreshRegistryStagedSchema
 
 from .constants import EVENT_NAMESPACE
 from .models import InfrahubEvent
@@ -42,6 +43,7 @@ class BranchDeletedEvent(InfrahubEvent):
             #     meta=self.get_message_meta(),
             # ),
             RefreshRegistryBranches(),
+            RefreshRegistryStagedSchema(branch=self.branch_name, meta=Meta(initiator_id=self.meta.initiator_id)),
         ]
         return events
 

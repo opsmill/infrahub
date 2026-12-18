@@ -212,8 +212,10 @@ older schema while storing the current hash, and `out_of_date` would read false.
 `core/schema_change/staging/branch_schema_reader.py::BranchSchemaReader.read(branch_name)` reads
 the stored branch and its `schema_hash`, compares it with the registry's hash, refreshes the branch
 from the database when they differ, and returns the stored branch and a copy of the schema
-(`SchemaBranch.duplicate`) with the hash of that schema, because a later refresh changes the
-registry's schema in place. The refresh runs
+(`SchemaBranch.duplicate`), which shares the node cache of the registry, with the hash of that
+schema, because a later refresh changes the registry's schema in place.
+`read_with_own_cache` returns a copy with a node cache of its own
+(`SchemaBranch.duplicate_with_own_cache`) for the staged schema view (R14). The refresh runs
 under `local_schema_lock()` and calls `tasks/registry.py::reload_branch_registry`, the steps that
 `update_branch_registry` runs for a new hash: it loads the schema, replaces the cached branch and
 builds the GraphQL schema, so no reader pairs the new schema with the older cached hash. The calculation (step 3), the apply (R9) and the staged schema view (R14)
@@ -745,8 +747,10 @@ they do from the registry schema.
    The default branch's hash is part of the check because processing reads the default branch's
    schema (`validate_attribute_parameters` resolves a number pool through it,
    `core/schema/schema_branch.py`).
-3. Otherwise reads the operations, then the schemas of the branch and of the default branch through
-   `BranchSchemaReader.read_copy` (R5), which refreshes the branch from the database when the
+3. Otherwise reads the operations through `StagedApplyGate.refuse_unfinished_apply`, which refuses
+   them while an apply runs or after one stopped, because the apply saves the schema of the branch
+   before it marks the change applied, then the schemas of the branch and of the default branch through
+   `BranchSchemaReader.read_with_own_cache` (R5), which refreshes the branch from the database when the
    registry holds another hash and copies the schema with `SchemaBranch.duplicate_with_own_cache`
    under the schema lock, with no await between the read and the copy. A registry refresh
    (`SchemaManager.load_schema` with `load_schema_from_db(schema=current_schema)`) changes the
@@ -756,7 +760,8 @@ they do from the registry schema.
    (`core/schema/manager.py`), and a staged schema is not one.
 4. Runs `StagedOperationChecker`, built with `SchemaChangeApplier(processor=SavedSchemaProcessor())`,
    which checks the operations and processes the result once; an invalid operation or a schema error
-   refuses with HTTP 422 and the reasons or the error (R8), and the earlier cache entry stays. Each
+   refuses with HTTP 422 and the reasons or the error (R8), and the refusal becomes the branch's
+   cache entry, so a repeated request raises it again without a build. Each
    message ends with the next step: stage the file again against the current schema of the branch,
    or discard the staged schema change.
 5. Stores the schema that the check returns as the branch's one cache entry, after
@@ -766,19 +771,22 @@ they do from the registry schema.
    absent, the stored ones included (`SchemaBranch.process_nodes_state(include_stored=True)`).
    Processing alone keeps a removed kind that has an ID, because the apply saves the schema from its
    diff, which deletes the kind (`SchemaManager.update_schema_to_db`); so the view equals the schema
-   read after the apply, with two exceptions. A kind, attribute or relationship that the change adds
+   read after the apply, with three exceptions. A kind, attribute or relationship that the change adds
    has no ID (`id` is `null`) until the apply stores it, and `id` is part of the hash of a kind
    (`BaseNodeSchema._exclude_from_hash` leaves out only `attributes` and `relationships`), so the
    hash of an added kind, the hash of a kind that gains an attribute or relationship, and the branch's
-   `main` hash differ from those after the apply. On a branch other than the default branch,
+   `main` hash differ from those after the apply. The order of `attributes` and `relationships` can
+   differ: the applier appends an element that the change adds to its section, and after the apply a
+   process that reads the kind from the database again lists its elements in no fixed order. On a
+   branch other than the default branch,
    `GET /api/schema/{schema_kind}` for a removed kind returns 422 with `staged=true`, while after the
    apply the call without `staged` returns the default branch's definition of the kind when the
    default branch has it, because `SchemaManager.get` reads a kind that the branch lacks from the
    default branch. A removed attribute or relationship needs nothing more: the applier takes it
    out of its kind. Because the check of the view processes with the same processor, a node that
-   still inherits from a removed generic is a schema error of the view (422). The calculation of the
-   impact keeps its checker with `SchemaBranchProcessor`, which keeps that kind, so the impact and
-   the apply accept such a change (a separate gap, not addressed here).
+   still inherits from a removed generic is a schema error of the view (422). The impact and the
+   apply refuse such a change too, with another error text: the view reports that the generic is
+   missing, and `SchemaBranchProcessor` reports that the removed generic is still referenced.
 
 **No limit on the number of entries** (owner, 2026-12-12): each worker keeps one entry per branch
 whose staged change was read, until the broadcast below or the per-request check removes it. The
@@ -804,8 +812,9 @@ new binding is needed. It is sent as an event sends its messages
 - by `BranchDeletedEvent.get_messages`, next to `RefreshRegistryBranches`
   (`events/branch_action.py:36-46`).
 
-The process that sends the event drops its own entry before, because a handler skips a message of
-its own process (`initiator_id`). A broadcast that fails is dropped and not retried
+The handler also acts on a message of its own process, unlike the other `refresh.registry.*`
+handlers: dropping an entry sends nothing, so it cannot cause a loop, and the sender needs no step of
+its own. A broadcast that fails is dropped and not retried
 (`dev/knowledge/backend/message-bus.md`, "Broadcast Messages"), so the check of the hashes and the ID
 in step 2 stays: a lost message leaves an entry in memory, but never serves it.
 
@@ -822,7 +831,7 @@ anonymous sessions are accepted when anonymous read access is on (`api/dependenc
 | Tier | What it proves |
 | --- | --- |
 | Unit (`tests/unit/core/schema_change/staging/`) | `StagedOperationChecker` for each reason, for an operation made valid by an earlier one, and for a schema error when each operation fits; `SchemaChangeImpactBuilder` with the default branch, one `direct` step, doubles of the validation runner and the counter, and no diff read (spec FR-005); the step statuses; the refusal text of an apply |
-| Unit (`tests/unit/core/schema_change/staging/`, `tests/unit/core/schema/`) | `StagedSchemaProvider` with doubles of its readers and the real checker: the cached entry, a build again after a replaced change or a changed default branch hash, two processes, the refusals that keep the earlier entry, and an entry that keeps only the node schemas of its kinds; a copy with its own cache still reads every kind after the original cache is purged |
+| Unit (`tests/unit/core/schema_change/staging/`, `tests/unit/core/schema/`) | `StagedSchemaProvider` with doubles of its readers and the real checker: the cached entry, a build again after a replaced change or a changed default branch hash, two processes, the refusals that become the entry, and an entry that keeps only the node schemas of its kinds; a copy with its own cache still reads every kind after the original cache is purged |
 | Component (`tests/component/core/schema_change/`) | `BranchSchemaReader` refreshes a branch whose registry hash differs from the stored hash, and only then; the staging, impact, apply and discard queries of the repositories; the deletion of a branch with a staged change and its impact (spec FR-019); `StagedDataChangeChecker` for a change on the branch, on the global branch, an inheriting kind, a kind the schema does not hold, a change on main for a user branch, a relationship removed on main, and the node limit; the edges that each change writes |
 | Component (`tests/component/core/migrations/schema/`) | `count_changes` of each migration equals what its write changes, extending `selection_dataset.py::assert_count_matches_write` with the deleted counts |
 | Component (`tests/component/graphql/`) | the three mutations: permissions, branch statuses, refusals; the `impact` and `expected_version` fields; pages and the constraint filter; failing nodes for two viewers; anonymous refusal; the three merge paths refused with no `force` argument; `force` on the dropdown and enum mutations; each refused merge of a proposed change leaves it `open` |

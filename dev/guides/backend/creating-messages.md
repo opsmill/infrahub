@@ -220,7 +220,8 @@ Before submitting your message:
 - [ ] Message registered in `MESSAGE_MAP`
 - [ ] Response registered in `RESPONSE_MAP` (RPC only)
 - [ ] Operation handler created
-- [ ] Broadcast handler checks `initiator_id` to prevent loops
+- [ ] Broadcast handler checks `initiator_id` to prevent loops, unless handling its own message cannot cause a loop
+  ([Broadcast Messages](../../knowledge/backend/message-bus.md#broadcast-messages))
 - [ ] Code passes `uv run invoke lint`
 
 ## Related Resources

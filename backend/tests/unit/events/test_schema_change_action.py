@@ -16,6 +16,8 @@ from infrahub.events.schema_change_action import (
     SchemaChangeDiscardedEvent,
     SchemaChangeStagedEvent,
 )
+from infrahub.message_bus import Meta
+from infrahub.message_bus.messages import RefreshRegistryStagedSchema
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -25,6 +27,7 @@ SCHEMA_CHANGE_ID = "18b6a0a2-5c7d-4d0f-9a35-1f2f1f0f7a11"
 ACCOUNT_ID = "1c0f6a52-6f0b-4b0c-8a4e-6d3a0b7a9c21"
 VERSION = 4
 SCHEMA_HASH = "c41d7e90a2b3f568"
+INITIATOR_ID = "worker-7f3c"
 
 
 def build_meta() -> EventMeta:
@@ -36,6 +39,7 @@ def build_meta() -> EventMeta:
             account=AccountSession(auth_type=AuthType.JWT, authenticated=True, account_id=ACCOUNT_ID),
         ).to_event_context(),
         account_id=ACCOUNT_ID,
+        initiator_id=INITIATOR_ID,
     )
 
 
@@ -90,3 +94,12 @@ def test_event_payload_holds_no_operation_no_diff_and_no_impact(case: EventCase)
     event = case.build_event(build_meta())
 
     assert event.get_payload() == {"branch_name": BRANCH_NAME, "schema_change_id": SCHEMA_CHANGE_ID}
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in EVENT_CASES])
+def test_event_asks_every_process_to_clear_the_staged_schema_of_its_branch(case: EventCase) -> None:
+    event = case.build_event(build_meta())
+
+    assert event.get_messages() == [
+        RefreshRegistryStagedSchema(branch=BRANCH_NAME, meta=Meta(initiator_id=INITIATOR_ID))
+    ]

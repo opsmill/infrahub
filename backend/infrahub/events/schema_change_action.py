@@ -2,6 +2,9 @@ from typing import ClassVar
 
 from pydantic import Field
 
+from infrahub.message_bus import InfrahubMessage, Meta
+from infrahub.message_bus.messages.refresh_registry_staged_schema import RefreshRegistryStagedSchema
+
 from .constants import EVENT_NAMESPACE
 from .models import InfrahubEvent
 
@@ -18,6 +21,9 @@ class SchemaChangeActionEvent(InfrahubEvent):
             "infrahub.branch.name": self.branch_name,
             "infrahub.schema_change.id": self.schema_change_id,
         }
+
+    def get_messages(self) -> list[InfrahubMessage]:
+        return [RefreshRegistryStagedSchema(branch=self.branch_name, meta=Meta(initiator_id=self.meta.initiator_id))]
 
 
 class SchemaChangeStagedEvent(SchemaChangeActionEvent):

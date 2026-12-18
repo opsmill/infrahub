@@ -10,6 +10,7 @@ from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.protocols import (
     ApplyStateReader,
     BranchRegistrySchemaReader,
+    BranchSchemaOwnCacheReader,
     BranchSchemaStateReader,
     BranchStateReader,
     BranchWriteChecker,
@@ -25,6 +26,7 @@ from infrahub.core.schema_change.protocols import (
     StagedSchemaChangeDiscardStore,
     StagedSchemaChangeReader,
     StagedSchemaChangeWriter,
+    StagedSchemaVersionReader,
     StagingCandidateReader,
     StepValidator,
 )
@@ -33,6 +35,7 @@ from infrahub.core.schema_change.staging.calculator import StagedImpactCalculato
 from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
 from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
+from infrahub.exceptions import BranchNotFoundError
 from infrahub.lock import InfrahubLock, InfrahubLockRegistry
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.workflow import ContextRecordingWorkflow
@@ -59,6 +62,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.repository import (
         AppliedSchemaChangeVersion,
         StagedSchemaChange,
+        StagedSchemaVersion,
         StartedApply,
     )
     from infrahub.core.schema_change.staging.apply_state import StagedApplyState
@@ -603,8 +607,10 @@ class FixedBranchReader(BranchStateReader):
         return self.branches[name]
 
 
-class FixedBranchSchemaReader(BranchSchemaStateReader, BranchRegistrySchemaReader):
-    """Returns the branch, the schema and the hash it was built with for each branch, by name.
+class FixedBranchSchemaReader(BranchSchemaStateReader, BranchSchemaOwnCacheReader, BranchRegistrySchemaReader):
+    """Returns a copy of the schema it was built with for each branch, by name, with the branch and the hash, or that schema itself.
+
+    A test changes `states` to give a branch another schema.
 
     With an error, it raises it instead.
     """
@@ -620,11 +626,49 @@ class FixedBranchSchemaReader(BranchSchemaStateReader, BranchRegistrySchemaReade
         self.journal.append(READ_SCHEMA)
         if self.error is not None:
             raise self.error
-        return self.states[branch_name]
+        state = self.states[branch_name]
+        return replace(state, schema=state.schema.duplicate(name=branch_name))
+
+    async def read_with_own_cache(self, *, branch_name: str) -> BranchSchemaState:
+        self.journal.append(READ_SCHEMA)
+        if self.error is not None:
+            raise self.error
+        state = self.states[branch_name]
+        return replace(state, schema=state.schema.duplicate_with_own_cache(name=branch_name))
 
     async def refresh_registry(self, *, branch_name: str) -> SchemaBranch:
         self.journal.append(READ_SCHEMA)
         return self.states[branch_name].schema
+
+
+class FixedStagedSchemaVersionReader(StagedSchemaVersionReader):
+    """Returns the version it holds for each branch, and keeps the default branch named by each read.
+
+    A test changes `versions` to give a branch another version, and removes a branch to read it as not stored.
+    """
+
+    def __init__(self, *, versions: Mapping[str, StagedSchemaVersion]) -> None:
+        self.versions = dict(versions)
+        self.default_branches: list[str] = []
+
+    async def get_staged_schema_version(self, *, branch: str, default_branch: str) -> StagedSchemaVersion:
+        self.default_branches.append(default_branch)
+        if branch not in self.versions:
+            raise BranchNotFoundError(identifier=branch)
+        return self.versions[branch]
+
+
+class SequencedStagedSchemaVersionReader(StagedSchemaVersionReader):
+    """Returns the versions it was built with, one for each read in their order, then the last one again."""
+
+    def __init__(self, *, sequence: Sequence[StagedSchemaVersion]) -> None:
+        self.sequence = list(sequence)
+        self.nbr_reads = 0
+
+    async def get_staged_schema_version(self, *, branch: str, default_branch: str) -> StagedSchemaVersion:
+        version = self.sequence[min(self.nbr_reads, len(self.sequence) - 1)]
+        self.nbr_reads += 1
+        return version
 
 
 class AcquireFailingLock(InfrahubLock):

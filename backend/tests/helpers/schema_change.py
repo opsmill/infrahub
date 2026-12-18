@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 from infrahub.core.constants import SYSTEM_USER_ID, SchemaOperationCause, SchemaPathType
 from infrahub.core.models import SchemaItemCause, SchemaUpdateMigrationInfo
 from infrahub.core.path import SchemaPath
+from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_STEPS_MAX_LIMIT,
@@ -21,6 +22,9 @@ from infrahub.core.schema_change.enums import (
 )
 from infrahub.core.schema_change.factory import build_schema_change_history_reader, build_schema_change_repository
 from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.schema_change.staging.staged_schema_cache import (
+    StagedSchemaEntry,
+)
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
@@ -471,3 +475,13 @@ def refusal_blocks_with_sorted_messages(refusal: str) -> list[tuple[str, list[st
             assert blocks, f"The refusal does not start with the line of a failed validation:\n{refusal}"
             blocks[-1][1].append(line)
     return [(line, sorted("\n".join(message_lines).split(",\n"))) for line, message_lines in blocks]
+
+
+def build_staged_schema_entry(branch_name: str) -> StagedSchemaEntry:
+    """Return a cache entry of the staged schema of the branch, built from fixed hashes and an empty schema."""
+    return StagedSchemaEntry(
+        schema_hash="hash-1",
+        default_branch_schema_hash="default-hash-1",
+        schema_change_id="change-1",
+        schema=SchemaBranch(cache={}, name=branch_name),
+    )

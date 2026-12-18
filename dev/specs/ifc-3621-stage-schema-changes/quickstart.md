@@ -128,7 +128,9 @@ Run Docker-backed suites one at a time when they share a database.
    error "The operation at position 0 of the staged schema change no longer fits the schema of the
    branch: the property that it changes no longer has the previous value stored in the operation.",
    then "Stage the schema change again.".
-4. Call `GET /api/schema?branch=add-serial&staged=true`. Expected: `422` with the reasons.
+4. Call `GET /api/schema?branch=add-serial&staged=true`. Expected: `422` with one error that names
+   the operation at position 0 and `value_changed`, and holds `position`, `reason` and
+   `current_value: "S/N"` in its `extensions`.
 5. Discard, stage a change that adds the attribute `asset_tag` to `DcimDevice`, load a schema with
    `force=true` that adds `asset_tag` too, and recalculate. Expected: one entry `ELEMENT_EXISTS`
    whose current value is the branch's definition of `asset_tag`.
@@ -137,7 +139,8 @@ Run Docker-backed suites one at a time when they share a database.
    Expected: `invalid_operations` empty and `schema_error` "Unable to find the schema 'DcimVendor' in
    the registry"; the task of `SchemaChangeStagedApply` fails, with an `APPLY` application
    `REFUSED` whose error starts with "The schema that the staged schema change produces is not
-   valid:"; `staged=true` returns `422` with the error.
+   valid:"; `staged=true` returns `422` with "The schema change staged on branch 'add-serial' would
+   produce a schema that is not valid: ...".
 
 ## 4. Apply (User Story 2)
 
@@ -188,11 +191,20 @@ Also check:
 
 ## 6. The staged schema view (User Story 3)
 
-1. With a staged change on `add-serial`, call `GET /api/schema?branch=add-serial&staged=true`,
+1. Section 4 made `serial` mandatory on `add-serial`, so stage a change that the branch does not
+   have yet, for example the label "Serial number" on `serial`. Call
+   `GET /api/schema?branch=add-serial&staged=true`,
    `GET /api/schema/summary?branch=add-serial&staged=true` and
-   `GET /api/schema/DcimDevice?branch=add-serial&staged=true`. Expected: the schema with `serial`
-   mandatory, in the format of the calls without `staged`.
-2. Apply the change and call `GET /api/schema?branch=add-serial`. Expected: the same schema as step 1.
+   `GET /api/schema/DcimDevice?branch=add-serial&staged=true`. Expected: the schema with the new
+   label, in the format of the calls without `staged`. Before the staging, the same calls return
+   `404` with "No schema change is staged on branch 'add-serial'. Stage schema files on the branch
+   with POST /api/schema/stage, or read the schema without staged=true.".
+2. Apply the change and call `GET /api/schema?branch=add-serial` and
+   `GET /api/schema/summary?branch=add-serial`. Expected: the same hashes as step 1, and the same
+   schema apart from the order of `attributes` and `relationships`, which a process that reads the
+   kind from the database again does not keep. This holds for a change of properties only: for a change that adds an attribute, the added attribute
+   has `"id": null` in step 1, the hashes of the kind and `main` differ, and the order of the
+   `attributes` list can differ (the added attribute is last in step 1).
 3. With two API workers, stage again through one and read `staged=true` through the other. Expected:
    the new staged schema on the first call.
 4. Read `staged=true` as an anonymous session with anonymous read access on. Expected: accepted.
