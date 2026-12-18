@@ -1,7 +1,10 @@
 import type { ContextParams } from "@/shared/api/types";
 
 import { getObjectForEditingFromApi } from "@/entities/nodes/object/api/get-object-for-editing-from-api";
-import type { NodeObjectWithMetadataResponse } from "@/entities/nodes/object/api/get-object-from-api";
+import type {
+  NodeMetadataPermissionsResponse,
+  NodeObjectWithMetadataResponse,
+} from "@/entities/nodes/object/api/get-object-from-api";
 import { mapToNodeObjectWithMetadata } from "@/entities/nodes/object/api/node.mappers";
 import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import type { ProfileData } from "@/entities/nodes/profiles/domain/model/profile";
@@ -20,7 +23,10 @@ type ObjectForEditingNodeResponse = NodeObjectWithMetadataResponse & {
 
 interface ObjectForEditingResponse {
   [kind: string]: {
-    edges: Array<{ node: ObjectForEditingNodeResponse }>;
+    edges: Array<{
+      node: ObjectForEditingNodeResponse;
+      node_metadata: NodeMetadataPermissionsResponse | null;
+    }>;
   };
 }
 
@@ -36,13 +42,17 @@ export async function getObjectForEditing(
   const result = await getObjectForEditingFromApi(apiParams);
 
   const data = result.data as ObjectForEditingResponse | null;
-  const objectResponse = data?.[objectKind]?.edges?.[0]?.node ?? null;
+  const edge = data?.[objectKind]?.edges?.[0];
+  const objectResponse = edge?.node ?? null;
 
   if (!objectResponse) {
     throw new Error("No object details found.");
   }
 
-  const objectDetails = mapToNodeObjectWithMetadata(objectResponse);
+  const objectDetails = mapToNodeObjectWithMetadata({
+    node: objectResponse,
+    nodeMetadata: edge?.node_metadata ?? null,
+  });
 
   const profiles: ProfileData[] =
     objectResponse.profiles?.edges

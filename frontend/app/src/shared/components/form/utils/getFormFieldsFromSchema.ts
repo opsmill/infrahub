@@ -11,7 +11,6 @@ import { getFormFieldFromRelationship } from "@/shared/components/form/utils/get
 import { getRelationshipsForForm } from "@/shared/components/form/utils/getRelationshipsForForm";
 import { sortByOrderWeight } from "@/shared/utils/common";
 
-import type { AuthContextType } from "@/entities/authentication/ui/auth-provider";
 import type { AttributeType } from "@/entities/nodes/getObjectItemDisplayValue";
 import type { NodeFieldsWithMetadata, NodeObject } from "@/entities/nodes/object/domain/model/node";
 import type { NumberPool } from "@/entities/resource-manager/domain/model/number-pool";
@@ -27,8 +26,7 @@ interface GetFormFieldsFromSchema extends FormContextType {
   profiles?: Array<ProfileData>;
   initialObject?: NodeFieldsWithMetadata;
   objectTemplate?: NodeObject | null;
-  auth?: AuthContextType;
-  isDefaultBranch?: boolean;
+  isDefaultBranch: boolean;
   isFilterForm?: boolean;
   pools?: Array<NumberPool>;
   isUpdate?: boolean;
@@ -40,7 +38,6 @@ export const getFormFieldsFromSchema = ({
   profiles,
   initialObject,
   objectTemplate,
-  auth,
   isDefaultBranch,
   isFilterForm,
   pools,
@@ -67,9 +64,9 @@ export const getFormFieldsFromSchema = ({
         return [
           ...acc,
           getFormFieldFromRelationship({
+            isDefaultBranch,
             type: "relationship-add",
             name: `${RELATIONSHIP_BULK_ADD_PREFIX}${field.name}`,
-            auth,
             relationshipSchema: field,
             objectData: initialObject,
             objectTemplate,
@@ -81,9 +78,9 @@ export const getFormFieldsFromSchema = ({
             parentData,
           }),
           getFormFieldFromRelationship({
+            isDefaultBranch,
             type: "relationship-remove",
             name: `${RELATIONSHIP_BULK_REMOVE_PREFIX}${field.name}`,
-            auth,
             relationshipSchema: field,
             objectData: initialObject,
             objectTemplate,
@@ -100,7 +97,7 @@ export const getFormFieldsFromSchema = ({
       return [
         ...acc,
         getFormFieldFromRelationship({
-          auth,
+          isDefaultBranch,
           relationshipSchema: field,
           objectData: initialObject,
           objectTemplate,
@@ -117,7 +114,6 @@ export const getFormFieldsFromSchema = ({
     return [
       ...acc,
       getFormFieldFromAttribute({
-        auth,
         isDefaultBranch,
         attributeSchema: field,
         currentObject: initialObject as Record<string, AttributeType> | undefined,

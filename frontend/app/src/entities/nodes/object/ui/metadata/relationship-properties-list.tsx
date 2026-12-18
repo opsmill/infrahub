@@ -16,7 +16,7 @@ export function RelationshipPropertiesList({
 }: {
   properties: NodeRelationshipMetadata;
 }) {
-  const { source, owner, updated_at: updatedAt, is_protected: isProtected } = properties;
+  const { source, owner, updated_at: updatedAt } = properties;
   const { formatDate } = useFormatDate();
 
   const items = [
@@ -39,10 +39,6 @@ export function RelationshipPropertiesList({
       ) : (
         "-"
       ),
-    },
-    {
-      name: "Is protected",
-      value: isProtected ? "True" : "False",
     },
   ];
 

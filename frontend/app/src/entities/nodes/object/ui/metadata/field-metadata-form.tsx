@@ -70,19 +70,6 @@ export function FieldMetadataForm({
             }),
             parent: metadata.source?.__typename,
           },
-          {
-            attribute: undefined,
-            name: "is_protected",
-            label: "is protected",
-            type: "Checkbox",
-            defaultValue: {
-              source: { type: "user" },
-              value: metadata.is_protected,
-            },
-            rules: {
-              required: true,
-            },
-          },
         ]}
         onCancel={onCancel}
         onSubmit={async (data) => {

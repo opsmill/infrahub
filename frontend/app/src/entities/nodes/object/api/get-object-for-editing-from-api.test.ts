@@ -35,6 +35,25 @@ describe("getObjectForEditingFromApi", () => {
     vi.mocked(graphqlClient.query).mockResolvedValue({ data: {} } as any);
   });
 
+  it("requests the permissions of each field from the node metadata", async () => {
+    // GIVEN
+    const schema = generateNodeSchema();
+
+    // WHEN
+    await getObjectForEditingFromApi({
+      schema,
+      objectId: "object-id",
+      branchName: "main",
+      atDate: null,
+    });
+
+    // THEN
+    expect(getGeneratedQuery()).toMatch(
+      /node_metadata\s*{\s*permissions\s*{\s*fields\s*{\s*field\s+update\s*}/
+    );
+    expect(getGeneratedQuery()).not.toContain("update_value");
+  });
+
   it("requests the profiles field for a node exposing a profiles relationship", async () => {
     // GIVEN
     const schema = generateNodeSchema({

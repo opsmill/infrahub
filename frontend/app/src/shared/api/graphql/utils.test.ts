@@ -71,7 +71,6 @@ describe("addAttributesToRequest", () => {
         updated_at: true,
         is_default: true,
         is_from_profile: true,
-        is_protected: true,
         source: {
           id: true,
           hfid: true,
@@ -113,97 +112,6 @@ describe("addAttributesToRequest", () => {
           display_label: true,
           hfid: true,
           is_deleted: true,
-        },
-      },
-    });
-  });
-
-  it("should add permissions fields when withPermissions is true", () => {
-    // GIVEN
-    const attributes: Array<AttributeSchema> = [
-      generateAttributeSchema({ name: "test", kind: "Text" }),
-    ];
-
-    // WHEN
-    const result = addAttributesToRequest(attributes, { withPermissions: true });
-
-    // THEN
-    expect(result).toEqual({
-      test: {
-        id: true,
-        value: true,
-        permissions: {
-          update_value: true,
-        },
-      },
-    });
-  });
-
-  it("should add both metadata and permissions fields when both flags are true", () => {
-    // GIVEN
-    const attributes: Array<AttributeSchema> = [
-      generateAttributeSchema({ name: "test", kind: "Text" }),
-    ];
-
-    // WHEN
-    const result = addAttributesToRequest(attributes, {
-      withMetadata: true,
-      withPermissions: true,
-    });
-
-    // THEN
-    expect(result).toEqual({
-      test: {
-        id: true,
-        value: true,
-        updated_at: true,
-        is_default: true,
-        is_from_profile: true,
-        is_protected: true,
-        source: {
-          id: true,
-          hfid: true,
-          display_label: true,
-          __typename: true,
-        },
-        owner: {
-          id: true,
-          hfid: true,
-          display_label: true,
-          __typename: true,
-        },
-        updated_by: {
-          id: true,
-          display_label: true,
-          hfid: true,
-          __typename: true,
-        },
-        ownership: {
-          origin: true,
-          origin_node: {
-            id: true,
-            kind: true,
-            display_label: true,
-            hfid: true,
-            is_deleted: true,
-          },
-          owners: {
-            id: true,
-            kind: true,
-            display_label: true,
-            hfid: true,
-            is_deleted: true,
-          },
-        },
-        sources: {
-          id: true,
-          kind: true,
-          display_label: true,
-          hfid: true,
-          is_deleted: true,
-        },
-        permissions: {
-          update_value: true,
         },
       },
     });
@@ -273,7 +181,6 @@ describe("addRelationshipsToRequest", () => {
         display_label: true,
       },
       properties: {
-        is_protected: true,
         updated_at: true,
         source: {
           id: true,

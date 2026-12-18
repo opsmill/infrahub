@@ -84,7 +84,6 @@ function IpamCreationForm(props: IpamCreationFormProps) {
                 value: nextIpValue,
                 is_default: false,
                 is_from_profile: false,
-                is_protected: false,
                 is_visible: true,
                 owner: null,
                 source: null,
@@ -92,6 +91,7 @@ function IpamCreationForm(props: IpamCreationFormProps) {
                 updated_by: null,
                 ownership: null,
                 sources: { nodes: [], deletedCount: 0 },
+                permissions: null,
               } satisfies NodeAttributeWithMetadata,
             }
           : props.currentObject

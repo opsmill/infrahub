@@ -10,7 +10,6 @@ import { shouldAllowEmptySubmission } from "@/shared/components/form/utils/shoul
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
-import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import type {
   NodeCore,
@@ -55,7 +54,6 @@ export const NodeForm = ({
   isBulkUpdate,
   ...props
 }: NodeFormProps) => {
-  const auth = useAuth();
   const { currentBranch } = useCurrentBranch();
   const { parentData, parentSchema } = useCurrentFormContext();
   const createObject = useCreateObjectMutation();
@@ -75,7 +73,6 @@ export const NodeForm = ({
     profiles,
     initialObject: currentObject,
     objectTemplate,
-    auth,
     isDefaultBranch: !!currentBranch.is_default,
     isFilterForm,
     pools: numberPools,

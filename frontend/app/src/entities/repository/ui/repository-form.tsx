@@ -9,7 +9,6 @@ import { getCreateMutationFromFormData } from "@/shared/components/form/utils/mu
 import { Form, FormActions, FormSubmit } from "@/shared/components/ui/form";
 import { classNames } from "@/shared/utils/common";
 
-import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 
@@ -21,13 +20,11 @@ const RepositoryForm = ({
   onCancel,
   ...props
 }: NodeFormProps) => {
-  const auth = useAuth();
   const { currentBranch } = useCurrentBranch();
   const { parentSchema, parentData } = useCurrentFormContext();
   const createObject = useCreateObjectMutation();
 
   const fields = getFormFieldsFromSchema({
-    auth,
     isDefaultBranch: !!currentBranch.is_default,
     initialObject: currentObject,
     schema,

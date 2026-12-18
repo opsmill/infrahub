@@ -27,7 +27,7 @@ describe("buildFieldMetadataMutation", () => {
 
   it("changes the metadata of an attribute without changing its value", () => {
     // GIVEN
-    const formValues = { owner: { id: "owner-1" }, source: { id: "source-1" }, is_protected: true };
+    const formValues = { owner: { id: "owner-1" }, source: { id: "source-1" } };
 
     // WHEN
     const data = buildFieldMetadataMutation({ objectData, fieldSchema: nameSchema, formValues });
@@ -35,13 +35,13 @@ describe("buildFieldMetadataMutation", () => {
     // THEN
     expect(data).toStrictEqual({
       id: "device-1",
-      name: { owner: "owner-1", source: "source-1", is_protected: true },
+      name: { owner: "owner-1", source: "source-1" },
     });
   });
 
   it("changes the metadata of a relationship and keeps its peer", () => {
     // GIVEN
-    const formValues = { owner: { id: "owner-1" }, source: { id: "source-1" }, is_protected: true };
+    const formValues = { owner: { id: "owner-1" }, source: { id: "source-1" } };
 
     // WHEN
     const data = buildFieldMetadataMutation({ objectData, fieldSchema: siteSchema, formValues });
@@ -53,19 +53,18 @@ describe("buildFieldMetadataMutation", () => {
         id: "site-1",
         _relation__owner: "owner-1",
         _relation__source: "source-1",
-        _relation__is_protected: true,
       },
     });
   });
 
-  it("sends a cleared or unchecked value, and leaves out a value that the form does not have", () => {
+  it("sends a cleared value, and leaves out a value that the form does not have", () => {
     // GIVEN
-    const formValues = { owner: null, source: undefined, is_protected: false };
+    const formValues = { owner: null, source: undefined };
 
     // WHEN
     const data = buildFieldMetadataMutation({ objectData, fieldSchema: nameSchema, formValues });
 
     // THEN
-    expect(data).toStrictEqual({ id: "device-1", name: { owner: null, is_protected: false } });
+    expect(data).toStrictEqual({ id: "device-1", name: { owner: null } });
   });
 });
