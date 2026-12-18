@@ -17,7 +17,7 @@ const isChanged = (property: DiffProperty) => property.status !== "UNCHANGED";
 export const isMetadataListProperty = (property: DiffProperty) =>
   property.property_type === "HAS_OWNER" || property.property_type === "HAS_SOURCE";
 
-/** The owners and the sources of an attribute are properties of the attribute itself. */
+// The owners and the sources of an attribute are properties of the attribute itself.
 export function attributeListsOf(attribute: Pick<DiffAttribute, "properties">): DiffMetadataList[] {
   return attribute.properties
     .filter(isChanged)
@@ -31,9 +31,9 @@ export function attributeListsOf(attribute: Pick<DiffAttribute, "properties">): 
 
 export interface NodeMetadataLists {
   objectLists: DiffMetadataList[];
-  /** The lists of a relationship, and the owners given to a field, which the diff sends as fields of their own. */
+  // The lists of a relationship, and the owners given to a field, which the diff sends as fields of their own.
   fieldLists: Map<string, DiffMetadataList[]>;
-  /** The attributes of the schema, without the fields that hold lists. */
+  // The attributes of the schema, without the fields that hold lists.
   attributes: DiffAttribute[];
 }
 

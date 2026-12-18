@@ -24,7 +24,7 @@ const LIST_TITLES: Record<MetadataListType, string> = {
 };
 
 interface DiffMetadataListRowProps extends DiffMetadataList {
-  /** The status of the object, which leaves out the end of a list that an added or removed object does not have. */
+  // The status of the object, which leaves out the end of a list that an added or removed object does not have.
   status: DiffStatus;
   className?: string;
 }
