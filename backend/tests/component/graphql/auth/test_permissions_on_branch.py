@@ -103,7 +103,7 @@ async def test_branch_merge_refused_after_joining_administrators_on_branch(
 
     join_administrators = """
     mutation ($group: String!, $account: String!) {
-        CoreAccountGroupUpdate(data: { id: $group, members: [{ id: $account }] }) {
+        CoreAccountGroupUpdate(data: { id: $group, members: { peers: [{ id: $account }] } }) {
             ok
         }
     }

@@ -81,8 +81,8 @@ mutation UpsertInterface($name: String!, $device: String!, $vlan: String!) {
         data: {
             name: { value: $name }
             speed: { value: 1000 }
-            device: { id: $device }
-            vlan: { id: $vlan }
+            device: { peer: { id: $device } }
+            vlan: { peer: { id: $vlan } }
         }
     ) { ok object { id } }
 }

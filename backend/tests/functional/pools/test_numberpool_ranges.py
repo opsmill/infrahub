@@ -23,7 +23,7 @@ mutation CreatePool($name: String!) {
         name: { value: $name }
         node: { value: "TestingTicket" }
         node_attribute: { value: "ticket_id" }
-        ranges: []
+        ranges: { peers: [] }
     }) {
         object { id }
     }
@@ -36,7 +36,7 @@ mutation CreateRange($pool_id: String!, $start: BigInt!, $end: BigInt!, $weight:
         start: { value: $start }
         end: { value: $end }
         allocation_weight: { value: $weight }
-        pool: { id: $pool_id }
+        pool: { peer: { id: $pool_id } }
     }) {
         object { id }
     }

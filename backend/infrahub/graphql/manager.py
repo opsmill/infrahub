@@ -80,11 +80,7 @@ from .subscription import InfrahubBaseSubscription
 from .types import (
     InfrahubInterface,
     InfrahubObject,
-    NumberPoolRangeInput,
     PaginatedObjectPermission,
-    RelatedIPAddressNodeInput,
-    RelatedIPPrefixNodeInput,
-    RelatedNodeInput,
     Upload,
 )
 from .types.attribute import BaseAttribute as BaseAttributeType
@@ -100,6 +96,15 @@ from .types.ownership import (
     InfrahubNodePermissions,
     InfrahubOwnership,
     NodeMetadataInput,
+)
+from .types.relationship_input import (
+    IPAddressRelationshipManyInput,
+    IPAddressRelationshipOneInput,
+    IPPrefixRelationshipManyInput,
+    IPPrefixRelationshipOneInput,
+    NumberPoolRangesInput,
+    RelationshipManyInput,
+    RelationshipOneInput,
 )
 from .types.repository_branch_status import InfrahubRepositoryBranchStatusEdge
 from .types.task import TASK_TYPES
@@ -406,32 +411,22 @@ class GraphQLSchemaManager:
             )
             ATTRIBUTE_TYPES[base_enum_name] = data_type_class
 
-    def _get_related_input_type(
+    def _get_relationship_input_type(
         self, schema: MainSchemaTypes, relationship: RelationshipSchema
-    ) -> type[RelatedNodeInput | RelatedIPPrefixNodeInput | RelatedIPAddressNodeInput | NumberPoolRangeInput]:
+    ) -> type[graphene.InputObjectType]:
         # A range can't exist without its pool, so the pool mutations write its ranges by value rather than reference.
         if schema.kind == InfrahubKind.NUMBERPOOL and relationship.name == "ranges":
-            return NumberPoolRangeInput
+            return NumberPoolRangesInput
 
+        many = relationship.cardinality == RelationshipCardinality.MANY
         peer_schema = self.schema.get(name=relationship.peer, duplicate=False)
         if peer_schema.is_ip_prefix:
-            return RelatedIPPrefixNodeInput
+            return IPPrefixRelationshipManyInput if many else IPPrefixRelationshipOneInput
 
         if peer_schema.is_ip_address:
-            return RelatedIPAddressNodeInput
+            return IPAddressRelationshipManyInput if many else IPAddressRelationshipOneInput
 
-        return RelatedNodeInput
-
-    @staticmethod
-    def _get_related_many_input_type(
-        input_type: type[
-            RelatedNodeInput | RelatedIPPrefixNodeInput | RelatedIPAddressNodeInput | NumberPoolRangeInput
-        ],
-    ) -> graphene.List:
-        # A null range declares nothing, so the list refuses it rather than reading it as a smaller range set.
-        if input_type is NumberPoolRangeInput:
-            return graphene.List(graphene.NonNull(input_type))
-        return graphene.List(input_type)
+        return RelationshipManyInput if many else RelationshipOneInput
 
     def generate_object_types(self) -> None:
         """Generate all GraphQL objects for the schema and store them in the internal registry."""
@@ -980,19 +975,11 @@ class GraphQLSchemaManager:
             if rel.internal_peer or rel.read_only:
                 continue
 
-            input_type = self._get_related_input_type(schema=schema, relationship=rel)
-
-            if rel.cardinality == RelationshipCardinality.ONE:
-                attrs[rel.name] = graphene.InputField(
-                    input_type, description=rel.description, deprecation_reason=rel.deprecation
-                )
-
-            elif rel.cardinality == RelationshipCardinality.MANY:
-                attrs[rel.name] = graphene.InputField(
-                    self._get_related_many_input_type(input_type=input_type),
-                    description=rel.description,
-                    deprecation_reason=rel.deprecation,
-                )
+            attrs[rel.name] = graphene.InputField(
+                self._get_relationship_input_type(schema=schema, relationship=rel),
+                description=rel.description,
+                deprecation_reason=rel.deprecation,
+            )
 
         input_name = f"{schema.kind}CreateInput"
         md5hash = hashlib.md5(usedforsecurity=False)
@@ -1037,20 +1024,11 @@ class GraphQLSchemaManager:
             if rel.internal_peer or rel.read_only:
                 continue
 
-            input_type = self._get_related_input_type(schema=schema, relationship=rel)
-
-            if rel.cardinality == RelationshipCardinality.ONE:
-                attrs[rel.name] = graphene.InputField(
-                    input_type, required=False, description=rel.description, deprecation_reason=rel.deprecation
-                )
-
-            elif rel.cardinality == RelationshipCardinality.MANY:
-                attrs[rel.name] = graphene.InputField(
-                    self._get_related_many_input_type(input_type=input_type),
-                    required=False,
-                    description=rel.description,
-                    deprecation_reason=rel.deprecation,
-                )
+            attrs[rel.name] = graphene.InputField(
+                self._get_relationship_input_type(schema=schema, relationship=rel),
+                description=rel.description,
+                deprecation_reason=rel.deprecation,
+            )
 
         input_name = f"{schema.kind}UpdateInput"
         md5hash = hashlib.md5(usedforsecurity=False)
@@ -1099,19 +1077,11 @@ class GraphQLSchemaManager:
             if rel.internal_peer or rel.read_only:
                 continue
 
-            input_type = self._get_related_input_type(schema=schema, relationship=rel)
-
-            if rel.cardinality == RelationshipCardinality.ONE:
-                attrs[rel.name] = graphene.InputField(
-                    input_type, description=rel.description, deprecation_reason=rel.deprecation
-                )
-
-            elif rel.cardinality == RelationshipCardinality.MANY:
-                attrs[rel.name] = graphene.InputField(
-                    self._get_related_many_input_type(input_type=input_type),
-                    description=rel.description,
-                    deprecation_reason=rel.deprecation,
-                )
+            attrs[rel.name] = graphene.InputField(
+                self._get_relationship_input_type(schema=schema, relationship=rel),
+                description=rel.description,
+                deprecation_reason=rel.deprecation,
+            )
 
         input_name = f"{schema.kind}UpsertInput"
         md5hash = hashlib.md5(usedforsecurity=False)

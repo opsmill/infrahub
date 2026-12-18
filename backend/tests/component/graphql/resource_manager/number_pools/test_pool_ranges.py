@@ -40,7 +40,7 @@ mutation DeletePool($pool_id: String!) {
 
 MOVE_RANGE = """
 mutation MoveRange($range_id: String!, $pool_id: String!) {
-    CoreNumberPoolRangeUpdate(data: { id: $range_id, pool: { id: $pool_id } }) {
+    CoreNumberPoolRangeUpdate(data: { id: $range_id, pool: { peer: { id: $pool_id } } }) {
         ok
     }
 }

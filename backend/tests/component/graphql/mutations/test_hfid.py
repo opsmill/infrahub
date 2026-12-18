@@ -317,7 +317,7 @@ async def test_create_nodes_with_relational_hfids(
         {
             name: { value: $name},
             status: { value: "NEW"},
-            container: {id: $container_id, hfid: $container_hfid}
+            container: {peer: {id: $container_id, hfid: $container_hfid}}
         }) {
             ok
             object {

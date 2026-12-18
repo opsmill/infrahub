@@ -44,7 +44,7 @@ async def test_node_mutation_to_group_event(
         TestPersonCreate(data:
             {
                 name: { value: "John"},
-                member_of_groups: [{id: $group}]
+                member_of_groups: {peers: [{id: $group}]}
             }
         ) {
             ok
@@ -90,7 +90,7 @@ async def test_node_mutation_to_group_event(
         TestPersonUpdate(data:
             {
                 id: $id,
-                member_of_groups: [{id: $group1}, {id: $group2}]
+                member_of_groups: {peers: [{id: $group1}, {id: $group2}]}
             }
         ) {
             ok

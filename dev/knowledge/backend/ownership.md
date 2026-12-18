@@ -62,7 +62,7 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
   `HAS_SOURCE` edges gives no owner state, so the relationship inherits its owners
   (`OwnershipRepository.read`).
 - A link has no owner. The save of a link writes no `HAS_OWNER` edge from its `Relationship` vertex, and an
-  `owner` given to a link (`_relation__owner`) has no effect. The queries that read, diff, merge or delete a link do
+  `owner` given to a link (`_relation__owner`) through the core API has no effect. The GraphQL API refuses it. The queries that read, diff, merge or delete a link do
   not read the `HAS_OWNER` edges of a `Relationship` vertex. The upgrade closes these edges on every branch (`m087`).
 - The `HAS_SOURCE` edge of a `Relationship` vertex (the source of one link) keeps one target and is not part of this
   model. The upgrade keeps it.

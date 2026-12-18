@@ -36,7 +36,7 @@ MOVE_DEVICE_AND_ALLOCATE = """
 mutation MoveDeviceAndAllocate($device_id: String!, $site_id: String!, $pool_id: String!) {
     ScopeDeviceUpdate(data: {
         id: $device_id
-        site: { id: $site_id }
+        site: { peer: { id: $site_id } }
         vlan_id: { value: null, from_pool: { id: $pool_id } }
     }) {
         ok
@@ -49,7 +49,7 @@ ADD_PROFILE_AND_ALLOCATE = """
 mutation AddProfileAndAllocate($device_id: String!, $profile_ids: [RelatedNodeInput], $pool_id: String!) {
     ScopeDeviceUpdate(data: {
         id: $device_id
-        profiles: $profile_ids
+        profiles: { peers: $profile_ids }
         vlan_id: { value: null, from_pool: { id: $pool_id } }
     }) {
         ok

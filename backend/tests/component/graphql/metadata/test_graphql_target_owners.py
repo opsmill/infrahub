@@ -47,7 +47,7 @@ mutation($id: String!, $name: String!, $metadata: NodeMetadataInput) {
 
 CREATE_TENANT_WITH_PROFILE = """
 mutation($name: String!, $profile: String!) {
-    TestTenantCreate(data: {name: {value: $name}, profiles: [{id: $profile}]}) { object { id } }
+    TestTenantCreate(data: {name: {value: $name}, profiles: {peers: [{id: $profile}]}}) { object { id } }
 }
 """
 
@@ -59,7 +59,7 @@ mutation($name: String!, $metadata: NodeMetadataInput) {
 
 CREATE_SITE_FROM_TEMPLATE = """
 mutation($name: String!, $template: String!) {
-    TestSiteCreate(data: {name: {value: $name}, object_template: {id: $template}}) { object { id } }
+    TestSiteCreate(data: {name: {value: $name}, object_template: {peer: {id: $template}}}) { object { id } }
 }
 """
 
