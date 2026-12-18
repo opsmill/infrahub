@@ -36,6 +36,7 @@ from infrahub.workflows.catalogue import (
 from infrahub.workflows.constants import WorkflowTag
 from infrahub.workflows.utils import add_tags, wait_for_schema_to_converge
 
+from .constants import PYTHON_TRANSFORM_VALUE_TYPES
 from .gather import gather_trigger_computed_attribute_jinja2, gather_trigger_computed_attribute_python
 from .graphql_queries.queries import ComputedAttributeNodeIDQuery, ComputedAttributeTransformQuery
 from .jinja2 import InfrahubJinja2Template
@@ -151,19 +152,25 @@ async def _transform_value_for_node(
 
 def _partition_transform_results(
     results: list[tuple[str, AttributeValueWrite | Exception]],
+    expected_type: type = str,
 ) -> tuple[list[AttributeValueWrite], list[tuple[str, str]]]:
     """Split results into values to persist and ``(node_id, reason)`` skips.
 
-    A raised or non-string result is skipped so one bad node cannot block its siblings,
-    and a failure never overwrites the last good value with null.
+    A raised result or one not of ``expected_type`` is skipped, and a failure never overwrites the
+    last good value with null; a value that fails the attribute's own validation is not caught here.
     """
     writes: list[AttributeValueWrite] = []
     skipped: list[tuple[str, str]] = []
     for object_id, result in results:
         if isinstance(result, Exception):
             skipped.append((object_id, f"transform raised {result!r}"))
-        elif not isinstance(result.value, str):
-            skipped.append((object_id, f"transform returned {type(result.value).__name__}, expected a string"))
+        elif not isinstance(result.value, expected_type):
+            skipped.append(
+                (
+                    object_id,
+                    f"transform returned {type(result.value).__name__}, expected {expected_type.__name__}",
+                )
+            )
         else:
             writes.append(result)
     return writes, skipped
@@ -340,6 +347,12 @@ async def process_transform(
     if not transform_attribute:
         log.warning(f"'{node_kind}' has no Python computed attribute named '{computed_attribute_name}'")
         return
+    attribute_kind = next(
+        attribute.kind
+        for attribute in schema_branch.computed_attributes.get_python_attributes_per_node()[node_kind]
+        if attribute.name == computed_attribute_name
+    )
+    expected_type = PYTHON_TRANSFORM_VALUE_TYPES.get(attribute_kind, str)
 
     if not transform_attribute.transform:
         if not widened:
@@ -404,7 +417,7 @@ async def process_transform(
     results: list[tuple[str, AttributeValueWrite | Exception]] = [
         (oid, result) async for oid, result in batch.execute()
     ]
-    writes, skipped = _partition_transform_results(results)
+    writes, skipped = _partition_transform_results(results, expected_type=expected_type)
     for skipped_id, reason in skipped:
         log.warning(f"Skipping recompute of '{computed_attribute_name}' for node {skipped_id}: {reason}")
 
