@@ -195,12 +195,12 @@ neo4j:
 infrahubTaskManager:
   podSecurityContext: null
 
-postgres:
-  podSecurityContext:
-    fsGroup: null
-  containerSecurityContext:
-    runAsUser: null
-    runAsGroup: null
+postgresql:
+  primary:
+    podSecurityContext:
+      enabled: false
+    containerSecurityContext:
+      enabled: false
 
 valkey:
   podSecurityContext:

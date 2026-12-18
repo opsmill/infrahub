@@ -271,8 +271,8 @@ Infrahub gives the same credentials to the clients that the task manager opens o
 
 For PostgreSQL, the user depends on where the database runs:
 
-- With the PostgreSQL chart that the Infrahub chart deploys by default, the task manager connects as the user in `postgres.customUser.name` (`prefect` by default), with the password in `postgres.customUser.password`.
-- With an external PostgreSQL server (`postgres.enabled: false`), set the role in `infrahubTaskManager.database.username` and `infrahubTaskManager.database.password`, together with `host`, `port` and `name`, as in the [high availability](./high-availability.mdx) example. To keep the connection in a Secret, set `infrahubTaskManager.database.existingSecret`.
+- With the PostgreSQL chart that the Infrahub chart deploys by default, the task manager connects as the user in `postgresql.auth.username` (`prefect` by default), with the password in `postgresql.auth.password`.
+- With an external PostgreSQL server (`postgresql.enabled: false`), set the role in `infrahubTaskManager.database.username` and `infrahubTaskManager.database.password`, together with `host`, `port` and `name`, as in the [high availability](./high-availability.mdx) example. To keep the connection in a Secret, set `infrahubTaskManager.database.existingSecret`.
 
 </TabItem>
 </Tabs>

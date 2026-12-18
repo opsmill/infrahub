@@ -26,7 +26,7 @@ Your deployment keeps working if it still sets `PREFECT_*` variables, for exampl
 
 With the Enterprise Docker Compose file, `INFRAHUB_SIZE` in your `.env` file replaces the six `INFRAHUB_TASKMANAGER_*_BATCH_SIZE` variables. Each size preset sets it to its own name.
 
-With Helm, chart version 5.0.0 deploys the task manager itself instead of the Prefect chart. Set a variable once for every Infrahub pod in `global.env`, and replace your `prefect-server` values with the keys in the [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub/README.md#upgrading-from-a-chart-version-before-500). The same notes explain how to keep the task history when the chart replaces the bundled PostgreSQL 14 with PostgreSQL 18.
+With Helm, chart version 5.0.0 deploys the task manager itself instead of the Prefect chart. Set a variable once for every Infrahub pod in `global.env`, and replace your `prefect-server` values with the keys in the [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub/README.md#upgrading-from-a-chart-version-before-500). The PostgreSQL database of the task manager is unchanged, and its values move from `prefect-server.postgresql` to `postgresql`.
 
 ## Check the result after the upgrade
 

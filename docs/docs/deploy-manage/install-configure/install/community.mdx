@@ -212,7 +212,7 @@ The PostgreSQL database is used by the task manager (Prefect) and stores task ex
 
 #### Enable storage persistence
 
-Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `postgres` sections are the minimum; the `valkey` section, which sets the volume of the Valkey cache, is optional but recommended, because the cache also holds the messages of the message bus.
+Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `postgresql` sections are the minimum; the `valkey` section, which sets the volume of the Valkey cache, is optional but recommended, because the cache also holds the messages of the message bus.
 
 ```yaml
 neo4j:
@@ -223,10 +223,11 @@ neo4j:
         requests:
           storage: 20Gi
 
-postgres:
-  persistence:
-    enabled: true
-    size: 20Gi
+postgresql:
+  primary:
+    persistence:
+      enabled: true
+      size: 20Gi
 
 valkey:
   persistence:
@@ -314,11 +315,12 @@ neo4j:
         requests:
           storage: 100Gi
 
-postgres:
-  persistence:
-    enabled: true
-    storageClass: premium-rwo
-    size: 100Gi
+postgresql:
+  primary:
+    persistence:
+      enabled: true
+      storageClass: premium-rwo
+      size: 100Gi
 ```
 
 :::warning
@@ -329,7 +331,7 @@ Be sure to replace the placeholder values with your actual values. See the [conf
 
 :::info Upgrading from a chart version before 5.0.0
 
-From chart version 5.0.0, the chart deploys the task manager itself and no longer includes the Prefect chart. It stops with an error while a `prefect-server` key remains in your values, and it replaces the bundled PostgreSQL 14 with PostgreSQL 18 without copying the data. Read the [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub/README.md#upgrading-from-a-chart-version-before-500) before you upgrade.
+From chart version 5.0.0, the chart deploys the task manager itself and no longer includes the Prefect chart. It stops with an error while a `prefect-server` key remains in your values. The PostgreSQL database of the task manager is unchanged: its values move from `prefect-server.postgresql` to `postgresql`. Read the [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub/README.md#upgrading-from-a-chart-version-before-500) before you upgrade.
 
 :::
 

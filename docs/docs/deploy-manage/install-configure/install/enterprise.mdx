@@ -156,7 +156,7 @@ The PostgreSQL database is used by the task manager (Prefect) and stores task ex
 
 #### Enable storage persistence
 
-Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `postgres` sections are the minimum; the `valkey` section, which sets the volume of the Valkey cache, is optional but recommended, because the cache also holds the messages of the message bus.
+Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `postgresql` sections are the minimum; the `valkey` section, which sets the volume of the Valkey cache, is optional but recommended, because the cache also holds the messages of the message bus.
 
 ```yaml
 infrahub:
@@ -168,10 +168,11 @@ infrahub:
           requests:
             storage: 20Gi
 
-  postgres:
-    persistence:
-      enabled: true
-      size: 20Gi
+  postgresql:
+    primary:
+      persistence:
+        enabled: true
+        size: 20Gi
 
   valkey:
     persistence:
@@ -245,11 +246,12 @@ infrahub:
           requests:
             storage: 100Gi
 
-  postgres:
-    persistence:
-      enabled: true
-      storageClass: premium-rwo
-      size: 100Gi
+  postgresql:
+    primary:
+      persistence:
+        enabled: true
+        storageClass: premium-rwo
+        size: 100Gi
 ```
 
 :::warning
@@ -284,7 +286,7 @@ From chart version 5.0.0, the chart deploys the task manager itself and no longe
 
 3. **Remove the Prefect variables that Infrahub now derives.** See [Move task manager settings to the Infrahub configuration](../../../release-notes/deprecation-guides/task-manager-settings.mdx).
 
-4. **Plan the move of the task manager database.** The chart replaces the bundled PostgreSQL 14 with PostgreSQL 18 and does not copy the data. If the database is on a persistent volume and you want to keep the task history, follow the dump and restore procedure of the chart upgrade notes.
+4. **Move the PostgreSQL values.** The PostgreSQL database of the task manager is unchanged, and the upgrade keeps its volume. Its values move from `prefect-server.postgresql` to `postgresql`.
 
 ### Step 2: install the chart
 

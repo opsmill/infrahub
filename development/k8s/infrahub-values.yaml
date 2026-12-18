@@ -65,7 +65,7 @@ infrahub:
   neo4j:
     enabled: false
   # The task manager database runs outside the release, on the PostgreSQL cluster created above.
-  postgres:
+  postgresql:
     enabled: false
   infrahubTaskManager:
     replicas: 3
