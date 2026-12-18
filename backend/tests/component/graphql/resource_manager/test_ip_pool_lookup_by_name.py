@@ -283,6 +283,7 @@ class TestIPPoolLookupByName:
 
     # --- Prefix: create ---
 
+    @pytest.mark.neo4j
     async def test_create_prefix_from_pool_by_name(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, prefix_pool: CoreIPPrefixPool
     ) -> None:
@@ -312,6 +313,7 @@ class TestIPPoolLookupByName:
 
     # --- Prefix: update (to different pool) ---
 
+    @pytest.mark.neo4j
     async def test_update_prefix_from_pool_by_name(
         self,
         db: InfrahubDatabase,
@@ -359,6 +361,7 @@ class TestIPPoolLookupByName:
 
     # --- Prefix: create with invalid name ---
 
+    @pytest.mark.neo4j
     async def test_create_prefix_with_invalid_pool_name(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, ip_dataset: dict[str, Any]
     ) -> None:
@@ -377,6 +380,7 @@ class TestIPPoolLookupByName:
 
     # --- Prefix: update with invalid name ---
 
+    @pytest.mark.neo4j
     async def test_update_prefix_with_invalid_pool_name(
         self,
         db: InfrahubDatabase,
@@ -403,6 +407,7 @@ class TestIPPoolLookupByName:
 
     # --- Address: create ---
 
+    @pytest.mark.neo4j
     async def test_create_address_from_pool_by_name(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, address_pool: CoreIPAddressPool
     ) -> None:
@@ -433,6 +438,7 @@ class TestIPPoolLookupByName:
 
     # --- Address: update (to different pool) ---
 
+    @pytest.mark.neo4j
     async def test_update_address_from_pool_by_name(
         self,
         db: InfrahubDatabase,
@@ -480,6 +486,7 @@ class TestIPPoolLookupByName:
 
     # --- Address: create with invalid name ---
 
+    @pytest.mark.neo4j
     async def test_create_address_with_invalid_pool_name(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, ip_dataset: dict[str, Any]
     ) -> None:
@@ -498,6 +505,7 @@ class TestIPPoolLookupByName:
 
     # --- Address: update with invalid name ---
 
+    @pytest.mark.neo4j
     async def test_update_address_with_invalid_pool_name(
         self,
         db: InfrahubDatabase,

@@ -240,6 +240,7 @@ async def test_two_writers_in_one_division_receive_two_numbers_under_one_lock(
     ]
 
 
+@pytest.mark.neo4j
 async def test_two_writers_in_two_divisions_take_different_locks(
     db: InfrahubDatabase,
     default_branch: Branch,

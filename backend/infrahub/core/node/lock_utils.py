@@ -3,8 +3,11 @@ from __future__ import annotations
 import hashlib
 from typing import TYPE_CHECKING, Any
 
+from infrahub import config
+from infrahub.constants.database import DatabaseType
 from infrahub.core.constants import RelationshipCardinality
 from infrahub.core.schema import GenericSchema
+from infrahub.exceptions import ValidationError
 from infrahub.pools.attribute_pool_applier_factory import build_attribute_pool_applier
 from infrahub.pools.number_pool_locker import RESOURCE_POOL_LOCK_NAMESPACE, picking_lock_name
 from infrahub.profiles.data_reader import ProfileDataReader
@@ -100,7 +103,13 @@ def _attribute_pool_lock_name(from_pool: dict[str, Any]) -> str:
 
 
 def get_pool_lock_names(node: Node) -> set[str]:
-    """Return the locks the node takes to draw from the resource pools its attributes and relationships name."""
+    """Return the locks the node takes to draw from the resource pools its attributes and relationships name.
+
+    Raises:
+        ValidationError: When the node draws from an IP pool through a relationship and the database is Memgraph, which
+            does not support it.
+
+    """
     lock_names: set[str] = set()
     for attr_name in node.get_schema().attribute_names:
         attribute = getattr(node, attr_name, None)
@@ -110,6 +119,10 @@ def get_pool_lock_names(node: Node) -> set[str]:
     for rel_name in node._relationships:
         for rel in node.get_relationship(rel_name)._relationships:
             if rel.from_pool and "id" in rel.from_pool:
+                if config.SETTINGS.database.db_type == DatabaseType.MEMGRAPH:
+                    # The allocation commits its node in a separate session while the mutation's transaction is
+                    # open, which Memgraph's transaction isolation does not allow
+                    raise ValidationError("Drawing from an IP pool is not supported on Memgraph")
                 lock_names.add(ip_pool_lock_name(pool_id=rel.from_pool["id"]))
     return lock_names
 
