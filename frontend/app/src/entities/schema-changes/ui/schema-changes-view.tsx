@@ -163,10 +163,12 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
       </aside>
       {/* Relative, so the visually hidden text inside stays inside this scrolling area. */}
       <article className="relative flex min-w-0 grow flex-col gap-4 p-4 sm:p-6 lg:min-h-0 lg:overflow-auto">
-        {selectedMainStep && resultOnMain ? (
+        {selectedMainStep && resultOnMain?.result ? (
           <MainChangeOnBranch
             key={schemaChangeId}
             step={selectedMainStep}
+            resultId={resultOnMain.result.id}
+            branchName={branchName}
             mainBranchName={resultOnMain.mainBranchName}
             here={here}
             isTitleFocused={false}

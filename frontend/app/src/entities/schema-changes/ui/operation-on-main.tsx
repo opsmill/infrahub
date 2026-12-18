@@ -9,6 +9,7 @@ import type {
   BeforeMergeValidation,
 } from "@/entities/schema-changes/domain/model/before-merge-result";
 import type { SchemaChangeOperation } from "@/entities/schema-changes/domain/model/schema-change";
+import { isStepResultIncomplete } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
 import type { OperationOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { getOperationPath } from "@/entities/schema-changes/domain/rules/schema-operation";
 import { PagedFailingObjects } from "@/entities/schema-changes/ui/paged-failing-objects";
@@ -20,19 +21,19 @@ import {
 } from "@/entities/schema-changes/ui/schema-change.view";
 import { LoadedMigrationList } from "@/entities/schema-changes/ui/schema-change-migration-list";
 
-/** Where the merge check of an operation is read: the branch that holds the result, the result, and the branch that the merge changes. */
-export interface OnMainLocation {
+/** Where the merge check of an operation is read: the branch that holds the result, the result, and the label for the objects it checks. */
+export interface MergeOperationLocation {
   branchName: string;
-  mainBranchName: string;
+  targetLabel: string;
   resultId: string;
   step: BeforeMergeStep;
 }
 
-function FailingObjectsOnMain({
+function MergeFailingObjects({
   location,
   validation,
 }: {
-  location: OnMainLocation;
+  location: MergeOperationLocation;
   validation: BeforeMergeValidation;
 }) {
   const [page, setPage] = React.useState(1);
@@ -49,7 +50,7 @@ function FailingObjectsOnMain({
 
   return (
     <PagedFailingObjects
-      label={`Pages of the objects that fail ${validation.path} on ${location.mainBranchName}`}
+      label={`Pages of the objects that fail ${validation.path} on ${location.targetLabel}`}
       firstPage={validation.failing_nodes}
       laterPage={laterPage}
       page={page}
@@ -58,41 +59,42 @@ function FailingObjectsOnMain({
   );
 }
 
-interface OperationOnMainDetailsProps {
-  location: OnMainLocation;
-  onMain: OperationOnMain;
+interface MergeOperationDetailsProps {
+  location: MergeOperationLocation;
+  result: OperationOnMain;
   operation: SchemaChangeOperation;
 }
 
-/** What the merge into the default branch would do with one operation: left out, failing objects, migrations. */
-export function OperationOnMainDetails({
-  location,
-  onMain,
-  operation,
-}: OperationOnMainDetailsProps) {
-  const main = location.mainBranchName;
-  const headingId = `schema-change-operation-on-main-${operation.position}`;
+/** What the merge would do with one operation on the other side. */
+export function MergeOperationDetails({ location, result, operation }: MergeOperationDetailsProps) {
+  const target = location.targetLabel;
+  const incomplete = isStepResultIncomplete(location.step);
+  const headingId = `schema-change-operation-merge-${operation.position}`;
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <h4 id={headingId} className="font-medium text-sm">
-        On {main}
+        On {target}
       </h4>
 
-      {onMain.state === "NOT_CHECKED" && (
+      {result.state === "NOT_CHECKED" && (
         <p className="text-foreground-muted text-sm">
-          Not checked against {main}: the merge would be refused before this operation.
+          Not checked against {target}: the merge would be refused before this operation.
         </p>
       )}
 
-      {onMain.leftOut && (
+      {result.leftOut && (
         <p className="text-sm">
-          The merge would leave this operation out on {main}:{" "}
-          <span className="text-foreground-muted">{formatEnumValue(onMain.leftOut.reason)}</span>
+          The merge would leave this operation out on {target}:{" "}
+          <span className="text-foreground-muted">{formatEnumValue(result.leftOut.reason)}</span>
         </p>
       )}
 
-      {onMain.failedValidations.map((validation) => (
+      {incomplete && result.state !== "NOT_CHECKED" && (
+        <p className="text-foreground-muted text-sm">Only part of this check is available.</p>
+      )}
+
+      {result.failedValidations.map((validation) => (
         <div key={validation.id} className="flex flex-col gap-1.5">
           <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
             <span className="wrap-anywhere font-mono text-xs">{validation.path}</span>
@@ -101,33 +103,32 @@ export function OperationOnMainDetails({
             </span>
             {validation.failing_nodes.total > 0 && (
               <span className="text-danger tabular-nums">
-                {pluralize(validation.failing_nodes.total, "object")} would fail on {main}
+                {pluralize(validation.failing_nodes.total, "object")} would fail on {target}
               </span>
             )}
           </p>
           {validation.error && <p className="text-danger text-sm">{validation.error}</p>}
           {validation.failing_nodes.count > 0 && (
-            <FailingObjectsOnMain location={location} validation={validation} />
+            <MergeFailingObjects location={location} validation={validation} />
           )}
         </div>
       ))}
 
-      {onMain.state !== "NOT_CHECKED" &&
-        (onMain.migrations.length > 0 ? (
+      {result.state !== "NOT_CHECKED" &&
+        (result.migrations.length > 0 ? (
           <div className="flex flex-col gap-2">
             <h5 className="flex items-center gap-2 font-medium text-sm">
-              Migrations on {main}
-              <CountBadge count={onMain.migrations.length} variant="pill" />
+              Migrations on {target}
+              <CountBadge count={result.migrations.length} variant="pill" />
             </h5>
             <LoadedMigrationList
-              label={`${getOperationPath(operation)} on ${main}`}
-              items={onMain.migrations}
+              label={`${getOperationPath(operation)} on ${target}`}
+              items={result.migrations}
             />
           </div>
         ) : (
-          !onMain.leftOut && (
-            <p className="text-foreground-muted text-sm">No migration on {main}.</p>
-          )
+          !result.leftOut &&
+          !incomplete && <p className="text-foreground-muted text-sm">No migration on {target}.</p>
         ))}
     </section>
   );

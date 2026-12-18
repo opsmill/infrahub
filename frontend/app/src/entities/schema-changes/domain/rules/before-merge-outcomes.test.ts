@@ -6,10 +6,11 @@ import {
   generateBeforeMergeMigrationWire,
   generateBeforeMergeResultWire,
   generateBeforeMergeStepWire,
+  generateMainOnBranchStepWire,
   generateWouldFailStepWire,
 } from "../../../../../tests/fake/before-merge-result";
 import { generateSchemaChangeOperation } from "../../../../../tests/fake/schema-change";
-import { countMergeOutcomes } from "./before-merge-outcomes";
+import { countMergeOutcomes, groupMergeOperations } from "./before-merge-outcomes";
 
 function result(...args: Parameters<typeof generateBeforeMergeResultWire>) {
   return mapToBeforeMergeResult(generateBeforeMergeResultWire(...args));
@@ -226,5 +227,77 @@ describe("countMergeOutcomes", () => {
     // THEN
     expect(outcomes.isPartial).toBe(true);
     expect(outcomes.total).toBe(1);
+  });
+});
+
+describe("groupMergeOperations", () => {
+  test("matches migrations by stored position and excludes operations left out of the merge", () => {
+    // GIVEN
+    const operations = [0, 1, 2, 3].map((position) => generateSchemaChangeOperation({ position }));
+    const step = result({}, [
+      generateMainOnBranchStepWire({
+        left_out_operations: [
+          {
+            reason: "ALREADY_EXISTS_ON_DEFAULT_BRANCH",
+            operation: generateSchemaChangeOperation({ position: 1 }),
+          },
+        ],
+        migrations: {
+          count: 2,
+          edges: [
+            {
+              node: generateBeforeMergeMigrationWire({
+                causes: [{ position: 3, cause: "DERIVED" }],
+              }),
+            },
+            { node: deletingMigration },
+          ],
+        },
+      }),
+    ]).steps.items[0];
+    if (!step) throw new Error("Missing merge step");
+
+    // WHEN
+    const groups = groupMergeOperations(step, operations);
+
+    // THEN
+    expect(
+      groups.map(({ outcome, rows }) => [outcome, rows.map(({ operation }) => operation.position)])
+    ).toEqual([
+      ["WOULD_DELETE_DATA", [0]],
+      ["WOULD_CHANGE_DATA", [3]],
+      ["NO_DATA_CHANGE", [2]],
+    ]);
+    expect(groups[1]?.rows[0]?.result.migrations[0]?.cause).toBe("DERIVED");
+  });
+
+  test.each(["NOT_CHECKED", "CONFLICT"] as const)(
+    "keeps %s operations out of the no change group",
+    (status) => {
+      // GIVEN
+      const step = result({}, [
+        generateMainOnBranchStepWire({ status, migrations: { count: 0, edges: [] } }),
+      ]).steps.items[0];
+      if (!step) throw new Error("Missing merge step");
+
+      // WHEN
+      const groups = groupMergeOperations(step, [generateSchemaChangeOperation()]);
+
+      // THEN
+      expect(groups.map(({ outcome }) => outcome)).toEqual(["NOT_CHECKED"]);
+    }
+  );
+
+  test("does not claim no data change from a partial list of migrations", () => {
+    // GIVEN
+    const step = result({}, [generateMainOnBranchStepWire({ migrations: { count: 1, edges: [] } })])
+      .steps.items[0];
+    if (!step) throw new Error("Missing merge step");
+
+    // WHEN
+    const groups = groupMergeOperations(step, [generateSchemaChangeOperation()]);
+
+    // THEN
+    expect(groups.map(({ outcome }) => outcome)).toEqual(["DATA_NOT_COUNTED"]);
   });
 });

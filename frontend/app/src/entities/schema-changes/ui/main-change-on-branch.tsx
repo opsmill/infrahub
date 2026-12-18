@@ -29,8 +29,10 @@ import {
 } from "@/entities/schema-changes/ui/schema-change.view";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 import { LoadedMigrationList } from "@/entities/schema-changes/ui/schema-change-migration-list";
+import { SchemaChangeOperations } from "@/entities/schema-changes/ui/schema-change-operations";
 import { SchemaChangeSummaryFrame } from "@/entities/schema-changes/ui/schema-change-summary";
 import { Count, SummaryRow } from "@/entities/schema-changes/ui/schema-change-summary-parts";
+import { SchemaChangesBranchProvider } from "@/entities/schema-changes/ui/schema-changes-branch";
 
 /** The name, creation date and status of the schema change, as the default branch stores it. */
 function useMainChangeDetail(schemaChangeId: string, mainBranchName: string) {
@@ -40,6 +42,8 @@ function useMainChangeDetail(schemaChangeId: string, mainBranchName: string) {
 interface MainChangeOnBranchProps {
   /** The step of the check that runs the schema change of the default branch on the objects of the branch. */
   step: BeforeMergeStep;
+  branchName: string;
+  resultId: string;
   mainBranchName: string;
   /** "this branch", or "the branch" where the view belongs to a proposed change. */
   here: string;
@@ -53,6 +57,8 @@ interface MainChangeOnBranchProps {
  */
 export function MainChangeOnBranch({
   step,
+  resultId,
+  branchName,
   mainBranchName,
   here,
   isTitleFocused,
@@ -70,6 +76,7 @@ export function MainChangeOnBranch({
   const isChecked = isStepChecked(step);
   const read = step.migrations.items.map(({ migration }) => migration);
   const notRead = step.migrations.count - read.length;
+  const unassigned = step.migrations.items.filter(({ causes }) => causes.length === 0);
   // An effect added up from part of the migrations would read as the whole.
   const effect = isChecked && notRead === 0 ? getDataEffectText(getDataEffect(read), read) : null;
   const look = getStatusLook(step.status);
@@ -194,29 +201,30 @@ export function MainChangeOnBranch({
         </ul>
       </SchemaChangeSummaryFrame>
 
+      <SchemaChangesBranchProvider branchName={mainBranchName}>
+        <SchemaChangeOperations
+          schemaChangeId={schemaChangeId}
+          fromMain={{ step, branchName, resultId, targetLabel: `${here}'s objects` }}
+        />
+      </SchemaChangesBranchProvider>
+
       {step.left_out_operations.length > 0 && (
         <LeftOutOperations leftOut={step.left_out_operations} />
       )}
 
-      {isChecked && (
+      {isChecked && (notRead > 0 || unassigned.length > 0) && (
         <section aria-labelledby="main-change-migrations-title" className="flex flex-col gap-2">
           <h2 id="main-change-migrations-title" className="font-semibold text-base">
-            Migrations on {here}'s objects
+            Other migrations on {here}'s objects
           </h2>
-          {step.migrations.count > 0 ? (
-            <>
-              <LoadedMigrationList
-                label={`${step.summary} on ${here}'s objects`}
-                items={step.migrations.items.map(({ migration }) => ({ migration }))}
-              />
-              {notRead > 0 && (
-                <p className="text-foreground-muted text-xs">
-                  {pluralize(notRead, "more migration")} not shown
-                </p>
-              )}
-            </>
-          ) : (
-            <p className="text-foreground-muted text-sm">No migration on {here}'s objects.</p>
+          <LoadedMigrationList
+            label={`${step.summary} on ${here}'s objects`}
+            items={unassigned.map(({ migration }) => ({ migration }))}
+          />
+          {notRead > 0 && (
+            <p className="text-foreground-muted text-xs">
+              {pluralize(notRead, "more migration")} not shown
+            </p>
           )}
         </section>
       )}

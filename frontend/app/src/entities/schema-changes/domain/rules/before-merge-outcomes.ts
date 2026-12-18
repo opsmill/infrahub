@@ -4,6 +4,7 @@ import type {
   BeforeMergeResult,
   BeforeMergeStep,
 } from "@/entities/schema-changes/domain/model/before-merge-result";
+import type { SchemaChangeOperation } from "@/entities/schema-changes/domain/model/schema-change";
 import {
   getOperationOnMain,
   type OperationOnMain,
@@ -133,4 +134,27 @@ export function countMergeOutcomes(
     isPartial: result.steps.items.length < result.steps.count,
     uncountedStepCount,
   };
+}
+
+export function isStepResultIncomplete(step: BeforeMergeStep): boolean {
+  return (
+    step.migrations.items.length < step.migrations.count ||
+    step.validations.items.length < step.validations.count
+  );
+}
+
+/** Group the stored operations by what the merge would do on the other side, apart from those it leaves out. */
+export function groupMergeOperations(step: BeforeMergeStep, operations: SchemaChangeOperation[]) {
+  const incomplete = isStepResultIncomplete(step);
+  const rows = operations.flatMap((operation) => {
+    const result = getOperationOnMain(step, operation.position);
+    if (result.leftOut) return [];
+    const outcome =
+      incomplete && result.state === "PASSES" ? "DATA_NOT_COUNTED" : getOperationOutcome(result);
+    return [{ operation, result, outcome }];
+  });
+  return MERGE_OUTCOMES.map((outcome) => ({
+    outcome,
+    rows: rows.filter((row) => row.outcome === outcome),
+  })).filter((group) => group.rows.length > 0);
 }

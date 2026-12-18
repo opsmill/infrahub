@@ -1,14 +1,11 @@
-import { Button } from "@infrahub/ui";
 import React from "react";
 
 import {
   SchemaChangeMigrationCause,
   type SchemaChangeStatus,
 } from "@/shared/api/graphql/generated/types";
-import { CountBadge } from "@/shared/components/display/count-badge";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { TablePagination } from "@/shared/components/table/table-pagination";
-import { classNames } from "@/shared/utils/common";
 import { pluralize } from "@/shared/utils/string";
 import { getOffset } from "@/shared/utils/table-pagination";
 
@@ -18,7 +15,9 @@ import {
   type OperationFailures,
 } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
 import { Explanation } from "@/entities/schema-changes/ui/explanation";
-import type { OnMainLocation } from "@/entities/schema-changes/ui/operation-on-main";
+import { MainChangeOperationGroups } from "@/entities/schema-changes/ui/main-change-operation-groups";
+import { OperationGroup } from "@/entities/schema-changes/ui/operation-group";
+import type { MergeOperationLocation } from "@/entities/schema-changes/ui/operation-on-main";
 import { useOperationTarget } from "@/entities/schema-changes/ui/operation-target";
 import { useGetSchemaChangeOperations } from "@/entities/schema-changes/ui/queries/get-schema-change-operations.query";
 import { SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
@@ -45,16 +44,13 @@ interface SchemaChangeOperationsProps {
   /** The impact of a staged schema change, which says what each operation would do. */
   impact: SchemaChangeImpact | null;
   /** The merge check of the revision, which says what the merge would do with each operation; null when the view shows none. */
-  onMainLocation: OnMainLocation | null;
+  onMainLocation: MergeOperationLocation | null;
 }
 
-export function SchemaChangeOperations({
-  schemaChangeId,
-  status,
-  failures,
-  impact,
-  onMainLocation,
-}: SchemaChangeOperationsProps) {
+export function SchemaChangeOperations(
+  props: SchemaChangeOperationsProps | { schemaChangeId: string; fromMain: MergeOperationLocation }
+) {
+  const { schemaChangeId } = props;
   const [page, setPage] = React.useState(1);
   // Undefined until the reader opens or closes a row: the first failed operation opens on its own.
   const [openPosition, setOpenPosition] = React.useState<number | null>();
@@ -93,7 +89,8 @@ export function SchemaChangeOperations({
     setScrollPosition(null);
   }, [scrollPosition]);
 
-  const groups = data ? groupOperationsByEffect(data.items, failures) : [];
+  const groups =
+    data && "failures" in props ? groupOperationsByEffect(data.items, props.failures) : [];
   const firstFailed = groups.find((group) => group.effect === "FAILED")?.operations[0];
   const shownPosition = openPosition === undefined ? firstFailed?.position : openPosition;
 
@@ -101,6 +98,7 @@ export function SchemaChangeOperations({
     <section aria-labelledby="schema-change-operations-title" className="flex flex-col gap-4">
       <h2 id="schema-change-operations-title" className="font-semibold text-base">
         {data ? pluralize(data.count, "operation") : "Operations"}{" "}
+        {"fromMain" in props && <>on {props.fromMain.targetLabel} </>}
         <Explanation label="About operations">
           Each operation is one change to the schema, and starts the migrations listed under it. A
           migration marked <CauseTag cause={SchemaChangeMigrationCause.DERIVED} /> runs on a kind
@@ -118,61 +116,47 @@ export function SchemaChangeOperations({
         <LoadingIndicator message="Loading operations..." className="justify-start" />
       ) : (
         <>
-          {groups.map(({ effect, operations }) => {
-            const isCollapsed =
-              effect === "NO_MIGRATION" &&
-              groups.length > 1 &&
-              operations.length > NO_MIGRATION_SHOWN_MAX &&
-              !isNoMigrationShown;
-            const titleId = getEffectGroupTitleId(effect);
+          {"fromMain" in props ? (
+            <MainChangeOperationGroups operations={data.items} location={props.fromMain} />
+          ) : (
+            groups.map(({ effect, operations }) => {
+              const isCollapsed =
+                effect === "NO_MIGRATION" &&
+                groups.length > 1 &&
+                operations.length > NO_MIGRATION_SHOWN_MAX &&
+                !isNoMigrationShown;
+              const titleId = getEffectGroupTitleId(effect);
 
-            return (
-              <section key={effect} aria-labelledby={titleId} className="flex flex-col gap-2">
-                <h3
-                  id={titleId}
-                  tabIndex={-1}
-                  className="flex scroll-mt-4 items-center gap-2 font-medium text-sm outline-none"
+              return (
+                <OperationGroup
+                  key={effect}
+                  titleId={titleId}
+                  dot={EFFECT_DOT[effect]}
+                  title={EFFECT_TITLE[getEffectTense(props.status)][effect]}
+                  count={operations.length}
+                  onShow={isCollapsed ? () => setIsNoMigrationShown(true) : undefined}
                 >
-                  <span
-                    aria-hidden="true"
-                    className={classNames("size-2 rounded-full", EFFECT_DOT[effect])}
-                  />
-                  {EFFECT_TITLE[getEffectTense(status)][effect]}
-                  <CountBadge count={operations.length} variant="pill" />
-                </h3>
-                {isCollapsed ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="self-start"
-                    onPress={() => setIsNoMigrationShown(true)}
-                  >
-                    Show the {pluralize(operations.length, "operation")}
-                  </Button>
-                ) : (
-                  <ul className="flex flex-col divide-y overflow-hidden rounded-lg border bg-content">
-                    {operations.map((operation) => (
-                      <SchemaChangeOperationRow
-                        key={operation.position}
-                        schemaChangeId={schemaChangeId}
-                        onMainLocation={onMainLocation}
-                        operation={operation}
-                        effect={effect}
-                        tense={getEffectTense(status)}
-                        impact={impact}
-                        isOpen={shownPosition === operation.position}
-                        onToggle={() =>
-                          setOpenPosition(
-                            shownPosition === operation.position ? null : operation.position
-                          )
-                        }
-                      />
-                    ))}
-                  </ul>
-                )}
-              </section>
-            );
-          })}
+                  {operations.map((operation) => (
+                    <SchemaChangeOperationRow
+                      key={operation.position}
+                      schemaChangeId={schemaChangeId}
+                      onMainLocation={props.onMainLocation}
+                      operation={operation}
+                      effect={effect}
+                      tense={getEffectTense(props.status)}
+                      impact={props.impact}
+                      isOpen={shownPosition === operation.position}
+                      onToggle={() =>
+                        setOpenPosition(
+                          shownPosition === operation.position ? null : operation.position
+                        )
+                      }
+                    />
+                  ))}
+                </OperationGroup>
+              );
+            })
+          )}
           {data.count > SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE && (
             <TablePagination
               aria-label="Pages of operations"
