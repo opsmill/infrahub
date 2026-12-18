@@ -50,7 +50,7 @@ class IndexManagerMemgraph(IndexManagerBase):
                 IndexInfo(
                     name="n/a",
                     label=record["label"],
-                    properties=[record["property"]],
+                    properties=record["property"] if isinstance(record["property"], list) else [record["property"]],
                     type=IndexType.NOT_APPLICABLE,
                     entity_type=EntityType.RELATIONSHIP if record["index type"].startswith("edge") else EntityType.NODE,
                 )
