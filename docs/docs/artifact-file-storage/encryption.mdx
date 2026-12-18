@@ -15,7 +15,9 @@ A key of at least 32 random characters, set to the same value on every API serve
 - `INFRAHUB_STORAGE_ENCRYPTION_KEY`: a key used only for storage encryption. When it is set, `INFRAHUB_SECURITY_SECRET_KEY` plays no part in encryption, so changing the secret does not affect stored files. When storage encryption is enabled, Infrahub refuses to start when this key is shorter than 32 characters or has the value from the example deployment files, and it does not fall back to `INFRAHUB_SECURITY_SECRET_KEY`.
 - `INFRAHUB_SECURITY_SECRET_KEY`: used when `INFRAHUB_STORAGE_ENCRYPTION_KEY` is not set or is empty. When storage encryption is enabled, Infrahub refuses to start with a generated secret, with the value from the example deployment files, or with a secret shorter than 32 characters. Changing the secret ends every user session: users have to log in again, while API tokens keep working. It also changes the encryption key, which makes the encrypted files unreadable, as described in [Change the encryption key](#change-the-encryption-key).
 
-Prefer `INFRAHUB_STORAGE_ENCRYPTION_KEY`, and set it before you enable encryption. With it, you can rotate `INFRAHUB_SECURITY_SECRET_KEY`, which also signs the access tokens of users, without affecting the stored files. If files are already encrypted with a key derived from the secret, set `INFRAHUB_STORAGE_ENCRYPTION_KEY` to the current value of `INFRAHUB_SECURITY_SECRET_KEY`: Infrahub derives the same key from the same value, so the files stay readable, and you can then rotate the secret. Setting it to another value changes the key that applies.
+Prefer `INFRAHUB_STORAGE_ENCRYPTION_KEY`, and set it before you enable encryption. With it, you can rotate `INFRAHUB_SECURITY_SECRET_KEY`, which also signs the access tokens of users, without affecting the stored files.
+
+If files are already encrypted with a key derived from the secret, set `INFRAHUB_STORAGE_ENCRYPTION_KEY` to the current value of `INFRAHUB_SECURITY_SECRET_KEY`: Infrahub derives the same key from the same value, so the files stay readable, and you can then rotate the secret. Setting the dedicated key to another value changes the key that applies. After the rotation, the files stay encrypted with a key derived from the previous secret: if that secret was exposed, rotating it does not protect them. Only a new key does, with the consequences described in [Change the encryption key](#change-the-encryption-key).
 
 :::warning
 The encryption key is never stored: Infrahub derives it from `INFRAHUB_STORAGE_ENCRYPTION_KEY`, or from `INFRAHUB_SECURITY_SECRET_KEY` when no dedicated key is set, when it starts. Keep that value in your secrets manager. Without it, encrypted files cannot be recovered, even from a backup.
@@ -33,7 +35,7 @@ From then on:
 
 - Every artifact generated and every file uploaded is stored encrypted, and Infrahub checks that it is unchanged each time it serves it.
 - A file stored before encryption was enabled stays as it is. Enabling encryption does not encrypt existing files, and regenerating an artifact whose content did not change keeps its stored file. To encrypt these files, see [Encrypt files stored before encryption was enabled](#encrypt-files-stored-before-encryption-was-enabled).
-- When the content of an artifact changes, Infrahub stores the new content encrypted and keeps the previous file in plaintext in the storage. Infrahub serves that previous file only while it matches the checksum recorded when it was stored, even when `INFRAHUB_STORAGE_VERIFY_ARTIFACT_CHECKSUM` is `false`.
+- When the content of an artifact changes, Infrahub stores the new content encrypted and keeps the previous file as it is: a previous file stored before encryption was enabled stays in plaintext in the storage. Infrahub serves such a plaintext file only while it matches the checksum recorded when it was stored, even when `INFRAHUB_STORAGE_VERIFY_ARTIFACT_CHECKSUM` is `false`.
 - When no artifact or file object records a checksum for a file, Infrahub serves the file as it is. This includes an encrypted upload that no artifact or file object refers to: someone who can write to the storage can replace it with plain content, and Infrahub serves that content.
 
 ## Encrypt files stored before encryption was enabled
@@ -204,8 +206,8 @@ After the change:
 
 - Infrahub refuses every file encrypted with the previous key with a `409` error, and the API server logs the reason `unknown_key`.
 - An artifact is readable again once you regenerate it with **Re-generate** on its page or with `artifact_generate` in the SDK: Infrahub stores it again, encrypted with the new key. Regenerating the whole artifact definition does not make it readable, because Infrahub then keeps the stored file of each artifact whose content did not change.
-- File objects and other uploaded files cannot be regenerated. They are readable again only with the previous key.
-- `infrahubctl storage encrypt` does not encrypt these files with the new key: it encrypts only files stored in plaintext, and reports the files encrypted with the previous key as `failed`, with the reason `unknown_key`.
+- File objects and other uploaded files cannot be regenerated. A file object is readable again once you upload the file again. Other uploaded files are readable again only with the previous key.
+- `infrahubctl storage encrypt` does not encrypt these files with the new key: it encrypts only files stored in plaintext, and reports the files encrypted with the previous key as `failed`, with a reason that ends with `unknown_key`.
 - The files encrypted with the previous key stay in the storage.
 
 Restoring the previous key makes its files readable again, but not the artifacts regenerated with the new key since the change.
