@@ -31,12 +31,3 @@ export function CheckMergeButton({ result, isPending, onPress }: CheckMergeButto
     </Button>
   );
 }
-
-/** Why a check of the merge could not start. */
-export function CheckMergeStartError({ error }: { error: Error }) {
-  return (
-    <span role="alert" className="break-words text-danger">
-      Could not start the check: {error.message}
-    </span>
-  );
-}

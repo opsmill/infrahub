@@ -281,3 +281,47 @@ export function findListedRevision(
   const changeId = step.schema_change?.id;
   return changeId ? changes.find(({ id }) => id === changeId) : undefined;
 }
+
+export interface StepStatusCount {
+  status: SchemaChangeStepStatus;
+  count: number;
+}
+
+const SIDE_STATUS_ORDER: SchemaChangeStepStatus[] = [
+  SchemaChangeStepStatus.PASSES,
+  SchemaChangeStepStatus.CONFLICT,
+  SchemaChangeStepStatus.WOULD_FAIL,
+  SchemaChangeStepStatus.SKIPPED,
+  SchemaChangeStepStatus.NOT_CHECKED,
+];
+
+/** The steps of one side of the merge that the view read, counted by status, the passing ones first and the statuses with no step left out. */
+export function countSideStepsByStatus(
+  result: BeforeMergeResult,
+  side: MergeStepSide
+): { total: number; counts: StepStatusCount[] } {
+  const ofSide = result.steps.items.filter((step) => getStepSide(step) === side);
+  const counts = new Map<SchemaChangeStepStatus, number>();
+  for (const { status } of ofSide) counts.set(status, (counts.get(status) ?? 0) + 1);
+  const rank = (status: SchemaChangeStepStatus) => {
+    const index = SIDE_STATUS_ORDER.indexOf(status);
+    return index === -1 ? SIDE_STATUS_ORDER.length : index;
+  };
+  return {
+    total: ofSide.length,
+    counts: [...counts]
+      .map(([status, count]) => ({ status, count }))
+      .sort((a, b) => rank(a.status) - rank(b.status)),
+  };
+}
+
+/** The step of the result that runs a schema change of the default branch on the branch, by the ID of that schema change. */
+export function findMainChangeStep(
+  result: BeforeMergeResult | null,
+  schemaChangeId: string | null
+): BeforeMergeStep | undefined {
+  if (!result || !schemaChangeId) return undefined;
+  return result.steps.items.find(
+    (step) => getStepSide(step) === "MAIN" && step.schema_change?.id === schemaChangeId
+  );
+}

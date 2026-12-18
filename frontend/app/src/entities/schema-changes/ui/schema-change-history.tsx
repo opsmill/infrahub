@@ -65,3 +65,8 @@ export function useLoadedSchemaChanges(): SchemaChangeSummary[] {
   const { data } = useSchemaChangeHistory().query;
   return data ? getLoadedSchemaChanges(data.pages) : [];
 }
+
+/** How the sentences of the view name its branch: "the branch" inside a proposed change, which names it in its header, else "this branch". */
+export function useBranchReference(): string {
+  return useSchemaChangeHistory().scope === "MERGE" ? "the branch" : "this branch";
+}

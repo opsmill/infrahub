@@ -4,6 +4,7 @@ import {
   SchemaChangeStatus,
   SchemaChangeStepDirection,
 } from "@/shared/api/graphql/generated/types";
+import type { BadgeProps } from "@/shared/components/ui/badge";
 import { pluralize } from "@/shared/utils/string";
 
 import type { SchemaChangeApplication } from "@/entities/schema-changes/domain/model/schema-change";
@@ -54,6 +55,14 @@ export const STATUS_TONE_SURFACE: Record<StatusTone, string> = {
   warning: "bg-warning-surface/60",
   info: "bg-info-surface/50",
   muted: "bg-content-strong",
+};
+
+export const STATUS_TONE_BADGE: Record<StatusTone, BadgeProps["variant"]> = {
+  success: "green",
+  danger: "red",
+  warning: "warning",
+  info: "blue",
+  muted: "gray",
 };
 
 export function getStatusLook(status: string): StatusLook {

@@ -5,7 +5,7 @@ import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { CopyToClipboardButton } from "@/shared/components/buttons/copy-to-clipboard-button";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { Icon } from "@/shared/components/display/icon";
-import { Badge, type BadgeProps } from "@/shared/components/ui/badge";
+import { Badge } from "@/shared/components/ui/badge";
 import { Link } from "@/shared/components/ui/link";
 import { classNames } from "@/shared/utils/common";
 import { formatNumberDisplay } from "@/shared/utils/number";
@@ -34,6 +34,7 @@ import {
 } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
 import { countImpactMigrations } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { ApplyAttemptsRow } from "@/entities/schema-changes/ui/apply-attempts";
+import { BranchNameText } from "@/entities/schema-changes/ui/explanation";
 import { useSchemaChangeLink } from "@/entities/schema-changes/ui/hooks/use-schema-change-link";
 import { MergeAttemptSummaryRow } from "@/entities/schema-changes/ui/merge-attempt";
 import { OnMainSummaryRow } from "@/entities/schema-changes/ui/on-main-summary-row";
@@ -48,9 +49,9 @@ import {
   getSourceLabel,
   getStatusLook,
   getStepCardId,
+  STATUS_TONE_BADGE,
   STATUS_TONE_SURFACE,
   STATUS_TONE_TEXT,
-  type StatusTone,
 } from "@/entities/schema-changes/ui/schema-change.view";
 import {
   Count,
@@ -66,14 +67,6 @@ import {
   ImpactRow,
   StagedStatusRow,
 } from "@/entities/schema-changes/ui/staged-schema-change-summary";
-
-const STATUS_BADGE: Record<StatusTone, BadgeProps["variant"]> = {
-  success: "green",
-  danger: "red",
-  warning: "warning",
-  info: "blue",
-  muted: "gray",
-};
 
 const EFFECT_WORDS: Record<EffectTense, Record<OperationEffect, string>> = {
   PAST: {
@@ -94,7 +87,9 @@ function BranchList({ branches }: { branches: string[] }) {
   return branches.map((branch, index) => (
     <span key={branch}>
       {index > 0 && (index === branches.length - 1 ? " and " : ", ")}
-      <Highlight>{branch}</Highlight>
+      <Highlight>
+        <BranchNameText name={branch} />
+      </Highlight>
     </span>
   ));
 }
@@ -143,7 +138,9 @@ function StatusRow({ change }: { change: SchemaChangeDetail }) {
       <SummaryRow icon={icon} iconClassName={iconClassName} className={rowClassName}>
         <span className="inline-flex flex-wrap items-center gap-x-1">
           <span className="font-semibold text-success">Applied</span> to{" "}
-          <Highlight>{change.branch}</Highlight>
+          <Highlight>
+            <BranchNameText name={change.branch} />
+          </Highlight>
           {change.applied_at && (
             <>
               {" "}
@@ -415,7 +412,7 @@ export function SchemaChangeSummary({
             {title}
           </h2>
           <Badge
-            variant={STATUS_BADGE[tone]}
+            variant={STATUS_TONE_BADGE[tone]}
             className="@2xl:order-3 order-2 mt-0.5 shrink-0 gap-1"
           >
             <Icon icon={icon} aria-hidden="true" />
@@ -448,7 +445,7 @@ export function SchemaChangeSummary({
             {change.parent && <ParentRevision change={change} parent={change.parent} />}
             {change.expected_version !== null && (
               <span>
-                Would become revision{" "}
+                Becomes{" "}
                 <span className="font-mono">
                   {formatSchemaChangeVersion(change.expected_version)}
                 </span>{" "}

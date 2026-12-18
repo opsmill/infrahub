@@ -25,8 +25,8 @@ export function SchemaMigrationsTabContent({
           <SchemaMigrationsIntro>
             <span>
               {scope === "MERGE"
-                ? `The schema changes of this branch that the merge applies to ${defaultBranch?.name ?? "the default branch"}, with their result there.`
-                : "Each schema change of this branch, with its operations and migrations."}
+                ? `Schema changes that the merge applies to ${defaultBranch?.name ?? "the default branch"}.`
+                : "Schema changes of this branch, newest first."}
             </span>
           </SchemaMigrationsIntro>
         }

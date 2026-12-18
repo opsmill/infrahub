@@ -1,7 +1,7 @@
 import { Button, Spinner } from "@infrahub/ui";
 import React from "react";
 
-import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
+import { SchemaChangeImpactStatus, SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { Col } from "@/shared/components/container";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
@@ -10,16 +10,23 @@ import { LoadingIndicator } from "@/shared/components/loading/loading-indicator"
 import { InfiniteScroll } from "@/shared/components/utils/infinite-scroll";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import {
+  findMainChangeStep,
+  getMainChangesOnBranch,
+} from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { getLoadedSchemaChanges } from "@/entities/schema-changes/domain/rules/schema-change-history";
+import { FromMainHistoryGroup } from "@/entities/schema-changes/ui/from-main-history-group";
 import { useSchemaChangesLocation } from "@/entities/schema-changes/ui/hooks/use-schema-changes-location";
+import { MainChangeOnBranch } from "@/entities/schema-changes/ui/main-change-on-branch";
 import { MergeOnMainBand } from "@/entities/schema-changes/ui/merge-on-main-band";
 import { OperationTargetProvider } from "@/entities/schema-changes/ui/operation-target";
 import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-schema-change.query";
-import { ResultOnMainProvider } from "@/entities/schema-changes/ui/result-on-main";
+import { ResultOnMainProvider, useResultOnMain } from "@/entities/schema-changes/ui/result-on-main";
 import { SchemaChangeDetails } from "@/entities/schema-changes/ui/schema-change-details";
 import {
   SchemaChangeHistoryProvider,
   type SchemaChangeHistoryScope,
+  useBranchReference,
   useSchemaChangeHistory,
 } from "@/entities/schema-changes/ui/schema-change-history";
 import { SchemaChangeHistoryList } from "@/entities/schema-changes/ui/schema-change-history-list";
@@ -42,11 +49,19 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
   const isMergeScope = scope === "MERGE";
   const { data, error, isPending, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = query;
   const changes = data ? getLoadedSchemaChanges(data.pages) : [];
+  const resultOnMain = useResultOnMain();
+  const here = useBranchReference();
+  const mainSteps =
+    resultOnMain?.result?.status === SchemaChangeImpactStatus.DONE
+      ? getMainChangesOnBranch(resultOnMain.result).steps
+      : [];
+  const selectedMainStep = findMainChangeStep(resultOnMain?.result ?? null, selectedId);
   const schemaChangeId = selectedId ?? changes[0]?.id ?? null;
   const isSelectedListed = changes.some((change) => change.id === schemaChangeId);
+  // A schema change of the default branch is read from the check, not from the history of the branch.
   const selected = useGetSchemaChange(
     { schemaChangeId: schemaChangeId ?? "" },
-    { enabled: !!schemaChangeId }
+    { enabled: !!schemaChangeId && !selectedMainStep }
   );
 
   // The history never lists a failed schema change, nor a history of the merge the staged one, however far it loads.
@@ -124,6 +139,15 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
           }}
           className="min-h-0 grow"
         >
+          {resultOnMain && (
+            <FromMainHistoryGroup
+              steps={mainSteps}
+              mainBranchName={resultOnMain.mainBranchName}
+              here={here}
+              selectedId={selectedId}
+              onSelect={select}
+            />
+          )}
           <SchemaChangeHistoryList
             changes={changes}
             selectedId={schemaChangeId}
@@ -139,33 +163,43 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
       </aside>
       {/* Relative, so the visually hidden text inside stays inside this scrolling area. */}
       <article className="relative flex min-w-0 grow flex-col gap-4 p-4 sm:p-6 lg:min-h-0 lg:overflow-auto">
-        <SchemaChangeDetails
-          key={schemaChangeId}
-          schemaChangeId={schemaChangeId}
-          onShowNewest={showNewest}
-          isTitleFocused={movedToId === schemaChangeId}
-          navigation={
-            <SchemaChangePager
-              branchName={branchName}
-              changes={changes}
-              selectedId={schemaChangeId}
-              count={count}
-              hasNextPage={hasNextPage}
-              isFetchingNextPage={isFetchingNextPage}
-              isSelectionUnlisted={
-                !isSelectedListed && (isSelectionLeftOut || !hasNextPage || selected.isError)
-              }
-              loadNextPage={async () => {
-                const result = await fetchNextPage({ cancelRefetch: false });
-                return getLoadedSchemaChanges(result.data?.pages ?? []);
-              }}
-              onMove={(id) => {
-                setMovedToId(id);
-                setSelectedId(id);
-              }}
-            />
-          }
-        />
+        {selectedMainStep && resultOnMain ? (
+          <MainChangeOnBranch
+            key={schemaChangeId}
+            step={selectedMainStep}
+            mainBranchName={resultOnMain.mainBranchName}
+            here={here}
+            isTitleFocused={false}
+          />
+        ) : (
+          <SchemaChangeDetails
+            key={schemaChangeId}
+            schemaChangeId={schemaChangeId}
+            onShowNewest={showNewest}
+            isTitleFocused={movedToId === schemaChangeId}
+            navigation={
+              <SchemaChangePager
+                branchName={branchName}
+                changes={changes}
+                selectedId={schemaChangeId}
+                count={count}
+                hasNextPage={hasNextPage}
+                isFetchingNextPage={isFetchingNextPage}
+                isSelectionUnlisted={
+                  !isSelectedListed && (isSelectionLeftOut || !hasNextPage || selected.isError)
+                }
+                loadNextPage={async () => {
+                  const result = await fetchNextPage({ cancelRefetch: false });
+                  return getLoadedSchemaChanges(result.data?.pages ?? []);
+                }}
+                onMove={(id) => {
+                  setMovedToId(id);
+                  setSelectedId(id);
+                }}
+              />
+            }
+          />
+        )}
       </article>
     </div>
   );

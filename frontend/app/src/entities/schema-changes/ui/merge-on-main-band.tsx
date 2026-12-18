@@ -5,7 +5,6 @@ import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { Icon } from "@/shared/components/display/icon";
 import { RetryNotice } from "@/shared/components/errors/retry-notice";
-import { Link } from "@/shared/components/ui/link";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
 import { pluralize } from "@/shared/utils/string";
@@ -20,32 +19,30 @@ import {
 } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
 import {
   findListedRevision,
+  getMainChangesOnBranch,
   getMergeCheckState,
   getMergeStops,
+  getStepSide,
+  isStepChecked,
   type MergeStop,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { isCheckedAfterAttempt } from "@/entities/schema-changes/domain/rules/merge-application";
 import { getMergeAttemptEnding } from "@/entities/schema-changes/ui/attempt.view";
-import {
-  CheckMergeButton,
-  CheckMergeStartError,
-} from "@/entities/schema-changes/ui/check-merge-button";
+import { CheckMergeButton } from "@/entities/schema-changes/ui/check-merge-button";
 import { DataValidationsOnMain } from "@/entities/schema-changes/ui/data-validations-on-main";
+import { Explanation } from "@/entities/schema-changes/ui/explanation";
 import { useMergeIntoMain } from "@/entities/schema-changes/ui/hooks/use-merge-into-main";
 import { useRefreshUntilStarted } from "@/entities/schema-changes/ui/hooks/use-refresh-until-started";
-import { useSchemaChangeLink } from "@/entities/schema-changes/ui/hooks/use-schema-change-link";
 import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/use-selected-schema-change-id";
-import {
-  CalculationStage,
-  CalculationTaskLink,
-} from "@/entities/schema-changes/ui/impact-calculation";
-import { MainChangesOnBranch } from "@/entities/schema-changes/ui/main-changes-on-branch";
+import { CalculationTaskLink } from "@/entities/schema-changes/ui/impact-calculation";
 import { BandMergeAttempt } from "@/entities/schema-changes/ui/merge-attempt";
 import {
   MergeOutcomeBar,
   MergeOutcomeBarChecking,
 } from "@/entities/schema-changes/ui/merge-outcome-bar";
+import { MergeSteps } from "@/entities/schema-changes/ui/merge-steps";
 import { useOperationTarget } from "@/entities/schema-changes/ui/operation-target";
+import { OutOfDateText } from "@/entities/schema-changes/ui/out-of-date-text";
 import { useCalculateBeforeMergeResult } from "@/entities/schema-changes/ui/queries/calculate-before-merge-result.mutation";
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
 import { useGetMergeApplication } from "@/entities/schema-changes/ui/queries/get-merge-application.query";
@@ -58,85 +55,107 @@ import {
   BEFORE_MERGE_RESULT_START_TIMEOUT_MS,
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import {
-  getCheckNotStartedText,
+  getCheckNotStartedReason,
   getMergeCheckTitle,
   getMergeStopPlace,
   getMergeStopVersion,
   getNotCheckedAfterText,
-  getOutOfDateText,
   MERGE_CHECK_LOOK,
   OUT_OF_DATE_LOOK,
 } from "@/entities/schema-changes/ui/result-on-main.view";
-import { STATUS_TONE_TEXT } from "@/entities/schema-changes/ui/schema-change.view";
+import { STATUS_TONE_TEXT, type StatusTone } from "@/entities/schema-changes/ui/schema-change.view";
 import {
+  useBranchReference,
   useLoadedSchemaChanges,
   useSchemaChangeHistory,
 } from "@/entities/schema-changes/ui/schema-change-history";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
-
-interface MergeStopTextProps {
-  stop: MergeStop;
-  branchName: string;
-  mainBranchName: string;
-  /** Whether the merge also stops at a schema change of the default branch, which the band names first. */
-  isAfterMainStop: boolean;
-}
+import { Count } from "@/entities/schema-changes/ui/schema-change-summary-parts";
 
 /** The place where the merge would stop, out of the applied schema changes of the branch as the history counts them. */
-function MergeStopPlace({ stop, branchName }: { stop: MergeStop; branchName: string }) {
+function BranchStopPlace({ stop, branchName }: { stop: MergeStop; branchName: string }) {
   const { data: count } = useGetSchemaChangeToMergeCount({ branchName });
   return getMergeStopPlace(stop, count ?? stop.total);
 }
 
-/** The version of a schema change of the default branch where the merge would stop, linked to its page. */
-function MainStopVersion({ stop, version }: { stop: MergeStop; version: string }) {
-  const change = stop.step.schema_change;
-  const href = useSchemaChangeLink(change?.id ?? "", change?.branch ?? "");
-  return (
-    <Link to={href} className="font-mono">
-      {version}
-    </Link>
-  );
+const VERSION_BUTTON = classNames(
+  focusVisibleStyle,
+  "rounded-sm font-mono text-foreground underline decoration-dotted underline-offset-2 hover:decoration-solid"
+);
+
+interface StopsLineProps {
+  stops: MergeStop[];
+  branchName: string;
+  mainBranchName: string;
+  here: string;
+  /** Whether the line counts the schema changes left unchecked, which the steps of the merge count when they show. */
+  isUncheckedCounted: boolean;
 }
 
-/** Where the merge would stop, with the version of that schema change selecting it when the history lists it. */
-function MergeStopText({ stop, branchName, mainBranchName, isAfterMainStop }: MergeStopTextProps) {
+/**
+ * "Stops at main's 00026 (2 of 3) and this branch's 00029 (5 of 6).", each version selecting its
+ * schema change in the history when the history lists it.
+ */
+function StopsLine({
+  stops,
+  branchName,
+  mainBranchName,
+  here,
+  isUncheckedCounted,
+}: StopsLineProps) {
   const [, setSelectedId] = useSelectedSchemaChangeId();
   const changes = useLoadedSchemaChanges();
-  const listed = findListedRevision(stop.step, changes);
-  const version = getMergeStopVersion(stop);
-  const notChecked = getNotCheckedAfterText(stop);
-
-  if (stop.side === "MAIN") {
-    return (
-      <>
-        {` · stops at ${mainBranchName}'s schema change `}
-        {version && <MainStopVersion stop={stop} version={version} />}
-        {version && ", "}
-        {getMergeStopPlace(stop, stop.total)}
-        {notChecked && `; ${notChecked}`}
-      </>
-    );
-  }
+  const hasMainStop = stops.some(({ side }) => side === "MAIN");
+  const notChecked = stops.length === 1 && stops[0] ? getNotCheckedAfterText(stops[0]) : null;
+  const unchecked = stops.reduce((total, stop) => total + stop.notCheckedAfter, 0);
 
   return (
     <>
-      {isAfterMainStop ? ` · and at ${branchName}'s schema change ` : " · stops at "}
-      {version &&
-        (listed ? (
-          <button
-            type="button"
-            onClick={() => setSelectedId(listed.id)}
-            className={classNames(focusVisibleStyle, "rounded-sm font-mono underline")}
-          >
-            {version}
-          </button>
-        ) : (
-          <span className="font-mono">{version}</span>
-        ))}
-      {version && ", "}
-      <MergeStopPlace stop={stop} branchName={branchName} />
-      {notChecked && `; ${notChecked}`}
+      {stops.map((stop, index) => {
+        const version = getMergeStopVersion(stop);
+        const selectableId =
+          stop.side === "MAIN"
+            ? stop.step.schema_change?.id
+            : findListedRevision(stop.step, changes)?.id;
+        const whose =
+          stop.side === "MAIN" ? `${mainBranchName}'s ` : hasMainStop ? `${here}'s ` : "";
+        return (
+          <span key={stop.side}>
+            {index === 0 ? "Stops at " : " and "}
+            {whose}
+            {version &&
+              (selectableId ? (
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(selectableId)}
+                  className={VERSION_BUTTON}
+                >
+                  {version}
+                </button>
+              ) : (
+                <span className="font-mono">{version}</span>
+              ))}
+            <span className="tabular-nums">
+              {version ? " (" : ""}
+              {stop.side === "BRANCH" ? (
+                <BranchStopPlace stop={stop} branchName={branchName} />
+              ) : (
+                getMergeStopPlace(stop, stop.total)
+              )}
+              {version ? ")" : ""}
+            </span>
+          </span>
+        );
+      })}
+      .
+      {isUncheckedCounted && unchecked > 0 && (
+        <span className="tabular-nums">
+          {" "}
+          {notChecked
+            ? `${notChecked.charAt(0).toUpperCase()}${notChecked.slice(1)}.`
+            : `${pluralize(unchecked, "schema change")} after them ${unchecked === 1 ? "isn't" : "aren't"} checked.`}
+        </span>
+      )}
     </>
   );
 }
@@ -186,8 +205,17 @@ function MergeOutcomes({ result, branchName, mainBranchName }: OutcomesProps) {
     }
   };
 
+  const migrationCount = result.steps.items
+    .filter((step) => getStepSide(step) === "BRANCH" && isStepChecked(step))
+    .reduce((total, step) => total + step.migrations.count, 0);
+
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1.5">
+      <p className="text-foreground-muted text-sm">
+        <Count count={outcomes.total} word="operation" />
+        {" · "}
+        <Count count={migrationCount} word="migration" />
+      </p>
       <MergeOutcomeBar counts={outcomes.counts} mainBranchName={mainBranchName} onSelect={select} />
       {outcomes.isPartial && (
         <p className="text-foreground-muted text-xs">
@@ -224,11 +252,90 @@ function useIsStagedSchemaChangeSelected(branchName: string, enabled: boolean): 
   return scope === "BRANCH" && !!staged && (selectedId ?? staged.id) === staged.id;
 }
 
+const VERDICT_SURFACE: Record<StatusTone, string> = {
+  success: "bg-success-surface text-success",
+  danger: "bg-danger-surface text-danger",
+  warning: "bg-warning-surface text-warning",
+  info: "bg-info-surface text-info",
+  muted: "bg-content-strong text-foreground-muted",
+};
+
+// The darker warning token keeps the title at 4.5:1 on the page in both themes.
+const VERDICT_TEXT: Record<StatusTone, string> = { ...STATUS_TONE_TEXT, warning: "text-warning" };
+
+const NOTICE_ICON: Record<StatusTone, string> = { ...STATUS_TONE_TEXT, warning: "text-warning" };
+
+interface VerdictProps {
+  tone: StatusTone;
+  icon: string;
+  isBusy: boolean;
+  title: string;
+  reason: React.ReactNode;
+  aside: React.ReactNode;
+}
+
+/** The verdict of the band: its icon on a tinted disc, the title in its tone, one line on why, and the actions. */
+function Verdict({ tone, icon, isBusy, title, reason, aside }: VerdictProps) {
+  return (
+    <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+      <div className="flex min-w-0 grow basis-80 items-start gap-3">
+        <span
+          aria-hidden="true"
+          className={classNames(
+            "flex size-8 shrink-0 items-center justify-center rounded-full",
+            VERDICT_SURFACE[tone]
+          )}
+        >
+          {isBusy ? <Spinner className="size-4" /> : <Icon icon={icon} className="size-5" />}
+        </span>
+        <div className={classNames("flex min-w-0 flex-col gap-0.5", !reason && "pt-1")}>
+          <p
+            className={classNames(
+              "text-balance font-semibold text-base leading-6",
+              VERDICT_TEXT[tone]
+            )}
+          >
+            {title}
+          </p>
+          {reason && <div className="text-pretty text-foreground-muted text-sm">{reason}</div>}
+        </div>
+      </div>
+      <div className="ml-auto flex items-center gap-3 pt-1">{aside}</div>
+    </div>
+  );
+}
+
+interface Notice {
+  key: string;
+  tone: StatusTone;
+  icon: string;
+  text: React.ReactNode;
+  role?: "status" | "alert";
+}
+
+/** One look for every notice of the band: a quiet surface with no border, its tone on the icon only. */
+function BandNotice({ tone, icon, text, role }: Omit<Notice, "key">) {
+  return (
+    <li
+      role={role}
+      className="flex w-fit max-w-full items-start gap-2 rounded-md bg-content-muted px-3 py-1.5 text-sm"
+    >
+      <Icon
+        icon={icon}
+        aria-hidden="true"
+        className={classNames("mt-0.5 size-4 shrink-0", NOTICE_ICON[tone])}
+      />
+      <span className="min-w-0 max-w-prose text-pretty break-words">{text}</span>
+    </li>
+  );
+}
+
 /**
  * What merging the branch into the default branch would do, under the header of the view: the
- * result of the last check, its time, the button that checks again, and the operations of the merge
- * by their outcome. A merge never applies the staged schema, so the button that checks again does
- * not show while the staged schema is selected.
+ * verdict of the last check with why, its time and the button that checks again; the notices; the
+ * operations of the merge by their outcome; and the two steps of the merge. A merge never applies
+ * the staged schema, so the button that checks again does not show while the staged schema is
+ * selected.
  */
 export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
   const merge = useMergeIntoMain(branchName);
@@ -256,7 +363,10 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
     timeoutMs: BEFORE_MERGE_RESULT_START_TIMEOUT_MS,
   });
   const { data: lastMerge } = useGetMergeApplication({ branchName }, { enabled: isOpen });
+  const { data: staged } = useGetStagedSchemaChange({ branchName }, { enabled: isOpen });
   const isStagedSelected = useIsStagedSchemaChangeSelected(branchName, isOpen);
+  const [, setSelectedId] = useSelectedSchemaChangeId();
+  const here = useBranchReference();
 
   if (merge.state === "NONE") return null;
   const main = merge.mainBranchName;
@@ -294,120 +404,152 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
 
   const state = getMergeCheckState(result);
   const stops = getMergeStops(result);
-  const hasMainStop = stops.some(({ side }) => side === "MAIN");
   const { icon, tone } = MERGE_CHECK_LOOK[state];
   const isChecking = state === "CHECKING";
+  const isDone = result?.status === SchemaChangeImpactStatus.DONE;
+  const mainSteps = result ? getMainChangesOnBranch(result).steps : [];
+  const firstMainChangeId = mainSteps.find((step) => step.schema_change)?.schema_change?.id;
+  const areStepsShown = isDone && mainSteps.length > 0;
+
+  const reason = isChecking ? (
+    result?.stage
+  ) : stops.length > 0 ? (
+    <StopsLine
+      stops={stops}
+      branchName={branchName}
+      mainBranchName={main}
+      here={here}
+      isUncheckedCounted={!areStepsShown}
+    />
+  ) : state === "CHECK_FAILED" && (result?.error || result?.task_id) ? (
+    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+      {result.error && <span className="break-words">{result.error}</span>}
+      <CalculationTaskLink calculation={result} />
+    </span>
+  ) : state === "NOT_CHECKED" ? (
+    !isStagedSelected &&
+    `Check it to view what the merge would run and validate on the data of ${main}.`
+  ) : (
+    state === "PASSES" &&
+    lastMerge &&
+    isCheckedAfterAttempt(result?.calculated_at, lastMerge) &&
+    `Checked again after the last merge ${getMergeAttemptEnding(lastMerge.status)}.`
+  );
+
+  const refusals = result?.refusals ?? [];
+  const notices: Notice[] = [
+    ...refusals.map((refusal) => ({
+      key: refusal,
+      tone: "danger" as const,
+      icon: "mdi:close-octagon-outline",
+      text: refusal,
+    })),
+    // A refusal of the API already says that a schema is staged.
+    ...(staged && refusals.length === 0
+      ? [
+          {
+            key: "staged",
+            tone: "info" as const,
+            icon: "mdi:lock-outline",
+            text: "A schema is staged. Apply or discard it to merge.",
+          },
+        ]
+      : []),
+    ...(result?.out_of_date
+      ? [
+          {
+            key: "out-of-date",
+            tone: OUT_OF_DATE_LOOK.tone,
+            icon: OUT_OF_DATE_LOOK.icon,
+            text: <OutOfDateText here={here} mainBranchName={main} />,
+          },
+        ]
+      : []),
+    ...(isNotStarted
+      ? [
+          {
+            key: "not-started",
+            tone: "muted" as const,
+            icon: "mdi:information-outline",
+            role: "status" as const,
+            text: (
+              <>
+                No new check started{" "}
+                <Explanation label="Why no new check started">
+                  {getCheckNotStartedReason(here)}
+                </Explanation>
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...(calculate.error
+      ? [
+          {
+            key: "start-error",
+            tone: "danger" as const,
+            icon: "mdi:close-circle-outline",
+            role: "alert" as const,
+            text: `Could not start the check: ${calculate.error.message}`,
+          },
+        ]
+      : []),
+  ];
 
   return (
-    <section aria-label={`Merge into ${main}`} className="flex flex-col gap-1 px-4 pb-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <div className="flex min-w-0 grow basis-72 flex-col gap-0.5 text-sm">
-          <span
-            className={classNames(
-              "inline-flex items-start gap-1.5 font-medium",
-              STATUS_TONE_TEXT[tone]
-            )}
-          >
-            {isChecking ? (
-              <Spinner aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            ) : (
-              <Icon icon={icon} aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            )}
-            <span>
-              {getMergeCheckTitle(state, result, main)}
-              <CalculationStage calculation={result} />
-              {stops.map((stop) => (
-                <MergeStopText
-                  key={stop.side}
-                  stop={stop}
-                  branchName={branchName}
-                  mainBranchName={main}
-                  isAfterMainStop={stop.side === "BRANCH" && hasMainStop}
+    <section aria-label={`Merge into ${main}`} className="flex flex-col gap-3 px-4 pb-4">
+      <Verdict
+        tone={tone}
+        icon={icon}
+        isBusy={isChecking}
+        title={getMergeCheckTitle(state, result, main)}
+        reason={reason}
+        aside={
+          <>
+            {result && (
+              <span className="inline-flex items-center gap-1 text-foreground-muted text-xs">
+                {isChecking ? "Started" : "Checked"}
+                <DateDisplay
+                  date={result.calculated_at}
+                  fullTimestamp
+                  containerClassName="inline-flex"
+                  className="tabular-nums"
                 />
-              ))}
-              {state === "PASSES" &&
-                lastMerge &&
-                isCheckedAfterAttempt(result?.calculated_at, lastMerge) &&
-                ` · checked again after the last merge ${getMergeAttemptEnding(lastMerge.status)}`}
-            </span>
-          </span>
-          {result?.refusals.map((refusal) => (
-            <span key={refusal} className="break-words pl-5.5">
-              {refusal}
-            </span>
+              </span>
+            )}
+            {!isStagedSelected && (
+              <CheckMergeButton
+                result={result}
+                isPending={calculate.isPending || isWaitingForCheck}
+                onPress={() => {
+                  setIsNotStarted(false);
+                  calculate.mutate(
+                    { branchName },
+                    {
+                      onSuccess: ({ started }) => {
+                        if (started) waitForStart();
+                        else setIsNotStarted(true);
+                      },
+                    }
+                  );
+                }}
+              />
+            )}
+          </>
+        }
+      />
+      {notices.length > 0 && (
+        <ul aria-label="Notices" className="flex flex-col gap-1.5">
+          {notices.map(({ key, ...notice }) => (
+            <BandNotice key={key} {...notice} />
           ))}
-          {state === "CHECK_FAILED" && (result?.error || result?.task_id) && (
-            <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 pl-5.5">
-              {result.error && (
-                <span className="break-words text-foreground-muted">{result.error}</span>
-              )}
-              <CalculationTaskLink calculation={result} />
-            </span>
-          )}
-          {state === "NOT_CHECKED" && !isStagedSelected && (
-            <span className="pl-5.5 text-foreground-muted">
-              Check it to view what the merge would run and validate on the data of {main}.
-            </span>
-          )}
-          {result?.out_of_date && (
-            <span
-              className={classNames(
-                "inline-flex items-start gap-1.5 text-xs",
-                STATUS_TONE_TEXT[OUT_OF_DATE_LOOK.tone]
-              )}
-            >
-              <Icon
-                icon={OUT_OF_DATE_LOOK.icon}
-                aria-hidden="true"
-                className="mt-0.5 size-4 shrink-0"
-              />
-              {getOutOfDateText(branchName, main)}
-            </span>
-          )}
-          {calculate.error && <CheckMergeStartError error={calculate.error} />}
-          {isNotStarted && (
-            <span role="status" className="break-words text-foreground-muted">
-              {getCheckNotStartedText(branchName)}
-            </span>
-          )}
-        </div>
-        <div className="ml-auto inline-flex items-center gap-3">
-          {result && (
-            <span className="inline-flex items-center gap-1 text-foreground-muted text-xs">
-              {isChecking ? "Started" : "Checked"}
-              <DateDisplay
-                date={result.calculated_at}
-                fullTimestamp
-                containerClassName="inline-flex"
-                className="tabular-nums"
-              />
-            </span>
-          )}
-          {!isStagedSelected && (
-            <CheckMergeButton
-              result={result}
-              isPending={calculate.isPending || isWaitingForCheck}
-              onPress={() => {
-                setIsNotStarted(false);
-                calculate.mutate(
-                  { branchName },
-                  {
-                    onSuccess: ({ started }) => {
-                      if (started) waitForStart();
-                      else setIsNotStarted(true);
-                    },
-                  }
-                );
-              }}
-            />
-          )}
-        </div>
-      </div>
+        </ul>
+      )}
       {isChecking ? (
         <MergeOutcomeBarChecking />
       ) : (
         result &&
-        result.status === SchemaChangeImpactStatus.DONE && (
+        isDone && (
           <>
             <MergeOutcomes result={result} branchName={branchName} mainBranchName={main} />
             {nextStepsError && (
@@ -419,21 +561,27 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
                 className="border-t-0 px-0"
               />
             )}
+            {areStepsShown && (
+              <MergeSteps
+                result={result}
+                mainBranchName={main}
+                here={here}
+                onViewMainChanges={
+                  firstMainChangeId ? () => setSelectedId(firstMainChangeId) : undefined
+                }
+              />
+            )}
             <DataValidationsOnMain
               result={result}
               branchName={branchName}
               mainBranchName={main}
+              here={here}
               nextPagesError={nextDataValidationsError}
             />
-            <MainChangesOnBranch result={result} branchName={branchName} mainBranchName={main} />
           </>
         )
       )}
-      <BandMergeAttempt
-        branchName={branchName}
-        mainBranchName={main}
-        isRefusalShown={!!result?.refusals.length}
-      />
+      <BandMergeAttempt branchName={branchName} mainBranchName={main} />
     </section>
   );
 }

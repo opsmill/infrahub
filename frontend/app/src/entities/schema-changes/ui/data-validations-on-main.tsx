@@ -12,6 +12,7 @@ import type {
   BeforeMergeValidation,
 } from "@/entities/schema-changes/domain/model/before-merge-result";
 import { getFailedDataValidations } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import { Explanation } from "@/entities/schema-changes/ui/explanation";
 import { PagedFailingObjects } from "@/entities/schema-changes/ui/paged-failing-objects";
 import { useGetBeforeMergeDataFailingNodes } from "@/entities/schema-changes/ui/queries/get-before-merge-data-failing-nodes.query";
 import type { BeforeMergeNextPagesError } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
@@ -57,6 +58,8 @@ interface DataValidationsOnMainProps {
   result: BeforeMergeResult;
   branchName: string;
   mainBranchName: string;
+  /** "this branch", or "the branch" where the view belongs to a proposed change. */
+  here: string;
   /** Why the later pages of data validations could not be read; null once every page is read. */
   nextPagesError: BeforeMergeNextPagesError | null;
 }
@@ -69,6 +72,7 @@ export function DataValidationsOnMain({
   result,
   branchName,
   mainBranchName,
+  here,
   nextPagesError,
 }: DataValidationsOnMainProps) {
   const [isOpen, setIsOpen] = React.useState(false);
@@ -95,11 +99,10 @@ export function DataValidationsOnMain({
               ? `${failed.length} of ${pluralize(count, "data validation")} would fail on ${mainBranchName}`
               : read < count
                 ? `The ${read} data validations read of ${count} pass on ${mainBranchName}`
-                : `${pluralize(count, "data validation")} ${count === 1 ? "passes" : "pass"} on ${mainBranchName}`}
-            <span className="text-foreground-muted">
-              {" "}
-              · constraints that the data changes of {branchName} raise
-            </span>
+                : `${pluralize(count, "data validation")} ${count === 1 ? "passes" : "pass"} on ${mainBranchName}`}{" "}
+            <Explanation label="About data validations">
+              Constraints that the data changes of {here} raise.
+            </Explanation>
           </span>
         </span>
         {failed.length > 0 && (
@@ -112,7 +115,7 @@ export function DataValidationsOnMain({
             onPress={() => setIsOpen(!isOpen)}
           >
             <Icon icon={isOpen ? "mdi:chevron-up" : "mdi:chevron-down"} aria-hidden="true" />
-            {isOpen ? "Hide the validations" : "View the validations"}
+            {isOpen ? "Hide details" : "Details"}
           </Button>
         )}
       </div>

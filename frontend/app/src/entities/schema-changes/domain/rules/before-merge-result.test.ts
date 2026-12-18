@@ -18,7 +18,9 @@ import {
 } from "../../../../../tests/fake/schema-change";
 import {
   countResultFailedValidations,
+  countSideStepsByStatus,
   findListedRevision,
+  findMainChangeStep,
   getFailedDataValidations,
   getMainChangesOnBranch,
   getMergeCheckState,
@@ -513,5 +515,57 @@ describe("findListedRevision", () => {
 
     // THEN
     expect(listed?.id).toBe(expectedId);
+  });
+});
+
+describe("countSideStepsByStatus", () => {
+  test("counts the steps of each side by status, the passing ones first", () => {
+    // GIVEN
+    const refused = result({}, [
+      generateMainOnBranchStepWire({ id: "main-1", position: 0, status: "NOT_CHECKED" }),
+      generateMainOnBranchStepWire({ id: "main-2", position: 1, status: "CONFLICT" }),
+      generateMainOnBranchStepWire({ id: "main-3", position: 2 }),
+      generateBeforeMergeStepWire({ id: "branch-1", position: 3 }),
+      generateBeforeMergeStepWire({ id: "branch-2", position: 4, status: "WOULD_FAIL" }),
+    ]);
+
+    // WHEN
+    const main = countSideStepsByStatus(refused, "MAIN");
+    const branch = countSideStepsByStatus(refused, "BRANCH");
+
+    // THEN
+    expect(main).toEqual({
+      total: 3,
+      counts: [
+        { status: "PASSES", count: 1 },
+        { status: "CONFLICT", count: 1 },
+        { status: "NOT_CHECKED", count: 1 },
+      ],
+    });
+    expect(branch).toEqual({
+      total: 2,
+      counts: [
+        { status: "PASSES", count: 1 },
+        { status: "WOULD_FAIL", count: 1 },
+      ],
+    });
+  });
+});
+
+describe("findMainChangeStep", () => {
+  test("finds the step of a schema change of main, and never a step of the branch", () => {
+    // GIVEN
+    const withBothSides = result({}, [
+      generateMainOnBranchStepWire({ id: "main-step" }),
+      generateBeforeMergeStepWire({ id: "branch-step", position: 1 }),
+    ]);
+
+    // WHEN
+    const main = findMainChangeStep(withBothSides, "main-change-7");
+    const branch = findMainChangeStep(withBothSides, "change-2");
+
+    // THEN
+    expect(main?.id).toBe("main-step");
+    expect(branch).toBeUndefined();
   });
 });

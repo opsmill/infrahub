@@ -186,14 +186,20 @@ export function getMergeStopPlace({ place }: MergeStop, total: number | null): s
   return total === null ? `schema change ${place}` : `${place} of ${total}`;
 }
 
-/** Why a check of the merge may be out of date: the events after which the API marks it so. */
-export function getOutOfDateText(branchName: string, mainBranchName: string): string {
-  return `Out of date: after this check, the schema of ${branchName} or ${mainBranchName} changed, ${branchName} was rebased, a schema was staged or discarded on ${branchName}, or the branch selected for a schema conflict changed.`;
+/** The events after which the API marks a check of the merge out of date, for the explanation of the out-of-date notice. */
+export function getOutOfDateReasons(here: string, mainBranchName: string): string[] {
+  const subject = here.charAt(0).toUpperCase() + here.slice(1);
+  return [
+    `The schema of ${here} or ${mainBranchName} changed`,
+    `${subject} was rebased`,
+    `A schema was staged or discarded on ${here}`,
+    "The branch selected for a schema conflict changed",
+  ];
 }
 
 /** Why pressing the button started no new check of the merge. */
-export function getCheckNotStartedText(branchName: string): string {
-  return `No new check started: a check of ${branchName} is already waiting or running, or ${branchName} is merging.`;
+export function getCheckNotStartedReason(here: string): string {
+  return `A check of ${here} is already waiting or running, or ${here} is merging.`;
 }
 
 /** What the check left after the schema change where the merge would stop, or null when it checked all of them. */

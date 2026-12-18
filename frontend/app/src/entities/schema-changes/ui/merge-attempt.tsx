@@ -286,16 +286,10 @@ function MergeAttemptDetails({
 interface BandMergeAttemptProps {
   branchName: string;
   mainBranchName: string;
-  /** Whether the band already shows why the merge would be refused, which then says that a schema is staged. */
-  isRefusalShown: boolean;
 }
 
-/** Under the band against the default branch: the lock while a schema is staged, then the last merge that did not change it, with its details in place. */
-export function BandMergeAttempt({
-  branchName,
-  mainBranchName,
-  isRefusalShown,
-}: BandMergeAttemptProps) {
+/** Under the band against the default branch: the last merge that did not change it, with its details in place. */
+export function BandMergeAttempt({ branchName, mainBranchName }: BandMergeAttemptProps) {
   const [isOpen, setIsOpen] = React.useState(false);
   const detailsId = React.useId();
   const [, setSelectedId] = useSelectedSchemaChangeId();
@@ -303,7 +297,6 @@ export function BandMergeAttempt({
   const stagedQuery = useGetStagedSchemaChange({ branchName }, { enabled: true });
   const changes = useLoadedSchemaChanges();
   const application = lastMerge.data;
-  const staged = stagedQuery.data;
 
   const loadErrors = (
     <>
@@ -323,24 +316,12 @@ export function BandMergeAttempt({
       )}
     </>
   );
-  const lockLine = staged && !isRefusalShown && (
-    <p className="flex items-center gap-1.5 pt-1 text-sm">
-      <Icon icon="mdi:lock-outline" aria-hidden="true" className="size-4 shrink-0 text-info" />
-      Merging is not available while a schema is staged on this branch. Apply or discard it first.
-    </p>
-  );
   if (!isMergeAttemptShown(application)) {
-    return (
-      <>
-        {lockLine}
-        {loadErrors}
-      </>
-    );
+    return loadErrors;
   }
 
   return (
     <>
-      {lockLine}
       {loadErrors}
       <div className="flex flex-col gap-2 border-t pt-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -360,7 +341,7 @@ export function BandMergeAttempt({
               onPress={() => setIsOpen(!isOpen)}
             >
               <Icon icon={isOpen ? "mdi:chevron-up" : "mdi:chevron-down"} aria-hidden="true" />
-              {isOpen ? "Hide the details" : "View the details"}
+              {isOpen ? "Hide details" : "Details"}
             </Button>
           </span>
         </div>
