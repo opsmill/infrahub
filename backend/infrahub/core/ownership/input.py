@@ -6,7 +6,6 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Protocol
 
 from infrahub.core.constants import TEMPLATE_COPIED_RELATIONSHIP_KINDS, InfrahubKind
-from infrahub.core.constants.schema import NodeProperty
 from infrahub.core.schema import GenericSchema
 from infrahub.exceptions import SchemaNotFoundError, ValidationError
 
@@ -30,7 +29,6 @@ OWNERS_KEY = "owners"
 OWNERS_PATH = f"node_metadata.{OWNERS_KEY}"
 TARGET_OWNERS_KEY = "target_owners"
 TARGET_OWNERS_PATH = f"node_metadata.{TARGET_OWNERS_KEY}"
-FIELD_OWNERS_KEY = "field_owners"
 TARGET_FIELD_OWNERS_KEY = "target_field_owners"
 SOURCES_KEY = "sources"
 SOURCES_PATH = f"node_metadata.{SOURCES_KEY}"
@@ -38,6 +36,11 @@ TARGET_SOURCES_KEY = "target_sources"
 TARGET_SOURCES_PATH = f"node_metadata.{TARGET_SOURCES_KEY}"
 TARGET_FIELD_SOURCES_KEY = "target_field_sources"
 TARGET_FIELD_SOURCES_PATH = f"node_metadata.{TARGET_FIELD_SOURCES_KEY}"
+RELATIONSHIP_LISTS_KEY = "relationship_lists"
+"""The key of `node_metadata` that holds the `owners` and the `sources` of each relationship input, by name.
+
+The GraphQL input has no such key: the mutation moves the lists of the relationship inputs there.
+"""
 OWNER_KINDS = frozenset({InfrahubKind.GENERICACCOUNT, InfrahubKind.ACCOUNTGROUP})
 SOURCE_KINDS = OWNER_KINDS | {
     InfrahubKind.GENERICREPOSITORY,
@@ -199,7 +202,8 @@ class OwnerInputParser:
         the holder of the sources.
 
         Args:
-            node_metadata: The `node_metadata` input of the mutation.
+            node_metadata: The `node_metadata` input of the mutation, with the `owners` and the `sources` of the
+                relationship inputs under their own key.
             schema: The schema of the node that the mutation writes.
             data: The input of the mutation, for the `owners` and the `sources` that it gives next to the value of an
                 attribute.
@@ -211,7 +215,7 @@ class OwnerInputParser:
                 checks apply to a source, with the kinds that can be a source. Also when the input gives owners or
                 sources to the nodes of a kind that is not a profile or an object template, names a field that the
                 kind does not have, or gives sources to a field that the profile or the template does not set. Also
-                when an attribute gives `sources: null`.
+                when an attribute or a relationship gives `sources: null`.
 
         """
         given: list[tuple[HolderKey, GivenOwners | None]] = []
@@ -259,28 +263,29 @@ class OwnerInputParser:
                         path=f"{name}.{SOURCES_KEY}",
                     )
                 )
-        for key, target in ((FIELD_OWNERS_KEY, False), (TARGET_FIELD_OWNERS_KEY, True)):
-            path = f"node_metadata.{key}"
-            for item in node_metadata.get(key) or []:
-                entry = self._given_field(
-                    # A profile or an object template gives owners to the fields of the kind that it is for.
-                    schema=self.schema_branch.get(name=schema.name, duplicate=False) if target else schema,
-                    field=item.get("field"),
-                    value=item,
-                    path=path,
-                    target=target,
-                )
-                if entry is None:
-                    continue
-                holder = entry[0]
-                attribute_input = (data or {}).get(str(holder.attribute))
-                if any(known == holder for known, _ in given) or (
-                    holder.is_attribute
-                    and isinstance(attribute_input, Mapping)
-                    and NodeProperty.OWNER.value in attribute_input
-                ):
-                    raise ValidationError({path: f"The owners of {item['field']} are given two times"})
-                given.append(entry)
+        for name, lists in (node_metadata.get(RELATIONSHIP_LISTS_KEY) or {}).items():
+            holder = HolderKey.for_field(schema=schema, field_name=name)
+            if holder is None:
+                raise ValidationError({name: f"{name} is not a relationship of {schema.kind}"})
+            if OWNERS_KEY in lists:
+                given.append((holder, self._given_owners(value=lists[OWNERS_KEY], path=f"{name}.{OWNERS_KEY}")))
+            if SOURCES_KEY in lists:
+                given.append(self._given_sources(holder=holder, value=lists[SOURCES_KEY], path=f"{name}.{SOURCES_KEY}"))
+        path = f"node_metadata.{TARGET_FIELD_OWNERS_KEY}"
+        for item in node_metadata.get(TARGET_FIELD_OWNERS_KEY) or []:
+            entry = self._given_field(
+                # A profile or an object template gives owners to the fields of the kind that it is for.
+                schema=self.schema_branch.get(name=schema.name, duplicate=False),
+                field=item.get("field"),
+                value=item,
+                path=path,
+                target=True,
+            )
+            if entry is None:
+                continue
+            if any(known == entry[0] for known, _ in given):
+                raise ValidationError({path: f"The owners of {item['field']} are given two times"})
+            given.append(entry)
         given = [
             (
                 holder,

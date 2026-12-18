@@ -9,10 +9,19 @@ storage, the writes and the resolution of the owners are in [Owners and Sources 
 
 The `owners` and the `sources` that the input of a mutation gives next to the value of an attribute go through
 `OwnerInputParser` (`core/ownership/input.py`) and `OwnershipWriter`. The parser reads `sources: []` as no source and
-refuses `sources: null`. It refuses a `field_owners` entry for an attribute or a relationship that the input already
-gives owners to: an earlier entry, `owners` next to the value, or the deprecated `owner`. It refuses a
-`target_field_owners` entry only when an earlier `target_field_owners` entry names the same attribute or relationship,
-because a profile or an object template gives these owners to another holder. On an update, the parser does not check an
+refuses `sources: null`. It refuses a `target_field_owners` entry only when an earlier `target_field_owners` entry
+names the same attribute or relationship, because a profile or an object template gives these owners to another
+holder.
+
+Each relationship input is an object: `peer` (cardinality one) or `peers` (cardinality many), `owners` and `sources`
+(`graphql/types/relationship_input.py`). The `ranges` of `CoreNumberPool` take the same object, with the ranges in
+`peers`. Before a create, an update or an upsert runs, `read_relationship_inputs`
+(`graphql/mutations/relationship_input.py`) puts the peers in place of each object, so the rest of the mutation reads
+the peers as before. A relationship input that leaves out its peers changes no peer, so its name leaves the input. The
+function moves the `owners` and the `sources` of each relationship to `node_metadata`, under `RELATIONSHIP_LISTS_KEY`,
+where the parser reads them. The GraphQL input has no such key. The function refuses a null relationship input,
+`peers: null`, and a peer that gives a link owner (`_relation__owner`). `peer: null` removes the peer, and `peers: []`
+removes all peers. The owners and the sources stay when the peers go. On an update, the parser does not check an
 ID that the holder already stores (`GivenOwners.stored_ids`), so a client can send back the deleted owners or sources
 that it read. After the write of the owners or the sources of an attribute, `OwnershipWriter` sets the `owner` or the
 `source` property of the attribute in memory, because the response of the mutation reads them there.
@@ -69,8 +78,9 @@ can name a field only once. How the nodes take these sources is in
   branch holds can take the profile, so a source that only the branch holds raises `ValidationError` with "not found
   on the default branch". The write of an object template has no such check, because only a new node takes the
   given sources of a template.
-- A link has no owner, so no write checks an `owner` given to a link. The GraphQL schema marks `_relation__owner`
-  and `properties { owner }` of a link as deprecated.
+- A link has no owner. A mutation refuses a peer input that gives `_relation__owner`, with an error that points to
+  `owners` on the relationship input. The GraphQL schema marks `_relation__owner` and `properties { owner }` of a
+  link as deprecated, and `properties { owner }` is always null.
 
 ## Reads
 

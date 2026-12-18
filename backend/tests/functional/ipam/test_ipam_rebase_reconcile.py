@@ -26,7 +26,9 @@ mutation CreatePrefix($prefix: String!, $namespace_id: String!) {
                 value: $prefix
             }
             ip_namespace: {
-                id: $namespace_id
+                peer: {
+                    id: $namespace_id
+                }
             }
         }
     ) {
@@ -46,7 +48,9 @@ mutation CreateAddress($address: String!, $namespace_id: String!) {
                 value: $address
             }
             ip_namespace: {
-                id: $namespace_id
+                peer: {
+                    id: $namespace_id
+                }
             }
         }
     ) {

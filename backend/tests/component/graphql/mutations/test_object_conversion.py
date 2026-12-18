@@ -56,7 +56,7 @@ async def test_convert_object_type_with_profile_error(
     mutation {{
         TestconvPerson1Create(data: {{
             name: {{value: "John"}},
-            profiles: [{{id: "{person1_profile.id}"}}]
+            profiles: {{peers: [{{id: "{person1_profile.id}"}}]}}
         }}) {{
             ok
             object {{

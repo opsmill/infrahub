@@ -42,7 +42,7 @@ mutation CreateScopedNumberPool($name: String!) {
       node: { value: "InfraInterfaceL3" }
       node_attribute: { value: "speed" }
       allocation_scope: { value: ["device"] }
-      ranges: [{ start: 100, end: 199 }]
+      ranges: { peers: [{ start: 100, end: 199 }] }
     }
   ) {
     object {

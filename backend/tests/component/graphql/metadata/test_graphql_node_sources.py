@@ -162,7 +162,7 @@ query($id: ID!) {
 
 ADD_PROFILE = """
 mutation($id: String!, $profile: String!) {
-    TestAwareThingUpdate(data: {id: $id, profiles: [{id: $profile}]}) { ok }
+    TestAwareThingUpdate(data: {id: $id, profiles: {peers: [{id: $profile}]}}) { ok }
 }
 """
 
@@ -224,7 +224,7 @@ mutation($id: String!, $source: String!) {
 
 CREATE_WITH_PROFILE = """
 mutation($name: String!, $profile: String!) {
-    %(kind)sCreate(data: {name: {value: $name}, profiles: [{id: $profile}]}) { object { id } }
+    %(kind)sCreate(data: {name: {value: $name}, profiles: {peers: [{id: $profile}]}}) { object { id } }
 }
 """
 
