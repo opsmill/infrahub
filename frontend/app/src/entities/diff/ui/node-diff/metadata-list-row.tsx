@@ -129,7 +129,6 @@ interface DiffMetadataListsRowProps {
   status: DiffStatus;
 }
 
-/** A row that groups changed lists, for the object itself or for a field that has no other change. */
 export function DiffMetadataListsRow({ title, lists, status }: DiffMetadataListsRowProps) {
   const hasConflicts = lists.some(({ property }) => !!property.conflict);
 
