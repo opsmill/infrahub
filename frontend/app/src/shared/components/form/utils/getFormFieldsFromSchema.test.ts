@@ -7,7 +7,6 @@ import {
 } from "@/shared/components/form/constants";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
 
-import type { AuthContextType } from "@/entities/authentication/ui/auth-provider";
 import type { NodeCore, NodeFieldsWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
@@ -28,7 +27,7 @@ describe("getFormFieldsFromSchema", () => {
     const schema = {} as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(0);
@@ -42,7 +41,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(0);
@@ -59,7 +58,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(3);
@@ -77,7 +76,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -111,7 +110,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -141,7 +140,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -175,7 +174,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -228,7 +227,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -278,7 +277,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -301,100 +300,6 @@ describe("getFormFieldsFromSchema", () => {
     });
   });
 
-  it("should disable a protected field if the owner is not the current user", () => {
-    // GIVEN
-    const attribute = generateAttributeSchema();
-
-    const schema = {
-      attributes: [attribute],
-    } as ModelSchema;
-
-    const initialObject: NodeFieldsWithMetadata = {
-      name: generateNodeAttributeWithMetadata({
-        is_protected: true,
-        owner: buildOwner("17dd42a7-d547-60af-3111-c51b4b2fc72e", "Architecture Team"),
-        value: "test-value",
-      }),
-    };
-
-    const auth: AuthContextType = {
-      accessToken: "abc",
-      isAuthenticated: true,
-      setToken: () => {},
-      user: {
-        id: "1",
-      },
-    };
-
-    // WHEN
-    const fields = getFormFieldsFromSchema({ schema, initialObject, auth });
-
-    // THEN
-    expect(fields.length).to.equal(1);
-    expect(fields[0]).toEqual({
-      defaultValue: { source: { type: "user" }, value: "test-value" },
-      isBulkUpdate: false,
-      attribute,
-      description: "description",
-      disabled: true,
-      name: "name",
-      label: "Name",
-      type: "Text",
-      unique: false,
-      rules: {
-        required: false,
-        validate: expect.any(Function),
-      },
-    });
-  });
-
-  it("should enable a protected field if the owner is the current user", () => {
-    // GIVEN
-    const attribute = generateAttributeSchema();
-
-    const schema = {
-      attributes: [attribute],
-    } as ModelSchema;
-
-    const initialObject: NodeFieldsWithMetadata = {
-      name: generateNodeAttributeWithMetadata({
-        is_protected: true,
-        owner: buildOwner("1", "Architecture Team"),
-        value: "test-value",
-      }),
-    };
-
-    const auth: AuthContextType = {
-      accessToken: "abc",
-      isAuthenticated: true,
-      setToken: () => {},
-      user: {
-        id: "1",
-      },
-    };
-
-    // WHEN
-    const fields = getFormFieldsFromSchema({ schema, initialObject, auth });
-
-    // THEN
-    expect(fields.length).to.equal(1);
-    expect(fields[0]).toEqual({
-      defaultValue: { source: { type: "user" }, value: "test-value" },
-      isBulkUpdate: false,
-      attribute,
-      description: "description",
-      disabled: false,
-      name: "name",
-      label: "Name",
-      type: "Text",
-      unique: false,
-      rules: {
-        required: false,
-        validate: expect.any(Function),
-      },
-    });
-  });
-
   it("should disable a field if permission is DENY", () => {
     // GIVEN
     const attribute = generateAttributeSchema();
@@ -405,15 +310,14 @@ describe("getFormFieldsFromSchema", () => {
 
     const initialObject: NodeFieldsWithMetadata = {
       name: generateNodeAttributeWithMetadata({
-        is_protected: true,
         owner: buildOwner("17dd42a7-d547-60af-3111-c51b4b2fc72e", "Architecture Team"),
-        permissions: { __typename: "PermissionType", update_value: "DENY" },
+        permissions: { edit: "DENY" },
         value: "test-value",
       }),
     };
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema, initialObject });
+    const fields = getFormFieldsFromSchema({ schema, initialObject, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -444,15 +348,14 @@ describe("getFormFieldsFromSchema", () => {
 
     const initialObject: NodeFieldsWithMetadata = {
       name: generateNodeAttributeWithMetadata({
-        is_protected: true,
         owner: buildOwner("17dd42a7-d547-60af-3111-c51b4b2fc72e", "Architecture Team"),
-        permissions: { __typename: "PermissionType", update_value: "ALLOW" },
+        permissions: { edit: "ALLOW" },
         value: "test-value",
       }),
     };
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema, initialObject });
+    const fields = getFormFieldsFromSchema({ schema, initialObject, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -483,9 +386,8 @@ describe("getFormFieldsFromSchema", () => {
 
     const initialObject: NodeFieldsWithMetadata = {
       name: generateNodeAttributeWithMetadata({
-        is_protected: true,
         owner: buildOwner("17dd42a7-d547-60af-3111-c51b4b2fc72e", "Architecture Team"),
-        permissions: { __typename: "PermissionType", update_value: "ALLOW_DEFAULT" },
+        permissions: { edit: "ALLOW_DEFAULT" },
         value: "test-value",
       }),
     };
@@ -522,9 +424,8 @@ describe("getFormFieldsFromSchema", () => {
 
     const initialObject: NodeFieldsWithMetadata = {
       name: generateNodeAttributeWithMetadata({
-        is_protected: true,
         owner: buildOwner("17dd42a7-d547-60af-3111-c51b4b2fc72e", "Architecture Team"),
-        permissions: { __typename: "PermissionType", update_value: "ALLOW_DEFAULT" },
+        permissions: { edit: "ALLOW_DEFAULT" },
         value: "test-value",
       }),
     };
@@ -561,9 +462,8 @@ describe("getFormFieldsFromSchema", () => {
 
     const initialObject: NodeFieldsWithMetadata = {
       name: generateNodeAttributeWithMetadata({
-        is_protected: true,
         owner: buildOwner("17dd42a7-d547-60af-3111-c51b4b2fc72e", "Architecture Team"),
-        permissions: { __typename: "PermissionType", update_value: "ALLOW_OTHER" },
+        permissions: { edit: "ALLOW_OTHER" },
         value: "test-value",
       }),
     };
@@ -600,9 +500,8 @@ describe("getFormFieldsFromSchema", () => {
 
     const initialObject: NodeFieldsWithMetadata = {
       name: generateNodeAttributeWithMetadata({
-        is_protected: true,
         owner: buildOwner("17dd42a7-d547-60af-3111-c51b4b2fc72e", "Architecture Team"),
-        permissions: { __typename: "PermissionType", update_value: "ALLOW_OTHER" },
+        permissions: { edit: "ALLOW_OTHER" },
         value: "test-value",
       }),
     };
@@ -639,7 +538,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema, isBulkUpdate: true });
+    const fields = getFormFieldsFromSchema({ schema, isBulkUpdate: true, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -657,7 +556,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema, isBulkUpdate: true });
+    const fields = getFormFieldsFromSchema({ schema, isBulkUpdate: true, isDefaultBranch: true });
 
     // THEN
     expect(fields[0]?.rules?.required).to.equal(false);
@@ -681,7 +580,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema, isBulkUpdate: true });
+    const fields = getFormFieldsFromSchema({ schema, isBulkUpdate: true, isDefaultBranch: true });
 
     // THEN
     expect(fields[0]?.name).to.equal(`${RELATIONSHIP_BULK_ADD_PREFIX}cardinality_many`);
@@ -707,7 +606,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -732,7 +631,7 @@ describe("getFormFieldsFromSchema", () => {
       relationships: [poolRelationship],
     } as ModelSchema;
 
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     expect(fields[0]?.pool?.options).to.equal(undefined);
   });

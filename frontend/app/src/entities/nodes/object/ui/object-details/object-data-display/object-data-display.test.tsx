@@ -9,7 +9,7 @@ import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../../tests/components/render";
 import {
-  generateDataLineage,
+  generateFieldMetadata,
   generateNodeAttributeWithMetadata,
   generateRelationshipNodeWithMetadata,
 } from "../../../../../../../tests/fake/node";
@@ -547,13 +547,12 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
             node: { id: "child-1", display_label: "Child 1", __typename: "BuiltinIPPrefix" },
             properties: {
               updated_at: "2024-01-01",
-              is_protected: false,
               source: null,
               owner: null,
             },
           },
         ],
-        ...generateDataLineage(),
+        ...generateFieldMetadata(),
       },
     };
 
@@ -682,19 +681,18 @@ describe("ObjectDataDisplay - metadata edition", () => {
     return component;
   };
 
-  const protectField = async (component: Awaited<ReturnType<typeof openFieldMetadata>>) => {
+  const saveFieldMetadata = async (component: Awaited<ReturnType<typeof openFieldMetadata>>) => {
     await component.getByRole("button", { name: "Edit metadata" }).click();
     const sheet = component.getByRole("dialog", { name: "sheet" });
-    await sheet.getByText("True", { exact: true }).click();
     await sheet.getByRole("button", { name: "Save" }).click();
   };
 
-  it("edits the metadata of the attribute whose popover is open", async () => {
+  it("saves the metadata of the attribute whose popover is open", async () => {
     // GIVEN
     const component = await openFieldMetadata("core");
 
     // WHEN
-    await protectField(component);
+    await saveFieldMetadata(component);
 
     // THEN
     await expect
@@ -703,18 +701,18 @@ describe("ObjectDataDisplay - metadata edition", () => {
         [
           {
             objectKind: "TestDevice",
-            data: { id: "device-1", role: { is_protected: true, owner: null, source: null } },
+            data: { id: "device-1", role: { owner: null, source: null } },
           },
         ],
       ]);
   });
 
-  it("edits the metadata of a relationship without changing its peer", async () => {
+  it("keeps the peer when it saves the metadata of a relationship", async () => {
     // GIVEN
     const component = await openFieldMetadata("atl1");
 
     // WHEN
-    await protectField(component);
+    await saveFieldMetadata(component);
 
     // THEN
     await expect
@@ -727,7 +725,6 @@ describe("ObjectDataDisplay - metadata edition", () => {
               id: "device-1",
               site: {
                 id: "site-1",
-                _relation__is_protected: true,
                 _relation__owner: null,
                 _relation__source: null,
               },
@@ -754,7 +751,7 @@ describe("ObjectDataDisplay - metadata edition", () => {
     const component = await openFieldMetadata("core");
 
     // WHEN
-    await protectField(component);
+    await saveFieldMetadata(component);
 
     // THEN
     await expect.element(component.getByText("Metadata updated")).toBeVisible();

@@ -1,7 +1,7 @@
 """Port of tutorials/tutorial-2_data-lineage-and-metadata.spec.ts.
 
-Explore and update object metadata (make a device's Description protected, owned
-by the Admin account) as a read-write user. Operates on the demo device
+Explore and update object metadata (make a device's Description owned by the
+Admin account) as a read-write user. Operates on the demo device
 atl1-core2, so it needs data_sites; uses the read-write role.
 """
 
@@ -31,13 +31,12 @@ class TestTutorial2Metadata:
         ).to_be_visible()
         await save_screenshot_for_docs(read_write_page, "tutorial_4_metadata")
 
-        # update the Description attribute to make it protected
+        # update the Description attribute to make the Admin account its owner
         await read_write_page.get_by_test_id("edit-metadata-button").click()
         await read_write_page.get_by_label("Kind").first.click()
         await read_write_page.get_by_role("option", name="Account").first.click()
         await read_write_page.get_by_label("Account").click()
         await read_write_page.get_by_role("option", name="Admin").click()
-        await read_write_page.get_by_role("group", name="is protected").locator("label").filter(has_text="True").click()
         await save_screenshot_for_docs(read_write_page, "tutorial_4_metadata_edit")
         await read_write_page.get_by_role("button", name="Save").click()
 
@@ -46,8 +45,7 @@ class TestTutorial2Metadata:
         # wait for the metadata edit slide-over to close before checking updated data
         await expect(read_write_page.get_by_label("sheet")).to_be_hidden()
 
-        # the metadata popover stays open: reopen the edit slide-over to check the saved protection
+        # the metadata popover stays open: reopen the edit slide-over to check the saved owner
         await read_write_page.get_by_test_id("metadata-tooltip").get_by_test_id("edit-metadata-button").click()
-        await expect(
-            read_write_page.get_by_role("group", name="is protected").get_by_role("checkbox", name="true")
-        ).to_be_checked()
+        await expect(read_write_page.get_by_test_id("select-value").nth(0)).to_contain_text("Account")
+        await expect(read_write_page.get_by_test_id("select-value").nth(1)).to_contain_text("Admin")

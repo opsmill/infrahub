@@ -10,7 +10,6 @@ import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/doma
 
 export type AddAttributesToRequestOptions = {
   withMetadata?: boolean;
-  withPermissions?: boolean;
   relationshipFragment?: Record<string, string>;
 };
 
@@ -18,7 +17,7 @@ type QueryAsJSON = { [key: string]: boolean | QueryAsJSON };
 
 export const addAttributesToRequest = (
   attributes: Array<AttributeSchema>,
-  { withMetadata, withPermissions }: AddAttributesToRequestOptions = {}
+  { withMetadata }: AddAttributesToRequestOptions = {}
 ) => {
   let baseFragment: QueryAsJSON = {
     id: true,
@@ -37,7 +36,6 @@ export const addAttributesToRequest = (
         ...fragment,
         is_default: true,
         is_from_profile: true,
-        is_protected: true,
         source: {
           id: true,
           hfid: true,
@@ -53,15 +51,6 @@ export const addAttributesToRequest = (
         updated_at: true,
         updated_by: nodeCoreFragment,
         ...dataLineageFragment,
-      };
-    }
-
-    if (withPermissions) {
-      fragment = {
-        ...fragment,
-        permissions: {
-          update_value: true,
-        },
       };
     }
 
@@ -85,7 +74,6 @@ export const addRelationshipsToRequest = (
     },
     ...(withMetadata && {
       properties: {
-        is_protected: true,
         updated_at: true,
         source: {
           id: true,

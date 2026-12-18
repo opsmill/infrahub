@@ -16,7 +16,7 @@ import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
 import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../tests/components/render";
-import { generateDataLineage } from "../../../../../../tests/fake/node";
+import { generateFieldMetadata } from "../../../../../../tests/fake/node";
 import {
   generateAttributeSchema,
   generateGenericSchema,
@@ -131,9 +131,9 @@ function attributeValue(value: string | null): NodeAttributeWithMetadata {
     updated_by: null,
     ownership: null,
     sources: { nodes: [], deletedCount: 0 },
+    permissions: null,
     is_default: false,
     is_from_profile: false,
-    is_protected: false,
     is_visible: true,
     source: null,
     owner: null,
@@ -439,8 +439,8 @@ describe("IpPoolForm", () => {
       const initialObject: NodeFieldsWithMetadata = {
         site: {
           node: { id: "site-id", display_label: "atl1", __typename: "LocationSite" },
-          properties: { is_protected: null, updated_at: null, source: null, owner: null },
-          ...generateDataLineage(),
+          properties: { updated_at: null, source: null, owner: null },
+          ...generateFieldMetadata(),
         },
       };
       const component = await render(

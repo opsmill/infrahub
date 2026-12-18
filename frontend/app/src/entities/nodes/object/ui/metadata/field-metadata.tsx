@@ -1,4 +1,3 @@
-import { LockIcon } from "lucide-react";
 import React from "react";
 
 import type {
@@ -30,22 +29,17 @@ export function FieldMetadata({
 }: FieldMetadataProps) {
   const [isEditSheetOpen, setIsEditSheetOpen] = React.useState(false);
   const fieldLabel = useFieldLabel(fieldSchema);
-  const lockIcon = metadata.is_protected && <LockIcon className="size-3.5 text-foreground-muted" />;
 
   if (fieldSchema.read_only) {
     return (
-      <>
-        {lockIcon}
-        <FieldMetadataPopover title={fieldLabel} revealOnHover>
-          {children}
-        </FieldMetadataPopover>
-      </>
+      <FieldMetadataPopover title={fieldLabel} revealOnHover>
+        {children}
+      </FieldMetadataPopover>
     );
   }
 
   return (
     <>
-      {lockIcon}
       <FieldMetadataPopover
         revealOnHover
         title={fieldLabel}

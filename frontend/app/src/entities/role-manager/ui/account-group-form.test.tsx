@@ -11,7 +11,7 @@ import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/sc
 
 import { render } from "../../../../tests/components/render";
 import {
-  generateDataLineage,
+  generateFieldMetadata,
   generateNodeAttributeWithMetadata,
   generateRelationshipNode,
   generateRelationshipNodeWithMetadata,
@@ -122,11 +122,11 @@ describe("AccountGroupForm", () => {
       group_type: generateNodeAttributeWithMetadata({ value: "default", is_default: true }),
       roles: {
         edges: [generateRelationshipNodeWithMetadata({ node: administratorRole })],
-        ...generateDataLineage(),
+        ...generateFieldMetadata(),
       },
       members: {
         edges: [generateRelationshipNodeWithMetadata({ node: aliceAccount })],
-        ...generateDataLineage(),
+        ...generateFieldMetadata(),
       },
     };
 
@@ -189,9 +189,9 @@ describe("AccountGroupForm", () => {
       group_type: generateNodeAttributeWithMetadata({ value: "default", is_default: true }),
       roles: {
         edges: [generateRelationshipNodeWithMetadata({ node: administratorRole })],
-        ...generateDataLineage(),
+        ...generateFieldMetadata(),
       },
-      members: { edges: [], ...generateDataLineage() },
+      members: { edges: [], ...generateFieldMetadata() },
     };
     const component = await render(
       <AccountGroupForm currentObject={currentObject} onSuccess={onSuccess} />

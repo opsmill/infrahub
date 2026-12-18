@@ -4,6 +4,7 @@ import { OwnerOrigin } from "@/shared/api/graphql/generated/types";
 
 import type { MetadataNodeResponse } from "./get-node-metadata-from-api";
 import type {
+  FieldPermissionResponse,
   NodeAttributeWithMetadataResponse,
   NodeObjectWithMetadataResponse,
   NodeRelationshipManyWithMetadataResponse,
@@ -33,7 +34,6 @@ const attribute = (
   updated_by: { id: "account-1", display_label: "admin", __typename: "CoreAccount" },
   is_default: false,
   is_from_profile: false,
-  is_protected: false,
   is_visible: true,
   source: null,
   owner: null,
@@ -43,7 +43,6 @@ const attribute = (
 });
 
 const linkProperties = {
-  is_protected: false,
   updated_at: "2026-12-01T09:00:00Z",
   source: { id: "repo-1", display_label: "infrahub-demo", __typename: "CoreRepository" },
   owner: null,
@@ -97,6 +96,8 @@ const device = ({
   tags: tagsField,
 });
 
+const fieldPermissions = (fields: Array<FieldPermissionResponse>) => ({ permissions: { fields } });
+
 describe("mapToNodeObjectWithMetadata", () => {
   it("maps the owners of an attribute with their origin, and its sources, in the order Infrahub returns them", () => {
     // GIVEN
@@ -112,7 +113,7 @@ describe("mapToNodeObjectWithMetadata", () => {
     });
 
     // WHEN
-    const node = mapToNodeObjectWithMetadata(response);
+    const node = mapToNodeObjectWithMetadata({ node: response, nodeMetadata: null });
 
     // THEN
     expect(node.description).toMatchObject({
@@ -136,7 +137,7 @@ describe("mapToNodeObjectWithMetadata", () => {
     });
 
     // WHEN
-    const node = mapToNodeObjectWithMetadata(response);
+    const node = mapToNodeObjectWithMetadata({ node: response, nodeMetadata: null });
 
     // THEN
     expect(node.description).toMatchObject({
@@ -153,7 +154,7 @@ describe("mapToNodeObjectWithMetadata", () => {
     });
 
     // WHEN
-    const node = mapToNodeObjectWithMetadata(response);
+    const node = mapToNodeObjectWithMetadata({ node: response, nodeMetadata: null });
 
     // THEN
     expect(node.description).toMatchObject({
@@ -166,7 +167,7 @@ describe("mapToNodeObjectWithMetadata", () => {
     const response = device({ description: attribute({ ownership: null }) });
 
     // WHEN
-    const node = mapToNodeObjectWithMetadata(response);
+    const node = mapToNodeObjectWithMetadata({ node: response, nodeMetadata: null });
 
     // THEN
     expect(node.description).toMatchObject({ ownership: null });
@@ -186,7 +187,7 @@ describe("mapToNodeObjectWithMetadata", () => {
     });
 
     // WHEN
-    const node = mapToNodeObjectWithMetadata(response);
+    const node = mapToNodeObjectWithMetadata({ node: response, nodeMetadata: null });
 
     // THEN
     expect(node.site).toEqual({
@@ -232,6 +233,7 @@ describe("mapToNodeObjectWithMetadata", () => {
         ],
         deletedCount: 0,
       },
+      permissions: null,
     });
   });
 
@@ -245,7 +247,7 @@ describe("mapToNodeObjectWithMetadata", () => {
     });
 
     // WHEN
-    const node = mapToNodeObjectWithMetadata(response);
+    const node = mapToNodeObjectWithMetadata({ node: response, nodeMetadata: null });
 
     // THEN
     expect(node.site).toMatchObject({
@@ -261,7 +263,10 @@ describe("mapToNodeObjectWithMetadata", () => {
     });
 
     // WHEN
-    const node = mapToNodeObjectWithMetadata(device({ tags: tagsResponse }));
+    const node = mapToNodeObjectWithMetadata({
+      node: device({ tags: tagsResponse }),
+      nodeMetadata: null,
+    });
 
     // THEN
     expect(node.tags).toMatchObject({
@@ -277,14 +282,68 @@ describe("mapToNodeObjectWithMetadata", () => {
     const response = device({ tags: tags({ edges: [], ownership: null }) });
 
     // WHEN
-    const node = mapToNodeObjectWithMetadata(response);
+    const node = mapToNodeObjectWithMetadata({ node: response, nodeMetadata: null });
 
     // THEN
     expect(node.tags).toEqual({
       edges: [],
       ownership: null,
       sources: { nodes: [], deletedCount: 0 },
+      permissions: null,
     });
+  });
+
+  it("gives each attribute and relationship the edit permission that Infrahub returns for it", () => {
+    // GIVEN
+    const nodeMetadata = fieldPermissions([
+      { field: "description", update: "ALLOW_OTHER" },
+      { field: "site", update: "DENY" },
+      { field: "tags", update: "ALLOW" },
+    ]);
+
+    // WHEN
+    const node = mapToNodeObjectWithMetadata({ node: device(), nodeMetadata });
+
+    // THEN
+    expect(node.description).toMatchObject({ permissions: { edit: "ALLOW_OTHER" } });
+    expect(node.site).toMatchObject({ permissions: { edit: "DENY" } });
+    expect(node.tags).toMatchObject({ permissions: { edit: "ALLOW" } });
+  });
+
+  it("gives no permissions to a field that Infrahub returns no permission for", () => {
+    // GIVEN
+    const nodeMetadata = fieldPermissions([{ field: "description", update: "DENY" }]);
+
+    // WHEN
+    const node = mapToNodeObjectWithMetadata({ node: device(), nodeMetadata });
+
+    // THEN
+    expect(node.site).toMatchObject({ permissions: null });
+    expect(node.tags).toMatchObject({ permissions: null });
+  });
+
+  it("gives no permissions to any field when the request did not ask for them", () => {
+    // GIVEN
+    const response = device();
+
+    // WHEN
+    const node = mapToNodeObjectWithMetadata({ node: response, nodeMetadata: null });
+
+    // THEN
+    expect(node.description).toMatchObject({ permissions: null });
+    expect(node.site).toMatchObject({ permissions: null });
+    expect(node.tags).toMatchObject({ permissions: null });
+  });
+
+  it("gives no permissions to any field when Infrahub returns no permissions", () => {
+    // GIVEN
+    const nodeMetadata = { permissions: null };
+
+    // WHEN
+    const node = mapToNodeObjectWithMetadata({ node: device(), nodeMetadata });
+
+    // THEN
+    expect(node.description).toMatchObject({ permissions: null });
   });
 
   it("leaves the core fields of the node unchanged", () => {
@@ -292,7 +351,7 @@ describe("mapToNodeObjectWithMetadata", () => {
     const response = device();
 
     // WHEN
-    const node = mapToNodeObjectWithMetadata(response);
+    const node = mapToNodeObjectWithMetadata({ node: response, nodeMetadata: null });
 
     // THEN
     expect(node).toMatchObject({

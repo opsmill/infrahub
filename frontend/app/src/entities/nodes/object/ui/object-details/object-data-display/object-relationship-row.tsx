@@ -13,6 +13,7 @@ import type {
 } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { isNodeRelationshipOne } from "@/entities/nodes/object/domain/rules/is-node-relationship-one";
+import { FieldEditLock } from "@/entities/nodes/object/ui/metadata/field-edit-lock";
 import { FieldMetadata } from "@/entities/nodes/object/ui/metadata/field-metadata";
 import { FieldMetadataPopover } from "@/entities/nodes/object/ui/metadata/field-metadata-popover";
 import { RelationshipMetadataList } from "@/entities/nodes/object/ui/metadata/relationship-metadata-list";
@@ -87,6 +88,8 @@ function RelationshipOneRow({
             "-"
           )}
 
+          <FieldEditLock fieldSchema={relationshipSchema} fieldData={relationshipData} />
+
           {relationshipProperties && (
             <FieldMetadata
               objectData={objectData}
@@ -127,6 +130,8 @@ function RelationshipManyRow({
       value={
         <>
           <RelatedNodeLinks nodes={relatedNodes} />
+
+          <FieldEditLock fieldSchema={relationshipSchema} fieldData={relationshipData} />
 
           <FieldMetadataPopover title={fieldLabel} revealOnHover>
             <RelationshipMetadataList lineage={relationshipData} />

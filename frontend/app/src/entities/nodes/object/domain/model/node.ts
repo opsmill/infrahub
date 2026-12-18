@@ -1,6 +1,7 @@
 import type { components } from "@/shared/api/rest/types.generated";
 
 import type { DataLineage } from "@/entities/nodes/object/domain/model/node-metadata";
+import type { PermissionDecisionData } from "@/entities/permission/domain/model/permission";
 
 // https://docs.infrahub.app/reference/schema/relationship/#kind
 export type RelationshipKind = components["schemas"]["RelationshipKind"];
@@ -21,16 +22,20 @@ export interface NodeAttributeMetadata {
   updated_by: NodeCore | null;
   is_default: boolean;
   is_from_profile: boolean;
-  is_protected: boolean;
   is_visible: boolean;
   source: NodeCore | null;
   owner: NodeCore | null;
 }
 
+export interface FieldPermissions {
+  permissions: { edit: PermissionDecisionData } | null;
+}
+
 export interface NodeAttributeWithMetadata
   extends NodeAttribute,
     NodeAttributeMetadata,
-    DataLineage {}
+    DataLineage,
+    FieldPermissions {}
 
 export interface NodeRelationshipOne {
   node: NodeCore | null;
@@ -43,7 +48,6 @@ export interface NodeRelationshipMany {
 export type NodeRelationship = NodeRelationshipOne | NodeRelationshipMany;
 
 export interface NodeRelationshipMetadata {
-  is_protected: boolean | null;
   updated_at: string | null;
   source: NodeCore | null;
   owner: NodeCore | null;
@@ -55,9 +59,13 @@ export interface NodeRelationshipEdgeWithMetadata extends NodeRelationshipOne {
 
 export interface NodeRelationshipOneWithMetadata
   extends NodeRelationshipEdgeWithMetadata,
-    DataLineage {}
+    DataLineage,
+    FieldPermissions {}
 
-export interface NodeRelationshipManyWithMetadata extends NodeRelationshipMany, DataLineage {
+export interface NodeRelationshipManyWithMetadata
+  extends NodeRelationshipMany,
+    DataLineage,
+    FieldPermissions {
   edges: Array<NodeRelationshipEdgeWithMetadata>;
 }
 

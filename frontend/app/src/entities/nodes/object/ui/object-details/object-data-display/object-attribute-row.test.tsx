@@ -117,24 +117,50 @@ describe("ObjectAttributeRow", () => {
     await expect.poll(() => visibleOpacity(icon)).toBe(1);
   });
 
-  it.each([true, false])(
-    "shows the lock icon before the metadata icon only when protected (%s)",
-    async (isProtected) => {
-      // WHEN
-      const component = await renderRow(
-        generateNodeAttributeWithMetadata({ is_protected: isProtected })
-      );
+  it("shows the lock before the metadata button when the user cannot edit the attribute", async () => {
+    // WHEN
+    const component = await renderRow(
+      generateNodeAttributeWithMetadata({ permissions: { edit: "DENY" } })
+    );
 
-      // THEN
-      const lock = component.container.querySelector("svg.lucide-lock");
-      if (isProtected) {
-        const metadataButton = component.getByRole("button", { name: "View metadata" }).element();
-        expect(lock?.nextElementSibling?.contains(metadataButton)).toBe(true);
-      } else {
-        expect(lock).toBeNull();
-      }
-    }
-  );
+    // THEN
+    const buttonNames = component
+      .getByRole("button")
+      .elements()
+      .map((button) => button.getAttribute("aria-label"));
+    expect(buttonNames).toEqual(["Why can't I edit Name?", "View metadata"]);
+  });
+
+  it("shows no lock when the user can edit the attribute", async () => {
+    // WHEN
+    const component = await renderRow(
+      generateNodeAttributeWithMetadata({ permissions: { edit: "ALLOW" } })
+    );
+
+    // THEN
+    await expect
+      .element(component.getByRole("button", { name: "View metadata" }))
+      .toBeInTheDocument();
+    await expect
+      .element(component.getByRole("button", { name: "Why can't I edit Name?" }))
+      .not.toBeInTheDocument();
+  });
+
+  it("shows no lock on an attribute that is read only in the schema", async () => {
+    // WHEN
+    const component = await renderRow(
+      generateNodeAttributeWithMetadata({ permissions: { edit: "DENY" } }),
+      generateAttributeSchema({ name: "name", label: "Name", read_only: true })
+    );
+
+    // THEN
+    await expect
+      .element(component.getByRole("button", { name: "View metadata" }))
+      .toBeInTheDocument();
+    await expect
+      .element(component.getByRole("button", { name: "Why can't I edit Name?" }))
+      .not.toBeInTheDocument();
+  });
 
   describe("metadata popover", () => {
     it("shows the last update, then the owners, then the source, under the label", async () => {
@@ -171,9 +197,9 @@ describe("ObjectAttributeRow", () => {
         .toHaveAttribute("href", "/objects/CoreRepository/repo-1");
     });
 
-    it("shows one Updated row and no protection row", async () => {
+    it("shows one Updated row", async () => {
       // GIVEN
-      const attributeData = generateNodeAttributeWithMetadata({ is_protected: true });
+      const attributeData = generateNodeAttributeWithMetadata();
 
       // WHEN
       const component = await openPopover(attributeData);
@@ -181,7 +207,6 @@ describe("ObjectAttributeRow", () => {
       // THEN
       const popover = component.getByTestId("metadata-tooltip");
       await expect.element(popover.getByText("Updated", { exact: true })).toBeVisible();
-      await expect.element(popover.getByText("Is protected")).not.toBeInTheDocument();
       await expect.element(popover.getByText("Update time")).not.toBeInTheDocument();
       await expect.element(popover.getByText("Updated at")).not.toBeInTheDocument();
     });
