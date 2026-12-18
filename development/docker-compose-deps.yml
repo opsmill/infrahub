@@ -27,14 +27,20 @@ services:
   task-manager:
     profiles: [demo, dev]
     image: "${IMAGE_NAME}:${IMAGE_VER}"
-    command: "${PREFECT_SERVER_COMMAND:-uvicorn --host 0.0.0.0 --port 4200 --factory infrahub.prefect_server.app:create_infrahub_prefect}"
+    command: "${PREFECT_SERVER_COMMAND:-gunicorn -k uvicorn.workers.UvicornWorker -b 0.0.0.0:4200 'infrahub.prefect_server.app:create_infrahub_prefect()'}"
     environment:
       PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://postgres:postgres@task-manager-db:5432/prefect
       PREFECT_LOCAL_STORAGE_PATH: ${PREFECT_LOCAL_STORAGE_PATH:-/opt/prefect/}
       INFRAHUB_CONFIG:
+      INFRAHUB_CACHE_ADDRESS: ${INFRAHUB_CACHE_ADDRESS:-cache}
+      INFRAHUB_TASK_MANAGER_BATCH_SIZES:
+      INFRAHUB_TASK_MANAGER_DISTRIBUTED:
       INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG:
       INFRAHUB_TASK_MANAGER_RETENTION_PREFECT_OWN_EVENTS:
       INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY:
+      INFRAHUB_WORKFLOW_ADDRESS: ${INFRAHUB_WORKFLOW_ADDRESS:-task-manager}
+      INFRAHUB_WORKFLOW_PORT: ${INFRAHUB_WORKFLOW_PORT:-4200}
+      INFRAHUB_WORKFLOW_WORKER_POLLING_INTERVAL:
     healthcheck:
       test: curl -s -f -o /dev/null http://localhost:4200/api/health || exit 1
       interval: 5s

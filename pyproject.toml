@@ -143,6 +143,9 @@ infrahubctl = "infrahub_sdk.ctl.cli:app"
 [project.entry-points."prefect.collections"]
 "infrahubasync" = "infrahub.workers.infrahub_async"
 
+[project.entry-points."prefect.plugins"]
+"infrahub" = "infrahub.prefect_plugin.hooks"
+
 [tool.coverage.run]
 branch = true
 
@@ -165,6 +168,8 @@ junit_duration_report = "call"
 
 [tool.pytest_env]
 PREFECT_LOGGING_LEVEL = "CRITICAL"
+# The value that Infrahub's Prefect plugin sets in a deployment, where the test processes do not run the plugin.
+PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES = 500
 INFRAHUB_LOG_LEVEL = "CRITICAL"
 INFRAHUB_PRODUCTION = false
 

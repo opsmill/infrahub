@@ -1,6 +1,4 @@
-import os
-
-_DEFAULT_MAX_RELATED_RESOURCES = 500
+from prefect.settings import get_current_settings
 
 # Six fixed entries - flow run, task run, flow, deployment, work queue, work pool - plus one per
 # flow-run tag. Only tags present when the run was created reach an event: a run refreshes its tags
@@ -12,17 +10,10 @@ MAX_RUN_CONTEXT_RESOURCES = 6 + 14
 def get_prefect_max_related_resources() -> int:
     """Return the maximum number of related resources the Prefect API accepts per event.
 
-    The value is read from the environment on every call, falling back to the
-    default when the variable is unset, malformed, or not a positive number.
+    The value is the one that Prefect's settings give in this process, so it follows every source and
+    every name that Prefect reads the setting from.
     """
-    raw_value = os.environ.get("PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES", "")
-    try:
-        max_related_resources = int(raw_value)
-    except ValueError:
-        return _DEFAULT_MAX_RELATED_RESOURCES
-    if max_related_resources <= 0:
-        return _DEFAULT_MAX_RELATED_RESOURCES
-    return max_related_resources
+    return get_current_settings().server.events.maximum_related_resources
 
 
 def get_related_resource_budget() -> int:

@@ -4,25 +4,21 @@ import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import UTC, timedelta
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import httpx
 import typer
-from click.core import ParameterSource
 from infrahub_sdk.async_typer import AsyncTyper
 from prefect.client.orchestration import get_client
 from prefect.client.schemas.objects import StateType
-from prefect.context import root_settings_context
 from pydantic import ValidationError
 from rich.filesize import decimal
 
 from infrahub import config
 from infrahub.core.migrations.shared import get_migration_console
-from infrahub.prefect_server.app import apply_infrahub_settings_to_prefect
+from infrahub.prefect_server.app import log_task_manager_settings
 from infrahub.prefect_server.task_history_models import CleanupJob, CleanupRewrite, TaskHistorySize
 from infrahub.services.adapters.workflow.worker import WorkflowWorkerExecution
-from infrahub.task_manager.client_settings import prefect_client_defaults
 from infrahub.task_manager.flow_run.cleanup import (
     GIVE_UP_AFTER,
     POLL_INTERVAL,
@@ -112,38 +108,26 @@ async def execute(
         print(result)
 
 
-def run_background_services(config_file: Path, start_services: Callable[[], None]) -> None:
-    """Apply the configuration's retention to Prefect's settings, then run the services until they stop, logging only Docket's warnings and errors."""
-    apply_infrahub_settings_to_prefect(config_file=config_file)
+def run_background_services(start_services: Callable[[], None]) -> None:
+    """Run the task manager's background services until they stop, logging only Docket's warnings and errors."""
+    log_task_manager_settings()
     # Docket, which runs Prefect's services, logs every run of every service at INFO, about three lines a second.
     logging.getLogger("docket").setLevel(logging.WARNING)
-    # Every `infrahub` command runs inside a Prefect settings context, which keeps the settings copied when the command
-    # started, before the retention was written to the environment. The services run inside a context that reads the
-    # settings again, with the client defaults of every command.
-    with root_settings_context(), prefect_client_defaults():
-        start_services()
+    start_services()
 
 
 @app.command()
-def background_services(
-    ctx: typer.Context,
-    config_file: str = typer.Argument("infrahub.toml", envvar="INFRAHUB_CONFIG"),
-) -> None:
-    """Run the task manager's background services in the foreground, with the retention set in the configuration.
+def background_services() -> None:
+    """Run the task manager's background services in the foreground.
 
-    Raises:
-        typer.Exit: With code 1 when the configuration file given on the command line does not exist.
-
+    Infrahub's configuration sets how long the services keep task runs and events, like every other task manager
+    setting. The configuration is read from the file that INFRAHUB_CONFIG names, `infrahub.toml` by default,
+    and from the environment.
     """
     # Prefect's command-line application loads only for this command, so no other infrahub command depends on it.
     from prefect.cli.server import start_services as start_prefect_services  # noqa: PLC0415
 
-    path = Path(config_file)
-    # The default file and INFRAHUB_CONFIG may name no file, because a deployment can set every value in the environment.
-    if ctx.get_parameter_source("config_file") is ParameterSource.COMMANDLINE and not path.is_file():
-        print(f"Configuration file not found: {config_file}")
-        raise typer.Exit(1)
-    run_background_services(config_file=path, start_services=start_prefect_services)
+    run_background_services(start_services=start_prefect_services)
 
 
 flush_app = AsyncTyper()

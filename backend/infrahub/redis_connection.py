@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
-from urllib.parse import parse_qs, quote, urlencode
+from urllib.parse import parse_qs, parse_qsl, quote, urlencode
 
-from prefect_redis.connection import redis_from_url
+from prefect_redis.connection import is_sentinel_url, redis_from_url
 from redis.asyncio.retry import Retry
 from redis.asyncio.sentinel import SentinelConnectionPool
 from redis.backoff import ExponentialWithJitterBackoff
@@ -94,20 +94,39 @@ def _build_single_node_url(
     return f"{scheme}://{userinfo}{host}:{port}/{database}{qs}"
 
 
-def build_cache_connection_string(cache: CacheSettings) -> str:
+def _select_database(url: str, database: int) -> str:
+    """Return ``url`` selecting ``database`` instead of the database that its path or its ``db`` option names."""
+    scheme, separator, remainder = url.partition("://")
+    authority_end = min((index for index in map(remainder.find, "/?#") if index != -1), default=len(remainder))
+    authority, tail = remainder[:authority_end], remainder[authority_end:]
+    path, _, query = tail.partition("?")
+    # A Sentinel URL names the master group before the database.
+    kept_segments = [segment for segment in path.split("/") if segment][:1] if is_sentinel_url(url) else []
+    selected_path = "/".join(["", *kept_segments, str(database)])
+    # redis-py reads a ``db`` option before the path.
+    options = [(name, value) for name, value in parse_qsl(query, keep_blank_values=True) if name != "db"]
+    return f"{scheme}{separator}{authority}{selected_path}{f'?{urlencode(options)}' if options else ''}"
+
+
+def build_cache_connection_string(cache: CacheSettings, database: int | None = None) -> str:
     """Return the Redis connection URL that the cache settings describe.
 
     A configured ``cache.url`` is returned as written, verifying against ``cache.tls_ca_file`` unless it
     names CA certificates itself; otherwise the scalar settings are assembled into a single-node URL.
+
+    Args:
+        database: The database to select on the same Redis server instead of the cache database.
+
     """
     url = cache.url
     if url is not None:
-        return add_default_ca_bundle(url.get_secret_value(), cache.tls_ca_file)
+        cache_url = add_default_ca_bundle(url.get_secret_value(), cache.tls_ca_file)
+        return cache_url if database is None else _select_database(url=cache_url, database=database)
 
     return _build_single_node_url(
         address=cache.address,
         port=cache.service_port,
-        database=cache.database,
+        database=cache.database if database is None else database,
         username=cache.username,
         password=cache.password,
         tls_enabled=cache.tls_enabled,

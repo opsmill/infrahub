@@ -26,8 +26,6 @@ from .prefect_client import ReaderPrefectClient
 log = get_logger()
 
 NB_LOGS_LIMIT = 10_000
-PREFECT_MAX_LOGS_PER_CALL = 200
-PREFECT_MAX_ARTIFACTS_PER_CALL = 200
 
 
 class FlowRunReaderProtocol(Protocol):
@@ -51,8 +49,15 @@ class FlowRunReaderProtocol(Protocol):
 class FlowRunReader:
     """Read and shape the flow-run data needed to display tasks."""
 
-    def __init__(self, client: ReaderPrefectClient) -> None:
+    def __init__(self, client: ReaderPrefectClient, page_limit: int) -> None:
+        """Build the reader.
+
+        Args:
+            page_limit: The largest number of records the Prefect API returns for one read.
+
+        """
         self.client = client
+        self.page_limit = page_limit
 
     async def read_flow_runs(
         self,
@@ -91,10 +96,10 @@ class FlowRunReader:
 
         all_logs = []
 
-        # Fetch the logs in batches of PREFECT_MAX_LOGS_PER_CALL, as prefect does not allow to fetch more logs at once.
+        # Prefect refuses a read of more logs than its page limit.
         remaining = min(log_limit, NB_LOGS_LIMIT)
         while remaining > 0:
-            batch_limit = min(PREFECT_MAX_LOGS_PER_CALL, remaining)
+            batch_limit = min(self.page_limit, remaining)
             logs_batch = await self.client.read_logs(
                 log_filter=LogFilter(flow_run_id=LogFilterFlowRunId(any_=flow_ids)),
                 offset=current_offset,
@@ -149,7 +154,7 @@ class FlowRunReader:
             artifacts = await self.client.read_artifacts(
                 artifact_filter=ArtifactFilter(key=ArtifactFilterKey(any_=[WEBHOOK_HTTP_ARTIFACT_KEY])),
                 flow_run_filter=FlowRunFilter(id=FlowRunFilterId(any_=flow_ids)),
-                limit=PREFECT_MAX_ARTIFACTS_PER_CALL,
+                limit=self.page_limit,
                 offset=offset,
             )
             for artifact in artifacts:
@@ -160,7 +165,7 @@ class FlowRunReader:
                     continue
                 captures.data[artifact.flow_run_id] = artifact.data
                 newest[artifact.flow_run_id] = created
-            if len(artifacts) < PREFECT_MAX_ARTIFACTS_PER_CALL:
+            if len(artifacts) < self.page_limit:
                 break
             offset += len(artifacts)
 

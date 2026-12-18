@@ -447,10 +447,12 @@ LDAP authentication configuration.
 
 ## Task manager
 
-How long the task manager keeps its task history and activity log.
+How the task manager runs, and how long it keeps its task history and activity log.
 
 | Name | Description | Type | Default |
 |------|-------------|------|---------|
+| `INFRAHUB_TASK_MANAGER_DISTRIBUTED` | Set to `true` when the background services of the task manager run as a separate process, started with `infrahub tasks background-services`. The API processes of the task manager then only answer requests, one of them migrates the task manager database when it starts, and every process of the task manager exchanges events through the Redis server of the `cache` section, on databases 1 and 2. Set the same value on every Infrahub component. | boolean | False |
+| `INFRAHUB_TASK_MANAGER_BATCH_SIZES` | How many events and task runs the background services of the task manager read and store in one batch: `small`, `medium` or `large`. Larger batches store a high volume of task runs with fewer database transactions. A Prefect batch size variable takes precedence when set. | string (small, medium, large) | small |
 | `INFRAHUB_TASK_MANAGER_RETENTION` | How long each kind of record is kept. | object | Check nested parameters |
 
 ### INFRAHUB_TASK_MANAGER_RETENTION

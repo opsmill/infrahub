@@ -3,9 +3,9 @@ from prefect.client.orchestration import PrefectClient
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import ValidationError
 from infrahub.services.adapters.cache import InfrahubCache
+from infrahub.task_manager.limits import prefect_api_page_limit
 
 from .cache_key import FlowRunCountCacheKeyBuilder
-from .constants import PREFECT_MAX_FLOW_RUNS_PER_CALL
 from .count import FlowRunCounter, FlowRunCounterProtocol
 from .enrichment import RelatedNodeEnricher, RelatedNodeEnricherProtocol
 from .filters import FlowRunFilterBuilder
@@ -34,12 +34,20 @@ class PrefectTaskService:
         counter: FlowRunCounterProtocol,
         enricher: RelatedNodeEnricherProtocol,
         tag_decoder: WorkflowTagDecoder,
+        page_limit: int,
     ) -> None:
+        """Build the service.
+
+        Args:
+            page_limit: The largest number of flow runs the Prefect API returns for one read.
+
+        """
         self.filter_builder = filter_builder
         self.reader = reader
         self.counter = counter
         self.enricher = enricher
         self.tag_decoder = tag_decoder
+        self.page_limit = page_limit
 
     async def query(self, criteria: FlowRunQueryCriteria, options: FlowRunFetchOptions) -> FlowRunQueryResult:
         """Count and read the flow runs that match the criteria, as the options select.
@@ -50,8 +58,8 @@ class PrefectTaskService:
 
         """
         # Only a read of the runs sends the limit to Prefect, so a count alone accepts any limit.
-        if options.include_runs and criteria.limit is not None and criteria.limit > PREFECT_MAX_FLOW_RUNS_PER_CALL:
-            raise ValidationError(input_value=f"limit cannot be greater than {PREFECT_MAX_FLOW_RUNS_PER_CALL}")
+        if options.include_runs and criteria.limit is not None and criteria.limit > self.page_limit:
+            raise ValidationError(input_value=f"limit cannot be greater than {self.page_limit}")
 
         result = FlowRunQueryResult()
 
@@ -115,10 +123,12 @@ class PrefectTaskService:
 def build_prefect_task_service(db: InfrahubDatabase, client: PrefectClient, cache: InfrahubCache) -> PrefectTaskService:
     tag_decoder = WorkflowTagDecoder()
     prefect = PrefectClientAdapter(client)
+    page_limit = prefect_api_page_limit()
     return PrefectTaskService(
         filter_builder=FlowRunFilterBuilder(),
-        reader=FlowRunReader(client=prefect),
+        reader=FlowRunReader(client=prefect, page_limit=page_limit),
         counter=FlowRunCounter(client=prefect, cache=cache, cache_key_builder=FlowRunCountCacheKeyBuilder()),
         enricher=RelatedNodeEnricher(db=db, tag_decoder=tag_decoder),
         tag_decoder=tag_decoder,
+        page_limit=page_limit,
     )

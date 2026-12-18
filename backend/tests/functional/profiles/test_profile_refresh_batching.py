@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 from fast_depends import dependency_provider
+from prefect.settings import PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES, temporary_settings
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
@@ -258,27 +259,27 @@ class TestProfileRefreshBatching(TestInfrahubApp):
         The device with no profile is never submitted, and each run links to the profile, not to each node.
         """
         # Limit 4 -> chunk size 2, so the three linked devices split into [2, 1].
-        monkeypatch.setenv("PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES", "4")
-        # The real page size would return all three ids in one page, leaving paging between chunks untested.
-        monkeypatch.setattr(ProfileNodeIDQuery, "page_size", 2)
+        with temporary_settings(updates={PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES: 4}):
+            # The real page size would return all three ids in one page, leaving paging between chunks untested.
+            monkeypatch.setattr(ProfileNodeIDQuery, "page_size", 2)
 
-        recorder = WorkflowRecorder()
-        with override_workflow(recorder, dependency_provider=dependency_provider):
-            await profile_refresh_process(
+            recorder = WorkflowRecorder()
+            with override_workflow(recorder, dependency_provider=dependency_provider):
+                await profile_refresh_process(
+                    branch_name=default_branch.name,
+                    profile_kind=DEVICE_PROFILE_KIND,
+                    profile_id=dataset.profile_id,
+                    context=context,
+                )
+
+            # The id query returns the nodes in uuid order.
+            device_ids = sorted(dataset.linked_device_ids)
+            assert _submitted_calls(recorder) == _refresh_calls(
                 branch_name=default_branch.name,
-                profile_kind=DEVICE_PROFILE_KIND,
                 profile_id=dataset.profile_id,
                 context=context,
+                chunks=[device_ids[:2], device_ids[2:], [dataset.template_id]],
             )
-
-        # The id query returns the nodes in uuid order.
-        device_ids = sorted(dataset.linked_device_ids)
-        assert _submitted_calls(recorder) == _refresh_calls(
-            branch_name=default_branch.name,
-            profile_id=dataset.profile_id,
-            context=context,
-            chunks=[device_ids[:2], device_ids[2:], [dataset.template_id]],
-        )
 
     async def test_profile_refresh_reads_the_peers_of_a_generic_profile(
         self,
@@ -289,25 +290,25 @@ class TestProfileRefreshBatching(TestInfrahubApp):
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """A profile of a generic reads its linked nodes and templates of every concrete kind through the generics."""
-        monkeypatch.setenv("PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES", "4")
-        monkeypatch.setattr(ProfileNodeIDQuery, "page_size", 2)
+        with temporary_settings(updates={PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES: 4}):
+            monkeypatch.setattr(ProfileNodeIDQuery, "page_size", 2)
 
-        recorder = WorkflowRecorder()
-        with override_workflow(recorder, dependency_provider=dependency_provider):
-            await profile_refresh_process(
+            recorder = WorkflowRecorder()
+            with override_workflow(recorder, dependency_provider=dependency_provider):
+                await profile_refresh_process(
+                    branch_name=default_branch.name,
+                    profile_kind=INTERFACE_PROFILE_KIND,
+                    profile_id=interface_dataset.profile_id,
+                    context=context,
+                )
+
+            interface_ids = sorted(interface_dataset.linked_interface_ids)
+            assert _submitted_calls(recorder) == _refresh_calls(
                 branch_name=default_branch.name,
-                profile_kind=INTERFACE_PROFILE_KIND,
                 profile_id=interface_dataset.profile_id,
                 context=context,
+                chunks=[interface_ids[:2], interface_ids[2:], [interface_dataset.template_id]],
             )
-
-        interface_ids = sorted(interface_dataset.linked_interface_ids)
-        assert _submitted_calls(recorder) == _refresh_calls(
-            branch_name=default_branch.name,
-            profile_id=interface_dataset.profile_id,
-            context=context,
-            chunks=[interface_ids[:2], interface_ids[2:], [interface_dataset.template_id]],
-        )
 
     async def test_profile_refresh_leaves_out_the_nodes_that_hold_the_profile_value(
         self, dataset: ProfileDataset, default_branch: Branch, client: InfrahubClient, context: EventContext
@@ -370,26 +371,26 @@ class TestProfileRefreshBatching(TestInfrahubApp):
         context: EventContext,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        monkeypatch.setenv("PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES", "4")
-        node_ids = [*dataset.linked_device_ids, dataset.unlinked_device_id, dataset.template_id]
-        profile = await NodeManager.get_one(db=db, id=dataset.profile_id, raise_on_error=True)
+        with temporary_settings(updates={PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES: 4}):
+            node_ids = [*dataset.linked_device_ids, dataset.unlinked_device_id, dataset.template_id]
+            profile = await NodeManager.get_one(db=db, id=dataset.profile_id, raise_on_error=True)
 
-        recorder = WorkflowRecorder()
-        await InfrahubProfileMutation._send_profile_refresh_workflows(
-            db=db,
-            workflow_service=recorder,
-            branch_name=default_branch.name,
-            obj=profile,
-            context=context,
-            node_ids=node_ids,
-        )
+            recorder = WorkflowRecorder()
+            await InfrahubProfileMutation._send_profile_refresh_workflows(
+                db=db,
+                workflow_service=recorder,
+                branch_name=default_branch.name,
+                obj=profile,
+                context=context,
+                node_ids=node_ids,
+            )
 
-        assert _submitted_calls(recorder) == _refresh_calls(
-            branch_name=default_branch.name,
-            profile_id=dataset.profile_id,
-            context=context,
-            chunks=[node_ids[0:2], node_ids[2:4], node_ids[4:]],
-        )
+            assert _submitted_calls(recorder) == _refresh_calls(
+                branch_name=default_branch.name,
+                profile_id=dataset.profile_id,
+                context=context,
+                chunks=[node_ids[0:2], node_ids[2:4], node_ids[4:]],
+            )
 
     async def test_profile_attribute_change_reaches_the_linked_template(
         self, dataset: ProfileDataset, default_branch: Branch, client: InfrahubClient, context: EventContext

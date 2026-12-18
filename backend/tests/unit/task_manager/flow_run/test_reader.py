@@ -8,12 +8,9 @@ from prefect.client.schemas.sorting import FlowRunSort
 from prefect.types import DateTime
 
 from infrahub.task_manager.flow_run.constants import WEBHOOK_HTTP_ARTIFACT_KEY
-from infrahub.task_manager.flow_run.reader import (
-    NB_LOGS_LIMIT,
-    PREFECT_MAX_ARTIFACTS_PER_CALL,
-    PREFECT_MAX_LOGS_PER_CALL,
-    FlowRunReader,
-)
+from infrahub.task_manager.flow_run.reader import NB_LOGS_LIMIT, FlowRunReader
+
+PAGE_LIMIT = 200
 
 
 class FakeReaderClient:
@@ -87,7 +84,7 @@ class TestReadLogs:
         flow_a, flow_b = uuid4(), uuid4()
         client = FakeReaderClient(logs=[make_log(flow_a), make_log(flow_a), make_log(flow_b)])
 
-        result = await FlowRunReader(client=client).read_logs(
+        result = await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_logs(
             flow_ids=[flow_a, flow_b], log_limit=None, log_offset=None
         )
 
@@ -96,15 +93,15 @@ class TestReadLogs:
 
     async def test_paginates_beyond_a_single_batch(self) -> None:
         flow_id = uuid4()
-        total = PREFECT_MAX_LOGS_PER_CALL + 50
+        total = PAGE_LIMIT + 50
         client = FakeReaderClient(logs=[make_log(flow_id) for _ in range(total)])
 
-        result = await FlowRunReader(client=client).read_logs(flow_ids=[flow_id], log_limit=None, log_offset=None)
+        result = await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_logs(
+            flow_ids=[flow_id], log_limit=None, log_offset=None
+        )
 
         assert len(result.logs[flow_id]) == total
-        client.assert_log_pages_fetched(
-            [(0, PREFECT_MAX_LOGS_PER_CALL), (PREFECT_MAX_LOGS_PER_CALL, PREFECT_MAX_LOGS_PER_CALL)]
-        )
+        client.assert_log_pages_fetched([(0, PAGE_LIMIT), (PAGE_LIMIT, PAGE_LIMIT)])
 
     async def test_excludes_completed_finished_message(self) -> None:
         flow_id = uuid4()
@@ -112,21 +109,25 @@ class TestReadLogs:
             logs=[make_log(flow_id, message="real work"), make_log(flow_id, message="Finished in state Completed()")]
         )
 
-        result = await FlowRunReader(client=client).read_logs(flow_ids=[flow_id], log_limit=None, log_offset=None)
+        result = await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_logs(
+            flow_ids=[flow_id], log_limit=None, log_offset=None
+        )
 
         assert [entry.message for entry in result.logs[flow_id]] == ["real work"]
 
     async def test_no_flow_ids_returns_empty_without_remote_call(self) -> None:
         client = FakeReaderClient(logs=[make_log(uuid4())])
 
-        result = await FlowRunReader(client=client).read_logs(flow_ids=[], log_limit=None, log_offset=None)
+        result = await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_logs(
+            flow_ids=[], log_limit=None, log_offset=None
+        )
 
         assert result.logs == {}
         client.assert_log_pages_fetched([])
 
     async def test_rejects_log_limit_above_max(self) -> None:
         with pytest.raises(ValueError, match=rf"^log_limit cannot be greater than {NB_LOGS_LIMIT}$"):
-            await FlowRunReader(client=FakeReaderClient()).read_logs(
+            await FlowRunReader(client=FakeReaderClient(), page_limit=PAGE_LIMIT).read_logs(
                 flow_ids=[uuid4()], log_limit=NB_LOGS_LIMIT + 1, log_offset=None
             )
 
@@ -136,7 +137,7 @@ class TestReadProgress:
         flow_a, flow_b = uuid4(), uuid4()
         client = FakeReaderClient(artifacts=[make_artifact(flow_a, 0.25), make_artifact(flow_b, 1.0)])
 
-        result = await FlowRunReader(client=client).read_progress(flow_ids=[flow_a, flow_b])
+        result = await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_progress(flow_ids=[flow_a, flow_b])
 
         assert result.data == {flow_a: 0.25, flow_b: 1.0}
 
@@ -144,7 +145,7 @@ class TestReadProgress:
         flow_id = uuid4()
         client = FakeReaderClient(artifacts=[make_artifact(flow_id, 0.1), make_artifact(flow_id, 0.9)])
 
-        result = await FlowRunReader(client=client).read_progress(flow_ids=[flow_id])
+        result = await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_progress(flow_ids=[flow_id])
 
         assert result.data == {flow_id: 0.1}
 
@@ -152,14 +153,14 @@ class TestReadProgress:
         flow_id = uuid4()
         client = FakeReaderClient(artifacts=[make_artifact(flow_id, "not-a-number")])
 
-        result = await FlowRunReader(client=client).read_progress(flow_ids=[flow_id])
+        result = await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_progress(flow_ids=[flow_id])
 
         assert result.data == {}
 
     async def test_no_flow_ids_returns_empty_without_remote_call(self) -> None:
         client = FakeReaderClient(artifacts=[make_artifact(uuid4(), 0.5)])
 
-        result = await FlowRunReader(client=client).read_progress(flow_ids=[])
+        result = await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_progress(flow_ids=[])
 
         assert result.data == {}
         assert client.read_artifacts_calls == []
@@ -170,7 +171,7 @@ class TestReadHttp:
         flow_id = uuid4()
         client = FakeReaderClient(artifacts=[make_http_artifact(flow_id, SAMPLE_CAPTURE)])
 
-        result = await FlowRunReader(client=client).read_http(flow_ids=[flow_id])
+        result = await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_http(flow_ids=[flow_id])
 
         assert result.data == {flow_id: SAMPLE_CAPTURE}
 
@@ -178,7 +179,7 @@ class TestReadHttp:
         flow_id = uuid4()
         client = FakeReaderClient(artifacts=[make_http_artifact(flow_id, "not-a-capture")])
 
-        result = await FlowRunReader(client=client).read_http(flow_ids=[flow_id])
+        result = await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_http(flow_ids=[flow_id])
 
         assert result.data == {}
 
@@ -188,25 +189,25 @@ class TestReadHttp:
         newer = make_http_artifact(flow_id, {"attempt": 2}, created=DateTime.now(tz=UTC) + timedelta(seconds=120))
         client = FakeReaderClient(artifacts=[newer, older])
 
-        result = await FlowRunReader(client=client).read_http(flow_ids=[flow_id])
+        result = await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_http(flow_ids=[flow_id])
 
         assert result.data == {flow_id: {"attempt": 2}}
 
     async def test_no_flow_ids_returns_empty_without_remote_call(self) -> None:
         client = FakeReaderClient(artifacts=[make_http_artifact(uuid4(), SAMPLE_CAPTURE)])
 
-        result = await FlowRunReader(client=client).read_http(flow_ids=[])
+        result = await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_http(flow_ids=[])
 
         assert result.data == {}
         assert client.read_artifacts_calls == []
 
     async def test_paginates_beyond_a_single_page(self) -> None:
-        flow_ids = [uuid4() for _ in range(PREFECT_MAX_ARTIFACTS_PER_CALL + 5)]
+        flow_ids = [uuid4() for _ in range(PAGE_LIMIT + 5)]
         client = FakeReaderClient(artifacts=[make_http_artifact(fid, {"run": str(fid)}) for fid in flow_ids])
 
-        result = await FlowRunReader(client=client).read_http(flow_ids=flow_ids)
+        result = await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_http(flow_ids=flow_ids)
 
-        assert len(result.data) == PREFECT_MAX_ARTIFACTS_PER_CALL + 5
+        assert len(result.data) == PAGE_LIMIT + 5
 
 
 class TestReadFlows:
@@ -214,7 +215,7 @@ class TestReadFlows:
         flows = [Flow(id=uuid4(), name="wf", labels={})]
         client = FakeReaderClient(flows=flows)
 
-        result = await FlowRunReader(client=client).read_flows()
+        result = await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_flows()
 
         assert result == flows
         assert client.read_flows_calls == [None]
@@ -222,7 +223,7 @@ class TestReadFlows:
     async def test_empty_ids_return_no_flows_without_remote_call(self) -> None:
         client = FakeReaderClient(flows=[Flow(id=uuid4(), name="wf", labels={})])
 
-        result = await FlowRunReader(client=client).read_flows(ids=[])
+        result = await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_flows(ids=[])
 
         assert result == []
         assert client.read_flows_calls == []
@@ -230,7 +231,7 @@ class TestReadFlows:
     async def test_empty_names_return_no_flows_without_remote_call(self) -> None:
         client = FakeReaderClient(flows=[Flow(id=uuid4(), name="wf", labels={})])
 
-        result = await FlowRunReader(client=client).read_flows(names=[])
+        result = await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_flows(names=[])
 
         assert result == []
         assert client.read_flows_calls == []
@@ -238,7 +239,7 @@ class TestReadFlows:
     async def test_filters_by_names(self) -> None:
         client = FakeReaderClient()
 
-        await FlowRunReader(client=client).read_flows(names=["wf_a", "wf_b"])
+        await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_flows(names=["wf_a", "wf_b"])
 
         flow_filter = client.read_flows_calls[0]
         assert flow_filter is not None
@@ -250,7 +251,7 @@ class TestReadFlows:
         ids = [uuid4()]
         client = FakeReaderClient()
 
-        await FlowRunReader(client=client).read_flows(ids=ids)
+        await FlowRunReader(client=client, page_limit=PAGE_LIMIT).read_flows(ids=ids)
 
         flow_filter = client.read_flows_calls[0]
         assert flow_filter is not None
