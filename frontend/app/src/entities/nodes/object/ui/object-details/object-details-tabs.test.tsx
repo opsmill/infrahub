@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
+import { getRelationshipLineage } from "@/entities/nodes/object/domain/use-cases/get-relationship-lineage";
 import { getRepositoryCommitsFromApi } from "@/entities/repository/api/get-repository-commits-from-api";
 import {
   GENERIC_REPOSITORY_KIND,
@@ -8,6 +10,7 @@ import {
 } from "@/entities/repository/domain/model/repository";
 
 import { render } from "../../../../../../tests/components/render";
+import { generateDataLineage } from "../../../../../../tests/fake/node";
 import {
   generateCommitsApiResult,
   generateInSyncCommitsResponse,
@@ -19,6 +22,7 @@ import {
 import { ObjectDetailsTabs } from "./object-details-tabs";
 
 vi.mock("@/entities/repository/api/get-repository-commits-from-api");
+vi.mock("@/entities/nodes/object/domain/use-cases/get-relationship-lineage");
 vi.mock("@/entities/nodes/relationships/ui/queries/get-relationship-count.query", () => ({
   useGetRelationshipCount: () => ({ isPending: false, data: 0 }),
 }));
@@ -29,15 +33,124 @@ const renderTabs = (kind: string, inheritFrom: string[]) => {
   return render(<ObjectDetailsTabs objectSchema={objectSchema} objectData={objectData} />);
 };
 
+const PROFILE = {
+  id: "profile-1",
+  display_label: "Edge devices",
+  hfid: null,
+  __typename: "ProfileInfraDevice",
+};
+const NETOPS = {
+  id: "group-netops",
+  display_label: "NetOps",
+  hfid: null,
+  __typename: "CoreAccountGroup",
+};
+const REPOSITORY = {
+  id: "repository-1",
+  display_label: "edge-config",
+  hfid: null,
+  __typename: "CoreRepository",
+};
+
+const renderDeviceTabs = () => {
+  const interfaces = generateRelationshipSchema({
+    name: "interfaces",
+    identifier: "device__interfaces",
+    label: "Interfaces",
+    kind: "Component",
+    cardinality: "many",
+  });
+  const objectSchema = generateNodeSchema({ kind: "InfraDevice", relationships: [interfaces] });
+  const objectData: NodeObject = { id: "device-1", __typename: "InfraDevice" };
+  return render(<ObjectDetailsTabs objectSchema={objectSchema} objectData={objectData} />);
+};
+
 describe("ObjectDetailsTabs", () => {
   beforeEach(() => {
     vi.mocked(getRepositoryCommitsFromApi).mockResolvedValue(
       generateCommitsApiResult(generateInSyncCommitsResponse())
     );
+    vi.mocked(getRelationshipLineage).mockResolvedValue(
+      generateDataLineage({
+        ownership: {
+          status: "owners",
+          origin: { from: "profile", node: PROFILE },
+          owners: { nodes: [NETOPS], deletedCount: 0 },
+        },
+        sources: { nodes: [REPOSITORY], deletedCount: 0 },
+      })
+    );
   });
 
   afterEach(() => {
     vi.resetAllMocks();
+  });
+
+  test("keeps the count in the name of a relationship tab", async () => {
+    // WHEN
+    const component = await renderDeviceTabs();
+
+    // THEN
+    await expect.element(component.getByRole("link", { name: "Interfaces 0" })).toBeVisible();
+  });
+
+  test("opens the owners and the sources of a relationship from its tab", async () => {
+    // GIVEN
+    const component = await renderDeviceTabs();
+    await component.getByRole("link", { name: "Interfaces 0" }).hover();
+
+    // WHEN
+    await component.getByRole("button", { name: "View Interfaces metadata" }).click();
+
+    // THEN
+    const popover = component.getByTestId("metadata-tooltip");
+    await expect.element(popover.getByText("Interfaces", { exact: true })).toBeVisible();
+    await expect.element(popover.getByRole("button", { name: "NetOps" })).toBeVisible();
+    await expect.element(popover.getByText("Source", { exact: true })).toBeVisible();
+    expect(popover.getByRole("button", { name: "Edit" }).query()).toBeNull();
+  });
+
+  test("loads the owners of a relationship only once its tab is hovered", async () => {
+    // GIVEN
+    await userEvent.hover(document.body, { position: { x: 1200, y: 700 } });
+    const component = await renderDeviceTabs();
+    const link = component.getByRole("link", { name: "Interfaces 0" });
+    await expect.element(link).toBeVisible();
+    expect(getRelationshipLineage).not.toHaveBeenCalled();
+
+    // WHEN
+    await link.hover();
+
+    // THEN
+    await expect
+      .poll(() => vi.mocked(getRelationshipLineage).mock.calls)
+      .toEqual([
+        [expect.objectContaining({ objectId: "device-1", relationshipName: "interfaces" })],
+      ]);
+  });
+
+  test("keeps the width of a relationship tab when its metadata button shows", async () => {
+    // GIVEN
+    const component = await renderDeviceTabs();
+    const link = component.getByRole("link", { name: "Interfaces 0" });
+    await expect.element(link).toBeVisible();
+    await userEvent.hover(document.body, { position: { x: 1200, y: 700 } });
+    const widthAtRest = link.element().getBoundingClientRect().width;
+
+    // WHEN
+    await component.getByRole("button", { name: "View Interfaces metadata" }).hover();
+
+    // THEN
+    expect(link.element().getBoundingClientRect().width).toBe(widthAtRest);
+  });
+
+  test("shows no metadata button on the Objects tab of a repository", async () => {
+    // WHEN
+    const component = await renderTabs(REPOSITORY_KIND, [GENERIC_REPOSITORY_KIND]);
+
+    // THEN
+    await expect.element(component.getByRole("link", { name: /^Objects/ })).toBeVisible();
+    expect(component.getByRole("button", { name: /metadata/ }).query()).toBeNull();
   });
 
   test("shows the Commits tab for a repository", async () => {
