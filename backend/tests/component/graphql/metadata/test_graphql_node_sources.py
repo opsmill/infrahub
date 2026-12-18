@@ -444,6 +444,42 @@ class TestNodeSources:
             data = await run(db=db, branch=read_branch, query=THING_SERIAL, variables={"id": thing.id})
             assert data["TestAwareThing"]["edges"] == [unchanged]
 
+    async def test_profile_of_a_branch_gives_a_branch_only_source_to_a_branch_aware_node(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        sources: dict[str, Node],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        thing = await add_node(db=db, kind="TestAwareThing", name="thing-with-branch-only-node-sources")
+        branch = await create_branch(db=db, branch_name="feat-branch-only-node-sources")
+        profile = await Node.init(db=db, schema="ProfileTestAwareThing", branch=branch)
+        await profile.new(db=db, profile_name="profile-for-node-sources")
+        await profile.save(db=db)
+        template = await Node.init(db=db, schema="TemplateTestSite", branch=branch)
+        await template.new(db=db, template_name="template-for-node-sources")
+        await template.save(db=db)
+        await run(
+            db=db,
+            branch=branch,
+            query=GIVE_NODE_SOURCES % {"kind": "TestAwareThing"},
+            variables={"id": profile.id, "source": template.id},
+            session=session_admin_scope_class,
+        )
+
+        await run(
+            db=db,
+            branch=branch,
+            query=ADD_PROFILE,
+            variables={"id": thing.id, "profile": profile.id},
+            session=session_admin_scope_class,
+        )
+
+        _, nodes = await list_nodes(db=db, branch=branch, kind="TestAwareThing", ids=[thing.id])
+        assert {source["id"] for source in nodes[thing.id]["sources"]} == {template.id, profile.id}
+        _, nodes = await list_nodes(db=db, branch=default_branch_scope_class, kind="TestAwareThing", ids=[thing.id])
+        assert nodes[thing.id]["sources"] == []
+
     async def test_create_on_a_branch_refuses_a_branch_only_source_only_for_a_branch_agnostic_node(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, Node]
     ) -> None:
