@@ -8,7 +8,7 @@ the changes that need agreement and the changes never to make, and `dev/guidelin
 
 ## Severity
 
-Use two levels. In Cubic, Important is P0 or P1, and Nit is P3.
+Use two levels. In Cubic, Important is P0 or P1, and Nit is P2 or P3.
 
 - **Important**: the change breaks behavior or data, or breaks a rule under "Never accept" below.
   Examples: incorrect logic, a migration that is not backward compatible, a GraphQL or REST change

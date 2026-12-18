@@ -19,9 +19,6 @@ reviews:
       - docs/docs/reference/configuration.mdx
   custom_rules:
     - name: Infrahub review rules
-      description: >-
-        Apply the rules in REVIEW.md to every finding: the two severity levels (Important is P0 or
-        P1, Nit is P3), the cap of five Nits, what not to report, the changes to name in the
-        summary, and the changes never to accept.
+      description: Apply the rules in REVIEW.md to every finding and to the review summary.
       file_paths:
         - REVIEW.md

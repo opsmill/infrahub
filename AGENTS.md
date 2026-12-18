@@ -195,7 +195,7 @@ CI validates that all generated files are committed — the `validate-generated-
 
 ### Ask First
 
-- Ask before making a change listed under *Name in the summary* in `REVIEW.md`: database schema or migrations, the GraphQL schema, dependencies, CI/CD workflows, authentication, and files installed from another repository
+- Ask before making a change listed under *Name in the summary* in `REVIEW.md`; that section holds the complete list
 - A file installed from another repository (`.agents/skills/speckit-*`, the skills in `skills-lock.json`, `.specify/extensions/`) is overwritten by the next upgrade or install. Make the change upstream; when this repository needs it sooner, open the upstream issue and list the local patch in the upgrade PR
 
 ### Never Do
