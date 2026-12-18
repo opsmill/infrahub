@@ -80,8 +80,8 @@ function SearchResultNodeSummary({ schema, object }: SearchResultNodeSummaryProp
           <SearchResultNodeKind schema={schema} />
         </Row>
 
-        {/* A fixed height keeps loaded rows as high as the loading rows, and hides the attributes that wrap. */}
-        <Row className="mt-1 h-7 flex-wrap items-stretch gap-x-5 gap-y-1 overflow-hidden text-foreground-muted">
+        {/* One equal column per attribute the row can show lines each column up across kinds, and a fixed height keeps loaded rows as high as the loading rows. */}
+        <div className="mt-1 grid h-7 grid-cols-7 gap-x-5 overflow-hidden text-foreground-muted">
           {displayIpNamespace && (
             <NodeAttribute title={"IP Namespace"} value={object.ip_namespace} />
           )}
@@ -96,7 +96,7 @@ function SearchResultNodeSummary({ schema, object }: SearchResultNodeSummaryProp
                 value={object[column.name]}
               />
             ))}
-        </Row>
+        </div>
       </div>
     </>
   );
@@ -235,7 +235,7 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
       : undefined;
 
   return (
-    <Col className="min-w-0 max-w-48 gap-0 overflow-hidden whitespace-nowrap text-xxs leading-3">
+    <Col className="min-w-0 gap-0 overflow-hidden whitespace-nowrap text-xxs leading-3">
       <span title={title} className="truncate">
         {title}
       </span>
