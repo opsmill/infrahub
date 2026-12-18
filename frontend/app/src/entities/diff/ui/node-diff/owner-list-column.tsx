@@ -2,7 +2,8 @@ import { Row } from "@/shared/components/container";
 import { Badge } from "@/shared/components/ui/badge";
 import { classNames } from "@/shared/utils/common";
 
-import type { ListColumn, OwnerItem } from "@/entities/diff/domain/model/owner-list";
+import type { OwnerItem } from "@/entities/diff/domain/model/owner-list";
+import type { ListColumn } from "@/entities/diff/ui/node-diff/list-columns";
 
 const NO_LONGER_COPIED_TEXTS = {
   owners: "Same owners, no longer copied from the template",

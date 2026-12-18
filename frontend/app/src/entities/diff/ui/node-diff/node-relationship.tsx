@@ -1,5 +1,6 @@
 import { useParams } from "react-router";
 
+import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 
@@ -11,18 +12,18 @@ import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
 
 import { DiffNodeRelationshipElement } from "./node-relationship-element";
 
-type DiffNodeRelationshipProps = {
+interface DiffNodeRelationshipProps {
   relationship: DiffRelationship;
   status: DiffStatus;
   // The owners and the sources of the relationship, which the diff sends as fields of their own.
   fieldLists?: OwnerList[];
-};
+}
 
-export const DiffNodeRelationship = ({
+export function DiffNodeRelationship({
   status,
   relationship,
   fieldLists = [],
-}: DiffNodeRelationshipProps) => {
+}: DiffNodeRelationshipProps) {
   const { "*": branchName } = useParams();
 
   const AddedCount = relationship.elements.filter(({ status }) => status === "ADDED").length;
@@ -33,13 +34,13 @@ export const DiffNodeRelationship = ({
       status={status}
       hasConflicts={relationship.contains_conflict || hasListConflict(fieldLists)}
       title={
-        <div className="flex items-center justify-between pr-2">
+        <Row className="justify-between pr-2">
           <div className="py-2 font-semibold">{relationship.label}</div>
 
           {!branchName && relationship.path_identifier && (
             <DiffThread path={relationship.path_identifier} />
           )}
-        </div>
+        </Row>
       }
       right={
         <div className="space-x-1">
@@ -74,4 +75,4 @@ export const DiffNodeRelationship = ({
       </div>
     </DiffRow>
   );
-};
+}
