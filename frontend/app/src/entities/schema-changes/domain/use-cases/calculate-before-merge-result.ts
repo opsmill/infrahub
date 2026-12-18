@@ -6,7 +6,7 @@ import { throwOnGraphQLErrors } from "@/entities/schema-changes/domain/use-cases
 
 export type CalculateBeforeMergeResultParams = CalculateBeforeMergeResultFromApiParams;
 
-export interface CalculateBeforeMergeResultOutcome {
+export interface CalculateBeforeMergeResultResult {
   /** False when a check of the branch was already waiting or running, or when the branch is merging. */
   started: boolean;
 }
@@ -14,13 +14,13 @@ export interface CalculateBeforeMergeResultOutcome {
 /** Starts a new check of the merge of the branch into the default branch, unless one already runs. */
 export type CalculateBeforeMergeResult = (
   params: CalculateBeforeMergeResultParams
-) => Promise<CalculateBeforeMergeResultOutcome>;
+) => Promise<CalculateBeforeMergeResultResult>;
 
 export const calculateBeforeMergeResult: CalculateBeforeMergeResult = async (params) => {
   const { data, errors } = await calculateBeforeMergeResultFromApi(params);
   throwOnGraphQLErrors(errors);
 
-  const outcome = data?.SchemaChangeBeforeMergeResultCalculate;
-  if (!outcome) throw new Error("The check of the merge returned no answer.");
-  return { started: outcome.started };
+  const calculation = data?.SchemaChangeBeforeMergeResultCalculate;
+  if (!calculation) throw new Error("The check of the merge returned no answer.");
+  return { started: calculation.started };
 };

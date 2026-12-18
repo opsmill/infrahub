@@ -1,4 +1,5 @@
 import { Spinner } from "@infrahub/ui";
+import React from "react";
 
 import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
 import { DateDisplay } from "@/shared/components/display/date-display";
@@ -240,9 +241,16 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
     nextDataValidationsError,
   } = useGetBeforeMergeResult({ branchName }, { enabled: isOpen });
   const calculate = useCalculateBeforeMergeResult();
-  const isNotStarted = calculate.data?.started === false;
+  const mark = `${result?.status ?? ""} ${result?.calculated_at ?? ""}`;
+  const [isNotStarted, setIsNotStarted] = React.useState(false);
+  const [lastMark, setLastMark] = React.useState(mark);
+  // The check that was already waiting or running has ended once the result changes to another state.
+  if (mark !== lastMark) {
+    setLastMark(mark);
+    if (result?.status !== SchemaChangeImpactStatus.RUNNING) setIsNotStarted(false);
+  }
   const { waitForStart, isWaiting: isWaitingForCheck } = useRefreshUntilStarted({
-    mark: `${result?.status ?? ""} ${result?.calculated_at ?? ""}`,
+    mark,
     queryKey: schemaChangesQueryKeys.beforeMerge({ branchName }),
     intervalMs: BEFORE_MERGE_RESULT_POLL_INTERVAL_MS,
     timeoutMs: BEFORE_MERGE_RESULT_START_TIMEOUT_MS,
@@ -379,16 +387,18 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
             <CheckMergeButton
               result={result}
               isPending={calculate.isPending || isWaitingForCheck}
-              onPress={() =>
+              onPress={() => {
+                setIsNotStarted(false);
                 calculate.mutate(
                   { branchName },
                   {
                     onSuccess: ({ started }) => {
                       if (started) waitForStart();
+                      else setIsNotStarted(true);
                     },
                   }
-                )
-              }
+                );
+              }}
             />
           )}
         </div>

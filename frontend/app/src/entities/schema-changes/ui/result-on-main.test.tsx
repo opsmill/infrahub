@@ -782,6 +782,61 @@ describe("the result of the merge into the default branch", () => {
     await expect.element(band.getByRole("button", { name: "Check again" })).toBeEnabled();
   });
 
+  test("stops saying that no new check started once the check that was running ends", async () => {
+    // GIVEN
+    resultApiMock
+      .mockResolvedValueOnce(
+        generateBeforeMergeResultApiResult(
+          generateBeforeMergeResultWire({ calculated_at: "2026-12-15T09:00:00Z" })
+        )
+      )
+      .mockResolvedValueOnce(
+        generateBeforeMergeResultApiResult(
+          generateBeforeMergeResultWire(
+            { status: "RUNNING", calculated_at: "2026-12-15T10:00:00Z" },
+            []
+          )
+        )
+      )
+      .mockResolvedValue(
+        generateBeforeMergeResultApiResult(
+          generateBeforeMergeResultWire({ calculated_at: "2026-12-15T10:01:00Z" })
+        )
+      );
+    calculateApiMock.mockResolvedValue({
+      data: { SchemaChangeBeforeMergeResultCalculate: { ok: true, started: false } },
+    });
+    const component = await renderBranchTab();
+    const band = component.getByRole("region", { name: "Merge into main" });
+    await band.getByRole("button", { name: "Check again" }).click();
+    await expect.element(band.getByText(/^No new check started/)).toBeVisible();
+
+    // WHEN
+    await expect
+      .element(band.getByText("Merging into main passes"), { timeout: 10_000 })
+      .toBeVisible();
+
+    // THEN
+    expect(band.getByText(/^No new check started/).elements()).toHaveLength(0);
+  });
+
+  test("reads the result again when the request that starts a check fails", async () => {
+    // GIVEN
+    mockResult(generateBeforeMergeResultWire());
+    calculateApiMock.mockRejectedValue(new Error("Could not submit the workflow."));
+    const component = await renderBranchTab();
+    const band = component.getByRole("region", { name: "Merge into main" });
+
+    // WHEN
+    await band.getByRole("button", { name: "Check again" }).click();
+
+    // THEN
+    await expect
+      .element(band.getByRole("alert"))
+      .toHaveTextContent("Could not start the check: Could not submit the workflow.");
+    await vi.waitFor(() => expect(resultApiMock).toHaveBeenCalledTimes(2));
+  });
+
   test("says what a running check of the merge is doing", async () => {
     // GIVEN
     mockResult(
