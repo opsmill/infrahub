@@ -70,7 +70,7 @@ MEMGRAPH_REGEX_REPLACEMENTS = (
     ),
     (
         re.compile(
-            r"(OPTIONAL MATCH [^\n]*\n\s*WHERE [^\n]*\n)"
+            r"(OPTIONAL MATCH [^\n]*\n\s*WHERE (?:(?!ORDER BY)[^\n]*\n)+?)"
             r"(\s*)(ORDER BY r\.branch_level DESC, r\.from DESC, r\.status ASC\n\s*LIMIT 1\n\s*RETURN r IS NOT NULL)"
         ),
         r"\1\2WITH r\n\2\3",
@@ -164,6 +164,13 @@ MEMGRAPH_REGEX_REPLACEMENTS = (
     (
         re.compile(r"^\}\nORDER BY depth ASC, hops\[-1\]", re.MULTILINE),
         "}\nWITH start_node_uuid, start_node_kind, hops, depth\nORDER BY depth ASC, hops[-1]",
+    ),
+    (
+        re.compile(
+            r"(OPTIONAL MATCH \(maybe_parent\)-\[r1:HAS_ATTRIBUTE\][^\n]*\n\s*WHERE (?:(?!ORDER BY)[^\n]*\n)+?)"
+            r"(\s*)(ORDER BY r1\.branch_level DESC)"
+        ),
+        r"\1\2WITH av, r1, r2\n\2\3",
     ),
     # IN needs a list on Memgraph, and the map holds one kind for each node
     (re.compile(r"(\w+\.kind) IN (\$node_identifiers_map\[[^\]]+\])"), r"\1 = \2"),
