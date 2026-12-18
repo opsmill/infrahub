@@ -3047,10 +3047,12 @@ class SchemaBranch:
                 # A node can sit at the top of a tree, without a parent, only when its parent is its own kind or a generic
                 # it inherits.
                 optional = parent_peer in {node_name, node.hierarchy, *node.inherit_from}
-                optional_sources = (
-                    *parent_sources,
-                    node_property_value(kind=node_name, property_name=INHERIT_FROM_PROPERTY),
+                inherit_from_source = (
+                    inherit_from_value(kind=node_name, generic_kind=parent_peer)
+                    if parent_peer in node.inherit_from
+                    else node_property_value(kind=node_name, property_name=INHERIT_FROM_PROPERTY)
                 )
+                optional_sources = (*parent_sources, inherit_from_source)
                 if "parent" not in node.relationship_names:
                     node.relationships.append(
                         self._get_hierarchy_parent_rel(
@@ -3065,7 +3067,8 @@ class SchemaBranch:
                     )
                 else:
                     parent_rel = node.get_relationship(name="parent")
-                    if parent_rel.peer != parent_peer:
+                    retargeted = parent_rel.peer != parent_peer
+                    if retargeted:
                         parent_rel.peer = parent_peer
                         derivations.append(
                             SchemaDerivation(
@@ -3077,12 +3080,14 @@ class SchemaBranch:
                                 sources=parent_sources,
                             )
                         )
+                    # A `parent` that the schema owner wrote keeps its own `optional`.
+                    follows_hierarchy = parent_rel.inherited or retargeted
+                    min_count = 0 if optional else 1
                     changed_properties: list[str] = []
-                    if parent_rel.optional != optional:
+                    if follows_hierarchy and parent_rel.optional != optional:
                         parent_rel.optional = optional
                         changed_properties.append(OPTIONAL_PROPERTY)
-                    min_count = 0 if optional else 1
-                    if parent_rel.min_count != min_count:
+                    if follows_hierarchy and parent_rel.min_count != min_count:
                         parent_rel.min_count = min_count
                         changed_properties.append(MIN_COUNT_PROPERTY)
                     derivations.extend(
