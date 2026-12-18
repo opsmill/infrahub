@@ -101,6 +101,18 @@ MEMGRAPH_REGEX_REPLACEMENTS = (
         ),
         r"\2\3\1",
     ),
+    # A later clause does not read what a subquery wrote earlier in the same Memgraph statement, so the conflicts of
+    # a relationship are counted from the conflicts, not from the counts that the subquery wrote on its elements
+    (
+        re.compile(
+            r"OPTIONAL MATCH \(dr\)-\[:DIFF_HAS_ELEMENT\]->\(conflict_dre:DiffRelationshipElement \{contains_conflict: TRUE\}\)"
+            r"(\s*)WITH dr, sum\(conflict_dre\.num_conflicts\) AS num_conflicts"
+        ),
+        r"OPTIONAL MATCH (dr)-[:DIFF_HAS_ELEMENT]->(:DiffRelationshipElement)-[*..4]->(conflict_dc:DiffConflict)"
+        r"\1WITH dr, count(conflict_dc) AS num_conflicts",
+    ),
+    # IN needs a list on Memgraph, and the map holds one kind for each node
+    (re.compile(r"(\w+\.kind) IN (\$node_identifiers_map\[[^\]]+\])"), r"\1 = \2"),
     # No WHERE inside a node pattern on Memgraph
     (re.compile(r"MATCH \((\w+)(:[\w:|]*) WHERE ([^()\n]+)\)(?:\n\s*WHERE ([^\n]+))?"), _move_node_filter),
     # reverse() only accepts a string on Memgraph

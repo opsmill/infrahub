@@ -1,3 +1,5 @@
+import pytest
+
 from infrahub.core.branch import Branch
 from infrahub.core.graph.schema import GraphAttributeValueIndexedNode
 from infrahub.core.initialization import create_branch
@@ -358,6 +360,7 @@ async def test_query_relationship_no_violation_same_peer_different_rels(
     assert set(violation_nodes) == {(jane_dog.id, "TestDog"), (joes_dog.id, "TestDog"), (johns_dog.id, "TestDog")}
 
 
+@pytest.mark.neo4j
 async def test_query_relationship_then_attribute_checks_the_attribute_from_the_nodes_found(
     db: InfrahubDatabase,
     default_branch: Branch,
