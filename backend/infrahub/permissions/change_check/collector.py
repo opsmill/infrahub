@@ -9,6 +9,7 @@ from infrahub.core.constants.schema import NodeProperty
 from infrahub.core.ownership.fields import (
     ATTRIBUTE_OWNERS_PROPERTY,
     FIELD_OWNERS_SUFFIX,
+    FIELD_SOURCES_SUFFIX,
     stored_holder_field_name,
 )
 from infrahub.core.ownership.models import (
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.changelog.models import AttributeChangelog, NodeChangelog, RelationshipCardinalityOneChangelog
     from infrahub.core.ownership.models import ResolvedOwnership
+    from infrahub.core.schema import MainSchemaTypes
     from infrahub.core.schema.schema_branch import SchemaBranch
 
 OWNER_PROPERTIES = frozenset({NodeProperty.OWNER.value, ATTRIBUTE_OWNERS_PROPERTY})
@@ -57,7 +59,8 @@ class ChangeSetCollector:
             fields: The names of the input of the node that the user sent.
             action: The create action or the update action.
             owner_holders: The holders that the user sent owners or sources for. A change of the sources of a node,
-                or of the sources that a profile or an object template gives, is an update of the node.
+                or of the sources that a profile or an object template gives, is an update of the node. A change of
+                the sources of a relationship is an update of the relationship.
             peer_kinds: The kind of each peer that the caller read, by node ID. The changelog gives the peer kind of
                 the relationship, which can be a generic, for a peer that the write did not read.
             previous_ownership: The owners that applied to each holder in `owner_holders` before the write.
@@ -75,10 +78,16 @@ class ChangeSetCollector:
             for holder in owner_holders
         )
         items = [ItemChange(node_id=node_id, kind=kind, action=action)] if created or changes_sources else []
-        items += [
-            ItemChange(node_id=node_id, kind=kind, action=action, field=name)
+        changed_fields = [
+            name
             for name in (*changelog.attributes, *changelog.relationships)
             if name in fields and not _changes_owners_only(attribute=changelog.attributes.get(name))
+        ]
+        changed_fields += self._relationship_source_fields(
+            changelog=changelog, schema=schema, owner_holders=owner_holders
+        )
+        items += [
+            ItemChange(node_id=node_id, kind=kind, action=action, field=name) for name in dict.fromkeys(changed_fields)
         ]
         links, moves = self._links_and_moves(
             changelog=changelog, fields=fields, created=created, peer_kinds=peer_kinds or {}
@@ -131,6 +140,19 @@ class ChangeSetCollector:
             ),
             cascade_node_ids=tuple(node_id for node_id in kinds_by_id if node_id not in requested_ids),
         )
+
+    def _relationship_source_fields(
+        self, changelog: NodeChangelog, schema: MainSchemaTypes, owner_holders: Iterable[HolderKey]
+    ) -> list[str]:
+        """Return each relationship whose sources the user sent and the write stored."""
+        fields: list[str] = []
+        for holder in owner_holders:
+            if holder.holds != HolderList.SOURCES or holder.vertex != HolderVertex.FIELD_SET:
+                continue
+            name = stored_holder_field_name(holder=holder, schema=schema, schema_branch=self.schema_branch)
+            if name is not None and name in changelog.attributes:
+                fields.append(name.removesuffix(FIELD_SOURCES_SUFFIX))
+        return fields
 
     def _owner_change_fields(
         self, changelog: NodeChangelog, owner_holders: Iterable[HolderKey]
