@@ -1,0 +1,21 @@
+backend/infrahub/core/schema_change/application_migration_recorder.py
+  s_5835a37a87d0ae::t_9992a628963306 61,81
+backend/infrahub/core/schema_change/repository.py
+  s_5835a37a87d0ae::t_16a81febb05146 408
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad17d3db672a065e7ca66223775389c769bf68b6",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
