@@ -17,6 +17,7 @@ from infrahub.core.constants import (
     InfrahubKind,
     MetadataOptions,
     MutationAction,
+    PermissionAction,
 )
 from infrahub.core.constraint.node.runner import NodeConstraintRunner
 from infrahub.core.file_processor import FileUploadProcessor
@@ -39,25 +40,32 @@ from infrahub.graphql.context import apply_external_context
 from infrahub.graphql.field_extractor import extract_graphql_fields
 from infrahub.lock import InfrahubMultiLock
 from infrahub.log import get_log_data, get_logger
+from infrahub.permissions.change_check.collector import ChangeSetCollector, sent_owner_holders
+from infrahub.permissions.change_check.exceptions import ChangeRefusedError
 from infrahub.pools.attribute_pool_applier_factory import build_attribute_pool_applier
 from infrahub.profiles.data_reader import ProfileDataReader
 from infrahub.profiles.node_applier import NodeProfilesApplier
+from infrahub.workers.dependencies import get_change_check
 
 from ...core.node.lock_utils import apply_payload_for_lock_names, get_lock_names_on_object_mutation
 from .node_getter.by_default_filter import MutationNodeGetterByDefaultFilter
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Collection, Iterable, Mapping
 
     from graphql import GraphQLResolveInfo
     from starlette.datastructures import UploadFile
 
     from infrahub.core.branch import Branch
+    from infrahub.core.manager import BeforeDelete
     from infrahub.core.mutation_context import RecordedNode
     from infrahub.core.node import Node
+    from infrahub.core.node.create import AfterSave
     from infrahub.core.ownership.models import HolderKey, StoredOwnerState
     from infrahub.database import InfrahubDatabase
     from infrahub.graphql.types.context import ContextInput
+    from infrahub.permissions.change_check.models import ChangeSet
+    from infrahub.permissions.manager import PermissionManager
 
     from ..initialization import GraphqlContext
 
@@ -124,6 +132,82 @@ async def parse_owner_input(
     )
 
 
+async def run_change_check(
+    db: InfrahubDatabase,
+    branch: Branch,
+    permissions: PermissionManager | None,
+    collect: Callable[[ChangeSetCollector], ChangeSet],
+) -> None:
+    """Refuse the change of a mutation when the change check refuses one of its items.
+
+    A request without permissions has no account session, so its change set is not built and nothing is checked.
+
+    Args:
+        db: The transaction of the mutation.
+        branch: The branch of the mutation.
+        permissions: The permissions of the request.
+        collect: Builds the change set of the mutation.
+
+    Raises:
+        ChangeRefusedError: When the change check refuses one item or more.
+
+    """
+    if permissions is None:
+        return
+    change_set = collect(ChangeSetCollector(schema_branch=db.schema.get_schema_branch(name=branch.name)))
+    if change_set.is_empty:
+        return
+    refusals = await get_change_check().check(db=db, branch=branch, permissions=permissions, change_set=change_set)
+    if refusals:
+        raise ChangeRefusedError(refusals=refusals)
+
+
+def check_create(
+    branch: Branch,
+    permissions: PermissionManager | None,
+    fields: Collection[str],
+    owner_holders: Iterable[HolderKey] = (),
+) -> AfterSave:
+    """Return the change check of a create, which runs in the transaction of the create with the saved node.
+
+    Args:
+        branch: The branch of the mutation.
+        permissions: The permissions of the request.
+        fields: The names of the input of the node that the user sent.
+        owner_holders: The holders that the user sent owners or sources for.
+
+    """
+    holders = list(owner_holders)
+
+    async def check(db: InfrahubDatabase, node: Node) -> None:
+        await run_change_check(
+            db=db,
+            branch=branch,
+            permissions=permissions,
+            collect=lambda collector: collector.node_change(
+                changelog=node.node_changelog, fields=fields, action=PermissionAction.CREATE, owner_holders=holders
+            ),
+        )
+
+    return check
+
+
+def check_delete(branch: Branch, permissions: PermissionManager | None, requested: Node) -> BeforeDelete:
+    """Return the change check of the delete of `requested`, which runs with every node that the delete removes."""
+
+    async def check(db: InfrahubDatabase, nodes: list[Node]) -> None:
+        await run_change_check(
+            db=db,
+            branch=branch,
+            permissions=permissions,
+            collect=lambda collector: collector.delete(
+                kinds_by_id={node.get_id(): node.get_kind() for node in nodes}, requested_ids={requested.get_id()}
+            ),
+        )
+
+    return check
+
+
 async def create_node_with_owners(
     data: Mapping[str, Any],
     db: InfrahubDatabase,
@@ -131,14 +215,22 @@ async def create_node_with_owners(
     schema: MainSchemaTypes,
     user_id: str = SYSTEM_USER_ID,
     owners_user_id: str | None = None,
+    permissions: PermissionManager | None = None,
+    sent_fields: Collection[str] | None = None,
 ) -> Node:
     """Create a node, and store the owners that its `node_metadata` input gives in the transaction of the create.
 
+    The change check runs last in that transaction.
+
     Args:
         owners_user_id: The account that writes the owners and the sources. Defaults to `user_id`.
+        permissions: The permissions of the request. Without them, no change check runs.
+        sent_fields: The names of the input that the user sent, when `data` also holds values that the mutation
+            added. Defaults to the keys of `data`.
 
     Raises:
         ValidationError: When an owner of the input is not valid. Nothing is created then.
+        ChangeRefusedError: When the change check refuses the create. Nothing is created then.
 
     """
     owner_states = await parse_owner_input(db=db, branch=branch, data=data, schema=schema)
@@ -152,6 +244,12 @@ async def create_node_with_owners(
         owner_write=OwnerStatesWrite(owner_states=owner_states, user_id=owners_user_id or user_id)
         if owner_states
         else None,
+        change_check=check_create(
+            branch=branch,
+            permissions=permissions,
+            fields=set(data) if sent_fields is None else sent_fields,
+            owner_holders=sent_owner_holders(data=data, owner_holders=owner_states),
+        ),
     )
 
 
@@ -342,6 +440,8 @@ class InfrahubMutationMixin:
             branch=branch,
             schema=schema,
             user_id=graphql_context.assigned_user_id,
+            permissions=graphql_context.permissions,
+            sent_fields=set(data),
         )
 
         graphql_response = await build_graphql_response(info=info, db=db, obj=obj)
@@ -356,6 +456,7 @@ class InfrahubMutationMixin:
         db: InfrahubDatabase,
         obj: Node,
         skip_uniqueness_check: bool = False,
+        sent_fields: Collection[str] | None = None,
     ) -> tuple[Node, Self]:
         """Wrapper around mutate_update to potentially activate locking and call it within a database transaction."""
         # Prepare a clone to compute locks without triggering pool allocations
@@ -374,7 +475,13 @@ class InfrahubMutationMixin:
         async with InfrahubMultiLock(lock_registry=lock.registry, locks=lock_names, metrics=False):
             if db.is_transaction:
                 obj = await cls.mutate_update_object(
-                    db=db, info=info, data=data, branch=branch, obj=obj, skip_uniqueness_check=skip_uniqueness_check
+                    db=db,
+                    info=info,
+                    data=data,
+                    branch=branch,
+                    obj=obj,
+                    skip_uniqueness_check=skip_uniqueness_check,
+                    sent_fields=sent_fields,
                 )
 
                 result = await cls.mutate_update_to_graphql(db=db, info=info, obj=obj)
@@ -388,6 +495,7 @@ class InfrahubMutationMixin:
                     branch=branch,
                     obj=obj,
                     skip_uniqueness_check=skip_uniqueness_check,
+                    sent_fields=sent_fields,
                 )
 
                 result = await cls.mutate_update_to_graphql(db=dbt, info=info, obj=obj)
@@ -402,6 +510,7 @@ class InfrahubMutationMixin:
         branch: Branch,
         database: InfrahubDatabase | None = None,
         node: Node | None = None,
+        sent_fields: Collection[str] | None = None,
     ) -> tuple[Node, Self]:
         graphql_context: GraphqlContext = info.context
         db = database or graphql_context.db
@@ -409,7 +518,9 @@ class InfrahubMutationMixin:
         obj = node or await NodeManager.find_object(
             db=db, kind=cls._meta.active_schema.kind, id=data.get("id"), hfid=data.get("hfid"), branch=branch
         )
-        obj, result = await cls._call_mutate_update(info=info, data=data, db=db, branch=branch, obj=obj)
+        obj, result = await cls._call_mutate_update(
+            info=info, data=data, db=db, branch=branch, obj=obj, sent_fields=sent_fields
+        )
 
         return obj, result
 
@@ -422,7 +533,15 @@ class InfrahubMutationMixin:
         branch: Branch,
         obj: Node,
         skip_uniqueness_check: bool = False,
+        sent_fields: Collection[str] | None = None,
     ) -> Node:
+        """Update `obj` with `data` and run the change check in the transaction of the update.
+
+        Args:
+            sent_fields: The names of the input that the user sent, when `data` also holds values that the mutation
+                added. Defaults to the keys of `data`.
+
+        """
         graphql_context: GraphqlContext = info.context
         component_registry = get_component_registry()
         node_constraint_runner = await component_registry.get_component(NodeConstraintRunner, db=db, branch=branch)
@@ -471,6 +590,17 @@ class InfrahubMutationMixin:
             owner_states=owner_states,
             user_id=graphql_context.assigned_user_id,
             at=at,
+        )
+        await run_change_check(
+            db=db,
+            branch=branch,
+            permissions=graphql_context.permissions,
+            collect=lambda collector: collector.node_change(
+                changelog=obj.node_changelog,
+                fields=set(data) if sent_fields is None else sent_fields,
+                action=PermissionAction.UPDATE,
+                owner_holders=sent_owner_holders(data=data, owner_holders=owner_states),
+            ),
         )
 
         return obj
@@ -629,7 +759,11 @@ class InfrahubMutationMixin:
         db = graphql_context.db
         async with db.start_transaction() as dbt:
             deleted = await NodeManager.delete(
-                db=dbt, branch=branch, nodes=[obj], user_id=graphql_context.assigned_user_id
+                db=dbt,
+                branch=branch,
+                nodes=[obj],
+                user_id=graphql_context.assigned_user_id,
+                before_delete=check_delete(branch=branch, permissions=graphql_context.permissions, requested=obj),
             )
         deleted_str = ", ".join([f"{d.get_kind()}({d.get_id()})" for d in deleted])
         log.info(f"nodes deleted: {deleted_str}")

@@ -11631,6 +11631,8 @@ export type CoreObjectPermission = CoreBasePermission & CoreNode & {
   __typename: 'CoreObjectPermission';
   /** The action this permission grants or denies */
   action: Maybe<TextAttribute>;
+  /** The objects of the kind that this permission applies to, by their owners */
+  applies_to: Maybe<TextAttribute>;
   /** Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches */
   decision: Maybe<NumberAttribute>;
   description: Maybe<TextAttribute>;
@@ -11744,6 +11746,8 @@ export type CoreObjectPermissionCreate = {
 export type CoreObjectPermissionCreateInput = {
   /** The action this permission grants or denies */
   action?: InputMaybe<TextAttributeCreate>;
+  /** The objects of the kind that this permission applies to, by their owners */
+  applies_to?: InputMaybe<TextAttributeCreate>;
   /** Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches */
   decision?: InputMaybe<NumberAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
@@ -11773,6 +11777,8 @@ export type CoreObjectPermissionUpdate = {
 export type CoreObjectPermissionUpdateInput = {
   /** The action this permission grants or denies */
   action?: InputMaybe<TextAttributeUpdate>;
+  /** The objects of the kind that this permission applies to, by their owners */
+  applies_to?: InputMaybe<TextAttributeUpdate>;
   /** Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches */
   decision?: InputMaybe<NumberAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -11797,6 +11803,8 @@ export type CoreObjectPermissionUpsert = {
 export type CoreObjectPermissionUpsertInput = {
   /** The action this permission grants or denies */
   action?: InputMaybe<TextAttributeUpdate>;
+  /** The objects of the kind that this permission applies to, by their owners */
+  applies_to?: InputMaybe<TextAttributeUpdate>;
   /** Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches */
   decision?: InputMaybe<NumberAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -18896,6 +18904,12 @@ export type InfrahubFieldOwnership = {
   ownership: InfrahubOwnership;
 };
 
+export type InfrahubFieldPermission = {
+  __typename: 'InfrahubFieldPermission';
+  field: Scalars['String']['output'];
+  update: BranchRelativePermissionDecision;
+};
+
 export type InfrahubHfidUpdateInput = {
   id: Scalars['String']['input'];
   kind: Scalars['String']['input'];
@@ -18935,6 +18949,8 @@ export type InfrahubNodeMetadata = {
   created_by: Maybe<CoreGenericAccount>;
   /** Owners of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
+  /** What the user of the request can do to the node and to its attributes and relationships */
+  permissions: Maybe<InfrahubNodePermissions>;
   /** Sources of the node. A deleted source has is_deleted: true */
   sources: Array<InfrahubMetadataNode>;
   /** Profiles and object templates only: the owners given to fields of their nodes. Without `fields`, all attributes and relationships of the nodes. A name in `fields` that is not an attribute or a relationship of the nodes is refused */
@@ -18956,6 +18972,23 @@ export type InfrahubNodeMetadataOrder = {
   created_at?: InputMaybe<OrderDirection>;
   /** Order by updated timestamp */
   updated_at?: InputMaybe<OrderDirection>;
+};
+
+/** What the user of the request can do to a node and to its attributes and relationships. */
+export type InfrahubNodePermissions = {
+  __typename: 'InfrahubNodePermissions';
+  delete: BranchRelativePermissionDecision;
+  /** Without `fields`, all attributes and relationships of the node. A name in `fields` that the node does not have gives no entry */
+  fields: Array<InfrahubFieldPermission>;
+  /** The action for changing owners */
+  hand_over: BranchRelativePermissionDecision;
+  update: BranchRelativePermissionDecision;
+};
+
+
+/** What the user of the request can do to a node and to its attributes and relationships. */
+export type InfrahubNodePermissionsFieldsArgs = {
+  fields?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
 /** Owner state of a node or a field, and the owners that apply to it. */
@@ -36245,6 +36278,12 @@ export type QueryCoreObjectPermissionArgs = {
   any__source__id?: InputMaybe<Scalars['ID']['input']>;
   any__value?: InputMaybe<Scalars['String']['input']>;
   any__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  applies_to__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  applies_to__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  applies_to__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  applies_to__source__id?: InputMaybe<Scalars['ID']['input']>;
+  applies_to__value?: InputMaybe<Scalars['String']['input']>;
+  applies_to__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   decision__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   decision__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   decision__owner__id?: InputMaybe<Scalars['ID']['input']>;

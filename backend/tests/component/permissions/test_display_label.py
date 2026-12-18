@@ -1,7 +1,13 @@
 import pytest
 
 from infrahub.core.branch import Branch
-from infrahub.core.constants import GlobalPermissions, InfrahubKind, PermissionAction, PermissionDecision
+from infrahub.core.constants import (
+    GlobalPermissions,
+    InfrahubKind,
+    PermissionAction,
+    PermissionAppliesTo,
+    PermissionDecision,
+)
 from infrahub.core.node import Node
 from infrahub.database import InfrahubDatabase
 
@@ -110,3 +116,21 @@ async def test_object_permission_display_label(
     await permission.save(db=db)
 
     assert await permission.get_display_label(db=db) == expected_label
+
+
+async def test_object_permission_display_label_and_hfid_name_the_nodes_other_than_all_nodes(
+    db: InfrahubDatabase, register_core_models_schema: None, default_branch: Branch
+) -> None:
+    permission = await Node.init(db=db, schema=InfrahubKind.OBJECTPERMISSION)
+    await permission.new(
+        db=db,
+        namespace="Builtin",
+        name="Tag",
+        action=PermissionAction.UPDATE.value,
+        decision=PermissionDecision.ALLOW_ALL.value,
+        applies_to=PermissionAppliesTo.OWNED_OBJECTS.value,
+    )
+    await permission.save(db=db)
+
+    assert await permission.get_display_label(db=db) == "object:Builtin:Tag:update:allow_all:owned_objects"
+    assert await permission.get_hfid(db=db) == ["Builtin", "Tag", "update", "6", "owned_objects"]

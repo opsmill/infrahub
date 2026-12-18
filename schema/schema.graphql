@@ -5663,6 +5663,10 @@ type CoreObjectPermission implements CoreBasePermission & CoreNode {
   """The action this permission grants or denies"""
   action: TextAttribute
   """
+  The objects of the kind that this permission applies to, by their owners
+  """
+  applies_to: TextAttribute
+  """
   Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches
   """
   decision: NumberAttribute
@@ -5693,6 +5697,10 @@ input CoreObjectPermissionCreateInput {
   """The action this permission grants or denies"""
   action: TextAttributeCreate
   """
+  The objects of the kind that this permission applies to, by their owners
+  """
+  applies_to: TextAttributeCreate
+  """
   Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches
   """
   decision: NumberAttributeCreate
@@ -5722,6 +5730,10 @@ input CoreObjectPermissionUpdateInput {
   """The action this permission grants or denies"""
   action: TextAttributeUpdate
   """
+  The objects of the kind that this permission applies to, by their owners
+  """
+  applies_to: TextAttributeUpdate
+  """
   Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches
   """
   decision: NumberAttributeUpdate
@@ -5746,6 +5758,10 @@ type CoreObjectPermissionUpsert {
 input CoreObjectPermissionUpsertInput {
   """The action this permission grants or denies"""
   action: TextAttributeUpdate
+  """
+  The objects of the kind that this permission applies to, by their owners
+  """
+  applies_to: TextAttributeUpdate
   """
   Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches
   """
@@ -9859,6 +9875,11 @@ type InfrahubFieldOwnership {
   ownership: InfrahubOwnership!
 }
 
+type InfrahubFieldPermission {
+  field: String!
+  update: BranchRelativePermissionDecision!
+}
+
 input InfrahubHFIDUpdateInput {
   id: String!
   kind: String!
@@ -9896,6 +9917,10 @@ type InfrahubNodeMetadata {
   created_by: CoreGenericAccount
   """Owners of the node, own or inherited"""
   ownership: InfrahubOwnership
+  """
+  What the user of the request can do to the node and to its attributes and relationships
+  """
+  permissions: InfrahubNodePermissions
   """Sources of the node. A deleted source has is_deleted: true"""
   sources: [InfrahubMetadataNode!]!
   """
@@ -9913,6 +9938,20 @@ input InfrahubNodeMetadataOrder {
   created_at: OrderDirection = null
   """Order by updated timestamp"""
   updated_at: OrderDirection = null
+}
+
+"""
+What the user of the request can do to a node and to its attributes and relationships.
+"""
+type InfrahubNodePermissions {
+  delete: BranchRelativePermissionDecision!
+  """
+  Without `fields`, all attributes and relationships of the node. A name in `fields` that the node does not have gives no entry
+  """
+  fields(fields: [String!]): [InfrahubFieldPermission!]!
+  """The action for changing owners"""
+  hand_over: BranchRelativePermissionDecision!
+  update: BranchRelativePermissionDecision!
 }
 
 """Owner state of a node or a field, and the owners that apply to it."""
@@ -25548,6 +25587,12 @@ type Query {
     any__source__id: ID
     any__value: String
     any__values: [String]
+    applies_to__is_protected: Boolean @deprecated(reason: "Owners replace `is_protected`.")
+    applies_to__isnull: Boolean
+    applies_to__owner__id: ID
+    applies_to__source__id: ID
+    applies_to__value: String
+    applies_to__values: [String]
     decision__is_protected: Boolean @deprecated(reason: "Owners replace `is_protected`.")
     decision__isnull: Boolean
     decision__owner__id: ID

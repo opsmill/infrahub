@@ -1,16 +1,14 @@
+from __future__ import annotations
+
 import ipaddress
-from collections.abc import Iterable
 from ipaddress import IPv4Interface, IPv6Interface
 from typing import TYPE_CHECKING, Any, Self
 
 from graphene import InputObjectType, Mutation
-from graphql import GraphQLResolveInfo
 
 from infrahub import lock
 from infrahub.core import registry
-from infrahub.core.branch import Branch
 from infrahub.core.constants import NODE_METADATA_PREFIX, InfrahubKind, MetadataOptions
-from infrahub.core.file_processor import FileUploadProcessor
 from infrahub.core.ipam.reconciler import IpamReconciler
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
@@ -32,12 +30,21 @@ from .main import (
     InfrahubMutationOptions,
     UpsertResult,
     build_graphql_response,
+    check_delete,
     create_node_with_owners,
 )
-from .node_getter.by_default_filter import MutationNodeGetterByDefaultFilter
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from graphql import GraphQLResolveInfo
+
+    from infrahub.core.branch import Branch
+    from infrahub.core.file_processor import FileUploadProcessor
     from infrahub.graphql.initialization import GraphqlContext
+    from infrahub.permissions.manager import PermissionManager
+
+    from .node_getter.by_default_filter import MutationNodeGetterByDefaultFilter
 
 log = get_logger()
 
@@ -122,7 +129,7 @@ class InfrahubIPNamespaceMutation(InfrahubMutationMixin, Mutation):
         super().__init_subclass_with_meta__(_meta=_meta, **options)
 
     @classmethod
-    async def _delete_obj(cls, graphql_context: "GraphqlContext", branch: Branch, obj: Node) -> list[Node]:
+    async def _delete_obj(cls, graphql_context: GraphqlContext, branch: Branch, obj: Node) -> list[Node]:
         if obj.get_id() == registry.default_ipnamespace:
             raise ValidationError(input_value="Cannot delete default IPAM namespace")
 
@@ -164,6 +171,8 @@ class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
         ip_address: IPv4Interface | ipaddress.IPv6Interface,
         namespace_id: str,
         owners_user_id: str,
+        permissions: PermissionManager | None,
+        sent_fields: set[str],
     ) -> Node:
         address = await create_node_with_owners(
             data=dict(data),
@@ -171,6 +180,8 @@ class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
             branch=branch,
             schema=cls._meta.active_schema,
             owners_user_id=owners_user_id,
+            permissions=permissions,
+            sent_fields=sent_fields,
         )
 
         reconciler = IpamReconciler(db=db, branch=branch)
@@ -192,12 +203,16 @@ class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
         graphql_context: GraphqlContext = info.context
         db = database or graphql_context.db
         ip_address = ipaddress.ip_interface(data["address"]["value"])
-        namespace_id = await validate_namespace(db=db, branch=branch, data=data)
+        # The default namespace goes into a copy, so that `data` keeps only what the user sent, also at a retry.
+        create_data = type(data)(data)
+        namespace_id = await validate_namespace(db=db, branch=branch, data=create_data)
 
         schema = cls._meta.active_schema
         preview_obj = await registry.node.get(schema.kind, Node).init(db=db, schema=schema, branch=branch)
         await preview_obj.new(
-            db=db, process_pools=False, **{key: value for key, value in data.items() if key != NODE_METADATA_PREFIX}
+            db=db,
+            process_pools=False,
+            **{key: value for key, value in create_data.items() if key != NODE_METADATA_PREFIX},
         )
         schema_branch = db.schema.get_schema_branch(name=branch.name)
         object_lock_names = get_lock_names_on_object_mutation(node=preview_obj, schema_branch=schema_branch)
@@ -211,12 +226,14 @@ class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
             db.start_transaction() as dbt,
         ):
             reconciled_address = await cls._mutate_create_object_and_reconcile(
-                data=data,
+                data=create_data,
                 branch=branch,
                 db=dbt,
                 ip_address=ip_address,
                 namespace_id=namespace_id,
                 owners_user_id=graphql_context.assigned_user_id,
+                permissions=graphql_context.permissions,
+                sent_fields=set(data),
             )
             graphql_response = await build_graphql_response(info=info, db=dbt, obj=reconciled_address)
 
@@ -359,6 +376,8 @@ class InfrahubIPPrefixMutation(InfrahubMutationMixin, Mutation):
         db: InfrahubDatabase,
         namespace_id: str,
         owners_user_id: str,
+        permissions: PermissionManager | None,
+        sent_fields: set[str],
     ) -> Node:
         prefix = await create_node_with_owners(
             data=dict(data),
@@ -366,6 +385,8 @@ class InfrahubIPPrefixMutation(InfrahubMutationMixin, Mutation):
             branch=branch,
             schema=cls._meta.active_schema,
             owners_user_id=owners_user_id,
+            permissions=permissions,
+            sent_fields=sent_fields,
         )
         reconciled = await cls._reconcile_prefix(
             branch=branch, db=db, prefix=prefix, namespace_id=namespace_id, is_delete=False
@@ -385,17 +406,21 @@ class InfrahubIPPrefixMutation(InfrahubMutationMixin, Mutation):
     ) -> tuple[Node, Self]:
         graphql_context: GraphqlContext = info.context
         db = database or graphql_context.db
-        namespace_id = await validate_namespace(db=db, branch=branch, data=data)
+        # The default namespace goes into a copy, so that `data` keeps only what the user sent, also at a retry.
+        create_data = type(data)(data)
+        namespace_id = await validate_namespace(db=db, branch=branch, data=create_data)
 
         lock_names = cls._get_lock_names(namespace_id)
         async with InfrahubMultiLock(lock_registry=lock.registry, locks=lock_names):
             async with db.start_transaction() as dbt:
                 reconciled_prefix = await cls._mutate_create_object_and_reconcile(
-                    data=data,
+                    data=create_data,
                     branch=branch,
                     db=dbt,
                     namespace_id=namespace_id,
                     owners_user_id=graphql_context.assigned_user_id,
+                    permissions=graphql_context.permissions,
+                    sent_fields=set(data),
                 )
 
             graphql_response = await build_graphql_response(info=info, db=dbt, obj=reconciled_prefix)
@@ -528,6 +553,7 @@ class InfrahubIPPrefixMutation(InfrahubMutationMixin, Mutation):
             InfrahubMultiLock(lock_registry=lock.registry, locks=lock_names),
             graphql_context.db.start_transaction() as dbt,
         ):
+            await check_delete(branch=branch, permissions=graphql_context.permissions, requested=prefix)(dbt, [prefix])
             reconciled_prefix = await cls._reconcile_prefix(
                 branch=branch, db=dbt, prefix=prefix, namespace_id=namespace_id, is_delete=True
             )
