@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://cubic.dev/schema/cubic-repository-config.schema.json
+# Reference: https://docs.cubic.dev/configure/cubic-yaml
+# Cubic reads this file from the default branch only, and reads the agent's linked files from the
+# pull request's head commit. An agent's description and linked files share a 10,000-character limit.
+---
+version: 1
+reviews:
+  ignore:
+    files:
+      - backend/infrahub/core/schema/generated/**
+      - backend/infrahub/core/protocols.py
+      - backend/infrahub/generators/graphql_queries/generator_instance_fetch.py
+      - backend/infrahub/computed_attribute/graphql_queries/computed_attribute_fetch_transform.py
+      - frontend/app/src/shared/api/graphql/generated/**
+      - frontend/app/src/shared/api/rest/types.generated.ts
+      - docs/docs/reference/infrahub-cli/**
+      - docs/docs/reference/dotinfrahub.mdx
+      - docs/docs/reference/message-bus-events.mdx
+      - docs/docs/reference/configuration.mdx
+  custom_rules:
+    - name: Infrahub review rules
+      description: Apply the rules in REVIEW.md to every finding and to the review summary.
+      file_paths:
+        - REVIEW.md
