@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Sequence
 
+    from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
     from infrahub.core.diff.model.path import (
         DataConflictPath,
@@ -14,7 +15,7 @@ if TYPE_CHECKING:
     )
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
     from infrahub.core.migrations.query.selection import MigrationKindCount
-    from infrahub.core.models import SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
+    from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.path import SchemaPath
     from infrahub.core.schema import SchemaRoot
     from infrahub.core.schema.cleared_fields import SchemaFieldClears
@@ -35,12 +36,15 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.schema_change.repository import StagedSchemaChange, StagedSchemaChangeState
+    from infrahub.core.schema_change.repository import StagedSchemaChange, StagedSchemaChangeState, StartedApply
+    from infrahub.core.schema_change.staging.apply_state import StagedApplyState
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
+    from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
     from infrahub.core.schema_change.staging.stager import StagingCandidate
     from infrahub.core.timestamp import Timestamp
+    from infrahub.events import EventMeta
 
 
 class BranchDiffReader(Protocol):
@@ -166,28 +170,40 @@ class StagedSchemaChangeWriter(Protocol):
 
     async def stage_schema_change(
         self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
-    ) -> StagedSchemaChange:
-        """Store a staged schema change with its operations and a running impact, and return their IDs."""
+    ) -> StagedSchemaChange | None:
+        """Store a staged schema change with its operations and a running impact, and return their IDs.
+
+        Returns none, and stores nothing, when the staged schema change that the branch holds has a running
+        application of an apply.
+        """
         ...
 
 
 class StagingCandidateReader(Protocol):
     """Reads a branch that accepts writes and builds the candidate of submitted schema files over its schema."""
 
-    async def read(
+    async def read_branch(self, *, branch_name: str) -> Branch:
+        """Read the branch as stored, once it accepts writes.
+
+        Raises:
+            ValidationError: When the branch does not accept writes.
+
+        """
+        ...
+
+    async def build_candidate(
         self,
         *,
-        branch_name: str,
+        branch: Branch,
         schemas: Sequence[SchemaRoot],
         clears: SchemaFieldClears,
         file_clears: Sequence[SchemaFieldClears],
     ) -> StagingCandidate:
-        """Read the branch as stored and build the candidate of the schema files over the schema of the branch.
+        """Build the candidate of the schema files over the schema of the branch.
 
         `clears` is what the files state together and `file_clears` what each file states, in the order of `schemas`.
 
         Raises:
-            ValidationError: When the branch does not accept writes.
             SchemaNotValidError: When a `migrate` block refuses the files, or they are not a valid update of the schema
                 of the branch.
             SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
@@ -384,5 +400,114 @@ class MigrationCounter(Protocol):
             new_schema: The schema of the branch after the update.
             at: The time at which the nodes are read.
 
+        """
+        ...
+
+
+class BranchWriteChecker(Protocol):
+    """Checks whether a branch accepts a change."""
+
+    async def check(self, branch: Branch) -> None:
+        """Accept the branch, or refuse it.
+
+        Raises:
+            BranchStatusError: When the status of the branch, or a merge, refuses the change.
+
+        """
+        ...
+
+
+class ApplyStateReader(Protocol):
+    """Tells whether the apply of the staged schema change of a branch runs, or stopped with its worker."""
+
+    async def read(
+        self, *, branch: str, running_apply_started_at: Timestamp | None, now: Timestamp
+    ) -> StagedApplyState: ...
+
+
+class ImpactCalculator(Protocol):
+    """Calculates a running impact of the schema change staged on a branch, and stores the result."""
+
+    async def calculate(self, *, branch_name: str, impact_id: str, task_id: str) -> StagedImpactOutcome:
+        """Return what the calculation found, with the error of a calculation that failed."""
+        ...
+
+
+class StagedApplyStore(Protocol):
+    """Writes the records of an apply of a staged schema change, an application with one step, and moves them through their statuses."""
+
+    async def start_staged_apply(
+        self,
+        *,
+        schema_change_id: str,
+        branch: str,
+        at: Timestamp,
+        branch_schema_changed_at: Timestamp | None,
+        user_id: str,
+    ) -> StartedApply | None:
+        """Create the running application of the apply at `at`, with its one running step; the schema change stays staged.
+
+        Returns:
+            The IDs of the records; none, and nothing created, when the schema change is not staged on the branch or an
+            application of an apply of it is running.
+
+        """
+        ...
+
+    async def set_staged_apply_update_at(self, *, application_id: str, at: Timestamp) -> bool:
+        """Set the timestamp of the step of the apply to `at`, the timestamp of the graph writes of its update.
+
+        Returns false, and writes nothing, when the application is no longer the running application of the apply.
+        """
+        ...
+
+    async def mark_staged_applied(
+        self, *, application_id: str, version: int, parent_id: str | None, applied_at: Timestamp, user_id: str
+    ) -> bool:
+        """Set the schema change, the step and the application to applied with the version, and delete the impact.
+
+        Returns false when the application is no longer the running application of the apply, or the parent is no
+        longer stored.
+        """
+        ...
+
+    async def mark_staged_refused(self, *, application_id: str, text: str, user_id: str) -> bool:
+        """Set the application to refused with the text, and return false when it is no longer running."""
+        ...
+
+    async def mark_staged_failed(self, *, application_id: str, error: str, user_id: str) -> bool:
+        """Set the application and its step to failed with the error, close its migration records, and return false when it is no longer running."""
+        ...
+
+
+class SchemaUpdateAnnouncer(Protocol):
+    """Tells this worker and the listeners of events that the schema of a branch was updated."""
+
+    async def notify(self, *, branch: Branch, diff: SchemaDiff, meta: EventMeta) -> None: ...
+
+
+class StagedApplyAnnouncer(Protocol):
+    """Tells this worker and the listeners of events that the schema change staged on a branch was applied."""
+
+    async def announce_applied(
+        self, *, branch: Branch, schema_change_id: str, version: int, diff: SchemaDiff, context: InfrahubContext
+    ) -> None:
+        """Announce the apply of a staged schema change, after the update of the branch succeeded.
+
+        Args:
+            branch: The branch after the update, which holds its new schema hash.
+            version: The version that the schema change got in the history of the branch.
+
+        """
+        ...
+
+
+class StagedSchemaChangeDiscardStore(Protocol):
+    """Deletes the schema change staged on a branch."""
+
+    async def discard_staged_schema_change(self, *, branch: str, schema_change_id: str) -> bool:
+        """Delete a schema change when it is the one staged on a branch, and return whether it was deleted.
+
+        Nothing is deleted when the branch stages another schema change or none, or when an apply of it is running.
         """
         ...

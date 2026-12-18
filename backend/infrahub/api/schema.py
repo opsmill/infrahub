@@ -57,8 +57,10 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_application_runner,
     build_schema_change_repository,
     build_schema_change_stager,
+    build_staged_apply_gate,
     build_staged_schema_change_guard,
 )
+from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate  # noqa: TC001
 from infrahub.core.schema_change.staging.guard import StagedSchemaChangeGuard  # noqa: TC001
 from infrahub.core.schema_change.staging.stager import SchemaChangeStager  # noqa: TC001
 from infrahub.core.schema_change.submitted_candidate import build_candidate_from_submitted_schemas
@@ -73,7 +75,7 @@ from infrahub.log import get_log_data, get_logger
 from infrahub.permissions import define_global_permission_from_branch
 from infrahub.schema.export.models import SchemaExportDocument, SchemaExportMode
 from infrahub.schema.export.runner import SchemaExportRunner  # noqa: TC001
-from infrahub.schema.load_applier import SchemaLoadApplier
+from infrahub.schema.load_applier import SchemaLoadApplier, SchemaUpdateNotifier
 from infrahub.schema.read_schema import build_read_schema
 from infrahub.tasks.registry import reload_branch_registry
 from infrahub.types import ATTRIBUTE_PYTHON_TYPES
@@ -535,9 +537,9 @@ async def load_schema(
 
         applier = SchemaLoadApplier(
             runner=runner,
-            branch_registry=registry,
-            schema_hash_refresher=service.component,
-            event_service=service.event,
+            notifier=SchemaUpdateNotifier(
+                branch_registry=registry, schema_hash_refresher=service.component, event_service=service.event
+            ),
         )
         updated_hash = await applier.apply(
             branch=stored_branch,
@@ -564,12 +566,18 @@ async def get_staging_event_service(request: Request) -> InfrahubEventService:
     return service.event
 
 
+async def get_staged_apply_gate(request: Request, db: InfrahubDatabase = Depends(get_db)) -> StagedApplyGate:
+    service: InfrahubServices = request.app.state.service
+    return build_staged_apply_gate(db=db, cache=service.cache, worker_liveness=service.component)
+
+
 async def get_schema_change_stager(
     request: Request,
     db: InfrahubDatabase = Depends(get_db),
     candidate_builder: SchemaCandidateBuilder = Depends(get_schema_candidate_builder),
     branch_status_checker: BranchStatusChecker = Depends(get_branch_status_checker),
     event_service: InfrahubEventService = Depends(get_staging_event_service),
+    apply_gate: StagedApplyGate = Depends(get_staged_apply_gate),
 ) -> SchemaChangeStager:
     service: InfrahubServices = request.app.state.service
     return build_schema_change_stager(
@@ -582,6 +590,7 @@ async def get_schema_change_stager(
         default_branch_name=registry.default_branch,
         event_service=event_service,
         workflow=service.workflow,
+        apply_gate=apply_gate,
     )
 
 

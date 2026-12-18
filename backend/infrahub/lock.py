@@ -474,7 +474,12 @@ class InfrahubLock:
 
         return self.local.locked()
 
-    def held_by_current_task(self) -> bool:
+    def is_held_by_current_task(self) -> bool:
+        """Whether the task that calls this holds the lock, as the hold count of its context tells; it waits for nothing.
+
+        A task started with `asyncio.create_task` gets a copy of the context of the task that started it, so it answers
+        true when that task held the lock at its start, even after that task released it.
+        """
         return self._recursion_var.get() is not None
 
 
@@ -589,7 +594,7 @@ class InfrahubSharedLock:
             LockWaitTimeoutError: When shared holders remain after the wait limit; the lock is not held then.
 
         """
-        if self._mutex.held_by_current_task():
+        if self._mutex.is_held_by_current_task():
             # Other tasks record a shared hold only under the mutex, so every holder left is this task's own.
             await self._mutex.acquire()
             return
@@ -611,7 +616,7 @@ class InfrahubSharedLock:
         await self._mutex.release()
 
     def held_exclusively_by_current_task(self) -> bool:
-        return self._mutex.held_by_current_task()
+        return self._mutex.is_held_by_current_task()
 
     async def _renew(self, holder: str, token: str) -> None:
         async def renew_record() -> None:

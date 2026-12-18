@@ -485,7 +485,7 @@ class FailingIpamDiffParser(IpamDiffParser):
 
 
 class WorkerStoppedError(BaseException):
-    """The worker that runs a merge stops: nothing that follows in the merge runs."""
+    """The worker that runs a merge or an apply stops: nothing that follows in it runs, and nothing rolls it back."""
 
 
 class RollbackHandlerOfAStoppedWorker(MergeRollbackHandler):

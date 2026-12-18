@@ -95,9 +95,11 @@ def _by_position(records: dict[str, StoredSchemaChangeRecord], record_ids: list[
 
 
 async def _stage(db: InfrahubDatabase, branch: str = BRANCH_NAME) -> StagedSchemaChange:
-    return await build_schema_change_repository(db=db).stage_schema_change(
+    staged = await build_schema_change_repository(db=db).stage_schema_change(
         branch=branch, operations=_operations(), at=Timestamp(), user_id=STAGING_USER_ID
     )
+    assert staged is not None
+    return staged
 
 
 @dataclass(frozen=True)
@@ -144,6 +146,7 @@ class TestCompleteImpact:
         staged = await build_schema_change_repository(db=db).stage_schema_change(
             branch=BRANCH_NAME, operations=_operations(), at=staged_at, user_id=STAGING_USER_ID
         )
+        assert staged is not None
         facts = _facts()
         completed = await build_schema_change_impact_repository(db=db).complete_impact(
             impact_id=staged.impact_id, built=_built(staged), facts=facts, invalid_operations=(), schema_error=None

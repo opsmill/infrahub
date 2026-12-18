@@ -255,13 +255,17 @@ class SchemaChangeRepository:
 
     async def stage_schema_change(
         self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
-    ) -> StagedSchemaChange:
+    ) -> StagedSchemaChange | None:
         """Store a staged schema change with its operations and a running impact, in place of the one the branch holds.
 
         The staged schema change that the branch holds is deleted in the same statement, with its operations and its
         impact. The new records are created at `at`; the schema change has no version, no step and no application.
         The caller does not stage on one branch twice at the same time: the statement locks nothing when the branch
         holds no staged schema change, so two stagings that run at the same time would each create one.
+
+        Returns:
+            The IDs of the records; none when the staged schema change that the branch holds has a running application
+            of an apply, and then nothing is deleted or created.
 
         Raises:
             ValueError: When `operations` is empty.
@@ -300,6 +304,8 @@ class SchemaChangeRepository:
         )
         await self._write(query=query)
         created = query.get_data()
+        if created is None:
+            return None
         return StagedSchemaChange(schema_change_id=created.schema_change_id, impact_id=created.impact_id)
 
     async def get_staged_schema_change(self, *, branch: str) -> StagedSchemaChangeState | None:
@@ -326,17 +332,17 @@ class SchemaChangeRepository:
             else None,
         )
 
-    async def discard_staged_schema_change(self, *, branch: str) -> str | None:
-        """Delete the staged schema change of a branch with its operations and its impact, in one statement.
+    async def discard_staged_schema_change(self, *, branch: str, schema_change_id: str) -> bool:
+        """Delete a schema change with its operations and its impact when it is the one staged on a branch, in one statement.
 
         The applications of an apply of the staged schema change are deleted too, with their steps and records.
 
         Returns:
-            The ID of the staged schema change that was deleted; None when the branch holds none, or when an apply of
-            it is running, and then nothing is deleted.
+            Whether the schema change was deleted. Nothing is deleted when the branch stages another schema change or
+            none, or when an apply of it is running.
 
         """
-        query = SchemaChangeStagedDiscardQuery(branch_name=branch)
+        query = SchemaChangeStagedDiscardQuery(branch_name=branch, schema_change_id=schema_change_id)
         await self._write(query=query)
         return query.get_data()
 

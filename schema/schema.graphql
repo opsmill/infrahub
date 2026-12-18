@@ -11217,9 +11217,25 @@ type Mutation {
   RelationshipRemove(context: ContextInput, data: RelationshipNodesInput!): RelationshipRemove
   ResolveDiffConflict(context: ContextInput, data: ResolveDiffConflictInput!): ResolveDiffConflict
   """
+  Apply the staged schema change of the branch of the request. Returns the task of the apply.
+  """
+  SchemaChangeStagedApply(
+    context: ContextInput
+    """
+    The ID of the staged schema change that you reviewed. The request is refused when another schema change is staged on the branch.
+    """
+    schema_change_id: String!
+  ): SchemaChangeStagedTaskResult
+  """
   Delete the staged schema change of the branch of the request and its impact.
   """
-  SchemaChangeStagedDiscard(context: ContextInput): SchemaChangeStagedDiscardResult
+  SchemaChangeStagedDiscard(
+    context: ContextInput
+    """
+    The ID of the staged schema change that you reviewed. The request is refused when another schema change is staged on the branch.
+    """
+    schema_change_id: String!
+  ): SchemaChangeStagedDiscardResult
   """
   Calculate again the impact of the staged schema change of the branch of the request. Returns the task of the calculation.
   """

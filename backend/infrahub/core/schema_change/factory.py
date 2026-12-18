@@ -2,6 +2,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from infrahub import config
+from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
+from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
+from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.cleared_fields import SchemaFieldClearer
 from infrahub.core.schema_change.application_migration_recorder import ApplicationMigrationRecorder
 from infrahub.core.schema_change.application_runner import SchemaChangeApplicationRunner
@@ -46,19 +50,30 @@ from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunne
 from infrahub.core.schema_change.replay.target_namer import SchemaReplayTargetNamer
 from infrahub.core.schema_change.repository import SchemaChangeRepository
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
+from infrahub.core.schema_change.staging.applier import StagedSchemaChangeApplier
+from infrahub.core.schema_change.staging.apply_admission import StagedApplyAdmission
+from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
+from infrahub.core.schema_change.staging.apply_locks import StagedApplyLocks
+from infrahub.core.schema_change.staging.apply_planner import StagedApplyPlanner
+from infrahub.core.schema_change.staging.apply_recoverer import StagedApplyRecoverer
+from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
 from infrahub.core.schema_change.staging.branch_reader import StoredBranchReader
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader
 from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
 from infrahub.core.schema_change.staging.candidate_reader import StoredBranchStagingCandidateReader
 from infrahub.core.schema_change.staging.data_change_checker import StagedDataChangeChecker
+from infrahub.core.schema_change.staging.discarder import StagedSchemaChangeDiscarder
 from infrahub.core.schema_change.staging.guard import StagedSchemaChangeGuard
 from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
 from infrahub.core.schema_change.staging.impact_data_change_reader import StagedImpactDataChangeReader
 from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
+from infrahub.core.schema_change.staging.recalculator import StagedImpactRecalculator
 from infrahub.core.schema_change.staging.stager import SchemaChangeStager
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
+from infrahub.core.timestamp import Timestamp
+from infrahub.locks.cleaner import StaleLockCleaner
 
 if TYPE_CHECKING:
     from infrahub.branch.status_checker import BranchStatusChecker
@@ -68,7 +83,9 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.protocols import (
         BranchDiffReader,
         BranchRegistrySchemaReader,
+        BranchWriteChecker,
         MigrationCounter,
+        StagedApplyAnnouncer,
         StepValidator,
         StoredSchemaReader,
     )
@@ -76,8 +93,10 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchRegistryReloader
     from infrahub.database import InfrahubDatabase
     from infrahub.lock import InfrahubLockRegistry
+    from infrahub.services.adapters.cache import InfrahubCache
     from infrahub.services.adapters.event import InfrahubEventService
     from infrahub.services.adapters.workflow import InfrahubWorkflow
+    from infrahub.services.protocols import WorkerLiveness
 
 
 def build_schema_candidate_builder() -> SchemaCandidateBuilder:
@@ -297,8 +316,107 @@ def build_staged_impact_calculation_submitter(
     return StagedImpactCalculationSubmitter(workflow=workflow, impacts=build_schema_change_impact_repository(db=db))
 
 
+def build_staged_apply_state_reader(cache: InfrahubCache, worker_liveness: WorkerLiveness) -> StagedApplyStateReader:
+    return StagedApplyStateReader(
+        cache=cache,
+        worker_liveness=worker_liveness,
+        grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
+    )
+
+
+def build_staged_apply_gate(
+    db: InfrahubDatabase, cache: InfrahubCache, worker_liveness: WorkerLiveness
+) -> StagedApplyGate:
+    return StagedApplyGate(
+        schema_changes=build_schema_change_repository(db=db),
+        apply_state_reader=build_staged_apply_state_reader(cache=cache, worker_liveness=worker_liveness),
+        clock=Timestamp,
+    )
+
+
+def build_staged_schema_change_discarder(
+    db: InfrahubDatabase, cache: InfrahubCache, worker_liveness: WorkerLiveness
+) -> StagedSchemaChangeDiscarder:
+    return StagedSchemaChangeDiscarder(
+        gate=build_staged_apply_gate(db=db, cache=cache, worker_liveness=worker_liveness),
+        store=build_schema_change_repository(db=db),
+    )
+
+
+def build_staged_impact_recalculator(
+    db: InfrahubDatabase, workflow: InfrahubWorkflow, cache: InfrahubCache, worker_liveness: WorkerLiveness
+) -> StagedImpactRecalculator:
+    return StagedImpactRecalculator(
+        gate=build_staged_apply_gate(db=db, cache=cache, worker_liveness=worker_liveness),
+        submitter=build_staged_impact_calculation_submitter(db=db, workflow=workflow),
+    )
+
+
 def build_staged_schema_change_guard(db: InfrahubDatabase) -> StagedSchemaChangeGuard:
     return StagedSchemaChangeGuard(schema_changes=build_schema_change_repository(db=db))
+
+
+def build_staged_schema_change_applier(
+    *,
+    db: InfrahubDatabase,
+    schema_manager: SchemaManager,
+    lock_registry: InfrahubLockRegistry,
+    registry_reloader: BranchRegistryReloader,
+    default_branch_name: str,
+    validation_runner: StepValidator,
+    migration_counter: MigrationCounter,
+    status_checker: BranchWriteChecker,
+    update_executor: SchemaUpdateExecutor,
+    announcer: StagedApplyAnnouncer,
+    cache: InfrahubCache,
+    worker_liveness: WorkerLiveness,
+) -> StagedSchemaChangeApplier:
+    return StagedSchemaChangeApplier(
+        admission=StagedApplyAdmission(
+            gate=build_staged_apply_gate(db=db, cache=cache, worker_liveness=worker_liveness),
+            branch_reader=build_stored_branch_reader(db=db),
+            status_checker=status_checker,
+            schema_reader=build_branch_schema_reader(
+                db=db, schema_manager=schema_manager, lock_registry=lock_registry, registry_reloader=registry_reloader
+            ),
+        ),
+        locks=StagedApplyLocks(
+            lock_registry=lock_registry, impact_lock_ttl_seconds=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS
+        ),
+        planner=StagedApplyPlanner(
+            impacts=build_schema_change_impact_repository(db=db),
+            calculator=build_staged_impact_calculator(
+                db=db,
+                schema_manager=schema_manager,
+                lock_registry=lock_registry,
+                registry_reloader=registry_reloader,
+                default_branch_name=default_branch_name,
+                validation_runner=validation_runner,
+                migration_counter=migration_counter,
+            ),
+        ),
+        store=build_schema_change_repository(db=db),
+        version_resolver=build_schema_change_version_resolver(db=db, default_branch_name=default_branch_name),
+        update_executor=update_executor,
+        announcer=announcer,
+        clock=Timestamp,
+    )
+
+
+def build_staged_apply_recoverer(
+    db: InfrahubDatabase, schema_manager: SchemaManager, cache: InfrahubCache, worker_liveness: WorkerLiveness
+) -> StagedApplyRecoverer:
+    return StagedApplyRecoverer(
+        repository=build_schema_change_repository(db=db),
+        state_reader=build_staged_apply_state_reader(cache=cache, worker_liveness=worker_liveness),
+        branch_reader=build_stored_branch_reader(db=db),
+        rollbacker=GraphRollbacker(db=db),
+        schema_realigner=DestinationSchemaRealigner(
+            db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=schema_manager)
+        ),
+        lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=worker_liveness),
+        clock=Timestamp,
+    )
 
 
 def build_stored_branch_staging_candidate_reader(
@@ -329,9 +447,11 @@ def build_schema_change_stager(
     default_branch_name: str,
     event_service: InfrahubEventService,
     workflow: InfrahubWorkflow,
+    apply_gate: StagedApplyGate,
 ) -> SchemaChangeStager:
     return SchemaChangeStager(
         lock_registry=lock_registry,
+        apply_gate=apply_gate,
         candidate_reader=build_stored_branch_staging_candidate_reader(
             db=db,
             candidate_builder=candidate_builder,

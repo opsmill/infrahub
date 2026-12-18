@@ -11,7 +11,6 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeStatus,
 )
 from infrahub.core.schema_change.queries.properties import record_properties, record_property_list
-from infrahub.exceptions import QueryError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -58,13 +57,14 @@ class SchemaChangeStageQuery(Query):
 
     The staged schema change that the branch holds is deleted first, and its impact with its steps and their
     migration and validation records, and each application of an apply that holds a step of it, with the steps of
-    that application and their records. A branch without a staged schema change only gets the new records.
+    that application and their records. A branch without a staged schema change only gets the new records. A staged
+    schema change that has a running application of an apply gives no row, and then nothing is deleted or created.
     """
 
     name = "schema-change-stage"
     type = QueryType.WRITE
     insert_return = False
-    raise_error_if_empty = True
+    raise_error_if_empty = False
 
     def __init__(
         self,
@@ -78,38 +78,38 @@ class SchemaChangeStageQuery(Query):
         self.params["branch_name"] = branch_name
         self.params["staged_status"] = SchemaChangeStatus.STAGED.value
         self.params["apply_type"] = SchemaChangeApplicationType.APPLY.value
+        self.params["running_application_status"] = SchemaChangeApplicationStatus.RUNNING.value
         self.params["schema_change"] = schema_change_properties
         self.params["operations"] = list(operation_properties)
         self.params["impact"] = impact_properties
         # The schema change is written before its impact, and the impact before its steps are matched, because a
         # completion holds both locks until it commits and only a match after that wait reads the step it created.
         # The schema change is matched again after its lock, because only a new match reads the status then committed.
-        query = (
-            """
+        query = """
         CALL () {
-            MATCH (candidate:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
+            OPTIONAL MATCH (candidate:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
             SET candidate._write_lock = true
             REMOVE candidate._write_lock
-            WITH candidate.uuid AS locked_id
-            MATCH (replaced:%(schema_change_label)s {uuid: locked_id})
-            WHERE replaced.status = $staged_status
-            CALL (replaced) {
-                MATCH (replaced)<-[:%(impact_has_schema_change)s]-(replaced_impact:%(impact_label)s)
-                SET replaced_impact._write_lock = true
-                REMOVE replaced_impact._write_lock
-                WITH replaced_impact
-                CALL (replaced_impact) {
-                    MATCH (replaced_impact)-[:%(impact_has_step)s]->(replaced_step:%(step_label)s)
-                    CALL (replaced_step) {
-                        MATCH (replaced_step)-[:%(step_has_migration)s|%(step_has_validation)s]->(replaced_record)
-                        DETACH DELETE replaced_record
-                    }
-                    DETACH DELETE replaced_step
-                }
-                DETACH DELETE replaced_impact
-            }
-            CALL (replaced) {
-                MATCH (replaced)-[:%(schema_change_has_step)s]->(:%(step_label)s)
+            WITH collect(candidate.uuid) AS locked_ids
+            OPTIONAL MATCH (replaced:%(schema_change_label)s)
+            WHERE replaced.uuid IN locked_ids AND replaced.status = $staged_status
+            RETURN collect(replaced) AS replaced_changes
+        }
+        CALL (replaced_changes) {
+            UNWIND replaced_changes AS replaced
+            MATCH (replaced)-[:%(schema_change_has_step)s]->(:%(step_label)s)
+                <-[:%(application_has_step)s]-(running_apply:%(application_label)s)
+            WHERE running_apply.application_type = $apply_type
+            AND running_apply.status = $running_application_status
+            RETURN count(running_apply) AS nbr_running_applies
+        }
+        WITH replaced_changes, nbr_running_applies
+        WHERE nbr_running_applies = 0
+        CALL (replaced_changes) {
+            UNWIND replaced_changes AS schema_change
+            %(delete_impact)s
+            CALL (schema_change) {
+                MATCH (schema_change)-[:%(schema_change_has_step)s]->(:%(step_label)s)
                     <-[:%(application_has_step)s]-(replaced_apply:%(application_label)s)
                 WHERE replaced_apply.application_type = $apply_type
                 WITH DISTINCT replaced_apply
@@ -123,11 +123,11 @@ class SchemaChangeStageQuery(Query):
                 }
                 DETACH DELETE replaced_apply
             }
-            CALL (replaced) {
-                MATCH (replaced)-[:%(has_operation)s]->(replaced_operation:%(operation_label)s)
+            CALL (schema_change) {
+                MATCH (schema_change)-[:%(has_operation)s]->(replaced_operation:%(operation_label)s)
                 DETACH DELETE replaced_operation
             }
-            DETACH DELETE replaced
+            DETACH DELETE schema_change
         }
         CREATE (schema_change:%(schema_change_label)s $schema_change)
         CREATE (impact:%(impact_label)s $impact)
@@ -140,22 +140,15 @@ class SchemaChangeStageQuery(Query):
             CREATE (schema_change)-[:%(has_operation)s]->(stored_operation)
         }
         RETURN schema_change.uuid AS schema_change_id, impact.uuid AS impact_id
-        """
-            % CYPHER_NAMES
-        )
+        """ % {**CYPHER_NAMES, "delete_impact": DELETE_IMPACT_SUBQUERY}
         self.add_to_query(query)
         self.return_labels = ["schema_change_id", "impact_id"]
 
-    def get_data(self) -> SchemaChangeStageQueryResult:
-        """Return the IDs of the records created.
-
-        Raises:
-            QueryError: When the query returned no row.
-
-        """
+    def get_data(self) -> SchemaChangeStageQueryResult | None:
+        """Return the IDs of the records created, or none when an apply of the replaced schema change is running."""
         result = self.get_result()
         if result is None:
-            raise QueryError(query=self.get_query(), params=self.params)
+            return None
         return SchemaChangeStageQueryResult(
             schema_change_id=result.get_as_type(label="schema_change_id", return_type=str),
             impact_id=result.get_as_type(label="impact_id", return_type=str),
@@ -224,11 +217,11 @@ class SchemaChangeStagedQuery(Query):
 
 
 class SchemaChangeStagedDiscardQuery(Query):
-    """Delete the staged schema change of a branch with its operations, its impact and the applies of it.
+    """Delete a schema change staged on a branch with its operations, its impact and the applies of it.
 
     The impact is deleted with its steps and their migration and validation records, and so is each application of an
-    apply that holds a step of the schema change. A staged schema change that has a running application of an apply
-    is not matched, and then nothing is deleted.
+    apply that holds a step of the schema change. A schema change that is not the one staged on the branch, or that has
+    a running application of an apply, is not matched, and then nothing is deleted.
     """
 
     name = "schema-change-staged-discard"
@@ -236,17 +229,18 @@ class SchemaChangeStagedDiscardQuery(Query):
     insert_return = False
     raise_error_if_empty = False
 
-    def __init__(self, branch_name: str, **kwargs: Any) -> None:
+    def __init__(self, branch_name: str, schema_change_id: str, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.params["branch_name"] = branch_name
+        self.params["schema_change_id"] = schema_change_id
         self.params["staged_status"] = SchemaChangeStatus.STAGED.value
         self.params["apply_type"] = SchemaChangeApplicationType.APPLY.value
         self.params["running_application_status"] = SchemaChangeApplicationStatus.RUNNING.value
         # Each lock is taken before the records behind it are matched, and the schema change is matched again after
         # its lock, because a statement that changes either holds that lock until it commits.
-        query = (
-            """
-        MATCH (candidate:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
+        query = """
+        MATCH (candidate:%(schema_change_label)s {uuid: $schema_change_id})
+        WHERE candidate.branch = $branch_name AND candidate.status = $staged_status
         SET candidate._write_lock = true
         REMOVE candidate._write_lock
         WITH candidate.uuid AS locked_id
@@ -258,21 +252,7 @@ class SchemaChangeStagedDiscardQuery(Query):
             WHERE running_apply.application_type = $apply_type
             AND running_apply.status = $running_application_status
         }
-        CALL (schema_change) {
-            MATCH (schema_change)<-[:%(impact_has_schema_change)s]-(impact:%(impact_label)s)
-            SET impact._write_lock = true
-            REMOVE impact._write_lock
-            WITH impact
-            CALL (impact) {
-                MATCH (impact)-[:%(impact_has_step)s]->(impact_step:%(step_label)s)
-                CALL (impact_step) {
-                    MATCH (impact_step)-[:%(step_has_migration)s|%(step_has_validation)s]->(impact_record)
-                    DETACH DELETE impact_record
-                }
-                DETACH DELETE impact_step
-            }
-            DETACH DELETE impact
-        }
+        %(delete_impact)s
         CALL (schema_change) {
             MATCH (schema_change)-[:%(schema_change_has_step)s]->(:%(step_label)s)
                 <-[:%(application_has_step)s]-(apply:%(application_label)s)
@@ -294,15 +274,10 @@ class SchemaChangeStagedDiscardQuery(Query):
         }
         DETACH DELETE schema_change
         RETURN locked_id AS discarded_id
-        """
-            % CYPHER_NAMES
-        )
+        """ % {**CYPHER_NAMES, "delete_impact": DELETE_IMPACT_SUBQUERY}
         self.add_to_query(query)
         self.return_labels = ["discarded_id"]
 
-    def get_data(self) -> str | None:
-        """Return the ID of the staged schema change that was deleted, or None when none was."""
-        result = self.get_result()
-        if result is None:
-            return None
-        return result.get_as_type(label="discarded_id", return_type=str)
+    def get_data(self) -> bool:
+        """Return whether the staged schema change was deleted."""
+        return self.get_result() is not None

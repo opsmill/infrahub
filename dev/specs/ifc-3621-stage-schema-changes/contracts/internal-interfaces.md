@@ -290,7 +290,7 @@ type StagedApplyResult = AppliedStagedChange | UnappliedStagedChange
 class StagedSchemaChangeApplier:
     def __init__(
         self, *, gate: StagedApplyGate, locks: StagedApplyLocks, branch_reader: BranchStateReader,
-        status_checker: BranchWriteChecker, schema_reader: BranchSchemaStateReader,
+        status_checker: BranchWriteChecker, schema_reader: BranchRegistrySchemaReader,
         planner: StagedApplyPlanner, recorder: StagedApplyRecorder,
         update_executor: SchemaUpdateExecutor, announcer: StagedApplyAnnouncer,
         clock: Callable[[], Timestamp],
@@ -356,7 +356,7 @@ The one entry point of a staging; `api/schema.py::stage_schema` resolves it with
 ```python
 class SchemaChangeStager:
     def __init__(
-        self, *, lock_registry: InfrahubLockRegistry,
+        self, *, lock_registry: InfrahubLockRegistry, apply_gate: StagedApplyGate,
         candidate_reader: StagingCandidateReader, schema_changes: StagedSchemaChangeWriter,
         event_service: InfrahubEventService, submitter: StagedImpactCalculationSubmitter,
     ) -> None: ...
@@ -372,14 +372,16 @@ class StoredBranchStagingCandidateReader:   # satisfies StagingCandidateReader
         schema_reader: BranchRegistrySchemaReader, branch_status_checker: BranchStatusChecker,
         default_branch_name: str,
     ) -> None: ...
-    async def read(
-        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+    async def read_branch(self, *, branch_name: str) -> Branch: ...
+    async def build_candidate(
+        self, *, branch: Branch, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
     ) -> StagingCandidate: ...
 ```
 
-`stage`, under the global schema lock, reads the branch as stored (a branch that does not accept
-writes raises `ValidationError`), reloads the registry when it holds an older schema of the branch
-or of the default branch, builds the candidate of the files and stores it with
+`stage` refuses an unfinished apply through the gate, then, under the global schema lock, reads the
+branch as stored (a branch that does not accept writes raises `ValidationError`), refuses an
+unfinished apply again, reloads the registry when it holds an older schema of the branch or of the
+default branch, builds the candidate of the files and stores it with
 `stage_schema_change`. Files that change nothing return a result with no schema change ID and no
 task ID. A diff with no operation raises `SchemaChangeWithoutOperationError`. Once the change is
 stored, it sends `SchemaChangeStagedEvent` (a send that raises is logged) and submits the
@@ -414,8 +416,9 @@ class StagedApplyStateReader:
 ```
 
 `running_apply_started_at` is the `at` of the `running` apply application that
-`get_staged_schema_change` returns, or `None` when there is none. The calculation, the apply, the
-discard, the staging endpoint and the recoverer read the state through it.
+`get_staged_schema_change` returns, or `None` when there is none. The recalculation mutation (through
+`StagedApplyGate`), the apply, the discard, the staging and the recoverer read the state through it;
+the calculation does not read it.
 
 `describe_unfinished_apply` returns the text of the refusal of a state, or `None` for `NONE`. The
 text of `STOPPED` names `infrahub recover apply <branch>`, and the text of `STOPPED_WITHOUT_LOCK`
@@ -425,15 +428,26 @@ names `infrahub recover apply <branch> --force`.
 
 ```python
 class StagedApplyGate:
-    def __init__(self, *, schema_changes: StagedSchemaChangeReader, apply_state_reader: ApplyStateReader) -> None: ...
+    def __init__(
+        self, *, schema_changes: StagedSchemaChangeReader, apply_state_reader: ApplyStateReader,
+        clock: Callable[[], Timestamp],
+    ) -> None: ...
+    async def read(self, *, branch_name: str, holds_apply_lock: bool) -> GatedStagedSchemaChange | None: ...
     async def refuse_unfinished_apply(self, *, branch_name: str) -> StagedSchemaChangeState | None: ...
+    async def refuse_apply_found_running(self, *, branch_name: str) -> NoReturn: ...
 ```
+
+`clock` gives the time against which the state reader measures the grace period.
 
 `refuse_unfinished_apply` returns the staged schema change of the branch, or `None` when the branch
 holds none, and raises `StagedSchemaChangeApplyUnfinishedError` (`exceptions.py`, a
 `ValidationError`) with the text of `describe_unfinished_apply` while an apply runs and after an
 apply stopped. `SchemaChangeStagedImpactCalculate`, `SchemaChangeStagedApply`,
-`SchemaChangeStagedDiscard` and `stage_schema` call it; the factory is `build_staged_apply_gate`.
+`StagedSchemaChangeDiscarder` and `SchemaChangeStager` call it; the factory is
+`build_staged_apply_gate`. `StagedSchemaChangeApplier` calls `read`, which returns the staged change
+with the refusal instead of raising it; with `holds_apply_lock=True`, a `running` apply application is one that no worker runs
+(`LEFT_RUNNING`). `refuse_apply_found_running` raises the refusal for a write that found a running
+apply application.
 
 ### `StagedApplyRecoverer` (`apply_recoverer.py`)
 
@@ -523,16 +537,19 @@ the records to their names on the branch and calls it.
 class StagedSchemaChangeGuard:
     def __init__(self, schema_changes: StagedSchemaChangeReader) -> None: ...
     async def refuse_unless_forced(self, *, branch: str, force: bool) -> None: ...
-    async def refuse_proposed_change_update_to_merged(self, *, branch: str) -> None: ...
+    async def refuse_branch_merge(self, *, branch: str) -> None: ...
+    async def refuse_proposed_change_merge(self, *, branch: str) -> None: ...
 ```
 
-Raises `StagedSchemaChangeRefusedError` (`exceptions.py`, a `ValidationError`) when the branch has a
-staged change and `force` is false; `refuse_proposed_change_update_to_merged` raises it with the
-text of the update, which takes no force. The one check of every merge path (`BranchMerge`,
-`ProposedChangeMerge`, and the update of a proposed change to `merged`), called before the
-proposed change is set to `merging`, and again in the merge flow `merge_branch` under the global
-merge lock unless the request passed `force`; and of the schema load, after the early return of an
-empty diff, and the dropdown and enum mutations (research R11).
+Each method raises `StagedSchemaChangeRefusedError` (`exceptions.py`, a `ValidationError`) when the
+branch has a staged change, with the text of spec FR-015 for its action.
+`refuse_unless_forced` raises it only when `force` is false; it is the check of the schema load,
+after the early return of an empty diff, and of the dropdown and enum mutations. The two merge
+methods take no `force`: a merge of a branch with a staged change is always refused.
+`refuse_branch_merge` is the check of `BranchMerge` and of the merge flow `merge_branch`, under the
+global merge lock; `refuse_proposed_change_merge` is the check of `ProposedChangeMerge` and of the
+update of a proposed change to `merged`, called before the proposed change is set to `merging`
+(research R11).
 
 ### `StagedSchemaProvider` and its cache (`staged_schema.py`, `staged_schema_cache.py`, `staged_schema_cache_registry.py`)
 
@@ -654,7 +671,8 @@ New methods, each one statement:
 
 | Method | Writes or reads |
 | --- | --- |
-| `replace_staged_impact(*, branch, schema_change_id, at, user_id, allows_running_apply) -> str \| None` | deletes the branch's `staged` impact with its step and records; creates a `running` one linked to the staged change; returns `None` and writes nothing when the branch does not hold that staged change, or, unless `allows_running_apply`, when an apply of it is `running` (a recalculation passes false, the apply true) |
+| `replace_staged_impact_for_recalculation(*, branch, schema_change_id, at, user_id) -> str \| None` | deletes the branch's `staged` impact with its step and records; creates a `running` one linked to the staged change; returns `None` and writes nothing when the branch does not hold that staged change, or when an apply of it is `running` |
+| `replace_staged_impact_for_apply(*, branch, schema_change_id, at, user_id) -> str \| None` | the same, also while an apply of the staged change is `running`, because the apply replaces the impact of the change it applies |
 | `get_impact(*, impact_id) -> SchemaChangeImpact \| None` | |
 | `get_schema_change_impacts(*, schema_change_ids) -> dict[str, SchemaChangeImpact]` | for the GraphQL loader |
 | `complete_impact(*, impact_id, built: BuiltImpact \| None, facts: ImpactCalculationFacts, invalid_operations, schema_error) -> bool` | the step, the planned migration records with `kind_counts` and their cause edges, the validation records with their cause edges, and the impact's fields; `built` is `None` when `invalid_operations` is not empty or `schema_error` is set, and then no step is stored; matches the `running` impact and its staged change, and writes nothing when either is gone or the impact is no longer `running`; raises `ValueError` when `built` is given together with a problem, when neither is given, or when `built` does not hold exactly one step |
@@ -711,16 +729,14 @@ stored position.
   endpoints; `force` on `load_schema`.
 - `graphql/mutations/schema_change.py` (new): `SchemaChangeStagedImpactCalculate`,
   `SchemaChangeStagedApply`, `SchemaChangeStagedDiscard`, registered in `graphql/schema.py`.
-- `graphql/mutations/branch.py::BranchMerge`, `graphql/mutations/proposed_change.py::ProposedChangeMerge`,
-  and the four mutations of `graphql/mutations/schema.py`: the argument `force`. The two merge
-  mutations pass it to their flow.
-- `graphql/mutations/proposed_change.py::InfrahubProposedChangeMutation.mutate_update`:
-  `refuse_proposed_change_update_to_merged` when the state changes to `merged`, and `force` false
-  passed to the merge flow.
-- The flows `graphql/mutations/tasks.py::merge_branch_mutation`,
-  `proposed_change/tasks.py::merge_proposed_change` and `core/branch/tasks.py::merge_branch`: a
-  parameter `force: bool = False`, passed down to `merge_branch`, which calls the guard again under
-  the global merge lock.
+- The four mutations of `graphql/mutations/schema.py`: the argument `force`.
+- `graphql/mutations/branch.py::BranchMerge`: `refuse_branch_merge`, with no new argument.
+- `graphql/mutations/proposed_change.py::ProposedChangeMerge`, and
+  `InfrahubProposedChangeMutation.mutate_update` when the state changes to `merged`:
+  `refuse_proposed_change_merge`, with no new argument.
+- `core/branch/tasks.py::merge_branch`: `refuse_branch_merge` under the global merge lock. The flows
+  `graphql/mutations/tasks.py::merge_branch_mutation` and
+  `proposed_change/tasks.py::merge_proposed_change` get no new parameter.
 - `graphql/middleware.py`: `SchemaChangeStagedDiscard` in `ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH`
   and `ALLOWED_MUTATIONS_DURING_MERGE`.
 - `graphql/types/schema_change.py`, `resolvers/schema_change.py`, `loaders/schema_change.py`: the

@@ -639,6 +639,21 @@ class StagedSchemaChangeNotFoundError(Error):
         super().__init__(self.message)
 
 
+class StagedSchemaChangeReplacedError(Error):
+    """A request named a schema change that is not the one staged on its branch, so it would act on a change its user did not review."""
+
+    HTTP_CODE: int = 409
+
+    def __init__(self, *, branch_name: str, schema_change_id: str) -> None:
+        self.branch_name = branch_name
+        self.schema_change_id = schema_change_id
+        self.message = (
+            f"The schema change '{schema_change_id}' is not the one staged on branch '{branch_name}'. "
+            "Read the staged schema change of the branch again, and review it before you apply or discard it."
+        )
+        super().__init__(self.message)
+
+
 class UnsubmittedImpactState(StrEnum):
     """What became of a running impact of a staged schema change after the submission of its calculation raised."""
 
@@ -666,6 +681,20 @@ def _unsubmitted_impact_state_sentence(impact_state: UnsubmittedImpactState) -> 
             )
         case _ as unreachable:
             assert_never(unreachable)
+
+
+class StagedSchemaChangeReplacedDuringRecalculationError(Error):
+    """A staging replaced the schema change staged on a branch while a recalculation of its impact ran, so the recalculation replaced nothing."""
+
+    HTTP_CODE: int = 409
+
+    def __init__(self, *, branch_name: str) -> None:
+        self.branch_name = branch_name
+        self.message = (
+            f"The schema change staged on branch '{branch_name}' was replaced while its impact was being recalculated, "
+            "so no impact was recalculated. Recalculate again to recalculate the impact of the schema change staged now."
+        )
+        super().__init__(self.message)
 
 
 class StagedImpactNotSubmittedError(Error):
@@ -768,6 +797,15 @@ class RebaseSchemaChangeRecordsError(ValidationError):
 
 class StagedSchemaChangeRefusedError(ValidationError):
     """A change to the schema of a branch, or a merge of the branch, was refused because a schema change is staged on it."""
+
+
+class StagedSchemaChangeApplyUnfinishedError(ValidationError):
+    """A request on the schema change staged on a branch was refused because an apply of it runs, or stopped with its worker."""
+
+
+@suppress_traceback_in_logs
+class StagedSchemaChangeNotAppliedError(ValidationError):
+    """The apply of the schema change staged on a branch was refused, or failed, before it changed the schema of the branch."""
 
 
 class DiffError(Error):

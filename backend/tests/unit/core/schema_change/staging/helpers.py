@@ -5,25 +5,38 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeSource, SchemaChangeStatus
+from infrahub.core.schema_change.factory import build_schema_replay_planner, build_staged_operation_checker
 from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.protocols import (
+    ApplyStateReader,
+    BranchRegistrySchemaReader,
     BranchSchemaStateReader,
     BranchStateReader,
+    BranchWriteChecker,
     DataChangeChecker,
+    ImpactCalculator,
     ImpactRecordKindReader,
     MigrationCounter,
     SchemaChangeStepPlanner,
+    StagedApplyAnnouncer,
+    StagedApplyStore,
     StagedImpactStore,
     StagedOperationFitChecker,
+    StagedSchemaChangeDiscardStore,
     StagedSchemaChangeReader,
     StagedSchemaChangeWriter,
     StagingCandidateReader,
     StepValidator,
 )
 from infrahub.core.schema_change.repository import StagedSchemaChangeState
+from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
+from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
+from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
+from infrahub.core.schema_change.version_resolver import AppliedVersionReader
 from infrahub.lock import InfrahubLock, InfrahubLockRegistry
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.workflow import ContextRecordingWorkflow
+from tests.unit.core.schema_change.helpers import RELEASE_TIMEOUT_SECONDS
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -32,7 +45,7 @@ if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
     from infrahub.core.migrations.query.selection import MigrationKindCount
-    from infrahub.core.models import SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
+    from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.path import SchemaPath
     from infrahub.core.schema import SchemaRoot
     from infrahub.core.schema.cleared_fields import SchemaFieldClears
@@ -44,9 +57,13 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.schema_change.repository import (
+        AppliedSchemaChangeVersion,
         StagedSchemaChange,
+        StartedApply,
     )
+    from infrahub.core.schema_change.staging.apply_state import StagedApplyState
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
+    from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
     from infrahub.core.schema_change.staging.stager import StagingCandidate
@@ -377,6 +394,71 @@ class FixedStagedSchemaChangeReader(StagedSchemaChangeReader):
         return self.staged.get(branch)
 
 
+class SequencedStagedSchemaChangeReader(StagedSchemaChangeReader):
+    """Returns the staged schema changes it was built with, one for each read in their order, then the last one again.
+
+    A none in the sequence is a read that finds no staged schema change. It sets `read` at the first read.
+    """
+
+    def __init__(self, *, sequence: Sequence[StagedSchemaChangeState | None]) -> None:
+        self.sequence = list(sequence)
+        self.nbr_reads = 0
+        self.read = asyncio.Event()
+
+    async def get_staged_schema_change(self, *, branch: str) -> StagedSchemaChangeState | None:
+        staged = self.sequence[min(self.nbr_reads, len(self.sequence) - 1)]
+        self.nbr_reads += 1
+        self.read.set()
+        return staged
+
+
+@dataclass(frozen=True)
+class ApplyStateReadCall:
+    branch: str
+    running_apply_started_at: Timestamp | None
+    now: Timestamp
+
+
+class FixedApplyStateReader(ApplyStateReader):
+    """Returns the state it was built with for every read, and keeps each read."""
+
+    def __init__(self, *, state: StagedApplyState) -> None:
+        self.state = state
+        self.calls: list[ApplyStateReadCall] = []
+
+    async def read(
+        self, *, branch: str, running_apply_started_at: Timestamp | None, now: Timestamp
+    ) -> StagedApplyState:
+        self.calls.append(ApplyStateReadCall(branch=branch, running_apply_started_at=running_apply_started_at, now=now))
+        return self.state
+
+
+class SteppingClock:
+    """Returns `start`, then a time `step_seconds` later at each call, so each reader of the clock gets a later time."""
+
+    def __init__(self, *, start: Timestamp, step_seconds: int) -> None:
+        self.start = start
+        self.step_seconds = step_seconds
+        self.times: list[Timestamp] = []
+
+    def __call__(self) -> Timestamp:
+        time = self.start.add(seconds=self.step_seconds * len(self.times))
+        self.times.append(time)
+        return time
+
+
+class RecordingDiscardStore(StagedSchemaChangeDiscardStore):
+    """Returns whether it deletes, as it was built, for each discard, and keeps the branch and the ID of each one."""
+
+    def __init__(self, *, deletes: bool) -> None:
+        self.deletes = deletes
+        self.discards: list[tuple[str, str]] = []
+
+    async def discard_staged_schema_change(self, *, branch: str, schema_change_id: str) -> bool:
+        self.discards.append((branch, schema_change_id))
+        return self.deletes
+
+
 class PausingStagedSchemaChangeReader(StagedSchemaChangeReader):
     """Awaits the pause it was built with before it answers that the branch has no staged schema change."""
 
@@ -397,15 +479,18 @@ class StagingCall:
 
 
 class RecordingStagedSchemaChangeWriter(StagedSchemaChangeWriter):
-    """Returns the staged schema change it was built with for each staging, and keeps each staging."""
+    """Returns the staged schema change it was built with for each staging, and keeps each staging.
 
-    def __init__(self, *, staged: StagedSchemaChange) -> None:
+    Built with none, it answers each staging as a statement that found a running apply and stored nothing.
+    """
+
+    def __init__(self, *, staged: StagedSchemaChange | None) -> None:
         self.staged = staged
         self.calls: list[StagingCall] = []
 
     async def stage_schema_change(
         self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
-    ) -> StagedSchemaChange:
+    ) -> StagedSchemaChange | None:
         self.calls.append(StagingCall(branch=branch, operations=tuple(operations), at=at, user_id=user_id))
         return self.staged
 
@@ -416,14 +501,14 @@ class HeldStagedSchemaChangeWriter(RecordingStagedSchemaChangeWriter):
     `waiting` is set once a staging waits.
     """
 
-    def __init__(self, *, staged: StagedSchemaChange) -> None:
+    def __init__(self, *, staged: StagedSchemaChange | None) -> None:
         super().__init__(staged=staged)
         self.waiting = asyncio.Event()
         self.release = asyncio.Event()
 
     async def stage_schema_change(
         self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
-    ) -> StagedSchemaChange:
+    ) -> StagedSchemaChange | None:
         self.waiting.set()
         await self.release.wait()
         return await super().stage_schema_change(branch=branch, operations=operations, at=at, user_id=user_id)
@@ -438,25 +523,36 @@ class CandidateReadCall:
 
 
 class FixedStagingCandidateReader(StagingCandidateReader):
-    """Returns the reading it was built with for each read, and keeps each read."""
+    """Returns the branch and the reading it was built with, and keeps the name of each branch read and each build.
 
-    def __init__(self, *, reading: StagingCandidate) -> None:
+    With a candidate error, a build raises it instead of returning the reading.
+    """
+
+    def __init__(self, *, reading: StagingCandidate, candidate_error: Exception | None = None) -> None:
         self.reading = reading
+        self.candidate_error = candidate_error
+        self.branch_reads: list[str] = []
         self.calls: list[CandidateReadCall] = []
 
-    async def read(
+    async def read_branch(self, *, branch_name: str) -> Branch:
+        self.branch_reads.append(branch_name)
+        return self.reading.branch
+
+    async def build_candidate(
         self,
         *,
-        branch_name: str,
+        branch: Branch,
         schemas: Sequence[SchemaRoot],
         clears: SchemaFieldClears,
         file_clears: Sequence[SchemaFieldClears],
     ) -> StagingCandidate:
         self.calls.append(
             CandidateReadCall(
-                branch_name=branch_name, schemas=tuple(schemas), clears=clears, file_clears=tuple(file_clears)
+                branch_name=branch.name, schemas=tuple(schemas), clears=clears, file_clears=tuple(file_clears)
             )
         )
+        if self.candidate_error is not None:
+            raise self.candidate_error
         return self.reading
 
 
@@ -507,7 +603,7 @@ class FixedBranchReader(BranchStateReader):
         return self.branches[name]
 
 
-class FixedBranchSchemaReader(BranchSchemaStateReader):
+class FixedBranchSchemaReader(BranchSchemaStateReader, BranchRegistrySchemaReader):
     """Returns the branch, the schema and the hash it was built with for each branch, by name.
 
     With an error, it raises it instead.
@@ -525,6 +621,10 @@ class FixedBranchSchemaReader(BranchSchemaStateReader):
         if self.error is not None:
             raise self.error
         return self.states[branch_name]
+
+    async def refresh_registry(self, *, branch_name: str) -> SchemaBranch:
+        self.journal.append(READ_SCHEMA)
+        return self.states[branch_name].schema
 
 
 class AcquireFailingLock(InfrahubLock):
@@ -547,6 +647,29 @@ class AcquireFailingLockRegistry(InfrahubLockRegistry):
 
     def _create_lock(self, name: str, in_multi: bool, metrics: bool, ttl: int | None, renew: bool) -> InfrahubLock:
         return AcquireFailingLock(name=name, ttl=ttl, renew=renew, error=self.error)
+
+
+class LockingBranchSchemaReader(BranchSchemaStateReader):
+    """Returns the schema it was built with for each branch under the schema lock of this process, as a reload does.
+
+    With a gate, it sets `started` and waits for `released` before it takes the lock.
+    """
+
+    def __init__(
+        self, *, states: Mapping[str, BranchSchemaState], lock_registry: InfrahubLockRegistry, is_gated: bool
+    ) -> None:
+        self.states = dict(states)
+        self.lock_registry = lock_registry
+        self.is_gated = is_gated
+        self.started = asyncio.Event()
+        self.released = asyncio.Event()
+
+    async def read(self, *, branch_name: str) -> BranchSchemaState:
+        if self.is_gated:
+            self.started.set()
+            await asyncio.wait_for(self.released.wait(), timeout=RELEASE_TIMEOUT_SECONDS)
+        async with self.lock_registry.local_schema_lock():
+            return self.states[branch_name]
 
 
 class RaisingOperationChecker(StagedOperationFitChecker):
@@ -614,6 +737,272 @@ class CandidateDroppingStepPlanner(SchemaChangeStepPlanner):
         return tuple(replace(step, candidate=None, origin_schema=None, checked=False) for step in steps)
 
 
+CALCULATE_IMPACT = "calculate_impact"
+CHECK_BRANCH_STATUS = "check_branch_status"
+APPLY_START = "apply_start"
+APPLY_REFUSE = "apply_refuse"
+APPLY_START_UPDATE = "apply_start_update"
+APPLY_RESOLVE_VERSION = "apply_resolve_version"
+APPLY_COMPLETE = "apply_complete"
+APPLY_FAIL = "apply_fail"
+ANNOUNCE_APPLIED = "announce_applied"
+
+
+class FixedBranchWriteChecker(BranchWriteChecker):
+    """Accepts every branch, or raises the error it was built with."""
+
+    def __init__(self, *, journal: list[str], error: Exception | None = None) -> None:
+        self.journal = journal
+        self.error = error
+
+    async def check(self, branch: Branch) -> None:
+        self.journal.append(CHECK_BRANCH_STATUS)
+        if self.error is not None:
+            raise self.error
+
+
+@dataclass(frozen=True)
+class ImpactCalculationCall:
+    branch_name: str
+    impact_id: str
+    task_id: str
+
+
+class FixedImpactCalculator(ImpactCalculator):
+    """Returns the outcome it was built with, or raises the error it was built with, and keeps each call.
+
+    With a gate, it sets `started` and waits for `released` before it returns.
+    """
+
+    def __init__(
+        self,
+        *,
+        outcome: StagedImpactOutcome,
+        journal: list[str],
+        error: Exception | None = None,
+        is_gated: bool = False,
+    ) -> None:
+        self.outcome = outcome
+        self.journal = journal
+        self.error = error
+        self.is_gated = is_gated
+        self.started = asyncio.Event()
+        self.released = asyncio.Event()
+        self.calls: list[ImpactCalculationCall] = []
+
+    async def calculate(self, *, branch_name: str, impact_id: str, task_id: str) -> StagedImpactOutcome:
+        self.journal.append(CALCULATE_IMPACT)
+        self.calls.append(ImpactCalculationCall(branch_name=branch_name, impact_id=impact_id, task_id=task_id))
+        if self.is_gated:
+            self.started.set()
+            await asyncio.wait_for(self.released.wait(), timeout=RELEASE_TIMEOUT_SECONDS)
+        if self.error is not None:
+            raise self.error
+        return self.outcome
+
+
+@dataclass(frozen=True)
+class ApplyStartCall:
+    schema_change_id: str
+    branch: str
+    at: Timestamp
+    branch_schema_changed_at: Timestamp | None
+    user_id: str
+
+
+@dataclass(frozen=True)
+class ApplyRefuseCall:
+    application_id: str
+    text: str
+    user_id: str
+
+
+@dataclass(frozen=True)
+class ApplyStartUpdateCall:
+    application_id: str
+    at: Timestamp
+
+
+@dataclass(frozen=True)
+class ApplyCompleteCall:
+    application_id: str
+    version: int
+    parent_id: str | None
+    applied_at: Timestamp
+    user_id: str
+
+
+@dataclass(frozen=True)
+class ApplyFailCall:
+    application_id: str
+    error: str
+    user_id: str
+
+
+type ApplyEndCall = ApplyRefuseCall | ApplyCompleteCall | ApplyFailCall
+"""A call that ends the application of an apply."""
+
+type ApplyStoreCall = ApplyStartCall | ApplyStartUpdateCall | ApplyEndCall
+
+
+@dataclass(frozen=True)
+class ApplyStoreErrors:
+    """The error that each write of an apply store raises; none for a write that raises nothing."""
+
+    refusal: Exception | None = None
+    update_start: Exception | None = None
+    completion: Exception | None = None
+    failure: Exception | None = None
+
+
+@dataclass(frozen=True)
+class ApplyStoreProgress:
+    """How far the writes of an apply store let an apply go."""
+
+    is_start_gated: bool = False
+    """Whether the start sets `start_entered` and waits for `start_released` before it returns."""
+
+    is_update_started: bool = True
+    """Whether the start of the update writes; when false, it returns false as for an application that is no longer running."""
+
+    is_end_recorded: bool = True
+    """Whether a refusal, a completion or a failure writes; when false, it returns false as for an application that is no longer running."""
+
+
+class RecordingStagedApplyStore(StagedApplyStore):
+    """Keeps each write, and returns the started apply it was built with.
+
+    Without a started apply, the start returns none. With an error for a refusal, a start of the update, a completion
+    or a failure, that write raises it after it is kept. The progress sets whether the start waits, and whether the
+    start of the update and the writes that end the application write.
+    """
+
+    def __init__(
+        self,
+        *,
+        started: StartedApply | None,
+        journal: list[str],
+        errors: ApplyStoreErrors | None = None,
+        progress: ApplyStoreProgress | None = None,
+    ) -> None:
+        self.started = started
+        self.progress = ApplyStoreProgress() if progress is None else progress
+        self.journal = journal
+        self.errors = ApplyStoreErrors() if errors is None else errors
+        self.start_entered = asyncio.Event()
+        self.start_released = asyncio.Event()
+        self.calls: list[ApplyStoreCall] = []
+
+    def _keep(self, method: str, call: ApplyStoreCall) -> None:
+        self.journal.append(method)
+        self.calls.append(call)
+
+    async def start_staged_apply(
+        self,
+        *,
+        schema_change_id: str,
+        branch: str,
+        at: Timestamp,
+        branch_schema_changed_at: Timestamp | None,
+        user_id: str,
+    ) -> StartedApply | None:
+        self._keep(
+            APPLY_START,
+            ApplyStartCall(
+                schema_change_id=schema_change_id,
+                branch=branch,
+                at=at,
+                branch_schema_changed_at=branch_schema_changed_at,
+                user_id=user_id,
+            ),
+        )
+        if self.progress.is_start_gated:
+            self.start_entered.set()
+            await asyncio.wait_for(self.start_released.wait(), timeout=RELEASE_TIMEOUT_SECONDS)
+        return self.started
+
+    async def set_staged_apply_update_at(self, *, application_id: str, at: Timestamp) -> bool:
+        self._keep(APPLY_START_UPDATE, ApplyStartUpdateCall(application_id=application_id, at=at))
+        if self.errors.update_start is not None:
+            raise self.errors.update_start
+        return self.progress.is_update_started
+
+    async def mark_staged_applied(
+        self, *, application_id: str, version: int, parent_id: str | None, applied_at: Timestamp, user_id: str
+    ) -> bool:
+        self._keep(
+            APPLY_COMPLETE,
+            ApplyCompleteCall(
+                application_id=application_id,
+                version=version,
+                parent_id=parent_id,
+                applied_at=applied_at,
+                user_id=user_id,
+            ),
+        )
+        if self.errors.completion is not None:
+            raise self.errors.completion
+        return self.progress.is_end_recorded
+
+    async def mark_staged_refused(self, *, application_id: str, text: str, user_id: str) -> bool:
+        self._keep(APPLY_REFUSE, ApplyRefuseCall(application_id=application_id, text=text, user_id=user_id))
+        if self.errors.refusal is not None:
+            raise self.errors.refusal
+        return self.progress.is_end_recorded
+
+    async def mark_staged_failed(self, *, application_id: str, error: str, user_id: str) -> bool:
+        self._keep(APPLY_FAIL, ApplyFailCall(application_id=application_id, error=error, user_id=user_id))
+        if self.errors.failure is not None:
+            raise self.errors.failure
+        return self.progress.is_end_recorded
+
+
+class FixedAppliedVersionReader(AppliedVersionReader):
+    """Returns the highest applied version it was built with for every branch, and journals each read."""
+
+    def __init__(self, *, highest: AppliedSchemaChangeVersion | None, journal: list[str]) -> None:
+        self.highest = highest
+        self.journal = journal
+
+    async def get_highest_applied_version(self, *, branch: str) -> AppliedSchemaChangeVersion | None:
+        self.journal.append(APPLY_RESOLVE_VERSION)
+        return self.highest
+
+    async def get_highest_applied_version_at(self, *, branch: str, at: Timestamp) -> AppliedSchemaChangeVersion | None:
+        return None
+
+
+@dataclass(frozen=True)
+class AppliedAnnouncement:
+    branch: Branch
+    schema_change_id: str
+    version: int
+    diff: SchemaDiff
+    context: InfrahubContext
+
+
+class RecordingStagedApplyAnnouncer(StagedApplyAnnouncer):
+    """Keeps each apply it is told of."""
+
+    def __init__(self, *, journal: list[str], error: Exception | None = None) -> None:
+        self.journal = journal
+        self.error = error
+        self.announcements: list[AppliedAnnouncement] = []
+
+    async def announce_applied(
+        self, *, branch: Branch, schema_change_id: str, version: int, diff: SchemaDiff, context: InfrahubContext
+    ) -> None:
+        self.journal.append(ANNOUNCE_APPLIED)
+        self.announcements.append(
+            AppliedAnnouncement(
+                branch=branch, schema_change_id=schema_change_id, version=version, diff=diff, context=context
+            )
+        )
+        if self.error is not None:
+            raise self.error
+
+
+READ_STAGING_BRANCH = "read_staging_branch"
 READ_CANDIDATE = "read_candidate"
 STORE_STAGED_CHANGE = "store_staged_change"
 SEND_EVENT = "send_event"
@@ -621,22 +1010,26 @@ SUBMIT_CALCULATION = "submit_calculation"
 
 
 class CheckpointingStagingCandidateReader(FixedStagingCandidateReader):
-    """Marks each read on the lock timeline, then reads as its parent does."""
+    """Marks each branch read and each build on the lock timeline, then reads and builds as its parent does."""
 
     def __init__(self, *, reading: StagingCandidate, timeline: LockTimeline) -> None:
         super().__init__(reading=reading)
         self.timeline = timeline
 
-    async def read(
+    async def read_branch(self, *, branch_name: str) -> Branch:
+        self.timeline.checkpoint(READ_STAGING_BRANCH)
+        return await super().read_branch(branch_name=branch_name)
+
+    async def build_candidate(
         self,
         *,
-        branch_name: str,
+        branch: Branch,
         schemas: Sequence[SchemaRoot],
         clears: SchemaFieldClears,
         file_clears: Sequence[SchemaFieldClears],
     ) -> StagingCandidate:
         self.timeline.checkpoint(READ_CANDIDATE)
-        return await super().read(branch_name=branch_name, schemas=schemas, clears=clears, file_clears=file_clears)
+        return await super().build_candidate(branch=branch, schemas=schemas, clears=clears, file_clears=file_clears)
 
 
 class CheckpointingStagedSchemaChangeWriter(RecordingStagedSchemaChangeWriter):
@@ -648,7 +1041,7 @@ class CheckpointingStagedSchemaChangeWriter(RecordingStagedSchemaChangeWriter):
 
     async def stage_schema_change(
         self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
-    ) -> StagedSchemaChange:
+    ) -> StagedSchemaChange | None:
         self.timeline.checkpoint(STORE_STAGED_CHANGE)
         return await super().stage_schema_change(branch=branch, operations=operations, at=at, user_id=user_id)
 
@@ -684,3 +1077,45 @@ class CheckpointingWorkflow(ContextRecordingWorkflow):
         return await super().submit_workflow(
             workflow=workflow, context=context, parameters=parameters, tags=tags, priority=priority
         )
+
+
+@dataclass(frozen=True)
+class CalculatorCollaborators:
+    """The collaborators of a calculation that a test replaces; each one left out is the real one or a recording double."""
+
+    operation_checker: StagedOperationFitChecker | None = None
+    planner: SchemaChangeStepPlanner | None = None
+    validator: StepValidator | None = None
+    counter: MigrationCounter | None = None
+
+
+REAL_CALCULATOR_COLLABORATORS = CalculatorCollaborators()
+
+
+def build_staged_impact_calculator(
+    *,
+    impacts: StagedImpactStore,
+    schema_changes: StagedSchemaChangeReader,
+    schema_reader: BranchSchemaStateReader,
+    lock_registry: InfrahubLockRegistry,
+    collaborators: CalculatorCollaborators = REAL_CALCULATOR_COLLABORATORS,
+) -> StagedImpactCalculator:
+    """Return a calculator of the impact of a staged schema change, with the real checker, planner and builder unless replaced."""
+    return StagedImpactCalculator(
+        impacts=impacts,
+        schema_changes=schema_changes,
+        schema_reader=schema_reader,
+        operation_checker=build_staged_operation_checker()
+        if collaborators.operation_checker is None
+        else collaborators.operation_checker,
+        planner=build_schema_replay_planner() if collaborators.planner is None else collaborators.planner,
+        impact_builder=SchemaChangeImpactBuilder(
+            dependency_detector=MigrationCountDependencyDetector(),
+            validation_runner=RecordingStepValidator() if collaborators.validator is None else collaborators.validator,
+            migration_counter=RecordingMigrationCounter() if collaborators.counter is None else collaborators.counter,
+        ),
+        lock_registry=lock_registry,
+        lock_ttl_seconds=LOCK_TTL_SECONDS,
+        impact_check_interval_seconds=IMPACT_CHECK_INTERVAL_SECONDS,
+        default_branch_name=DEFAULT_BRANCH_NAME,
+    )

@@ -74,7 +74,7 @@ infrahubctl schema check <path to schema file or a directory> [--branch <branch_
 
 The `check` command returns a summary of the changes that would be applied if the schema were loaded. No changes are made to the database.
 
-To store a schema change on a branch without applying it, and to view the number of objects each migration would change, [stage the schema change](./stage-a-schema-change.mdx). While a schema change is staged on a branch, Infrahub refuses a schema load that changes the schema of that branch unless the load is forced; see [Actions refused while a schema change is staged](./stage-a-schema-change.mdx#actions-refused-while-a-schema-change-is-staged).
+To store a schema change on a branch without applying it, and to view the number of objects each migration would change, [stage the schema change](./stage-a-schema-change.mdx), and [apply it](./stage-a-schema-change.mdx#apply-the-staged-schema-change) once you have reviewed it. While a schema change is staged on a branch, Infrahub refuses a schema load that changes the schema of that branch unless the load is forced; see [Actions refused while a schema change is staged](./stage-a-schema-change.mdx#actions-refused-while-a-schema-change-is-staged).
 
 ### Find the change that caused a failed validation
 

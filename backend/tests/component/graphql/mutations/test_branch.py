@@ -29,6 +29,7 @@ from infrahub.workers.dependencies import build_cache, build_component, build_da
 from tests.adapters.cache import MemoryCache
 from tests.adapters.message_bus import BusRecorder
 from tests.adapters.workflow import WorkflowRecorder
+from tests.component.core.schema_change.staging.helpers import seed_stopped_apply
 from tests.helpers.component import build_worker_component
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.graphql import graphql, graphql_mutation
@@ -458,7 +459,9 @@ async def local_services(db: InfrahubDatabase, dependency_provider: Provider) ->
         override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
         override_workflow(workflow, dependency_provider=dependency_provider),
     ):
-        yield await InfrahubServices.new(message_bus=message_bus, database=db, workflow=workflow, cache=cache)
+        yield await InfrahubServices.new(
+            message_bus=message_bus, database=db, workflow=workflow, cache=cache, component=component
+        )
 
 
 async def test_branch_delete(
@@ -521,6 +524,31 @@ async def test_branch_delete_merge_failed_rejected(
     # The guard raises before the delete workflow runs, so the branch is left intact for recovery.
     reloaded = await Branch.get_by_name(db=db, name=failed_branch.name)
     assert reloaded.status == BranchStatus.MERGE_FAILED
+
+
+async def test_branch_delete_is_refused_while_an_apply_of_its_staged_schema_change_stopped(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    session_admin: AccountSession,
+    local_services: InfrahubServices,
+) -> None:
+    seeded = await seed_stopped_apply(db=db, cache=local_services.cache, branch_name="stopped-apply", lock_holder=None)
+
+    result = await graphql_mutation(
+        query='mutation { BranchDelete(data: { name: "stopped-apply" }) { ok } }',
+        db=db,
+        branch=default_branch,
+        account_session=session_admin,
+        service=local_services,
+    )
+
+    assert result.errors
+    assert [error.message for error in result.errors] == [
+        "An apply of the schema change staged on branch 'stopped-apply' stopped before it ended, and no worker holds "
+        "its lock. Run 'infrahub recover apply stopped-apply --force' to roll it back."
+    ]
+    assert (await Branch.get_by_name(db=db, name=seeded.branch_name)).status == BranchStatus.OPEN
 
 
 @pytest.mark.parametrize("wait_until_completion", [True, False])

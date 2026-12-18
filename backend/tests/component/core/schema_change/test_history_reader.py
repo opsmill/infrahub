@@ -1344,6 +1344,7 @@ async def staged_changes_with_impacts(
     running = await build_schema_change_repository(db=db).stage_schema_change(
         branch=BRANCH_WITH_RUNNING_IMPACT, operations=operations, at=Timestamp(), user_id=STAGING_USER_ID
     )
+    assert running is not None
     return StagedChangesWithImpacts(staged=staged, other_staged=other_staged, running=running)
 
 

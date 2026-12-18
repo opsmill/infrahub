@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.candidate import SchemaCandidate
     from infrahub.core.schema_change.protocols import StagedSchemaChangeWriter, StagingCandidateReader
     from infrahub.core.schema_change.repository import StagedSchemaChange
+    from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
     from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter
     from infrahub.lock import InfrahubLockRegistry
     from infrahub.services.adapters.event import InfrahubEventService
@@ -54,18 +55,23 @@ class SchemaStageResult:
 
 
 class SchemaChangeStager:
-    """Stages the schema change of submitted schema files on a branch, sends its event and submits its calculation."""
+    """Stages the schema change of submitted schema files on a branch, sends its event and submits its calculation.
+
+    A staging is refused while an apply of the staged schema change runs, and after one stopped with its worker.
+    """
 
     def __init__(
         self,
         *,
         lock_registry: InfrahubLockRegistry,
+        apply_gate: StagedApplyGate,
         candidate_reader: StagingCandidateReader,
         schema_changes: StagedSchemaChangeWriter,
         event_service: InfrahubEventService,
         submitter: StagedImpactCalculationSubmitter,
     ) -> None:
         self.lock_registry = lock_registry
+        self.apply_gate = apply_gate
         self.candidate_reader = candidate_reader
         self.schema_changes = schema_changes
         self.event_service = event_service
@@ -92,6 +98,8 @@ class SchemaChangeStager:
         the database stored always has its event sent and its calculation submitted.
 
         Raises:
+            StagedSchemaChangeApplyUnfinishedError: When an apply of the staged schema change runs, or stopped with
+                its worker; nothing is staged.
             SchemaChangeWithoutOperationError: When the files change the schema of the branch but their changes gave
                 no operation; nothing is staged.
             ValidationError: When the branch does not accept writes once the global schema lock is held.
@@ -106,6 +114,8 @@ class SchemaChangeStager:
             CancelledError: When the caller is cancelled, once the staging ended.
 
         """
+        # An apply holds the global schema lock until it ends, and a stopped one holds it until the deadlock cleanup.
+        await self.apply_gate.refuse_unfinished_apply(branch_name=branch_name)
         # The lock is taken and released in the task that survives a cancellation, because the lock belongs to the
         # task that took it.
         return await finish_despite_cancellation(
@@ -133,8 +143,11 @@ class SchemaChangeStager:
         request_id: str,
     ) -> SchemaStageResult:
         async with self.lock_registry.global_schema_lock():
-            reading = await self.candidate_reader.read(
-                branch_name=branch_name, schemas=schemas, clears=clears, file_clears=file_clears
+            branch = await self.candidate_reader.read_branch(branch_name=branch_name)
+            # An apply that started while this request waited for the lock is refused before the files are checked.
+            await self.apply_gate.refuse_unfinished_apply(branch_name=branch.name)
+            reading = await self.candidate_reader.build_candidate(
+                branch=branch, schemas=schemas, clears=clears, file_clears=file_clears
             )
             candidate = reading.candidate
             diff = candidate.validation.diff
@@ -146,6 +159,8 @@ class SchemaChangeStager:
             staged = await self.schema_changes.stage_schema_change(
                 branch=reading.branch.name, operations=candidate.operations, at=Timestamp(), user_id=account_id
             )
+            if staged is None:
+                await self.apply_gate.refuse_apply_found_running(branch_name=reading.branch.name)
 
         task_id = await self._announce_and_submit(
             branch=reading.branch, staged=staged, account_id=account_id, context=context, request_id=request_id
