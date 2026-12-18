@@ -42,12 +42,12 @@ export interface ViewerClock {
 
 interface LicenseStatusBadge {
   label: string;
-  tone: "neutral" | "warning";
+  tone: "warning" | "danger";
 }
 
 interface LicenseStateTag {
   label: string;
-  tone: "success" | "warning" | "neutral";
+  tone: "success" | "danger" | "neutral";
   note: string | null;
 }
 
@@ -69,11 +69,11 @@ export function licenseStatusBadge(
       }
       return {
         label: daysLeft === 0 ? "Ends today" : `${dayCount(daysLeft)} left`,
-        tone: "neutral",
+        tone: "warning",
       };
     }
     case "invalid":
-      return { label: statusText(license), tone: "warning" };
+      return { label: statusText(license), tone: "danger" };
     default:
       return null;
   }
@@ -87,7 +87,7 @@ export function licenseStateTag(license: LicenseInfo): LicenseStateTag {
     case "valid":
       return { label, tone: "success", note };
     case "invalid":
-      return { label, tone: "warning", note };
+      return { label, tone: "danger", note };
     default:
       return { label, tone: "neutral", note };
   }

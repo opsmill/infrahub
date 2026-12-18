@@ -37,10 +37,10 @@ function timingOf(license: LicenseInfo, clock: ViewerClock) {
 }
 
 describe("licenseStatusBadge", () => {
-  test("gives the days left while the license is valid, counted in calendar days", () => {
+  test("gives a warning badge with the days left while the license is valid, counted in calendar days", () => {
     expect(licenseStatusBadge(generateEvaluation(), clockAt("2026-12-04T09:30:00Z"))).toEqual({
       label: "27 days left",
-      tone: "neutral",
+      tone: "warning",
     });
   });
 
@@ -60,14 +60,14 @@ describe("licenseStatusBadge", () => {
     expect(licenseStatusBadge(generateLicensed(), clockAt(ENDS_AT))).toBeNull();
   });
 
-  test("gives a warning badge that says the evaluation expired, whatever the label of the API", () => {
+  test("gives a danger badge that says the evaluation expired, whatever the label of the API", () => {
     expect(licenseStatusBadge(generateEndedEvaluation(), clockAt("2027-01-04T09:30:00Z"))).toEqual({
       label: "Evaluation expired",
-      tone: "warning",
+      tone: "danger",
     });
   });
 
-  test("gives a warning badge with the label of the situation when another license is not valid", () => {
+  test("gives a danger badge with the label of the situation when another license is not valid", () => {
     expect(
       licenseStatusBadge(
         generateLicenseInfo({
@@ -81,11 +81,11 @@ describe("licenseStatusBadge", () => {
       )
     ).toEqual({
       label: "License expired",
-      tone: "warning",
+      tone: "danger",
     });
   });
 
-  test("gives a warning badge with a generic text when the API returns no label", () => {
+  test("gives a danger badge with a generic text when the API returns no label", () => {
     expect(
       licenseStatusBadge(generateLicenseInfo({ status: "invalid", label: null }), clockAt(ENDS_AT))
         ?.label
@@ -102,7 +102,7 @@ describe("licenseStatusBadge", () => {
 describe("licenseStateTag", () => {
   test.each([
     { license: generateEvaluation(), label: "Evaluation", tone: "success" },
-    { license: generateEndedEvaluation(), label: "Evaluation expired", tone: "warning" },
+    { license: generateEndedEvaluation(), label: "Evaluation expired", tone: "danger" },
     { license: generateLicensed(), label: "Licensed", tone: "success" },
     { license: generateLicenseInfo(), label: "Not required", tone: "neutral" },
     {

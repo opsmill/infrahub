@@ -20,7 +20,7 @@ const LICENSE_AGREEMENT_URL = "https://opsmill.com/legal";
 
 const TONE_VARIANT = {
   success: "green",
-  warning: "warning",
+  danger: "red",
   neutral: "gray",
 } as const;
 
