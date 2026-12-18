@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import time
 import uuid
 from pathlib import Path
@@ -28,6 +29,22 @@ if TYPE_CHECKING:
 _DOCS_MEDIA_DIR = Path(__file__).resolve().parents[2] / "docs" / "docs" / "media"
 
 _RESPONSE_DELAY = int(os.environ.get("INFRAHUB_TESTING_RESPONSE_DELAY") or "0")
+
+_TASK_FINAL_STATES = {"COMPLETED", "FAILED", "CRASHED", "CANCELLED"}
+# The link keeps the page's branch query parameter after the task id.
+_TASK_HREF = re.compile(r"/tasks/([0-9a-f-]+)(?:\?|$)")
+
+_TASK_STATE_QUERY = """
+query TaskState($id: String!) {
+  InfrahubTask(ids: [$id]) {
+    edges {
+      node {
+        state
+      }
+    }
+  }
+}
+"""
 
 
 class Deadline:
@@ -86,8 +103,13 @@ async def save_screenshot_for_docs(page: Page, filename: str) -> None:
     # The flip re-renders every theme consumer (diagrams and the sandbox rebuild whole subtrees),
     # so settle the network and let two frames paint before capturing.
     await page.wait_for_load_state("networkidle")
-    await page.evaluate("() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    await wait_for_two_frames(page)
     await page.screenshot(path=str(_DOCS_MEDIA_DIR / f"{filename}.png"), animations="disabled")
+
+
+async def wait_for_two_frames(page: Page) -> None:
+    """Wait until the page has painted twice, so the renders and effects that pending updates start have run."""
+    await page.evaluate("() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
 
 
 def graphql_operation(name: str) -> Callable[[Response], bool]:
@@ -109,8 +131,9 @@ async def open_actions_menu(page: Page, after_operation: str | None = None) -> N
     if after_operation is None:
         await menu_button.click()
     else:
-        async with page.expect_response(graphql_operation(after_operation)):
+        async with page.expect_response(graphql_operation(after_operation)) as response_info:
             await menu_button.click()
+        await (await response_info.value).finished()
     await expect(page.get_by_role("menuitem", name="Copy ID")).to_be_visible()
 
 
@@ -232,3 +255,26 @@ async def wait_for_new_runs(
         if all(after.get(key) and after.get(key) != before.get(key) for key in keys):
             return after
         await deadline.tick(pause=2)
+
+
+async def read_task_id(link: Locator) -> str:
+    """Return the ID of the task that the task link of a run notification opens."""
+    await expect(link).to_have_attribute("href", _TASK_HREF)
+    match = _TASK_HREF.search(await link.get_attribute("href") or "")
+    assert match is not None
+    return match.group(1)
+
+
+async def wait_for_task_end(client: InfrahubClient, task_id: str) -> str:
+    """Wait until the task reaches a final state and return that state."""
+    deadline = Deadline(f"task {task_id} to end")
+    while (state := await _read_task_state(client, task_id)) not in _TASK_FINAL_STATES:
+        await deadline.tick(pause=2)
+    return state
+
+
+async def _read_task_state(client: InfrahubClient, task_id: str) -> str:
+    response = await client.execute_graphql(
+        query=_TASK_STATE_QUERY, variables={"id": task_id}, tracker="query-task-state"
+    )
+    return response["InfrahubTask"]["edges"][0]["node"]["state"]

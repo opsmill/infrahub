@@ -14,7 +14,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 from constants import BACKBONE_LINK_REDUNDANCY_DEFINITION, CHECK_DEVICE_DEFINITION, CHECK_DEVICE_TARGET_GROUP
-from helpers import generate_random_branch_name, get_check_last_runs, get_group_member_ids, wait_for_new_runs
+from helpers import (
+    generate_random_branch_name,
+    get_check_last_runs,
+    get_group_member_ids,
+    read_task_id,
+    wait_for_new_runs,
+    wait_for_task_end,
+)
 from playwright.async_api import expect
 
 pytestmark = pytest.mark.shard_branches_repo
@@ -62,6 +69,8 @@ class TestCheckDefinitionRun:
     ) -> None:
         member_ids = await get_group_member_ids(infrahub_client, CHECK_DEVICE_TARGET_GROUP, branch)
         selected_ids = tuple(member_ids[name] for name in SELECTED_MEMBERS)
+        unselected_ids = set(member_ids.values()) - set(selected_ids)
+        assert unselected_ids, f"The group {CHECK_DEVICE_TARGET_GROUP} has no member other than {SELECTED_MEMBERS}"
         before = await get_check_last_runs(infrahub_client, CHECK_DEVICE_DEFINITION, branch)
         await open_check_definition(admin_page, infrahub_client, CHECK_DEVICE_DEFINITION, branch)
 
@@ -73,8 +82,9 @@ class TestCheckDefinitionRun:
         await admin_page.get_by_role("button", name="Run check").click()
 
         await expect(admin_page.get_by_text(f"Check {CHECK_DEVICE_DEFINITION} started.")).to_be_visible()
+        task_id = await read_task_id(admin_page.get_by_role("link", name="View task details"))
+        assert await wait_for_task_end(infrahub_client, task_id) == "COMPLETED"
         after = await wait_for_new_runs(infrahub_client, CHECK_DEVICE_DEFINITION, branch, before, selected_ids)
-        unselected_ids = set(member_ids.values()) - set(selected_ids)
         assert {member_id: after.get(member_id) for member_id in unselected_ids} == {
             member_id: before.get(member_id) for member_id in unselected_ids
         }
@@ -89,7 +99,8 @@ class TestCheckDefinitionRun:
 
         await expect(admin_page.get_by_text(f"Check {BACKBONE_LINK_REDUNDANCY_DEFINITION} started.")).to_be_visible()
         await expect(admin_page.get_by_role("menuitem", name="All targets")).to_have_count(0)
-        await wait_for_new_runs(infrahub_client, BACKBONE_LINK_REDUNDANCY_DEFINITION, branch, before, (None,))
+        after = await wait_for_new_runs(infrahub_client, BACKBONE_LINK_REDUNDANCY_DEFINITION, branch, before, (None,))
+        assert list(after) == [None]
 
     async def test_run_disabled_for_read_only_account(
         self, read_only_page: Page, infrahub_client: InfrahubClient, branch: str

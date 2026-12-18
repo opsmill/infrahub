@@ -11,11 +11,11 @@ Generators run only on throwaway branches so main keeps no generator instance.
 from __future__ import annotations
 
 import contextlib
-import re
 from typing import TYPE_CHECKING
 
 import pytest
-from helpers import Deadline, generate_random_branch_name, open_actions_menu
+from constants import UPSTREAM_INTERFACES_GENERATOR, UPSTREAM_INTERFACES_GROUP
+from helpers import generate_random_branch_name, open_actions_menu, read_task_id, wait_for_task_end
 from playwright.async_api import expect
 
 pytestmark = pytest.mark.shard_branches_repo
@@ -30,39 +30,7 @@ if TYPE_CHECKING:
 DEVICE_NAME = "atl1-edge1"
 MEMBER_INTERFACE = "Ethernet5"
 NON_MEMBER_INTERFACE = "Ethernet7"
-TARGET_GROUP = "upstream_interfaces"
-GENERATOR_NAME = "update_upstream_interfaces_description"
-RUN_ITEM = f"Run {GENERATOR_NAME}"
-
-TASK_FINAL_STATES = {"COMPLETED", "FAILED", "CRASHED", "CANCELLED"}
-# The link keeps the page's branch query parameter after the task id.
-TASK_HREF = re.compile(r"/tasks/([0-9a-f-]+)(?:\?|$)")
-
-TASK_STATE_QUERY = """
-query TaskState($id: String!) {
-  InfrahubTask(ids: [$id]) {
-    edges {
-      node {
-        state
-      }
-    }
-  }
-}
-"""
-
-
-async def read_task_state(client: InfrahubClient, task_id: str) -> str:
-    response = await client.execute_graphql(
-        query=TASK_STATE_QUERY, variables={"id": task_id}, tracker="query-task-state"
-    )
-    return response["InfrahubTask"]["edges"][0]["node"]["state"]
-
-
-async def wait_for_task_end(client: InfrahubClient, task_id: str) -> str:
-    deadline = Deadline(f"task {task_id} to end")
-    while (state := await read_task_state(client, task_id)) not in TASK_FINAL_STATES:
-        await deadline.tick(pause=2)
-    return state
+RUN_ITEM = f"Run {UPSTREAM_INTERFACES_GENERATOR}"
 
 
 async def get_interface_id(client: InfrahubClient, name: str, branch: str) -> str:
@@ -96,18 +64,13 @@ class TestObjectDetailsGenerators:
         await admin_page.get_by_role("menuitem", name=RUN_ITEM).click()
 
         await expect(
-            admin_page.get_by_text(f"Generator {GENERATOR_NAME} started for {MEMBER_INTERFACE}.")
+            admin_page.get_by_text(f"Generator {UPSTREAM_INTERFACES_GENERATOR} started for {MEMBER_INTERFACE}.")
         ).to_be_visible()
-        task_link = admin_page.get_by_role("link", name="View task")
-        await expect(task_link).to_have_attribute("href", TASK_HREF)
-        href = await task_link.get_attribute("href")
-        match = TASK_HREF.search(href or "")
-        assert match is not None
-        task_id = match.group(1)
+        task_id = await read_task_id(admin_page.get_by_role("link", name="View task"))
 
         assert await wait_for_task_end(infrahub_client, task_id) == "COMPLETED"
         definition = await infrahub_client.get(
-            kind="CoreGeneratorDefinition", name__value=GENERATOR_NAME, branch=branch
+            kind="CoreGeneratorDefinition", name__value=UPSTREAM_INTERFACES_GENERATOR, branch=branch
         )
         instances = await infrahub_client.filters(
             kind="CoreGeneratorInstance", definition__ids=[definition.id], branch=branch
@@ -123,7 +86,7 @@ class TestObjectDetailsGenerators:
 
         await admin_page.get_by_role("menuitem", name=RUN_ITEM).hover()
         await expect(admin_page.get_by_role("tooltip")).to_have_text(
-            f"Runs {GENERATOR_NAME} for {MEMBER_INTERFACE} only, not for every member of {TARGET_GROUP}"
+            f"Runs {UPSTREAM_INTERFACES_GENERATOR} for {MEMBER_INTERFACE} only, not for every member of {UPSTREAM_INTERFACES_GROUP}"
         )
         await admin_page.keyboard.press("Escape")
 
@@ -178,11 +141,13 @@ class TestObjectDetailsGenerators:
         await expect(run_item).to_have_attribute("aria-disabled", "true")
         await run_item.hover()
         await expect(admin_page.get_by_role("tooltip")).to_have_text(
-            f"{NON_MEMBER_INTERFACE} is not a member of the target group {TARGET_GROUP}"
+            f"{NON_MEMBER_INTERFACE} is not a member of the target group {UPSTREAM_INTERFACES_GROUP}"
         )
         await admin_page.keyboard.press("Escape")
 
-        group = await infrahub_client.get(kind="CoreStandardGroup", name__value=TARGET_GROUP, branch=branch)
+        group = await infrahub_client.get(
+            kind="CoreStandardGroup", name__value=UPSTREAM_INTERFACES_GROUP, branch=branch
+        )
         await group.members.fetch()
         group.members.add(interface_id)
         await group.save()

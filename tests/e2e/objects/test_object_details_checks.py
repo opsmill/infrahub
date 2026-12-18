@@ -13,13 +13,22 @@ import contextlib
 from typing import TYPE_CHECKING
 
 import pytest
-from constants import BACKBONE_LINK_REDUNDANCY_DEFINITION, CHECK_DEVICE_DEFINITION, CHECK_DEVICE_TARGET_GROUP
+from constants import (
+    BACKBONE_LINK_REDUNDANCY_DEFINITION,
+    CHECK_DEVICE_DEFINITION,
+    CHECK_DEVICE_TARGET_GROUP,
+    UPSTREAM_INTERFACES_GENERATOR,
+    UPSTREAM_INTERFACES_GROUP,
+)
 from helpers import (
     generate_random_branch_name,
     get_check_last_runs,
     get_group_member_ids,
     open_actions_menu,
+    read_task_id,
     wait_for_new_runs,
+    wait_for_task_end,
+    wait_for_two_frames,
 )
 from playwright.async_api import expect
 
@@ -30,13 +39,13 @@ if TYPE_CHECKING:
 
     from helpers import BranchAPI
     from infrahub_sdk import InfrahubClient
-    from playwright.async_api import Page
+    from playwright.async_api import Page, Request
 
 MEMBER_DEVICE = "atl1-core1"
 NON_MEMBER_DEVICE = "atl1-edge1"
 RUN_ITEM = f"Run {CHECK_DEVICE_DEFINITION}"
-GENERATOR_TARGET_GROUP = "upstream_interfaces"
-GENERATOR_RUN_ITEM = "Run update_upstream_interfaces_description"
+GENERATOR_RUN_ITEM = f"Run {UPSTREAM_INTERFACES_GENERATOR}"
+CHECK_DEFINITIONS_OPERATION = "GetCheckDefinitionsTargetingNode"
 
 
 async def open_device(page: Page, client: InfrahubClient, name: str, branch: str) -> str:
@@ -61,6 +70,8 @@ class TestObjectDetailsChecks:
         member_ids = await get_group_member_ids(infrahub_client, CHECK_DEVICE_TARGET_GROUP, branch)
         before = await get_check_last_runs(infrahub_client, CHECK_DEVICE_DEFINITION, branch)
         device_id = await open_device(admin_page, infrahub_client, MEMBER_DEVICE, branch)
+        other_ids = set(member_ids.values()) - {device_id}
+        assert other_ids, f"The group {CHECK_DEVICE_TARGET_GROUP} has no member other than {MEMBER_DEVICE} on {branch}"
         await open_actions_menu(admin_page)
 
         await expect(admin_page.get_by_role("menu").get_by_text("Checks", exact=True)).to_be_visible()
@@ -74,8 +85,9 @@ class TestObjectDetailsChecks:
         await expect(
             admin_page.get_by_text(f"Check {CHECK_DEVICE_DEFINITION} started for {MEMBER_DEVICE}.")
         ).to_be_visible()
+        task_id = await read_task_id(admin_page.get_by_role("link", name="View task"))
+        assert await wait_for_task_end(infrahub_client, task_id) == "COMPLETED"
         after = await wait_for_new_runs(infrahub_client, CHECK_DEVICE_DEFINITION, branch, before, (device_id,))
-        other_ids = set(member_ids.values()) - {device_id}
         assert {member_id: after.get(member_id) for member_id in other_ids} == {
             member_id: before.get(member_id) for member_id in other_ids
         }
@@ -110,14 +122,26 @@ class TestObjectDetailsChecks:
     ) -> None:
         device = await infrahub_client.get(kind="InfraDevice", name__value=MEMBER_DEVICE, branch=branch)
         # The generator target groups hold no device, so the device joins one on this branch to show Generators.
-        group = await infrahub_client.get(kind="CoreStandardGroup", name__value=GENERATOR_TARGET_GROUP, branch=branch)
+        group = await infrahub_client.get(
+            kind="CoreStandardGroup", name__value=UPSTREAM_INTERFACES_GROUP, branch=branch
+        )
         await group.members.fetch()
         group.members.add(device.id)
         await group.save()
+        check_definition_requests: list[Request] = []
+
+        def record_check_definitions_request(request: Request) -> None:
+            if "/graphql" in request.url and CHECK_DEFINITIONS_OPERATION in (request.post_data or ""):
+                check_definition_requests.append(request)
+
+        read_only_page.on("request", record_check_definitions_request)
 
         await open_device(read_only_page, infrahub_client, MEMBER_DEVICE, branch)
         await open_actions_menu(read_only_page, after_operation="getObjectPermissions_CoreCheckInstance")
 
         await expect(read_only_page.get_by_role("menuitem", name=GENERATOR_RUN_ITEM)).to_be_visible()
+        # The section renders only from the definitions, which the menu requests once the permission allows it.
+        await wait_for_two_frames(read_only_page)
+        assert check_definition_requests == []
         await expect(read_only_page.get_by_role("menuitem", name=RUN_ITEM)).to_have_count(0)
         await expect(read_only_page.get_by_role("menu").get_by_text("Checks", exact=True)).to_have_count(0)

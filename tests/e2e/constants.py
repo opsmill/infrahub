@@ -35,3 +35,6 @@ BASE_SCHEMA_FILES = tuple(sorted(path.name for path in _MODELS_BASE_DIR.glob("*.
 CHECK_DEVICE_DEFINITION = "check_device"
 CHECK_DEVICE_TARGET_GROUP = "core_router"
 BACKBONE_LINK_REDUNDANCY_DEFINITION = "backbone_link_redundancy"
+
+UPSTREAM_INTERFACES_GENERATOR = "update_upstream_interfaces_description"
+UPSTREAM_INTERFACES_GROUP = "upstream_interfaces"
