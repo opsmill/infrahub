@@ -1,1 +1,1 @@
-Fixed the "Run" item of a Generator in the "Actions" menu of an object's page becoming available again when the menu was opened before its run request returned, which let a user start the same run twice.
+Fixed the item of a Generator in the "Actions" menu of an object's page, labeled "Run" followed by the name of the Generator, becoming available again when the menu was opened before its run request returned, which let a user start the same run twice.
