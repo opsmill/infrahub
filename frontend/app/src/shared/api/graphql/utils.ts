@@ -1,5 +1,7 @@
 import { EnumType } from "json-to-graphql-query";
 
+import { dataLineageFragment, nodeCoreFragment } from "@/shared/api/graphql/fragments";
+
 import { AVAILABLE_IP_FILTER_NAME } from "@/entities/ipam/ip-availability/domain/model/ip-availability-filter";
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
 import type { Sort } from "@/entities/nodes/sort/domain/model/sort";
@@ -33,7 +35,6 @@ export const addAttributesToRequest = (
     if (withMetadata) {
       fragment = {
         ...fragment,
-        updated_at: true,
         is_default: true,
         is_from_profile: true,
         is_protected: true,
@@ -49,6 +50,9 @@ export const addAttributesToRequest = (
           display_label: true,
           __typename: true,
         },
+        updated_at: true,
+        updated_by: nodeCoreFragment,
+        ...dataLineageFragment,
       };
     }
 

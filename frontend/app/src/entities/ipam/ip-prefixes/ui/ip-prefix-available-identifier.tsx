@@ -76,6 +76,9 @@ export function IpPrefixAvailableIdentifier({
               owner: null,
               source: null,
               updated_at: new Date().toISOString(),
+              updated_by: null,
+              ownership: null,
+              sources: { nodes: [], deletedCount: 0 },
             } satisfies NodeAttributeWithMetadata,
           }}
           onCancel={() => setIsCreateFormOpen(false)}

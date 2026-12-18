@@ -26,7 +26,9 @@ class TestTutorial2Metadata:
         # explore Description attribute metadata
         await expect(read_write_page.get_by_text("Siteatl1")).to_be_visible()
         await read_write_page.get_by_text("Description-").get_by_test_id("view-metadata-button").click()
-        await expect(read_write_page.get_by_text("Is protectedFalse")).to_be_visible()
+        await expect(
+            read_write_page.get_by_test_id("metadata-tooltip").get_by_text("Source", exact=True)
+        ).to_be_visible()
         await save_screenshot_for_docs(read_write_page, "tutorial_4_metadata")
 
         # update the Description attribute to make it protected
@@ -44,4 +46,8 @@ class TestTutorial2Metadata:
         # wait for the metadata edit slide-over to close before checking updated data
         await expect(read_write_page.get_by_label("sheet")).to_be_hidden()
 
-        await expect(read_write_page.get_by_text("Is protectedTrue")).to_be_visible()
+        # the metadata popover stays open: reopen the edit slide-over to check the saved protection
+        await read_write_page.get_by_test_id("metadata-tooltip").get_by_test_id("edit-metadata-button").click()
+        await expect(
+            read_write_page.get_by_role("group", name="is protected").get_by_role("checkbox", name="true")
+        ).to_be_checked()
