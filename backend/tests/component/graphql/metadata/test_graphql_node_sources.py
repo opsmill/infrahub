@@ -193,6 +193,18 @@ mutation($id: String!, $source: String!) {
 }
 """
 
+GIVE_NODE_SOURCES = """
+mutation($id: String!, $source: String!) {
+    Profile%(kind)sUpdate(data: {id: $id, node_metadata: {target_sources: [{id: $source}]}}) { ok }
+}
+"""
+
+CREATE_WITH_PROFILE = """
+mutation($name: String!, $profile: String!) {
+    %(kind)sCreate(data: {name: {value: $name}, profiles: [{id: $profile}]}) { object { id } }
+}
+"""
+
 GROUPS_OF_A_SOURCE = """
 query($source: ID!) {
     CoreAccountGroup(node_metadata__sources__ids: [$source]) { count }
@@ -456,6 +468,71 @@ class TestNodeSources:
             assert data["TestSharedThing"]["edges"] == []
         data = await run(db=db, branch=branch, query=THING_SOURCES % {"kind": "TestAwareThing"}, variables=variables)
         assert data["TestAwareThing"]["edges"] == [{"node": {"name": {"sources": [{"id": tag.id}]}}}]
+
+    async def test_create_on_a_branch_refuses_a_branch_only_profile_list_only_for_a_branch_agnostic_node(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        sources: dict[str, Node],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        template = await Node.init(db=db, schema="TemplateTestSite", branch=default_branch_scope_class)
+        await template.new(db=db, template_name="template-deleted-on-the-default-branch")
+        await template.save(db=db)
+        shared_profile = await add_node(
+            db=db, kind="ProfileTestSharedThing", profile_name="profile-of-new-shared-things"
+        )
+        await run(
+            db=db,
+            branch=default_branch_scope_class,
+            query=GIVE_NODE_SOURCES % {"kind": "TestSharedThing"},
+            variables={"id": shared_profile.id, "source": template.id},
+            session=session_admin_scope_class,
+        )
+        branch = await create_branch(db=db, branch_name="feat-create-with-a-profile")
+        # The profile of a branch-agnostic kind is on the default branch, so only a deleted source is missing there.
+        await template.delete(db=db)
+        aware_profile = await Node.init(db=db, schema="ProfileTestAwareThing", branch=branch)
+        await aware_profile.new(db=db, profile_name="profile-of-new-aware-things", serial="from-profile")
+        await aware_profile.save(db=db)
+        await run(
+            db=db,
+            branch=branch,
+            query=GIVE_SERIAL_SOURCES,
+            variables={"id": aware_profile.id, "source": template.id},
+            session=session_admin_scope_class,
+        )
+
+        refused = await graphql_query(
+            query=CREATE_WITH_PROFILE % {"kind": "TestSharedThing"},
+            db=db,
+            branch=branch,
+            variables={"name": "shared-thing-of-a-profile", "profile": shared_profile.id},
+        )
+        thing_id = await create(
+            db=db,
+            branch=branch,
+            query=CREATE_WITH_PROFILE % {"kind": "TestAwareThing"},
+            kind="TestAwareThing",
+            name="aware-thing-of-a-profile",
+            profile=aware_profile.id,
+        )
+
+        assert [error.message for error in refused.errors or []] == [
+            f"Source not found on the default branch: {template.id} at node_metadata.sources"
+        ]
+        for read_branch in (default_branch_scope_class, branch):
+            data = await run(
+                db=db,
+                branch=read_branch,
+                query=THING_SOURCES % {"kind": "TestSharedThing"},
+                variables={"name": "shared-thing-of-a-profile"},
+            )
+            assert data["TestSharedThing"]["edges"] == []
+        data = await run(db=db, branch=branch, query=THING_SERIAL, variables={"id": thing_id})
+        serial = data["TestAwareThing"]["edges"][0]["node"]["serial"]
+        assert serial["value"] == "from-profile"
+        assert {source["id"] for source in serial["sources"]} == {template.id, aware_profile.id}
 
 
 class TestNodeSourcesPermissions:

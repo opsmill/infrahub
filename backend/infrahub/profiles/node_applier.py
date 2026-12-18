@@ -417,7 +417,8 @@ class NodeProfilesApplier:
         return updated_field_names
 
     async def _check_shared_lists(self, node: Node, states: Mapping[HolderKey, StoredOwnerState]) -> None:
-        if self.branch.is_default:
+        # The default branch does not see a new branch-aware node, so only a branch-agnostic one can show its lists.
+        if self.branch.is_default or (not node._existing and not node.get_branch_based_on_support_type().is_global):
             return
         shared = {
             holder: state.owner_ids
