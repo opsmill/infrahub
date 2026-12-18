@@ -208,7 +208,11 @@ describe("mapToNodeMetadata", () => {
     const metadata = mapToNodeMetadata(nodeMetadata);
 
     // THEN
-    expect(metadata.ownership).toMatchObject({ status: "owners", origin: { from: "object" } });
+    expect(metadata.ownership).toEqual({
+      status: "owners",
+      origin: { from: "object" },
+      owners: { nodes: [expect.objectContaining({ id: "group-netops" })], deletedCount: 0 },
+    });
   });
 
   it("keeps the sources in the order Infrahub returns them and counts the deleted ones", () => {
