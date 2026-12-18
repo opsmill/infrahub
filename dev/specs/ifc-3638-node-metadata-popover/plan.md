@@ -84,9 +84,10 @@ frontend/app/src/
 └── entities/nodes/object/
     ├── api/
     │   ├── get-node-metadata-from-api.ts     # changed: types the response
-    │   └── node-metadata.mappers.ts          # new: API response → NodeMetadataWithOwners
+    │   └── node-metadata.mappers.ts          # new: API response → NodeMetadata
     ├── domain/
-    │   ├── model/ownership.ts                # new: MetadataNodes, Ownership, OwnershipOrigin, NodeMetadataWithOwners
+    │   ├── model/node-metadata.ts            # new: NodeMetadataDates, MetadataNodes, Ownership, OwnershipOrigin, NodeMetadata
+    │   ├── model/node.ts                     # changed: NodeMetadata moves to node-metadata.ts
     │   └── use-cases/get-node-metadata.ts    # changed: returns the mapped response
     └── ui/metadata/
         ├── node-metadata-popover.tsx         # changed: button, loading and error, rows in the same file
@@ -114,7 +115,7 @@ request.
 
 - `get-node-metadata-from-api.ts` builds the query for the kind, as today, with the selection in
   [contracts/get-node-metadata.graphql](contracts/get-node-metadata.graphql).
-- `node-metadata.mappers.ts` takes the generated type and returns `NodeMetadataWithOwners`, by the rules in
+- `node-metadata.mappers.ts` takes the generated type and returns `NodeMetadata`, by the rules in
   [data-model.md](data-model.md). It is the only place that knows the API's shape of owners.
 - The mapper keeps the owners and the sources in the order Infrahub returns them ([research.md](research.md), R7).
 - `getNodeMetadata` calls the API, throws on an error as today, and returns the mapped response.

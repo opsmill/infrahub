@@ -58,16 +58,17 @@ story builds on it.
 
 - [X] T003 [P] Add `export const SYSTEM_ACCOUNT_ID = "__system__";` to
   `frontend/app/src/entities/role-manager/domain/model/account.ts`, after the account kinds
-- [X] T004 [P] Create `<object>/domain/model/ownership.ts` with these types, verbatim from
+- [X] T004 [P] Create `<object>/domain/model/node-metadata.ts` with these types, verbatim from
   [data-model.md](data-model.md):
   `interface MetadataNodes { nodes: NodeCore[]; deletedCount: number }`,
   `Ownership = { status: "not-set" } | { status: "no-owner"; origin: OwnershipOrigin } | { status: "owners"; origin: OwnershipOrigin; owners: MetadataNodes }`,
   and `OwnershipOrigin = { from: "self" } | { from: "profile" | "template" | "parent"; node: NodeCore | null }`.
   Doc comments: `Ownership` is "what applies to the node after inheritance"; `node` is "null when that profile,
   template or parent was deleted"
-- [X] T005 Add `interface NodeMetadataWithOwners extends NodeMetadata { ownership: Ownership | null; sources: MetadataNodes }`
-  to `<object>/domain/model/ownership.ts` (in `node.ts` the two files would import each other), with the doc comment "`ownership` is null for a node that cannot have
-  owners or sources, such as a branch". Leave `NodeMetadata` unchanged (depends on T004)
+- [X] T005 Move the dates-only `NodeMetadata` of `node.ts` to `<object>/domain/model/node-metadata.ts` as
+  `NodeMetadataDates`, and add `interface NodeMetadata extends NodeMetadataDates { ownership: Ownership | null; sources: MetadataNodes }`
+  with the doc comment "`ownership` is null for a node that cannot have owners or sources, such as a branch". Proposed
+  changes use `NodeMetadataDates` (depends on T004)
 
 ### Loading
 
@@ -77,8 +78,8 @@ story builds on it.
   response type built from the generated types: the dates and the accounts as today, `ownership` as
   `Pick<InfrahubOwnership, "origin">` with `origin_node` and `owners` of `Omit<InfrahubMetadataNode, "__typename">`,
   nullable, and `sources` as a list of the same node type, in `<object>/api/get-node-metadata-from-api.ts`
-- [X] T007 Create `<object>/api/node-metadata.mappers.ts` with `mapToNodeMetadataWithOwners(response)`, which returns
-  `NodeMetadataWithOwners` by the "Mapping rules" table of [data-model.md](data-model.md):
+- [X] T007 Create `<object>/api/node-metadata.mappers.ts` with `mapToNodeMetadata(response)`, which returns
+  `NodeMetadata` by the "Mapping rules" table of [data-model.md](data-model.md):
   - `ownership` null → `ownership: null`, with `sources` mapped as usual
   - `origin` null → `{ status: "not-set" }`
   - `origin` set and no owner at all, deleted ones included → `{ status: "no-owner", origin }`
@@ -94,8 +95,8 @@ story builds on it.
   5 rows of the table in [research.md](research.md), R4, a deleted owner, a deleted source, a deleted origin node,
   `OBJECT`, the order of the response, and `ownership: null` (depends on T007)
 - [X] T009 Change `<object>/domain/use-cases/get-node-metadata.ts` so that `getNodeMetadata` returns
-  `mapToNodeMetadataWithOwners(nodeMetadata)` and its `GetNodeMetadata` type returns
-  `Promise<NodeMetadataWithOwners>`. Keep the error handling and the "Node metadata not found" error as they are
+  `mapToNodeMetadata(nodeMetadata)` and its `GetNodeMetadata` type returns
+  `Promise<NodeMetadata>`. Keep the error handling and the "Node metadata not found" error as they are
   (depends on T007)
 
 ### Row components
@@ -264,7 +265,7 @@ owner was deleted.
 
 ```bash
 Task: "Add SYSTEM_ACCOUNT_ID to frontend/app/src/entities/role-manager/domain/model/account.ts"
-Task: "Create <object>/domain/model/ownership.ts"
+Task: "Create <object>/domain/model/node-metadata.ts"
 Task: "Add owners and sources to nodeMetadataFragment in frontend/app/src/shared/api/graphql/fragments.ts"
 Task: "Create <object>/ui/metadata/profile-template-badges.tsx"
 Task: "Truncate names with a title in <object>/ui/metadata/metadata-node-link.tsx"

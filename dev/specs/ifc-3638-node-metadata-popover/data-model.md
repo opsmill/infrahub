@@ -32,8 +32,16 @@ interface MetadataNodes {
   deletedCount: number;
 }
 
+/** Who created and last changed a node, and when. */
+interface NodeMetadataDates {
+  created_at: string | null;
+  created_by: NodeCore | null;
+  updated_at: string | null;
+  updated_by: NodeCore | null;
+}
+
 /** `ownership` is null for a node that cannot have owners or sources, such as a branch. */
-interface NodeMetadataWithOwners extends NodeMetadata {
+interface NodeMetadata extends NodeMetadataDates {
   ownership: Ownership | null;
   sources: MetadataNodes;
 }
@@ -41,8 +49,8 @@ interface NodeMetadataWithOwners extends NodeMetadata {
 
 | Type | File | Change |
 | --- | --- | --- |
-| `MetadataNodes`, `Ownership`, `OwnershipOrigin`, `NodeMetadataWithOwners` | `ownership.ts` | New. `NodeMetadataWithOwners` extends `NodeMetadata` of `node.ts`, so the import goes one way |
-| `NodeMetadata` | `node.ts` | Unchanged. The diff of proposed changes uses it, and its queries do not read owners |
+| `NodeMetadataDates`, `MetadataNodes`, `Ownership`, `OwnershipOrigin`, `NodeMetadata` | `node-metadata.ts` | New file. It imports `NodeCore` from `node.ts`, so the import goes one way |
+| `NodeMetadata` (dates only) | `node.ts` | Removed. Its fields are now `NodeMetadataDates`, which proposed changes use: their queries do not read owners. `NodeMetadata` names the full metadata, as `InfrahubNodeMetadata` does in the API |
 | `SYSTEM_ACCOUNT_ID` | `entities/role-manager/domain/model/account.ts`, after the account kinds | New constant, `"__system__"`, moved out of the popover |
 
 ## Mapping rules

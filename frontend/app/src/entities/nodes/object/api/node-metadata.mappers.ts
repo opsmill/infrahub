@@ -7,10 +7,10 @@ import type {
 } from "@/entities/nodes/object/api/get-node-metadata-from-api";
 import type {
   MetadataNodes,
-  NodeMetadataWithOwners,
+  NodeMetadata,
   Ownership,
   OwnershipOrigin,
-} from "@/entities/nodes/object/domain/model/ownership";
+} from "@/entities/nodes/object/domain/model/node-metadata";
 
 function toNodeCore({ id, kind, display_label, hfid, is_deleted }: MetadataNodeResponse) {
   if (is_deleted || !kind) return null;
@@ -54,11 +54,11 @@ function toOwnership(ownership: OwnershipResponse): Ownership {
   return { status: "owners", origin, owners: toMetadataNodes(ownership.owners) };
 }
 
-export function mapToNodeMetadataWithOwners({
+export function mapToNodeMetadata({
   ownership,
   sources,
   ...dates
-}: NodeMetadataResponse): NodeMetadataWithOwners {
+}: NodeMetadataResponse): NodeMetadata {
   return {
     ...dates,
     ownership: ownership && toOwnership(ownership),

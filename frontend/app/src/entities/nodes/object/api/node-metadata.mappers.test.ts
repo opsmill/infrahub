@@ -7,7 +7,7 @@ import type {
   NodeMetadataResponse,
   OwnershipResponse,
 } from "./get-node-metadata-from-api";
-import { mapToNodeMetadataWithOwners } from "./node-metadata.mappers";
+import { mapToNodeMetadata } from "./node-metadata.mappers";
 
 const metadataNode = (
   id: string,
@@ -45,12 +45,10 @@ const DEVICE = metadataNode("device-1", "atl1-edge1", "InfraDevice");
 const NETOPS = metadataNode("group-netops", "NetOps");
 const SECURITY = metadataNode("group-security", "Security");
 
-describe("mapToNodeMetadataWithOwners", () => {
+describe("mapToNodeMetadata", () => {
   it("tells a node that nothing gives owners to", () => {
     // WHEN
-    const metadata = mapToNodeMetadataWithOwners(
-      response({ origin: null, origin_node: null, owners: [] })
-    );
+    const metadata = mapToNodeMetadata(response({ origin: null, origin_node: null, owners: [] }));
 
     // THEN
     expect(metadata.ownership).toEqual({ status: "not-set" });
@@ -58,7 +56,7 @@ describe("mapToNodeMetadataWithOwners", () => {
 
   it("tells a node set to no owner on itself", () => {
     // WHEN
-    const metadata = mapToNodeMetadataWithOwners(
+    const metadata = mapToNodeMetadata(
       response({ origin: OwnerOrigin.SELF, origin_node: DEVICE, owners: [] })
     );
 
@@ -74,7 +72,7 @@ describe("mapToNodeMetadataWithOwners", () => {
     const parent = metadataNode("site-1", "atl1", "LocationSite");
 
     // WHEN
-    const metadata = mapToNodeMetadataWithOwners(
+    const metadata = mapToNodeMetadata(
       response({ origin: OwnerOrigin.PARENT, origin_node: parent, owners: [] })
     );
 
@@ -90,7 +88,7 @@ describe("mapToNodeMetadataWithOwners", () => {
 
   it("keeps the owners in the order Infrahub returns them", () => {
     // WHEN
-    const metadata = mapToNodeMetadataWithOwners(
+    const metadata = mapToNodeMetadata(
       response({ origin: OwnerOrigin.SELF, origin_node: DEVICE, owners: [SECURITY, NETOPS] })
     );
 
@@ -126,7 +124,7 @@ describe("mapToNodeMetadataWithOwners", () => {
     const originNode = metadataNode("origin-1", "Edge defaults", kind);
 
     // WHEN
-    const metadata = mapToNodeMetadataWithOwners(
+    const metadata = mapToNodeMetadata(
       response({ origin, origin_node: originNode, owners: [NETOPS] })
     );
 
@@ -142,7 +140,7 @@ describe("mapToNodeMetadataWithOwners", () => {
 
   it("counts the deleted owners apart from the owners that exist", () => {
     // WHEN
-    const metadata = mapToNodeMetadataWithOwners(
+    const metadata = mapToNodeMetadata(
       response({
         origin: OwnerOrigin.SELF,
         origin_node: DEVICE,
@@ -159,7 +157,7 @@ describe("mapToNodeMetadataWithOwners", () => {
 
   it("keeps owners that were all deleted as owners, not as no owner", () => {
     // WHEN
-    const metadata = mapToNodeMetadataWithOwners(
+    const metadata = mapToNodeMetadata(
       response({
         origin: OwnerOrigin.SELF,
         origin_node: DEVICE,
@@ -177,7 +175,7 @@ describe("mapToNodeMetadataWithOwners", () => {
 
   it("gives no origin node when the template that gave the owners was deleted", () => {
     // WHEN
-    const metadata = mapToNodeMetadataWithOwners(
+    const metadata = mapToNodeMetadata(
       response({
         origin: OwnerOrigin.TEMPLATE,
         origin_node: deletedNode("template-old"),
@@ -194,7 +192,7 @@ describe("mapToNodeMetadataWithOwners", () => {
   it("refuses the origin that only a field can have", () => {
     // WHEN
     const map = () =>
-      mapToNodeMetadataWithOwners(
+      mapToNodeMetadata(
         response({ origin: OwnerOrigin.OBJECT, origin_node: DEVICE, owners: [NETOPS] })
       );
 
@@ -208,7 +206,7 @@ describe("mapToNodeMetadataWithOwners", () => {
     const admin = metadataNode("account-1", "admin", "CoreAccount");
 
     // WHEN
-    const metadata = mapToNodeMetadataWithOwners(
+    const metadata = mapToNodeMetadata(
       response({ origin: null, origin_node: null, owners: [] }, [
         repository,
         deletedNode("pool-old"),
@@ -225,7 +223,7 @@ describe("mapToNodeMetadataWithOwners", () => {
 
   it("gives no ownership for a node that cannot have owners", () => {
     // WHEN
-    const metadata = mapToNodeMetadataWithOwners(response(null));
+    const metadata = mapToNodeMetadata(response(null));
 
     // THEN
     expect(metadata).toEqual({

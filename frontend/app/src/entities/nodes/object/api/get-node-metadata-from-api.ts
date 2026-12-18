@@ -5,7 +5,7 @@ import { nodeMetadataFragment } from "@/shared/api/graphql/fragments";
 import type { InfrahubMetadataNode, InfrahubOwnership } from "@/shared/api/graphql/generated/types";
 import type { ContextParams } from "@/shared/api/types";
 
-import type { NodeMetadata } from "@/entities/nodes/object/domain/model/node";
+import type { NodeMetadataDates } from "@/entities/nodes/object/domain/model/node-metadata";
 
 export type MetadataNodeResponse = Omit<InfrahubMetadataNode, "__typename">;
 
@@ -14,7 +14,7 @@ export interface OwnershipResponse extends Pick<InfrahubOwnership, "origin"> {
   owners: MetadataNodeResponse[];
 }
 
-export interface NodeMetadataResponse extends NodeMetadata {
+export interface NodeMetadataResponse extends NodeMetadataDates {
   ownership: OwnershipResponse | null;
   sources: MetadataNodeResponse[];
 }

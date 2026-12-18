@@ -1,4 +1,11 @@
-import type { NodeCore, NodeMetadata } from "@/entities/nodes/object/domain/model/node";
+import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
+
+export interface NodeMetadataDates {
+  created_at: string | null;
+  created_by: NodeCore | null;
+  updated_at: string | null;
+  updated_by: NodeCore | null;
+}
 
 export interface MetadataNodes {
   nodes: NodeCore[];
@@ -19,7 +26,7 @@ export type OwnershipOrigin =
     };
 
 /** `ownership` is null for a node that cannot have owners or sources, such as a branch. */
-export interface NodeMetadataWithOwners extends NodeMetadata {
+export interface NodeMetadata extends NodeMetadataDates {
   ownership: Ownership | null;
   sources: MetadataNodes;
 }

@@ -1,7 +1,10 @@
 import { pluralize } from "@/shared/utils/string";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
-import type { Ownership, OwnershipOrigin } from "@/entities/nodes/object/domain/model/ownership";
+import type {
+  Ownership,
+  OwnershipOrigin,
+} from "@/entities/nodes/object/domain/model/node-metadata";
 import {
   MetadataCardLine,
   MetadataRow,

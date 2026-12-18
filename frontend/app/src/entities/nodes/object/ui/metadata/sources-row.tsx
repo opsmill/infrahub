@@ -1,6 +1,6 @@
 import { pluralize } from "@/shared/utils/string";
 
-import type { MetadataNodes } from "@/entities/nodes/object/domain/model/ownership";
+import type { MetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
 import {
   MetadataRow,
   MetadataRowPanel,
