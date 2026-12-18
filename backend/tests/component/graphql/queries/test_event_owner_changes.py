@@ -307,9 +307,9 @@ class TestActivityLogOfOwnersAndSources:
     ) -> None:
         tenant = await add_node(db=db, kind="TestTenant", name="tenant-branch-source")
         branch = await create_branch(db=db, branch_name="feat")
-        profile = await Node.init(db=db, branch=branch, schema="ProfileTestTenant")
-        await profile.new(db=db, profile_name="profile-on-branch")
-        await profile.save(db=db)
+        template = await Node.init(db=db, branch=branch, schema="TemplateTestSite")
+        await template.new(db=db, template_name="template-on-branch")
+        await template.save(db=db)
 
         event_service = MemoryInfrahubEvent()
         service = await InfrahubServices.new(event=event_service, workflow=WorkflowLocalExecution())
@@ -320,7 +320,7 @@ class TestActivityLogOfOwnersAndSources:
             schema=gql_params.schema,
             source=SET_SOURCES,
             context_value=gql_params.context,
-            variable_values={"id": tenant.id, "sources": [{"id": profile.id}]},
+            variable_values={"id": tenant.id, "sources": [{"id": template.id}]},
         )
         assert result.errors is None, result.errors
         assert gql_params.context.background
@@ -338,7 +338,7 @@ class TestActivityLogOfOwnersAndSources:
         assert result.errors is None, result.errors
         assert result.data
         assert [edge["node"]["attributes"] for edge in result.data["InfrahubEvent"]["edges"]] == [
-            [{"name": "node_metadata__sources", "value": "profile-on-branch"}]
+            [{"name": "node_metadata__sources", "value": "template-on-branch"}]
         ]
 
     async def test_activity_log_shows_a_deleted_source_that_a_profile_gives_as_a_source(
