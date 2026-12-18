@@ -59,6 +59,19 @@ INFRAHUB_CACHE_TLS_ENABLED=true
 Never use default passwords or tokens in production. Generate strong unique values for each environment. You can generate UUIDs using the `uuidgen` command or an online UUID generator.
 :::
 
+### How Infrahub uses the tokens and the secret key
+
+The Docker Compose files and the Helm chart set a default value for each of the four settings below. These default values are public, so anyone who reads the files can use them against an instance that still runs with them. If your instance already runs with them, see [Replace the default tokens and secret key on a running instance](#replace-the-default-tokens-and-secret-key-on-a-running-instance).
+
+- `INFRAHUB_INITIAL_ADMIN_TOKEN`, on the Infrahub server: when the server starts on an empty database, Infrahub creates the `admin` account with an API token set to this value. The token is named "Created automatically". After this first start, Infrahub ignores the setting, so changing it later does not change the token.
+- `INFRAHUB_INITIAL_AGENT_TOKEN`, on the Infrahub server: the same, for the `agent` account. Infrahub adds both accounts to the Super Administrators group.
+- `INFRAHUB_API_TOKEN`, on the task workers: the API token the task workers send with every call to the Infrahub API, for example to import a repository or generate an artifact. It must match an API token that exists in Infrahub. When a task worker starts, it calls the API and exits if Infrahub rejects the token.
+  - In the Docker Compose files, the task workers use the value of `INFRAHUB_INITIAL_AGENT_TOKEN`.
+  - In the Helm chart, the task workers use the default value of `INFRAHUB_INITIAL_ADMIN_TOKEN`, which is the token of the `admin` account.
+- `INFRAHUB_SECURITY_SECRET_KEY`, on the Infrahub server: the key that signs login sessions, in the web interface and through `/api/auth/login`. API tokens are stored in the database and do not depend on it. Set the same value on every server replica. If you leave it empty, each server process generates its own random key when it starts, and login sessions stop working.
+
+`INFRAHUB_INITIAL_ADMIN_PASSWORD` works the same way as the two initial tokens: Infrahub reads it only on the first start.
+
 If your infrastructure uses a private certificate authority, mount its bundle into the containers, then set `INFRAHUB_TLS_CA_BUNDLE` to the mounted path. A component can override the bundle with its own `*_TLS_CA_FILE` or `*_TLS_CA_BUNDLE` setting. See [Trust a private CA](./private-ca.mdx) for the mount and verification steps.
 
 If your security policy does not allow containers that run as root, run the Infrahub containers as the non-root `infrahub` user. See [Run Infrahub as a non-root user](./non-root.mdx).
@@ -94,6 +107,108 @@ Implement regular database backups to prevent data loss in case of hardware fail
 :::success
 Test your backup and restore process periodically to ensure it works as expected.
 :::
+
+## Replace the default tokens and secret key on a running instance
+
+If you installed Infrahub with the default values of the Docker Compose files or the Helm chart, the `admin` and `agent` accounts have API tokens with public values, and the login sessions are signed with a key whose value is public. Changing the initial token settings does not replace the tokens, because Infrahub reads those settings only on the first start. Replace the tokens in Infrahub, in this order:
+
+1. **Create an API token for the task workers.** Log in as `admin`, then create a token in **Account settings** > **Tokens**, as described in [Managing API tokens](../../user-management/managing-api-tokens.mdx). Copy the value: Infrahub shows it only once. The default token keeps working until you delete it in step 4.
+
+2. **Give the new token to the task workers.**
+
+   <Tabs groupId="installation-method" queryString>
+   <TabItem value="docker-compose" label="Docker Compose" default>
+
+   Set `INFRAHUB_API_TOKEN` on the `task-worker` service in a `docker-compose.override.yml` file next to your `docker-compose.yml`. Docker Compose merges it with the shipped file, and the value replaces the default one.
+
+   ```yaml title="docker-compose.override.yml"
+   ---
+   services:
+     task-worker:
+       environment:
+         INFRAHUB_API_TOKEN: "<new-token>"
+   ```
+
+   Then recreate the task workers:
+
+   ```shell
+   docker compose up -d task-worker
+   ```
+
+   </TabItem>
+   <TabItem value="helm" label="Helm">
+
+   Store the token in a Kubernetes Secret, in the namespace of the Infrahub release:
+
+   ```shell
+   kubectl create secret generic infrahub-worker-token \
+     --from-literal=INFRAHUB_API_TOKEN='<new-token>'
+   ```
+
+   Then reference the Secret in your values file, and set the inline value to an empty string. Kubernetes gives an inline value priority over a value from a Secret, and the chart leaves out a variable whose value is empty. In the Enterprise chart, the task worker settings are nested under the top-level `infrahub` key, as below. With the community chart, remove the `infrahub` level.
+
+   ```yaml title="values.yml"
+   infrahub:
+     infrahubTaskWorker:
+       infrahubTaskWorker:
+         envFromExistingSecrets:
+           - infrahub-worker-token
+         env:
+           INFRAHUB_API_TOKEN: ""
+   ```
+
+   Apply the values with `helm upgrade`, or commit them if a GitOps tool such as Argo CD deploys the release. Kubernetes restarts the task worker pods because their definition changed.
+
+   </TabItem>
+   </Tabs>
+
+3. **Check that the task workers use the new token.** Run a task that calls the API, for example an import of a repository, and check in the [Tasks](../../run-observe/tasks.mdx) view that it completes. If Infrahub rejects the token, the tasks fail, and a task worker that restarts logs `Error in communication with Infrahub` and exits.
+
+4. **Disable the default tokens.** First give every other client that uses them, such as a CI pipeline or a script, its own token. A client that still sends a default token gets HTTP 401 once you disable it.
+   - Log in as `admin` and delete the "Created automatically" token in **Account settings** > **Tokens**. You can delete only the tokens of the account you are logged in with.
+   - The `agent` account also has a token with a public value. To disable it without logging in as `agent`, set the status of the `agent` account to inactive. Infrahub rejects the API tokens of an inactive account. If you use the Docker Compose files, do this only after step 2, because the task workers use this token by default.
+
+5. **Set your own secret key.** Generate a random value, for example with `openssl rand -hex 32`, and set it as `INFRAHUB_SECURITY_SECRET_KEY` on the Infrahub server.
+
+   <Tabs groupId="installation-method" queryString>
+   <TabItem value="docker-compose" label="Docker Compose" default>
+
+   Add the value to your `.env` file, then recreate the containers:
+
+   ```shell title=".env"
+   INFRAHUB_SECURITY_SECRET_KEY=<random-value>
+   ```
+
+   ```shell
+   docker compose up -d
+   ```
+
+   </TabItem>
+   <TabItem value="helm" label="Helm">
+
+   Store the value in a Secret and reference it on the server, the same way as the token in step 2:
+
+   ```shell
+   kubectl create secret generic infrahub-secret-key \
+     --from-literal=INFRAHUB_SECURITY_SECRET_KEY='<random-value>'
+   ```
+
+   ```yaml title="values.yml"
+   infrahub:
+     infrahubServer:
+       infrahubServer:
+         envFromExistingSecrets:
+           - infrahub-secret-key
+         env:
+           INFRAHUB_SECURITY_SECRET_KEY: ""
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   When the servers restart with the new key, Infrahub rejects the login sessions signed with the old one, so every user has to log in again. API tokens keep working.
+
+To replace the task workers' token later, repeat steps 1 to 4: create a token, update the value the task workers read, restart them, check a task, and then delete the old token. To replace the secret key, repeat step 5. Kubernetes does not restart pods when only the content of a Secret changes, so restart them yourself, for example with `kubectl rollout restart deployment <release>-infrahub-task-worker`. See also [Rotate an API token](../../user-management/managing-api-tokens.mdx#rotate-an-api-token).
 
 ## Least-privilege service credentials
 
