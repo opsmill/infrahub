@@ -142,3 +142,28 @@ class TestMenuCollapsed:
         parent = _object_section_parent(await menu_repository_with_collapsed_group.get_menu())
         group = next(child for child in parent.children if child.name == "Group")
         assert group.collapsed is False
+
+
+async def test_update_menu_applies_permissions_change(
+    menu_repository: MenuRepository,
+    default_branch: Branch,
+    register_core_models_schema: SchemaRoot,
+) -> None:
+    await menu_repository.create_menu(menu=[MenuItemDefinition(namespace="Builtin", name="Admin", label="Admin")])
+    menu_nodes = await menu_repository.get_menu_db()
+    existing_menu = await menu_repository.get_menu(nodes=menu_nodes)
+
+    await menu_repository.update_menu(
+        existing_menu=existing_menu,
+        new_menu=MenuDict.from_definition_list(
+            [
+                MenuItemDefinition(
+                    namespace="Builtin", name="Admin", label="Admin", permissions=["global:super_admin:allow_all"]
+                )
+            ]
+        ),
+        menu_nodes=menu_nodes,
+    )
+
+    menu_after = await menu_repository.get_menu()
+    assert menu_after.data["BuiltinAdmin"].permissions == ["global:super_admin:allow_all"]
