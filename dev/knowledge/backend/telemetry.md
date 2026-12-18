@@ -211,10 +211,10 @@ Not every number means the same thing over time. There are three kinds:
    schema, features, workers, database info, license) are the *current* value at gather time. Re-running
    the flow reflects the graph as it is now.
 
-2. **Cumulative over Prefect retention (~7 days)** — the `prefect.events` tally is a raw count
-   of each event type that Prefect *still retains*. Prefect expires events after ~7 days, so
-   this is a rolling window bounded by retention — **not** a per-day figure and not comparable
-   day to day. This is the older, coarse signal.
+2. **Cumulative over stored events** — `prefect.events` counts the events of each type still
+   stored by the task manager. With the default settings, hourly cleanup deletes Infrahub events
+   older than 7 days. Different retention settings make these totals hard to compare across
+   installations.
 
 3. **Windowed — previous full UTC day** — every `activity_24h.*` metric counts only events (or
    flow runs) within `[yesterday 00:00 UTC, today 00:00 UTC)`. This is the
@@ -237,10 +237,13 @@ midnight lands in one window only, never two.
 
 ### Retention interaction
 
-Prefect keeps events and flow-runs for ~7 days. The windowed metrics only ever look one day back,
-so they are safe as long as the daily flow runs within retention (it runs every day, well inside
-7 days). If the flow were down for several days, days beyond retention could not be recovered —
-the metrics are a live daily sample, not a backfillable ledger.
+The daily flow runs between 02:00 and 03:00 UTC, 26 to 27 hours after the window starts.
+The [default retentions](task-manager-retention.md) cover that interval. With a one-day
+retention, hourly cleanup can remove records from the start of the window before the flow runs.
+Event counts depend on when events occurred. Webhook counts use the run's start time, but
+cleanup expires finished runs by end time. A webhook that started early and finished later can
+still count. Missing records can lower the counts without a warning or a `null` value. The
+flow reads only the previous day and does not backfill missed days.
 
 `workflow_runs` has a shorter limit: deleting a branch deletes the ended flow runs tagged with it.
 The runs of a branch that is deleted before the daily flow runs are in no row. Every reported

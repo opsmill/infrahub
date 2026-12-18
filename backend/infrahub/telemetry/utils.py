@@ -1,7 +1,7 @@
-import importlib.metadata
 from collections.abc import Awaitable
 from datetime import UTC, datetime, timedelta
 
+from infrahub.edition import is_enterprise
 from infrahub.log import get_run_logger
 
 from .constants import InfrahubType
@@ -12,11 +12,7 @@ WINDOW_LENGTH = timedelta(hours=24)
 
 
 def determine_infrahub_type() -> InfrahubType:
-    try:
-        importlib.metadata.version("infrahub-enterprise")
-        return InfrahubType.ENTERPRISE
-    except importlib.metadata.PackageNotFoundError:
-        return InfrahubType.COMMUNITY
+    return InfrahubType.ENTERPRISE if is_enterprise() else InfrahubType.COMMUNITY
 
 
 async def safe_metric[T](coro: Awaitable[T], metric: str) -> T | None:
