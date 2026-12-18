@@ -120,6 +120,15 @@ MEMGRAPH_REGEX_REPLACEMENTS = (
         ),
         r"\1\4WITH \2, \3\n\4\5",
     ),
+    # Memgraph mixes up a variable that a subquery declares with a variable of the same name outside it, so the subquery
+    # that counts the statuses of a node uses its own name for the edge
+    (
+        re.compile(
+            r"(CALL \(n\) \{\n\s*OPTIONAL MATCH \(:Root\)<-\[)diff_rel(:IS_PART_OF \{branch: \$branch_name\}\]-\(n\)"
+            r"\n\s*WITH )diff_rel(\n\s*ORDER BY )diff_rel(\.from ASC\n\s*WITH collect\()diff_rel"
+        ),
+        r"\1inner_rel\2inner_rel\3inner_rel\4inner_rel",
+    ),
     # Memgraph does not accept ORDER BY or LIMIT right after a MATCH of a schema maintenance query
     (
         re.compile(r"(MATCH \(a\)-\[e:HAS_VALUE\]->\(:AttributeValue\)\n)(\s*)(ORDER BY e\.from ASC)"),
