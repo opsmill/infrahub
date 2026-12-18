@@ -61,7 +61,7 @@ Decisions of the implementation (tasks T139 and T140):
   - The typed form goes as `{kind: "CoreAccount", hfid: ["jdoe"]}`.
   - The name is the HFID of the node. This works for a kind whose HFID has one value.
   - Before 2026-11-26, this contract said that the SDK sends a plain name as `{name: "dc-emea"}`. From 2026-11-26 to 2026-12-02, it said `{kind, name}`. The SDK change of task T139 must send `{kind, hfid}`.
-- The owners of a field go as `node_metadata.field_owners`. On a profile or an object template, they go as `node_metadata.target_field_owners`.
+- The owners of an attribute go next to its value, as `owners`. The owners of a relationship go as `node_metadata.field_owners`, or next to the peers when the server takes the relationship input as an object (T161 to T164). On a profile or an object template, the owners of a field go as `node_metadata.target_field_owners`.
   - Decision of 2026-12-11, for pull request 4: on a profile or an object template, the sources of an attribute or a relationship go as `node_metadata.target_field_sources`.
 - A field that has only `owners` sends no value and no peers.
 - The SDK refuses these files before the load:
