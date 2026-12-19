@@ -168,8 +168,8 @@ describe("AccountGroupForm", () => {
         data: {
           name: { value: "Engineers" },
           description: { value: "Builds the platform" },
-          roles: [{ id: "role-administrator" }],
-          members: [{ id: "account-alice" }],
+          roles: { peers: [{ id: "role-administrator" }] },
+          members: { peers: [{ id: "account-alice" }] },
         },
       })
     );
@@ -213,7 +213,7 @@ describe("AccountGroupForm", () => {
           id: "group-id",
           group_type: { value: "internal" },
           description: { value: null },
-          roles: null,
+          roles: { peers: [] },
         },
       })
     );

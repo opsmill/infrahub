@@ -1,9 +1,14 @@
 import * as R from "remeda";
 
+import {
+  relationshipManyInput,
+  relationshipOneInput,
+} from "@/shared/api/graphql/relationship-input";
 import type {
   DynamicFieldProps,
   FormFieldPool,
   FormFieldValue,
+  RelationshipFieldType,
   RelationshipValueFromPool,
 } from "@/shared/components/form/type";
 import {
@@ -24,13 +29,22 @@ import type {
   RelationshipSchema,
 } from "@/entities/schema/domain/model/schema";
 
-export interface MutationField {
+interface MutationFieldBase {
   name: string;
-  type: DynamicFieldProps["type"] | AttributeSchema["kind"];
   defaultValue?: FormFieldValue | null;
   pool?: FormFieldPool;
-  relationship?: RelationshipSchema;
 }
+
+interface AttributeMutationField extends MutationFieldBase {
+  type: Exclude<DynamicFieldProps["type"], RelationshipFieldType> | AttributeSchema["kind"];
+}
+
+interface RelationshipMutationField extends MutationFieldBase {
+  type: RelationshipFieldType;
+  relationship: RelationshipSchema;
+}
+
+export type MutationField = AttributeMutationField | RelationshipMutationField;
 
 type MutationInput = Record<string, unknown>;
 
@@ -70,8 +84,31 @@ export function createMutationInput({
       return input;
     }
 
-    return { ...input, [field.name]: userValueInput({ field, value: fieldData.value }) };
+    if (isRelationshipField(field)) {
+      return {
+        ...input,
+        [field.name]: relationshipInput({ field, value: fieldData.value as Peers }),
+      };
+    }
+
+    return { ...input, [field.name]: attributeInput(fieldData.value) };
   }, initialInput);
+}
+
+// A pool creates its node from this data without reading relationship inputs, so each relationship gives its peers alone.
+export function allocationNodeData(params: CreateMutationInputParams): MutationInput {
+  const relationships = new Map(
+    params.fields.filter(isRelationshipField).map((field) => [field.name, field.relationship])
+  );
+
+  return R.mapValues(createMutationInput(params), (value, name) => {
+    const relationship = relationships.get(name);
+    if (!relationship) {
+      return value;
+    }
+    const { peer, peers } = value as { peer?: unknown; peers?: unknown };
+    return relationship.cardinality === "many" ? peers : peer;
+  });
 }
 
 interface UpdateMutationInputParams {
@@ -104,11 +141,13 @@ export function updateMutationInput({
     if (isFormFieldValueFromPool(fieldData)) {
       if (fromPoolField && isPoolAllocation(fieldData.value)) {
         // The field and its `_from_resource_pool` relationship are exclusive, so the field is cleared.
-        const clearedField = isRelationshipField(field) ? null : { value: null };
+        const clearedField = isRelationshipField(field)
+          ? relationshipOneInput(null)
+          : { value: null };
         return {
           ...input,
           [field.name]: clearedField,
-          [fromPoolField]: { id: fieldData.value.from_pool.id },
+          [fromPoolField]: relationshipOneInput({ id: fieldData.value.from_pool.id }),
         };
       }
       return { ...input, ...poolInput({ field, fieldData }) };
@@ -116,20 +155,21 @@ export function updateMutationInput({
 
     switch (fieldData.source?.type) {
       case "user": {
-        const clearedFromPool = fromPoolField ? { [fromPoolField]: null } : {};
+        const clearedFromPool = fromPoolField
+          ? { [fromPoolField]: relationshipOneInput(null) }
+          : {};
 
         if (isBulkRelationshipField(field)) {
           if (Array.isArray(fieldData.value) && !fieldData.value.length) {
             return input;
           }
-          return { ...input, [field.name]: userValueInput({ field, value: fieldData.value }) };
+          return { ...input, [field.name]: bulkRelationshipInput(fieldData.value as Peers) };
         }
 
         if (isRelationshipField(field)) {
-          const value = isEmptyRelationshipValue(fieldData.value) ? null : fieldData.value;
           return {
             ...input,
-            [field.name]: userValueInput({ field, value }),
+            [field.name]: relationshipInput({ field, value: fieldData.value as Peers }),
             ...clearedFromPool,
           };
         }
@@ -177,48 +217,44 @@ interface PoolInputParams {
 }
 
 function poolInput({ field, fieldData }: PoolInputParams): MutationInput {
-  if (!isPoolAllocation(fieldData.value)) {
-    return { [field.name]: fieldData.value };
+  if (!("from_pool" in fieldData.value)) {
+    return { [field.name]: relationshipOneInput({ id: fieldData.value.id }) };
   }
 
   const fromPoolField = field.pool?.fromPoolRelationshipName;
   if (fromPoolField) {
-    // `<rel>_from_resource_pool` is typed as a plain RelatedNodeInput: sending `prefixlen` or
-    // `address_type` there is rejected by GraphQL, so the overrides ride on the payload below.
-    return { [fromPoolField]: { id: fieldData.value.from_pool.id } };
+    // `<rel>_from_resource_pool` peers with the pool itself, so the allocation overrides have no place on it.
+    return { [fromPoolField]: relationshipOneInput({ id: fieldData.value.from_pool.id }) };
   }
 
   if (fieldData.source.kind === NUMBER_POOL_KIND) {
     return { [field.name]: buildNumberPoolMutationValue(fieldData.value.from_pool) };
   }
 
-  return {
-    [field.name]: {
-      from_pool: buildFromPoolPayload(fieldData.value.from_pool, fieldData.source.kind),
-    },
-  };
+  const fromPool = buildFromPoolPayload(fieldData.value.from_pool, fieldData.source.kind);
+  if (isRelationshipField(field)) {
+    return { [field.name]: relationshipOneInput({ from_pool: fromPool }) };
+  }
+  return { [field.name]: { from_pool: fromPool } };
 }
 
-interface UserValueInputParams {
-  field: MutationField;
-  value: FormFieldValue["value"];
+type Peers = NodeCore | Array<NodeCore> | null;
+
+interface RelationshipInputParams {
+  field: RelationshipMutationField;
+  value: Peers;
 }
 
-function userValueInput({ field, value }: UserValueInputParams) {
-  if (isRelationshipField(field) || isBulkRelationshipField(field)) {
-    return relationshipInput(value as NodeCore | Array<NodeCore> | null);
+function relationshipInput({ field, value }: RelationshipInputParams) {
+  if (field.relationship.cardinality === "many") {
+    return relationshipManyInput(Array.isArray(value) ? value.map(({ id }) => ({ id })) : []);
   }
-  return attributeInput(value);
+  return relationshipOneInput(value && !Array.isArray(value) ? { id: value.id } : null);
 }
 
-function relationshipInput(value: NodeCore | Array<NodeCore> | null) {
-  if (value === null) {
-    return null;
-  }
-  if (Array.isArray(value)) {
-    return value.map(({ id }) => ({ id }));
-  }
-  return { id: value.id };
+// The bulk fields go to RelationshipAdd and RelationshipRemove, which take the peers alone; null removes every peer.
+function bulkRelationshipInput(value: Peers) {
+  return Array.isArray(value) ? value.map(({ id }) => ({ id })) : null;
 }
 
 function attributeInput(value: FormFieldValue["value"]) {
@@ -264,7 +300,7 @@ function isPoolAllocation(
   return value !== null && typeof value === "object" && "from_pool" in value;
 }
 
-function isRelationshipField(field: MutationField) {
+function isRelationshipField(field: MutationField): field is RelationshipMutationField {
   return field.type === "relationship";
 }
 

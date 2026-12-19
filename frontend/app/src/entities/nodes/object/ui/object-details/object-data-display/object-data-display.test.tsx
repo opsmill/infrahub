@@ -707,7 +707,7 @@ describe("ObjectDataDisplay - metadata edition", () => {
       ]);
   });
 
-  it("keeps the peer when it saves the metadata of a relationship", async () => {
+  it("saves the metadata of a relationship as its owners and sources, without changing its peer", async () => {
     // GIVEN
     const component = await openFieldMetadata("atl1");
 
@@ -723,11 +723,7 @@ describe("ObjectDataDisplay - metadata edition", () => {
             objectKind: "TestDevice",
             data: {
               id: "device-1",
-              site: {
-                id: "site-1",
-                _relation__owner: null,
-                _relation__source: null,
-              },
+              site: { owners: null, sources: [] },
             },
           },
         ],

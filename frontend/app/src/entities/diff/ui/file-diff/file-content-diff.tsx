@@ -1,5 +1,6 @@
 import { useParams } from "react-router";
 
+import { relationshipOneInput } from "@/shared/api/graphql/relationship-input";
 import { Row } from "@/shared/components/container";
 import Accordion from "@/shared/components/display/accordion";
 import ErrorScreen from "@/shared/components/errors/error-screen";
@@ -109,9 +110,7 @@ export function FileContentDiff({
             file: {
               value: file.location,
             },
-            repository: {
-              id: repositoryId,
-            },
+            repository: relationshipOneInput({ id: repositoryId }),
           })}
         />
       </Accordion>

@@ -1,6 +1,7 @@
 import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 
 import { graphql, graphqlClient } from "@/shared/api/graphql/client";
+import { relationshipManyInput } from "@/shared/api/graphql/relationship-input";
 import type { GraphQLRequestContext } from "@/shared/api/graphql/types";
 import type { BranchContextParams } from "@/shared/api/types";
 import {
@@ -31,7 +32,7 @@ export function updateObjectFromApi({
       // When using the reset to null value, we need to use the regular mutation and not the RelationshipRemove
       return {
         ...acc,
-        [key.replace(RELATIONSHIP_BULK_REMOVE_PREFIX, "")]: null,
+        [key.replace(RELATIONSHIP_BULK_REMOVE_PREFIX, "")]: relationshipManyInput([]),
       };
     }
 
@@ -82,7 +83,9 @@ export function updateObjectFromApi({
         data: {
           ...objectData,
           ...(profileIds !== undefined
-            ? { profiles: profileIds.map((profileId) => ({ id: profileId })) }
+            ? {
+                profiles: relationshipManyInput(profileIds.map((profileId) => ({ id: profileId }))),
+              }
             : {}),
         },
         ...(file && { file: new VariableType("file") }),

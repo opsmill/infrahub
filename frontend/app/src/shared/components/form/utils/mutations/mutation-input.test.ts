@@ -14,6 +14,7 @@ import type {
   RelationshipValueFromPool,
 } from "@/shared/components/form/type";
 import {
+  allocationNodeData,
   createMutationInput,
   mutationFields,
   updateMutationInput,
@@ -162,7 +163,7 @@ describe("createMutationInput", () => {
     const mutationData = createMutationInput({ fields, formData });
 
     expect(mutationData).to.deep.equal({
-      relationship1: { id: "relationship-id" },
+      relationship1: { peer: { id: "relationship-id" } },
     });
   });
 
@@ -192,7 +193,7 @@ describe("createMutationInput", () => {
     const mutationData = createMutationInput({ fields, formData });
 
     expect(mutationData).to.deep.equal({
-      relationship1: { from_pool: { id: "pool-id" } },
+      relationship1: { peer: { from_pool: { id: "pool-id" } } },
     });
   });
 
@@ -214,7 +215,7 @@ describe("createMutationInput", () => {
     const mutationData = createMutationInput({ fields, formData });
 
     expect(mutationData).to.deep.equal({
-      primary_address: { from_pool: { id: "pool-id", prefixlen: 32 } },
+      primary_address: { peer: { from_pool: { id: "pool-id", prefixlen: 32 } } },
     });
   });
 
@@ -236,7 +237,7 @@ describe("createMutationInput", () => {
     const mutationData = createMutationInput({ fields, formData });
 
     expect(mutationData).to.deep.equal({
-      primary_address: { from_pool: { id: "pool-id" } },
+      primary_address: { peer: { from_pool: { id: "pool-id" } } },
     });
   });
 
@@ -258,7 +259,7 @@ describe("createMutationInput", () => {
     const mutationData = createMutationInput({ fields, formData });
 
     expect(mutationData).to.deep.equal({
-      primary_address: { from_pool: { id: "pool-id", address_type: "IpamIPAddress" } },
+      primary_address: { peer: { from_pool: { id: "pool-id", address_type: "IpamIPAddress" } } },
     });
   });
 
@@ -280,7 +281,7 @@ describe("createMutationInput", () => {
     const mutationData = createMutationInput({ fields, formData });
 
     expect(mutationData).to.deep.equal({
-      prefix: { from_pool: { id: "pool-id", size: 26, prefix_type: "IpamIPPrefix" } },
+      prefix: { peer: { from_pool: { id: "pool-id", size: 26, prefix_type: "IpamIPPrefix" } } },
     });
   });
 
@@ -302,7 +303,7 @@ describe("createMutationInput", () => {
     const mutationData = createMutationInput({ fields, formData });
 
     expect(mutationData).to.deep.equal({
-      primary_address: { from_pool: { id: "pool-id" } },
+      primary_address: { peer: { from_pool: { id: "pool-id" } } },
     });
   });
 
@@ -418,7 +419,7 @@ describe("createMutationInput", () => {
       const mutationData = createMutationInput({ fields, formData });
 
       expect(mutationData).to.deep.equal({
-        ip_address_from_resource_pool: { id: "pool-id" },
+        ip_address_from_resource_pool: { peer: { id: "pool-id" } },
       });
     });
 
@@ -444,7 +445,7 @@ describe("createMutationInput", () => {
       const mutationData = createMutationInput({ fields, formData });
 
       expect(mutationData).to.deep.equal({
-        ip_address_from_resource_pool: { id: "pool-id" },
+        ip_address_from_resource_pool: { peer: { id: "pool-id" } },
       });
     });
 
@@ -475,7 +476,7 @@ describe("createMutationInput", () => {
       const mutationData = createMutationInput({ fields, formData });
 
       expect(mutationData).to.deep.equal({
-        ip_address_from_resource_pool: { id: "pool-id" },
+        ip_address_from_resource_pool: { peer: { id: "pool-id" } },
       });
     });
 
@@ -506,7 +507,7 @@ describe("createMutationInput", () => {
       const mutationData = createMutationInput({ fields, formData });
 
       expect(mutationData).to.deep.equal({
-        weight_from_resource_pool: { id: "pool-id" },
+        weight_from_resource_pool: { peer: { id: "pool-id" } },
       });
     });
 
@@ -536,7 +537,7 @@ describe("createMutationInput", () => {
       const mutationData = createMutationInput({ fields, formData });
 
       expect(mutationData).to.deep.equal({
-        ip_address: { id: "ip-id" },
+        ip_address: { peer: { id: "ip-id" } },
       });
     });
 
@@ -612,7 +613,7 @@ describe("createMutationInput", () => {
 
       expect(mutationData).to.deep.equal({
         object_template: { id: "template-id" },
-        ip_address_from_resource_pool: { id: "user-pool-id" },
+        ip_address_from_resource_pool: { peer: { id: "user-pool-id" } },
       });
     });
 
@@ -646,6 +647,7 @@ describe("createMutationInput", () => {
       buildFormField({
         name: "relationship1",
         type: "relationship",
+        relationship: generateRelationshipSchema({ cardinality: "many" }),
         defaultValue: {
           source: { type: "schema" },
           value: null,
@@ -668,7 +670,7 @@ describe("createMutationInput", () => {
     const mutationData = createMutationInput({ fields, formData });
 
     expect(mutationData).to.deep.equal({
-      relationship1: [{ id: "relationship-id" }],
+      relationship1: { peers: [{ id: "relationship-id" }] },
     });
   });
 
@@ -896,7 +898,7 @@ describe("updateMutationInput", () => {
     const mutationData = updateMutationInput({ fields, formData });
 
     expect(mutationData).to.deep.equal({
-      relationship1: null,
+      relationship1: { peer: null },
     });
   });
 
@@ -962,9 +964,7 @@ describe("updateMutationInput", () => {
     const mutationData = updateMutationInput({ fields, formData });
 
     expect(mutationData).to.deep.equal({
-      field1: {
-        from_pool: { id: "pool-id" },
-      },
+      field1: { peer: { from_pool: { id: "pool-id" } } },
     });
   });
 
@@ -987,7 +987,7 @@ describe("updateMutationInput", () => {
     const mutationData = updateMutationInput({ fields, formData });
 
     expect(mutationData).to.deep.equal({
-      primary_address: { from_pool: { id: "pool-id", prefixlen: 24 } },
+      primary_address: { peer: { from_pool: { id: "pool-id", prefixlen: 24 } } },
     });
   });
 
@@ -1012,7 +1012,7 @@ describe("updateMutationInput", () => {
     const mutationData = updateMutationInput({ fields, formData });
 
     expect(mutationData).to.deep.equal({
-      primary_address: { from_pool: { id: "pool-id" } },
+      primary_address: { peer: { from_pool: { id: "pool-id" } } },
     });
   });
 
@@ -1103,7 +1103,7 @@ describe("updateMutationInput", () => {
     const mutationData = updateMutationInput({ fields, formData });
 
     expect(mutationData).toEqual({
-      primary_address: { from_pool: { id: "pool-id", address_type: "InfraIPAddress" } },
+      primary_address: { peer: { from_pool: { id: "pool-id", address_type: "InfraIPAddress" } } },
     });
   });
 
@@ -1126,7 +1126,7 @@ describe("updateMutationInput", () => {
     const mutationData = updateMutationInput({ fields, formData });
 
     expect(mutationData).to.deep.equal({
-      primary_address: { from_pool: { id: "pool-id", address_type: "IpamIPAddress" } },
+      primary_address: { peer: { from_pool: { id: "pool-id", address_type: "IpamIPAddress" } } },
     });
   });
 
@@ -1149,7 +1149,7 @@ describe("updateMutationInput", () => {
     const mutationData = updateMutationInput({ fields, formData });
 
     expect(mutationData).to.deep.equal({
-      prefix: { from_pool: { id: "pool-id", size: 26, prefix_type: "IpamIPPrefix" } },
+      prefix: { peer: { from_pool: { id: "pool-id", size: 26, prefix_type: "IpamIPPrefix" } } },
     });
   });
 
@@ -1172,7 +1172,7 @@ describe("updateMutationInput", () => {
     const mutationData = updateMutationInput({ fields, formData });
 
     expect(mutationData).to.deep.equal({
-      primary_address: { from_pool: { id: "pool-id" } },
+      primary_address: { peer: { from_pool: { id: "pool-id" } } },
     });
   });
 
@@ -1324,7 +1324,7 @@ describe("updateMutationInput", () => {
 
       expect(mutationData).to.deep.equal({
         vlan_id: { value: 42 },
-        vlan_id_from_resource_pool: null,
+        vlan_id_from_resource_pool: { peer: null },
       });
     });
   });
@@ -1357,8 +1357,8 @@ describe("updateMutationInput", () => {
       const mutationData = updateMutationInput({ fields, formData });
 
       expect(mutationData).to.deep.equal({
-        ip_address: null,
-        ip_address_from_resource_pool: { id: "pool-id" },
+        ip_address: { peer: null },
+        ip_address_from_resource_pool: { peer: { id: "pool-id" } },
       });
     });
 
@@ -1393,8 +1393,8 @@ describe("updateMutationInput", () => {
       const mutationData = updateMutationInput({ fields, formData });
 
       expect(mutationData).to.deep.equal({
-        ip_address: null,
-        ip_address_from_resource_pool: { id: "pool-id" },
+        ip_address: { peer: null },
+        ip_address_from_resource_pool: { peer: { id: "pool-id" } },
       });
     });
 
@@ -1428,8 +1428,8 @@ describe("updateMutationInput", () => {
       const mutationData = updateMutationInput({ fields, formData });
 
       expect(mutationData).to.deep.equal({
-        ip_address: { id: "new-ip" },
-        ip_address_from_resource_pool: null,
+        ip_address: { peer: { id: "new-ip" } },
+        ip_address_from_resource_pool: { peer: null },
       });
     });
 
@@ -1465,7 +1465,7 @@ describe("updateMutationInput", () => {
 
       expect(mutationData).to.deep.equal({
         weight: { value: null },
-        weight_from_resource_pool: { id: "pool-id" },
+        weight_from_resource_pool: { peer: { id: "pool-id" } },
       });
     });
 
@@ -1501,7 +1501,7 @@ describe("updateMutationInput", () => {
 
       expect(mutationData).to.deep.equal({
         weight: { value: 100 },
-        weight_from_resource_pool: null,
+        weight_from_resource_pool: { peer: null },
       });
     });
 
@@ -1537,7 +1537,7 @@ describe("updateMutationInput", () => {
 
       expect(mutationData).to.deep.equal({
         weight: { value: null },
-        weight_from_resource_pool: null,
+        weight_from_resource_pool: { peer: null },
       });
     });
 
@@ -1567,8 +1567,8 @@ describe("updateMutationInput", () => {
       const mutationData = updateMutationInput({ fields, formData });
 
       expect(mutationData).to.deep.equal({
-        ip_address: null,
-        ip_address_from_resource_pool: null,
+        ip_address: { peer: null },
+        ip_address_from_resource_pool: { peer: null },
       });
     });
   });
@@ -1704,6 +1704,72 @@ describe("updateMutationInput - bulk relationship fields", () => {
 
     // THEN
     expect(mutationData).toStrictEqual({ [removeField.name]: null });
+  });
+});
+
+describe("updateMutationInput - relationships", () => {
+  it("removes every peer of a relationship with several peers that the user emptied", () => {
+    // GIVEN
+    const fields = [
+      buildFormField({
+        name: "tags",
+        type: "relationship",
+        relationship: generateRelationshipSchema({ name: "tags", cardinality: "many" }),
+        defaultValue: {
+          source: { type: "user" },
+          value: [{ id: "tag-1", display_label: "red", __typename: "BuiltinTag" }],
+        },
+      }),
+    ];
+    const formData: Record<string, FormRelationshipValue> = {
+      tags: { source: { type: "user" }, value: [] },
+    };
+
+    // WHEN
+    const mutationData = updateMutationInput({ fields, formData });
+
+    // THEN
+    expect(mutationData).toStrictEqual({ tags: { peers: [] } });
+  });
+});
+
+describe("allocationNodeData", () => {
+  it("gives each relationship its peers alone, since a pool does not read relationship inputs", () => {
+    // GIVEN
+    const fields = [
+      buildFormField({ name: "description", type: "Text" }),
+      buildFormField({
+        name: "site",
+        type: "relationship",
+        relationship: generateRelationshipSchema({ name: "site", cardinality: "one" }),
+      }),
+      buildFormField({
+        name: "tags",
+        type: "relationship",
+        relationship: generateRelationshipSchema({ name: "tags", cardinality: "many" }),
+      }),
+    ];
+    const formData: Record<string, FormFieldValue> = {
+      description: { source: { type: "user" }, value: "uplink" },
+      site: {
+        source: { type: "user" },
+        value: { id: "site-1", display_label: "atl1", __typename: "LocationSite" },
+      },
+      tags: {
+        source: { type: "user" },
+        value: [{ id: "tag-1", display_label: "red", __typename: "BuiltinTag" }],
+      },
+    };
+
+    // WHEN
+    const data = allocationNodeData({ fields, formData });
+
+    // THEN
+    expect(data).toStrictEqual({
+      description: { value: "uplink" },
+      site: { id: "site-1" },
+      tags: [{ id: "tag-1" }],
+    });
   });
 });
 

@@ -2,7 +2,10 @@ import { toast } from "react-toastify";
 
 import { NodeForm, type NodeFormProps } from "@/shared/components/form/node-form";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
-import { createMutationInput } from "@/shared/components/form/utils/mutations/mutation-input";
+import {
+  allocationNodeData,
+  createMutationInput,
+} from "@/shared/components/form/utils/mutations/mutation-input";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
@@ -111,7 +114,7 @@ function IpamCreationForm(props: IpamCreationFormProps) {
                 poolId: fieldDataForIpField.source.id,
                 poolKind: fieldDataForIpField.source.kind,
                 poolFieldValue: fieldDataForIpField.value,
-                nodeData: createMutationInput({ fields: formFieldsWithoutIpField, formData }),
+                nodeData: allocationNodeData({ fields: formFieldsWithoutIpField, formData }),
               }),
             },
             {

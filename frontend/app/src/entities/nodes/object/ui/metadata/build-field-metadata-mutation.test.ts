@@ -39,7 +39,7 @@ describe("buildFieldMetadataMutation", () => {
     });
   });
 
-  it("changes the metadata of a relationship and keeps its peer", () => {
+  it("changes the owners and sources of a relationship without changing its peer", () => {
     // GIVEN
     const formValues = { owner: { id: "owner-1" }, source: { id: "source-1" } };
 
@@ -49,12 +49,19 @@ describe("buildFieldMetadataMutation", () => {
     // THEN
     expect(data).toStrictEqual({
       id: "device-1",
-      site: {
-        id: "site-1",
-        _relation__owner: "owner-1",
-        _relation__source: "source-1",
-      },
+      site: { owners: [{ id: "owner-1" }], sources: [{ id: "source-1" }] },
     });
+  });
+
+  it("makes a relationship inherit its owners and removes its sources when the form clears them", () => {
+    // GIVEN
+    const formValues = { owner: null, source: null };
+
+    // WHEN
+    const data = buildFieldMetadataMutation({ objectData, fieldSchema: siteSchema, formValues });
+
+    // THEN
+    expect(data).toStrictEqual({ id: "device-1", site: { owners: null, sources: [] } });
   });
 
   it("sends a cleared value, and leaves out a value that the form does not have", () => {
