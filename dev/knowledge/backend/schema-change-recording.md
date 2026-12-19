@@ -171,8 +171,14 @@ record. A mutation whose diff is empty stores nothing.
 
 Count each migration on the nodes it would change at `calculated_at`. A [staged impact](schema-change-staging.md#how-the-impact-is-calculated)
 places no restriction on node IDs. For a [pre-merge result](schema-change-merge.md#the-before-merge-result),
-`BeforeMergeMigrationCounter` uses the [merge steps' node scopes](schema-change-merge.md#the-steps)
-and reads both directions in the merge view. `MigrationMergeView` reads current default and global
+`BeforeMergeNodeIdReader` resolves the [merge steps' node scopes](schema-change-merge.md#the-steps)
+under the diff lock, once per direction that needs node IDs. `BeforeMergeMigrationCounter` uses
+those IDs only for migrations that `MigrationScopeSelector` limits to the scope. The creation
+window ends at `calculated_at`. When the merge runs the migrations, `MergeSchemaStepApplier`
+sets the end of the window to the merge timestamp and `SchemaMigrationRunner` resolves the IDs
+for each step independently.
+
+The counter reads both directions in the merge view. `MigrationMergeView` reads current default and global
 data together with the source branch's changes to branch-aware nodes and fields. For example, a
 device created on the branch reaches the default branch without its branch-local attributes, so an
 attribute addition still counts it. A relationship that the graph merge closes before the migration

@@ -52,7 +52,7 @@ distinction that matters operationally is each category's **temporal model** (be
 | `artifacts_created` / `_updated` | Artifact lifecycle events. |
 | `branches_created` / `_merged` / `_deleted` | Branch lifecycle events. |
 | `webhooks_fired_success` / `_failure` | Terminal `webhook-process` flow-run states. |
-| `validators_started` | The validators that `checks_started` counts, split by kind. Each kind that inherits from `CoreValidator` has a key, with `0` when none started. See the caveat for `CoreDataValidator` under Graceful degradation. |
+| `validators_started` | The validators that `checks_started` counts, split by kind. Each kind that inherits from `CoreValidator` has a key, with `0` when none started. See the caveats for `CoreDataValidator` and `CoreSchemaValidator` under Graceful degradation. |
 | `workflow_runs` | One row per workflow and end state (`COMPLETED`, `FAILED`, `CRASHED`, `CANCELLED`) with the number of runs and their summed run time in whole seconds. Only the workflows in `REPORTED_WORKFLOW_NAMES` are read. A workflow with no ended run has no row. The end state is the state of the run, not the result of the work: the three workflows that run inside a proposed change (`run-generator-as-check`, `git-repository-check-artifact-create`, `git-repository-run-user-check`) record a failed generator, artifact generation or check as a failed check and end in `COMPLETED`. Inside a proposed change, `run-generator-as-check` and `git-repository-check-artifact-create` run for the targets that the change affects and for every target that has no generator instance or no artifact of the definition yet. They run for every target when the change touches the query, the definition or its file in the repository, or when the affected targets cannot be determined. A proposed change with no such target adds no run of either. |
 
 Rows are keyed by workflow name, never by run name: a run name can contain a name the customer chose.
@@ -300,8 +300,9 @@ incomplete.
 
 Data Integrity (`CoreDataValidator`) sends no started, passed, or failed event, so the check
 counts exclude it and its `validators_started` count stays at `0` even when it runs. The
-[pre-merge schema checks](schema-change-merge.md#the-before-merge-result) have no validator and
-therefore no key in `validators_started`.
+[pre-merge schema checks](schema-change-merge.md#the-before-merge-result) start no validator.
+`validators_started` still includes `CoreSchemaValidator` because `list_validator_kinds` reads all
+kinds that inherit from `CoreValidator`, including this deprecated kind.
 
 ## Storage & access
 

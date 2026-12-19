@@ -51,7 +51,7 @@ A [staged schema change](../schema/stage-a-schema-change.mdx#merges-of-the-branc
 
 ### Pre-merge schema checks
 
-A full pipeline run requests the same schema checks that run before a merge, even when the branch has no changes. If a source branch syncs with Git and a repository has merge conflicts, the pipeline runs only repository checks. Resolve the Git conflicts and run the pipeline again.
+A full pipeline run requests the pre-merge schema checks even when the branch has no changes. The checks continue after finding a reason to refuse the merge so that you can review all available results. If a source branch syncs with Git and a repository has merge conflicts, the pipeline runs only repository checks. Resolve the Git conflicts and run the pipeline again.
 
 Infrahub keeps one result per source branch. No proposed change validator reports it. Sign in and send the following query to the [GraphQL endpoint](../development-resources/graphql/overview) of the source branch, for example `/graphql/add-locations`.
 
@@ -100,7 +100,7 @@ fragment ValidationResults on InfrahubSchemaChangeValidations {
 
 The query returns `null` on the default branch or when the source branch has no stored result. While the calculation runs, `stage` describes its progress. If `status` is `FAILED`, read `error` to see why the calculation failed.
 
-`DONE` means the calculation finished. A merge can still fail if `refusals` contains an entry, a step has a conflict, or a validation did not pass. Check every page of `steps`, `validations`, and `data_validations`. Each `count` covers all pages. Use `limit` and `offset` to retrieve more entries.
+`DONE` means the calculation finished. A validation with the result `ERROR` could not run and blocks the merge. A merge can still fail if `refusals` contains an entry, a step has a conflict, or a validation did not pass. Check every page of `steps`, `validations`, and `data_validations`. Each `count` covers all pages. Use `limit` and `offset` to retrieve more entries.
 
 - `refusals` lists reasons that apply to the whole merge, such as a staged schema change.
 - `steps` lists the planned schema changes. A `CONFLICT` step explains in `error` why Infrahub cannot apply it. Later steps can be `NOT_CHECKED`. For a `WOULD_FAIL` step, inspect its `validations` to find the objects that would violate the change.
@@ -125,7 +125,7 @@ mutation RecheckBranch {
 The mutation requires a signed-in account. If a calculation is already queued or running, or the branch is merging, `started` is false. Read the result on the source branch with the query above.
 
 :::warning
-The upgrade removes the **Schema Integrity** check and deletes its validators and checks from every proposed change, including merged and closed ones. GraphQL queries that reference `CoreSchemaValidator` or `CoreSchemaCheck` fail after the upgrade. Use `InfrahubSchemaChangeBeforeMergeResult` for the latest result.
+The upgrade removes the **Schema Integrity** check and deletes its validators and checks from every proposed change, including merged and closed ones. The `CoreSchemaValidator` and `CoreSchemaCheck` kinds are deprecated. Their GraphQL queries and mutations remain available until a later release removes the kinds. Update your queries to read `InfrahubSchemaChangeBeforeMergeResult` on the source branch.
 :::
 
 ### Custom checks

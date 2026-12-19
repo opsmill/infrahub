@@ -1,1 +1,1 @@
-Removed the **Schema Integrity** check and its `CoreSchemaValidator` and `CoreSchemaCheck` kinds in an upgrade that deletes these validators and checks from every proposed change, including merged and closed ones, and causes GraphQL queries that name either kind to fail.
+Removed the **Schema Integrity** check and deleted its records from all proposed changes on upgrade, including merged and closed ones. The `CoreSchemaValidator` and `CoreSchemaCheck` kinds are deprecated and will be removed in a later release.

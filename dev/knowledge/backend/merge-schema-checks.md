@@ -2,8 +2,10 @@
 
 > Part of: `dev/knowledge/backend/` | Related: [query-pattern.md](query-pattern.md), [diff-conflicts.md](diff-conflicts.md), [schema-change-merge.md](schema-change-merge.md)
 
-The [pre-merge schema checks](schema-change-merge.md#the-before-merge-result) and a merge run the
-same validations before the first graph write. A rebase calculates its own candidate schema.
+The [pre-merge schema checks](schema-change-merge.md#the-before-merge-result) and a merge share
+the step and data validators. The merge skips validation when the plan, a rename, or a diff
+conflict [refuses the merge](schema-change-merge.md#the-checks-before-the-first-write).
+A rebase calculates its own candidate schema.
 
 ## Two views of the default branch
 
@@ -63,10 +65,10 @@ validation.
     renamed, the check uses its name in the final schema (`PlannedKindRenames`). It leaves out the
     diff nodes of `SchemaNode`, `SchemaGeneric`, `SchemaAttribute` and
     `SchemaRelationship`, and skips a violation on a field that has a diff conflict. A violation
-    refuses the merge with `MergeConstraintsViolatedError`.
-- **After the last step**, the final check validates the difference between the schema of the default
-  branch at `branched_from` and its schema after the last step, which holds the schema changes of both
-  branches, on every node of the default branch, with no node list. A failure rolls the merge back.
+    raises `MergeConstraintsViolatedError` only if no step validation already refused the merge.
+- **After the last step**, the final check validates the difference between the default branch
+  schema at `branched_from` and its schema after the steps. It checks every node on the default
+  branch without a node list. Failure rolls back the merge. A plan with no steps skips this check.
 
 ## Which constraints a rebase runs in which view
 

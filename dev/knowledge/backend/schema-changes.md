@@ -53,10 +53,10 @@ change, its application, its step or its impact.
   calculated when the GraphQL resolver reads it, and is the summary alone without a version.
 - `SchemaChangeOperation`: one operation, at a `position` from 0. `value` and `previous_value` are
   JSON text, so a `null` value stays apart from a field that is not set. No field holds a vertex ID.
-- `SchemaChangeApplication`: one load or merge that applied schema changes to `branch`, with
-  `application_type` (`load`, `merge`, or `apply`, the apply of a staged schema change; `rebase`
-  exists and no code writes it), `at`, the error, and for a merge `source_branch`. A load's `at` is
-  the timestamp of its writes; a merge's is the merge timestamp and its `branch` is the default
+- `SchemaChangeApplication` records a load, a merge, or an apply of a staged schema change.
+  `application_type` is `load`, `merge`, or `apply` (`rebase` exists but no code writes it). A load's
+  `at` is the timestamp of its writes. A merge holds the merge timestamp, `source_branch`, and any
+  refusal in `error`. A refused merge can have no steps. Its `branch` is the default
   branch. An `apply` holds the branch of the staged schema change, the timestamp of its writes as
   `at`, and `branch_schema_changed_at` ([the records of an apply](schema-change-apply.md#the-records-of-an-apply)).
 - `SchemaChangeStep`: one schema change inside an application or an impact, at a `position` from 0,
@@ -205,7 +205,7 @@ again, because a failed statement aborts the transaction and only its owner can 
 `SchemaChangeListQuery`, `SchemaChangeCountQuery`, the subclasses of `RecordPageQuery` (one for the
 operations, the steps of a schema change with their applications, the steps of an application, the
 steps of an impact, migration records, and validations of a step, application, or impact),
-`SchemaChangeFailingNodesQuery`, `SchemaChangeStepSchemaChangeQuery`,
+`SchemaChangeFailingNodeTotalsQuery`, `SchemaChangeFailingNodesQuery`, `SchemaChangeStepSchemaChangeQuery`,
 `SchemaChangeImpactRecordKindsQuery`, and `SchemaOperationMigrationPageQuery`, which
 `list_operation_migrations` runs for the migration records that operations caused: those under a
 step of an application, then the planned records under the step of the impact that
@@ -213,13 +213,11 @@ step of an application, then the planned records under the step of the impact th
 that is not linked to that schema change is left out. An operation has no ID of its own in these
 reads: `SchemaOperationKey` is the ID of its schema change and its position. `list_validations`
 takes an optional `constraint_name`: with it, the page and the count of each step hold only the
-validation records of that constraint. The pages of migration and validation records (`list_migrations`,
-`list_validations`, `list_parent_validations`, `list_impact_validations`) return each record with its causes
-(`CausedMigration`, `CausedValidation`), and `list_operation_migrations` returns them on each link:
-the causes are `SchemaItemCause` (`core/models.py`), the position of each operation with an edge to
-the record and the `cause` of the edge, in the order of the position. A record with no edge has no
-cause. The query of the page reads the causes of the records of the page only, after its `LIMIT`,
-ordered by `position`, and the serializer raises `ValueError` for positions out of that order.
+validation records of that constraint. When requested, the migration and validation pages include
+each record's causes, and `list_operation_migrations` returns them on each link. Each cause holds
+the operation's position and the edge's `cause`. The query reads causes after `LIMIT`, in order of
+operation position. The serializer rejects causes out of order. Sort the records again after the
+causes subquery because the [parallel runtime](cypher-runtimes.md) can reorder the page.
 `core/schema_change/factory.py` builds the repositories and the reader.
 
 ## What a rebase writes
@@ -322,9 +320,8 @@ returns only the schema changes with one of the IDs given: it combines with `sta
 change must match both, and with the pages and the `count`. An ID of a schema change of another
 branch returns nothing, and an empty list returns no schema change. With `ids`, the list and count
 queries start from the index on the `uuid` of the schema change and not from the one on its
-`branch`. A request that selects `edges` runs the list query and the count query, and a request that
-selects only `count` runs the count query alone. The nested fields are paged the same way, with a
-`count` of all their records:
+`branch`. The resolver runs the list query only for `edges` and the count query only for `count`.
+The nested fields have a `count` of all matching records.
 
 - `operations` of a schema change, by position: default 50, maximum 500;
 - `steps` of a schema change, its steps inside an application, by the `at` of the application, then
@@ -378,13 +375,12 @@ of its own order that holds it.
 `InfrahubSchemaChangeMergeApplication(source_branch)` returns the latest merge application of a
 branch ([Schema Changes at Merge](schema-change-merge.md#statuses-of-a-merge-application-and-its-steps)).
 
-The fields resolve through the loaders of `graphql/loaders/schema_change.py`: one loader for each
-field and page of a request, so the records of every parent on the page that asks for the same page
-come from one query. The migrations of the operations of every schema change on the page therefore
-come from one `SchemaOperationMigrationPageQuery`, which starts from the `uuid` of each schema
-change. The `causes` of a migration or validation record come with the page that returns the record,
-so a request that selects them runs no other query. Each loader opens a read-only session of its
-own, because graphql-core resolves the nested fields concurrently. The GraphQL types do not expose
+`graphql/loaders/schema_change.py` batches parents by field, page, and selection. `PageSelection`
+distinguishes counts alone, records, and records with causes so aliases can request different
+views of one page. `SchemaOperationMigrationPageQuery` reads the migrations of the requested
+operations and any requested causes in one query. For `failing_nodes { total }` alone,
+the loader reads totals in one query without loading node IDs or details. Each loader opens its
+own read-only session because graphql-core resolves nested fields concurrently. GraphQL omits
 `format_version` of a schema change, `source_schema_change_id` of a step or
 `nbr_migrations_executed` of a migration record, which the database holds.
 
