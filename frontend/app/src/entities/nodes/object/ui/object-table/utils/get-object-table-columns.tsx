@@ -1,7 +1,6 @@
 import { type ColumnDef, createColumnHelper } from "@tanstack/react-table";
 
 import type { overrideQueryParams } from "@/shared/api/rest/fetch";
-import { FROM_RESOURCE_POOL_SUFFIX } from "@/shared/components/form/constants";
 import { TableCell } from "@/shared/components/table/table-cell";
 import { sortByOrderWeight } from "@/shared/utils/common";
 
@@ -32,6 +31,7 @@ import {
   TableRelationshipCell,
 } from "@/entities/nodes/object/ui/object-table/cells/table-relationship-cell";
 import { getToggleSelectedRowHandler } from "@/entities/nodes/object/ui/object-table/utils/get-toggle-selected-row-handler";
+import { FROM_RESOURCE_POOL_SUFFIX } from "@/entities/resource-manager/domain/model/pool";
 import type {
   AttributeSchema,
   ModelSchema,

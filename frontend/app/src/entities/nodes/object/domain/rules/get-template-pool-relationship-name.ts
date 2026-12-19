@@ -1,5 +1,4 @@
-import { FROM_RESOURCE_POOL_SUFFIX } from "@/shared/components/form/constants";
-
+import { FROM_RESOURCE_POOL_SUFFIX } from "@/entities/resource-manager/domain/model/pool";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 interface GetTemplatePoolRelationshipNameParams {

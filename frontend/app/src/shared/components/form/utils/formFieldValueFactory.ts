@@ -3,7 +3,9 @@ import * as R from "remeda";
 import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import type {
   AttributeValueFromPool,
+  FormAttributeValue,
   FormFieldValue,
+  FormRelationshipValue,
   PoolValue,
   RelationshipValueFromPool,
 } from "@/shared/components/form/type";
@@ -12,27 +14,33 @@ import { getAllocatedKind, getPoolNumber } from "@/shared/components/form/utils/
 
 import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
 
-export type UserInput = Exclude<
-  FormFieldValue,
+export type UserInput<TValue extends FormFieldValue = FormFieldValue> = Exclude<
+  TValue,
   AttributeValueFromPool | RelationshipValueFromPool
 >["value"];
 
-export interface FormFieldValueFactory {
-  fromUser(input: UserInput): FormFieldValue;
+export interface FormFieldValueFactory<TValue extends FormFieldValue = FormFieldValue> {
+  fromUser(input: UserInput<TValue>): FormFieldValue;
   fromPool(pool: PoolValue): FormFieldValue;
   fromDefault(): FormFieldValue;
   empty(): FormFieldValue;
 }
 
-interface FormFieldValueFactoryParams {
-  currentValue: FormFieldValue | undefined;
-  defaultValue?: FormFieldValue;
+type FieldValueTypeOf<TValue extends FormFieldValue> = [TValue] extends [FormAttributeValue]
+  ? FormAttributeValue
+  : [TValue] extends [FormRelationshipValue]
+    ? FormRelationshipValue
+    : FormFieldValue;
+
+interface FormFieldValueFactoryParams<TValue extends FormFieldValue> {
+  currentValue: NoInfer<FieldValueTypeOf<TValue>> | undefined;
+  defaultValue?: TValue;
 }
 
-export function formFieldValueFactory({
+export function formFieldValueFactory<TValue extends FormFieldValue = FormFieldValue>({
   currentValue,
   defaultValue,
-}: FormFieldValueFactoryParams): FormFieldValueFactory {
+}: FormFieldValueFactoryParams<TValue>): FormFieldValueFactory<FieldValueTypeOf<TValue>> {
   const withCurrentMetadata = (nextValue: FormFieldValue): FormFieldValue =>
     currentValue?.metadata ? { ...nextValue, metadata: currentValue.metadata } : nextValue;
 
