@@ -213,6 +213,7 @@ class RecordPageQuery(Query):
     insert_limit = False
     parent_label: str
     match_records: str
+    cause_edge: str | None = None
 
     def __init__(self, *, parent_ids: Sequence[str], limit: int, offset: int, selection: PageSelection) -> None:
         super().__init__()
@@ -240,15 +241,23 @@ class RecordPageQuery(Query):
         self.return_labels = ["parent_id", "count", "records"]
 
     def page(self, selection: PageSelection) -> str:
-        return f"""
+        page = """
             WITH record
             ORDER BY record.position, record.uuid
             SKIP $page_offset
             LIMIT $page_limit
-            RETURN {self.projection(selection)}
         """
+        causes = "[]"
+        if self.cause_edge and selection is PageSelection.RECORDS_WITH_CAUSES:
+            # The parallel runtime can reorder the page while it reads the causes.
+            page += f"""
+                WITH record, {_causes(self.cause_edge)} AS causes
+                ORDER BY record.position, record.uuid
+            """
+            causes = "causes"
+        return f"{page} RETURN {self.projection(causes)}"
 
-    def projection(self, selection: PageSelection) -> str:  # noqa: ARG002
+    def projection(self, causes: str) -> str:  # noqa: ARG002
         return "record {.*}"
 
     def get_data(self) -> Generator[RecordPageQueryResult]:
@@ -305,22 +314,20 @@ class SchemaChangeMigrationPageQuery(RecordPageQuery):
     parent_label = CYPHER_NAMES["step_label"]
     match_records = "MATCH (parent)-[:%(step_has_migration)s]->(record:%(migration_label)s)" % CYPHER_NAMES
 
+    cause_edge = CYPHER_NAMES["caused_migration"]
+
     @override
-    def projection(self, selection: PageSelection) -> str:
-        causes = _causes(CYPHER_NAMES["caused_migration"]) if selection is PageSelection.RECORDS_WITH_CAUSES else "[]"
+    def projection(self, causes: str) -> str:
         return f"{{record: record {{.*}}, causes: {causes}}}"
 
 
 class ValidationPageQuery(RecordPageQuery):
     """Leave the IDs and details of failing nodes for the permission-filtered read."""
 
-    has_causes = True
+    cause_edge = CYPHER_NAMES["caused_validation"]
 
     @override
-    def projection(self, selection: PageSelection) -> str:
-        causes = "[]"
-        if self.has_causes and selection is PageSelection.RECORDS_WITH_CAUSES:
-            causes = _causes(CYPHER_NAMES["caused_validation"])
+    def projection(self, causes: str) -> str:
         return (
             """
             {
@@ -361,7 +368,7 @@ class SchemaChangeImpactValidationPageQuery(ValidationPageQuery):
     name = "schema-change-impact-validation-page"
     parent_label = CYPHER_NAMES["impact_label"]
     match_records = "MATCH (parent)-[:%(impact_has_validation)s]->(record:%(validation_label)s)" % CYPHER_NAMES
-    has_causes = False
+    cause_edge = None
 
 
 class SchemaChangeFailingNodeTotalsQuery(Query):
@@ -589,9 +596,16 @@ class SchemaOperationMigrationPageQuery(Query):
         if selection is PageSelection.COUNT:
             self.add_to_query("WITH schema_change, stored_operation, count, [] AS links")
         else:
-            causes = (
-                _causes(CYPHER_NAMES["caused_migration"]) if selection is PageSelection.RECORDS_WITH_CAUSES else "[]"
-            )
+            order = "ORDER BY holder_order, holder_at, holder_id, step.position, record.position"
+            read_causes = ""
+            causes = "[]"
+            if selection is PageSelection.RECORDS_WITH_CAUSES:
+                read_causes = f"""
+                    WITH link, record, step, holder_order, holder_at, holder_id,
+                        {_causes(CYPHER_NAMES["caused_migration"])} AS causes
+                    {order}
+                """
+                causes = "causes"
             self.add_to_query(
                 """
         CALL (schema_change, stored_operation) {
@@ -608,13 +622,14 @@ class SchemaOperationMigrationPageQuery(Query):
                 RETURN link, record, step, 1 AS holder_order, NULL AS holder_at, impact.uuid AS holder_id
             }
             WITH link, record, step, holder_order, holder_at, holder_id
-            ORDER BY holder_order, holder_at, holder_id, step.position, record.position
+            %(order)s
             SKIP $page_offset
             LIMIT $page_limit
+            %(read_causes)s
             RETURN collect({link: link {.*}, migration: record {.*}, causes: %(causes)s}) AS links
         }
         """
-                % {**CYPHER_NAMES, "causes": causes}
+                % {**CYPHER_NAMES, "order": order, "read_causes": read_causes, "causes": causes}
             )
         self.add_to_query(
             "RETURN schema_change.uuid AS schema_change_id, stored_operation.position AS position, count, links"
