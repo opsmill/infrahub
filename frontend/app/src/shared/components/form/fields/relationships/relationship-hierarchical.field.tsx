@@ -52,12 +52,13 @@ export default function RelationshipHierarchicalField({
   shouldUnregister,
   disabled,
   pool,
+  endSlot,
 }: RelationshipHierarchicalFieldProps) {
   const commonParent = useCommonParentFilter(relationship, name);
 
   // Only a cardinality-one relationship can be satisfied from a pool, so the many case never
   // grows a tab strip.
-  const poolForCardinality = relationship.cardinality === "one" ? pool : undefined;
+  const poolForOnePeer = relationship.cardinality === "one" ? pool : undefined;
 
   return (
     <FormField
@@ -85,9 +86,10 @@ export default function RelationshipHierarchicalField({
             fieldData={fieldData}
             defaultValue={defaultValue}
             // A concrete peer pins the kind the pool allocates, so there is nothing to override.
-            pool={poolForCardinality}
+            pool={poolForOnePeer}
             valueTabLabel="Object"
             disabled={disabled}
+            endSlot={endSlot}
             onPoolChange={onPoolChange}
           >
             <FormInput>

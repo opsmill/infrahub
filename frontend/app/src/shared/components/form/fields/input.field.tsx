@@ -23,6 +23,7 @@ const InputField = ({
   isBulkUpdate,
   shouldUnregister,
   autoFocus,
+  endSlot,
   ...props
 }: InputFieldProps) => {
   return (
@@ -57,6 +58,7 @@ const InputField = ({
             pool={pool}
             valueTabLabel="Value"
             disabled={props.disabled}
+            endSlot={endSlot}
             onPoolChange={(pool) => field.onChange(fieldValue.fromPool(pool))}
           >
             <FormInput>

@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { useFormContext } from "react-hook-form";
 
-import { Col } from "@/shared/components/container";
+import { Col, Row } from "@/shared/components/container";
 import {
   FieldTabs,
   FieldTabsContent,
@@ -38,6 +38,7 @@ export interface PoolBackedFieldProps {
   untabbedClassName?: string;
   onPoolChange: (pool: PoolValue) => void;
   onTabSwitch?: () => void;
+  endSlot?: ReactNode;
   children: ReactNode;
 }
 
@@ -63,6 +64,7 @@ export const PoolBackedField = ({
   initialTab = VALUE_TAB,
   onPoolChange,
   onTabSwitch,
+  endSlot,
   children,
 }: PoolBackedFieldProps) => {
   const form = useFormContext();
@@ -108,14 +110,16 @@ export const PoolBackedField = ({
     >
       {fieldLabel}
 
-      <FieldTabsList>
-        <FieldTabsTrigger value={VALUE_TAB} disabled={disabled}>
-          {valueTabLabel}
-        </FieldTabsTrigger>
-        <FieldTabsTrigger value={POOL_TAB} disabled={disabled}>
-          From pool
-        </FieldTabsTrigger>
-      </FieldTabsList>
+      <FieldTabsHeader endSlot={endSlot}>
+        <FieldTabsList>
+          <FieldTabsTrigger value={VALUE_TAB} disabled={disabled}>
+            {valueTabLabel}
+          </FieldTabsTrigger>
+          <FieldTabsTrigger value={POOL_TAB} disabled={disabled}>
+            From pool
+          </FieldTabsTrigger>
+        </FieldTabsList>
+      </FieldTabsHeader>
 
       <FieldTabsContent value={VALUE_TAB}>{children}</FieldTabsContent>
 
@@ -136,3 +140,19 @@ export const PoolBackedField = ({
     </FieldTabs>
   );
 };
+
+interface FieldTabsHeaderProps {
+  endSlot?: ReactNode;
+  children: ReactNode;
+}
+
+function FieldTabsHeader({ endSlot, children }: FieldTabsHeaderProps) {
+  if (!endSlot) return children;
+
+  return (
+    <Row className="items-stretch gap-0">
+      {children}
+      <Row className="mt-2 border-border border-b px-1">{endSlot}</Row>
+    </Row>
+  );
+}

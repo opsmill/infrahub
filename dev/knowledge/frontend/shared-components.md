@@ -138,6 +138,24 @@ The content of these popovers, in the same folder:
 | `RelationshipMetadataList` | The owners and the sources of a relationship | Relationship rows, both cardinalities |
 | `RelationshipPropertiesList` | The `properties` of one link to a peer: source, update time, owner, protected status | Profiles and Groups card |
 
+### Editing owners and sources
+
+`MetadataFields` in `entities/nodes/object/ui/metadata/` is the owners and sources inputs of one
+value, controlled through `value` and `onChange`. Every place that edits owners and sources renders it:
+the metadata popover form with `variant="tags"`, and the object form with `variant="row"`. The object
+form writes the result on the whole field value (`setValue(field, { ...value, metadata })`), because a
+react-hook-form controller re-renders only for its own path: a write to `<field>.metadata` alone would
+leave the field's input with a stale value, and its next change would drop the owners. It shows "Inherited owners" or "No owner" for the owners, "No source" for empty sources,
+and where inherited owners come from when it gets the current `ownership`.
+
+In the object create and edit forms, `DynamicForm` with `hasMetadata` renders each editable field inside
+`FieldMetadataSettings`, with `FieldMetadataTrigger`, the ⋮ button: in a column attached to the right
+edge of the input (`variant="edge"`), or, for a field with a pool, on the tab row of `PoolBackedField`
+through its `endSlot` (`variant="inside"`). The
+settings open when the user selects the button, and stay open while the field has an owner or a source
+set (`useMetadataDisclosure`). `NodeForm` sets `hasMetadata` for plain object kinds, and not for
+profiles, object templates, filter forms or bulk edit.
+
 ### Layout
 
 | Need | Use | Location |

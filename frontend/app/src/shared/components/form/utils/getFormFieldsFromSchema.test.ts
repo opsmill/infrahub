@@ -636,3 +636,142 @@ describe("getFormFieldsFromSchema", () => {
     expect(fields[0]?.pool?.options).to.equal(undefined);
   });
 });
+
+describe("getFormFieldsFromSchema - metadata", () => {
+  const schema = {
+    attributes: [generateAttributeSchema({ name: "description" })],
+    relationships: [],
+  } as unknown as ModelSchema;
+  const networkTeam = buildOwner("network-team", "Network team");
+
+  it("adds no owners or sources unless the form asks for them", () => {
+    // GIVEN
+    const initialObject = {
+      description: generateNodeAttributeWithMetadata({
+        ownership: {
+          status: "has-owners",
+          origin: { from: "self" },
+          owners: { nodes: [networkTeam], deletedIds: [] },
+        },
+      }),
+    } as NodeFieldsWithMetadata;
+
+    // WHEN
+    const [field] = getFormFieldsFromSchema({ schema, initialObject, isDefaultBranch: true });
+
+    // THEN
+    expect(field?.defaultValue).not.toHaveProperty("metadata");
+  });
+
+  it("starts a new object's field with inherited owners and no source", () => {
+    // GIVEN
+    const initialObject = undefined;
+
+    // WHEN
+    const [field] = getFormFieldsFromSchema({
+      schema,
+      initialObject,
+      isDefaultBranch: true,
+      withMetadata: true,
+    });
+
+    // THEN
+    expect(field?.defaultValue?.metadata).toStrictEqual({
+      owners: { status: "not-set" },
+      sources: { nodes: [], deletedIds: [] },
+    });
+  });
+
+  it("starts an edited field from the owners it holds itself", () => {
+    // GIVEN
+    const initialObject = {
+      description: generateNodeAttributeWithMetadata({
+        ownership: {
+          status: "has-owners",
+          origin: { from: "self" },
+          owners: { nodes: [networkTeam], deletedIds: [] },
+        },
+        sources: { nodes: [], deletedIds: ["repo-old"] },
+      }),
+    } as NodeFieldsWithMetadata;
+
+    // WHEN
+    const [field] = getFormFieldsFromSchema({
+      schema,
+      initialObject,
+      isDefaultBranch: true,
+      withMetadata: true,
+    });
+
+    // THEN
+    expect(field?.defaultValue?.metadata).toStrictEqual({
+      owners: { status: "has-owners", owners: { nodes: [networkTeam], deletedIds: [] } },
+      sources: { nodes: [], deletedIds: ["repo-old"] },
+    });
+  });
+
+  it("starts an edited field with inherited owners when its owners come from elsewhere", () => {
+    // GIVEN
+    const initialObject = {
+      description: generateNodeAttributeWithMetadata({
+        ownership: {
+          status: "has-owners",
+          origin: { from: "object" },
+          owners: { nodes: [networkTeam], deletedIds: [] },
+        },
+      }),
+    } as NodeFieldsWithMetadata;
+
+    // WHEN
+    const [field] = getFormFieldsFromSchema({
+      schema,
+      initialObject,
+      isDefaultBranch: true,
+      withMetadata: true,
+    });
+
+    // THEN
+    expect(field?.defaultValue?.metadata?.owners).toStrictEqual({ status: "not-set" });
+  });
+
+  it("gives the field its current owners, to show where inherited owners come from", () => {
+    // GIVEN
+    const ownership = {
+      status: "has-owners" as const,
+      origin: { from: "object" as const },
+      owners: { nodes: [networkTeam], deletedIds: [] },
+    };
+    const initialObject = {
+      description: generateNodeAttributeWithMetadata({ ownership }),
+    } as NodeFieldsWithMetadata;
+
+    // WHEN
+    const [field] = getFormFieldsFromSchema({
+      schema,
+      initialObject,
+      isDefaultBranch: true,
+      withMetadata: true,
+    });
+
+    // THEN
+    expect(field?.ownership).toStrictEqual(ownership);
+  });
+
+  it("keeps the field's value next to its owners", () => {
+    // GIVEN
+    const initialObject = {
+      description: generateNodeAttributeWithMetadata({ value: "Edge router" }),
+    } as NodeFieldsWithMetadata;
+
+    // WHEN
+    const [field] = getFormFieldsFromSchema({
+      schema,
+      initialObject,
+      isDefaultBranch: true,
+      withMetadata: true,
+    });
+
+    // THEN
+    expect(field?.defaultValue).toMatchObject({ value: "Edge router" });
+  });
+});

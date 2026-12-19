@@ -49,6 +49,7 @@ export const NodeRelationshipField = ({
   parent,
   pool,
   shouldUnregister,
+  endSlot,
   ...props
 }: RegularRelationshipFieldProps) => {
   const parentRelationship = getParentRelationship(relationship.peer);
@@ -153,6 +154,7 @@ export const NodeRelationshipField = ({
               valueTabLabel="Object"
               disabled={props.disabled}
               untabbedClassName="relative"
+              endSlot={endSlot}
               onPoolChange={onPoolChange}
               onTabSwitch={() => setSelectedParent(null)}
             >

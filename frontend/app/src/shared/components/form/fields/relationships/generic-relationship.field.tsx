@@ -90,6 +90,7 @@ export const GenericRelationshipField = ({
   pool,
   relationship,
   shouldUnregister,
+  endSlot,
   ...props
 }: GenericRelationshipFieldProps) => {
   const { schema: peerSchema, isGeneric } = useSchema(relationship?.peer);
@@ -106,6 +107,7 @@ export const GenericRelationshipField = ({
   // is redundant — hide it and source the peer filter from the sibling value instead.
   const showManualParent = !commonParent.isActive && !!parentRelationship;
   const isMany = relationship.cardinality === "many";
+  const poolForOnePeer = isMany ? undefined : pool;
 
   const { data: defaultParent } = useDefaultParent({
     defaultValue,
@@ -303,8 +305,7 @@ export const GenericRelationshipField = ({
               required={!!rules?.required}
               fieldData={fieldData}
               defaultValue={defaultValue}
-              // A pool allocates a single peer, so it cannot satisfy a cardinality-many relationship.
-              pool={isMany ? undefined : pool}
+              pool={poolForOnePeer}
               allocatableKinds={genericOptions.map((option) => ({
                 kind: option.id,
                 label: option.display_label,
@@ -313,6 +314,7 @@ export const GenericRelationshipField = ({
               valueTabLabel="Object"
               disabled={props.disabled}
               untabbedClassName="rounded-md border border-border p-3"
+              endSlot={endSlot}
               onPoolChange={onPoolChange}
               onTabSwitch={() => setSelectedParent(null)}
             >

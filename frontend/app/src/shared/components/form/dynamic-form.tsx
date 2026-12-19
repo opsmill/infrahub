@@ -28,12 +28,18 @@ import {
 } from "@/shared/components/ui/form";
 import { warnUnexpectedType } from "@/shared/utils/common";
 
+import {
+  FieldMetadataSettings,
+  FieldMetadataTrigger,
+  type TriggerPlacement,
+} from "@/entities/nodes/object/ui/metadata/field-metadata-settings";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import { isHierarchicalSchema } from "@/entities/schema/domain/rules/is-hierarchical-schema";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 
 export interface DynamicFormProps extends Omit<FormProps, "onSubmit"> {
   isBulkUpdate?: boolean;
+  hasMetadata?: boolean;
   fields: Array<DynamicFieldProps>;
   submitLabel?: string;
   onSubmit?: (submittedValues: Record<string, FormFieldValue>, context: FormSubmitContext) => void;
@@ -45,6 +51,7 @@ const DynamicForm = ({
   onCancel,
   submitLabel,
   isBulkUpdate,
+  hasMetadata = false,
   ref,
   ...props
 }: DynamicFormProps) => {
@@ -56,7 +63,11 @@ const DynamicForm = ({
   return (
     <Form ref={ref} {...props} onCancel={onCancel} defaultValues={formDefaultValues}>
       {fields.map((field) => (
-        <DynamicField key={`${field.type}_${field.name}`} {...field} />
+        <DynamicFormField
+          key={`${field.type}_${field.name}`}
+          field={field}
+          hasMetadata={hasMetadata}
+        />
       ))}
 
       <FormActions>
@@ -71,6 +82,36 @@ const DynamicForm = ({
     </Form>
   );
 };
+
+interface DynamicFormFieldProps {
+  field: DynamicFieldProps;
+  hasMetadata: boolean;
+}
+
+function DynamicFormField({ field, hasMetadata }: DynamicFormFieldProps) {
+  const { ownership = null, ...fieldProps } = field;
+
+  if (!hasMetadata || field.disabled) return <DynamicField {...fieldProps} />;
+
+  const placement: TriggerPlacement = field.pool ? "inPoolTabs" : "besideField";
+  const trigger = (
+    <FieldMetadataTrigger
+      placement={placement}
+      fieldName={field.name}
+      fieldLabel={field.label ?? field.name}
+    />
+  );
+
+  return (
+    <FieldMetadataSettings
+      fieldName={field.name}
+      ownership={ownership}
+      triggerBesideField={placement === "besideField" ? trigger : undefined}
+    >
+      <DynamicField {...fieldProps} endSlot={placement === "inPoolTabs" ? trigger : undefined} />
+    </FieldMetadataSettings>
+  );
+}
 
 export const DynamicField = (props: DynamicFieldProps) => {
   switch (props.type) {
