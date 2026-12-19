@@ -1124,6 +1124,12 @@ export interface components {
              */
             graphql_enums: boolean;
             /**
+             * Artifact Check Batch Size
+             * @description Number of Proposed Change artifact targets per worker flow.
+             * @default 1
+             */
+            artifact_check_batch_size: number;
+            /**
              * Value Db Index
              * @deprecated
              * @default false
