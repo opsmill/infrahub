@@ -30,6 +30,8 @@ log = logging.getLogger("infrahub.e2e.data")
 _TRANSIENT_CREATE_PATTERNS = (
     re.compile(r"Unable to find the node"),
     re.compile(r"'[a-z0-9_]+__[a-z0-9_]+::[0-9a-f-]{36}'"),
+    # TEMPORARY: concurrent creates on the owners and sources branch abort on a read conflict that Neo4j asks to retry.
+    re.compile(r"read outdated data and cannot be recovered due to concurrent data modification"),
 )
 _SAVE_ATTEMPTS = 4
 
@@ -75,10 +77,14 @@ def data_client(infrahub_address: str) -> InfrahubClient:
     batches only carry independent saves; the parity dump (data/parity.py) is
     the gate for any loader change.
     """
-    return InfrahubClient(
+    client = InfrahubClient(
         config=Config(
             address=infrahub_address,
             api_token=ADMIN_API_TOKEN,
             max_concurrent_execution=int(os.environ.get("INFRAHUB_E2E_LOAD_CONCURRENCY") or "5"),
         )
     )
+    # TEMPORARY: the SDK learns that the server takes relationship objects only after a refusal, and the other
+    # saves of a batch built with lists before that refusal are not sent again; remove once the SDK fixes it.
+    client._relationship_input_object = True
+    return client
