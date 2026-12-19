@@ -10,7 +10,7 @@ import type {
 } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
 import { getParentRelationship } from "@/shared/components/form/utils/getParentRelationship";
-import { updateRelationshipFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
 import { RelationshipInput } from "@/shared/components/inputs/relationship-one";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 
@@ -135,7 +135,9 @@ export const NodeRelationshipField = ({
           const { peer } = relationship;
 
           const onChange = (newValue: Node | PoolValue | null) => {
-            field.onChange(updateRelationshipFieldValue(newValue, defaultValue));
+            field.onChange(
+              updateFormFieldValue({ value: newValue, currentValue: field.value, defaultValue })
+            );
           };
 
           return (

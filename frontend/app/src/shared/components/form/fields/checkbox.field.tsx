@@ -49,7 +49,13 @@ const CheckboxField = ({
                 isDisabled={disabled}
                 onBlur={field.onBlur}
                 onChange={(isSelected) => {
-                  field.onChange(updateFormFieldValue(isSelected, defaultValue));
+                  field.onChange(
+                    updateFormFieldValue({
+                      value: isSelected,
+                      currentValue: field.value,
+                      defaultValue,
+                    })
+                  );
                 }}
               />
             </FormInput>

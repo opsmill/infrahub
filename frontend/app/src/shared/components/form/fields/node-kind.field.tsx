@@ -67,7 +67,13 @@ export function NodeKindField({
                         keywords={[node.label as string]}
                         onSelect={() => {
                           const newValue = node.kind === currentValue ? null : node.kind;
-                          field.onChange(updateFormFieldValue(newValue ?? null, defaultValue));
+                          field.onChange(
+                            updateFormFieldValue({
+                              value: newValue ?? null,
+                              currentValue: field.value,
+                              defaultValue,
+                            })
+                          );
 
                           setOpen(false);
                         }}

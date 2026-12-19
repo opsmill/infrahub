@@ -80,7 +80,15 @@ const MyField = ({ name, rules, defaultValue = DEFAULT_FORM_FIELD_VALUE, label, 
               <Input
                 {...field}
                 value={fieldData?.value ?? ""}
-                onChange={(e) => field.onChange(updateFormFieldValue(e.target.value, defaultValue))}
+                onChange={(e) =>
+                  field.onChange(
+                    updateFormFieldValue({
+                      value: e.target.value,
+                      currentValue: field.value,
+                      defaultValue,
+                    })
+                  )
+                }
               />
             </FormInput>
 
@@ -99,42 +107,32 @@ const MyField = ({ name, rules, defaultValue = DEFAULT_FORM_FIELD_VALUE, label, 
 2. **LabelFormField** - Renders label with source indicators
 3. **FormInput** - Wrapper for input styling and error states
 4. **FormMessage** - Displays validation errors
-5. **updateFormFieldValue** - Wraps raw values in source structure
+5. **updateFormFieldValue** - Turns the value the user picked into the field value
 
 ## Updating Values
 
-Use the utility functions from `@/shared/components/form/utils/updateFormFieldValue`:
-
-### updateFormFieldValue
-
-For basic attribute values:
+Write every new field value with `updateFormFieldValue` from
+`@/shared/components/form/utils/updateFormFieldValue`, the one function for text, numbers, lists,
+nodes and pools:
 
 ```tsx
-onChange={(e) => field.onChange(updateFormFieldValue(e.target.value, defaultValue))}
+field.onChange(updateFormFieldValue({ value, currentValue: field.value, defaultValue }));
 ```
 
-This:
-- Compares new value to default
-- Returns default if unchanged (preserves source)
-- Returns `{ source: { type: "user" }, value: newValue }` if changed
+- `value`: what the user typed or picked, a node, or a pool (`{ from_pool: { id, name, kind } }`)
+- `currentValue`: the field value as it is now. It is required, so a call cannot forget it
+- `defaultValue`: the field value the form started from
 
-### updateAttributeFieldValue
+It returns:
 
-For values that may come from pools:
+- A copy of the default value when `value` equals it, or when the user picks the pool that
+  allocated the field's value again with the same kind. A reset passes `defaultValue.value`.
+- For a pool picked otherwise, a pending allocation from that pool. A number pool keeps the number
+  staged in the field or held by the node.
+- Otherwise `{ source: { type: "user" }, value }`.
 
-```tsx
-onChange={(poolValue) => field.onChange(updateAttributeFieldValue(poolValue, defaultValue))}
-```
-
-Handles pool allocation responses with `{ from_pool: { id } }` structure.
-
-### updateRelationshipFieldValue
-
-For relationship fields:
-
-```tsx
-onChange={(node) => field.onChange(updateRelationshipFieldValue(node, defaultValue))}
-```
+In every case the result keeps the owners and sources of `currentValue` (`metadata`), so changing
+the value never drops them.
 
 ## Validation Rules
 

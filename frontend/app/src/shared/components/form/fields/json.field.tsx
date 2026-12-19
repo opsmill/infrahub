@@ -44,16 +44,26 @@ const JsonField = ({
                 value={fieldData?.value as string | undefined}
                 onChange={(value) => {
                   if (!value || value === "") {
-                    field.onChange(updateFormFieldValue(null, defaultValue));
+                    field.onChange(
+                      updateFormFieldValue({ value: null, currentValue: field.value, defaultValue })
+                    );
                   }
 
                   try {
                     // Store the value as JSON
                     const newValue = JSON.parse(value);
-                    field.onChange(updateFormFieldValue(newValue, defaultValue));
+                    field.onChange(
+                      updateFormFieldValue({
+                        value: newValue,
+                        currentValue: field.value,
+                        defaultValue,
+                      })
+                    );
                   } catch (error) {
                     console.error(error);
-                    field.onChange(updateFormFieldValue(value, defaultValue));
+                    field.onChange(
+                      updateFormFieldValue({ value, currentValue: field.value, defaultValue })
+                    );
                   }
                 }}
                 {...props}

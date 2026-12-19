@@ -45,7 +45,11 @@ const BooleanField = ({
         const value = typeof fieldData.value === "boolean" ? fieldData.value : null;
         const updateValue = (nextValue: boolean) => {
           field.onChange(
-            updateFormFieldValue(value === nextValue ? null : nextValue, defaultValue)
+            updateFormFieldValue({
+              value: value === nextValue ? null : nextValue,
+              currentValue: field.value,
+              defaultValue,
+            })
           );
         };
 

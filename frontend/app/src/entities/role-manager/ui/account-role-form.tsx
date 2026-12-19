@@ -13,7 +13,7 @@ import {
   getCreateObjectPayload,
   getUpdateObjectPayload,
 } from "@/shared/components/form/utils/mutations/object-payload";
-import { updateRelationshipFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
 import { isRequired } from "@/shared/components/form/utils/validation";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Form, FormActions, FormField, FormInput, FormSubmit } from "@/shared/components/ui/form";
@@ -151,10 +151,11 @@ export const AccountRoleForm = ({ currentObject, onCancel, onSuccess }: AccountR
                   value={fieldData.value}
                   onChange={(newValue) => {
                     field.onChange(
-                      updateRelationshipFieldValue(
-                        newValue.length > 0 ? newValue : null,
-                        defaultValues.permissions
-                      )
+                      updateFormFieldValue({
+                        value: newValue.length > 0 ? newValue : null,
+                        currentValue: field.value,
+                        defaultValue: defaultValues.permissions,
+                      })
                     );
                   }}
                 />
