@@ -3,28 +3,46 @@
 Object attribute metadata: open the metadata tooltip on a device attribute,
 edit its owners in the popover (add an owner), and verify the change persists; that a read-only
 (computed) attribute has no metadata edit button; and that the lock of a field
-tells a read-only user why they cannot edit it. Operates
-on the demo device atl1-core2 on main, hence the data_sites dependency (the
-Architecture Team owner option comes via the transitive rbac slice). The source
-runs directly on main without a branch.
+tells a read-only user why they cannot edit it; and that an owner set on a
+field in the edit form is saved and opens with the field when the form is
+opened again. Operates on the demo device atl1-core2, hence the data_sites
+dependency (the Architecture Team owner option comes via the transitive rbac
+slice). The edit form test runs on a throwaway branch, the others on main.
 """
 
 from __future__ import annotations
 
+import contextlib
 import re
 from typing import TYPE_CHECKING
 
 import pytest
+from helpers import generate_random_branch_name
 from playwright.async_api import expect
 
 pytestmark = pytest.mark.shard_sites_b
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
     from data.handles import SitesHandle
+    from helpers import BranchAPI
     from playwright.async_api import Page
 
 
 class TestObjectMetadata:
+    @pytest.fixture
+    async def branch(
+        self,
+        branch_api: BranchAPI,
+        data_sites: SitesHandle,
+    ) -> AsyncGenerator[str]:
+        name = generate_random_branch_name("object-metadata")
+        await branch_api.create(name)
+        yield name
+        with contextlib.suppress(Exception):
+            await branch_api.delete(name)
+
     async def test_contain_initial_values_and_update_them(self, admin_page: Page, data_sites: SitesHandle) -> None:
         await admin_page.goto("/objects/InfraDevice")
 
@@ -85,3 +103,28 @@ class TestObjectMetadata:
 
         await expect(read_only_page.get_by_text("Read only", exact=True)).to_be_visible()
         await expect(read_only_page.get_by_text("You don't have permission to edit Description.")).to_be_visible()
+
+    async def test_owner_set_in_the_edit_form_is_saved_with_the_field(self, admin_page: Page, branch: str) -> None:
+        await admin_page.goto(f"/objects/InfraDevice?branch={branch}")
+        await admin_page.get_by_role("link", name="atl1-core2").click()
+        await admin_page.get_by_test_id("edit-button").click()
+
+        sheet = admin_page.get_by_label("sheet")
+        description_metadata = sheet.get_by_role("group", name="Advanced settings for Description")
+        description_owners = description_metadata.get_by_role("button", name="Owners", exact=True)
+        await sheet.get_by_role("button", name="Advanced settings for Description").click()
+        await description_owners.click()
+        await admin_page.get_by_role("searchbox", name="Search").fill("Architecture Team")
+        await admin_page.get_by_role("option", name="Architecture Team").click()
+        await admin_page.get_by_role("searchbox", name="Search").press("Escape")
+        await admin_page.get_by_role("searchbox", name="Search").press("Escape")
+        await expect(description_owners).to_contain_text("Architecture Team")
+
+        await sheet.get_by_role("button", name="Save").click()
+        await expect(sheet).to_be_hidden()
+
+        await admin_page.get_by_test_id("edit-button").click()
+        await expect(sheet.get_by_role("button", name="Advanced settings for Description")).to_have_attribute(
+            "aria-expanded", "true"
+        )
+        await expect(description_owners).to_contain_text("Architecture Team")
