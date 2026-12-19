@@ -3,11 +3,11 @@ import { getStagedState } from "@/entities/schema-changes/domain/rules/staged-sc
 
 import { STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS } from "./schema-changes.constants";
 
-const LONG_RUNNING_STAGED_WORK_MS = 30 * 60_000;
+const LONG_RUNNING_SCHEMA_WORK_MS = 30 * 60_000;
 const LONG_RUNNING_POLL_INTERVAL_MS = 30_000;
 
-export function getStagedPollInterval(updatedAt: string | undefined) {
-  return updatedAt && Date.now() - Date.parse(updatedAt) >= LONG_RUNNING_STAGED_WORK_MS
+export function getSchemaChangePollInterval(updatedAt: string | undefined) {
+  return updatedAt && Date.now() - Date.parse(updatedAt) >= LONG_RUNNING_SCHEMA_WORK_MS
     ? LONG_RUNNING_POLL_INTERVAL_MS
     : STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS;
 }
@@ -16,9 +16,9 @@ export function getStagedWorkPollInterval(staged: StagedStateInput | null | unde
   if (!staged) return false;
   switch (getStagedState(staged)) {
     case "APPLYING":
-      return getStagedPollInterval(staged.applies.at(-1)?.updated_at);
+      return getSchemaChangePollInterval(staged.applies.at(-1)?.updated_at);
     case "CALCULATING":
-      return getStagedPollInterval(staged.impact?.calculated_at);
+      return getSchemaChangePollInterval(staged.impact?.calculated_at);
     default:
       return false;
   }

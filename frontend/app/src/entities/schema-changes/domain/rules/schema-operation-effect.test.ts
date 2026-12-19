@@ -24,6 +24,22 @@ function operationWith(
 }
 
 describe("getOperationEffect", () => {
+  test.each([
+    [[], "NO_DATA_CHANGE"],
+    [null, "DATA_NOT_COUNTED"],
+    [[{ kind: "InfraDevice", node_count: 2, deleted_count: 0 }], "CHANGED_DATA"],
+    [[{ kind: "InfraDevice", node_count: 2, deleted_count: 2 }], "DELETED_DATA"],
+  ] as const)("uses the counted data effect of a staged removal", (counts, expected) => {
+    const operation = operationWith({
+      operation_type: "NODE_REMOVE",
+      migration_count: 1,
+      migration_counts: [
+        { migration_name: "node.remove", kind_counts: counts ? [...counts] : null },
+      ],
+    });
+    expect(getOperationEffect(operation, NO_OPERATION_FAILURES, true)).toBe(expected);
+  });
+
   test.each<[string, SchemaChangeOperationWithMigrationCount, OperationFailures, string]>([
     [
       "failed",

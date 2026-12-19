@@ -15,7 +15,10 @@ import {
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import { useSchemaChangesBranchName } from "@/entities/schema-changes/ui/schema-changes-branch";
 
-import { getStagedWorkPollInterval } from "./staged-poll-interval";
+import {
+  getSchemaChangePollInterval,
+  getStagedWorkPollInterval,
+} from "./schema-change-poll-interval";
 
 export interface SchemaChangeQueryParams {
   branchName: string;
@@ -40,12 +43,14 @@ export function getSchemaChangeQueryOptions({
         failingNodesLimit: SCHEMA_CHANGE_FAILING_NODES_LIMIT,
       }),
     refetchInterval: ({ state }) =>
-      state.data?.status === SchemaChangeStatus.STAGED
-        ? getStagedWorkPollInterval({
-            impact: state.data.impact,
-            applies: getStagedApplies(state.data.steps.items),
-          })
-        : false,
+      state.data?.status === SchemaChangeStatus.RUNNING
+        ? getSchemaChangePollInterval(state.data.created_at)
+        : state.data?.status === SchemaChangeStatus.STAGED
+          ? getStagedWorkPollInterval({
+              impact: state.data.impact,
+              applies: getStagedApplies(state.data.steps.items),
+            })
+          : false,
   });
 }
 

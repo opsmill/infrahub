@@ -7,7 +7,6 @@ import type {
   BEFORE_MERGE_STEP_FIELDS,
   BeforeMergeResultResponse,
 } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
-import type { BeforeMergeStepsResponse } from "@/entities/schema-changes/api/get-before-merge-steps-from-api";
 import {
   mapToFailingNodes,
   mapToMigration,
@@ -43,7 +42,7 @@ function mapToBeforeMergeValidationPage(page: ValidationPageWire): Page<BeforeMe
   };
 }
 
-function mapToBeforeMergeStep(node: StepWire): BeforeMergeStep {
+export function mapToBeforeMergeStep(node: StepWire): BeforeMergeStep {
   return {
     id: node.id,
     position: node.position,
@@ -101,22 +100,6 @@ export function mapToBeforeMergeDataValidations(
     ? {
         resultId: result.id,
         validations: mapToBeforeMergeValidationPage(result.data_validations),
-      }
-    : null;
-}
-
-/** A page of the steps of the result, with the ID of the result that holds them; null when no result is stored. */
-export function mapToBeforeMergeSteps(
-  wire: BeforeMergeStepsResponse
-): { resultId: string; steps: Page<BeforeMergeStep> } | null {
-  const result = wire.InfrahubSchemaChangeBeforeMergeResult;
-  return result
-    ? {
-        resultId: result.id,
-        steps: {
-          count: result.steps.count,
-          items: result.steps.edges.map(({ node }) => mapToBeforeMergeStep(node)),
-        },
       }
     : null;
 }

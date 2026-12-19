@@ -29,7 +29,7 @@ export const BEFORE_MERGE_STEP_FIELDS = graphql(
         ...SchemaChangeOperationFields
       }
     }
-    migrations(limit: $migrationsLimit) {
+    migrations(limit: $migrationsLimit, offset: $migrationsOffset) {
       count
       edges {
         node {
@@ -41,7 +41,7 @@ export const BEFORE_MERGE_STEP_FIELDS = graphql(
         }
       }
     }
-    validations(limit: $validationsLimit) {
+    validations(limit: $validationsLimit, offset: $validationsOffset) {
       count
       edges {
         node {
@@ -60,7 +60,9 @@ const BEFORE_MERGE_RESULT = graphql(
   query GetSchemaChangeBeforeMergeResult(
     $stepsLimit: Int
     $migrationsLimit: Int
+    $migrationsOffset: Int
     $validationsLimit: Int
+    $validationsOffset: Int
     $dataValidationsLimit: Int
     $failingNodesLimit: Int
   ) {

@@ -32,10 +32,12 @@ function wrapper({ children }: { children: React.ReactNode }) {
 }
 
 function mockMerge({ idAfterFirstPage = "merge-1", failAfterFirstPage = false } = {}) {
+  let latestId = "merge-1";
   vi.mocked(getMergeApplicationFromApi).mockImplementation(async ({ stepsOffset, stepsLimit }) => {
     if (failAfterFirstPage && stepsOffset > 0) throw new Error("The server is unavailable");
+    if (stepsOffset > 0) latestId = idAfterFirstPage;
     const wire = generateMergeApplicationWire(
-      { id: stepsOffset === 0 ? "merge-1" : idAfterFirstPage },
+      { id: latestId },
       STEPS.slice(stepsOffset, stepsOffset + stepsLimit)
     );
     return generateMergeApplicationApiResult({
@@ -68,7 +70,7 @@ describe("useGetMergeApplication", () => {
     ).toEqual([0, PAGE_SIZE, 2 * PAGE_SIZE]);
   });
 
-  test("keeps the first page when a later page belongs to a merge that replaced it", async () => {
+  test("restarts from the newest merge when it replaces an attempt between pages", async () => {
     // GIVEN
     mockMerge({ idAfterFirstPage: "merge-2" });
 
@@ -79,9 +81,15 @@ describe("useGetMergeApplication", () => {
     );
 
     // THEN
-    await expect.poll(() => getMergeApplicationFromApi).toHaveBeenCalledTimes(3);
-    expect(result.current.data?.steps).toMatchObject({ count: STEP_COUNT });
-    expect(result.current.data?.steps.items).toHaveLength(PAGE_SIZE);
+    await expect.poll(() => result.current.data?.id).toBe("merge-2");
+    expect(result.current.data?.steps.items).toHaveLength(STEP_COUNT);
+    expect(vi.mocked(getMergeApplicationFromApi).mock.calls.map(([p]) => p.stepsOffset)).toEqual([
+      0,
+      PAGE_SIZE,
+      0,
+      PAGE_SIZE,
+      2 * PAGE_SIZE,
+    ]);
   });
   test("fails the read of the last merge when a later page of its steps fails", async () => {
     // GIVEN
@@ -95,6 +103,6 @@ describe("useGetMergeApplication", () => {
 
     // THEN
     await expect.poll(() => result.current.error?.message).toBe("The server is unavailable");
-    expect(result.current.data?.steps.items).toHaveLength(PAGE_SIZE);
+    expect(result.current.data).toBeUndefined();
   });
 });

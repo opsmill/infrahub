@@ -453,11 +453,11 @@ describe("the staged schema change", () => {
     // THEN
     await expect
       .element(component.getByRole("list", { name: "Operations by effect" }))
-      .toMatchTextContent("1 would fail or no longer fit1 would delete data");
+      .toMatchTextContent("1 would fail or no longer fit1 with no data change");
     const operations = component.getByRole("region", { name: "2 operations" });
     const sections = operations.getByRole("heading", { level: 3 });
     await expect.element(sections.nth(0)).toMatchTextContent("Would fail or no longer fits1");
-    await expect.element(sections.nth(1)).toMatchTextContent("Would delete data1");
+    await expect.element(sections.nth(1)).toMatchTextContent("No data change1");
     await expect
       .element(operations.getByRole("button", { name: /Make shortname of LocationSite mandatory/ }))
       .toHaveAccessibleName(/1 validation would fail$/);

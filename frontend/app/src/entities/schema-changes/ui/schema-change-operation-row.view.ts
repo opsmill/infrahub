@@ -34,6 +34,8 @@ export function getPlannedEffectWords(
   operation: SchemaChangeOperationWithMigrationCount,
   impact: SchemaChangeImpact | null
 ): string {
+  if (effect === "NO_DATA_CHANGE") return "would change no data";
+  if (effect === "DATA_NOT_COUNTED") return "data impact unknown";
   if (effect === "NO_MIGRATION") return "no migration";
   if (effect === "FAILED") {
     const invalid = findInvalidOperation(operation, impact);

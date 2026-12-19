@@ -3,51 +3,89 @@ import {
   getMergeApplicationFromApi,
 } from "@/entities/schema-changes/api/get-merge-application-from-api";
 import { mapToMergeApplication } from "@/entities/schema-changes/api/merge-application.mappers";
-import type {
-  MergeApplication,
-  MergeApplicationStep,
-} from "@/entities/schema-changes/domain/model/merge-application";
+import type { MergeApplication } from "@/entities/schema-changes/domain/model/merge-application";
 import { throwOnGraphQLErrors } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 
-export type GetMergeApplicationParams = GetMergeApplicationFromApiParams;
+import { readCompleteConnection } from "./read-complete-connection";
 
-/** The last merge of the branch into the default branch, or null when the branch never tried to merge. */
-export type GetMergeApplication = (
+type GetMergeApplicationParams = Omit<
+  GetMergeApplicationFromApiParams,
+  "stepsOffset" | "migrationsOffset" | "validationsOffset"
+>;
+
+async function readCompleteApplication(
   params: GetMergeApplicationParams
-) => Promise<MergeApplication | null>;
-
-export const getMergeApplication: GetMergeApplication = async (params) => {
-  const { data, errors } = await getMergeApplicationFromApi(params);
-  throwOnGraphQLErrors(errors);
-
-  const application = data?.InfrahubSchemaChangeMergeApplication;
-  return application ? mapToMergeApplication(application) : null;
-};
-
-export interface GetMergeApplicationNextStepsParams
-  extends Omit<GetMergeApplicationFromApiParams, "stepsOffset"> {
-  applicationId: string;
-  offsets: number[];
-}
-
-/**
- * The steps of the merge on the pages at these offsets, in their order. A page read from a later
- * merge that replaced this one adds no step.
- */
-export type GetMergeApplicationNextSteps = (
-  params: GetMergeApplicationNextStepsParams
-) => Promise<MergeApplicationStep[]>;
-
-export const getMergeApplicationNextSteps: GetMergeApplicationNextSteps = async ({
-  applicationId,
-  offsets,
-  ...params
-}) => {
-  const pages = await Promise.all(
-    offsets.map(async (stepsOffset) => {
-      const application = await getMergeApplication({ ...params, stepsOffset });
-      return application?.id === applicationId ? application.steps.items : [];
+): Promise<MergeApplication | null> {
+  const first = await readPage({ ...params, stepsOffset: 0 });
+  if (!first) return null;
+  const readSameApplication = async (pageParams: GetMergeApplicationFromApiParams) => {
+    const application = await readPage(pageParams);
+    if (application?.id !== first.id || application.updated_at !== first.updated_at) {
+      throw new MergeApplicationReplacedError();
+    }
+    return application;
+  };
+  const [steps, final_validations] = await Promise.all([
+    readCompleteConnection(
+      first.steps,
+      async (stepsOffset) =>
+        (
+          await readSameApplication({
+            ...params,
+            stepsOffset,
+            validationsOffset: first.final_validations.count,
+          })
+        ).steps
+    ),
+    readCompleteConnection(
+      first.final_validations,
+      async (validationsOffset) =>
+        (
+          await readSameApplication({
+            ...params,
+            validationsOffset,
+            stepsOffset: first.steps.count,
+          })
+        ).final_validations
+    ),
+  ]);
+  const edges = await Promise.all(
+    steps.edges.map(async ({ node }, stepsOffset) => {
+      const migrations = await readCompleteConnection(node.migrations, async (migrationsOffset) => {
+        const application = await readSameApplication({
+          ...params,
+          stepsOffset,
+          stepsLimit: 1,
+          migrationsOffset,
+          validationsOffset: final_validations.count,
+        });
+        const step = application.steps.edges[0]?.node;
+        if (step?.id !== node.id) throw new MergeApplicationReplacedError();
+        return step.migrations;
+      });
+      return { node: { ...node, migrations } };
     })
   );
-  return pages.flat();
-};
+  return mapToMergeApplication({ ...first, steps: { ...steps, edges }, final_validations });
+}
+
+async function readPage(params: GetMergeApplicationFromApiParams) {
+  const { data, errors } = await getMergeApplicationFromApi(params);
+  throwOnGraphQLErrors(errors);
+  return data?.InfrahubSchemaChangeMergeApplication;
+}
+
+class MergeApplicationReplacedError extends Error {
+  constructor() {
+    super("The latest merge changed while its details were loading. Try again.");
+  }
+}
+
+export async function getMergeApplication(params: GetMergeApplicationParams) {
+  try {
+    return await readCompleteApplication(params);
+  } catch (error) {
+    if (!(error instanceof MergeApplicationReplacedError)) throw error;
+    return readCompleteApplication(params);
+  }
+}

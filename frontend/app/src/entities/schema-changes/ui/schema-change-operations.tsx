@@ -90,7 +90,9 @@ export function SchemaChangeOperations(
   }, [scrollPosition]);
 
   const groups =
-    data && "failures" in props ? groupOperationsByEffect(data.items, props.failures) : [];
+    data && "failures" in props
+      ? groupOperationsByEffect(data.items, props.failures, props.status === "STAGED")
+      : [];
   const firstFailed = groups.find((group) => group.effect === "FAILED")?.operations[0];
   const shownPosition = openPosition === undefined ? firstFailed?.position : openPosition;
 

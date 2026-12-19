@@ -13,7 +13,9 @@ const MERGE_APPLICATION = graphql(
     $stepsLimit: Int
     $stepsOffset: Int
     $migrationsLimit: Int
+    $migrationsOffset: Int
     $validationsLimit: Int
+    $validationsOffset: Int
     $failingNodesLimit: Int
   ) {
     InfrahubSchemaChangeMergeApplication(source_branch: $sourceBranch) {
@@ -44,7 +46,7 @@ const MERGE_APPLICATION = graphql(
                 ...SchemaChangeOperationFields
               }
             }
-            migrations(limit: $migrationsLimit) {
+            migrations(limit: $migrationsLimit, offset: $migrationsOffset) {
               count
               edges {
                 node {
@@ -55,7 +57,7 @@ const MERGE_APPLICATION = graphql(
           }
         }
       }
-      final_validations(limit: $validationsLimit) {
+      final_validations(limit: $validationsLimit, offset: $validationsOffset) {
         count
         edges {
           node {
@@ -77,7 +79,9 @@ export interface GetMergeApplicationFromApiParams {
   stepsLimit: number;
   stepsOffset: number;
   migrationsLimit: number;
+  migrationsOffset?: number;
   validationsLimit: number;
+  validationsOffset?: number;
   failingNodesLimit: number;
 }
 

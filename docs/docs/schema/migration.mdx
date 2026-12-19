@@ -24,11 +24,11 @@ To view the migrations that each schema change ran on a branch, open **Object Ma
 
 Open **Schema migrations** on the branch or proposed change, or open the **Schema Migrations** page. Select **Check the merge** to run the [pre-merge schema checks](../proposed-changes/overview.mdx#pre-merge-schema-checks). The result shows when the check ran, where the merge would stop, and whether it would pass, fail or be refused. A running check shows its current activity.
 
-Select **Check again** to refresh a stored result. The **?** next to an out-of-date notice explains which changes invalidate a check, including changes to either schema, a rebase, staging or discarding a schema, and changing the resolution of a schema conflict. The check controls are available when viewing the branch history. An active check or merge prevents another check from starting. A merged branch shows the last result, and the default branch has no merge to check.
+Select **Check again** to refresh a stored result. The **?** next to an out-of-date notice explains which changes invalidate a check, including changes to either schema, a rebase, staging or discarding a schema, and changing the resolution of a schema conflict. The check controls are available when viewing the branch history. An active check or merge prevents another check from starting. On a merged branch, the view explains that the branch has already merged. The default branch has no merge to check.
 
 ## Read the operation bar and failures
 
-The bar groups branch operations by their expected outcome on the default branch. Select a segment to open its first matching operation. The summary identifies revisions whose operations could not be read. If a page of results fails to load, use **Try again** in the affected section.
+The bar groups branch operations by their expected outcome on the default branch. Select a segment to open its first matching operation. The summary reports how many revisions have unread operations when that count is available. If a page of results fails to load, use **Try again** in the affected section.
 
 A failure count tells you how many validations failed. Open a validation to see the affected objects. Several validations can identify the same object. **Details** on the data validations row shows constraints such as uniqueness checked on data changed outside any schema revision. Objects in the check have no links because the result does not identify which branch holds each object.
 
@@ -40,7 +40,7 @@ The merge first runs outstanding default-branch schema changes on objects create
 
 Select **View in the history** to open the first default-branch revision. The **From main** group uses the name of the default branch and lists its revisions, statuses and migration counts. Select a revision to see errors, planned migrations and their effect on branch objects. Expand an operation to see its schema diff and migrations. An operation left out of the merge shows the reason. **Open on main** opens the original revision.
 
-In a proposed change, each eligible branch revision shows its place in merge order. Its operations show the migrations and failed validations attributable to them on the default branch. A failed validation without an operation appears on the revision itself. A staged schema applies only to its own branch and lists its unsuccessful apply attempts.
+In a proposed change, each eligible branch revision shows its place in merge order. Its operations show the migrations and failed validations attributable to them on the default branch. A failed validation without a recorded cause contributes to the revision’s failure count. A staged schema applies only to its own branch and lists its unsuccessful apply attempts.
 
 For a refused, failed or rolled-back merge, **Details** on the last attempt shows when it ended, the recorded error, the steps it ran and any objects that failed the final check.
 

@@ -43,6 +43,8 @@ const EFFECT_TEXT: Record<OperationEffect, string> = {
   FAILED: "text-danger",
   DELETED_DATA: "text-warning-strong",
   CHANGED_DATA: "text-foreground-muted",
+  NO_DATA_CHANGE: "text-foreground-muted",
+  DATA_NOT_COUNTED: "text-foreground-muted",
   NO_MIGRATION: "text-foreground-muted",
 };
 

@@ -9,6 +9,7 @@ import { getBeforeMergeDataFailingNodesFromApi } from "@/entities/schema-changes
 import { getBeforeMergeDataValidationsFromApi } from "@/entities/schema-changes/api/get-before-merge-data-validations-from-api";
 import { getBeforeMergeFailingNodesFromApi } from "@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
+import { getBeforeMergeStepsFromApi } from "@/entities/schema-changes/api/get-before-merge-steps-from-api";
 import { getMergeApplicationFromApi } from "@/entities/schema-changes/api/get-merge-application-from-api";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
 import { getSchemaChangeOperationCountsFromApi } from "@/entities/schema-changes/api/get-schema-change-operation-counts-from-api";
@@ -24,6 +25,7 @@ import {
   generateBeforeMergeMigrationWire,
   generateBeforeMergeResultApiResult,
   generateBeforeMergeResultWire,
+  generateBeforeMergeStepsApiResult,
   generateBeforeMergeStepWire,
   generateBeforeMergeValidationWire,
   generateFailingNodeWires,
@@ -38,6 +40,7 @@ import {
   generateSchemaChangeApiResult,
   generateSchemaChangeOperation,
   generateSchemaChangesApiResult,
+  generateStepWire,
   generateSummaryWire,
 } from "../../../../tests/fake/schema-change";
 import { SchemaMigrationsTabContent } from "./schema-migrations-tab-content";
@@ -53,6 +56,7 @@ vi.mock("@/entities/schema-changes/api/get-schema-change-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-operations-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-operation-counts-from-api");
 vi.mock("@/entities/schema-changes/api/get-before-merge-result-from-api");
+vi.mock("@/entities/schema-changes/api/get-before-merge-steps-from-api");
 vi.mock("@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api");
 vi.mock("@/entities/schema-changes/api/calculate-before-merge-result-from-api");
 vi.mock("@/entities/schema-changes/api/get-before-merge-data-failing-nodes-from-api");
@@ -84,7 +88,22 @@ function mockHistory(summaries = [NEWEST, OLDEST]) {
   vi.mocked(getSchemaChangeFromApi).mockImplementation(async ({ schemaChangeId }) => {
     const summary = summaries.find(({ id }) => id === schemaChangeId);
     return generateSchemaChangeApiResult(
-      summary ? generateDetailWire({ ...summary, branch: SOURCE_BRANCH }) : null
+      summary
+        ? generateDetailWire({
+            ...summary,
+            branch: SOURCE_BRANCH,
+            steps: {
+              count: 1,
+              edges: [
+                {
+                  node: generateStepWire({
+                    application: { ...generateStepWire().application, branch: SOURCE_BRANCH },
+                  }),
+                },
+              ],
+            },
+          })
+        : null
     );
   });
   vi.mocked(getSchemaChangeOperationsFromApi).mockImplementation(async ({ schemaChangeId }) =>
@@ -1199,7 +1218,7 @@ describe("the result of the merge into the default branch", () => {
       .toMatchTextContent("would change 120 objects");
   });
 
-  test("keeps unassigned migrations visible and avoids zero counts when a page is missing", async () => {
+  test("loads later migrations and keeps unassigned migrations visible", async () => {
     // GIVEN
     mockResult(
       generateBeforeMergeResultWire({}, [
@@ -1211,21 +1230,29 @@ describe("the result of the merge into the default branch", () => {
         }),
       ])
     );
+    vi.mocked(getBeforeMergeStepsFromApi).mockResolvedValue(
+      generateBeforeMergeStepsApiResult(
+        [
+          generateMainOnBranchStepWire({
+            migrations: {
+              count: 2,
+              edges: [{ node: generateBeforeMergeMigrationWire({ id: "later", causes: [] }) }],
+            },
+          }),
+        ],
+        1
+      )
+    );
     const component = await renderBranchTab();
     await component.getByRole("button", { name: "View in the history" }).click();
     const article = component.getByRole("article");
-    const group = article.getByRole("region", { name: /Incomplete result/ });
-
-    // WHEN
-    await group.getByRole("button", { name: new RegExp(OPERATION_TITLE) }).click();
-
-    // THEN
-    await expect.element(group.getByText("Only part of this check is available.")).toBeVisible();
-    expect(group.getByText(/no migration|0 migrations/i).elements()).toHaveLength(0);
     await expect
-      .element(article.getByText("would change 120 objects of InfraDevice"))
+      .element(article.getByText("would change 120 objects of InfraDevice").first())
       .toBeVisible();
-    await expect.element(article.getByText("1 more migration not shown")).toBeVisible();
+    expect(article.getByText("1 more migration not shown").elements()).toHaveLength(0);
+    expect(getBeforeMergeStepsFromApi).toHaveBeenCalledWith(
+      expect.objectContaining({ migrationsOffset: 1 })
+    );
   });
 
   test("folds the group again after selecting a change from main", async () => {

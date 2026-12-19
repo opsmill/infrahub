@@ -31,7 +31,7 @@ export function FailingNodeLink({
       {node.kind && branchParam ? (
         <Link to={getObjectDetailsUrl(node.kind, node.id, [branchParam])}>{label}</Link>
       ) : (
-        label
+        <span>{label}</span>
       )}
       {node.kind && <span className="font-mono text-foreground-muted text-xs">{node.kind}</span>}
       {node.detail && <span className="text-foreground-muted text-xs">{node.detail}</span>}
@@ -46,7 +46,7 @@ export function FailingNodeList({
   "aria-label": ariaLabel,
 }: {
   failingNodes: FailingNodes;
-  branchParam: overrideQueryParams;
+  branchParam?: overrideQueryParams;
   "aria-label"?: string;
 }) {
   const notShown = failingNodes.count - failingNodes.items.length;
@@ -78,7 +78,7 @@ interface SchemaChangeValidationsProps {
   title: string;
   validations: Page<SchemaChangeValidation>;
   /** The branch whose data the validations read, which holds their failing objects. */
-  branchName: string;
+  branchName?: string;
 }
 
 export function SchemaChangeValidations({

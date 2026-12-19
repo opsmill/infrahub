@@ -5,7 +5,7 @@ import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/sch
 import { SCHEMA_CHANGE_APPLY_PROGRESS_LIMIT } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import { useSchemaChangesBranchName } from "@/entities/schema-changes/ui/schema-changes-branch";
 
-import { getStagedPollInterval } from "./staged-poll-interval";
+import { getSchemaChangePollInterval } from "./schema-change-poll-interval";
 
 interface StagedApplyProgressParams {
   schemaChangeId: string;
@@ -33,6 +33,6 @@ export function useGetStagedApplyProgress({
         stepOffset,
         limit: SCHEMA_CHANGE_APPLY_PROGRESS_LIMIT,
       }),
-    refetchInterval: () => getStagedPollInterval(updatedAt),
+    refetchInterval: () => getSchemaChangePollInterval(updatedAt),
   });
 }

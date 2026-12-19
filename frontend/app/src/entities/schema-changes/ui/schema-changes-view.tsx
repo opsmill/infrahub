@@ -1,9 +1,8 @@
-import { Button, Spinner } from "@infrahub/ui";
+import { Spinner } from "@infrahub/ui";
 import React from "react";
 
 import { SchemaChangeImpactStatus, SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
-import { Col } from "@/shared/components/container";
-import ErrorScreen from "@/shared/components/errors/error-screen";
+import { LoadFailedScreen } from "@/shared/components/errors/load-failed-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
 import { RetryNotice } from "@/shared/components/errors/retry-notice";
 import UnauthorizedScreen from "@/shared/components/errors/unauthorized-screen";
@@ -106,19 +105,10 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
 
   if (error && !data) {
     return (
-      <div role="alert" className="flex grow">
-        <ErrorScreen
-          className="gap-2 text-sm"
-          message={
-            <Col className="items-center">
-              Could not load the schema changes: {error.message}
-              <Button variant="outline" size="xs" onPress={() => refetch()}>
-                Try again
-              </Button>
-            </Col>
-          }
-        />
-      </div>
+      <LoadFailedScreen
+        message={`Could not load the schema changes: ${error.message}`}
+        action={{ label: "Try again", onPress: () => refetch() }}
+      />
     );
   }
 

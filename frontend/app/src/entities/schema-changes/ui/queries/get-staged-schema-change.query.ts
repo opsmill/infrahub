@@ -4,7 +4,7 @@ import { getStagedSchemaChange } from "@/entities/schema-changes/domain/use-case
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 import { SCHEMA_CHANGE_STEPS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 
-import { getStagedWorkPollInterval } from "./staged-poll-interval";
+import { getStagedWorkPollInterval } from "./schema-change-poll-interval";
 
 export function getStagedSchemaChangeQueryOptions({ branchName }: { branchName: string }) {
   return queryOptions({

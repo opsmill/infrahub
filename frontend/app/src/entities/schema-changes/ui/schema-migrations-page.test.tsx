@@ -409,10 +409,8 @@ describe("SchemaMigrationsPage", () => {
     await expect.element(component.getByText("Merge of branch-1 into main")).toBeVisible();
     await expect.element(component.getByText("2 nodes have no shortname")).toBeVisible();
     await expect.element(component.getByText("2 failing objects")).toBeVisible();
-    await expect.element(component.getByRole("link", { name: "Paris" })).toBeVisible();
-    // The merge validated the data of the default branch, whatever branch the page shows.
-    const href = component.getByRole("link", { name: "Paris" }).element().getAttribute("href");
-    expect(new URL(href ?? "", window.location.origin).searchParams.get("branch")).toBeNull();
+    await expect.element(component.getByText("Paris", { exact: true })).toBeVisible();
+    await expect.element(component.getByRole("link", { name: "Paris" })).not.toBeInTheDocument();
     await expect
       .element(
         component.getByText(
@@ -895,12 +893,12 @@ describe("SchemaMigrationsPage", () => {
     // THEN
     await expect
       .element(component.getByRole("list", { name: "Operations by effect" }))
-      .toHaveTextContent("1 would delete data1 would change data");
+      .toHaveTextContent("2 with no data change");
     const sections = component
       .getByRole("region", { name: "2 operations" })
       .getByRole("heading", { level: 3 });
-    await expect.element(sections.nth(0)).toHaveTextContent("Would delete data1");
-    await expect.element(sections.nth(1)).toHaveTextContent("Would change data1");
+    await expect.element(sections.nth(0)).toHaveTextContent("No data change2");
+    expect(sections.elements()).toHaveLength(1);
   });
 
   test("says what an applied schema change did to the data", async () => {

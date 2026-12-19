@@ -144,12 +144,16 @@ export const EFFECT_TITLE: Record<EffectTense, Record<OperationEffect, string>> 
     FAILED: "Failed",
     DELETED_DATA: "Deleted data",
     CHANGED_DATA: "Changed data",
+    NO_DATA_CHANGE: "No data change",
+    DATA_NOT_COUNTED: "Data impact unknown",
     NO_MIGRATION: "No migration",
   },
   PLANNED: {
     FAILED: "Would fail or no longer fits",
     DELETED_DATA: "Would delete data",
     CHANGED_DATA: "Would change data",
+    NO_DATA_CHANGE: "No data change",
+    DATA_NOT_COUNTED: "Data impact unknown",
     NO_MIGRATION: "No migration",
   },
 };
@@ -158,6 +162,8 @@ export const EFFECT_DOT: Record<OperationEffect, string> = {
   FAILED: "bg-danger",
   DELETED_DATA: "bg-warning",
   CHANGED_DATA: "bg-info",
+  NO_DATA_CHANGE: "bg-border-strong",
+  DATA_NOT_COUNTED: "bg-border-strong",
   NO_MIGRATION: "bg-border-strong",
 };
 

@@ -73,12 +73,16 @@ const EFFECT_WORDS: Record<EffectTense, Record<OperationEffect, string>> = {
     FAILED: "failed",
     DELETED_DATA: "deleted data",
     CHANGED_DATA: "changed data",
+    NO_DATA_CHANGE: "with no data change",
+    DATA_NOT_COUNTED: "with unknown data impact",
     NO_MIGRATION: "with no migration",
   },
   PLANNED: {
     FAILED: "would fail or no longer fit",
     DELETED_DATA: "would delete data",
     CHANGED_DATA: "would change data",
+    NO_DATA_CHANGE: "with no data change",
+    DATA_NOT_COUNTED: "with unknown data impact",
     NO_MIGRATION: "with no migration",
   },
 };
@@ -213,7 +217,9 @@ function CountsRow({
     offset: 0,
   });
   const groups =
-    data && data.items.length === data.count ? groupOperationsByEffect(data.items, failures) : [];
+    data && data.items.length === data.count
+      ? groupOperationsByEffect(data.items, failures, change.status === SchemaChangeStatus.STAGED)
+      : [];
 
   return (
     <SummaryRow icon="mdi:format-list-bulleted">

@@ -349,6 +349,25 @@ describe("Schema migrations tab", () => {
     expect(listApiMock).not.toHaveBeenCalled();
   });
 
+  test.each(["RUNNING", "FAILED"] as const)(
+    "explains why a directly linked %s load is outside the proposed change",
+    async (status) => {
+      mockHistoryWithStaged();
+      detailApiMock.mockResolvedValue(
+        generateSchemaChangeApiResult(generateDetailWire({ id: "outside", status }))
+      );
+      const component = await renderProposedChange(
+        "/proposed-changes/pc-1/schema-migrations?schema_change=outside"
+      );
+      await expect
+        .element(component.getByText(/Only applied revisions are eligible to merge/))
+        .toBeVisible();
+      await expect
+        .element(component.getByRole("button", { name: "View the newest schema change" }))
+        .toBeVisible();
+    }
+  );
+
   test("does not show the staged schema change or its actions when a link selects it on a proposed change", async () => {
     // GIVEN
     mockHistoryWithStaged();

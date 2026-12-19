@@ -6,7 +6,6 @@ import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 
 import { SchemaChangeNotFoundError } from "@/entities/schema-changes/domain/model/schema-change-not-found-error";
-import type { StagedState } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import { getRevisionOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import {
   getSchemaChangeFailures,
@@ -35,11 +34,10 @@ interface SchemaChangeDetailsProps {
   navigation: React.ReactNode;
 }
 
-/** Reads every schema change query again once an apply or a calculation that the page watched ends. */
-function useRefreshWhenStagedSettles(stagedState: StagedState | null) {
+/** Reads every schema change query again once a load, apply or impact calculation finishes. */
+function useRefreshWhenWorkSettles(isRunning: boolean) {
   const queryClient = useQueryClient();
   const wasRunning = React.useRef(false);
-  const isRunning = stagedState !== null && isStagedStateRunning(stagedState);
 
   React.useEffect(() => {
     if (wasRunning.current && !isRunning) {
@@ -59,7 +57,10 @@ export function SchemaChangeDetails({
   const stagedState = getStagedStateOf(change);
   const resultOnMain = useResultOnMain();
   const { scope } = useSchemaChangeHistory();
-  useRefreshWhenStagedSettles(stagedState);
+  useRefreshWhenWorkSettles(
+    change?.status === SchemaChangeStatus.RUNNING ||
+      (stagedState !== null && isStagedStateRunning(stagedState))
+  );
 
   if (isPending) {
     return (
@@ -101,14 +102,15 @@ export function SchemaChangeDetails({
   }
 
   // A merge never applies the staged schema change, so a history of the merge leaves it out.
-  if (scope === "MERGE" && change.status === SchemaChangeStatus.STAGED) {
+  if (scope === "MERGE" && change.status !== SchemaChangeStatus.APPLIED) {
     return (
       <SchemaChangeSummaryFrame
         navigation={navigation}
         header={
           <span className="text-sm">
-            This is the staged schema of the branch. It applies to the branch only, so this list
-            leaves it out.
+            {change.status === SchemaChangeStatus.STAGED
+              ? "This is the staged schema of the branch. It applies to the branch only, so this list leaves it out."
+              : `This schema load ${change.status === SchemaChangeStatus.RUNNING ? "is still running" : "failed"}. Only applied revisions are eligible to merge.`}
           </span>
         }
         meta={

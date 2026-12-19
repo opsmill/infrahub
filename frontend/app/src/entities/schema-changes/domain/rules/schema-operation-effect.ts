@@ -44,12 +44,21 @@ export function getOperationFailures(validations: SchemaChangeValidation[]): Ope
 
 export function getOperationEffect(
   operation: SchemaChangeOperationWithMigrationCount,
-  failures: OperationFailures
+  failures: OperationFailures,
+  staged = false
 ): OperationEffect {
   if (operation.has_failed_migration || failures.positions.includes(operation.position)) {
     return "FAILED";
   }
   if (operation.migration_count === 0) return "NO_MIGRATION";
+  if (staged) {
+    const counts = operation.migration_counts.flatMap(({ kind_counts }) => kind_counts ?? []);
+    if (counts.some((count) => count.deleted_count > 0)) return "DELETED_DATA";
+    if (counts.some((count) => count.node_count > 0)) return "CHANGED_DATA";
+    return operation.migration_counts.some(({ kind_counts }) => kind_counts === null)
+      ? "DATA_NOT_COUNTED"
+      : "NO_DATA_CHANGE";
+  }
   return REMOVAL_TYPES.has(operation.operation_type) ? "DELETED_DATA" : "CHANGED_DATA";
 }
 
@@ -61,12 +70,16 @@ export interface OperationEffectGroup {
 /** The operations grouped by effect, the worst first, each group in the order the operations apply. */
 export function groupOperationsByEffect(
   operations: SchemaChangeOperationWithMigrationCount[],
-  failures: OperationFailures
+  failures: OperationFailures,
+  staged = false
 ): OperationEffectGroup[] {
-  return OPERATION_EFFECTS.map((effect) => ({
-    effect,
-    operations: operations.filter(
-      (operation) => getOperationEffect(operation, failures) === effect
-    ),
-  })).filter((group) => group.operations.length > 0);
+  const groups = new Map<OperationEffect, SchemaChangeOperationWithMigrationCount[]>(
+    OPERATION_EFFECTS.map((effect) => [effect, []])
+  );
+  for (const operation of operations) {
+    groups.get(getOperationEffect(operation, failures, staged))?.push(operation);
+  }
+  return Array.from(groups, ([effect, operations]) => ({ effect, operations })).filter(
+    (group) => group.operations.length > 0
+  );
 }

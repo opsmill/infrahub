@@ -3,6 +3,8 @@ export const OPERATION_EFFECTS = [
   "FAILED",
   "DELETED_DATA",
   "CHANGED_DATA",
+  "DATA_NOT_COUNTED",
+  "NO_DATA_CHANGE",
   "NO_MIGRATION",
 ] as const;
 

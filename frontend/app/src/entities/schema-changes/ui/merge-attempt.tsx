@@ -42,7 +42,6 @@ import {
   AttemptStatusText,
   NotAppliedMigrations,
 } from "@/entities/schema-changes/ui/attempt-parts";
-import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
 import { useSchemaChangeLink } from "@/entities/schema-changes/ui/hooks/use-schema-change-link";
 import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/use-selected-schema-change-id";
 import { LeftOutOperations } from "@/entities/schema-changes/ui/left-out-operations";
@@ -75,19 +74,7 @@ function EndedAt({ date }: { date: string }) {
   );
 }
 
-/**
- * A failed validation of the final check of a merge, with its failing objects linked on the branch,
- * which holds every object that the merge brings to the default branch.
- */
-function FinalValidation({
-  validation,
-  branchName,
-}: {
-  validation: SchemaChangeValidation;
-  branchName: string;
-}) {
-  const branchParam = useBranchQueryParam(branchName);
-
+function FinalValidation({ validation }: { validation: SchemaChangeValidation }) {
   return (
     <li className="flex min-w-0 flex-col gap-1">
       <span className="flex min-w-0 flex-wrap items-center gap-x-2">
@@ -108,7 +95,6 @@ function FinalValidation({
       {validation.failing_nodes.total > 0 && (
         <FailingNodeList
           failingNodes={validation.failing_nodes}
-          branchParam={branchParam}
           aria-label={`Failing objects of ${getMigrationLabel(validation.constraint_name)}`}
         />
       )}
@@ -270,11 +256,7 @@ function MergeAttemptDetails({
           </h3>
           <ul className="flex flex-col gap-3">
             {failedValidations.map((validation) => (
-              <FinalValidation
-                key={validation.id}
-                validation={validation}
-                branchName={branchName}
-              />
+              <FinalValidation key={validation.id} validation={validation} />
             ))}
           </ul>
         </section>

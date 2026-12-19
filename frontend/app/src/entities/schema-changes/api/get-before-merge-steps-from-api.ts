@@ -9,7 +9,9 @@ const BEFORE_MERGE_STEPS = graphql(
     $limit: Int!
     $offset: Int!
     $migrationsLimit: Int
+    $migrationsOffset: Int
     $validationsLimit: Int
+    $validationsOffset: Int
     $failingNodesLimit: Int
   ) {
     InfrahubSchemaChangeBeforeMergeResult {
@@ -34,7 +36,9 @@ export interface GetBeforeMergeStepsFromApiParams extends BranchContextParams {
   limit: number;
   offset: number;
   migrationsLimit: number;
+  migrationsOffset?: number;
   validationsLimit: number;
+  validationsOffset?: number;
   failingNodesLimit: number;
 }
 
