@@ -13,7 +13,10 @@ import type {
 } from "@/shared/components/form/type";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
-import { getCreateMutationFromFormDataOnly } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
+import {
+  createMutationInput,
+  updateMutationInput,
+} from "@/shared/components/form/utils/mutations/mutation-input";
 import type { DropdownOption } from "@/shared/components/inputs/dropdown";
 import { Skeleton } from "@/shared/components/loading/skeleton";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
@@ -71,7 +74,9 @@ export const NodeAttributeMatchForm = ({
   });
 
   async function handleSubmit(data: Record<string, FormFieldValue>) {
-    const newObject = getCreateMutationFromFormDataOnly(data, currentObject);
+    const newObject = currentObject?.id
+      ? updateMutationInput({ fields: schemaFields, formData: data })
+      : createMutationInput({ fields: schemaFields, formData: data });
 
     if (!Object.keys(newObject).length) {
       return;

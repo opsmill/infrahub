@@ -3,7 +3,7 @@ import { toast } from "react-toastify";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
 import ObjectForm, { type ObjectFormProps } from "@/shared/components/form/object-form";
-import { getUpdateMutationFromFormData } from "@/shared/components/form/utils/mutations/getUpdateMutationFromFormData";
+import { updateMutationInput } from "@/shared/components/form/utils/mutations/mutation-input";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { areObjectArraysEqualById } from "@/shared/utils/array";
@@ -70,7 +70,7 @@ function ObjectEditForm({
   const objectProfiles = data.profiles;
 
   const onSubmit: ObjectFormProps["onSubmit"] = async ({ fields, formData, profiles }) => {
-    const updatedObject = getUpdateMutationFromFormData({ formData, fields });
+    const updatedObject = updateMutationInput({ fields, formData });
     const isObjectUpdated = Object.keys(updatedObject).length > 0;
 
     const areProfilesUpdated = !!profiles && !areObjectArraysEqualById(profiles, objectProfiles);

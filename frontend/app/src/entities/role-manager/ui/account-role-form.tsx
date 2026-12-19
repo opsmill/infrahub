@@ -9,7 +9,11 @@ import type { NodeFormProps } from "@/shared/components/form/node-form";
 import type { FormFieldValue } from "@/shared/components/form/type";
 import { getAttributeDefaultValue } from "@/shared/components/form/utils/getAttributeDefaultValue";
 import { getRelationshipDefaultValue } from "@/shared/components/form/utils/getRelationshipDefaultValue";
-import { getCreateMutationFromFormDataOnly } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
+import {
+  createMutationInput,
+  mutationFields,
+  updateMutationInput,
+} from "@/shared/components/form/utils/mutations/mutation-input";
 import { updateRelationshipFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
 import { isRequired } from "@/shared/components/form/utils/validation";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
@@ -54,7 +58,10 @@ export const AccountRoleForm = ({ currentObject, onCancel, onSuccess }: AccountR
   const form = useForm({ defaultValues });
 
   async function handleSubmit(data: Record<string, FormFieldValue>) {
-    const newObject = getCreateMutationFromFormDataOnly(data, currentObject);
+    const fields = mutationFields({ schema, defaultValues });
+    const newObject = currentObject
+      ? updateMutationInput({ fields, formData: data })
+      : createMutationInput({ fields, formData: data });
 
     if (!Object.keys(newObject).length) {
       return;

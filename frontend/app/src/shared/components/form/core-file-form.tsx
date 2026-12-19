@@ -9,8 +9,10 @@ import type { ProfileData } from "@/shared/components/form/object-form";
 import type { FormFieldValue } from "@/shared/components/form/type";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
-import { getCreateMutationFromFormData } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
-import { getUpdateMutationFromFormData } from "@/shared/components/form/utils/mutations/getUpdateMutationFromFormData";
+import {
+  createMutationInput,
+  updateMutationInput,
+} from "@/shared/components/form/utils/mutations/mutation-input";
 import { isRequired } from "@/shared/components/form/utils/validation";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
@@ -111,10 +113,7 @@ export function CoreFileForm({
 
     try {
       if (isUpdate) {
-        const updatedData: Record<string, unknown> = getUpdateMutationFromFormData({
-          fields,
-          formData,
-        });
+        const updatedData: Record<string, unknown> = updateMutationInput({ fields, formData });
 
         // Check if there are actual changes to submit
         const hasDataChanges = Object.keys(updatedData).length > 0;
@@ -144,7 +143,11 @@ export function CoreFileForm({
           }
         );
       } else {
-        const newObject = getCreateMutationFromFormData(fields, formData, objectTemplate?.id);
+        const newObject = createMutationInput({
+          fields,
+          formData,
+          objectTemplateId: objectTemplate?.id,
+        });
 
         await createObject.mutateAsync(
           { ...mutationParams, data: newObject },

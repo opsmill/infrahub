@@ -27,8 +27,7 @@ export function updateObjectFromApi({
   processErrorMessage,
 }: UpdateObjectFromApiParams) {
   const objectData: Record<string, unknown> = Object.entries(data).reduce((acc, [key, value]) => {
-    const valueWithProp = value as { value?: unknown };
-    if (key.startsWith(RELATIONSHIP_BULK_REMOVE_PREFIX) && valueWithProp.value === null) {
+    if (key.startsWith(RELATIONSHIP_BULK_REMOVE_PREFIX) && value === null) {
       // When using the reset to null value, we need to use the regular mutation and not the RelationshipRemove
       return {
         ...acc,
@@ -65,8 +64,7 @@ export function updateObjectFromApi({
       return acc;
     }
 
-    const valueWithProp = value as { value?: unknown };
-    if (key.startsWith(RELATIONSHIP_BULK_REMOVE_PREFIX) && valueWithProp.value === null) {
+    if (value === null) {
       // When using the reset to null value, we need to use the regular mutation and not the RelationshipRemove
       return acc;
     }

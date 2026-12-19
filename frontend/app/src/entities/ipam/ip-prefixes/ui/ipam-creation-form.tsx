@@ -2,7 +2,7 @@ import { toast } from "react-toastify";
 
 import { NodeForm, type NodeFormProps } from "@/shared/components/form/node-form";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
-import { getCreateMutationFromFormData } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
+import { createMutationInput } from "@/shared/components/form/utils/mutations/mutation-input";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
@@ -111,7 +111,7 @@ function IpamCreationForm(props: IpamCreationFormProps) {
                 poolId: fieldDataForIpField.source.id,
                 poolKind: fieldDataForIpField.source.kind,
                 poolFieldValue: fieldDataForIpField.value,
-                nodeData: getCreateMutationFromFormData(formFieldsWithoutIpField, formData),
+                nodeData: createMutationInput({ fields: formFieldsWithoutIpField, formData }),
               }),
             },
             {
@@ -123,7 +123,7 @@ function IpamCreationForm(props: IpamCreationFormProps) {
           await createObject.mutateAsync(
             {
               objectKind: props.schema.kind as string,
-              data: getCreateMutationFromFormData(fields, formData),
+              data: createMutationInput({ fields, formData }),
             },
             {
               onSuccess,

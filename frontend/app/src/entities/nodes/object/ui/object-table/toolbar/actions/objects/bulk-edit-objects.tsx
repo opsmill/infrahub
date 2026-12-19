@@ -1,7 +1,7 @@
 import React from "react";
 
 import { NodeForm } from "@/shared/components/form/node-form";
-import { getUpdateMutationFromFormData } from "@/shared/components/form/utils/mutations/getUpdateMutationFromFormData";
+import { updateMutationInput } from "@/shared/components/form/utils/mutations/mutation-input";
 import { pluralize } from "@/shared/utils/string";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
@@ -53,7 +53,7 @@ export function BulkEditObjects({ selectedRows }: BulkEditObjectsProps) {
             className="p-4"
             schema={selectedSchema}
             onSubmit={({ fields, formData }) => {
-              const updatedObject = getUpdateMutationFromFormData({ formData, fields });
+              const updatedObject = updateMutationInput({ fields, formData });
               const isObjectUpdated = Object.keys(updatedObject).length > 0;
               if (isObjectUpdated) {
                 setPayload(updatedObject);
