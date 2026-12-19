@@ -64,6 +64,7 @@ if TYPE_CHECKING:
         SchemaChangeStep,
         StoredLeftOutOperation,
     )
+    from infrahub.database import InfrahubDatabase
     from infrahub.graphql.initialization import GraphqlContext
     from infrahub.graphql.loaders.schema_change import SchemaChangeLoaders
     from infrahub.permissions.manager import PermissionManager
@@ -331,13 +332,10 @@ def build_schema_change_application_node(
 
 
 async def get_latest_merge_application_node(
-    *, source_branch: str, loaders: SchemaChangeLoaders, default_branch: str
+    *, db: InfrahubDatabase, source_branch: str, loaders: SchemaChangeLoaders, default_branch: str
 ) -> SchemaChangeApplicationNodeValue | None:
     """Return the latest merge application of the source branch, if it has one."""
-    async with loaders.open_session(read_only=True) as db:
-        application = await build_merge_application_repository(db=db).get_latest_merge_summary(
-            source_branch=source_branch
-        )
+    application = await build_merge_application_repository(db=db).get_latest_merge_summary(source_branch=source_branch)
     if application is None:
         return None
     return build_schema_change_application_node(application=application, loaders=loaders, default_branch=default_branch)
@@ -678,14 +676,16 @@ async def schema_change_expected_version_resolver(
 
 async def schema_change_impact_merge_application_resolver(
     parent: SchemaChangeImpactNodeValue,
-    info: GraphQLResolveInfo,  # noqa: ARG001
+    info: GraphQLResolveInfo,
 ) -> SchemaChangeApplicationNodeValue | None:
     """Resolve the latest merge of the branch only for a pre-merge result."""
     if parent.impact.impact_type != SchemaChangeImpactType.BEFORE_MERGE:
         return None
-    return await get_latest_merge_application_node(
-        source_branch=parent.branch, loaders=parent.loaders, default_branch=parent.default_branch
-    )
+    graphql_context: GraphqlContext = info.context
+    async with graphql_context.db.start_session(read_only=True) as db:
+        return await get_latest_merge_application_node(
+            db=db, source_branch=parent.branch, loaders=parent.loaders, default_branch=parent.default_branch
+        )
 
 
 async def schema_change_impact_out_of_date_resolver(

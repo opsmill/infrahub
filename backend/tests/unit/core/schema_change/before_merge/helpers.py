@@ -168,6 +168,16 @@ def running_calculation(*, at: Timestamp, stage: str) -> SchemaChangeImpact:
     )
 
 
+class RecordingResultRepository:
+    def __init__(self, *, records: list[SchemaChangeImpact | None]) -> None:
+        self.records = iter(records)
+        self.branches: list[str] = []
+
+    async def get(self, *, branch: str) -> SchemaChangeImpact | None:
+        self.branches.append(branch)
+        return next(self.records)
+
+
 class UnexpectedLockRegistry(InfrahubLockRegistry):
     def get(self, *args: object, **kwargs: object) -> Never:
         raise AssertionError("The record alone determines the state")

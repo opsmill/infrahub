@@ -19,18 +19,14 @@ from infrahub.graphql.resolvers.schema_change import (
     build_schema_change_application_node,
     build_schema_change_impact_node,
 )
+from tests.helpers.unusable_database import UnusableDatabase
 
 if TYPE_CHECKING:
-    from infrahub.database import InfrahubDatabase
     from infrahub.graphql.resolvers.schema_change import SchemaChangeImpactNodeValue
 
 DEFAULT_BRANCH = "trunk"
 AT = "2026-12-07T10:00:00.000000Z"
 IMPACT_BRANCH = "branch-1"
-
-
-def _open_no_session(read_only: bool = True) -> InfrahubDatabase:
-    raise AssertionError(f"No session is opened to build the scope of failing nodes (read_only={read_only})")
 
 
 @dataclass(frozen=True)
@@ -86,7 +82,7 @@ async def test_failing_nodes_of_an_application_are_checked_on_the_default_branch
             updated_by="system",
             source_branch=case.source_branch,
         ),
-        loaders=SchemaChangeLoaders(open_session=_open_no_session),
+        loaders=SchemaChangeLoaders(db=UnusableDatabase()),
         default_branch=DEFAULT_BRANCH,
     )
 
@@ -108,7 +104,7 @@ def _impact_node() -> SchemaChangeImpactNodeValue:
             branched_from="2026-12-01T08:00:00.000000Z",
             schema_hash="8f2c1d4e6a7b9c0d1e2f3a4b5c6d7e8f",
         ),
-        loaders=SchemaChangeLoaders(open_session=_open_no_session),
+        loaders=SchemaChangeLoaders(db=UnusableDatabase()),
     )
 
 

@@ -122,7 +122,7 @@ from infrahub.proposed_change.models import (
     RequestProposedChangeUserTests,
     RunGeneratorAsCheckModel,
 )
-from infrahub.proposed_change.pipeline import PipelineRoute, pipeline_route
+from infrahub.proposed_change.pipeline import PipelineRoute, pipeline_route, should_check_git_conflicts
 from infrahub.pytest_plugin import InfrahubBackendPlugin
 from infrahub.validators.tasks import start_validator
 from infrahub.workers.dependencies import get_cache, get_client, get_database, get_event_service, get_workflow
@@ -1466,10 +1466,10 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
     client.request_context = context.to_request_context()
     async with database.start_session() as dbs:
         repositories = await _get_proposed_change_repositories(model=model, client=client)
-        route = await pipeline_route(
-            request=model,
-            check_git_conflicts=lambda: _validate_repository_merge_conflicts(repositories=repositories, client=client),
+        has_git_conflicts = should_check_git_conflicts(model) and await _validate_repository_merge_conflicts(
+            repositories=repositories, client=client
         )
+        route = pipeline_route(request=model, has_git_conflicts=has_git_conflicts)
 
         if route is PipelineRoute.RETRY_ARTIFACTS:
             await workflow.submit_workflow(

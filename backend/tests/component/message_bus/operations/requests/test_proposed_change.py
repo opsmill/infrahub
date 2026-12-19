@@ -13,6 +13,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.protocols import CoreRepository
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.schema_change.factory import build_before_merge_result_repository
+from infrahub.exceptions import ResourceNotFoundError
 from infrahub.git.repository import InfrahubRepository
 from infrahub.proposed_change.branch_diff import get_diff_summary_cache
 from infrahub.proposed_change.models import RequestProposedChangePipeline
@@ -86,11 +87,14 @@ class TestProposedChangePipeline(TestInfrahubApp):
         with override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider) as recorder:
             await run_proposed_change_pipeline(model=model, context=context)
 
-        assert await get_diff_summary_cache(pipeline_id=model.pipeline_id) == []
         workflows = [call["workflow"] for call in recorder.submit_calls]
         expected = [SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE]
         if check_type is CheckType.ALL:
+            assert await get_diff_summary_cache(pipeline_id=model.pipeline_id) == []
             expected.extend([REQUEST_PROPOSED_CHANGE_RUN_GENERATORS, REQUEST_PROPOSED_CHANGE_USER_TESTS])
+        else:
+            with pytest.raises(ResourceNotFoundError, match=f"Diff summary for pipeline {model.pipeline_id}"):
+                await get_diff_summary_cache(pipeline_id=model.pipeline_id)
         assert sorted(item.name for item in workflows) == sorted(item.name for item in expected)
         record = await build_before_merge_result_repository(db=db).get(branch=branch.name)
         assert record is not None
@@ -100,7 +104,7 @@ class TestProposedChangePipeline(TestInfrahubApp):
         assert request["parameters"] == {"branch_name": branch.name, "impact_id": record.uuid}
 
     @pytest.mark.usefixtures("git_repos_dir")
-    async def test_git_merge_conflict_only_requests_internal_repository_checks(
+    async def test_git_merge_conflict_stops_checks_only_for_a_synchronized_source_branch(
         self,
         db: InfrahubDatabase,
         default_branch: Branch,
@@ -145,3 +149,11 @@ class TestProposedChangePipeline(TestInfrahubApp):
         assert request["workflow"] == GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER
         assert request["parameters"]["model"].repository == repository.id
         assert request["parameters"]["model"].check_merge_conflicts is True
+
+        unsynchronized = model.model_copy(update={"source_branch_sync_with_git": False, "check_type": CheckType.SCHEMA})
+        with override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider) as recorder:
+            await run_proposed_change_pipeline(model=unsynchronized, context=context)
+
+        (request,) = recorder.submit_calls
+        assert request["workflow"] == SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE
+        assert request["parameters"]["branch_name"] == branch.name

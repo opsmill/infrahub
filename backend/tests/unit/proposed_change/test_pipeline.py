@@ -4,7 +4,7 @@ import pytest
 
 from infrahub.core.constants import CheckType
 from infrahub.proposed_change.models import RequestProposedChangePipeline
-from infrahub.proposed_change.pipeline import PipelineRoute, pipeline_route
+from infrahub.proposed_change.pipeline import PipelineRoute, pipeline_route, should_check_git_conflicts
 
 
 @dataclass(frozen=True)
@@ -61,7 +61,7 @@ CASES = [
 
 
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CASES])
-async def test_pipeline_route(case: PipelineCase) -> None:
+def test_pipeline_route(case: PipelineCase) -> None:
     request = RequestProposedChangePipeline(
         proposed_change="change",
         source_branch="feature",
@@ -70,12 +70,5 @@ async def test_pipeline_route(case: PipelineCase) -> None:
         check_type=case.check_type,
         retry_failed_only=case.retry,
     )
-    git_checks = 0
-
-    async def check_git_conflicts() -> bool:
-        nonlocal git_checks
-        git_checks += 1
-        return case.conflicts
-
-    assert await pipeline_route(request=request, check_git_conflicts=check_git_conflicts) is case.expected_route
-    assert git_checks == int(case.expect_git_check)
+    assert should_check_git_conflicts(request) is case.expect_git_check
+    assert pipeline_route(request=request, has_git_conflicts=case.conflicts) is case.expected_route

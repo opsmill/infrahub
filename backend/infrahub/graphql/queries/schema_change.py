@@ -11,8 +11,7 @@ from infrahub.core.schema_change.constants import (
 )
 from infrahub.core.schema_change.enums import SchemaChangeStatus
 from infrahub.core.schema_change.factory import (
-    build_before_merge_calculation_state_reader,
-    build_before_merge_result_repository,
+    build_before_merge_result_reader,
     build_schema_change_history_reader,
 )
 from infrahub.exceptions import AuthorizationError
@@ -34,7 +33,6 @@ from infrahub.graphql.types.schema_change import SchemaChangeStatus as SchemaCha
 if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
 
-    from infrahub.core.schema_change.models import SchemaChangeImpact
     from infrahub.graphql.initialization import GraphqlContext
     from infrahub.graphql.resolvers.schema_change import SchemaChangeApplicationNodeValue, SchemaChangeImpactNodeValue
 
@@ -74,7 +72,7 @@ async def infrahub_schema_change_resolver(
             entries = await reader.list_schema_change_entries(
                 branch=branch_name, limit=page.limit, offset=page.offset, statuses=statuses, ids=ids
             )
-            loaders = SchemaChangeLoaders(open_session=graphql_context.db.start_session)
+            loaders = SchemaChangeLoaders(db=db)
             result["edges"] = [
                 {"node": build_schema_change_node(entry=entry, loaders=loaders, default_branch=registry.default_branch)}
                 for entry in entries
@@ -134,11 +132,13 @@ async def infrahub_schema_change_merge_application_resolver(
     if graphql_context.account_session is None or not graphql_context.account_session.authenticated:
         raise AuthorizationError("Authentication is required to perform this operation")
 
-    return await get_latest_merge_application_node(
-        source_branch=source_branch,
-        loaders=SchemaChangeLoaders(open_session=graphql_context.db.start_session),
-        default_branch=registry.default_branch,
-    )
+    async with graphql_context.db.start_session(read_only=True) as db:
+        return await get_latest_merge_application_node(
+            db=db,
+            source_branch=source_branch,
+            loaders=SchemaChangeLoaders(db=db),
+            default_branch=registry.default_branch,
+        )
 
 
 InfrahubSchemaChangeMergeApplication = Field(
@@ -173,21 +173,13 @@ async def infrahub_schema_change_before_merge_result_resolver(
     if graphql_context.branch.is_default:
         return None
 
-    async def read_record(*, read_only: bool = False) -> SchemaChangeImpact | None:
-        async with graphql_context.db.start_session(read_only=read_only) as db:
-            return await build_before_merge_result_repository(db=db).get(branch=graphql_context.branch.name)
-
-    record = await read_record(read_only=True)
-    if record is None:
-        return None
-    record = await build_before_merge_calculation_state_reader().read_result(record=record, reread=read_record)
-    if record is None:
-        return None
-    return build_schema_change_impact_node(
-        impact=record,
-        loaders=SchemaChangeLoaders(open_session=graphql_context.db.start_session),
-        default_branch=registry.default_branch,
-    )
+    async with graphql_context.db.start_session(read_only=True) as db:
+        record = await build_before_merge_result_reader(db=db).read(branch=graphql_context.branch.name)
+        if record is None:
+            return None
+        return build_schema_change_impact_node(
+            impact=record, loaders=SchemaChangeLoaders(db=db), default_branch=registry.default_branch
+        )
 
 
 InfrahubSchemaChangeBeforeMergeResult = Field(
