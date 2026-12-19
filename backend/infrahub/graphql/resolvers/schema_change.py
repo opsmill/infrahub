@@ -23,27 +23,30 @@ from infrahub.core.schema_change.constants import (
 )
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeStatus
 from infrahub.core.schema_change.factory import (
+    build_merge_application_repository,
     build_schema_change_version_resolver,
     build_staged_impact_data_change_reader,
     build_stored_branch_reader,
 )
 from infrahub.core.schema_change.failing_node_filter import FailingNodeKey, FailingNodeScope, FailingNodeViewFilter
-from infrahub.core.schema_change.history_reader import SchemaOperationKey, StoredSchemaOperation
+from infrahub.core.schema_change.history_reader import PageSelection, SchemaOperationKey, StoredSchemaOperation
 from infrahub.core.schema_change.operations import build_schema_change_name
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import InitializationError, PermissionDeniedError, ValidationError
+from infrahub.exceptions import InitializationError, PermissionDeniedError, ServiceUnavailableError, ValidationError
+from infrahub.graphql.field_extractor import extract_graphql_fields
 from infrahub.log import get_logger
 from infrahub.tasks.registry import WorkerBranchRegistryReloader
 
 if TYPE_CHECKING:
     from datetime import datetime
 
+    from aiodataloader import DataLoader
     from graphql import GraphQLResolveInfo
     from pydantic import JsonValue
 
     from infrahub.core.models import SchemaItemCause
     from infrahub.core.schema_change.failing_node_filter import FailingNodesOfViewer
-    from infrahub.core.schema_change.history_reader import SchemaChangeHistoryEntry
+    from infrahub.core.schema_change.history_reader import SchemaChangeHistoryEntry, SchemaChangeValidationPage
     from infrahub.core.schema_change.models import (
         CausedValidation,
         SchemaChange,
@@ -319,6 +322,19 @@ def build_schema_change_application_node(
     )
 
 
+async def get_latest_merge_application_node(
+    *, source_branch: str, loaders: SchemaChangeLoaders, default_branch: str
+) -> SchemaChangeApplicationNodeValue | None:
+    """Return the latest merge application of the source branch, if it has one."""
+    async with loaders.open_session(read_only=True) as db:
+        application = await build_merge_application_repository(db=db).get_latest_merge_summary(
+            source_branch=source_branch
+        )
+    if application is None:
+        return None
+    return build_schema_change_application_node(application=application, loaders=loaders, default_branch=default_branch)
+
+
 @dataclass(frozen=True)
 class SchemaChangeImpactNodeValue:
     """An impact as its GraphQL node reads it, with the loaders of its request."""
@@ -516,9 +532,18 @@ def _step_schema_change_to_graphql(schema_change: SchemaChange) -> dict[str, Any
     }
 
 
+def _page_selection(info: GraphQLResolveInfo) -> PageSelection:
+    fields = extract_graphql_fields(info)
+    if "edges" not in fields:
+        return PageSelection.COUNT
+    if "causes" in fields["edges"].get("node", {}):
+        return PageSelection.RECORDS_WITH_CAUSES
+    return PageSelection.RECORDS
+
+
 async def schema_change_operations_resolver(
     parent: SchemaChangeNodeValue,
-    info: GraphQLResolveInfo,  # noqa: ARG001
+    info: GraphQLResolveInfo,
     limit: int | None = None,
     offset: int | None = None,
 ) -> dict[str, Any]:
@@ -534,7 +559,9 @@ async def schema_change_operations_resolver(
         default_limit=SCHEMA_CHANGE_OPERATIONS_DEFAULT_LIMIT,
         max_limit=SCHEMA_CHANGE_OPERATIONS_MAX_LIMIT,
     )
-    operation_page = await parent.loaders.operations(limit=page.limit, offset=page.offset).load(parent.id)
+    operation_page = await parent.loaders.operations(
+        selection=_page_selection(info), limit=page.limit, offset=page.offset
+    ).load(parent.id)
     return {
         "count": operation_page.count,
         "edges": [
@@ -546,7 +573,7 @@ async def schema_change_operations_resolver(
 
 async def schema_change_steps_resolver(
     parent: SchemaChangeNodeValue,
-    info: GraphQLResolveInfo,  # noqa: ARG001
+    info: GraphQLResolveInfo,
     limit: int | None = None,
     offset: int | None = None,
 ) -> dict[str, Any]:
@@ -562,7 +589,9 @@ async def schema_change_steps_resolver(
         default_limit=SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT,
         max_limit=SCHEMA_CHANGE_STEPS_MAX_LIMIT,
     )
-    step_page = await parent.loaders.schema_change_steps(limit=page.limit, offset=page.offset).load(parent.id)
+    step_page = await parent.loaders.schema_change_steps(
+        selection=_page_selection(info), limit=page.limit, offset=page.offset
+    ).load(parent.id)
     return {
         "count": step_page.count,
         "edges": [
@@ -660,9 +689,17 @@ async def schema_change_impact_data_changed_resolver(
         )
 
 
+async def _load_required[K, T](*, loader: DataLoader[K, T | None], key: K) -> T:
+    value = await loader.load(key)
+    # A new calculation can delete a result between the root read and the read of its children.
+    if value is None:
+        raise ServiceUnavailableError("The schema change result is no longer available. Retry the query.")
+    return value
+
+
 async def schema_change_impact_steps_resolver(
     parent: SchemaChangeImpactNodeValue,
-    info: GraphQLResolveInfo,  # noqa: ARG001
+    info: GraphQLResolveInfo,
     limit: int | None = None,
     offset: int | None = None,
 ) -> dict[str, Any]:
@@ -678,7 +715,10 @@ async def schema_change_impact_steps_resolver(
         default_limit=SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT,
         max_limit=SCHEMA_CHANGE_STEPS_MAX_LIMIT,
     )
-    step_page = await parent.loaders.impact_steps(limit=page.limit, offset=page.offset).load(parent.id)
+    step_page = await _load_required(
+        loader=parent.loaders.impact_steps(selection=_page_selection(info), limit=page.limit, offset=page.offset),
+        key=parent.id,
+    )
     return {
         "count": step_page.count,
         "edges": [{"node": _impact_step_to_graphql(step=step, impact=parent)} for step in step_page.steps],
@@ -687,7 +727,7 @@ async def schema_change_impact_steps_resolver(
 
 async def schema_change_application_steps_resolver(
     parent: SchemaChangeApplicationNodeValue,
-    info: GraphQLResolveInfo,  # noqa: ARG001
+    info: GraphQLResolveInfo,
     limit: int | None = None,
     offset: int | None = None,
 ) -> dict[str, Any]:
@@ -703,16 +743,30 @@ async def schema_change_application_steps_resolver(
         default_limit=SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT,
         max_limit=SCHEMA_CHANGE_STEPS_MAX_LIMIT,
     )
-    step_page = await parent.loaders.steps(limit=page.limit, offset=page.offset).load(parent.id)
+    step_page = await parent.loaders.steps(selection=_page_selection(info), limit=page.limit, offset=page.offset).load(
+        parent.id
+    )
     return {
         "count": step_page.count,
         "edges": [{"node": _step_to_graphql(step=step, application=parent)} for step in step_page.steps],
     }
 
 
+def _validation_page_to_graphql(
+    *, page: SchemaChangeValidationPage, scope: FailingNodeScope, loaders: SchemaChangeLoaders
+) -> dict[str, Any]:
+    return {
+        "count": page.count,
+        "edges": [
+            {"node": _validation_to_graphql(caused=caused, failing_node_scope=scope, loaders=loaders)}
+            for caused in page.validations
+        ],
+    }
+
+
 async def schema_change_final_validations_resolver(
     parent: SchemaChangeApplicationNodeValue,
-    info: GraphQLResolveInfo,  # noqa: ARG001
+    info: GraphQLResolveInfo,
     limit: int | None = None,
     offset: int | None = None,
 ) -> dict[str, Any]:
@@ -728,23 +782,15 @@ async def schema_change_final_validations_resolver(
         default_limit=SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
         max_limit=SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
     )
-    validation_page = await parent.loaders.final_validations(limit=page.limit, offset=page.offset).load(parent.id)
-    return {
-        "count": validation_page.count,
-        "edges": [
-            {
-                "node": _validation_to_graphql(
-                    caused=caused, failing_node_scope=parent.failing_node_scope, loaders=parent.loaders
-                )
-            }
-            for caused in validation_page.validations
-        ],
-    }
+    validation_page = await parent.loaders.final_validations(
+        selection=_page_selection(info), limit=page.limit, offset=page.offset
+    ).load(parent.id)
+    return _validation_page_to_graphql(page=validation_page, scope=parent.failing_node_scope, loaders=parent.loaders)
 
 
 async def schema_change_step_validations_resolver(
     parent: SchemaChangeStepNodeValue,
-    info: GraphQLResolveInfo,  # noqa: ARG001
+    info: GraphQLResolveInfo,
     limit: int | None = None,
     offset: int | None = None,
     constraint_name: str | None = None,
@@ -761,20 +807,13 @@ async def schema_change_step_validations_resolver(
         default_limit=SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
         max_limit=SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
     )
-    validation_page = await parent.loaders.validations(
-        limit=page.limit, offset=page.offset, constraint_name=constraint_name
-    ).load(parent.id)
-    return {
-        "count": validation_page.count,
-        "edges": [
-            {
-                "node": _validation_to_graphql(
-                    caused=caused, failing_node_scope=parent.failing_node_scope, loaders=parent.loaders
-                )
-            }
-            for caused in validation_page.validations
-        ],
-    }
+    validation_page = await _load_required(
+        loader=parent.loaders.validations(
+            selection=_page_selection(info), limit=page.limit, offset=page.offset, constraint_name=constraint_name
+        ),
+        key=parent.id,
+    )
+    return _validation_page_to_graphql(page=validation_page, scope=parent.failing_node_scope, loaders=parent.loaders)
 
 
 async def schema_change_validation_failing_nodes_resolver(
@@ -798,14 +837,19 @@ async def schema_change_validation_failing_nodes_resolver(
         default_limit=SCHEMA_CHANGE_FAILING_NODES_DEFAULT_LIMIT,
         max_limit=SCHEMA_CHANGE_FAILING_NODES_MAX_LIMIT,
     )
+    if not extract_graphql_fields(info).keys() & {"count", "hidden_count", "edges"}:
+        total = await _load_required(loader=parent.loaders.failing_node_totals, key=parent.id)
+        return {"total": total}
+
     graphql_context: GraphqlContext = info.context
     view_filter = FailingNodeViewFilter(
         db=graphql_context.db,
         node_manager=NodeManager,
         permission_manager=_request_permissions(graphql_context=graphql_context),
     )
-    of_viewer = await parent.loaders.failing_nodes(view_filter=view_filter).load(
-        FailingNodeKey(validation_id=parent.id, scope=parent.failing_node_scope)
+    of_viewer = await _load_required(
+        loader=parent.loaders.failing_nodes(view_filter=view_filter),
+        key=FailingNodeKey(validation_id=parent.id, scope=parent.failing_node_scope),
     )
     return _failing_nodes_to_graphql(of_viewer=of_viewer, page=page)
 
@@ -841,7 +885,7 @@ def schema_change_step_left_out_operations_resolver(
 
 async def schema_change_migrations_resolver(
     parent: SchemaChangeStepNodeValue,
-    info: GraphQLResolveInfo,  # noqa: ARG001
+    info: GraphQLResolveInfo,
     limit: int | None = None,
     offset: int | None = None,
 ) -> dict[str, Any]:
@@ -857,7 +901,10 @@ async def schema_change_migrations_resolver(
         default_limit=SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT,
         max_limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     )
-    migration_page = await parent.loaders.migrations(limit=page.limit, offset=page.offset).load(parent.id)
+    migration_page = await _load_required(
+        loader=parent.loaders.migrations(selection=_page_selection(info), limit=page.limit, offset=page.offset),
+        key=parent.id,
+    )
     return {
         "count": migration_page.count,
         "edges": [
@@ -869,7 +916,7 @@ async def schema_change_migrations_resolver(
 
 async def schema_change_operation_migrations_resolver(
     parent: SchemaChangeOperationNodeValue,
-    info: GraphQLResolveInfo,  # noqa: ARG001
+    info: GraphQLResolveInfo,
     limit: int | None = None,
     offset: int | None = None,
 ) -> dict[str, Any]:
@@ -890,9 +937,9 @@ async def schema_change_operation_migrations_resolver(
     )
     if parent.schema_change_id is None:
         return {"count": 0, "edges": []}
-    link_page = await parent.loaders.operation_migrations(limit=page.limit, offset=page.offset).load(
-        SchemaOperationKey(schema_change_id=parent.schema_change_id, position=parent.position)
-    )
+    link_page = await parent.loaders.operation_migrations(
+        selection=_page_selection(info), limit=page.limit, offset=page.offset
+    ).load(SchemaOperationKey(schema_change_id=parent.schema_change_id, position=parent.position))
     return {
         "count": link_page.count,
         "edges": [

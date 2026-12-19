@@ -12,6 +12,7 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_impact_repository,
 )
 from infrahub.core.schema_change.history_reader import (
+    PageSelection,
     SchemaChangeMigrationPage,
     SchemaChangeStepPage,
     SchemaChangeStepWithApplicationPage,
@@ -19,7 +20,6 @@ from infrahub.core.schema_change.history_reader import (
     SchemaOperationKey,
     SchemaOperationMigrationPage,
     SchemaOperationPage,
-    StoredFailingNodes,
 )
 
 if TYPE_CHECKING:
@@ -40,12 +40,11 @@ class DatabaseSessionOpener(Protocol):
 class PageParams:
     limit: int
     offset: int
+    selection: PageSelection
 
 
 @dataclass(frozen=True)
-class ValidationPageParams:
-    limit: int
-    offset: int
+class ValidationPageParams(PageParams):
     constraint_name: str | None
     """When set, the page and the count hold only the validation records of this constraint."""
 
@@ -61,7 +60,10 @@ class SchemaChangeOperationsDataLoader(DataLoader[str, SchemaOperationPage]):
     async def batch_load_fn(self, keys: list[str]) -> list[SchemaOperationPage]:
         async with self.open_session(read_only=True) as db:
             pages = await build_schema_change_history_reader(db=db).list_operations(
-                schema_change_ids=keys, limit=self.params.limit, offset=self.params.offset
+                schema_change_ids=keys,
+                selection=self.params.selection,
+                limit=self.params.limit,
+                offset=self.params.offset,
             )
         return [pages.get(key, SchemaOperationPage(count=0, operations=[])) for key in keys]
 
@@ -77,7 +79,10 @@ class SchemaChangeStepsWithApplicationDataLoader(DataLoader[str, SchemaChangeSte
     async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeStepWithApplicationPage]:
         async with self.open_session(read_only=True) as db:
             pages = await build_schema_change_history_reader(db=db).list_schema_change_steps(
-                schema_change_ids=keys, limit=self.params.limit, offset=self.params.offset
+                schema_change_ids=keys,
+                selection=self.params.selection,
+                limit=self.params.limit,
+                offset=self.params.offset,
             )
         return [pages.get(key, SchemaChangeStepWithApplicationPage(count=0, steps=[])) for key in keys]
 
@@ -93,7 +98,7 @@ class SchemaChangeStepsDataLoader(DataLoader[str, SchemaChangeStepPage]):
     async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeStepPage]:
         async with self.open_session(read_only=True) as db:
             pages = await build_schema_change_history_reader(db=db).list_steps(
-                parent_ids=keys, limit=self.params.limit, offset=self.params.offset
+                parent_ids=keys, selection=self.params.selection, limit=self.params.limit, offset=self.params.offset
             )
         return [pages.get(key, SchemaChangeStepPage(count=0, steps=[])) for key in keys]
 
@@ -113,7 +118,7 @@ class SchemaChangeImpactsDataLoader(DataLoader[str, "SchemaChangeImpact | None"]
         return [impacts.get(key) for key in keys]
 
 
-class SchemaChangeImpactStepsDataLoader(DataLoader[str, SchemaChangeStepPage]):
+class SchemaChangeImpactStepsDataLoader(DataLoader[str, SchemaChangeStepPage | None]):
     """Load one page of the steps of each impact ID, with one query for all the IDs of a batch."""
 
     def __init__(self, open_session: DatabaseSessionOpener, params: PageParams, *args: Any, **kwargs: Any) -> None:
@@ -121,12 +126,12 @@ class SchemaChangeImpactStepsDataLoader(DataLoader[str, SchemaChangeStepPage]):
         self.open_session = open_session
         self.params = params
 
-    async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeStepPage]:
+    async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeStepPage | None]:
         async with self.open_session(read_only=True) as db:
             pages = await build_schema_change_history_reader(db=db).list_impact_steps(
-                impact_ids=keys, limit=self.params.limit, offset=self.params.offset
+                impact_ids=keys, selection=self.params.selection, limit=self.params.limit, offset=self.params.offset
             )
-        return [pages.get(key, SchemaChangeStepPage(count=0, steps=[])) for key in keys]
+        return [pages.get(key) for key in keys]
 
 
 class SchemaChangeStepSchemaChangesDataLoader(DataLoader[str, "SchemaChange | None"]):
@@ -142,7 +147,7 @@ class SchemaChangeStepSchemaChangesDataLoader(DataLoader[str, "SchemaChange | No
         return [schema_changes.get(key) for key in keys]
 
 
-class SchemaChangeMigrationsDataLoader(DataLoader[str, SchemaChangeMigrationPage]):
+class SchemaChangeMigrationsDataLoader(DataLoader[str, SchemaChangeMigrationPage | None]):
     """Load one page of the migration records of each step ID, with one query for all the IDs of a batch."""
 
     def __init__(self, open_session: DatabaseSessionOpener, params: PageParams, *args: Any, **kwargs: Any) -> None:
@@ -150,15 +155,15 @@ class SchemaChangeMigrationsDataLoader(DataLoader[str, SchemaChangeMigrationPage
         self.open_session = open_session
         self.params = params
 
-    async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeMigrationPage]:
+    async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeMigrationPage | None]:
         async with self.open_session(read_only=True) as db:
             pages = await build_schema_change_history_reader(db=db).list_migrations(
-                step_ids=keys, limit=self.params.limit, offset=self.params.offset
+                step_ids=keys, selection=self.params.selection, limit=self.params.limit, offset=self.params.offset
             )
-        return [pages.get(key, SchemaChangeMigrationPage(count=0, migrations=[])) for key in keys]
+        return [pages.get(key) for key in keys]
 
 
-class SchemaChangeStepValidationsDataLoader(DataLoader[str, SchemaChangeValidationPage]):
+class SchemaChangeStepValidationsDataLoader(DataLoader[str, SchemaChangeValidationPage | None]):
     """Load one page of the validation records of each step ID, with one query for all the IDs of a batch."""
 
     def __init__(
@@ -168,15 +173,16 @@ class SchemaChangeStepValidationsDataLoader(DataLoader[str, SchemaChangeValidati
         self.open_session = open_session
         self.params = params
 
-    async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeValidationPage]:
+    async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeValidationPage | None]:
         async with self.open_session(read_only=True) as db:
             pages = await build_schema_change_history_reader(db=db).list_validations(
                 step_ids=keys,
+                selection=self.params.selection,
                 limit=self.params.limit,
                 offset=self.params.offset,
                 constraint_name=self.params.constraint_name,
             )
-        return [pages.get(key, SchemaChangeValidationPage(count=0, validations=[])) for key in keys]
+        return [pages.get(key) for key in keys]
 
 
 class SchemaChangeFinalValidationsDataLoader(DataLoader[str, SchemaChangeValidationPage]):
@@ -190,12 +196,23 @@ class SchemaChangeFinalValidationsDataLoader(DataLoader[str, SchemaChangeValidat
     async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeValidationPage]:
         async with self.open_session(read_only=True) as db:
             pages = await build_schema_change_history_reader(db=db).list_parent_validations(
-                parent_ids=keys, limit=self.params.limit, offset=self.params.offset
+                parent_ids=keys, selection=self.params.selection, limit=self.params.limit, offset=self.params.offset
             )
         return [pages.get(key, SchemaChangeValidationPage(count=0, validations=[])) for key in keys]
 
 
-class SchemaChangeFailingNodesDataLoader(DataLoader["FailingNodeKey", "FailingNodesOfViewer"]):
+class SchemaChangeFailingNodeTotalsDataLoader(DataLoader[str, int | None]):
+    def __init__(self, *, open_session: DatabaseSessionOpener) -> None:
+        super().__init__()
+        self.open_session = open_session
+
+    async def batch_load_fn(self, keys: list[str]) -> list[int | None]:
+        async with self.open_session(read_only=True) as db:
+            totals = await build_schema_change_history_reader(db=db).get_failing_node_totals(validation_ids=keys)
+        return [totals.get(key) for key in keys]
+
+
+class SchemaChangeFailingNodesDataLoader(DataLoader["FailingNodeKey", "FailingNodesOfViewer | None"]):
     """Load what the viewer may read of the failing nodes of each validation in its scope.
 
     One query reads the stored nodes of all the validations of a batch, and the filter runs once for all the scopes.
@@ -208,16 +225,15 @@ class SchemaChangeFailingNodesDataLoader(DataLoader["FailingNodeKey", "FailingNo
         self.open_session = open_session
         self.view_filter = view_filter
 
-    async def batch_load_fn(self, keys: list[FailingNodeKey]) -> list[FailingNodesOfViewer]:
+    async def batch_load_fn(self, keys: list[FailingNodeKey]) -> list[FailingNodesOfViewer | None]:
         async with self.open_session(read_only=True) as db:
             stored = await build_schema_change_history_reader(db=db).get_failing_nodes(
                 validation_ids=list(dict.fromkeys(key.validation_id for key in keys))
             )
-        no_failing_node = StoredFailingNodes(total=0, node_ids=(), details=())
         of_viewer = await self.view_filter.filter(
-            stored={key: stored.get(key.validation_id, no_failing_node) for key in keys}
+            stored={key: stored[key.validation_id] for key in keys if key.validation_id in stored}
         )
-        return [of_viewer[key] for key in keys]
+        return [of_viewer.get(key) for key in keys]
 
 
 class SchemaOperationMigrationsDataLoader(DataLoader[SchemaOperationKey, SchemaOperationMigrationPage]):
@@ -231,7 +247,7 @@ class SchemaOperationMigrationsDataLoader(DataLoader[SchemaOperationKey, SchemaO
     async def batch_load_fn(self, keys: list[SchemaOperationKey]) -> list[SchemaOperationMigrationPage]:
         async with self.open_session(read_only=True) as db:
             pages = await build_schema_change_history_reader(db=db).list_operation_migrations(
-                operations=keys, limit=self.params.limit, offset=self.params.offset
+                operations=keys, selection=self.params.selection, limit=self.params.limit, offset=self.params.offset
             )
         return [pages.get(key, SchemaOperationMigrationPage(count=0, links=[])) for key in keys]
 
@@ -256,24 +272,27 @@ class SchemaChangeLoaders:
         self._operation_migrations: dict[PageParams, SchemaOperationMigrationsDataLoader] = {}
         self._validations: dict[ValidationPageParams, SchemaChangeStepValidationsDataLoader] = {}
         self._final_validations: dict[PageParams, SchemaChangeFinalValidationsDataLoader] = {}
+        self.failing_node_totals = SchemaChangeFailingNodeTotalsDataLoader(open_session=open_session)
         self._failing_nodes: SchemaChangeFailingNodesDataLoader | None = None
 
-    def operations(self, *, limit: int, offset: int) -> SchemaChangeOperationsDataLoader:
-        params = PageParams(limit=limit, offset=offset)
+    def operations(self, *, limit: int, offset: int, selection: PageSelection) -> SchemaChangeOperationsDataLoader:
+        params = PageParams(selection=selection, limit=limit, offset=offset)
         if params not in self._operations:
             self._operations[params] = SchemaChangeOperationsDataLoader(open_session=self.open_session, params=params)
         return self._operations[params]
 
-    def schema_change_steps(self, *, limit: int, offset: int) -> SchemaChangeStepsWithApplicationDataLoader:
-        params = PageParams(limit=limit, offset=offset)
+    def schema_change_steps(
+        self, *, limit: int, offset: int, selection: PageSelection
+    ) -> SchemaChangeStepsWithApplicationDataLoader:
+        params = PageParams(selection=selection, limit=limit, offset=offset)
         if params not in self._schema_change_steps:
             self._schema_change_steps[params] = SchemaChangeStepsWithApplicationDataLoader(
                 open_session=self.open_session, params=params
             )
         return self._schema_change_steps[params]
 
-    def steps(self, *, limit: int, offset: int) -> SchemaChangeStepsDataLoader:
-        params = PageParams(limit=limit, offset=offset)
+    def steps(self, *, limit: int, offset: int, selection: PageSelection) -> DataLoader[str, SchemaChangeStepPage]:
+        params = PageParams(selection=selection, limit=limit, offset=offset)
         if params not in self._steps:
             self._steps[params] = SchemaChangeStepsDataLoader(open_session=self.open_session, params=params)
         return self._steps[params]
@@ -281,25 +300,31 @@ class SchemaChangeLoaders:
     def impacts(self) -> SchemaChangeImpactsDataLoader:
         return self._impacts
 
-    def impact_steps(self, *, limit: int, offset: int) -> SchemaChangeImpactStepsDataLoader:
-        params = PageParams(limit=limit, offset=offset)
+    def impact_steps(
+        self, *, limit: int, offset: int, selection: PageSelection
+    ) -> DataLoader[str, SchemaChangeStepPage | None]:
+        params = PageParams(selection=selection, limit=limit, offset=offset)
         if params not in self._impact_steps:
             self._impact_steps[params] = SchemaChangeImpactStepsDataLoader(
                 open_session=self.open_session, params=params
             )
         return self._impact_steps[params]
 
-    def step_schema_changes(self) -> SchemaChangeStepSchemaChangesDataLoader:
+    def step_schema_changes(self) -> DataLoader[str, SchemaChange | None]:
         return self._step_schema_changes
 
-    def migrations(self, *, limit: int, offset: int) -> SchemaChangeMigrationsDataLoader:
-        params = PageParams(limit=limit, offset=offset)
+    def migrations(
+        self, *, limit: int, offset: int, selection: PageSelection
+    ) -> DataLoader[str, SchemaChangeMigrationPage | None]:
+        params = PageParams(selection=selection, limit=limit, offset=offset)
         if params not in self._migrations:
             self._migrations[params] = SchemaChangeMigrationsDataLoader(open_session=self.open_session, params=params)
         return self._migrations[params]
 
-    def operation_migrations(self, *, limit: int, offset: int) -> SchemaOperationMigrationsDataLoader:
-        params = PageParams(limit=limit, offset=offset)
+    def operation_migrations(
+        self, *, limit: int, offset: int, selection: PageSelection
+    ) -> SchemaOperationMigrationsDataLoader:
+        params = PageParams(selection=selection, limit=limit, offset=offset)
         if params not in self._operation_migrations:
             self._operation_migrations[params] = SchemaOperationMigrationsDataLoader(
                 open_session=self.open_session, params=params
@@ -307,24 +332,28 @@ class SchemaChangeLoaders:
         return self._operation_migrations[params]
 
     def validations(
-        self, *, limit: int, offset: int, constraint_name: str | None = None
-    ) -> SchemaChangeStepValidationsDataLoader:
-        params = ValidationPageParams(limit=limit, offset=offset, constraint_name=constraint_name)
+        self, *, limit: int, offset: int, selection: PageSelection, constraint_name: str | None = None
+    ) -> DataLoader[str, SchemaChangeValidationPage | None]:
+        params = ValidationPageParams(selection=selection, limit=limit, offset=offset, constraint_name=constraint_name)
         if params not in self._validations:
             self._validations[params] = SchemaChangeStepValidationsDataLoader(
                 open_session=self.open_session, params=params
             )
         return self._validations[params]
 
-    def final_validations(self, *, limit: int, offset: int) -> SchemaChangeFinalValidationsDataLoader:
-        params = PageParams(limit=limit, offset=offset)
+    def final_validations(
+        self, *, limit: int, offset: int, selection: PageSelection
+    ) -> DataLoader[str, SchemaChangeValidationPage]:
+        params = PageParams(selection=selection, limit=limit, offset=offset)
         if params not in self._final_validations:
             self._final_validations[params] = SchemaChangeFinalValidationsDataLoader(
                 open_session=self.open_session, params=params
             )
         return self._final_validations[params]
 
-    def failing_nodes(self, *, view_filter: FailingNodeViewFilter) -> SchemaChangeFailingNodesDataLoader:
+    def failing_nodes(
+        self, *, view_filter: FailingNodeViewFilter
+    ) -> DataLoader[FailingNodeKey, FailingNodesOfViewer | None]:
         """Return the loader of the failing nodes of the request, which keeps the filter of its first call."""
         if self._failing_nodes is None:
             self._failing_nodes = SchemaChangeFailingNodesDataLoader(
