@@ -138,8 +138,8 @@ async def initialize_registry(db: InfrahubDatabase, initialize: bool = False) ->
 async def add_indexes(db: InfrahubDatabase) -> None:
     if db.db_type is DatabaseType.MEMGRAPH:
         index_manager: IndexManagerBase = IndexManagerMemgraph(db=db)
-    index_manager = IndexManagerNeo4j(db=db)
-
+    else:
+        index_manager = IndexManagerNeo4j(db=db)
     index_manager.init(nodes=node_indexes, rels=rel_indexes)
     log.debug("Loading database indexes ..")
     await index_manager.add()
@@ -147,11 +147,10 @@ async def add_indexes(db: InfrahubDatabase) -> None:
 
 async def initialization(db: InfrahubDatabase, add_database_indexes: bool = False) -> bool:
     """Run initialization and setup, returns a boolean to indicate if it's the initial setup."""
-    if config.SETTINGS.database.db_type == config.DatabaseType.MEMGRAPH:
+    if db.db_type is DatabaseType.MEMGRAPH:
         session = await db.session()
         await session.run(query="SET DATABASE SETTING 'log.level' TO 'INFO'")
         await session.run(query="SET DATABASE SETTING 'log.to_stderr' TO 'true'")
-        await session.run(query="STORAGE MODE IN_MEMORY_ANALYTICAL")
 
     # ---------------------------------------------------
     # Initialize the database and Load the Root node

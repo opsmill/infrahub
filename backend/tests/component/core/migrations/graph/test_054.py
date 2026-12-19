@@ -1,3 +1,5 @@
+import pytest
+
 from infrahub.core.branch.models import Branch
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
@@ -8,6 +10,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 
 
+@pytest.mark.neo4j
 async def test_migration_054(
     db: InfrahubDatabase,
     default_branch: Branch,

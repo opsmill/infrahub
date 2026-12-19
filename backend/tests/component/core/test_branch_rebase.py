@@ -84,6 +84,7 @@ async def test_rebase_graph_delete(
     assert len(persons) == 2
 
 
+@pytest.mark.neo4j
 async def test_rebase_query_reads_the_edges_of_the_branch_by_type(
     db: InfrahubDatabase, base_dataset_02: dict, register_core_models_schema: SchemaBranch
 ) -> None:

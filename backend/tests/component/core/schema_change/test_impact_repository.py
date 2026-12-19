@@ -636,6 +636,7 @@ async def test_an_impact_that_is_no_longer_running_is_not_completed_or_failed_ag
     assert await read_schema_change_records(db=db) == before
 
 
+@pytest.mark.neo4j
 async def test_failure_that_waits_for_a_completion_of_the_same_impact_writes_nothing(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
@@ -664,6 +665,7 @@ async def test_failure_that_waits_for_a_completion_of_the_same_impact_writes_not
     assert (impact.status, impact.error) == (SchemaChangeImpactStatus.DONE, None)
 
 
+@pytest.mark.neo4j
 async def test_completion_that_waits_for_a_failure_of_the_same_impact_writes_nothing(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
@@ -692,6 +694,7 @@ async def test_completion_that_waits_for_a_failure_of_the_same_impact_writes_not
     assert len(records) == len(["schema change", "impact"]) + BUILT_IMPACT_NBR_OPERATIONS
 
 
+@pytest.mark.neo4j
 async def test_replacement_that_waits_for_the_completion_of_the_impact_deletes_its_step_and_records(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
@@ -730,6 +733,7 @@ async def test_replacement_that_waits_for_the_completion_of_the_impact_deletes_i
     assert len(records) == len(["schema change", "impact"]) + BUILT_IMPACT_NBR_OPERATIONS
 
 
+@pytest.mark.neo4j
 async def test_staging_again_that_waits_for_the_completion_of_the_impact_deletes_its_step_and_records(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
@@ -781,6 +785,7 @@ WAITING_WRITE_CASES: list[WaitingWriteCase] = [
 ]
 
 
+@pytest.mark.neo4j
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in WAITING_WRITE_CASES])
 async def test_write_of_an_impact_that_waits_for_a_staging_that_deletes_the_impact_writes_nothing(
     db: InfrahubDatabase, empty_database: None, test_case: WaitingWriteCase

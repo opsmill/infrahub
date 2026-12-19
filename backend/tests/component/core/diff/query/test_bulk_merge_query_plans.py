@@ -98,6 +98,7 @@ def _scans_the_graph(operator: str) -> bool:
     return "NodeByLabelScan" in operator_type and details.rsplit(":", maxsplit=1)[-1] in GRAPH_LABELS
 
 
+@pytest.mark.neo4j
 class TestBulkMergeQueryPlans:
     @pytest.fixture(scope="class")
     async def source_branch(

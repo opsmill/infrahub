@@ -798,7 +798,8 @@ async def index(
     dbdriver = await context.init_db(retry=1)
     if dbdriver.db_type is DatabaseType.MEMGRAPH:
         index_manager: IndexManagerBase = IndexManagerMemgraph(db=dbdriver)
-    index_manager = IndexManagerNeo4j(db=dbdriver)
+    else:
+        index_manager = IndexManagerNeo4j(db=dbdriver)
 
     index_manager.init(nodes=node_indexes, rels=rel_indexes)
 

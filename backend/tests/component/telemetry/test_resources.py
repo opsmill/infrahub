@@ -107,6 +107,7 @@ def _whole_number_floats(value: object, path: str = "data") -> list[str]:
     return []
 
 
+@pytest.mark.neo4j
 async def test_gather_reports_one_container_for_each_component(
     resource_environment: MemoryCache, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -263,6 +264,7 @@ async def test_a_stopped_workers_reading_is_ignored(resource_environment: Memory
     assert data.server.per_container == TelemetryContainerData(processor_available=4)
 
 
+@pytest.mark.neo4j
 async def test_payload_keeps_every_prior_key(resource_environment: MemoryCache) -> None:
     """No prior key is renamed or removed, and the new keys sit only in the new blocks and fields."""
     gatherer = await build_anonymous_telemetry_gatherer()
@@ -304,6 +306,7 @@ SETTINGS_READ_FAILURE_CASES = [
 ]
 
 
+@pytest.mark.neo4j
 @pytest.mark.parametrize("case", SETTINGS_READ_FAILURE_CASES, ids=[case.name for case in SETTINGS_READ_FAILURE_CASES])
 async def test_database_settings_read_failure_nulls_only_that_field(
     resource_environment: MemoryCache,

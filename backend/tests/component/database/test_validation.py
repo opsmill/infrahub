@@ -420,6 +420,7 @@ class TestVerifyGraph:
 
         assert await collect_graph_violations(db=db, kinds=[]) == await collect_graph_violations(db=db)
 
+    @pytest.mark.neo4j
     async def test_branch_forked_after_a_delete_may_not_write_to_the_field(
         self,
         db: InfrahubDatabase,
@@ -442,6 +443,7 @@ class TestVerifyGraph:
         violations = await collect_graph_violations(db=db, kinds=["TestCar"])
         assert [violation.check for violation in violations] == [GraphCheck.ORPHANED_ACTIVE_EDGES]
 
+    @pytest.mark.neo4j
     async def test_kind_update_before_a_delete_does_not_backdate_it(
         self,
         db: InfrahubDatabase,
@@ -479,6 +481,7 @@ class TestVerifyGraph:
 
         assert await collect_graph_violations(db=db, kinds=["TestCar"]) == []
 
+    @pytest.mark.neo4j
     async def test_a_delete_on_one_branch_is_not_inherited_by_another(
         self,
         db: InfrahubDatabase,

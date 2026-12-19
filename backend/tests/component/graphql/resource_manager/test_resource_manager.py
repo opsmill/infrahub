@@ -282,6 +282,7 @@ async def prefix_pool_01(
     return ip_dataset_prefix_v4
 
 
+@pytest.mark.neo4j
 async def test_create_object_and_assign_prefix_from_pool(
     db: InfrahubDatabase, default_branch: Branch, prefix_pool_01: Node, session_first_account: AccountSession
 ) -> None:
@@ -335,6 +336,7 @@ async def test_create_object_and_assign_prefix_from_pool(
         pytest.param(CREATE_ADDRESS_FROM_POOL, "address", "server-bad-pool", id="address"),
     ],
 )
+@pytest.mark.neo4j
 async def test_create_object_with_invalid_ip_pool_id(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -426,6 +428,7 @@ async def test_update_object_with_invalid_number_pool_id(
     assert f"The pool requested {{'id': '{FAKE_POOL_ID}'}} was not found." in str(result.errors[0])
 
 
+@pytest.mark.neo4j
 async def test_update_object_and_assign_prefix_from_pool(
     db: InfrahubDatabase, default_branch: Branch, prefix_pool_01: Node
 ) -> None:
@@ -462,6 +465,7 @@ async def test_update_object_and_assign_prefix_from_pool(
     }
 
 
+@pytest.mark.neo4j
 async def test_create_object_and_assign_address_from_pool(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -903,6 +907,7 @@ mutation PrefixPoolGetResourceWithPrefixType($pool_id: String!, $prefix_type: St
 """
 
 
+@pytest.mark.neo4j
 async def test_create_from_pool_with_address_type_override(
     db: InfrahubDatabase, default_branch: Branch, kind_override_pools: dict[str, Node]
 ) -> None:
@@ -926,6 +931,7 @@ async def test_create_from_pool_with_address_type_override(
     assert result.data["TestGenericAddressOwnerCreate"]["object"]["address"]["node"]["__typename"] == "TestIPAddress"
 
 
+@pytest.mark.neo4j
 async def test_create_from_pool_with_invalid_address_type(
     db: InfrahubDatabase, default_branch: Branch, kind_override_pools: dict[str, Node]
 ) -> None:
@@ -947,6 +953,7 @@ async def test_create_from_pool_with_invalid_address_type(
     assert "'TestMandatoryAddress' is not a valid kind" in str(result.errors[0].message)
 
 
+@pytest.mark.neo4j
 async def test_create_from_pool_with_prefix_type_override(
     db: InfrahubDatabase, default_branch: Branch, kind_override_pools: dict[str, Node]
 ) -> None:
@@ -970,6 +977,7 @@ async def test_create_from_pool_with_prefix_type_override(
     assert result.data["TestGenericPrefixOwnerCreate"]["object"]["prefix"]["node"]["__typename"] == "TestIPPrefix"
 
 
+@pytest.mark.neo4j
 async def test_create_from_pool_with_invalid_prefix_type(
     db: InfrahubDatabase, default_branch: Branch, kind_override_pools: dict[str, Node]
 ) -> None:

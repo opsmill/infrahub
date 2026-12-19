@@ -190,6 +190,7 @@ query Resources($pool_ids: [ID]) {
 """
 
 
+@pytest.mark.neo4j
 async def test_create_ipv6_prefix_and_read_allocations(
     db: InfrahubDatabase, default_branch: Branch, prefix_pools_02: dict[str, Any]
 ) -> None:
@@ -300,6 +301,7 @@ async def test_create_ipv6_prefix_and_read_allocations(
     }
 
 
+@pytest.mark.neo4j
 async def test_create_ipv4_prefix_and_read_allocations(
     db: InfrahubDatabase, default_branch: Branch, prefix_pools_02: dict[str, Any]
 ) -> None:
@@ -374,6 +376,7 @@ async def test_create_ipv4_prefix_and_read_allocations(
     assert site3_prefix in prefixes
 
 
+@pytest.mark.neo4j
 async def test_create_ipv4_address_and_read_allocations(
     db: InfrahubDatabase, default_branch: Branch, prefix_pools_02: dict[str, Any]
 ) -> None:

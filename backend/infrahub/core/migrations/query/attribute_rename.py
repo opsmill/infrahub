@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 from pydantic import BaseModel
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, BranchSupportType, RelationshipStatus
+from infrahub.core.graph.schema import GraphAttributeRelationships
 from infrahub.core.migrations.query.selection import MigrationSelectionQuery
 from infrahub.core.query.agnostic_field_closure import CLOSE_UNRETAINED_AGNOSTIC_FIELDS
 from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
@@ -146,7 +147,7 @@ class AttributeRenameQuery(MigrationSelectionQuery):
         CALL (peer_node, r, new_attr) {
             WITH peer_node, r, new_attr
             WHERE startNode(r) = peer_node
-            CREATE (new_attr)<-[new_edge:$(type(r)) $rel_props_create ]-(peer_node)
+            %(create_inbound_edge)s
             // IS_RESERVED edges keep every property of the record, including its -global- branch
             WITH new_edge, r
             WHERE type(r) = "IS_RESERVED"
@@ -162,7 +163,7 @@ class AttributeRenameQuery(MigrationSelectionQuery):
         CALL (peer_node, r, new_attr) {
             WITH peer_node, r, new_attr
             WHERE endNode(r) = peer_node
-            CREATE (new_attr)-[new_edge:$(type(r)) $rel_props_create ]->(peer_node)
+            %(create_outbound_edge)s
             // IS_RESERVED edges keep every property of the record, including its -global- branch
             WITH new_edge, r
             WHERE type(r) = "IS_RESERVED"
@@ -175,7 +176,24 @@ class AttributeRenameQuery(MigrationSelectionQuery):
             // make sure that the new edge is open
             REMOVE new_edge.to, new_edge.to_user_id
         }
-        """ % {"branch_filter": branch_filter, "add_uuid": add_uuid}
+        """ % {
+            "branch_filter": branch_filter,
+            "add_uuid": add_uuid,
+            "create_inbound_edge": db.dialect.create_typed_edge_returning(
+                start="peer_node",
+                end="new_attr",
+                source="r",
+                edge_types=[*GraphAttributeRelationships.model_fields, "IS_RESERVED"],
+                properties="$rel_props_create",
+            ),
+            "create_outbound_edge": db.dialect.create_typed_edge_returning(
+                start="new_attr",
+                end="peer_node",
+                source="r",
+                edge_types=[*GraphAttributeRelationships.model_fields, "IS_RESERVED"],
+                properties="$rel_props_create",
+            ),
+        }
         self.add_to_query(query)
 
         stamp_node, stamp_params = stamp_vertex_metadata(
@@ -194,7 +212,7 @@ class AttributeRenameQuery(MigrationSelectionQuery):
               AND r.branch <> $branch_name
               AND NOT type(r) = "IS_RESERVED"
               AND startNode(r) = peer_node
-            CREATE (active_attr)<-[:$(type(r)) $rel_props_delete ]-(peer_node)
+            %(delete_inbound_edge)s
         }
         CALL (peer_node, r, active_attr) {
             WITH peer_node, r, active_attr
@@ -202,7 +220,7 @@ class AttributeRenameQuery(MigrationSelectionQuery):
               AND r.branch <> $branch_name
               AND NOT type(r) = "IS_RESERVED"
               AND endNode(r) = peer_node
-            CREATE (active_attr)-[:$(type(r)) $rel_props_delete ]->(peer_node)
+            %(delete_outbound_edge)s
         }
         // --------------
         // The edges this branch owns are closed
@@ -234,5 +252,19 @@ class AttributeRenameQuery(MigrationSelectionQuery):
         """ % {
             "close_unretained_agnostic_fields": CLOSE_UNRETAINED_AGNOSTIC_FIELDS,
             "stamp_node": stamp_node,
+            "delete_inbound_edge": db.dialect.create_typed_edge(
+                start="peer_node",
+                end="active_attr",
+                expression="type(r)",
+                edge_types=list(GraphAttributeRelationships.model_fields),
+                updates="SET new_edge = $rel_props_delete",
+            ),
+            "delete_outbound_edge": db.dialect.create_typed_edge(
+                start="active_attr",
+                end="peer_node",
+                expression="type(r)",
+                edge_types=list(GraphAttributeRelationships.model_fields),
+                updates="SET new_edge = $rel_props_delete",
+            ),
         }
         self.add_to_query(query)

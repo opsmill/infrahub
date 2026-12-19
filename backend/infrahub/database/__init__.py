@@ -42,6 +42,7 @@ from infrahub.log import get_logger
 from infrahub.utils import InfrahubStringEnum
 
 from .connection_metrics import instrument_connection_pool
+from .dialect import get_database_dialect
 from .load_signal_registry import get_reference_query_load_tracker
 from .metrics import (
     CONNECTION_POOL_USAGE,
@@ -61,6 +62,7 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.schema import MainSchemaTypes
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.database.dialect import DatabaseDialect
     from infrahub.workflows.constants import WorkflowPriority
 
 validated_database: dict[str, bool] = {}
@@ -177,6 +179,7 @@ class InfrahubDatabase:
         transaction: AsyncTransaction | None = None,
         queries_names_to_config: dict[str, QueryConfig] | None = None,
         writer_read_priorities: frozenset[WorkflowPriority] = frozenset(),
+        dialect: DatabaseDialect | None = None,
     ) -> None:
         self._mode: InfrahubDatabaseMode = mode
         self._driver: AsyncDriver = driver
@@ -201,6 +204,7 @@ class InfrahubDatabase:
             self.db_type = db_type
         else:
             self.db_type = config.SETTINGS.database.db_type
+        self.dialect = dialect if dialect is not None else get_database_dialect(self.db_type)
 
     @property
     def is_session(self) -> bool:
@@ -252,6 +256,7 @@ class InfrahubDatabase:
             session_mode=session_mode,
             queries_names_to_config=self.queries_names_to_config,
             writer_read_priorities=self._writer_read_priorities,
+            dialect=self.dialect,
             **context,
         )
 
@@ -269,6 +274,7 @@ class InfrahubDatabase:
             session_mode=self._session_mode,
             queries_names_to_config=self.queries_names_to_config,
             writer_read_priorities=self._writer_read_priorities,
+            dialect=self.dialect,
             **context,
         )
 
@@ -436,6 +442,10 @@ class InfrahubDatabase:
                 span.set_attribute("query_name", name)
 
             runtime = self.default_neo4j_runtime
+
+            if self.db_type == DatabaseType.MEMGRAPH:
+                # Memgraph does not parse Neo4j planner hints
+                query = self.dialect.adapt_index_hints(query)
 
             if self.db_type == DatabaseType.NEO4J:
                 query_config = self.queries_names_to_config.get(name, None)
