@@ -461,7 +461,7 @@ describe("IpPoolForm", () => {
       expect(create).toHaveBeenCalledTimes(1);
       expect(create.mock.calls[0]![0]).toMatchObject({
         objectKind: poolCase.poolKind,
-        data: { name: { value: "pool-1" }, site: { id: "site-id" } },
+        data: { name: { value: "pool-1" }, site: { peer: { id: "site-id" } } },
       });
       expect(update).not.toHaveBeenCalled();
     }

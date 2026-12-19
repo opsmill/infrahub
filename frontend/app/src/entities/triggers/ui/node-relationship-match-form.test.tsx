@@ -258,7 +258,7 @@ describe("NodeRelationshipMatchForm", () => {
       expect.objectContaining({
         objectKind: "CoreNodeTriggerRelationshipMatch",
         data: {
-          trigger: { id: "rule-device-changes" },
+          trigger: { peer: { id: "rule-device-changes" } },
           relationship_name: { value: "interfaces" },
           peer: { value: "interface-eth0" },
         },
@@ -286,7 +286,7 @@ describe("NodeRelationshipMatchForm", () => {
 
     // THEN
     await expect.poll(() => onSuccess).toHaveBeenCalledWith(savedMatch);
-    // The peer and the trigger are not checked: the form sends them again even when they did not change.
+    // The peer is not checked: the form sends it again even when it did not change.
     expect(updateObject).toHaveBeenCalledWith(
       expect.objectContaining({
         objectKind: "CoreNodeTriggerRelationshipMatch",

@@ -16,13 +16,17 @@ import type {
 } from "@/shared/components/form/type";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
-import { getCreateMutationFromFormDataOnly } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
+import {
+  getCreateObjectPayload,
+  getUpdateObjectPayload,
+} from "@/shared/components/form/utils/mutations/object-payload";
 import type { DropdownOption } from "@/shared/components/inputs/dropdown";
 import { Skeleton } from "@/shared/components/loading/skeleton";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Form, FormActions, FormSubmit } from "@/shared/components/ui/form";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
+import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.query";
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
@@ -78,7 +82,15 @@ export const NodeRelationshipMatchForm = ({
   });
 
   async function handleSubmit(data: Record<string, FormFieldValue>) {
-    const newObject = getCreateMutationFromFormDataOnly(data, currentObject);
+    // `peer` is a text attribute that holds the ID of the node picked in the form.
+    const fieldsWithoutPeer = schemaFields.filter((field) => field.name !== "peer");
+    const peerId = (data.peer?.value as NodeCore | null | undefined)?.id;
+    const newObject = {
+      ...(currentObject?.id
+        ? getUpdateObjectPayload({ fields: fieldsWithoutPeer, formData: data })
+        : getCreateObjectPayload({ fields: fieldsWithoutPeer, formData: data })),
+      ...(peerId && { peer: { value: peerId } }),
+    };
 
     if (!Object.keys(newObject).length) {
       return;
@@ -91,9 +103,6 @@ export const NodeRelationshipMatchForm = ({
           data: {
             id: currentObject.id,
             ...newObject,
-            peer: newObject?.peer?.id && {
-              value: newObject?.peer?.id,
-            },
           },
         },
         {
@@ -117,9 +126,6 @@ export const NodeRelationshipMatchForm = ({
           objectKind: NODE_TRIGGER_RELATIONSHIP_MATCH,
           data: {
             ...newObject,
-            peer: newObject?.peer?.id && {
-              value: newObject?.peer?.id,
-            },
           },
         },
         {

@@ -1,6 +1,7 @@
 import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 
 import { graphql, graphqlClient } from "@/shared/api/graphql/client";
+import { getRelationshipManyPayload } from "@/shared/api/graphql/relationship-payload";
 import type { GraphQLRequestContext } from "@/shared/api/graphql/types";
 import type { BranchContextParams } from "@/shared/api/types";
 
@@ -27,7 +28,9 @@ export function createObjectFromApi({
         __args: {
           data: {
             ...data,
-            ...(profileIds.length && { profiles: profileIds.map((id) => ({ id })) }),
+            ...(profileIds.length && {
+              profiles: getRelationshipManyPayload(profileIds.map((id) => ({ id }))),
+            }),
           },
           ...(file && { file: new VariableType("file") }),
         },

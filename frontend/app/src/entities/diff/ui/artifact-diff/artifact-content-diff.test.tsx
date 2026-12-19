@@ -206,7 +206,7 @@ describe("ArtifactContentDiff", () => {
         {
           objectKind: PROPOSED_CHANGES_ARTIFACT_THREAD_OBJECT,
           data: {
-            change: { id: "proposed-change-1" },
+            change: { peer: { id: "proposed-change-1" } },
             resolved: { value: false },
             line_number: { value: 1 },
             storage_id: { value: storageId },
