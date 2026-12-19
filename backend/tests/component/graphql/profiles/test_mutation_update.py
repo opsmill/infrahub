@@ -203,7 +203,7 @@ async def test_profile_update_refreshes_the_added_and_removed_peers(
             ProfileTestDevice{test_case.mutation}(data: {{
                 id: "{profile.id}",
                 profile_name: {{ value: "profile-1" }},
-                {test_case.rel_name}: [{{ id: "{peers[0].id}" }}, {{ id: "{peers[2].id}" }}]
+                {test_case.rel_name}: {{ peers: [{{ id: "{peers[0].id}" }}, {{ id: "{peers[2].id}" }}] }}
             }}) {{ ok }}
         }}
         """,
@@ -264,7 +264,7 @@ async def test_profile_update_succeeds_when_the_refresh_submission_fails(
             schema=gql_params.schema,
             source=f"""
             mutation {{
-                ProfileTestDeviceUpdate(data: {{ id: "{profile.id}", related_nodes: [{{ id: "{device.id}" }}] }}) {{
+                ProfileTestDeviceUpdate(data: {{ id: "{profile.id}", related_nodes: {{ peers: [{{ id: "{device.id}" }}] }} }}) {{
                     ok
                 }}
             }}
@@ -310,7 +310,7 @@ async def test_node_update_records_the_relationship_that_a_profile_sets(
         schema=gql_params.schema,
         source=f"""
         mutation {{
-            TestDeviceUpdate(data: {{ id: "{device.id}", profiles: [{{ id: "{profile.id}" }}] }}) {{ ok }}
+            TestDeviceUpdate(data: {{ id: "{device.id}", profiles: {{ peers: [{{ id: "{profile.id}" }}] }} }}) {{ ok }}
         }}
         """,
         context_value=gql_params.context,
@@ -349,7 +349,7 @@ async def test_node_update_records_the_relationship_that_the_removed_profile_set
         branch=default_branch,
         account_session=session_admin,
         kind="TestDevice",
-        payload=f'name: {{ value: "device-1" }}, profiles: [{{ id: "{profile.id}" }}]',
+        payload=f'name: {{ value: "device-1" }}, profiles: {{ peers: [{{ id: "{profile.id}" }}] }}',
     )
     events = MemoryInfrahubEvent()
     gql_params = await prepare_graphql_params(
@@ -361,7 +361,7 @@ async def test_node_update_records_the_relationship_that_the_removed_profile_set
 
     result = await graphql(
         schema=gql_params.schema,
-        source=f'mutation {{ TestDeviceUpdate(data: {{ id: "{device_id}", profiles: [] }}) {{ ok }} }}',
+        source=f'mutation {{ TestDeviceUpdate(data: {{ id: "{device_id}", profiles: {{ peers: [] }} }}) {{ ok }} }}',
         context_value=gql_params.context,
         root_value=None,
         variable_values={},
@@ -465,7 +465,7 @@ async def test_profile_update_refuses_to_clear_a_required_relationship_that_a_no
         branch=default_branch,
         account_session=session_admin,
         kind="TestRack",
-        payload=f'name: {{ value: "rack-1" }}, profiles: [{{ id: "{profile.id}" }}]',
+        payload=f'name: {{ value: "rack-1" }}, profiles: {{ peers: [{{ id: "{profile.id}" }}] }}',
     )
 
     result, workflow = await _update_profile(
@@ -474,7 +474,7 @@ async def test_profile_update_refuses_to_clear_a_required_relationship_that_a_no
         account_session=session_admin,
         kind="ProfileTestRack",
         profile_id=profile.id,
-        payload="room: null",
+        payload="room: { peer: null }",
     )
 
     assert result.errors is not None
@@ -510,7 +510,7 @@ async def test_profile_update_refuses_to_clear_a_required_cardinality_many_relat
         branch=default_branch,
         account_session=session_admin,
         kind="TestPanel",
-        payload=f'name: {{ value: "panel-1" }}, profiles: [{{ id: "{profile.id}" }}]',
+        payload=f'name: {{ value: "panel-1" }}, profiles: {{ peers: [{{ id: "{profile.id}" }}] }}',
     )
 
     result, workflow = await _update_profile(
@@ -519,7 +519,7 @@ async def test_profile_update_refuses_to_clear_a_required_cardinality_many_relat
         account_session=session_admin,
         kind="ProfileTestPanel",
         profile_id=profile.id,
-        payload="rooms: []",
+        payload="rooms: { peers: [] }",
     )
 
     assert result.errors is not None
@@ -560,7 +560,7 @@ async def test_profile_update_clears_a_required_relationship_that_no_node_inheri
         branch=default_branch,
         account_session=session_admin,
         kind="TestRack",
-        payload=f'name: {{ value: "rack-1" }}, room: {{ id: "{rooms[2].id}" }}, profiles: [{{ id: "{profile.id}" }}]',
+        payload=f'name: {{ value: "rack-1" }}, room: {{ peer: {{ id: "{rooms[2].id}" }} }}, profiles: {{ peers: [{{ id: "{profile.id}" }}] }}',
     )
     await _create_with_profiles(
         db=db,
@@ -568,7 +568,7 @@ async def test_profile_update_clears_a_required_relationship_that_no_node_inheri
         account_session=session_admin,
         kind="TestRack",
         payload=(
-            f'name: {{ value: "rack-2" }}, profiles: [{{ id: "{preferred_profile.id}" }}, {{ id: "{profile.id}" }}]'
+            f'name: {{ value: "rack-2" }}, profiles: {{ peers: [{{ id: "{preferred_profile.id}" }}, {{ id: "{profile.id}" }}] }}'
         ),
     )
 
@@ -578,7 +578,7 @@ async def test_profile_update_clears_a_required_relationship_that_no_node_inheri
         account_session=session_admin,
         kind="ProfileTestRack",
         profile_id=profile.id,
-        payload="room: null",
+        payload="room: { peer: null }",
     )
 
     assert result.errors is None
@@ -603,7 +603,7 @@ async def test_profile_update_replaces_a_required_relationship_that_a_node_inher
         branch=default_branch,
         account_session=session_admin,
         kind="TestRack",
-        payload=f'name: {{ value: "rack-1" }}, profiles: [{{ id: "{profile.id}" }}]',
+        payload=f'name: {{ value: "rack-1" }}, profiles: {{ peers: [{{ id: "{profile.id}" }}] }}',
     )
 
     result, _ = await _update_profile(
@@ -612,7 +612,7 @@ async def test_profile_update_replaces_a_required_relationship_that_a_node_inher
         account_session=session_admin,
         kind="ProfileTestRack",
         profile_id=profile.id,
-        payload=f'room: {{ id: "{rooms[1].id}" }}',
+        payload=f'room: {{ peer: {{ id: "{rooms[1].id}" }} }}',
     )
 
     assert result.errors is None

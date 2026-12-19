@@ -116,7 +116,7 @@ class TestNumberPoolRangeAttributeBounds:
             variables={
                 "data": ticket_pool_input(
                     name=f"out-of-bounds-create-{case.name}",
-                    bounds={"ranges": [{"start": case.start, "end": case.end}]},
+                    bounds={"ranges": {"peers": [{"start": case.start, "end": case.end}]}},
                 )
             },
         )
@@ -210,7 +210,7 @@ class TestNumberPoolRangeAttributeBounds:
             db=db,
             branch=default_branch_scope_class,
             name=f"bounded-pool-range-create-{case.name}",
-            bounds={"ranges": []},
+            bounds={"ranges": {"peers": []}},
         )
 
         result = await execute(
@@ -294,5 +294,5 @@ class TestNumberPoolRangeAttributeBounds:
 
     async def _create_pool(self, db: InfrahubDatabase, branch: Branch, name: str) -> str:
         return await create_pool(
-            db=db, branch=branch, name=f"bounded-pool-{name}", bounds={"ranges": [{"start": 30, "end": 40}]}
+            db=db, branch=branch, name=f"bounded-pool-{name}", bounds={"ranges": {"peers": [{"start": 30, "end": 40}]}}
         )

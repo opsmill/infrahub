@@ -67,7 +67,6 @@ if TYPE_CHECKING:
 SHORTHAND_BACKWARDS = "start_range can't be larger than end_range"
 RESOURCE_POOL_TARGET_REFUSED = "A number pool cannot allocate numbers for a resource pool"
 SHORTHAND_WITH_RANGES = "start_range/end_range cannot be combined with ranges"
-RANGES_NOT_NULLABLE = "ranges cannot be null, send an empty list to remove every range"
 RANGE_FIELDS = frozenset({"start", "end", "allocation_weight", "pool"})
 """The fields of a range that the `ranges` input or the shorthand of a pool declares."""
 
@@ -160,13 +159,11 @@ class InfrahubNumberPoolMutation(InfrahubMutation):
         """Return the ranges the payload declares, or None when it leaves `ranges` out.
 
         Raises:
-            ValidationError: When `ranges` is null, or a declared range is backwards or overlaps another one.
+            ValidationError: When a declared range is backwards or overlaps another one.
 
         """
         if "ranges" not in data.keys():
             return None
-        if data.get("ranges") is None:
-            raise ValidationError(input_value=RANGES_NOT_NULLABLE)
 
         declared = [
             NumberPoolRangeParameters(

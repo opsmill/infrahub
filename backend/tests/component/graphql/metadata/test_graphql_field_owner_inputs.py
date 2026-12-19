@@ -19,13 +19,17 @@ OWNERSHIP = "ownership { state origin origin_node { id } owners { id } }"
 
 CREATE_SITE = """
 mutation($name: String!, $parent: String, $metadata: NodeMetadataInput) {
-    TestSiteCreate(data: {name: {value: $name}, parent: {id: $parent}, node_metadata: $metadata}) { object { id } }
+    TestSiteCreate(data: {name: {value: $name}, parent: {peer: {id: $parent}}, node_metadata: $metadata}) {
+        object { id }
+    }
 }
 """
 
 CREATE_TOP_SITE = """
-mutation($name: String!, $metadata: NodeMetadataInput) {
-    TestSiteCreate(data: {name: {value: $name}, node_metadata: $metadata}) { object { id } }
+mutation($name: String!, $metadata: NodeMetadataInput, $parent: RelationshipOneInput, $children: RelationshipManyInput) {
+    TestSiteCreate(data: {name: {value: $name}, node_metadata: $metadata, parent: $parent, children: $children}) {
+        object { id }
+    }
 }
 """
 
@@ -85,7 +89,7 @@ query($ids: [ID], $fields: [String!]) {
 
 CREATE_TENANT_WITH_PROFILE = """
 mutation($name: String!, $profile: String!) {
-    TestTenantCreate(data: {name: {value: $name}, profiles: [{id: $profile}]}) { object { id } }
+    TestTenantCreate(data: {name: {value: $name}, profiles: {peers: [{id: $profile}]}}) { object { id } }
 }
 """
 
@@ -112,13 +116,9 @@ class TestFieldOwnerInputs:
             CREATE_TOP_SITE,
             "TestSite",
             name="site-top",
-            metadata={
-                "owners": [{"id": groups["dc-emea"]}],
-                "field_owners": [
-                    {"field": "parent", "owners": [{"id": groups["network-emea"]}]},
-                    {"field": "children", "owners": [{"id": groups["security"]}, {"id": groups["network-emea"]}]},
-                ],
-            },
+            metadata={"owners": [{"id": groups["dc-emea"]}]},
+            parent={"owners": [{"id": groups["network-emea"]}]},
+            children={"owners": [{"id": groups["security"]}, {"id": groups["network-emea"]}]},
         )
         child_ids = [
             await create(db, branch, CREATE_SITE, "TestSite", name=name, parent=top_id)

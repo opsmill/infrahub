@@ -49,6 +49,7 @@ from infrahub.workers.dependencies import get_change_check
 
 from ...core.node.lock_utils import apply_payload_for_lock_names, get_lock_names_on_object_mutation
 from .node_getter.by_default_filter import MutationNodeGetterByDefaultFilter
+from .relationship_input import read_relationship_inputs
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping
@@ -345,6 +346,7 @@ class InfrahubMutationMixin:
         deleted_nodes: list[Node] = []
         mutation_succeeded = False
         try:
+            data = read_relationship_inputs(data=data, schema=cls._meta.active_schema)
             if "Create" in cls.__name__:
                 file_stored = await cls._process_file(file_processor=file_processor, data=data)
                 obj, mutation = await cls.mutate_create(info=info, branch=graphql_context.branch, data=data)

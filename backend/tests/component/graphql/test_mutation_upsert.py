@@ -300,11 +300,13 @@ async def test_upsert_existing_with_enough_information_for_hfid(
         TestCarUpsert(
             data: {
                 name: {value: $car_name},
-                owner: {id: $owner_id},
+                owner: {peer: {id: $owner_id}},
                 color: {value: $color},
-                things: [
-                    {id: "%(id1)s"}
-                ]
+                things: {
+                    peers: [
+                        {id: "%(id1)s"}
+                    ]
+                }
             }
         ) {
             ok
@@ -334,11 +336,13 @@ async def test_upsert_existing_with_enough_information_for_hfid(
         TestCarUpsert(
             data: {
                 name: {value: $car_name},
-                owner: {id: $owner_id},
+                owner: {peer: {id: $owner_id}},
                 color: {value: $color},
-                things: [
-                    {id: "%(id1)s"}, {id: "%(id2)s"}
-                ]
+                things: {
+                    peers: [
+                        {id: "%(id1)s"}, {id: "%(id2)s"}
+                    ]
+                }
             }
         ) {
             ok
@@ -439,7 +443,7 @@ async def test_with_hfid_existing(
             name: { value: "Bella" },
             breed: { value: "Labrador" },
             color: { value: "black" },
-            owner: { id: "%s" }
+            owner: { peer: { id: "%s" } }
         }) {
             ok
             object {
@@ -488,7 +492,7 @@ async def test_with_hfid_new(db: InfrahubDatabase, default_branch: Branch, anima
             name: { value: "Bella" },
             breed: { value: "Labrador" },
             color: { value: "black" },
-            owner: { id: "%s" }
+            owner: { peer: { id: "%s" } }
         }) {
             ok
             object {
@@ -546,7 +550,7 @@ async def test_with_constructed_hfid(
             name: { value: "Ghost" },
             breed: { value: "Direwolf" },
             color: { value: "White" },
-            owner: { id: $owner },
+            owner: { peer: { id: $owner } },
             weight: { value: $weight }
         }) {
             ok
@@ -755,7 +759,7 @@ async def test_upsert_with_required_relationship_from_template(
     mutation UpsertTShirt($template_id: String!) {
         TestingTShirtUpsert(data: {
             name: {value: "My Tshirt"},
-            object_template: {id: $template_id}
+            object_template: {peer: {id: $template_id}}
         }) {
             ok
             object {
@@ -807,7 +811,7 @@ async def test_upsert_preserves_relationship_display_label_and_hfid(
     mutation {
         TestingTShirtUpsert(data: {
             name: {value: "Classic"},
-            color: {id: "Red"}
+            color: {peer: {id: "Red"}}
         }) {
             ok
             object {

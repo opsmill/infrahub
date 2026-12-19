@@ -56,7 +56,7 @@ mutation($name: String!) {
 
 CREATE_SITE = """
 mutation($name: String!, $parent: String!) {
-    TestSiteCreate(data: {name: {value: $name}, parent: {id: $parent}}) { object { id } }
+    TestSiteCreate(data: {name: {value: $name}, parent: {peer: {id: $parent}}}) { object { id } }
 }
 """
 

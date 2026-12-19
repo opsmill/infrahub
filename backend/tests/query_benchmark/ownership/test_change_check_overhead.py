@@ -37,7 +37,7 @@ NB_DIRECT_CALLS = 1000
 
 INTERFACE_CREATE = """
 mutation ($name: String!, $device: String!) {
-    BenchInterfaceCreate(data: { name: { value: $name }, device: { id: $device } }) { ok object { id } }
+    BenchInterfaceCreate(data: { name: { value: $name }, device: { peer: { id: $device } } }) { ok object { id } }
 }
 """
 

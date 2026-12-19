@@ -27,8 +27,10 @@ mutation CreatePrefixFromPool($name: String!, $pool_id: String!) {
     TestMandatoryPrefixCreate(data: {
         name: { value: $name }
         prefix: {
-            from_pool: {
-                id: $pool_id
+            peer: {
+                from_pool: {
+                    id: $pool_id
+                }
             }
         }
     }) {
@@ -59,8 +61,10 @@ mutation CreateAddressFromPool($name: String!, $pool_id: String!) {
     TestMandatoryAddressCreate(data: {
         name: { value: $name }
         address: {
-            from_pool: {
-                id: $pool_id
+            peer: {
+                from_pool: {
+                    id: $pool_id
+                }
             }
         }
     }) {
@@ -105,7 +109,7 @@ CREATE_TEMPLATE_TICKET_WITH_POOL = """
 mutation CreateTemplateTicketWithPool($pool_id: String!) {
     TemplateTestingTicketCreate(data: {
         template_name: { value: "bad-pool-template" }
-        ticket_id_from_resource_pool: { id: $pool_id }
+        ticket_id_from_resource_pool: { peer: { id: $pool_id } }
     }) {
         ok
     }
@@ -132,8 +136,10 @@ mutation UpdatePrefixFromPool($id: String!, $pool_id: String!) {
     TestMandatoryPrefixUpdate(data: {
         id: $id
         prefix: {
-            from_pool: {
-                id: $pool_id
+            peer: {
+                from_pool: {
+                    id: $pool_id
+                }
             }
         }
     }) {
@@ -833,9 +839,11 @@ mutation CreateGenericAddressOwnerFromPool($name: String!, $pool_id: String!, $a
     TestGenericAddressOwnerCreate(data: {
         name: { value: $name }
         address: {
-            from_pool: {
-                id: $pool_id
-                address_type: $address_type
+            peer: {
+                from_pool: {
+                    id: $pool_id
+                    address_type: $address_type
+                }
             }
         }
     }) {
@@ -856,9 +864,11 @@ mutation CreateGenericPrefixOwnerFromPool($name: String!, $pool_id: String!, $pr
     TestGenericPrefixOwnerCreate(data: {
         name: { value: $name }
         prefix: {
-            from_pool: {
-                id: $pool_id
-                prefix_type: $prefix_type
+            peer: {
+                from_pool: {
+                    id: $pool_id
+                    prefix_type: $prefix_type
+                }
             }
         }
     }) {

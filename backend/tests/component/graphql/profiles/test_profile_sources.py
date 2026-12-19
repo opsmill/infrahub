@@ -35,7 +35,7 @@ mutation($name: String!, $priority: BigInt, $description: String, $tags: [Relate
             profile_name: {value: $name}
             profile_priority: {value: $priority}
             description: {value: $description}
-            tags: $tags
+            tags: {peers: $tags}
             node_metadata: $metadata
         }
     ) { object { id } }
@@ -51,14 +51,19 @@ mutation($id: String!, $metadata: NodeMetadataInput) {
 CREATE_ROUTER = """
 mutation($name: String!, $profiles: [RelatedNodeInput], $metadata: NodeMetadataInput, $description: TextAttributeCreate) {
     TestRouterCreate(
-        data: {name: {value: $name}, profiles: $profiles, node_metadata: $metadata, description: $description}
+        data: {
+            name: {value: $name}
+            profiles: {peers: $profiles}
+            node_metadata: $metadata
+            description: $description
+        }
     ) { object { id } }
 }
 """
 
 CREATE_TEMPLATE = """
 mutation($name: String!, $tags: [RelatedNodeInput], $metadata: NodeMetadataInput) {
-    TemplateTestRouterCreate(data: {template_name: {value: $name}, tags: $tags, node_metadata: $metadata}) {
+    TemplateTestRouterCreate(data: {template_name: {value: $name}, tags: {peers: $tags}, node_metadata: $metadata}) {
         object { id }
     }
 }
@@ -66,11 +71,13 @@ mutation($name: String!, $tags: [RelatedNodeInput], $metadata: NodeMetadataInput
 
 CREATE_ROUTER_FROM_TEMPLATE = """
 mutation($name: String!, $template: String!%(tags_variable)s) {
-    TestRouterCreate(data: {name: {value: $name}, object_template: {id: $template}%(tags_field)s}) { object { id } }
+    TestRouterCreate(data: {name: {value: $name}, object_template: {peer: {id: $template}}%(tags_field)s}) {
+        object { id }
+    }
 }
 """
-# A null relationship in the payload counts as set by the user, so the template would not copy its peers.
-TAGS_INPUT = {"tags_variable": ", $tags: [RelatedNodeInput]", "tags_field": ", tags: $tags"}
+# Peers given in the payload count as set by the user, so the template would not copy its peers.
+TAGS_INPUT = {"tags_variable": ", $tags: [RelatedNodeInput]", "tags_field": ", tags: {peers: $tags}"}
 NO_TAGS_INPUT = {"tags_variable": "", "tags_field": ""}
 
 UPDATE_ROUTER = """
@@ -109,6 +116,10 @@ query($ids: [ID]) {
 SOURCES_NEXT_TO_THE_PROFILE = (
     "The sources of description hold a profile, so they must be the sources that the profile which sets its value"
     " gives. Leave the profile out to set other sources at description.sources"
+)
+RELATIONSHIP_SOURCES_NEXT_TO_THE_PROFILE = (
+    "The sources of tags hold a profile, so they must be the sources that the profile which sets its peers gives."
+    " Leave the profile out to set other sources at tags.sources"
 )
 NODE_SOURCES_NEXT_TO_THE_PROFILE = (
     "The sources of the node hold a profile, so they must be the sources that the profile gives to the node. Leave"
@@ -279,7 +290,7 @@ class TestProfileSources:
         "change",
         [
             pytest.param({"description": {"value": "set by hand"}}, id="value_changed_by_hand"),
-            pytest.param({"profiles": []}, id="profile_removed"),
+            pytest.param({"profiles": {"peers": []}}, id="profile_removed"),
         ],
     )
     async def test_attribute_loses_the_sources_with_the_value_of_the_profile(
@@ -337,7 +348,7 @@ class TestProfileSources:
         assert router["tag_link_sources"] == [plain_id]
 
         # The user takes the peers over, so the list that the profile gave goes away.
-        await self.update_router(db, branch, session, giving_router, tags=[{"id": dataset["red"]}])
+        await self.update_router(db, branch, session, giving_router, tags={"peers": [{"id": dataset["red"]}]})
         router = await read_router(db=db, branch=branch, router_id=giving_router)
         assert router["tags_sources"] == []
         assert router["tag_link_sources"] == [""]
@@ -372,8 +383,8 @@ class TestProfileSources:
         await self.update_router(db, branch, session, own_router, name={"value": "router-own-node-sources-2"})
         assert (await read_router(db, branch, own_router))["sources"] == [dataset["security"]]
 
-        await self.update_router(db, branch, session, given_router, profiles=[])
-        await self.update_router(db, branch, session, own_router, profiles=[])
+        await self.update_router(db, branch, session, given_router, profiles={"peers": []})
+        await self.update_router(db, branch, session, own_router, profiles={"peers": []})
 
         assert (await read_router(db, branch, given_router))["sources"] == []
         assert (await read_router(db, branch, own_router))["sources"] == [dataset["security"]]
@@ -662,6 +673,48 @@ class TestProfileSources:
     @pytest.mark.parametrize(
         ("name", "sent", "refused"),
         [
+            pytest.param(
+                "tags-next-to-another", ["profile", "network-emea"], True, id="profile_next_to_another_source"
+            ),
+            pytest.param("tags-profile-only", ["profile"], True, id="profile_without_its_given_sources"),
+            pytest.param("tags-list-of-profile", ["dc-emea", "profile"], False, id="list_of_the_profile"),
+        ],
+    )
+    async def test_relationship_sources_that_hold_the_profile_must_be_its_list(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+        name: str,
+        sent: list[str],
+        refused: bool,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        profile_id = await self.create_profile(
+            db,
+            branch,
+            session,
+            f"holds-{name}",
+            tags=[{"id": dataset["blue"]}],
+            metadata={"target_field_sources": [{"field": "tags", "sources": [{"id": dataset["dc-emea"]}]}]},
+        )
+        router_id = await self.create_router(db, branch, session, f"router-holds-{name}", profile_id)
+        sources = [{"id": profile_id if key == "profile" else dataset[key]} for key in sent]
+        variables = {"data": {"id": router_id, "tags": {"sources": sources}}}
+
+        if refused:
+            message = await run_refused(db=db, branch=branch, session=session, query=UPDATE_ROUTER, variables=variables)
+            assert message == RELATIONSHIP_SOURCES_NEXT_TO_THE_PROFILE
+        else:
+            await run(db=db, branch=branch, query=UPDATE_ROUTER, session=session, variables=variables)
+
+        router = await read_router(db=db, branch=branch, router_id=router_id)
+        assert sorted(router["tags_sources"]) == sorted([dataset["dc-emea"], profile_id])
+
+    @pytest.mark.parametrize(
+        ("name", "sent", "refused"),
+        [
             pytest.param("node-next-to-another", ["profile", "infra-data"], True, id="profile_next_to_another_source"),
             pytest.param("node-profile-only", ["profile"], True, id="profile_without_its_given_sources"),
             pytest.param("node-list-of-profile", ["cmdb-sync", "profile"], False, id="list_of_the_profile"),
@@ -873,7 +926,7 @@ class TestProfileSources:
             [dataset["cmdb-sync"], dataset["infra-data"], profile_id]
         )
 
-        await self.update_router(db, branch, session, router_id, profiles=[])
+        await self.update_router(db, branch, session, router_id, profiles={"peers": []})
 
         router = await read_router(db=db, branch=branch, router_id=router_id)
         assert router["description"] is None

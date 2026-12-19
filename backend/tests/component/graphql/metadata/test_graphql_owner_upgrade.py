@@ -223,8 +223,16 @@ async def test_schema_marks_the_replaced_inputs_and_outputs_as_deprecated(
         )
     } == {
         "attribute_input": {"is_protected", "owner", "source"},
-        "node_metadata_input": {"field_owners"},
+        "node_metadata_input": set(),
         "peer_input": {"_relation__is_protected", "_relation__owner"},
         "ip_address_peer_input": {"_relation__is_protected", "_relation__owner"},
         "ip_prefix_peer_input": {"_relation__is_protected", "_relation__owner"},
+    }
+    assert {field["name"] for field in data["node_metadata_input"]["inputFields"]} == {
+        "owners",
+        "sources",
+        "target_owners",
+        "target_field_owners",
+        "target_sources",
+        "target_field_sources",
     }

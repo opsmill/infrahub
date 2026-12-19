@@ -49,8 +49,8 @@ with one more query for the profiles that it did not read before.
   that the node lost before. When a change of a profile starts the batch refresh, the refresh gets the ID of that
   profile (`profile_id` of `objects-profiles-refresh-multiple`). So it clears the lists of that profile on the nodes
   that the profile dropped, also when the profile is deleted.
-- A `sources` list that a user sends for an attribute or for the node must not hold a profile, unless it is the list
-  of that profile.
+- A `sources` list that a user sends for an attribute, for a relationship or for the node must not hold a profile,
+  unless it is the list of that profile.
   The check is in [Owners and Sources in GraphQL](ownership-graphql.md#input-checks).
 - A node writes the list of a branch-agnostic field on the global branch. So on a branch, the write of a profile
   refuses a given source of such a field that the default branch does not hold, and the applier checks only the

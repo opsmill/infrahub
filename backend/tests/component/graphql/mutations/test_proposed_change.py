@@ -1346,7 +1346,7 @@ async def test_create_thread(
     mutation CoreChangeThreadCreate($proposed_change: String!) {
         CoreChangeThreadCreate(
             data: {
-                change: { id: $proposed_change }
+                change: { peer: { id: $proposed_change } }
                 label: { value: "Conversation" }
                 resolved: { value: false }
             }

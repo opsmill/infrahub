@@ -76,29 +76,29 @@ query($ids: [ID]) {
 
 CREATE_SERVER = """
 mutation($name: String!, $owners: [MetadataNodeInput!], $addresses: [RelatedNodeInput]) {
-    TestServerCreate(data: {name: {value: $name}, ip_addresses: $addresses, node_metadata: {owners: $owners}}) {
-        object { id }
-    }
+    TestServerCreate(
+        data: {name: {value: $name}, ip_addresses: {peers: $addresses}, node_metadata: {owners: $owners}}
+    ) { object { id } }
 }
 """
 
 CREATE_SERVER_FROM_TEMPLATE = """
 mutation($name: String!, $owners: [MetadataNodeInput!], $template: String!) {
     TestServerCreate(
-        data: {name: {value: $name}, object_template: {id: $template}, node_metadata: {owners: $owners}}
+        data: {name: {value: $name}, object_template: {peer: {id: $template}}, node_metadata: {owners: $owners}}
     ) { object { id } }
 }
 """
 
-SET_FIELD_OWNERS = """
-mutation($id: String!, $field_owners: [FieldOwnersInput!]) {
-    TestServerUpdate(data: {id: $id, node_metadata: {field_owners: $field_owners}}) { ok }
+UPDATE_SERVER = """
+mutation($data: TestServerUpdateInput!) {
+    TestServerUpdate(data: $data) { ok }
 }
 """
 
 ATTACH_PROFILE = """
 mutation($id: String!, $profile: String!) {
-    TestServerUpdate(data: {id: $id, profiles: [{id: $profile}]}) { ok }
+    TestServerUpdate(data: {id: $id, profiles: {peers: [{id: $profile}]}}) { ok }
 }
 """
 
@@ -152,10 +152,7 @@ class TestFieldOwners:
         db: InfrahubDatabase, branch: Branch, server_id: str, field: str, owners: list[dict[str, str]] | None
     ) -> None:
         await run(
-            db=db,
-            branch=branch,
-            query=SET_FIELD_OWNERS,
-            variables={"id": server_id, "field_owners": [{"field": field, "owners": owners}]},
+            db=db, branch=branch, query=UPDATE_SERVER, variables={"data": {"id": server_id, field: {"owners": owners}}}
         )
 
     async def test_relationship_without_peers_takes_own_owners_and_goes_back_to_the_owners_of_the_server(
@@ -169,12 +166,7 @@ class TestFieldOwners:
 
         await self.set_field_owners(db, branch, server_id, field="ip_addresses", owners=owners_input(network_team))
         with_own_owners = await read_node(db=db, branch=branch, query=READ_FIELDS, kind="TestServer", node_id=server_id)
-        await run(
-            db=db,
-            branch=branch,
-            query=SET_FIELD_OWNERS,
-            variables={"id": server_id, "field_owners": [{"field": "ip_addresses"}]},
-        )
+        await run(db=db, branch=branch, query=UPDATE_SERVER, variables={"data": {"id": server_id, "ip_addresses": {}}})
         without_owners_key = await read_node(
             db=db, branch=branch, query=READ_FIELDS, kind="TestServer", node_id=server_id
         )
@@ -318,12 +310,12 @@ async def test_links_of_descendants_give_the_owners_of_the_field_of_the_node_tha
             db=db,
             branch=default_branch,
             query="""
-            mutation($id: String!, $field_owners: [FieldOwnersInput!]) {
-                %sUpdate(data: {id: $id, node_metadata: {field_owners: $field_owners}}) { ok }
+            mutation($id: String!, $owners: [MetadataNodeInput!]) {
+                %sUpdate(data: {id: $id, things: {owners: $owners}}) { ok }
             }
             """
             % kind,
-            variables={"id": node_id, "field_owners": [{"field": "things", "owners": [{"id": groups[group]}]}]},
+            variables={"id": node_id, "owners": [{"id": groups[group]}]},
         )
 
     data = await run(db=db, branch=default_branch, query=READ_THINGS_WITH_DESCENDANTS, variables={"name": "europe"})

@@ -25,7 +25,7 @@ class TestNumberSupportsLargeInter(TestInfrahubApp):
                     name: { value: "JetTricycle"},
                     nbr_seats: { value: 9999999999999 },
                     is_electric: { value: false },
-                    owner: { id: "John" }
+                    owner: { peer: { id: "John" } }
                 }) {
                 ok
                 object {
