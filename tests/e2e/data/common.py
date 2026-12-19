@@ -77,14 +77,10 @@ def data_client(infrahub_address: str) -> InfrahubClient:
     batches only carry independent saves; the parity dump (data/parity.py) is
     the gate for any loader change.
     """
-    client = InfrahubClient(
+    return InfrahubClient(
         config=Config(
             address=infrahub_address,
             api_token=ADMIN_API_TOKEN,
             max_concurrent_execution=int(os.environ.get("INFRAHUB_E2E_LOAD_CONCURRENCY") or "5"),
         )
     )
-    # TEMPORARY: the SDK learns that the server takes relationship objects only after a refusal, and the other
-    # saves of a batch built with lists before that refusal are not sent again; remove once the SDK fixes it.
-    client._relationship_input_object = True
-    return client
