@@ -1,0 +1,25 @@
+frontend/app/src/entities/diff/domain/model/check.ts
+  s_3faa8049e4532d::t_4b1c03c9fdf666 51,59
+frontend/app/src/entities/diff/ui/checks/check.tsx
+  s_3faa8049e4532d::t_efdb17ec2490c0 63,145
+frontend/app/src/entities/diff/ui/checks/checks.test.tsx
+  s_3faa8049e4532d::t_f1d68a1afd6a5c 250
+tests/e2e/proposed-changes/test_proposed_changes_checks.py
+  s_3faa8049e4532d::t_d0739d5dad9175 11,27,51-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "be2d87c7e4a20ee078e0ba5c7fe98bd80e488c5f",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
