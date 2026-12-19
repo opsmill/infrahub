@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
+import { cleanup } from "vitest-browser-react";
 
 import { store } from "@/shared/stores";
 
@@ -79,7 +80,9 @@ describe("FieldMetadataForm", () => {
     ]);
   });
 
-  afterAll(() => {
+  afterAll(async () => {
+    // the last form re-renders when the schemas change, so it must be gone before they are restored
+    await cleanup();
     store.set(nodeSchemasAtom, initialNodeSchemas);
   });
 
