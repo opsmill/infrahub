@@ -29,7 +29,7 @@ export type MergeCheckState =
   | "PASSES";
 
 /** Whether the view read every step and every data validation of the result. */
-function isEveryItemRead(result: BeforeMergeResult): boolean {
+export function isEveryItemRead(result: BeforeMergeResult): boolean {
   return (
     result.steps.items.length >= result.steps.count &&
     result.data_validations.items.length >= result.data_validations.count

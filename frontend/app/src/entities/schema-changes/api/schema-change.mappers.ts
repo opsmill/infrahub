@@ -272,10 +272,12 @@ export function mapToSchemaChangeOperationPage(
       has_failed_migration: node.migrations.edges.some(
         ({ node: migration }) => migration.status === SchemaChangeMigrationStatus.FAILED
       ),
-      migration_counts: node.migrations.edges.map(({ node: migration }) => ({
-        migration_name: migration.migration_name,
-        kind_counts: migration.kind_counts ?? null,
-      })),
+      planned_migration_counts: node.migrations.edges
+        .filter(({ node }) => node.status === SchemaChangeMigrationStatus.PLANNED)
+        .map(({ node: migration }) => ({
+          migration_name: migration.migration_name,
+          kind_counts: migration.kind_counts ?? null,
+        })),
     })),
   };
 }

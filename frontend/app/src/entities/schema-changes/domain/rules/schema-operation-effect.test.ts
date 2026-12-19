@@ -18,7 +18,7 @@ function operationWith(
     ...generateSchemaChangeOperation(),
     migration_count: 0,
     has_failed_migration: false,
-    migration_counts: [],
+    planned_migration_counts: [],
     ...overrides,
   };
 }
@@ -33,7 +33,7 @@ describe("getOperationEffect", () => {
     const operation = operationWith({
       operation_type: "NODE_REMOVE",
       migration_count: 1,
-      migration_counts: [
+      planned_migration_counts: [
         { migration_name: "node.remove", kind_counts: counts ? [...counts] : null },
       ],
     });

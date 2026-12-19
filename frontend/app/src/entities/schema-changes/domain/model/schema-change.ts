@@ -98,10 +98,10 @@ export type MigrationCounts = Pick<SchemaChangeMigration, "migration_name" | "ki
 
 export interface SchemaChangeOperationWithMigrationCount extends SchemaChangeOperation {
   migration_count: number;
-  /** Whether a migration of the first page that the list read for the operation failed. */
+  /** Whether a recorded migration of this operation failed. */
   has_failed_migration: boolean;
-  /** What the migrations of that first page would change, for an operation of a staged schema change. */
-  migration_counts: MigrationCounts[];
+  /** Data counts of the migrations planned by the current impact. */
+  planned_migration_counts: MigrationCounts[];
 }
 
 export interface FailingNode {

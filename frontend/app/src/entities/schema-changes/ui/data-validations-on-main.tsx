@@ -96,7 +96,7 @@ export function DataValidationsOnMain({
           <Icon icon={icon} aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <span>
             {failed.length > 0
-              ? `${failed.length} of ${pluralize(count, "data validation")} would fail on ${mainBranchName}`
+              ? `${read < count ? "At least " : ""}${failed.length} of ${pluralize(count, "data validation")} would fail on ${mainBranchName}`
               : read < count
                 ? `The ${read} data validations read of ${count} pass on ${mainBranchName}`
                 : `${pluralize(count, "data validation")} ${count === 1 ? "passes" : "pass"} on ${mainBranchName}`}{" "}
@@ -144,7 +144,7 @@ export function DataValidationsOnMain({
                 )}
               </p>
               {validation.error && <p className="text-danger text-sm">{validation.error}</p>}
-              {validation.failing_nodes.count > 0 && (
+              {validation.failing_nodes.total > 0 && (
                 <DataFailingObjects
                   branchName={branchName}
                   resultId={result.id}

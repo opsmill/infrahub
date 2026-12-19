@@ -142,8 +142,8 @@ export function getEffectTense(status: SchemaChangeStatus): EffectTense {
 export const EFFECT_TITLE: Record<EffectTense, Record<OperationEffect, string>> = {
   PAST: {
     FAILED: "Failed",
-    DELETED_DATA: "Deleted data",
-    CHANGED_DATA: "Changed data",
+    DELETED_DATA: "Removal operations with migrations",
+    CHANGED_DATA: "Other operations with migrations",
     NO_DATA_CHANGE: "No data change",
     DATA_NOT_COUNTED: "Data impact unknown",
     NO_MIGRATION: "No migration",
@@ -154,7 +154,7 @@ export const EFFECT_TITLE: Record<EffectTense, Record<OperationEffect, string>> 
     CHANGED_DATA: "Would change data",
     NO_DATA_CHANGE: "No data change",
     DATA_NOT_COUNTED: "Data impact unknown",
-    NO_MIGRATION: "No migration",
+    NO_MIGRATION: "No planned migration",
   },
 };
 

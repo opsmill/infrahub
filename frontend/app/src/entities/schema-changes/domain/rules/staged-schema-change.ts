@@ -178,13 +178,13 @@ export function getApplySteps(change: SchemaChangeDetail): SchemaChangeStep[] {
 
 /** The operations that a failed validation marks as failed, and those of a staged schema change that no longer fit. */
 export function getSchemaChangeFailures(change: SchemaChangeDetail): OperationFailures {
-  const stepFailures = getOperationFailures(getStepValidations(change.steps.items));
-  if (!change.impact) return stepFailures;
+  if (change.status !== SchemaChangeStatus.STAGED)
+    return getOperationFailures(getStepValidations(change.steps.items));
+  if (!change.impact) return { positions: [] };
 
   const impactFailures = getOperationFailures(getImpactValidations(change.impact));
   return {
     positions: [
-      ...stepFailures.positions,
       ...impactFailures.positions,
       ...change.impact.invalid_operations.map(({ position }) => position),
     ],

@@ -108,7 +108,7 @@ export function MergeOperationDetails({ location, result, operation }: MergeOper
             )}
           </p>
           {validation.error && <p className="text-danger text-sm">{validation.error}</p>}
-          {validation.failing_nodes.count > 0 && (
+          {validation.failing_nodes.total > 0 && (
             <MergeFailingObjects location={location} validation={validation} />
           )}
         </div>

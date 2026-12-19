@@ -13,6 +13,7 @@ import type {
 import { getOperationOutcome } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
 import {
   countResultFailedValidations,
+  isEveryItemRead,
   type MergeCheckState,
   type MergeStop,
   type OperationOnMain,
@@ -138,7 +139,7 @@ export function getMergeCheckTitle(
     case "WOULD_FAIL": {
       const failed = result ? countResultFailedValidations(result) : 0;
       return failed > 0
-        ? `Merging into ${main} would fail · ${getFailedValidationsText(failed)}`
+        ? `Merging into ${main} would fail · ${result && !isEveryItemRead(result) ? "at least " : ""}${getFailedValidationsText(failed)}`
         : `Merging into ${main} would fail`;
     }
     case "PARTLY_READ":

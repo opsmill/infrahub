@@ -246,6 +246,20 @@ describe("the attempts that did not change the schema", () => {
     expect(steps.getByRole("button").elements()).toHaveLength(1);
   });
 
+  test("keeps a rolled-back merge accessible when the pre-merge check cannot load", async () => {
+    mockBranch({ branchName: "asset-tag-unique" });
+    mockMergeAttempt(ROLLED_BACK_IN_FINAL_CHECK);
+    vi.mocked(getBeforeMergeResultFromApi).mockRejectedValue(new Error("Check unavailable"));
+    const screen = await renderBranchTab("asset-tag-unique");
+    await expect.element(screen.getByText(/Could not load the check of the merge/)).toBeVisible();
+    await screen.getByRole("button", { name: "Details", exact: true }).click();
+    await expect
+      .element(
+        screen.getByRole("heading", { name: "Final check of the merge: 1 failed validation" })
+      )
+      .toBeVisible();
+  });
+
   test("lists the objects that failed the final check of a rolled back merge", async () => {
     // GIVEN
     mockBranch({ branchName: "asset-tag-unique" });

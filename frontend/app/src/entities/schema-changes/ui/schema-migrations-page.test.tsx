@@ -647,7 +647,7 @@ describe("SchemaMigrationsPage", () => {
     await expect.element(result).toMatchTextContent("1 operation · 0 migrations");
     await expect
       .element(summary.getByRole("list", { name: "Operations by effect" }))
-      .toHaveTextContent("1 changed data");
+      .toHaveTextContent("1 with migrations for other changes");
   });
 
   test("moves to the group of operations that a count of the summary names", async () => {
@@ -656,7 +656,7 @@ describe("SchemaMigrationsPage", () => {
     const component = await render(<SchemaMigrationsPage />);
 
     // WHEN
-    await component.getByRole("link", { name: "1 changed data" }).click();
+    await component.getByRole("link", { name: "1 with migrations for other changes" }).click();
 
     // THEN
     await expect
@@ -833,7 +833,7 @@ describe("SchemaMigrationsPage", () => {
     const operations = component.getByRole("region", { name: "6 operations" });
     const sections = operations.getByRole("heading", { level: 3 });
     await expect.element(sections.nth(0)).toHaveTextContent("Failed1");
-    await expect.element(sections.nth(1)).toHaveTextContent("Deleted data1");
+    await expect.element(sections.nth(1)).toHaveTextContent("Removal operations with migrations1");
     await expect.element(sections.nth(2)).toHaveTextContent("No migration4");
     await expect
       .element(operations.getByRole("button", { name: /Make shortname of LocationSite mandatory/ }))
@@ -921,12 +921,12 @@ describe("SchemaMigrationsPage", () => {
     // THEN
     await expect
       .element(component.getByRole("list", { name: "Operations by effect" }))
-      .toHaveTextContent("1 deleted data1 changed data");
+      .toHaveTextContent("1 with migrations for removal1 with migrations for other changes");
     const sections = component
       .getByRole("region", { name: "2 operations" })
       .getByRole("heading", { level: 3 });
-    await expect.element(sections.nth(0)).toHaveTextContent("Deleted data1");
-    await expect.element(sections.nth(1)).toHaveTextContent("Changed data1");
+    await expect.element(sections.nth(0)).toHaveTextContent("Removal operations with migrations1");
+    await expect.element(sections.nth(1)).toHaveTextContent("Other operations with migrations1");
   });
 
   test("reads the operations again when the reader tries again after a failure", async () => {

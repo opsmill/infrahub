@@ -36,7 +36,7 @@ export function getPlannedEffectWords(
 ): string {
   if (effect === "NO_DATA_CHANGE") return "would change no data";
   if (effect === "DATA_NOT_COUNTED") return "data impact unknown";
-  if (effect === "NO_MIGRATION") return "no migration";
+  if (effect === "NO_MIGRATION") return "no planned migration";
   if (effect === "FAILED") {
     const invalid = findInvalidOperation(operation, impact);
     if (invalid) return `no longer fits: ${getInvalidOperationReason(operation, invalid)}`;
@@ -46,14 +46,14 @@ export function getPlannedEffectWords(
     return failed > 0 ? `${pluralize(failed, "validation")} would fail` : "would fail";
   }
 
-  const { changedNodes, deleted, isLowerBound } = getDataEffect(operation.migration_counts);
+  const { changedNodes, deleted, isLowerBound } = getDataEffect(operation.planned_migration_counts);
   if (effect === "DELETED_DATA") {
     const units = DELETED_UNITS.filter((unit) => deleted[unit] > 0);
     return units.length > 0
-      ? `would delete ${operation.migration_counts.some(({ kind_counts }) => kind_counts === null) ? "at least " : ""}${units.map((unit) => pluralize(deleted[unit], unit)).join(" and ")}`
+      ? `would delete ${operation.planned_migration_counts.some(({ kind_counts }) => kind_counts === null) ? "at least " : ""}${units.map((unit) => pluralize(deleted[unit], unit)).join(" and ")}`
       : "would delete data";
   }
   return changedNodes > 0
     ? `would change ${isLowerBound ? "at least " : ""}${pluralize(changedNodes, "object")}`
-    : pluralize(operation.migration_count, "migration");
+    : pluralize(operation.planned_migration_counts.length, "planned migration");
 }

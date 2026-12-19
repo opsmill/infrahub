@@ -51,12 +51,64 @@ export const getSchemaChange: GetSchemaChange = async ({ stepsPageSize, ...param
     })
   );
 
-  return mapToSchemaChangeDetail({
-    ...node,
-    impact: node.impact ? await readCompleteImpact(node.impact, params, stepsPageSize) : null,
-    steps: { ...node.steps, edges: [...node.steps.edges, ...nextPages.flat()] },
-  });
+  const allSteps = [...node.steps.edges, ...nextPages.flat()];
+  const [impact, edges] = await Promise.all([
+    node.impact ? readCompleteImpact(node.impact, params, stepsPageSize) : null,
+    Promise.all(allSteps.map(({ node: step }, index) => readApplicationStep(step, index, params))),
+  ]);
+  return mapToSchemaChangeDetail({ ...node, impact, steps: { ...node.steps, edges } });
 };
+
+type ApplicationStep =
+  SchemaChangeResponse["InfrahubSchemaChange"]["edges"][number]["node"]["steps"]["edges"][number]["node"];
+
+async function readApplicationStep(
+  step: ApplicationStep,
+  index: number,
+  params: GetSchemaChangeFromApiParams
+) {
+  const app = step.application;
+  if (!app) return { node: step };
+  const readStep = async (stepMigrationsOffset: number, finalValidationsOffset: number) => {
+    const response = await getSchemaChangeStepsFromApi({
+      branchName: params.branchName,
+      schemaChangeId: params.schemaChangeId,
+      stepsLimit: 1,
+      stepsOffset: index,
+      stepMigrationsOffset,
+      finalValidationsOffset,
+      stepMigrationsLimit: params.stepMigrationsLimit,
+      validationsLimit: params.validationsLimit,
+      failingNodesLimit: params.failingNodesLimit,
+    });
+    throwOnGraphQLErrors(response.errors);
+    const current = getSchemaChangeNode(response.data, params).steps.edges[0]?.node;
+    if (
+      current?.id !== step.id ||
+      current.application?.id !== app.id ||
+      current.application.updated_at !== app.updated_at
+    ) {
+      throw new Error("The application changed while its history was loading. Try again.");
+    }
+    return { migrations: current.migrations, validations: current.application.final_validations };
+  };
+  const failedApply =
+    app.type === "APPLY" &&
+    (app.status === "FAILED" || app.status === "REFUSED" || app.status === "ROLLED_BACK");
+  const [migrations, final_validations] = await Promise.all([
+    failedApply
+      ? readCompleteConnection(
+          step.migrations,
+          async (offset) => (await readStep(offset, app.final_validations.count)).migrations
+        )
+      : step.migrations,
+    readCompleteConnection(
+      app.final_validations,
+      async (offset) => (await readStep(step.migrations.count, offset)).validations
+    ),
+  ]);
+  return { node: { ...step, migrations, application: { ...app, final_validations } } };
+}
 
 type Impact = NonNullable<
   SchemaChangeResponse["InfrahubSchemaChange"]["edges"][number]["node"]["impact"]

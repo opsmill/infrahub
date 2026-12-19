@@ -1073,6 +1073,38 @@ describe("the result of the merge into the default branch", () => {
     expect(component.getByText("device-11").elements()).toHaveLength(0);
   });
 
+  test("qualifies failures on a partial page and explains when every failing object is hidden", async () => {
+    mockResult(
+      generateBeforeMergeResultWire({
+        data_validations: {
+          count: 51,
+          edges: Array.from({ length: 50 }, (_, position) => ({
+            node: generateBeforeMergeValidationWire({
+              id: String(position),
+              position,
+              result: position === 0 ? "FAILED" : "PASSED",
+              causes: [],
+              failing_nodes: { count: 0, total: 1, hidden_count: 1, edges: [] },
+            }),
+          })),
+        },
+      })
+    );
+    vi.mocked(getBeforeMergeDataValidationsFromApi).mockRejectedValue(
+      new Error("Page unavailable")
+    );
+    const component = await renderBranchTab();
+    const band = component.getByRole("region", { name: "Merge into main" });
+    await expect
+      .element(band.getByText("Merging into main would fail · at least 1 failed validation"))
+      .toBeVisible();
+    await expect
+      .element(band.getByText(/At least 1 of 51 data validations would fail/))
+      .toBeVisible();
+    await band.getByRole("button", { name: "Details", exact: true }).click();
+    await expect.element(band.getByText(/1 object not listed/)).toBeVisible();
+  });
+
   test("keeps the band when a later page of data validations fails, and offers to read it again in their section", async () => {
     // GIVEN
     const validationCount = 60;

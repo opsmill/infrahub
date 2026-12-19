@@ -39,17 +39,23 @@ function StepMigrations({
   location: StepLocation;
 }) {
   const [page, setPage] = React.useState(1);
-  const isFirstPage = page === 1;
+  const offset = getOffset(page, SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE);
+  const isLoaded = offset < step.migrations.items.length;
   const laterPage = useGetSchemaChangeStepMigrations(
     {
       ...location,
       stepId: step.id,
       stepOffset,
-      offset: getOffset(page, SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE),
+      offset,
     },
-    { enabled: !isFirstPage }
+    { enabled: !isLoaded }
   );
-  const migrations = isFirstPage ? step.migrations : laterPage.data;
+  const migrations = isLoaded
+    ? {
+        ...step.migrations,
+        items: step.migrations.items.slice(offset, offset + SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE),
+      }
+    : laterPage.data;
 
   return (
     <div className="flex flex-col gap-2">
@@ -67,7 +73,7 @@ function StepMigrations({
             count: migrations.count,
             items: migrations.items.map((migration) => ({ migration })),
           },
-          error: isFirstPage ? null : laterPage.error,
+          error: isLoaded ? null : laterPage.error,
           refetch: laterPage.refetch,
         }}
       />
@@ -147,9 +153,6 @@ function StepCard({
         <SchemaChangeValidations
           title="Validations of the merge"
           validations={application.final_validations}
-          branchName={
-            application.type === SchemaChangeApplicationType.MERGE ? undefined : application.branch
-          }
         />
       )}
     </li>

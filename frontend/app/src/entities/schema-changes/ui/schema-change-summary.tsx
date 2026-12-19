@@ -71,8 +71,8 @@ import {
 const EFFECT_WORDS: Record<EffectTense, Record<OperationEffect, string>> = {
   PAST: {
     FAILED: "failed",
-    DELETED_DATA: "deleted data",
-    CHANGED_DATA: "changed data",
+    DELETED_DATA: "with migrations for removal",
+    CHANGED_DATA: "with migrations for other changes",
     NO_DATA_CHANGE: "with no data change",
     DATA_NOT_COUNTED: "with unknown data impact",
     NO_MIGRATION: "with no migration",
@@ -83,7 +83,7 @@ const EFFECT_WORDS: Record<EffectTense, Record<OperationEffect, string>> = {
     CHANGED_DATA: "would change data",
     NO_DATA_CHANGE: "with no data change",
     DATA_NOT_COUNTED: "with unknown data impact",
-    NO_MIGRATION: "with no migration",
+    NO_MIGRATION: "with no planned migration",
   },
 };
 

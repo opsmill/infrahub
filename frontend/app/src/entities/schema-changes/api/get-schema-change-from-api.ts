@@ -29,7 +29,7 @@ const SCHEMA_CHANGE_STEP_FIELDS = graphql(
       at
       updated_at
       error
-      final_validations(limit: $validationsLimit) {
+      final_validations(limit: $validationsLimit, offset: $finalValidationsOffset) {
         count
         edges {
           node {
@@ -44,7 +44,7 @@ const SCHEMA_CHANGE_STEP_FIELDS = graphql(
         ...SchemaChangeOperationFields
       }
     }
-    migrations(limit: $stepMigrationsLimit) {
+    migrations(limit: $stepMigrationsLimit, offset: $stepMigrationsOffset) {
       count
       edges {
         node {
@@ -98,6 +98,8 @@ const SCHEMA_CHANGE = graphql(
     $schemaChangeId: String!
     $stepsLimit: Int
     $stepMigrationsLimit: Int
+    $stepMigrationsOffset: Int
+    $finalValidationsOffset: Int
     $impactMigrationsOffset: Int
     $impactValidationsOffset: Int
     $impactMigrationsLimit: Int
@@ -196,6 +198,8 @@ const SCHEMA_CHANGE_STEPS = graphql(
     $stepsLimit: Int
     $stepsOffset: Int
     $stepMigrationsLimit: Int
+    $stepMigrationsOffset: Int
+    $finalValidationsOffset: Int
     $validationsLimit: Int
     $failingNodesLimit: Int
   ) {

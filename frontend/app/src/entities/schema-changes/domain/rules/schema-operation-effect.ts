@@ -47,15 +47,21 @@ export function getOperationEffect(
   failures: OperationFailures,
   staged = false
 ): OperationEffect {
-  if (operation.has_failed_migration || failures.positions.includes(operation.position)) {
+  if (
+    (!staged && operation.has_failed_migration) ||
+    failures.positions.includes(operation.position)
+  ) {
     return "FAILED";
   }
-  if (operation.migration_count === 0) return "NO_MIGRATION";
+  if ((staged ? operation.planned_migration_counts.length : operation.migration_count) === 0)
+    return "NO_MIGRATION";
   if (staged) {
-    const counts = operation.migration_counts.flatMap(({ kind_counts }) => kind_counts ?? []);
+    const counts = operation.planned_migration_counts.flatMap(
+      ({ kind_counts }) => kind_counts ?? []
+    );
     if (counts.some((count) => count.deleted_count > 0)) return "DELETED_DATA";
     if (counts.some((count) => count.node_count > 0)) return "CHANGED_DATA";
-    return operation.migration_counts.some(({ kind_counts }) => kind_counts === null)
+    return operation.planned_migration_counts.some(({ kind_counts }) => kind_counts === null)
       ? "DATA_NOT_COUNTED"
       : "NO_DATA_CHANGE";
   }

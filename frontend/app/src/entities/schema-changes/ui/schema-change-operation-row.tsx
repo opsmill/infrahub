@@ -109,7 +109,13 @@ export function SchemaChangeOperationRow({
       operation={operation}
       isOpen={isOpen}
       onToggle={onToggle}
-      migrationCount={isMigrationCountApart ? migrationCount : 0}
+      migrationCount={
+        tense === "PLANNED"
+          ? operation.planned_migration_counts.length
+          : isMigrationCountApart
+            ? migrationCount
+            : 0
+      }
       isInvalid={isInvalid}
       outcome={
         <>
@@ -125,9 +131,7 @@ export function SchemaChangeOperationRow({
       }
     >
       {migrationCount === 0 ? (
-        <p className="text-foreground-muted text-sm">
-          No migration: this operation changes the schema only, and the data stays as it is.
-        </p>
+        <p className="text-foreground-muted text-sm">No migration recorded for this operation.</p>
       ) : (
         <OperationMigrations schemaChangeId={schemaChangeId} operation={operation} />
       )}

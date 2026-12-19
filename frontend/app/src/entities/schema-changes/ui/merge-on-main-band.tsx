@@ -411,6 +411,7 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
     );
   }
 
+  const attempt = <BandMergeAttempt branchName={branchName} mainBranchName={main} />;
   if (error) {
     return (
       <div className="space-y-2 px-4 pb-3">
@@ -422,6 +423,7 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
           <EmptyMergeOutcomeBar message="Retry loading the check to see operation outcomes." />
         </OutcomeSummary>
         <MergeSteps mainBranchName={main} here={here} checkStateLabel="Could not load check" />
+        {attempt}
       </div>
     );
   }
@@ -437,6 +439,7 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
           <EmptyMergeOutcomeBar message="Loading operation outcomes…" />
         </OutcomeSummary>
         <MergeSteps mainBranchName={main} here={here} checkStateLabel="Loading check…" />
+        {attempt}
       </div>
     );
   }
@@ -632,7 +635,7 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
           />
         </>
       )}
-      <BandMergeAttempt branchName={branchName} mainBranchName={main} />
+      {attempt}
     </section>
   );
 }
