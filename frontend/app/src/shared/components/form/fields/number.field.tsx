@@ -2,10 +2,8 @@ import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import { usePreventScrollOnNumberInput } from "@/shared/components/form/fields/usePreventScrollOnNumber";
 import { PoolBackedField } from "@/shared/components/form/pool-backed-field";
 import type { DynamicNumberFieldProps, FormAttributeValue } from "@/shared/components/form/type";
-import {
-  formFieldValueFactory,
-  getPoolNumber,
-} from "@/shared/components/form/utils/formFieldValueFactory";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
+import { getPoolNumber } from "@/shared/components/form/utils/pool-value";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 import { Input, type InputProps } from "@/shared/components/ui/input";
 

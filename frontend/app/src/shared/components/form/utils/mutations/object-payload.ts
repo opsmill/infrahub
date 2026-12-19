@@ -19,11 +19,15 @@ import {
   isFormFieldValueFromPool,
   isFormFieldValueFromTemplate,
 } from "@/shared/components/form/type";
-import { getAllocatedKind } from "@/shared/components/form/utils/formFieldValueFactory";
 import {
   buildFromPoolPayload,
   buildNumberPoolMutationValue,
 } from "@/shared/components/form/utils/mutations/buildFromPoolMutationValue";
+import {
+  getAllocatedKind,
+  getPoolNumber,
+  isPoolAllocation,
+} from "@/shared/components/form/utils/pool-value";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 import type { MetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
@@ -379,7 +383,7 @@ function isSamePoolAllocation({ field, fieldData, initialValue }: IsSamePoolAllo
   }
 
   if (fieldData.source.kind === NUMBER_POOL_KIND && !field.fromPoolRelationshipName) {
-    return stagedNumber(fieldData.value) === stagedNumber(initialValue.value);
+    return getPoolNumber(fieldData) === getPoolNumber(initialValue);
   }
 
   // Allocation is idempotent on the reservation identifier, but none is sent for the kind, so a
@@ -388,17 +392,6 @@ function isSamePoolAllocation({ field, fieldData, initialValue }: IsSamePoolAllo
     ? fieldData.value.from_pool.allocatedKind
     : undefined;
   return !requestedKind || requestedKind === getAllocatedKind(initialValue.value);
-}
-
-function stagedNumber(value: FormFieldValue["value"]): number | null {
-  if (!isPoolAllocation(value)) return null;
-  return "number" in value.from_pool ? (value.from_pool.number ?? null) : null;
-}
-
-function isPoolAllocation(
-  value: FormFieldValue["value"]
-): value is { from_pool: { id: string; number?: number | null; allocatedKind?: string } } {
-  return value !== null && typeof value === "object" && "from_pool" in value;
 }
 
 function isRelationshipField(field: PayloadField): field is RelationshipPayloadField {

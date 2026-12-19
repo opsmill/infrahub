@@ -1,14 +1,14 @@
-import { isDeepEqual } from "remeda";
+import * as R from "remeda";
 
 import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import type {
   AttributeValueFromPool,
-  FormAttributeValue,
   FormFieldValue,
   PoolValue,
   RelationshipValueFromPool,
 } from "@/shared/components/form/type";
 import { makePoolSource } from "@/shared/components/form/utils/make-pool-source";
+import { getAllocatedKind, getPoolNumber } from "@/shared/components/form/utils/pool-value";
 
 import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
 
@@ -33,28 +33,17 @@ export function formFieldValueFactory({
   currentValue,
   defaultValue,
 }: FormFieldValueFactoryParams): FormFieldValueFactory {
-  const withCurrentOwners = (nextValue: FormFieldValue): FormFieldValue =>
+  const withCurrentMetadata = (nextValue: FormFieldValue): FormFieldValue =>
     currentValue?.metadata ? { ...nextValue, metadata: currentValue.metadata } : nextValue;
 
   return {
-    fromUser: (input) => withCurrentOwners(valueFromUser({ input, defaultValue })),
-    fromPool: (pool) => withCurrentOwners(valueFromPool({ pool, currentValue, defaultValue })),
-    fromDefault: () => withCurrentOwners(structuredClone(defaultValue ?? DEFAULT_FORM_FIELD_VALUE)),
-    empty: () => withCurrentOwners(structuredClone(DEFAULT_FORM_FIELD_VALUE)),
+    fromUser: (input) => withCurrentMetadata(valueFromUser({ input, defaultValue })),
+    fromPool: (pool) => withCurrentMetadata(valueFromPool({ pool, currentValue, defaultValue })),
+    fromDefault: () =>
+      withCurrentMetadata(structuredClone(defaultValue ?? DEFAULT_FORM_FIELD_VALUE)),
+    empty: () => withCurrentMetadata(structuredClone(DEFAULT_FORM_FIELD_VALUE)),
   };
 }
-
-export const getAllocatedKind = (value: FormFieldValue["value"]): string | undefined => {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
-  return "from_pool" in value ? value.from_pool.allocatedKind : value.__typename;
-};
-
-export const getPoolNumber = (value?: FormAttributeValue): number | null => {
-  if (value?.source?.type !== "pool") return null;
-  const poolValue = value.value;
-  if (!poolValue || typeof poolValue !== "object" || !("from_pool" in poolValue)) return null;
-  return typeof poolValue.from_pool.number === "number" ? poolValue.from_pool.number : null;
-};
 
 interface ValueFromUserParams {
   input: UserInput;
@@ -62,7 +51,7 @@ interface ValueFromUserParams {
 }
 
 function valueFromUser({ input, defaultValue }: ValueFromUserParams): FormFieldValue {
-  if (defaultValue && isDeepEqual(input, defaultValue.value as UserInput)) {
+  if (defaultValue && R.isDeepEqual(input, defaultValue.value as UserInput)) {
     return structuredClone(defaultValue);
   }
 
@@ -85,8 +74,8 @@ function valueFromPool({ pool, currentValue, defaultValue }: ValueFromPoolParams
   const numberToReserve =
     kind === NUMBER_POOL_KIND
       ? getNumberToReserve({
-          currentValue: currentValue as FormAttributeValue | undefined,
-          defaultValue: defaultValue as FormAttributeValue | undefined,
+          currentValue,
+          defaultValue,
         })
       : null;
 
@@ -124,8 +113,8 @@ function isOriginalAllocation({ pool, defaultValue }: IsOriginalAllocationParams
 }
 
 interface GetNumberToReserveParams {
-  currentValue?: FormAttributeValue;
-  defaultValue?: FormAttributeValue;
+  currentValue?: FormFieldValue;
+  defaultValue?: FormFieldValue;
 }
 
 function getNumberToReserve({ currentValue, defaultValue }: GetNumberToReserveParams) {
