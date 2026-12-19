@@ -11,6 +11,7 @@ import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/sc
 
 import { render } from "../../../../tests/components/render";
 import {
+  generateFieldMetadata,
   generateNodeAttributeWithMetadata,
   generateRelationshipNode,
   generateRelationshipNodeWithMetadata,
@@ -119,8 +120,14 @@ describe("AccountGroupForm", () => {
       description: generateNodeAttributeWithMetadata({ value: "Builds the platform" }),
       label: generateNodeAttributeWithMetadata({ value: "Engineering" }),
       group_type: generateNodeAttributeWithMetadata({ value: "default", is_default: true }),
-      roles: { edges: [generateRelationshipNodeWithMetadata({ node: administratorRole })] },
-      members: { edges: [generateRelationshipNodeWithMetadata({ node: aliceAccount })] },
+      roles: {
+        edges: [generateRelationshipNodeWithMetadata({ node: administratorRole })],
+        ...generateFieldMetadata(),
+      },
+      members: {
+        edges: [generateRelationshipNodeWithMetadata({ node: aliceAccount })],
+        ...generateFieldMetadata(),
+      },
     };
 
     // WHEN
@@ -161,8 +168,8 @@ describe("AccountGroupForm", () => {
         data: {
           name: { value: "Engineers" },
           description: { value: "Builds the platform" },
-          roles: [{ id: "role-administrator" }],
-          members: [{ id: "account-alice" }],
+          roles: { peers: [{ id: "role-administrator" }] },
+          members: { peers: [{ id: "account-alice" }] },
         },
       })
     );
@@ -180,8 +187,11 @@ describe("AccountGroupForm", () => {
       description: generateNodeAttributeWithMetadata({ value: "Builds the platform" }),
       label: generateNodeAttributeWithMetadata({ value: "Engineering" }),
       group_type: generateNodeAttributeWithMetadata({ value: "default", is_default: true }),
-      roles: { edges: [generateRelationshipNodeWithMetadata({ node: administratorRole })] },
-      members: { edges: [] },
+      roles: {
+        edges: [generateRelationshipNodeWithMetadata({ node: administratorRole })],
+        ...generateFieldMetadata(),
+      },
+      members: { edges: [], ...generateFieldMetadata() },
     };
     const component = await render(
       <AccountGroupForm currentObject={currentObject} onSuccess={onSuccess} />
@@ -203,7 +213,7 @@ describe("AccountGroupForm", () => {
           id: "group-id",
           group_type: { value: "internal" },
           description: { value: null },
-          roles: null,
+          roles: { peers: [] },
         },
       })
     );

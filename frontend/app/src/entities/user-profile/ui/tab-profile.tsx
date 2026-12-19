@@ -54,7 +54,7 @@ function TabProfileContent({ schema }: { schema: ModelSchema }) {
   return (
     <DetailsLayout>
       <DetailsLayout.Main>
-        <ObjectDetailsCard objectSchema={schema} objectData={objectData} permission={permission} />
+        <ObjectDetailsCard objectSchema={schema} objectData={objectData} />
         <UserPreferencesCard />
       </DetailsLayout.Main>
 

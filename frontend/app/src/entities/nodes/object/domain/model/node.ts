@@ -1,5 +1,8 @@
 import type { components } from "@/shared/api/rest/types.generated";
 
+import type { DataLineage } from "@/entities/nodes/object/domain/model/node-metadata";
+import type { PermissionDecisionData } from "@/entities/permission/domain/model/permission";
+
 // https://docs.infrahub.app/reference/schema/relationship/#kind
 export type RelationshipKind = components["schemas"]["RelationshipKind"];
 
@@ -16,15 +19,23 @@ export interface NodeAttribute<T = string | number | boolean | string[] | null> 
 
 export interface NodeAttributeMetadata {
   updated_at: string;
+  updated_by: NodeCore | null;
   is_default: boolean;
   is_from_profile: boolean;
-  is_protected: boolean;
   is_visible: boolean;
   source: NodeCore | null;
   owner: NodeCore | null;
 }
 
-export interface NodeAttributeWithMetadata extends NodeAttribute, NodeAttributeMetadata {}
+export interface FieldPermissions {
+  permissions: { edit: PermissionDecisionData } | null;
+}
+
+export interface NodeAttributeWithMetadata
+  extends NodeAttribute,
+    NodeAttributeMetadata,
+    DataLineage,
+    FieldPermissions {}
 
 export interface NodeRelationshipOne {
   node: NodeCore | null;
@@ -37,18 +48,25 @@ export interface NodeRelationshipMany {
 export type NodeRelationship = NodeRelationshipOne | NodeRelationshipMany;
 
 export interface NodeRelationshipMetadata {
-  is_protected: boolean | null;
   updated_at: string | null;
   source: NodeCore | null;
   owner: NodeCore | null;
 }
 
-export interface NodeRelationshipOneWithMetadata extends NodeRelationshipOne {
+export interface NodeRelationshipEdgeWithMetadata extends NodeRelationshipOne {
   properties: NodeRelationshipMetadata;
 }
 
-export interface NodeRelationshipManyWithMetadata extends NodeRelationshipMany {
-  edges: Array<NodeRelationshipOneWithMetadata>;
+export interface NodeRelationshipOneWithMetadata
+  extends NodeRelationshipEdgeWithMetadata,
+    DataLineage,
+    FieldPermissions {}
+
+export interface NodeRelationshipManyWithMetadata
+  extends NodeRelationshipMany,
+    DataLineage,
+    FieldPermissions {
+  edges: Array<NodeRelationshipEdgeWithMetadata>;
 }
 
 export type NodeRelationshipWithMetadata =
@@ -57,7 +75,7 @@ export type NodeRelationshipWithMetadata =
 
 // Include NodeCore's value types so that `NodeCore & NodeFields` doesn't create
 // an impossible intersection (e.g. `id` must be both `string` and `NodeAttribute`).
-type NodeCorePropertyValue = NodeCore[keyof NodeCore];
+export type NodeCorePropertyValue = NodeCore[keyof NodeCore];
 
 export type NodeFields = Record<string, NodeAttribute | NodeRelationship | NodeCorePropertyValue>;
 export type NodeFieldsWithMetadata = Record<
@@ -75,13 +93,6 @@ export type NodeFileObject = NodeObject & {
   storage_id: NodeAttribute<string>;
   checksum: NodeAttribute<string>;
 };
-
-export interface NodeMetadata {
-  created_at: string | null;
-  created_by: NodeCore | null;
-  updated_at: string | null;
-  updated_by: NodeCore | null;
-}
 
 export interface NodeCoreWithChildrenCount extends NodeCore {
   children: {

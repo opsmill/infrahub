@@ -1,6 +1,7 @@
 import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 
 import { graphql, graphqlClient } from "@/shared/api/graphql/client";
+import { getRelationshipManyPayload } from "@/shared/api/graphql/relationship-payload";
 import type { GraphQLRequestContext } from "@/shared/api/graphql/types";
 import type { BranchContextParams } from "@/shared/api/types";
 import {
@@ -27,12 +28,11 @@ export function updateObjectFromApi({
   processErrorMessage,
 }: UpdateObjectFromApiParams) {
   const objectData: Record<string, unknown> = Object.entries(data).reduce((acc, [key, value]) => {
-    const valueWithProp = value as { value?: unknown };
-    if (key.startsWith(RELATIONSHIP_BULK_REMOVE_PREFIX) && valueWithProp.value === null) {
+    if (key.startsWith(RELATIONSHIP_BULK_REMOVE_PREFIX) && value === null) {
       // When using the reset to null value, we need to use the regular mutation and not the RelationshipRemove
       return {
         ...acc,
-        [key.replace(RELATIONSHIP_BULK_REMOVE_PREFIX, "")]: null,
+        [key.replace(RELATIONSHIP_BULK_REMOVE_PREFIX, "")]: getRelationshipManyPayload([]),
       };
     }
 
@@ -65,8 +65,7 @@ export function updateObjectFromApi({
       return acc;
     }
 
-    const valueWithProp = value as { value?: unknown };
-    if (key.startsWith(RELATIONSHIP_BULK_REMOVE_PREFIX) && valueWithProp.value === null) {
+    if (value === null) {
       // When using the reset to null value, we need to use the regular mutation and not the RelationshipRemove
       return acc;
     }
@@ -84,7 +83,11 @@ export function updateObjectFromApi({
         data: {
           ...objectData,
           ...(profileIds !== undefined
-            ? { profiles: profileIds.map((profileId) => ({ id: profileId })) }
+            ? {
+                profiles: getRelationshipManyPayload(
+                  profileIds.map((profileId) => ({ id: profileId }))
+                ),
+              }
             : {}),
         },
         ...(file && { file: new VariableType("file") }),

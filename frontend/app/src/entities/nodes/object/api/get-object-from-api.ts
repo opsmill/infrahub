@@ -2,10 +2,64 @@ import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 
 import { graphql, graphqlClient } from "@/shared/api/graphql/client";
 import { nodeCoreFragment } from "@/shared/api/graphql/fragments";
+import type { BranchRelativePermissionDecision } from "@/shared/api/graphql/generated/types";
 import { addAttributesToRequest, addRelationshipsToRequest } from "@/shared/api/graphql/utils";
 import type { ContextParams } from "@/shared/api/types";
 
+import type { DataLineageResponse } from "@/entities/nodes/object/api/get-node-metadata-from-api";
+import type {
+  NodeAttribute,
+  NodeAttributeMetadata,
+  NodeCore,
+  NodeCorePropertyValue,
+  NodeRelationshipEdgeWithMetadata,
+  NodeRelationshipMany,
+} from "@/entities/nodes/object/domain/model/node";
 import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
+
+export interface NodeAttributeWithMetadataResponse
+  extends NodeAttribute,
+    NodeAttributeMetadata,
+    DataLineageResponse {}
+
+export interface NodeRelationshipOneWithMetadataResponse
+  extends NodeRelationshipEdgeWithMetadata,
+    DataLineageResponse {}
+
+export interface NodeRelationshipManyWithMetadataResponse
+  extends NodeRelationshipMany,
+    DataLineageResponse {
+  edges: Array<NodeRelationshipEdgeWithMetadata>;
+}
+
+export interface FieldPermissionResponse {
+  field: string;
+  update: BranchRelativePermissionDecision;
+}
+
+export interface NodeMetadataPermissionsResponse {
+  permissions: { fields: Array<FieldPermissionResponse> } | null;
+}
+
+export type NodeObjectWithMetadataResponse = NodeCore &
+  Record<
+    string,
+    | NodeAttributeWithMetadataResponse
+    | NodeRelationshipOneWithMetadataResponse
+    | NodeRelationshipManyWithMetadataResponse
+    | NodeCorePropertyValue
+  >;
+
+type GetObjectResponse = Record<
+  string,
+  | {
+      edges: Array<{
+        node: NodeObjectWithMetadataResponse;
+        node_metadata: NodeMetadataPermissionsResponse | null;
+      }>;
+    }
+  | undefined
+>;
 
 interface GetObjectQueryParams {
   schemaKind: string;
@@ -41,6 +95,9 @@ const getObjectQuery = ({
                 withMetadata: true,
               }),
             },
+            node_metadata: {
+              permissions: { fields: { field: true, update: true } },
+            },
           },
         },
       },
@@ -59,7 +116,7 @@ export async function getObjectFromApi({
   branchName,
   atDate,
 }: GetObjectFromApiParams) {
-  return graphqlClient.query({
+  return graphqlClient.query<GetObjectResponse>({
     query: getObjectQuery({
       schemaKind,
       attributes,

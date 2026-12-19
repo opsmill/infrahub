@@ -432,7 +432,6 @@ async def _create_devices(ctx: _SiteContext, state: _SiteState, devices: list[di
                 "id": ctx.internal_as_id,
                 "source": ctx.account_pop_id,
                 "is_protected": True,
-                "owner": ctx.group_eng_id,
             },
             tags=[ctx.tags[tag_name] for tag_name in device["tags"]],
             platform={"id": platform_id, "source": ctx.account_pop_id, "is_protected": True},

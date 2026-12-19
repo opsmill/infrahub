@@ -50,10 +50,7 @@ export async function getObjectForEditingFromApi({
         edges: {
           node: {
             ...nodeCoreFragment,
-            ...addAttributesToRequest(schema.attributes ?? [], {
-              withMetadata: true,
-              withPermissions: true,
-            }),
+            ...addAttributesToRequest(schema.attributes ?? [], { withMetadata: true }),
             ...addRelationshipsToRequest([...formRelationships, ...extraRelationships], {
               withMetadata: true,
             }),
@@ -72,6 +69,9 @@ export async function getObjectForEditingFromApi({
                   },
                 }
               : undefined),
+          },
+          node_metadata: {
+            permissions: { fields: { field: true, update: true } },
           },
         },
       },

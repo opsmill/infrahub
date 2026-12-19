@@ -25,7 +25,7 @@ export function RelationshipProperties(props: RelationshipPropertiesProps) {
     return <ErrorScreen message="Something went wrong when fetching relationship properties" />;
   }
 
-  const { source, owner, updated_at, is_protected } = data;
+  const { source, owner, updated_at } = data;
 
   const items = [
     {
@@ -51,10 +51,6 @@ export function RelationshipProperties(props: RelationshipPropertiesProps) {
       ) : (
         "-"
       ),
-    },
-    {
-      name: "Is protected",
-      value: is_protected ? "True" : "False",
     },
   ];
 

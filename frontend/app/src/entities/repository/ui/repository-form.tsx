@@ -5,11 +5,10 @@ import RelationshipField from "@/shared/components/form/fields/relationships/rel
 import type { NodeFormProps } from "@/shared/components/form/node-form";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
-import { getCreateMutationFromFormData } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
+import { getCreateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
 import { Form, FormActions, FormSubmit } from "@/shared/components/ui/form";
 import { classNames } from "@/shared/utils/common";
 
-import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 
@@ -21,13 +20,11 @@ const RepositoryForm = ({
   onCancel,
   ...props
 }: NodeFormProps) => {
-  const auth = useAuth();
   const { currentBranch } = useCurrentBranch();
   const { parentSchema, parentData } = useCurrentFormContext();
   const createObject = useCreateObjectMutation();
 
   const fields = getFormFieldsFromSchema({
-    auth,
     isDefaultBranch: !!currentBranch.is_default,
     initialObject: currentObject,
     schema,
@@ -56,7 +53,11 @@ const RepositoryForm = ({
         await createObject.mutateAsync(
           {
             objectKind: schema.kind as string,
-            data: getCreateMutationFromFormData(fields, formData, props.objectTemplate?.id),
+            data: getCreateObjectPayload({
+              fields,
+              formData,
+              objectTemplateId: props.objectTemplate?.id,
+            }),
           },
           {
             onSuccess,

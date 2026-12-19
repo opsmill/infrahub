@@ -1,20 +1,38 @@
+import type { MetadataNodeResponse } from "../../src/entities/nodes/object/api/get-node-metadata-from-api";
+import type { FieldPermissions } from "../../src/entities/nodes/object/domain/model/node";
+import type { DataLineage } from "../../src/entities/nodes/object/domain/model/node-metadata";
 import type { RelationshipNode } from "../../src/entities/nodes/relationships/domain/model/relationships";
 import type {
   NodeAttributeWithMetadata,
   NodeRelationshipOneWithMetadata,
 } from "../../src/entities/nodes/types";
 
+export const generateDataLineage = (overrides?: Partial<DataLineage>): DataLineage => ({
+  ownership: null,
+  sources: { nodes: [], deletedIds: [] },
+  ...overrides,
+});
+
+export const generateFieldMetadata = (
+  overrides?: Partial<DataLineage & FieldPermissions>
+): DataLineage & FieldPermissions => ({
+  ...generateDataLineage(),
+  permissions: null,
+  ...overrides,
+});
+
 export const generateNodeAttributeWithMetadata = (
   overrides?: Partial<NodeAttributeWithMetadata>
 ): NodeAttributeWithMetadata => ({
   value: "test-value",
   updated_at: "2024-01-01T00:00:00Z",
+  updated_by: null,
   is_default: false,
   is_from_profile: false,
-  is_protected: false,
   is_visible: true,
   source: null,
   owner: null,
+  ...generateFieldMetadata(),
   ...overrides,
 });
 
@@ -38,10 +56,32 @@ export const generateRelationshipNodeWithMetadata = (
     __typename: "TestPeer",
   },
   properties: {
-    is_protected: false,
     updated_at: "2024-01-01T00:00:00Z",
     source: null,
     owner: null,
   },
+  ...generateFieldMetadata(),
+  ...overrides,
+});
+
+export const generateMetadataNode = (
+  overrides?: Partial<MetadataNodeResponse>
+): MetadataNodeResponse => ({
+  id: "group-netops",
+  kind: "CoreAccountGroup",
+  display_label: "NetOps",
+  hfid: null,
+  is_deleted: false,
+  ...overrides,
+});
+
+export const generateDeletedMetadataNode = (
+  overrides?: Partial<MetadataNodeResponse>
+): MetadataNodeResponse => ({
+  id: "deleted-node",
+  kind: null,
+  display_label: null,
+  hfid: null,
+  is_deleted: true,
   ...overrides,
 });

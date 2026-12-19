@@ -37,25 +37,40 @@ export const ATTRIBUTE_ICONS: Record<AttributeKind, string> = {
 
 interface FieldSchemaIconProps {
   fieldSchema: AttributeSchema | RelationshipSchema;
+  className?: string;
 }
 
-export function FieldSchemaIcon({ fieldSchema }: FieldSchemaIconProps) {
+export function FieldSchemaIcon({ fieldSchema, className }: FieldSchemaIconProps) {
   if (isRelationshipSchema(fieldSchema)) {
-    return <RelationshipFieldIcon relationshipSchema={fieldSchema} />;
+    return <RelationshipFieldIcon relationshipSchema={fieldSchema} className={className} />;
   }
 
-  return <AttributeFieldIcon attributeKind={fieldSchema.kind as AttributeKind} />;
+  return (
+    <AttributeFieldIcon attributeKind={fieldSchema.kind as AttributeKind} className={className} />
+  );
 }
 
-function AttributeFieldIcon({ attributeKind }: { attributeKind: AttributeKind }) {
+function AttributeFieldIcon({
+  attributeKind,
+  className,
+}: {
+  attributeKind: AttributeKind;
+  className?: string;
+}) {
   const icon = ATTRIBUTE_ICONS[attributeKind];
   if (!icon) return null;
 
-  return <Icon icon={icon} />;
+  return <Icon icon={icon} className={className} />;
 }
 
-function RelationshipFieldIcon({ relationshipSchema }: { relationshipSchema: RelationshipSchema }) {
+function RelationshipFieldIcon({
+  relationshipSchema,
+  className,
+}: {
+  relationshipSchema: RelationshipSchema;
+  className?: string;
+}) {
   const { schema } = useSchema(relationshipSchema.peer);
 
-  return <Icon icon={getSchemaIcon(schema)} />;
+  return <Icon icon={getSchemaIcon(schema)} className={className} />;
 }

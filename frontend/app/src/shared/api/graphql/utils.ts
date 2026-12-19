@@ -1,5 +1,7 @@
 import { EnumType } from "json-to-graphql-query";
 
+import { dataLineageFragment, nodeCoreFragment } from "@/shared/api/graphql/fragments";
+
 import { AVAILABLE_IP_FILTER_NAME } from "@/entities/ipam/ip-availability/domain/model/ip-availability-filter";
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
 import type { Sort } from "@/entities/nodes/sort/domain/model/sort";
@@ -8,7 +10,6 @@ import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/doma
 
 export type AddAttributesToRequestOptions = {
   withMetadata?: boolean;
-  withPermissions?: boolean;
   relationshipFragment?: Record<string, string>;
 };
 
@@ -16,7 +17,7 @@ type QueryAsJSON = { [key: string]: boolean | QueryAsJSON };
 
 export const addAttributesToRequest = (
   attributes: Array<AttributeSchema>,
-  { withMetadata, withPermissions }: AddAttributesToRequestOptions = {}
+  { withMetadata }: AddAttributesToRequestOptions = {}
 ) => {
   let baseFragment: QueryAsJSON = {
     id: true,
@@ -33,10 +34,8 @@ export const addAttributesToRequest = (
     if (withMetadata) {
       fragment = {
         ...fragment,
-        updated_at: true,
         is_default: true,
         is_from_profile: true,
-        is_protected: true,
         source: {
           id: true,
           hfid: true,
@@ -49,15 +48,9 @@ export const addAttributesToRequest = (
           display_label: true,
           __typename: true,
         },
-      };
-    }
-
-    if (withPermissions) {
-      fragment = {
-        ...fragment,
-        permissions: {
-          update_value: true,
-        },
+        updated_at: true,
+        updated_by: nodeCoreFragment,
+        ...dataLineageFragment,
       };
     }
 
@@ -81,7 +74,6 @@ export const addRelationshipsToRequest = (
     },
     ...(withMetadata && {
       properties: {
-        is_protected: true,
         updated_at: true,
         source: {
           id: true,
@@ -116,9 +108,14 @@ export const addRelationshipsToRequest = (
       };
     }
 
+    const relationshipFragment =
+      relationship.cardinality === "one" ? fragment : { edges: fragment };
+
     return {
       ...acc,
-      [relationship.name]: relationship.cardinality === "one" ? fragment : { edges: fragment },
+      [relationship.name]: withMetadata
+        ? { ...relationshipFragment, ...dataLineageFragment }
+        : relationshipFragment,
     };
   }, {});
 };

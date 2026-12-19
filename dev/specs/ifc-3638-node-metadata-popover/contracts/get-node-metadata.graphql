@@ -1,0 +1,24 @@
+# The query that the popover of a node sends when it opens. Infrahub accepts it on the backend branch that this
+# work is stacked on. The frontend builds it for each kind, here a device. The branch and the date go in the request
+# context, as for every query of the frontend. The selection of `created_by` and `updated_by` does not change.
+
+query GetNodeMetadataInfraDevice($ids: [ID]) {
+  InfraDevice(ids: $ids) {
+    edges {
+      node_metadata {
+        created_at
+        created_by { id display_label hfid __typename }
+        updated_at
+        updated_by { id display_label hfid __typename }
+        ownership {
+          origin
+          origin_node { id kind display_label hfid is_deleted }
+          owners { id kind display_label hfid is_deleted }
+        }
+        sources { id kind display_label hfid is_deleted }
+      }
+    }
+  }
+}
+
+# A branch sends the same selection on `InfrahubBranch(ids:)`. Infrahub returns `ownership: null` and `sources: []`.

@@ -115,14 +115,28 @@ The `tab` argument on each helper is a string-literal union (e.g. `BranchDetails
 
 ### Object field metadata
 
-`FieldMetadataPopover` in `entities/nodes/object/ui/metadata/` shows the source, owner, update
-time and protected status of an attribute or relationship. Pass the metadata object, and a `title`
-and an `action` such as `EditMetadataButton` for field-specific editing controls. With
-`revealOnHover`, the button is inside a `HoverReveal`, so it appears while the pointer is over an
-enclosing element with the `HOVER_REVEAL_AREA` class, or while the keyboard focus is inside that
-element: field rows set the class on the row, and relationship list items set it on each item so
-hovering one item reveals only its button. An open popover also reveals the button. On devices
-without hover, the button stays visible.
+`FieldMetadata` in `entities/nodes/object/ui/metadata/` is the whole metadata control of one attribute
+or cardinality-one relationship of a node: the lock icon of a protected field, the info button with
+its popover, and the edit button with the side panel it opens. It keeps the open state of the panel,
+so a row only renders it next to the value. Its popover always shows the label of the field, and only a
+field that is not read-only gets the edit button and the panel. The button is disabled when the user cannot
+update the object. The row passes the content of the popover as `children`.
+
+`FieldMetadataPopover`, in the same folder, is the info button and its popover alone, for metadata that
+users cannot edit where it shows: a cardinality-many relationship row, and each profile or group in the
+Profiles and Groups card. It renders an optional `title` and `action` in its header, and its `children`
+under them. With `revealOnHover`, the button is inside a `HoverReveal`, so it appears while the pointer is
+over an enclosing element with the `HOVER_REVEAL_AREA` class, or while the keyboard focus is inside that
+element: field rows set the class on the row. An open popover also reveals the button. On devices without
+hover, the button stays visible.
+
+The content of these popovers, in the same folder:
+
+| Content | Rows | Used by |
+| --- | --- | --- |
+| `AttributeMetadataList` | Updated, then the owners and the sources of an attribute | Attribute rows |
+| `RelationshipMetadataList` | The owners and the sources of a relationship | Relationship rows, both cardinalities |
+| `RelationshipPropertiesList` | The `properties` of one link to a peer: source, update time, owner, protected status | Profiles and Groups card |
 
 ### Layout
 
@@ -172,6 +186,7 @@ More primitives (`Sheet`, `Tree`, `Menu`, `Select`, `ListBox`, `Autocomplete`, `
 | Copy to clipboard | `useCopyToClipboard` | `shared/hooks/useCopyToClipboard.ts` |
 | Copy to clipboard outside a component, or once for many rows | `copyTextToClipboard` (resolves to whether the copy worked) | `shared/utils/clipboard.ts` |
 | Announce a copy to screen readers | `CopiedAnnouncement` | `shared/components/a11y/copied-announcement.tsx` |
+| Label of an attribute or relationship | `useFieldLabel` | `entities/schema/ui/hooks/use-field-label.ts` |
 | Page title | `useTitle` (registers the page title; a single `DocumentTitle` owner in `entities/preferences/ui/document-title.tsx` writes `document.title` as `<instance label> · <page title>` when a label is set, otherwise `<page title>`; with no page title registered, `Infrahub` stands in for the page title) | `shared/hooks/useTitle.ts` |
 | Branch context | `useCurrentBranch` | (entity hook) |
 | Date context | `useAtomValue(datetimeAtom)` | `shared/stores/` |
@@ -208,6 +223,6 @@ Before adding a component or changing repeated UI behavior:
 | `<div className="flex items-center gap-2">` | `<Row>` from `shared/components/container` |
 | Hardcoding system namespace lists on the client | Backend is authoritative; surface via schema if needed |
 | Duplicating `useState` between page and selector | Single source of truth — see `dev/guidelines/frontend/page-architecture.md` |
-| Repeating metadata mapping and reveal styles in each field renderer | `FieldMetadataPopover` with a caller-specific `title` and `action`, inside a `HOVER_REVEAL_AREA` element |
+| Repeating the lock icon, the metadata popover, and its edit button in each attribute row or cardinality-one relationship row | `FieldMetadata` inside a `HOVER_REVEAL_AREA` element |
 | Hand-rolled tab bar with manual active-state CSS | `LinkTab` + `<nav aria-label="Tabs">` — see `dev/guidelines/frontend/route-architecture.md` |
 | `useParams() as { foo: string }` for guaranteed params | `useRequiredParams("foo")` — runtime-checked, no type lie |

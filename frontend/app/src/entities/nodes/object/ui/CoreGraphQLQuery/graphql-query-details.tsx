@@ -8,19 +8,16 @@ import { GraphqlQueryViewerCard } from "@/entities/nodes/object/ui/CoreGraphQLQu
 import { ObjectActivitiesCard } from "@/entities/nodes/object/ui/object-details/object-activities-card";
 import { ObjectDetailsCard } from "@/entities/nodes/object/ui/object-details/object-details-card";
 import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.query";
-import type { Permission } from "@/entities/permission/domain/model/permission";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 interface GraphqlQueryDetailsProps {
   graphqlQueryId: string;
   graphqlQuerySchema: ModelSchema;
-  permission: Permission;
 }
 
 export function GraphqlQueryDetails({
   graphqlQueryId,
   graphqlQuerySchema,
-  permission,
 }: GraphqlQueryDetailsProps) {
   const {
     isPending,
@@ -52,7 +49,6 @@ export function GraphqlQueryDetails({
             attributes: graphqlQuerySchema.attributes?.filter((attr) => attr.name !== "query"),
           }}
           objectData={graphqlQuery}
-          permission={permission}
         />
 
         <ObjectActivitiesCard objectKind={GRAPHQL_QUERY_OBJECT} objectId={graphqlQueryId} />

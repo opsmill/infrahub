@@ -7,15 +7,15 @@ import type {
 } from "@/shared/components/form/type";
 import { getRelationshipDefaultValue } from "@/shared/components/form/utils/getRelationshipDefaultValue";
 import { getRelationshipParent } from "@/shared/components/form/utils/getRelationshipParent";
-import { isFieldDisabled } from "@/shared/components/form/utils/isFieldDisabled";
 import { isRequired } from "@/shared/components/form/utils/validation";
 
-import type { AuthContextType } from "@/entities/authentication/ui/auth-provider";
 import type {
   NodeFieldsWithMetadata,
   NodeObject,
   NodeRelationship,
+  NodeRelationshipWithMetadata,
 } from "@/entities/nodes/object/domain/model/node";
+import { canEditField } from "@/entities/permission/domain/rules/can-edit-field";
 import { getPoolKindFromSchema } from "@/entities/resource-manager/domain/rules/get-pool-kind-from-schema";
 import type { ModelSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
 import { getRelationshipLabel } from "@/entities/schema/domain/rules/get-relationship-label";
@@ -45,7 +45,7 @@ const getFormFieldLabel = ({ type, relationshipSchema, peerSchema }: GetFieldLab
 interface GetFormFieldFromRelationshipParams {
   type?: RelationshipFieldType;
   name?: string;
-  auth?: AuthContextType;
+  isDefaultBranch: boolean;
   isFilterForm: boolean;
   isBulkUpdate?: boolean;
   relationshipSchema: RelationshipSchema;
@@ -69,7 +69,7 @@ export const getFormFieldFromRelationship = ({
   schema,
   parentSchema,
   parentData,
-  auth,
+  isDefaultBranch,
 }: GetFormFieldFromRelationshipParams): DynamicRelationshipFieldProps => {
   const { schema: peerSchema } = getSchema(relationshipSchema.peer);
 
@@ -111,12 +111,10 @@ export const getFormFieldFromRelationship = ({
     description: relationshipSchema.description ?? undefined,
     isBulkUpdate,
     relationship: relationshipSchema,
-    disabled: isFieldDisabled({
-      auth,
-      owner: undefined,
-      isProtected: undefined,
-      permissions: undefined, // Permissions are not supported for relationships yet
-      isReadOnly: relationshipSchema.read_only,
+    disabled: !canEditField({
+      fieldSchema: relationshipSchema,
+      fieldData: objectData?.[relationshipSchema.name] as NodeRelationshipWithMetadata | undefined,
+      isDefaultBranch,
     }),
     parent: getRelationshipParent(relationshipData ?? relationshipTemplate),
     rules: {

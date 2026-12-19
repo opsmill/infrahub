@@ -71,11 +71,14 @@ export function IpPrefixAvailableIdentifier({
               value: ipPrefixNode.display_label ?? null,
               is_default: false,
               is_from_profile: false,
-              is_protected: false,
               is_visible: true,
               owner: null,
               source: null,
               updated_at: new Date().toISOString(),
+              updated_by: null,
+              ownership: null,
+              sources: { nodes: [], deletedIds: [] },
+              permissions: null,
             } satisfies NodeAttributeWithMetadata,
           }}
           onCancel={() => setIsCreateFormOpen(false)}

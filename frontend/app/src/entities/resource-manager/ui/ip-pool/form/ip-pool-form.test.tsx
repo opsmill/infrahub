@@ -16,6 +16,7 @@ import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
 import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../tests/components/render";
+import { generateFieldMetadata } from "../../../../../../tests/fake/node";
 import {
   generateAttributeSchema,
   generateGenericSchema,
@@ -127,9 +128,12 @@ function attributeValue(value: string | null): NodeAttributeWithMetadata {
   return {
     value,
     updated_at: "2024-01-01T00:00:00Z",
+    updated_by: null,
+    ownership: null,
+    sources: { nodes: [], deletedIds: [] },
+    permissions: null,
     is_default: false,
     is_from_profile: false,
-    is_protected: false,
     is_visible: true,
     source: null,
     owner: null,
@@ -435,7 +439,8 @@ describe("IpPoolForm", () => {
       const initialObject: NodeFieldsWithMetadata = {
         site: {
           node: { id: "site-id", display_label: "atl1", __typename: "LocationSite" },
-          properties: { is_protected: null, updated_at: null, source: null, owner: null },
+          properties: { updated_at: null, source: null, owner: null },
+          ...generateFieldMetadata(),
         },
       };
       const component = await render(
@@ -456,7 +461,7 @@ describe("IpPoolForm", () => {
       expect(create).toHaveBeenCalledTimes(1);
       expect(create.mock.calls[0]![0]).toMatchObject({
         objectKind: poolCase.poolKind,
-        data: { name: { value: "pool-1" }, site: { id: "site-id" } },
+        data: { name: { value: "pool-1" }, site: { peer: { id: "site-id" } } },
       });
       expect(update).not.toHaveBeenCalled();
     }

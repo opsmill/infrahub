@@ -15,7 +15,10 @@ import { RelationshipActionsCell } from "@/entities/nodes/relationships/ui/relat
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../tests/components/render";
-import { generateRelationshipNodeWithMetadata } from "../../../../../../tests/fake/node";
+import {
+  generateFieldMetadata,
+  generateRelationshipNodeWithMetadata,
+} from "../../../../../../tests/fake/node";
 import { generatePermission } from "../../../../../../tests/fake/permission";
 import { generateNodeSchema } from "../../../../../../tests/fake/schema";
 import { ObjectEditSheet } from "./object-edit-sheet";
@@ -306,6 +309,7 @@ describe("ObjectEditSheet callers", () => {
             node: { id: "group-1", __typename: "CoreStandardGroup", display_label: "edge-routers" },
           }),
         ],
+        ...generateFieldMetadata(),
       },
     } as NodeObjectWithMetadata;
     const component = await render(

@@ -5,12 +5,11 @@ import type { ProfileData } from "@/shared/components/form/object-form";
 import type { DynamicFieldProps, FormFieldValue } from "@/shared/components/form/type";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
-import { getCreateMutationFromFormData } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
+import { getCreateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
 import { shouldAllowEmptySubmission } from "@/shared/components/form/utils/shouldAllowEmptySubmission";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
-import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import type {
   NodeCore,
@@ -55,7 +54,6 @@ export const NodeForm = ({
   isBulkUpdate,
   ...props
 }: NodeFormProps) => {
-  const auth = useAuth();
   const { currentBranch } = useCurrentBranch();
   const { parentData, parentSchema } = useCurrentFormContext();
   const createObject = useCreateObjectMutation();
@@ -75,7 +73,6 @@ export const NodeForm = ({
     profiles,
     initialObject: currentObject,
     objectTemplate,
-    auth,
     isDefaultBranch: !!currentBranch.is_default,
     isFilterForm,
     pools: numberPools,
@@ -86,7 +83,11 @@ export const NodeForm = ({
   });
 
   async function onSubmitCreate(data: Record<string, FormFieldValue>) {
-    const newObject = getCreateMutationFromFormData(fields, data, objectTemplate?.id);
+    const newObject = getCreateObjectPayload({
+      fields,
+      formData: data,
+      objectTemplateId: objectTemplate?.id,
+    });
     const isObjectEmpty = Object.keys(newObject).length === 0;
     const isProfilesEmpty = !profiles || profiles.length === 0;
 
