@@ -1,4 +1,5 @@
 import { Button } from "@infrahub/ui";
+import React from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 
@@ -30,6 +31,10 @@ import {
 } from "@/entities/nodes/object/ui/metadata/metadata-list";
 import { NodeKindIcon } from "@/entities/nodes/object/ui/metadata/metadata-node-link";
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
+import {
+  READONLY_REPOSITORY_KIND,
+  REPOSITORY_KIND,
+} from "@/entities/repository/domain/model/repository";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 // The form does not edit the value, so the same empty value on both sides keeps it out of the payload.
@@ -41,6 +46,8 @@ const OWNER_CHOICES: Array<{ id: "not-set" | "no-owner"; label: string }> = [
 ];
 
 const NO_NODES = { nodes: [], deletedIds: [] };
+
+const KINDS_REFUSED_AS_OWNERS = [REPOSITORY_KIND, READONLY_REPOSITORY_KIND];
 
 interface FieldMetadataFormProps {
   objectKind: string;
@@ -67,15 +74,15 @@ export function FieldMetadataForm({
   });
 
   const { schema } = useSchema(objectKind, { throwIfNotFound: true });
-  const defaultValues = getFieldMetadataFormDefaultValues(fieldData);
-  const form = useForm<FormMetadataValue>({ defaultValues });
+  const [initialValues] = React.useState(() => getFieldMetadataFormDefaultValues(fieldData));
+  const form = useForm<FormMetadataValue>({ defaultValues: initialValues });
   const serverError = form.formState.errors.root?.server?.message;
 
   const onSubmit = async (metadata: FormMetadataValue) => {
     const payload = getUpdateObjectPayload({
       fields: getFieldsFromSchema({
         schema,
-        defaultValues: { [fieldName]: { ...UNCHANGED_VALUE, metadata: defaultValues } },
+        defaultValues: { [fieldName]: { ...UNCHANGED_VALUE, metadata: initialValues } },
       }),
       formData: { [fieldName]: { ...UNCHANGED_VALUE, metadata } },
     });
@@ -155,7 +162,8 @@ function OwnersInput({ value, onChange, currentOwnership, autoFocus }: OwnersInp
     <LineageTagSelect
       label="Owners"
       peer="LineageOwner"
-      noun="owner"
+      itemName="owner"
+      excludeKinds={KINDS_REFUSED_AS_OWNERS}
       value={value.status === "has-owners" ? value.owners : NO_NODES}
       // An emptied list falls back to the inherited owners, the same as picking that choice.
       onChange={(nodes) =>
@@ -186,7 +194,7 @@ function SourcesInput({ value, onChange }: SourcesInputProps) {
     <LineageTagSelect
       label="Sources"
       peer="LineageSource"
-      noun="source"
+      itemName="source"
       value={value}
       onChange={onChange}
       placeholder={<span className="text-foreground-muted">No source</span>}

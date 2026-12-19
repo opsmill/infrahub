@@ -186,6 +186,19 @@ describe("FieldMetadataForm", () => {
       .toEqual({ owners: [{ id: "group-netops" }, { id: "account-jane" }] });
   });
 
+  it("does not offer repositories as owners, since Infrahub refuses them", async () => {
+    // GIVEN
+    vi.mocked(getRelationships).mockResolvedValue([NETOPS, REPOSITORY]);
+    const component = await renderForm(ownLineage([]));
+
+    // WHEN
+    await component.getByRole("button", { name: /Owners/ }).click();
+
+    // THEN
+    await expect.element(component.getByRole("option", { name: "NetOps" })).toBeVisible();
+    expect(component.getByRole("option", { name: "infrahub-demo" }).query()).toBeNull();
+  });
+
   it("replaces the owners when No owner is picked", async () => {
     // GIVEN
     const component = await renderForm(ownLineage([NETOPS]));
@@ -252,6 +265,31 @@ describe("FieldMetadataForm", () => {
 
     // THEN
     await expect.poll(sentUpdate).toEqual({ sources: [] });
+  });
+
+  it("does not send back sources that changed elsewhere while the form was open", async () => {
+    // GIVEN
+    const component = await renderForm(ownLineage([NETOPS, SECURITY]));
+    await component.rerender(
+      <FieldMetadataForm
+        objectKind="TestDevice"
+        objectId="device-1"
+        fieldName="description"
+        fieldData={generateNodeAttributeWithMetadata({
+          ...ownLineage([NETOPS, SECURITY]),
+          sources: { nodes: [], deletedIds: [] },
+        })}
+        onCancel={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    );
+
+    // WHEN
+    await component.getByRole("button", { name: "Remove NetOps" }).click();
+    await component.getByRole("button", { name: "Save" }).click();
+
+    // THEN
+    await expect.poll(sentUpdate).toEqual({ owners: [{ id: "group-security" }] });
   });
 
   it("saves once and shows that it is saving while the change is on its way", async () => {

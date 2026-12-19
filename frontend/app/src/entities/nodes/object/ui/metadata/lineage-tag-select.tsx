@@ -24,7 +24,6 @@ import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-labe
 import { NodeKindIcon } from "@/entities/nodes/object/ui/metadata/metadata-node-link";
 import { useRelationships } from "@/entities/nodes/relationships/ui/queries/get-relationships.query";
 
-// The id of the one tag that stands for all deleted nodes; node IDs are UUIDs, so it cannot clash.
 const DELETED_TAG_ID = "deleted";
 
 type LineageTagValue = NodeCore | { id: typeof DELETED_TAG_ID; count: number };
@@ -38,25 +37,24 @@ interface LineageChoices<TChoice extends string> {
 interface LineageTagSelectProps<TChoice extends string> {
   label: string;
   peer: "LineageOwner" | "LineageSource";
-  /** Singular, such as "owner". */
-  noun: string;
+  itemName: string;
   value: MetadataNodes;
   onChange: (value: MetadataNodes) => void;
   placeholder: React.ReactNode;
-  /** Items listed above the nodes; picking one is reported apart from the nodes. */
   choices?: LineageChoices<TChoice>;
+  excludeKinds?: string[];
   autoFocus?: boolean;
 }
 
-/** A multiple select whose value is a row of removable tags: ✕ removes a tag without opening the list. */
 export function LineageTagSelect<TChoice extends string>({
   label,
   peer,
-  noun,
+  itemName,
   value: nodes,
   onChange,
   placeholder,
   choices,
+  excludeKinds = [],
   autoFocus,
 }: LineageTagSelectProps<TChoice>) {
   const groupRef = React.useRef<HTMLDivElement>(null);
@@ -67,7 +65,9 @@ export function LineageTagSelect<TChoice extends string>({
     peer,
     search,
   });
-  const candidates = data?.pages.flat() ?? [];
+  const candidates = (data?.pages.flat() ?? []).filter(
+    (node) => !excludeKinds.includes(node.__typename)
+  );
   const nodeIds = nodes.nodes.map(({ id }) => id);
   const selectedKeys = choices?.selected ? [choices.selected] : nodeIds;
   const tags: LineageTagValue[] = [
@@ -98,7 +98,6 @@ export function LineageTagSelect<TChoice extends string>({
       nodes: nodes.nodes.filter(({ id }) => !keys.has(id)),
       deletedIds: keys.has(DELETED_TAG_ID) ? [] : nodes.deletedIds,
     });
-    // The tag list unmounts once empty, so focus would otherwise fall back to the page.
     if (keys.size >= tags.length) buttonRef.current?.focus();
   };
 
@@ -115,7 +114,6 @@ export function LineageTagSelect<TChoice extends string>({
         className="flex min-w-0 max-w-full items-start gap-1 rounded-md border border-input-border bg-input py-0.5 pr-0.5 pl-1 shadow-input transition-colors duration-150 ease-out focus-within:border-ring data-hovered:border-border-strong"
       >
         {tags.length > 0 && (
-          // Inside SelectValue, the tags stay out of the select's collection, so their keys cannot clash with its items.
           <SelectValue className="flex min-w-0 justify-end">
             {({ state }) => (
               <TagGroup
@@ -125,7 +123,7 @@ export function LineageTagSelect<TChoice extends string>({
                 className="min-w-0"
               >
                 <TagList items={tags} className="flex min-w-0 flex-wrap justify-end gap-x-1">
-                  {(tag) => <LineageTag tag={tag} noun={noun} />}
+                  {(tag) => <LineageTag tag={tag} itemName={itemName} />}
                 </TagList>
               </TagGroup>
             )}
@@ -153,7 +151,7 @@ export function LineageTagSelect<TChoice extends string>({
             selectionMode="multiple"
             escapeKeyBehavior="none"
             className="max-h-80"
-            emptyMessage={`No ${noun} found`}
+            emptyMessage={`No ${itemName} found`}
           >
             {choices && (
               <ListBoxSection className="mb-1 border-border border-b pb-1">
@@ -185,9 +183,9 @@ export function LineageTagSelect<TChoice extends string>({
   );
 }
 
-function LineageTag({ tag, noun }: { tag: LineageTagValue; noun: string }) {
+function LineageTag({ tag, itemName }: { tag: LineageTagValue; itemName: string }) {
   const isDeleted = "count" in tag;
-  const label = isDeleted ? pluralize(tag.count, `deleted ${noun}`) : getNodeLabel(tag);
+  const label = isDeleted ? pluralize(tag.count, `deleted ${itemName}`) : getNodeLabel(tag);
 
   return (
     <Tag
@@ -207,7 +205,7 @@ function LineageTag({ tag, noun }: { tag: LineageTagValue; noun: string }) {
           {allowsRemoving && (
             <Button
               slot="remove"
-              excludeFromTabOrder // Backspace and Delete remove the focused tag, so the button needs no Tab stop.
+              excludeFromTabOrder
               className="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-foreground-muted opacity-0 transition-colors duration-150 ease-out group-hover/tag:opacity-100 data-hovered:bg-border-strong data-hovered:text-foreground group-data-focus-visible/tag:opacity-100"
             >
               <XIcon aria-hidden className="size-3" />
