@@ -5,13 +5,17 @@ import { HOVER_REVEAL_AREA } from "@/shared/components/display/hover-reveal";
 
 import { render } from "../../../../../../tests/components/render";
 import { visibleOpacity } from "../../../../../../tests/components/utils";
+import { generateAttributeSchema } from "../../../../../../tests/fake/schema";
 import { FieldMetadataPopover } from "./field-metadata-popover";
 
 describe("FieldMetadataPopover", () => {
-  it("shows the title and the action of the field in its header", async () => {
+  it("names the field in its header, next to its action", async () => {
     // GIVEN
     const component = await render(
-      <FieldMetadataPopover title="Name" action={<button type="button">Rename</button>}>
+      <FieldMetadataPopover
+        fieldSchema={generateAttributeSchema({ name: "name", label: "Name" })}
+        action={<button type="button">Rename</button>}
+      >
         <p>Metadata</p>
       </FieldMetadataPopover>
     );
@@ -21,6 +25,21 @@ describe("FieldMetadataPopover", () => {
 
     // THEN
     await expect.element(component.getByText("Name", { exact: true })).toBeVisible();
+    await expect.element(component.getByRole("button", { name: "Rename" })).toBeVisible();
+  });
+
+  it("shows the action in its header when it has no field", async () => {
+    // GIVEN
+    const component = await render(
+      <FieldMetadataPopover action={<button type="button">Rename</button>}>
+        <p>Metadata</p>
+      </FieldMetadataPopover>
+    );
+
+    // WHEN
+    await component.getByRole("button", { name: "View metadata" }).click();
+
+    // THEN
     await expect.element(component.getByRole("button", { name: "Rename" })).toBeVisible();
   });
 

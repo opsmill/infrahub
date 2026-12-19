@@ -34,7 +34,7 @@ export function RelationshipTab({
     <RelationshipMetadataTab
       objectKind={objectKind}
       objectId={objectId}
-      relationshipName={relationshipSchema.name}
+      relationshipSchema={relationshipSchema}
       to={getObjectDetailsUrl(objectKind, objectId, undefined, relationshipSchema.name)}
       scrollIntoViewOnActive
       label={label}

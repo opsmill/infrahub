@@ -215,9 +215,9 @@ export const FormActions = ({ className, ...props }: FormActionsProps) => (
 interface FormSubmitProps extends Omit<ButtonProps, "type" | "slot"> {}
 
 export const FormSubmit = ({ ...props }: FormSubmitProps) => {
-  const { formState } = useFormContext();
+  const { isSubmitting, isValidating } = useFormState();
 
-  const isLoading = formState.isSubmitting || formState.isValidating;
+  const isLoading = isSubmitting || isValidating;
 
   return <Button isPending={isLoading} {...props} type="submit" />;
 };

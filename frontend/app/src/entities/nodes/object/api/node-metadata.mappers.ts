@@ -21,11 +21,9 @@ function toNodeCore({ id, kind, display_label, hfid, is_deleted }: MetadataNodeR
 }
 
 function toMetadataNodes(metadataNodes: MetadataNodeResponse[]): MetadataNodes {
-  const nodes = metadataNodes.map(toNodeCore).filter((node) => node !== null);
-
   return {
-    nodes,
-    deletedCount: metadataNodes.length - nodes.length,
+    nodes: metadataNodes.map(toNodeCore).filter((node) => node !== null),
+    deletedIds: metadataNodes.filter((node) => toNodeCore(node) === null).map(({ id }) => id),
   };
 }
 
@@ -53,7 +51,7 @@ function toOwnership(ownership: OwnershipResponse): Ownership {
   if (!origin) return { status: "not-set" };
   if (ownership.owners.length === 0) return { status: "no-owner", origin };
 
-  return { status: "owners", origin, owners: toMetadataNodes(ownership.owners) };
+  return { status: "has-owners", origin, owners: toMetadataNodes(ownership.owners) };
 }
 
 export function toDataLineage({ ownership, sources }: DataLineageResponse): DataLineage {

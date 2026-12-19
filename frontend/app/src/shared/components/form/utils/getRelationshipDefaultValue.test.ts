@@ -7,6 +7,7 @@ import {
   getRelationshipDefaultValueFromProfiles,
 } from "@/shared/components/form/utils/getRelationshipDefaultValue";
 import { store } from "@/shared/stores";
+import type { DeepPartial } from "@/shared/utils/types";
 
 import type {
   NodeObject,
@@ -19,12 +20,6 @@ import { nodeSchemasAtom, profileSchemasAtom } from "@/entities/schema/stores/sc
 
 import { generateFieldMetadata } from "../../../../../tests/fake/node";
 import { generateNodeSchema, generateRelationshipSchema } from "../../../../../tests/fake/schema";
-
-type DeepPartial<T> = T extends object
-  ? {
-      [P in keyof T]?: DeepPartial<T[P]>;
-    }
-  : T;
 
 const buildRelationshipOneData = (
   override?: DeepPartial<NodeRelationshipOneWithMetadata>

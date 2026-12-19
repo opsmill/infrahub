@@ -91,7 +91,7 @@ describe("mapToNodeMetadata", () => {
 
     // THEN
     expect(metadata.ownership).toEqual({
-      status: "owners",
+      status: "has-owners",
       origin: { from: "self" },
       owners: {
         nodes: [
@@ -108,7 +108,7 @@ describe("mapToNodeMetadata", () => {
             __typename: "CoreAccountGroup",
           },
         ],
-        deletedCount: 0,
+        deletedIds: [],
       },
     });
   });
@@ -130,7 +130,7 @@ describe("mapToNodeMetadata", () => {
 
     // THEN
     expect(metadata.ownership).toMatchObject({
-      status: "owners",
+      status: "has-owners",
       origin: {
         from,
         node: { id: "origin-1", display_label: "Edge defaults", hfid: null, __typename: kind },
@@ -138,7 +138,7 @@ describe("mapToNodeMetadata", () => {
     });
   });
 
-  it("counts the deleted owners apart from the owners that exist", () => {
+  it("keeps the deleted owners apart from the owners that exist", () => {
     // GIVEN
     const nodeMetadata = response({
       origin: OwnerOrigin.SELF,
@@ -155,8 +155,8 @@ describe("mapToNodeMetadata", () => {
 
     // THEN
     expect(metadata.ownership).toMatchObject({
-      status: "owners",
-      owners: { nodes: [{ id: "group-netops" }], deletedCount: 2 },
+      status: "has-owners",
+      owners: { nodes: [{ id: "group-netops" }], deletedIds: ["group-old", "group-older"] },
     });
   });
 
@@ -173,9 +173,9 @@ describe("mapToNodeMetadata", () => {
 
     // THEN
     expect(metadata.ownership).toEqual({
-      status: "owners",
+      status: "has-owners",
       origin: { from: "self" },
-      owners: { nodes: [], deletedCount: 1 },
+      owners: { nodes: [], deletedIds: ["group-old"] },
     });
   });
 
@@ -209,13 +209,13 @@ describe("mapToNodeMetadata", () => {
 
     // THEN
     expect(metadata.ownership).toEqual({
-      status: "owners",
+      status: "has-owners",
       origin: { from: "object" },
-      owners: { nodes: [expect.objectContaining({ id: "group-netops" })], deletedCount: 0 },
+      owners: { nodes: [expect.objectContaining({ id: "group-netops" })], deletedIds: [] },
     });
   });
 
-  it("keeps the sources in the order Infrahub returns them and counts the deleted ones", () => {
+  it("keeps the sources in the order Infrahub returns them and the deleted ones apart", () => {
     // GIVEN
     const repository = generateMetadataNode({
       id: "repo-1",
@@ -239,7 +239,7 @@ describe("mapToNodeMetadata", () => {
     // THEN
     expect(metadata.sources).toMatchObject({
       nodes: [{ id: "repo-1" }, { id: "account-1" }],
-      deletedCount: 1,
+      deletedIds: ["pool-old"],
     });
   });
 
@@ -257,7 +257,7 @@ describe("mapToNodeMetadata", () => {
       updated_at: "2026-12-02T10:00:00Z",
       updated_by: null,
       ownership: null,
-      sources: { nodes: [], deletedCount: 0 },
+      sources: { nodes: [], deletedIds: [] },
     });
   });
 });

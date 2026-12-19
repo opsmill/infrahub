@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { store } from "@/shared/stores";
 
 import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
-import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
+import { getObjectsCount } from "@/entities/nodes/object/domain/use-cases/get-objects-count";
+import { updateObject } from "@/entities/nodes/object/domain/use-cases/update-object";
+import { getRelationships } from "@/entities/nodes/relationships/domain/use-cases/get-relationships";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../../tests/components/render";
@@ -13,7 +15,6 @@ import {
   generateNodeAttributeWithMetadata,
   generateRelationshipNodeWithMetadata,
 } from "../../../../../../../tests/fake/node";
-import { generatePermission } from "../../../../../../../tests/fake/permission";
 import {
   generateAttributeSchema,
   generateNodeSchema,
@@ -21,11 +22,9 @@ import {
 } from "../../../../../../../tests/fake/schema";
 import { ObjectDataDisplay } from "./object-data-display";
 
-vi.mock("@/entities/nodes/object/ui/queries/update-object.mutation", () => ({
-  useUpdateObjectMutation: vi.fn(),
-}));
-
-const permission = generatePermission();
+vi.mock("@/entities/nodes/object/domain/use-cases/update-object");
+vi.mock("@/entities/nodes/object/domain/use-cases/get-objects-count");
+vi.mock("@/entities/nodes/relationships/domain/use-cases/get-relationships");
 
 describe("ObjectDataDisplay - showExtra filtering", () => {
   it("hides fields with display 'extra' by default", async () => {
@@ -58,7 +57,7 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
 
     // WHEN
     const component = await render(
-      <ObjectDataDisplay objectSchema={schema} objectData={objectData} permission={permission} />
+      <ObjectDataDisplay objectSchema={schema} objectData={objectData} />
     );
 
     // THEN
@@ -96,12 +95,7 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
 
     // WHEN
     const component = await render(
-      <ObjectDataDisplay
-        objectSchema={schema}
-        objectData={objectData}
-        permission={permission}
-        showExtra
-      />
+      <ObjectDataDisplay objectSchema={schema} objectData={objectData} showExtra />
     );
 
     // THEN
@@ -139,7 +133,7 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
 
     // WHEN
     const component = await render(
-      <ObjectDataDisplay objectSchema={schema} objectData={objectData} permission={permission} />
+      <ObjectDataDisplay objectSchema={schema} objectData={objectData} />
     );
 
     // THEN
@@ -170,7 +164,7 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
 
     // WHEN
     const component = await render(
-      <ObjectDataDisplay objectSchema={schema} objectData={objectData} permission={permission} />
+      <ObjectDataDisplay objectSchema={schema} objectData={objectData} />
     );
 
     // THEN
@@ -192,7 +186,7 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
 
     // WHEN
     const component = await render(
-      <ObjectDataDisplay objectSchema={schema} objectData={objectData} permission={permission} />
+      <ObjectDataDisplay objectSchema={schema} objectData={objectData} />
     );
 
     // THEN
@@ -235,7 +229,7 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
 
     // WHEN
     const component = await render(
-      <ObjectDataDisplay objectSchema={schema} objectData={objectData} permission={permission} />
+      <ObjectDataDisplay objectSchema={schema} objectData={objectData} />
     );
 
     // THEN
@@ -279,12 +273,7 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
 
     // WHEN
     const component = await render(
-      <ObjectDataDisplay
-        objectSchema={schema}
-        objectData={objectData}
-        permission={permission}
-        showExtra
-      />
+      <ObjectDataDisplay objectSchema={schema} objectData={objectData} showExtra />
     );
 
     // THEN
@@ -329,7 +318,7 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
 
     // WHEN
     const component = await render(
-      <ObjectDataDisplay objectSchema={schema} objectData={objectData} permission={permission} />
+      <ObjectDataDisplay objectSchema={schema} objectData={objectData} />
     );
 
     // THEN
@@ -368,12 +357,7 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
 
     // WHEN
     const component = await render(
-      <ObjectDataDisplay
-        objectSchema={schema}
-        objectData={objectData}
-        permission={permission}
-        showExtra
-      />
+      <ObjectDataDisplay objectSchema={schema} objectData={objectData} showExtra />
     );
 
     // THEN
@@ -416,12 +400,7 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
 
     // WHEN
     const component = await render(
-      <ObjectDataDisplay
-        objectSchema={schema}
-        objectData={objectData}
-        permission={permission}
-        showExtra
-      />
+      <ObjectDataDisplay objectSchema={schema} objectData={objectData} showExtra />
     );
 
     // THEN
@@ -451,12 +430,7 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
 
     // WHEN
     const component = await render(
-      <ObjectDataDisplay
-        objectSchema={schema}
-        objectData={objectData}
-        permission={permission}
-        showExtra
-      />
+      <ObjectDataDisplay objectSchema={schema} objectData={objectData} showExtra />
     );
 
     // THEN
@@ -493,7 +467,7 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
 
     // WHEN
     const component = await render(
-      <ObjectDataDisplay objectSchema={schema} objectData={objectData} permission={permission} />
+      <ObjectDataDisplay objectSchema={schema} objectData={objectData} />
     );
 
     // THEN
@@ -561,7 +535,6 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
       <ObjectDataDisplay
         objectSchema={schema}
         objectData={objectData}
-        permission={permission}
         excludeRelationships={["children"]}
       />
     );
@@ -601,7 +574,7 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
 
     // WHEN
     const component = await render(
-      <ObjectDataDisplay objectSchema={schema} objectData={objectData} permission={permission} />
+      <ObjectDataDisplay objectSchema={schema} objectData={objectData} />
     );
 
     // THEN
@@ -611,8 +584,6 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
 });
 
 describe("ObjectDataDisplay - metadata edition", () => {
-  const updateObject = vi.fn();
-
   const schema = generateNodeSchema({
     kind: "TestDevice",
     attributes: [
@@ -643,35 +614,55 @@ describe("ObjectDataDisplay - metadata edition", () => {
         read_only: true,
         order_weight: 5000,
       }),
+      generateRelationshipSchema({
+        name: "neighbors",
+        label: "Neighbors",
+        peer: "TestSite",
+        kind: "Attribute",
+        cardinality: "many",
+        order_weight: 6000,
+      }),
     ],
   });
+
+  const CAN_EDIT = { edit: "ALLOW" } as const;
 
   const objectData: NodeObjectWithMetadata = {
     id: "device-1",
     display_label: "atl1-core1",
     __typename: "TestDevice",
     name: generateNodeAttributeWithMetadata({ value: "atl1-core1" }),
-    role: generateNodeAttributeWithMetadata({ value: "core" }),
+    role: generateNodeAttributeWithMetadata({ value: "core", permissions: CAN_EDIT }),
     computed: generateNodeAttributeWithMetadata({ value: "atl1-core1 core" }),
     site: generateRelationshipNodeWithMetadata({
       node: { id: "site-1", display_label: "atl1", __typename: "TestSite" },
+      permissions: CAN_EDIT,
     }),
     prefix: generateRelationshipNodeWithMetadata({
       node: { id: "prefix-1", display_label: "10.0.0.0/8", __typename: "TestSite" },
     }),
+    neighbors: {
+      edges: [
+        generateRelationshipNodeWithMetadata({
+          node: { id: "site-2", display_label: "ord1", __typename: "TestSite" },
+        }),
+      ],
+      ...generateFieldMetadata({ permissions: CAN_EDIT }),
+    },
   };
 
   beforeEach(() => {
-    store.set(nodeSchemasAtom, [generateNodeSchema({ kind: "TestSite" })]);
-    updateObject.mockReset().mockResolvedValue({});
-    vi.mocked(useUpdateObjectMutation, { partial: true }).mockReturnValue({
-      mutateAsync: updateObject,
-    });
+    store.set(nodeSchemasAtom, [schema, generateNodeSchema({ kind: "TestSite" })]);
+    vi.mocked(updateObject)
+      .mockReset()
+      .mockResolvedValue({ id: "device-1", display_label: "atl1-core1", __typename: "TestDevice" });
+    vi.mocked(getObjectsCount).mockResolvedValue(0);
+    vi.mocked(getRelationships).mockResolvedValue([]);
   });
 
   const openFieldMetadata = async (value: string) => {
     const component = await render(
-      <ObjectDataDisplay objectSchema={schema} objectData={objectData} permission={permission} />
+      <ObjectDataDisplay objectSchema={schema} objectData={objectData} />
     );
     await component
       .getByRole("definition")
@@ -681,60 +672,35 @@ describe("ObjectDataDisplay - metadata edition", () => {
     return component;
   };
 
-  const saveFieldMetadata = async (component: Awaited<ReturnType<typeof openFieldMetadata>>) => {
+  const editAndPickNoOwner = async (component: Awaited<ReturnType<typeof openFieldMetadata>>) => {
     await component.getByRole("button", { name: "Edit metadata" }).click();
-    const sheet = component.getByRole("dialog", { name: "sheet" });
-    await sheet.getByRole("button", { name: "Save" }).click();
+    await component.getByRole("button", { name: /Owners/ }).click();
+    await component.getByRole("option", { name: "No owner" }).click();
+    await userEvent.keyboard("{Escape}");
   };
 
-  it("saves the metadata of the attribute whose popover is open", async () => {
+  it.each([
+    { field: "attribute", value: "core", fieldName: "role" },
+    { field: "one-peer relationship", value: "atl1", fieldName: "site" },
+    { field: "many-peer relationship", value: "ord1", fieldName: "neighbors" },
+  ])("saves the owners of the $field whose popover is open", async ({ value, fieldName }) => {
     // GIVEN
-    const component = await openFieldMetadata("core");
+    const component = await openFieldMetadata(value);
+    await editAndPickNoOwner(component);
 
     // WHEN
-    await saveFieldMetadata(component);
+    await component.getByRole("button", { name: "Save" }).click();
 
     // THEN
     await expect
-      .poll(() => updateObject.mock.calls)
-      .toEqual([
-        [
-          {
-            objectKind: "TestDevice",
-            data: { id: "device-1", role: { owner: null, source: null } },
-          },
-        ],
-      ]);
+      .poll(() => vi.mocked(updateObject).mock.calls[0]?.[0])
+      .toMatchObject({
+        objectKind: "TestDevice",
+        data: { id: "device-1", [fieldName]: { owners: [] } },
+      });
   });
 
-  it("keeps the peer when it saves the metadata of a relationship", async () => {
-    // GIVEN
-    const component = await openFieldMetadata("atl1");
-
-    // WHEN
-    await saveFieldMetadata(component);
-
-    // THEN
-    await expect
-      .poll(() => updateObject.mock.calls)
-      .toEqual([
-        [
-          {
-            objectKind: "TestDevice",
-            data: {
-              id: "device-1",
-              site: {
-                id: "site-1",
-                _relation__owner: null,
-                _relation__source: null,
-              },
-            },
-          },
-        ],
-      ]);
-  });
-
-  it("names the field in the edit panel", async () => {
+  it("edits the metadata inside the popover, without a side panel", async () => {
     // GIVEN
     const component = await openFieldMetadata("core");
 
@@ -742,20 +708,50 @@ describe("ObjectDataDisplay - metadata edition", () => {
     await component.getByRole("button", { name: "Edit metadata" }).click();
 
     // THEN
-    const sheet = component.getByRole("dialog", { name: "sheet" });
-    await expect.element(sheet.getByText("Role", { exact: true })).toBeVisible();
+    const popover = component.getByTestId("metadata-tooltip");
+    await expect.element(popover.getByRole("button", { name: "Save" })).toBeVisible();
+    await expect.element(popover.getByText("Role", { exact: true })).toBeVisible();
+    expect(component.getByRole("dialog", { name: "sheet" }).query()).toBeNull();
   });
 
-  it("closes the edit panel once the metadata is saved", async () => {
+  it("shows the metadata again once it is saved", async () => {
     // GIVEN
     const component = await openFieldMetadata("core");
+    await editAndPickNoOwner(component);
 
     // WHEN
-    await saveFieldMetadata(component);
+    await component.getByRole("button", { name: "Save" }).click();
 
     // THEN
     await expect.element(component.getByText("Metadata updated")).toBeVisible();
-    await expect.element(component.getByRole("dialog", { name: "sheet" })).not.toBeInTheDocument();
+    await expect.element(component.getByRole("button", { name: "Edit metadata" })).toBeVisible();
+    expect(component.getByRole("button", { name: "Save" }).query()).toBeNull();
+  });
+
+  it("keeps the popover open when Escape leaves the form", async () => {
+    // GIVEN
+    const component = await openFieldMetadata("core");
+    await component.getByRole("button", { name: "Edit metadata" }).click();
+
+    // WHEN
+    await userEvent.keyboard("{Escape}");
+
+    // THEN
+    await expect.element(component.getByRole("button", { name: "Edit metadata" })).toBeVisible();
+    await expect.element(component.getByTestId("metadata-tooltip")).toBeVisible();
+  });
+
+  it("closes on a click outside, dropping the changes", async () => {
+    // GIVEN
+    const component = await openFieldMetadata("core");
+    await editAndPickNoOwner(component);
+
+    // WHEN
+    await userEvent.click(document.body, { position: { x: 5, y: 5 } });
+
+    // THEN
+    await expect.element(component.getByTestId("metadata-tooltip")).not.toBeInTheDocument();
+    expect(vi.mocked(updateObject)).not.toHaveBeenCalled();
   });
 
   it.each([

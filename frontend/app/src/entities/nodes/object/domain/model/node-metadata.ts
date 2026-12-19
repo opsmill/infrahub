@@ -9,13 +9,13 @@ export interface NodeMetadataDates {
 
 export interface MetadataNodes {
   nodes: NodeCore[];
-  deletedCount: number;
+  deletedIds: string[];
 }
 
 export type Ownership =
   | { status: "not-set" }
   | { status: "no-owner"; origin: OwnershipOrigin }
-  | { status: "owners"; origin: OwnershipOrigin; owners: MetadataNodes };
+  | { status: "has-owners"; origin: OwnershipOrigin; owners: MetadataNodes };
 
 export type OwnershipOrigin =
   | { from: "self" }

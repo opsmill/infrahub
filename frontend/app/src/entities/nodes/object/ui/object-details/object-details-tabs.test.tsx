@@ -73,11 +73,11 @@ describe("ObjectDetailsTabs", () => {
     vi.mocked(getRelationshipLineage).mockResolvedValue(
       generateDataLineage({
         ownership: {
-          status: "owners",
+          status: "has-owners",
           origin: { from: "profile", node: PROFILE },
-          owners: { nodes: [NETOPS], deletedCount: 0 },
+          owners: { nodes: [NETOPS], deletedIds: [] },
         },
-        sources: { nodes: [REPOSITORY], deletedCount: 0 },
+        sources: { nodes: [REPOSITORY], deletedIds: [] },
       })
     );
   });
@@ -110,16 +110,16 @@ describe("ObjectDetailsTabs", () => {
     expect(popover.getByRole("button", { name: "Edit" }).query()).toBeNull();
   });
 
-  test("does not load the owners of a relationship until its tab is hovered", async () => {
+  test("does not load the owners of a relationship until its metadata popover opens", async () => {
     // GIVEN
-    await userEvent.hover(document.body, { position: { x: 1200, y: 700 } });
     const component = await renderDeviceTabs();
-    const link = component.getByRole("link", { name: "Interfaces 0" });
-    await expect.element(link).toBeVisible();
+    await component.getByRole("link", { name: "Interfaces 0" }).hover();
+    const infoButton = component.getByRole("button", { name: "View Interfaces metadata" });
+    await expect.element(infoButton).toBeVisible();
     expect(getRelationshipLineage).not.toHaveBeenCalled();
 
     // WHEN
-    await link.hover();
+    await infoButton.click();
 
     // THEN
     await expect

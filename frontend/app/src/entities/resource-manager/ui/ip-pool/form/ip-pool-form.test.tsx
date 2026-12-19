@@ -130,7 +130,7 @@ function attributeValue(value: string | null): NodeAttributeWithMetadata {
     updated_at: "2024-01-01T00:00:00Z",
     updated_by: null,
     ownership: null,
-    sources: { nodes: [], deletedCount: 0 },
+    sources: { nodes: [], deletedIds: [] },
     permissions: null,
     is_default: false,
     is_from_profile: false,

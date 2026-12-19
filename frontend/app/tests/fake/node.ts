@@ -9,7 +9,7 @@ import type {
 
 export const generateDataLineage = (overrides?: Partial<DataLineage>): DataLineage => ({
   ownership: null,
-  sources: { nodes: [], deletedCount: 0 },
+  sources: { nodes: [], deletedIds: [] },
   ...overrides,
 });
 

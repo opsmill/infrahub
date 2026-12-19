@@ -1,5 +1,6 @@
 import * as R from "remeda";
 
+import type { MetadataNodeInput } from "@/shared/api/graphql/generated/types";
 import {
   getRelationshipManyPayload,
   getRelationshipOnePayload,
@@ -8,6 +9,8 @@ import type {
   DynamicFieldProps,
   FormFieldPool,
   FormFieldValue,
+  FormMetadataValue,
+  FormOwnersValue,
   RelationshipFieldType,
   RelationshipValueFromPool,
 } from "@/shared/components/form/type";
@@ -22,6 +25,7 @@ import {
 import { getAllocatedKind } from "@/shared/components/form/utils/updateFormFieldValue";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
+import type { MetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
 import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
 import type {
   AttributeSchema,
@@ -138,75 +142,139 @@ export function getUpdateObjectPayload({
 }: GetUpdateObjectPayloadParams): ObjectPayload {
   return fields.reduce<ObjectPayload>((payload, field) => {
     const fieldData = formData[field.name];
-    const defaultValue = field.defaultValue;
+    if (!fieldData) return payload;
 
-    if (!fieldData || (defaultValue && R.isDeepEqual(fieldData, defaultValue))) {
-      return payload;
+    const valuePayload = getUpdatedValuePayload({ field, fieldData });
+    const metadataPayload = getUpdatedMetadataPayload({
+      metadata: fieldData.metadata,
+      defaultMetadata: field.defaultValue?.metadata,
+    });
+    if (R.isEmpty(metadataPayload)) return { ...payload, ...valuePayload };
+
+    const fieldPayload = valuePayload[field.name];
+    return {
+      ...payload,
+      ...valuePayload,
+      [field.name]: { ...(R.isPlainObject(fieldPayload) && fieldPayload), ...metadataPayload },
+    };
+  }, {});
+}
+
+interface GetUpdatedValuePayloadParams {
+  field: PayloadField;
+  fieldData: FormFieldValue;
+}
+
+function getUpdatedValuePayload({ field, fieldData }: GetUpdatedValuePayloadParams): ObjectPayload {
+  const defaultValue = field.defaultValue;
+
+  if (defaultValue && R.isDeepEqual(withoutMetadata(fieldData), withoutMetadata(defaultValue))) {
+    return {};
+  }
+
+  if (defaultValue && isSamePoolAllocation({ field, fieldData, defaultValue })) {
+    return {};
+  }
+
+  const fromPoolField = field.pool?.fromPoolRelationshipName;
+  const detachFromPool =
+    field.type === "Number" && !fromPoolField && defaultValue?.source?.type === "pool"
+      ? { from_pool: null }
+      : {};
+
+  if (isFormFieldValueFromPool(fieldData)) {
+    if (fromPoolField && isPoolAllocation(fieldData.value)) {
+      // The field and its `_from_resource_pool` relationship are exclusive, so the field is cleared.
+      const clearedField = isRelationshipField(field)
+        ? getRelationshipOnePayload(null)
+        : { value: null };
+      return {
+        [field.name]: clearedField,
+        [fromPoolField]: getRelationshipOnePayload({ id: fieldData.value.from_pool.id }),
+      };
     }
+    return getPoolPayload({ field, fieldData });
+  }
 
-    if (defaultValue && isSamePoolAllocation({ field, fieldData, defaultValue })) {
-      return payload;
-    }
-
-    const fromPoolField = field.pool?.fromPoolRelationshipName;
-    const detachFromPool =
-      field.type === "Number" && !fromPoolField && defaultValue?.source?.type === "pool"
-        ? { from_pool: null }
+  switch (fieldData.source?.type) {
+    case "user": {
+      const clearedFromPool = fromPoolField
+        ? { [fromPoolField]: getRelationshipOnePayload(null) }
         : {};
 
-    if (isFormFieldValueFromPool(fieldData)) {
-      if (fromPoolField && isPoolAllocation(fieldData.value)) {
-        // The field and its `_from_resource_pool` relationship are exclusive, so the field is cleared.
-        const clearedField = isRelationshipField(field)
-          ? getRelationshipOnePayload(null)
-          : { value: null };
-        return {
-          ...payload,
-          [field.name]: clearedField,
-          [fromPoolField]: getRelationshipOnePayload({ id: fieldData.value.from_pool.id }),
-        };
+      if (isBulkRelationshipField(field)) {
+        if (Array.isArray(fieldData.value) && !fieldData.value.length) {
+          return {};
+        }
+        return { [field.name]: getBulkRelationshipPayload(fieldData.value as Peers) };
       }
-      return { ...payload, ...getPoolPayload({ field, fieldData }) };
-    }
 
-    switch (fieldData.source?.type) {
-      case "user": {
-        const clearedFromPool = fromPoolField
-          ? { [fromPoolField]: getRelationshipOnePayload(null) }
-          : {};
-
-        if (isBulkRelationshipField(field)) {
-          if (Array.isArray(fieldData.value) && !fieldData.value.length) {
-            return payload;
-          }
-          return { ...payload, [field.name]: getBulkRelationshipPayload(fieldData.value as Peers) };
-        }
-
-        if (isRelationshipField(field)) {
-          return {
-            ...payload,
-            [field.name]: getRelationshipPayload({ field, value: fieldData.value as Peers }),
-            ...clearedFromPool,
-          };
-        }
-
+      if (isRelationshipField(field)) {
         return {
-          ...payload,
-          [field.name]: {
-            ...getAttributePayload(fieldData.value),
-            ...detachFromPool,
-          },
+          [field.name]: getRelationshipPayload({ field, value: fieldData.value as Peers }),
           ...clearedFromPool,
         };
       }
-      case "profile":
-      case "schema": {
-        return { ...payload, [field.name]: { is_default: true, ...detachFromPool } };
-      }
-      default:
-        return payload;
+
+      return {
+        [field.name]: {
+          ...getAttributePayload(fieldData.value),
+          ...detachFromPool,
+        },
+        ...clearedFromPool,
+      };
     }
-  }, {});
+    case "profile":
+    case "schema": {
+      return { [field.name]: { is_default: true, ...detachFromPool } };
+    }
+    default:
+      return {};
+  }
+}
+
+interface GetUpdatedMetadataPayloadParams {
+  metadata?: FormMetadataValue;
+  defaultMetadata?: FormMetadataValue;
+}
+
+function getUpdatedMetadataPayload({
+  metadata,
+  defaultMetadata,
+}: GetUpdatedMetadataPayloadParams): ObjectPayload {
+  if (!metadata) return {};
+
+  const owners = getOwnersPayload(metadata.owners);
+  const sources = getMetadataNodesPayload(metadata.sources);
+  const ownersChanged =
+    !defaultMetadata || !R.isDeepEqual(getOwnersPayload(defaultMetadata.owners), owners);
+  const sourcesChanged =
+    !defaultMetadata || !R.isDeepEqual(getMetadataNodesPayload(defaultMetadata.sources), sources);
+
+  return {
+    ...(ownersChanged && { owners }),
+    ...(sourcesChanged && { sources }),
+  };
+}
+
+function getOwnersPayload(owners: FormOwnersValue): Array<MetadataNodeInput> | null {
+  switch (owners.status) {
+    case "not-set":
+      return null;
+    case "no-owner":
+      return [];
+    case "has-owners":
+      return getMetadataNodesPayload(owners.owners);
+  }
+}
+
+// Deleted nodes are sent back too, so a save does not drop them unless the user removed them.
+function getMetadataNodesPayload({ nodes, deletedIds }: MetadataNodes): Array<MetadataNodeInput> {
+  return [...nodes.map(({ id }) => id), ...deletedIds].map((id) => ({ id }));
+}
+
+function withoutMetadata(fieldValue: FormFieldValue) {
+  return R.omit(fieldValue, ["metadata"]);
 }
 
 interface GetFieldsFromSchemaParams {

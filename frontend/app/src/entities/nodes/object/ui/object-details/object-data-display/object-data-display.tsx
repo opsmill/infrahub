@@ -11,14 +11,12 @@ import { isRelationshipVisibleInSummary } from "@/entities/nodes/object/domain/r
 import { resolveRelationshipData } from "@/entities/nodes/object/domain/rules/resolve-relationship-data";
 import { ObjectAttributeRow } from "@/entities/nodes/object/ui/object-details/object-data-display/object-attribute-row";
 import { ObjectRelationshipRow } from "@/entities/nodes/object/ui/object-details/object-data-display/object-relationship-row";
-import type { Permission } from "@/entities/permission/domain/model/permission";
 import type { ModelSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
 import { isRelationshipSchema } from "@/entities/schema/domain/rules/is-relationship-schema";
 
 interface ObjectDataDisplayProps {
   objectSchema: ModelSchema;
   objectData: NodeObjectWithMetadata;
-  permission: Permission;
   showExtra?: boolean;
   excludeRelationships?: string[];
 }
@@ -26,7 +24,6 @@ interface ObjectDataDisplayProps {
 export function ObjectDataDisplay({
   objectSchema,
   objectData,
-  permission,
   showExtra = false,
   excludeRelationships,
 }: ObjectDataDisplayProps) {
@@ -58,7 +55,6 @@ export function ObjectDataDisplay({
               relationshipSchema={field}
               relationshipData={relationshipData}
               objectData={objectData}
-              permission={permission}
             />
           );
         }
@@ -78,7 +74,6 @@ export function ObjectDataDisplay({
               relationshipSchema={{ ...fromResourcePoolRelationship, label: field.label }}
               relationshipData={poolRelData}
               objectData={objectData}
-              permission={permission}
             />
           );
         }
@@ -89,7 +84,6 @@ export function ObjectDataDisplay({
             attributeSchema={field}
             attributeData={fieldData as NodeAttributeWithMetadata}
             objectData={objectData}
-            permission={permission}
           />
         );
       })}

@@ -77,7 +77,7 @@ export function IpPrefixAvailableIdentifier({
               updated_at: new Date().toISOString(),
               updated_by: null,
               ownership: null,
-              sources: { nodes: [], deletedCount: 0 },
+              sources: { nodes: [], deletedIds: [] },
               permissions: null,
             } satisfies NodeAttributeWithMetadata,
           }}

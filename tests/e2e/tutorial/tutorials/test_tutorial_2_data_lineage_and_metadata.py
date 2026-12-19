@@ -7,6 +7,7 @@ atl1-core2, so it needs data_sites; uses the read-write role.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from helpers import save_screenshot_for_docs
@@ -25,27 +26,26 @@ class TestTutorial2Metadata:
 
         # explore Description attribute metadata
         await expect(read_write_page.get_by_text("Siteatl1")).to_be_visible()
-        await read_write_page.get_by_text("Description-").get_by_test_id("view-metadata-button").click()
+        await read_write_page.get_by_text("Description-").get_by_role("button", name="View metadata").click()
         await expect(
             read_write_page.get_by_test_id("metadata-tooltip").get_by_text("Source", exact=True)
         ).to_be_visible()
         await save_screenshot_for_docs(read_write_page, "tutorial_4_metadata")
 
         # update the Description attribute to make the Admin account its owner
-        await read_write_page.get_by_test_id("edit-metadata-button").click()
-        await read_write_page.get_by_label("Kind").first.click()
-        await read_write_page.get_by_role("option", name="Account").first.click()
-        await read_write_page.get_by_label("Account").click()
-        await read_write_page.get_by_role("option", name="Admin").click()
+        metadata_tooltip = read_write_page.get_by_test_id("metadata-tooltip")
+        await metadata_tooltip.get_by_role("button", name="Edit metadata").click()
+        await metadata_tooltip.get_by_role("button", name=re.compile(r"Owners")).click()
+        await read_write_page.get_by_role("searchbox", name="Search").fill("Admin")
+        await read_write_page.get_by_role("option", name="Admin", exact=True).click()
+        # The first Escape clears the search, the second closes the list
+        await read_write_page.get_by_role("searchbox", name="Search").press("Escape")
+        await read_write_page.get_by_role("searchbox", name="Search").press("Escape")
         await save_screenshot_for_docs(read_write_page, "tutorial_4_metadata_edit")
-        await read_write_page.get_by_role("button", name="Save").click()
+        await metadata_tooltip.get_by_role("button", name="Save").click()
 
         await expect(read_write_page.get_by_text("Metadata updated")).to_be_visible()
 
-        # wait for the metadata edit slide-over to close before checking updated data
-        await expect(read_write_page.get_by_label("sheet")).to_be_hidden()
-
-        # the metadata popover stays open: reopen the edit slide-over to check the saved owner
-        await read_write_page.get_by_test_id("metadata-tooltip").get_by_test_id("edit-metadata-button").click()
-        await expect(read_write_page.get_by_test_id("select-value").nth(0)).to_contain_text("Account")
-        await expect(read_write_page.get_by_test_id("select-value").nth(1)).to_contain_text("Admin")
+        # the popover stays open and shows the saved owner
+        await expect(metadata_tooltip.get_by_role("button", name="Edit metadata")).to_be_visible()
+        await expect(metadata_tooltip).to_contain_text("Admin")
