@@ -1,0 +1,47 @@
+changelog/+pre-merge-schema-checks.added.md
+  s_64fa10795cde2f::t_3d1c826e34ff46 1
+changelog/+schema-integrity-check.removed.md
+  s_64fa10795cde2f::t_6bd72ed2bb6df4 1
+dev/knowledge/backend/telemetry.md
+  s_64fa10795cde2f::t_3893ef4b691ec7 55,303-305
+dev/knowledge/backend/schema-change-merge.md
+  s_6cc574ce4b090e::t_d7f9d3b71fc26b 5-9,23-30,40,114-115,117-119,121-131,139-163,237-238,241,247-248,253-256,261-265,269-273,320-343,349-352,367-375,380-387
+dev/knowledge/backend/schema-changes.md
+  s_64fa10795cde2f::t_fb533091c95114 56-59,208,216-220,323-324,378-383
+docs/docs/proposed-changes/overview.mdx
+  s_64fa10795cde2f::t_847c70b4b116ae 54,103,128
+docs/docs/branches/merge.mdx
+  s_6cc574ce4b090e::t_f2e97b61b22b10 13,15-17,26-28,109,127,179,183-185
+dev/knowledge/backend/schema-change-recording.md
+  s_64fa10795cde2f::t_3a945cb08c7af0 174-181
+dev/knowledge/backend/merge-schema-checks.md
+  s_64fa10795cde2f::t_f57d17763944e4 5-8,68-71
+changelog/+schema-change-merge-application-query.added.md
+  s_64fa10795cde2f::t_a27f168dd68fa9 1
+backend/infrahub/graphql/queries/schema_change.py
+  s_6cc574ce4b090e::t_37da3a7241e1af 75,139,181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f7a304fb0d89a2f177ede3f439ccac795737ce93",
+  "prompts": {},
+  "sessions": {
+    "s_64fa10795cde2f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28c59-c07c-7672-9b84-ab1798c0c1bc",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_6cc574ce4b090e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e925d07-4829-424e-adf5-393dbd868728",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
