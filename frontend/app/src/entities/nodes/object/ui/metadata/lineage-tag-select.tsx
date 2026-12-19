@@ -34,7 +34,10 @@ interface LineageChoices<TChoice extends string> {
   onSelect: (id: TChoice) => void;
 }
 
+export type LineageTagSelectVariant = "tags" | "row";
+
 interface LineageTagSelectProps<TChoice extends string> {
+  variant?: LineageTagSelectVariant;
   label: string;
   peer: "LineageOwner" | "LineageSource";
   itemName: string;
@@ -47,6 +50,7 @@ interface LineageTagSelectProps<TChoice extends string> {
 }
 
 export function LineageTagSelect<TChoice extends string>({
+  variant = "tags",
   label,
   peer,
   itemName,
@@ -107,45 +111,26 @@ export function LineageTagSelect<TChoice extends string>({
       selectionMode="multiple"
       value={selectedKeys}
       onChange={(keys) => change(keys.map(String))}
-      className="min-w-0 max-w-full"
+      className={variant === "row" ? "w-full min-w-0" : "min-w-0 max-w-full"}
     >
-      <Group
-        ref={groupRef}
-        className="flex min-w-0 max-w-full items-start gap-1 rounded-md border border-input-border bg-input py-0.5 pr-0.5 pl-1 shadow-input transition-colors duration-150 ease-out focus-within:border-ring data-hovered:border-border-strong"
-      >
-        {tags.length > 0 && (
-          <SelectValue className="flex min-w-0 justify-end">
-            {({ state }) => (
-              <TagGroup
-                aria-label={label}
-                onRemove={remove}
-                onAction={() => state.open()}
-                className="min-w-0"
-              >
-                <TagList items={tags} className="flex min-w-0 flex-wrap justify-end gap-x-1">
-                  {(tag) => <LineageTag tag={tag} itemName={itemName} />}
-                </TagList>
-              </TagGroup>
-            )}
-          </SelectValue>
-        )}
-        <Button
-          ref={buttonRef}
-          autoFocus={autoFocus}
-          className={classNames(
-            focusVisibleStyle,
-            "flex shrink-0 cursor-pointer items-start gap-1 rounded text-foreground-muted outline-hidden transition-colors duration-150 ease-out aria-expanded:bg-border data-hovered:bg-border data-hovered:text-foreground",
-            tags.length === 0
-              ? "min-h-5 min-w-0 shrink py-0.5 pr-0.5 pl-1 text-right text-foreground"
-              : "size-5 justify-center pt-0.75"
-          )}
-        >
-          {tags.length === 0 && <span className="min-w-0">{placeholder}</span>}
-          <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 text-foreground-muted" />
-        </Button>
-      </Group>
+      <LineageTrigger
+        variant={variant}
+        label={label}
+        itemName={itemName}
+        nodes={nodes}
+        tags={tags}
+        placeholder={placeholder}
+        autoFocus={autoFocus}
+        groupRef={groupRef}
+        buttonRef={buttonRef}
+        onRemove={remove}
+      />
 
-      <Popover placement="bottom end" triggerRef={groupRef} className="w-72">
+      <Popover
+        placement={variant === "row" ? "bottom start" : "bottom end"}
+        triggerRef={variant === "row" ? buttonRef : groupRef}
+        className="w-72"
+      >
         <Autocomplete onInputChange={setSearchDebounced}>
           <ListBox
             selectionMode="multiple"
@@ -180,6 +165,121 @@ export function LineageTagSelect<TChoice extends string>({
         </Autocomplete>
       </Popover>
     </Select>
+  );
+}
+
+interface LineageTriggerProps {
+  variant: LineageTagSelectVariant;
+  label: string;
+  itemName: string;
+  nodes: MetadataNodes;
+  tags: LineageTagValue[];
+  placeholder: React.ReactNode;
+  autoFocus?: boolean;
+  groupRef: React.RefObject<HTMLDivElement | null>;
+  buttonRef: React.RefObject<HTMLButtonElement | null>;
+  onRemove: (keys: Set<Key>) => void;
+}
+
+function LineageTrigger({
+  variant,
+  label,
+  itemName,
+  nodes,
+  tags,
+  placeholder,
+  autoFocus,
+  groupRef,
+  buttonRef,
+  onRemove,
+}: LineageTriggerProps) {
+  const namesId = React.useId();
+
+  switch (variant) {
+    case "row":
+      return (
+        <Button
+          ref={buttonRef}
+          autoFocus={autoFocus}
+          aria-describedby={namesId}
+          className={classNames(
+            focusVisibleStyle,
+            "flex w-full cursor-pointer items-start gap-2 rounded-md px-1 py-1 text-left text-xs outline-hidden transition-colors duration-150 ease-out aria-expanded:bg-border data-hovered:bg-border"
+          )}
+        >
+          <span className="w-14 shrink-0 text-foreground-muted">{label}</span>
+          <span id={namesId} className="min-w-0 flex-1">
+            <LineageNames nodes={nodes} itemName={itemName} placeholder={placeholder} />
+          </span>
+          <ChevronDownIcon aria-hidden className="mt-px size-3.5 shrink-0 text-foreground-muted" />
+        </Button>
+      );
+    case "tags":
+      return (
+        <Group
+          ref={groupRef}
+          className="flex min-w-0 max-w-full items-start gap-1 rounded-md border border-input-border bg-input py-0.5 pr-0.5 pl-1 shadow-input transition-colors duration-150 ease-out focus-within:border-ring data-hovered:border-border-strong"
+        >
+          {tags.length > 0 && (
+            <SelectValue className="flex min-w-0 justify-end">
+              {({ state }) => (
+                <TagGroup
+                  aria-label={label}
+                  onRemove={onRemove}
+                  onAction={() => state.open()}
+                  className="min-w-0"
+                >
+                  <TagList items={tags} className="flex min-w-0 flex-wrap justify-end gap-x-1">
+                    {(tag) => <LineageTag tag={tag} itemName={itemName} />}
+                  </TagList>
+                </TagGroup>
+              )}
+            </SelectValue>
+          )}
+          <Button
+            ref={buttonRef}
+            autoFocus={autoFocus}
+            className={classNames(
+              focusVisibleStyle,
+              "flex shrink-0 cursor-pointer items-start gap-1 rounded text-foreground-muted outline-hidden transition-colors duration-150 ease-out aria-expanded:bg-border data-hovered:bg-border data-hovered:text-foreground",
+              tags.length === 0
+                ? "min-h-5 min-w-0 shrink py-0.5 pr-0.5 pl-1 text-right text-foreground"
+                : "size-5 justify-center pt-0.75"
+            )}
+          >
+            {tags.length === 0 && <span className="min-w-0">{placeholder}</span>}
+            <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 text-foreground-muted" />
+          </Button>
+        </Group>
+      );
+  }
+}
+
+interface LineageNamesProps {
+  nodes: MetadataNodes;
+  itemName: string;
+  placeholder: React.ReactNode;
+}
+
+function LineageNames({ nodes, itemName, placeholder }: LineageNamesProps) {
+  if (nodes.nodes.length === 0 && nodes.deletedIds.length === 0) {
+    return <span className="text-foreground-muted">{placeholder}</span>;
+  }
+
+  return (
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground">
+      {nodes.nodes.map((node) => (
+        <span key={node.id} className="inline-flex items-center gap-1">
+          <NodeKindIcon node={node} />
+          {getNodeLabel(node)}
+        </span>
+      ))}
+      {nodes.deletedIds.length > 0 && (
+        <span className="text-foreground-muted">
+          {pluralize(nodes.deletedIds.length, `deleted ${itemName}`)}
+        </span>
+      )}
+    </span>
   );
 }
 
