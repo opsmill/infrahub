@@ -12,6 +12,7 @@ from infrahub.auth.types import AuthType
 from infrahub.core.account import GlobalPermission
 from infrahub.core.constants import GlobalPermissions, PermissionDecision, SchemaPathType
 from infrahub.core.initialization import create_branch
+from infrahub.core.merge.constraints import MergeConstraintValidationResult
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema_change.before_merge.models import BeforeMergeMigrationCounts, BeforeMergeStepValidation
@@ -221,7 +222,11 @@ class TestBeforeMergeResult:
                 refusals=(refusal.count_message,),
                 merge_refusals=(refusal.message,),
             ),
-            validation=replace(result.validation, steps=steps, data_validations=data_validations),
+            validation=replace(
+                result.validation,
+                steps=steps,
+                constraint_result=MergeConstraintValidationResult(validations=data_validations),
+            ),
             counts=BeforeMergeMigrationCounts(by_step=((), ())),
         )
         records = BeforeMergeRecordBuilder().build(result=result, user_id=account_id)
@@ -507,7 +512,9 @@ class TestBeforeMergeResult:
         viewer = stored.sessions[PermissionDecision.ALLOW_ALL]
         branch = recalculation_branch
         outcome = result_with_data_validation(branch=branch, schema=register_core_models_schema_scope_class)
-        outcome = replace(outcome, validation=replace(outcome.validation, data_validations=()))
+        outcome = replace(
+            outcome, validation=replace(outcome.validation, constraint_result=MergeConstraintValidationResult())
+        )
         records = BeforeMergeRecordBuilder().build(result=outcome, user_id=viewer.account_id)
         await build_before_merge_result_repository(db=db).store_done(branch=branch.name, records=records)
         result = await graphql_query(db=db, branch=branch, query=STATUS_QUERY, account_session=viewer)
