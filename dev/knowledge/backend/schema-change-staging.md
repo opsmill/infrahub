@@ -359,12 +359,11 @@ ends after its staged schema change or its impact was replaced, or after another
 the impact, does not change the records.
 
 The statements of `stage_schema_change`, `discard_staged_schema_change`, the two impact
-replacements, `complete_impact`, `fail_impact`, and `set_impact_task_id` first set and remove a
-property on the impact, which takes the write lock of the vertex, and read the status or the steps
-of the impact only after that. Two statements on one impact therefore run one after the other, and
-the second reads what the first committed: a completion that waits behind a failure finds the impact
-`failed` and writes nothing, and a replacement that waits behind a completion deletes the step the
-completion created.
+replacements, `complete_impact`, `fail_impact`, `set_impact_stage`, and `set_impact_task_id` first set
+and remove a property on the impact to take the write lock before reading its status or steps. The
+next statement on that impact reads what the first committed. A completion that waits behind a
+failure finds the impact `failed` and writes nothing. A replacement that waits behind a completion
+deletes the step the completion created.
 
 A statement that writes to a staged schema change and to its impact (`stage_schema_change`,
 `discard_staged_schema_change`, the two impact replacements, `complete_impact`) takes the write lock
