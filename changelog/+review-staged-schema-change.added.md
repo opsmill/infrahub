@@ -1,0 +1,1 @@
+Added the review of a staged schema change to the Schema Migrations page and to the Schema migrations tab of a branch, with its impact on the data of the branch and the actions to apply it, calculate its impact again or discard it.
