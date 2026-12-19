@@ -32,8 +32,9 @@ HOLDER_LISTS: tuple[tuple[HolderVertex, HolderList], ...] = (
     (HolderVertex.NODE, HolderList.SOURCES),
     (HolderVertex.ATTRIBUTE, HolderList.SOURCES),
     (HolderVertex.FIELD_SET, HolderList.SOURCES),
+    (HolderVertex.TARGET_SET, HolderList.SOURCES),
 )
-"""Each vertex with each list that it can hold: a profile or an object template gives owners and no sources."""
+"""Each vertex with each list that it can hold."""
 
 
 def holder_edge_patterns() -> Iterator[tuple[HolderVertex, HolderList, str, DatabaseEdgeType]]:

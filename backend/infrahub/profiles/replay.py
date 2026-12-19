@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from infrahub.core.constants import DiffAction, MetadataOptions
 from infrahub.core.manager import NodeManager
+from infrahub.core.ownership.fields import is_owners_field_name
 from infrahub.log import get_logger
 from infrahub.utils import log_exception_guard
 from infrahub.workflows.catalogue import PROFILE_REFRESH_PROCESS
@@ -46,9 +47,13 @@ def find_replayed_profiles(
         changed = set(changelog.updated_fields) & set(fields)
         if not changed:
             continue
-        # A new priority or relationship can change what a node takes from each of its profiles.
+        # A new priority, relationship or list of given sources can change what a node takes from each of its profiles.
         attribute_names = (
-            None if "profile_priority" in changed or not changed.issubset(changelog.attributes) else changed
+            None
+            if "profile_priority" in changed
+            or not changed.issubset(changelog.attributes)
+            or any(is_owners_field_name(field_name=name) for name in changed)
+            else changed
         )
         if (previous := profiles.get(changelog.node_id)) is not None:
             attribute_names = (

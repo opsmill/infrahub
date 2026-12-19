@@ -432,6 +432,12 @@ class RelationshipKind(InfrahubStringEnum):
     TEMPLATE = "Template"
 
 
+TEMPLATE_COPIED_RELATIONSHIP_KINDS = frozenset(
+    {RelationshipKind.ATTRIBUTE, RelationshipKind.GENERIC, RelationshipKind.PROFILE}
+)
+"""The kinds of the relationships whose peers an object template copies to its nodes."""
+
+
 class RelationshipStatus(InfrahubStringEnum):
     ACTIVE = "active"
     DELETED = "deleted"

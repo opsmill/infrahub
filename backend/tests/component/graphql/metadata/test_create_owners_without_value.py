@@ -49,6 +49,18 @@ mutation($name: String!, $description: String) {
 }
 """
 
+CREATE_TEMPLATE_WITH_SOURCES = """
+mutation($name: String!, $description: String, $source: String!) {
+    TemplateTestWidgetCreate(
+        data: {
+            template_name: {value: $name}
+            description: {value: $description}
+            node_metadata: {target_field_sources: [{field: "description", sources: [{id: $source}]}]}
+        }
+    ) { object { id } }
+}
+"""
+
 CREATE_WIDGET_WITH_PROFILE = """
 mutation($name: String!, $profile: String!, $description: TextAttributeCreate) {
     TestWidgetCreate(data: {name: {value: $name}, profiles: [{id: $profile}], description: $description}) {
@@ -175,6 +187,37 @@ async def test_owners_without_value_on_create_leave_the_value_to_the_object_temp
     widget = await read_node(db=db, branch=default_branch, query=READ_WIDGET, kind="TestWidget", node_id=widget_id)
 
     assert widget["description"]["value"] == "T"
+
+
+async def test_owners_without_value_on_create_take_the_sources_that_the_object_template_gives(
+    db: InfrahubDatabase, default_branch: Branch, group_id: str, session_admin: AccountSession
+) -> None:
+    source_id = (await create_groups(db=db, names=("network",)))["network"]
+    template_id = await create(
+        db,
+        default_branch,
+        CREATE_TEMPLATE_WITH_SOURCES,
+        "TemplateTestWidget",
+        session=session_admin,
+        name="template-with-sources",
+        description="T",
+        source=source_id,
+    )
+    widget_id = await create(
+        db,
+        default_branch,
+        CREATE_WIDGET_FROM_TEMPLATE,
+        "TestWidget",
+        session=session_admin,
+        name="widget",
+        template=template_id,
+        description={"owners": [{"id": group_id}]},
+    )
+
+    widget = await read_node(db=db, branch=default_branch, query=READ_WIDGET, kind="TestWidget", node_id=widget_id)
+
+    assert widget["description"]["value"] == "T"
+    assert sorted(source["id"] for source in widget["description"]["sources"]) == sorted([source_id, template_id])
 
 
 async def test_owners_without_value_on_create_leave_the_value_to_the_pool_of_the_object_template(

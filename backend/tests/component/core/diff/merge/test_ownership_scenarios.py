@@ -26,6 +26,7 @@ from infrahub.core.ownership.models import (
     NODE_HOLDER,
     NODE_SOURCES_HOLDER,
     NODE_TARGET_HOLDER,
+    NODE_TARGET_SOURCES_HOLDER,
     HolderKey,
     HolderList,
     HolderVertex,
@@ -198,6 +199,20 @@ class ProfileHolder(OwnerListHolder):
             profiles={profile_id: stored[profile_id]},
             node_ownership=node_ownership,
         )
+
+
+class ProfileSourcesHolder(ProfileHolder):
+    """Sources that a device profile gives, which Infrahub stores on each device instead of reading them through it."""
+
+    no_owner = False
+    property_type = DatabaseEdgeType.HAS_SOURCE
+
+    @property
+    def holder(self) -> HolderKey:
+        return super().holder.sources()
+
+    async def read(self, db: InfrahubDatabase, branch: Branch, node_id: str) -> tuple[str, ...] | None:
+        return await read_owners(db=db, branch=branch, node_id=node_id, holder=self.holder)
 
 
 class TemplateCopyHolder(OwnerListHolder):
@@ -378,6 +393,24 @@ RELATIONSHIP_SOURCES = RelationshipSourcesHolder(
     holder=("TestDevice", "rack", False),
 )
 FIELD_SOURCES_HOLDERS = [ATTRIBUTE_SOURCES, RELATIONSHIP_SOURCES]
+PROFILE_SOURCES = ProfileSourcesHolder(
+    name="profile_sources", node_name="", field_name="node_metadata__target_sources", holder=NODE_TARGET_SOURCES_HOLDER
+)
+PROFILE_ATTRIBUTE_SOURCES = ProfileSourcesHolder(
+    name="profile_attribute_sources",
+    node_name="",
+    field_name="name__target_sources",
+    holder=("TestDevice", "name", True),
+)
+PROFILE_RELATIONSHIP_SOURCES = ProfileSourcesHolder(
+    name="profile_relationship_sources",
+    node_name="",
+    field_name="rack__target_sources",
+    holder=("TestDevice", "rack", True),
+)
+TARGET_SOURCES_HOLDERS = [PROFILE_SOURCES, PROFILE_ATTRIBUTE_SOURCES, PROFILE_RELATIONSHIP_SOURCES]
+SET_SOURCES_HOLDERS = [*FIELD_SOURCES_HOLDERS, PROFILE_RELATIONSHIP_SOURCES]
+"""Source lists whose first source on a branch can create the vertex that holds them."""
 
 # The owner code does not read the cardinality of a relationship field, so only the conflict scenario holds both.
 ALL_HOLDERS = [
@@ -392,6 +425,7 @@ ALL_HOLDERS = [
     ATTRIBUTE_OWNER_PROPERTY,
     *FIELD_SOURCES_HOLDERS,
     ATTRIBUTE_SOURCE_PROPERTY,
+    *TARGET_SOURCES_HOLDERS,
 ]
 
 START: Names = ("dc-emea",)
@@ -433,6 +467,7 @@ S1_HOLDERS = [
     TEMPLATE_COPY,
     *FIELD_SOURCES_HOLDERS,
     ATTRIBUTE_SOURCE_PROPERTY,
+    *TARGET_SOURCES_HOLDERS,
 ]
 
 
@@ -546,6 +581,7 @@ S3_HOLDERS = [
     ATTRIBUTE_OWNER_PROPERTY,
     *FIELD_SOURCES_HOLDERS,
     ATTRIBUTE_SOURCE_PROPERTY,
+    *TARGET_SOURCES_HOLDERS,
 ]
 
 
@@ -735,6 +771,7 @@ S6_HOLDERS = [
     ATTRIBUTE_OWNER_PROPERTY,
     *FIELD_SOURCES_HOLDERS,
     ATTRIBUTE_SOURCE_PROPERTY,
+    *TARGET_SOURCES_HOLDERS,
 ]
 OWNER_REMOVED_HOLDERS = [ATTRIBUTE, PROFILE]
 """Holders with a list of owners that run only the removal of one owner of several."""
@@ -870,6 +907,7 @@ DELETED_NODE_HOLDERS = [
     PROFILE,
     SOURCES,
     *FIELD_SOURCES_HOLDERS,
+    PROFILE_SOURCES,
 ]
 
 
@@ -965,7 +1003,7 @@ def _has_list_change(diff: EnrichedDiffRoot, node_id: str, holder: OwnerListHold
     )
 
 
-@pytest.mark.parametrize("holder", _params([*FIELD_SOURCES_HOLDERS, ATTRIBUTE_SOURCE_PROPERTY]))
+@pytest.mark.parametrize("holder", _params([*SET_SOURCES_HOLDERS, ATTRIBUTE_SOURCE_PROPERTY]))
 async def test_first_list_set_on_a_branch_is_merged_with_its_changelog(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -1002,7 +1040,7 @@ async def test_first_list_set_on_a_branch_is_merged_with_its_changelog(
     ("holder", "selection"),
     [
         pytest.param(holder, selection, id=f"{holder.name}-{name}")
-        for holder in FIELD_SOURCES_HOLDERS
+        for holder in SET_SOURCES_HOLDERS
         for selection, name in (
             (ConflictSelection.DIFF_BRANCH, "second_branch_selected"),
             (ConflictSelection.BASE_BRANCH, "default_branch_selected"),
@@ -1045,7 +1083,7 @@ async def test_second_merged_branch_with_another_list_gives_one_list(
     await verify_graph(db=db)
 
 
-@pytest.mark.parametrize("holder", _params(FIELD_SOURCES_HOLDERS))
+@pytest.mark.parametrize("holder", _params(SET_SOURCES_HOLDERS))
 async def test_list_change_of_a_branch_stays_in_the_diff_after_a_rebase_and_is_merged(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -1075,7 +1113,7 @@ async def test_list_change_of_a_branch_stays_in_the_diff_after_a_rebase_and_is_m
     await verify_graph(db=db)
 
 
-@pytest.mark.parametrize("holder", _params(FIELD_SOURCES_HOLDERS))
+@pytest.mark.parametrize("holder", _params(SET_SOURCES_HOLDERS))
 async def test_rebase_after_the_same_change_on_both_branches_leaves_no_list_change_to_merge(
     db: InfrahubDatabase,
     default_branch: Branch,

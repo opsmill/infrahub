@@ -291,6 +291,7 @@ async def test_profile_peer_change_submits_the_refresh_of_the_changed_peers(
                 "branch_name": default_branch.name,
                 "node_ids": sorted(peer.id for peer in changed),
                 "context": expected_context,
+                "profile_id": profile.id,
             },
             [
                 WorkflowTag.BRANCH.render(identifier=default_branch.name),

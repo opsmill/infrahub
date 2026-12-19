@@ -114,7 +114,11 @@ def _refresh_calls(
         WorkflowTag.RELATED_NODE.render(identifier=profile_id),
     ]
     return [
-        (PROFILE_REFRESH_MULTIPLE, {"branch_name": branch_name, "node_ids": chunk, "context": context}, tags)
+        (
+            PROFILE_REFRESH_MULTIPLE,
+            {"branch_name": branch_name, "node_ids": chunk, "context": context, "profile_id": profile_id},
+            tags,
+        )
         for chunk in chunks
     ]
 

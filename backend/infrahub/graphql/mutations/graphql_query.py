@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from typing import TYPE_CHECKING, Any, Self
 
 from graphene import InputObjectType, Mutation
@@ -86,21 +87,26 @@ class InfrahubGraphQLQueryMutation(InfrahubMutationMixin, Mutation):
         return obj, result
 
     @classmethod
-    async def mutate_update(
+    async def _call_mutate_update(
         cls,
         info: GraphQLResolveInfo,
         data: InputObjectType,
         branch: Branch,
-        database: InfrahubDatabase | None = None,  # noqa: ARG003
-        node: Node | None = None,  # noqa: ARG003
+        db: InfrahubDatabase,
+        obj: Node,
+        skip_uniqueness_check: bool = False,
+        sent_fields: Collection[str] | None = None,
     ) -> tuple[Node, Self]:
-        graphql_context: GraphqlContext = info.context
+        # The analysis goes into a copy, so that `data` keeps only what the user sent, also at a retry.
+        update_data = type(data)(data)
+        update_data.update(await cls.extract_query_info(info=info, data=data, branch=branch, db=db))
 
-        sent_fields = set(data.keys())
-        data.update(
-            await cls.extract_query_info(info=info, data=data, branch=graphql_context.branch, db=graphql_context.db)
+        return await super()._call_mutate_update(
+            info=info,
+            data=update_data,
+            branch=branch,
+            db=db,
+            obj=obj,
+            skip_uniqueness_check=skip_uniqueness_check,
+            sent_fields=set(data.keys()) if sent_fields is None else sent_fields,
         )
-
-        obj, result = await super().mutate_update(info=info, data=data, branch=branch, sent_fields=sent_fields)
-
-        return obj, result

@@ -1136,6 +1136,82 @@ async def test_ipam_mutations_call_the_check(
     assert set(await NodeManager.get_many(db=db, branch=default_branch, ids=[prefix_id, address_id])) == {address_id}
 
 
+IP_UPSERT_CASES = [("IpamIPPrefix", "prefix", "10.0.0.0/24"), ("IpamIPAddress", "address", "10.0.0.1/24")]
+
+
+def _upsert_ip(kind: str) -> str:
+    return f"mutation($data: {kind}UpsertInput!) {{ {kind}Upsert(data: $data) {{ ok object {{ id }} }} }}"
+
+
+@pytest.mark.parametrize(("kind", "value_name", "value"), IP_UPSERT_CASES)
+async def test_ip_upsert_that_creates_does_not_check_the_default_namespace(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    default_ipnamespace: Node,
+    register_core_models_schema: SchemaBranch,
+    register_ipam_schema: SchemaBranch,
+    default_permission_backend: None,
+    recording_change_check: RecordingChangeCheck,
+    kind: str,
+    value_name: str,
+    value: str,
+) -> None:
+    default_branch.update_schema_hash()
+    dataset = ChangeCheckDataset(branch=default_branch, session=await _create_session(db=db, groups={}), groups={})
+
+    result = await _run(db, dataset, _upsert_ip(kind), {"data": {value_name: {"value": value}}})
+
+    assert result.errors is None
+    assert result.data
+    node_id = result.data[f"{kind}Upsert"]["object"]["id"]
+    stored = await NodeManager.get_one(db=db, branch=default_branch, id=node_id, raise_on_error=True)
+    assert (await stored.get_relationship("ip_namespace").get_peer(db=db)).id == default_ipnamespace.id
+    assert [call.change_set for call in recording_change_check.calls] == [
+        ChangeSet(
+            items=(
+                ItemChange(node_id=node_id, kind=kind, action=PermissionAction.CREATE),
+                ItemChange(node_id=node_id, kind=kind, action=PermissionAction.CREATE, field=value_name),
+            ),
+            created_node_ids=(node_id,),
+        )
+    ]
+
+
+@pytest.mark.parametrize("namespace_input", [{}, {"ip_namespace": None}], ids=["namespace_left_out", "namespace_null"])
+@pytest.mark.parametrize(("kind", "value_name", "value"), IP_UPSERT_CASES)
+async def test_ip_upsert_that_updates_keeps_the_namespace_of_the_node(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    default_ipnamespace: Node,
+    register_core_models_schema: SchemaBranch,
+    register_ipam_schema: SchemaBranch,
+    default_permission_backend: None,
+    recording_change_check: RecordingChangeCheck,
+    kind: str,
+    value_name: str,
+    value: str,
+    namespace_input: dict[str, None],
+) -> None:
+    default_branch.update_schema_hash()
+    dataset = ChangeCheckDataset(branch=default_branch, session=await _create_session(db=db, groups={}), groups={})
+    namespace = await add_node(db=db, kind=InfrahubKind.NAMESPACE, name="other")
+    node = await add_node(db=db, kind=kind, ip_namespace=namespace, **{value_name: value})
+
+    result = await _run(
+        db,
+        dataset,
+        _upsert_ip(kind),
+        {"data": {"id": node.id, "description": {"value": "upserted"}, **namespace_input}},
+    )
+
+    assert result.errors is None
+    stored = await NodeManager.get_one(db=db, branch=default_branch, id=node.id, raise_on_error=True)
+    assert (await stored.get_relationship("ip_namespace").get_peer(db=db)).id == namespace.id
+    assert [call.change_set for call in recording_change_check.calls] == [
+        ChangeSet(items=(ItemChange(node_id=node.id, kind=kind, action=PermissionAction.UPDATE, field="description"),))
+    ]
+
+
 async def test_object_conversion_calls_the_check_before_the_delete_and_after_the_create(
     db: InfrahubDatabase,
     default_branch: Branch,

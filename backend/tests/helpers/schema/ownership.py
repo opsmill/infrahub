@@ -1,4 +1,4 @@
-from infrahub.core.constants import BranchSupportType, RelationshipCardinality, RelationshipKind
+from infrahub.core.constants import BranchSupportType, InfrahubKind, RelationshipCardinality, RelationshipKind
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, RelationshipSchema, SchemaRoot
 
 NAME_ATTRIBUTE = AttributeSchema(name="name", kind="Text", unique=True)
@@ -60,5 +60,48 @@ MIXED_SUPPORT_SCHEMA = SchemaRoot(
                 AttributeSchema(name="note", kind="Text", optional=True, branch=BranchSupportType.AWARE),
             ],
         ),
+    ]
+)
+
+# The profile of the generic is branch-aware, and the node that takes it is branch-agnostic.
+GENERIC_PROFILE_SCHEMA = SchemaRoot(
+    generics=[
+        GenericSchema(
+            name="Widget", namespace="Test", attributes=[AttributeSchema(name="color", kind="Text", optional=True)]
+        )
+    ],
+    nodes=[
+        NodeSchema(
+            name="SharedWidget",
+            namespace="Test",
+            branch=BranchSupportType.AGNOSTIC,
+            inherit_from=["TestWidget"],
+            attributes=[AttributeSchema(name="name", kind="Text", unique=True)],
+        )
+    ],
+)
+
+# A profile or an object template sets the description and the tags of a router, but not its unique name.
+ROUTER_SCHEMA = SchemaRoot(
+    nodes=[
+        NodeSchema(
+            name="Router",
+            namespace="Test",
+            generate_template=True,
+            attributes=[
+                AttributeSchema(name="name", kind="Text", unique=True),
+                AttributeSchema(name="description", kind="Text", optional=True),
+            ],
+            relationships=[
+                RelationshipSchema(
+                    name="tags",
+                    peer=InfrahubKind.TAG,
+                    kind=RelationshipKind.GENERIC,
+                    cardinality=RelationshipCardinality.MANY,
+                    optional=True,
+                    identifier="router__tags",
+                )
+            ],
+        )
     ]
 )

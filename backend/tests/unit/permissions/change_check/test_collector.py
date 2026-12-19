@@ -10,7 +10,15 @@ from infrahub.core.changelog.models import (
     RelationshipPeerChangelog,
 )
 from infrahub.core.constants import DiffAction, PermissionAction, RelationshipCardinality, RelationshipKind
-from infrahub.core.ownership.models import NODE_HOLDER, NODE_SOURCES_HOLDER, NODE_TARGET_HOLDER, HolderKey, HolderVertex
+from infrahub.core.ownership.models import (
+    NODE_HOLDER,
+    NODE_SOURCES_HOLDER,
+    NODE_TARGET_HOLDER,
+    NODE_TARGET_SOURCES_HOLDER,
+    HolderKey,
+    HolderList,
+    HolderVertex,
+)
 from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.permissions.change_check.collector import ChangeSetCollector, sent_owner_holders
@@ -333,6 +341,38 @@ def test_source_change_is_an_update_of_the_node_and_not_an_owner_change(collecto
         items=(ItemChange(node_id="device-1", kind=DEVICE, action=PermissionAction.CREATE),),
         created_node_ids=("device-1",),
     )
+
+
+@pytest.mark.parametrize(
+    ("holder", "name"),
+    [
+        pytest.param(NODE_TARGET_SOURCES_HOLDER, "node_metadata__target_sources", id="node"),
+        pytest.param(
+            HolderKey(vertex=HolderVertex.TARGET_SET, holds=HolderList.SOURCES, attribute="description"),
+            "description__target_sources",
+            id="attribute",
+        ),
+    ],
+)
+def test_change_of_given_sources_is_an_update_of_the_profile(
+    collector: ChangeSetCollector, holder: HolderKey, name: str
+) -> None:
+    changelog = NodeChangelog(
+        node_id="profile-1",
+        node_kind=f"Profile{DEVICE}",
+        display_label="profile-1",
+        attributes={name: AttributeChangelog(name=name, kind="List", value='["sync-1"]', value_previous=None)},
+    )
+
+    updated = collector.node_change(
+        changelog=changelog, fields={"node_metadata"}, action=PermissionAction.UPDATE, owner_holders=[holder]
+    )
+    not_sent = collector.node_change(changelog=changelog, fields={"node_metadata"}, action=PermissionAction.UPDATE)
+
+    assert updated == ChangeSet(
+        items=(ItemChange(node_id="profile-1", kind=f"Profile{DEVICE}", action=PermissionAction.UPDATE),)
+    )
+    assert not_sent == ChangeSet()
 
 
 def test_owner_change_of_a_field_names_the_field(collector: ChangeSetCollector) -> None:

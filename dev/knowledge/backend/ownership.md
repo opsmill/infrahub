@@ -1,6 +1,6 @@
 # Owners and Sources of Nodes
 
-> Part of: `dev/knowledge/backend/` | Related: [Database Schema](database-schema.md), [Diff Conflicts](diff-conflicts.md), [Owners and Sources in GraphQL](ownership-graphql.md)
+> Part of: `dev/knowledge/backend/` | Related: [Database Schema](database-schema.md), [Diff Conflicts](diff-conflicts.md), [Owners and Sources in GraphQL](ownership-graphql.md), [Sources that Profiles and Object Templates Give](ownership-given-sources.md)
 
 How Infrahub stores, writes and reads the owners and the sources of a node and of its fields. The code is in
 `backend/infrahub/core/ownership/`.
@@ -15,18 +15,19 @@ names a holder with two values: `vertex` (`HolderVertex`) and `holds` (`HolderLi
 | `NODE` | the `Node` vertex | the node itself | owners, sources |
 | `ATTRIBUTE` | the `Attribute` vertex | `HAS_ATTRIBUTE` | owners, sources |
 | `FIELD_SET` | a `LineageSet` vertex with `identifier` and `direction` | `HAS_LINEAGE_SET` | owners, sources |
-| `TARGET_SET` | a `LineageSet` vertex | `HAS_TARGET_LINEAGE_SET` | owners |
+| `TARGET_SET` | a `LineageSet` vertex | `HAS_TARGET_LINEAGE_SET` | owners, sources |
 
-- `HolderKey` refuses sources on a `TARGET_SET`. It also gives the conversions of a holder: `for_field` and
-  `field_name` between a holder and a field of a kind, `given` and `receiving` between a holder of a node and the
-  holder of a profile or an object template, and `sources` from the owners to the sources of the same vertex.
+- `HolderKey` gives the conversions of a holder: `for_field` and `field_name` between a holder and a field of a kind,
+  `given` and `receiving` between a holder of a node and the holder of a profile or an object template, and `sources`
+  from the owners to the sources of the same vertex.
 - A relationship of a node has no vertex of its own, only each of its links has a `Relationship` vertex. So the
   owners and the sources of the relationship go on a `LineageSet`. The key of the set is the `identifier` and the
   `direction` of the relationship. The owners and the sources of one relationship use the same set. The sources
   belong to the whole relationship, not to each peer.
-- A `TARGET_SET` holds the owners that a profile or an object template gives. Without a key, the owners go to the
-  nodes. With `attribute`, or with `identifier` and `direction`, the owners go to that attribute or relationship of
-  the nodes.
+- A `TARGET_SET` holds the owners and the sources that a profile or an object template gives. Without a key, they go
+  to the nodes. With `attribute`, or with `identifier` and `direction`, they go to that attribute or relationship of
+  the nodes. How a node takes the given sources is in
+  [Sources that Profiles and Object Templates Give](ownership-given-sources.md).
 
 ## Owner State
 
@@ -206,9 +207,10 @@ them. These saves call `OwnershipRepository.write`, not `OwnershipWriter`. When 
 
 The inputs of a mutation and their checks are in [Owners and Sources in GraphQL](ownership-graphql.md).
 
-- A profile that sets the value of an attribute sets its `source` property to the profile
-  (`profiles/node_applier.py`), so the sources of the attribute become the profile alone. When the profile stops
-  giving the value, or a user changes the value, the clear of the `source` property closes all sources.
+- A profile that sets the value of an attribute and gives it no source sets its `source` property to the profile
+  (`profiles/node_applier.py`), so the sources of the attribute become the profile alone. A profile that gives sources
+  writes the whole list ([Sources that Profiles and Object Templates Give](ownership-given-sources.md)). When the
+  profile stops giving the value, or a user changes the value, the clear of the `source` property closes all sources.
 - When the single read of an attribute gives no owner or no source, the save reads the stored list, so that the
   changelog records the list that the write replaces (`_replace_stored_list` in `core/attribute.py`). A clear reads
   it for the owners and the sources, and a new single owner reads it too. A new single source does not read it (see

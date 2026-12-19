@@ -13,6 +13,7 @@ from infrahub.core.ownership.fields import (
     ATTRIBUTE_SOURCES_PROPERTY,
     FIELD_OWNERS_SUFFIX,
     FIELD_SOURCES_SUFFIX,
+    FIELD_TARGET_SOURCES_SUFFIX,
     OWNER_LABEL_SEPARATOR,
     OWNERS_CHANGELOG_KIND,
     deleted_label,
@@ -146,7 +147,7 @@ async def _show_labels_on_branch(
         reference.id: reference.display_label or reference.id for reference in references if not reference.is_deleted
     }
     for change in changes:
-        deleted = deleted_label(is_source=change["name"].endswith(FIELD_SOURCES_SUFFIX))
+        deleted = deleted_label(is_source=change["name"].endswith((FIELD_SOURCES_SUFFIX, FIELD_TARGET_SOURCES_SUFFIX)))
         for key in OWNER_VALUE_KEYS:
             listed_ids = owner_ids_from_value(value=change[key])
             if listed_ids is not None:

@@ -27,6 +27,7 @@ from infrahub.core.query.relationship import (
 from infrahub.core.relationship import Relationship
 from infrahub.core.relationship.constraints.profiles_removal import RelationshipProfileRemovalConstraint
 from infrahub.core.schema import NodeSchema, ProfileSchema
+from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase, retry_db_transaction
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.events import EventMeta
@@ -40,7 +41,7 @@ from infrahub.groups.ancestors import collect_ancestors
 from infrahub.log import get_logger
 from infrahub.permissions import get_global_permission_for_kind
 from infrahub.profiles.data_reader import ProfileDataReader
-from infrahub.profiles.node_applier import NodeProfilesApplier
+from infrahub.profiles.node_applier import NodeProfilesApplier, clear_profile_sources
 from infrahub.profiles.submission import submit_profile_refresh
 from infrahub.utils import log_exception_guard
 
@@ -49,6 +50,8 @@ from .main import run_change_check
 from .profile import PROFILE_PEER_RELATIONSHIP_NAMES
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from graphql import GraphQLResolveInfo
 
     from infrahub.core.branch import Branch
@@ -340,7 +343,9 @@ class RelationshipAdd(Mutation):
                 rel_schema=rel_schema,
                 relationship_modified=relationship_modified,
                 profile_sourced_peers=profile_sourced_peers,
+                profile_ids=_profile_ids(peers=existing_peers.values()),
                 user_id=graphql_context.assigned_user_id,
+                node_changelog=node_changelog,
             )
             _add_profile_changes(node_changelog=node_changelog, profile_changelog=profile_changelog)
 
@@ -458,7 +463,10 @@ class RelationshipRemove(Mutation):
                 rel_schema=rel_schema,
                 relationship_modified=relationship_modified,
                 profile_sourced_peers=profile_sourced_peers,
+                # The removed peers also name the profiles whose list the relationship holds.
+                profile_ids=_profile_ids(peers=existing_peers.values()),
                 user_id=graphql_context.assigned_user_id,
+                node_changelog=node_changelog,
             )
             _add_profile_changes(node_changelog=node_changelog, profile_changelog=profile_changelog)
 
@@ -773,17 +781,21 @@ def _get_group_event_type(
     return group_event_type
 
 
-async def _apply_profiles(node: Node, db: InfrahubDatabase, branch: Branch, user_id: str) -> NodeChangelog | None:
+async def _apply_profiles(
+    node: Node, db: InfrahubDatabase, branch: Branch, user_id: str, profiles_changed: bool
+) -> NodeChangelog | None:
     refreshed_node = await NodeManager.get_one(
         db=db, id=node.get_id(), branch=branch, include_metadata=MetadataOptions.SOURCE, raise_on_error=True
     )
     node_profiles_applier = NodeProfilesApplier(
         db=db, branch=branch, profile_data_reader=ProfileDataReader(db=db, branch=branch)
     )
-    updated_fields = await node_profiles_applier.apply_profiles(node=refreshed_node)
+    updated_fields = await node_profiles_applier.apply_profiles(node=refreshed_node, profiles_changed=profiles_changed)
     if not updated_fields:
         return None
-    await refreshed_node.save(db=db, fields=updated_fields, user_id=user_id)
+    at = Timestamp()
+    await refreshed_node.save(db=db, fields=updated_fields, user_id=user_id, at=at)
+    await node_profiles_applier.store_sources(node=refreshed_node, user_id=user_id, at=at)
     return refreshed_node.node_changelog
 
 
@@ -804,7 +816,9 @@ async def _detach_relationship_from_profiles(
     source: Node,
     rel_schema: RelationshipSchema,
     profile_sourced_peers: list[RelationshipPeerData],
+    profile_ids: set[str],
     user_id: str,
+    node_changelog: NodeChangelog,
 ) -> None:
     """Detach a relationship from its profile by clearing the source from its profile-sourced peers.
 
@@ -820,6 +834,19 @@ async def _detach_relationship_from_profiles(
         rel.load(db=db, data=peer_data)
         rel.clear_source()
         await rel.update(db=db, properties_to_update=["source"], data=peer_data, user_id=user_id)
+    await clear_profile_sources(
+        db=db,
+        branch=branch,
+        node=source,
+        field_name=rel_schema.name,
+        profile_ids=profile_ids,
+        user_id=user_id,
+        changelog=node_changelog,
+    )
+
+
+def _profile_ids(peers: Iterable[RelationshipPeerData]) -> set[str]:
+    return {str(peer.profile_id) for peer in peers if peer.is_from_profile and peer.profile_id}
 
 
 async def _validate_profile_removal(
@@ -883,7 +910,9 @@ async def _update_source_profile_values(
     rel_schema: RelationshipSchema,
     relationship_modified: bool,
     profile_sourced_peers: list[RelationshipPeerData],
+    profile_ids: set[str],
     user_id: str,
+    node_changelog: NodeChangelog,
 ) -> NodeChangelog | None:
     """Keep the profile values of ``source`` in line with a change to one of its relationships.
 
@@ -892,7 +921,9 @@ async def _update_source_profile_values(
     When the relationship is the profiles of ``source``, return the changes that the profiles made to it.
     """
     if relationship_name == "profiles":
-        return await _apply_profiles(node=source, db=db, branch=branch, user_id=user_id)
+        return await _apply_profiles(
+            node=source, db=db, branch=branch, user_id=user_id, profiles_changed=relationship_modified
+        )
     if relationship_modified and rel_schema.support_profiles:
         await _detach_relationship_from_profiles(
             db=db,
@@ -900,6 +931,8 @@ async def _update_source_profile_values(
             source=source,
             rel_schema=rel_schema,
             profile_sourced_peers=profile_sourced_peers,
+            profile_ids=profile_ids,
             user_id=user_id,
+            node_changelog=node_changelog,
         )
     return None

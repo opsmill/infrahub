@@ -9,7 +9,15 @@ import ujson
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.constants.schema import NodeProperty
 
-from .models import NODE_HOLDER, NODE_SOURCES_HOLDER, NODE_TARGET_HOLDER, HolderKey, HolderList, HolderVertex
+from .models import (
+    NODE_HOLDER,
+    NODE_SOURCES_HOLDER,
+    NODE_TARGET_HOLDER,
+    NODE_TARGET_SOURCES_HOLDER,
+    HolderKey,
+    HolderList,
+    HolderVertex,
+)
 
 if TYPE_CHECKING:
     from infrahub.core.schema import MainSchemaTypes
@@ -18,16 +26,19 @@ if TYPE_CHECKING:
 NODE_OWNERS_FIELD = "node_metadata__owners"
 NODE_TARGET_OWNERS_FIELD = "node_metadata__target_owners"
 NODE_SOURCES_FIELD = "node_metadata__sources"
+NODE_TARGET_SOURCES_FIELD = "node_metadata__target_sources"
 NODE_FIELDS = {
     NODE_HOLDER: NODE_OWNERS_FIELD,
     NODE_TARGET_HOLDER: NODE_TARGET_OWNERS_FIELD,
     NODE_SOURCES_HOLDER: NODE_SOURCES_FIELD,
+    NODE_TARGET_SOURCES_HOLDER: NODE_TARGET_SOURCES_FIELD,
 }
 """The reserved field name of each holder that has no field of the node."""
 
 FIELD_OWNERS_SUFFIX = "__owners"
 FIELD_TARGET_OWNERS_SUFFIX = "__target_owners"
 FIELD_SOURCES_SUFFIX = "__sources"
+FIELD_TARGET_SOURCES_SUFFIX = "__target_sources"
 ATTRIBUTE_OWNERS_PROPERTY = "owners"
 """The property that a changelog records the owner list of an attribute under."""
 
@@ -63,7 +74,8 @@ def holder_field_name(holder: HolderKey, field: str | None = None) -> str:
     if holder.is_attribute:
         return str(holder.attribute)
     if field and holder.vertex == HolderVertex.TARGET_SET:
-        return f"{field}{FIELD_TARGET_OWNERS_SUFFIX}"
+        suffix = FIELD_TARGET_SOURCES_SUFFIX if holder.holds == HolderList.SOURCES else FIELD_TARGET_OWNERS_SUFFIX
+        return f"{field}{suffix}"
     if field and holder.vertex == HolderVertex.FIELD_SET:
         return f"{field}{FIELD_SOURCES_SUFFIX if holder.holds == HolderList.SOURCES else FIELD_OWNERS_SUFFIX}"
     raise ValueError(f"The diff has no field name for the {holder.holds.value} of a {holder.vertex.value} holder")
@@ -158,12 +170,15 @@ def field_owners_holder(field_name: str, schema: MainSchemaTypes, schema_branch:
         None when the name is not the reserved name of a field of the kind.
 
     """
-    if field_name.endswith(FIELD_TARGET_OWNERS_SUFFIX):
-        # A profile or an object template gives owners to the fields of the kind that it is for.
-        schema = schema_branch.get(name=schema.name, duplicate=False)
-        return HolderKey.for_field(
-            schema=schema, field_name=field_name.removesuffix(FIELD_TARGET_OWNERS_SUFFIX), given=True
-        )
+    for target_suffix in (FIELD_TARGET_OWNERS_SUFFIX, FIELD_TARGET_SOURCES_SUFFIX):
+        if field_name.endswith(target_suffix):
+            # A profile or an object template gives owners and sources to the fields of the kind that it is for.
+            holder = HolderKey.for_field(
+                schema=schema_branch.get(name=schema.name, duplicate=False),
+                field_name=field_name.removesuffix(target_suffix),
+                given=True,
+            )
+            return holder.sources() if holder and target_suffix == FIELD_TARGET_SOURCES_SUFFIX else holder
     for suffix in (FIELD_OWNERS_SUFFIX, FIELD_SOURCES_SUFFIX):
         if field_name.endswith(suffix):
             holder = HolderKey.for_field(schema=schema, field_name=field_name.removesuffix(suffix))
@@ -177,7 +192,7 @@ def field_owners_holder(field_name: str, schema: MainSchemaTypes, schema_branch:
 def is_owners_field_name(field_name: str) -> bool:
     """Tell if an attribute name of the diff is a reserved name for the owner list or the source list of a holder."""
     return field_name == NODE_SOURCES_FIELD or field_name.endswith(
-        (FIELD_OWNERS_SUFFIX, FIELD_TARGET_OWNERS_SUFFIX, FIELD_SOURCES_SUFFIX)
+        (FIELD_OWNERS_SUFFIX, FIELD_TARGET_OWNERS_SUFFIX, FIELD_SOURCES_SUFFIX, FIELD_TARGET_SOURCES_SUFFIX)
     )
 
 

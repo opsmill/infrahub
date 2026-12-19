@@ -8,12 +8,14 @@ from infrahub.core.ownership.fields import (
     diff_field_name,
     field_owners_holder,
     holder_from_field_name,
+    is_owners_field_name,
     stored_holder_field_name,
 )
 from infrahub.core.ownership.models import (
     NODE_HOLDER,
     NODE_SOURCES_HOLDER,
     NODE_TARGET_HOLDER,
+    NODE_TARGET_SOURCES_HOLDER,
     HolderKey,
     HolderList,
     HolderVertex,
@@ -74,14 +76,24 @@ ROUND_TRIP_TEST_CASES = [
     RoundTripTestCase(name="relationship_target", field_name="tags__target_owners", target=True, field="tags"),
     RoundTripTestCase(name="attribute_target", field_name="name__target_owners", target=True, field="name"),
     RoundTripTestCase(name="relationship_sources", field_name="tags__sources", field="tags", sources=True),
+    RoundTripTestCase(name="node_target_sources", field_name="node_metadata__target_sources", target=True),
+    RoundTripTestCase(
+        name="relationship_target_sources", field_name="tags__target_sources", target=True, field="tags", sources=True
+    ),
+    RoundTripTestCase(
+        name="attribute_target_sources", field_name="name__target_sources", target=True, field="name", sources=True
+    ),
 ]
 
 
 def _holder(test_case: RoundTripTestCase, schema_branch: SchemaBranch) -> HolderKey:
     if test_case.field is None:
-        return {"node": NODE_HOLDER, "node_target": NODE_TARGET_HOLDER, "node_sources": NODE_SOURCES_HOLDER}[
-            test_case.name
-        ]
+        return {
+            "node": NODE_HOLDER,
+            "node_target": NODE_TARGET_HOLDER,
+            "node_sources": NODE_SOURCES_HOLDER,
+            "node_target_sources": NODE_TARGET_SOURCES_HOLDER,
+        }[test_case.name]
     holder = HolderKey.for_field(
         schema=schema_branch.get(name="TestDevice", duplicate=False),
         field_name=test_case.field,
@@ -109,6 +121,7 @@ def test_holder_and_field_name_map_to_each_other(test_case: RoundTripTestCase, s
     field_name = stored_holder_field_name(holder=holder, schema=schema, schema_branch=schema_branch)
     assert field_name == test_case.field_name
     assert _holder_of_name(field_name=field_name, schema=schema, schema_branch=schema_branch) == holder
+    assert is_owners_field_name(field_name=field_name)
 
 
 @pytest.mark.parametrize(

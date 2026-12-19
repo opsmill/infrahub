@@ -27,9 +27,12 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.graphql.mutations import convert_object_type as convert_object_type_mutation
+from infrahub.services import InfrahubServices
+from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from tests.helpers.graphql import graphql
 
 if TYPE_CHECKING:
+    from infrahub.auth.session import AccountSession
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
@@ -252,6 +255,75 @@ async def test_convert_object_type_keeps_the_deleted_owners_of_the_node(
 
     stored = await OwnershipRepository(db=db, branch=default_branch, at=None).read(node_ids=[new_id])
     assert stored[new_id].get(NODE_HOLDER) == StoredOwnerState(owner_ids=owner_ids)
+
+
+async def test_convert_object_type_of_a_node_whose_sources_hold_a_profile(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    schemas_conversion: dict[str, Any],
+    session_admin: AccountSession,
+) -> None:
+    registry.schema.register_schema(schema=SchemaRoot(**schemas_conversion), branch=default_branch.name)
+    default_branch.update_schema_hash()
+    group = await Node.init(db=db, schema=InfrahubKind.ACCOUNTGROUP)
+    await group.new(db=db, name="dc-emea")
+    await group.save(db=db)
+    gql_params = await prepare_graphql_params(
+        db=db,
+        branch=default_branch,
+        account_session=session_admin,
+        service=await InfrahubServices.new(workflow=WorkflowLocalExecution()),
+    )
+
+    async def run_mutation(source: str, variables: dict[str, Any]) -> dict[str, Any]:
+        result = await graphql(
+            schema=gql_params.schema,
+            source=source,
+            context_value=gql_params.context,
+            root_value=None,
+            variable_values=variables,
+        )
+        assert result.errors is None
+        assert result.data
+        return result.data
+
+    profile = await run_mutation(
+        """
+        mutation($group: String!) {
+            ProfileTestconvPerson1Create(
+                data: {profile_name: {value: "gives-sources"}, node_metadata: {target_sources: [{id: $group}]}}
+            ) { object { id } }
+        }
+        """,
+        {"group": group.id},
+    )
+    profile_id = profile["ProfileTestconvPerson1Create"]["object"]["id"]
+    person = await run_mutation(
+        """
+        mutation($profile: String!) {
+            TestconvPerson1Create(data: {name: {value: "Jane"}, profiles: [{id: $profile}]}) { object { id } }
+        }
+        """,
+        {"profile": profile_id},
+    )
+    person_id = person["TestconvPerson1Create"]["object"]["id"]
+    stored = await OwnershipRepository(db=db, branch=default_branch, at=None).read(node_ids=[person_id])
+    assert sorted(stored[person_id].get(NODE_SOURCES_HOLDER).owner_ids or ()) == sorted([group.id, profile_id])
+
+    new_id = await _convert_person(
+        db=db,
+        branch=default_branch,
+        node_id=person_id,
+        fields_mapping={
+            "name": {"source_field": "name"},
+            "age": {"data": {"attribute_value": 30}},
+            "profiles": {"data": {"peers_ids": []}},
+        },
+    )
+
+    stored = await OwnershipRepository(db=db, branch=default_branch, at=None).read(node_ids=[new_id])
+    assert sorted(stored[new_id].get(NODE_SOURCES_HOLDER).owner_ids or ()) == sorted([group.id, profile_id])
 
 
 async def test_convert_object_type_gives_the_owners_of_a_template_copy_as_own_owners(

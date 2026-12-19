@@ -108,16 +108,16 @@ Stores boolean values for Boolean attributes and `IS_PROTECTED` metadata edges. 
 
 ### LineageSet / NoOwner
 
-A `LineageSet` holds the owners that have no `Node` or `Attribute` vertex to start from, and the sources of a
-relationship of a node. `NoOwner` holds no owner: it
+A `LineageSet` holds the owners that have no `Node` or `Attribute` vertex to start from, the sources of a
+relationship of a node, and the sources that a profile or an object template gives. `NoOwner` holds no owner: it
 is the end vertex of every `HAS_OWNER` edge that means "no owner". They have no `IS_PART_OF` edge and no branch data: the edges to and
 from them carry the branch and the time. See [Owners and Sources](ownership.md).
 
 | Vertex | Property | Description |
 |--------|----------|-------------|
-| `LineageSet` | `identifier`, `direction` | The relationship whose owners and sources the set holds, or the relationship that a profile or an object template gives owners to |
-| `LineageSet` | `attribute` | The attribute that a profile or an object template gives owners to |
-| `LineageSet` | none | The owners that a profile or an object template gives to its nodes |
+| `LineageSet` | `identifier`, `direction` | The relationship whose owners and sources the set holds, or the relationship that a profile or an object template gives owners and sources to |
+| `LineageSet` | `attribute` | The attribute that a profile or an object template gives owners and sources to |
+| `LineageSet` | none | The owners and the sources that a profile or an object template gives to its nodes |
 | `NoOwner` | `uuid` | Always `"no-owner"`. One vertex for the whole database |
 
 ## Edges
@@ -147,10 +147,10 @@ Some edge types carry payload properties beyond these (`IS_RESERVED` holds the r
 | `HAS_ATTRIBUTE` | `(:Node)-[:HAS_ATTRIBUTE]->(:Attribute)` | Links Node to Attribute (one per schema-defined attribute) |
 | `HAS_VALUE` | `(:Attribute)-[:HAS_VALUE]->(:AttributeValue)` | Links Attribute to value (exactly one active per branch/time) |
 | `IS_PROTECTED` | `(:Attribute)-[:IS_PROTECTED]->(:Boolean)` | Protection flag for Attribute or Relationship (default: `false`) |
-| `HAS_SOURCE` | `(:Node\|Attribute\|LineageSet\|Relationship)-[:HAS_SOURCE]->(:Node)` | Links a Relationship to its source Node (optional, for provenance). From a `Node`, an `Attribute` or the `LineageSet` of a relationship: one edge for each source |
+| `HAS_SOURCE` | `(:Node\|Attribute\|LineageSet\|Relationship)-[:HAS_SOURCE]->(:Node)` | Links a Relationship to its source Node (optional, for provenance). From a `Node`, an `Attribute` or a `LineageSet`: one edge for each source |
 | `HAS_OWNER` | `(:Node\|Attribute\|LineageSet)-[:HAS_OWNER]->(:Node\|NoOwner)` | Links an Attribute, a Node or a `LineageSet` to an owner Node (optional): one edge for each own owner, or one edge to `NoOwner` when it has no owner and does not inherit owners. A Relationship has no owner |
 | `HAS_LINEAGE_SET` | `(:Node)-[:HAS_LINEAGE_SET]->(:LineageSet)` | Links a Node to the owners and the sources of one of its relationships |
-| `HAS_TARGET_LINEAGE_SET` | `(:Node)-[:HAS_TARGET_LINEAGE_SET]->(:LineageSet)` | Links a profile or an object template to the owners that it gives |
+| `HAS_TARGET_LINEAGE_SET` | `(:Node)-[:HAS_TARGET_LINEAGE_SET]->(:LineageSet)` | Links a profile or an object template to the owners and the sources that it gives |
 | `HAS_OWNER_SOURCE` | `(:Node\|Attribute\|LineageSet)-[:HAS_OWNER_SOURCE]->(:Node)` | The owners of the `Node`, `Attribute` or `LineageSet` are a copy from this object template |
 | `IS_RESERVED` | `(:Node)-[:IS_RESERVED]->(:Attribute)` | Links a resource pool to what it accounts for (see [Resource Pool Reservations](#resource-pool-reservations)) |
 

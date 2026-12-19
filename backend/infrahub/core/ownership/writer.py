@@ -35,6 +35,8 @@ class OwnerStatesWrite:
 
     owner_states: Mapping[HolderKey, StoredOwnerState]
     user_id: str
+    copied: bool = False
+    """The states are the stored lists of another node, so they need no check against the profiles of the new node."""
 
 
 class OwnershipWriter:
@@ -80,7 +82,7 @@ class OwnershipWriter:
         previous = stored[node_id].get(holder) if node_id in stored else INHERIT
         if node_id in stored and _same_state(previous, state):
             return False
-        write_branch = _write_branch(node=node, holder=holder)
+        write_branch = holder_write_branch(node=node, holder=holder)
         await self.repository.write(
             node_id=node_id,
             holder=holder,
@@ -123,7 +125,7 @@ class OwnershipWriter:
             node_id=node.get_id(),
             holder=holder,
             state=state,
-            write_branch=_write_branch(node=node, holder=holder),
+            write_branch=holder_write_branch(node=node, holder=holder),
             at=at,
             user_id=user_id,
         )
@@ -147,22 +149,38 @@ class OwnershipWriter:
             changelog.add_property(name=prop_name, value_current=value, value_previous=value_previous)
             await node.add_changelog_attribute(db=self.repository.db, attribute=changelog)
             return
-        name = stored_holder_field_name(
-            holder=holder,
-            schema=node.get_schema(),
-            schema_branch=self.repository.db.schema.get_schema_branch(name=self.repository.branch.name),
-        )
-        if name is None:
-            return
-        await node.add_changelog_attribute(
+        change = owner_list_change(
             db=self.repository.db,
-            attribute=AttributeChangelog(
-                name=name,
-                kind=OWNERS_CHANGELOG_KIND,
-                value=owner_list_value(owner_ids=state.owner_ids),
-                value_previous=owner_list_value(owner_ids=previous.owner_ids),
-            ),
+            branch=self.repository.branch,
+            node=node,
+            holder=holder,
+            owner_ids=state.owner_ids,
+            previous_owner_ids=previous.owner_ids,
         )
+        if change:
+            await node.add_changelog_attribute(db=self.repository.db, attribute=change)
+
+
+def owner_list_change(
+    db: InfrahubDatabase,
+    branch: Branch,
+    node: Node,
+    holder: HolderKey,
+    owner_ids: tuple[str, ...] | None,
+    previous_owner_ids: tuple[str, ...] | None,
+) -> AttributeChangelog | None:
+    """Return the changelog entry of a list of the node or of a relationship, or None for a holder without a field name."""
+    name = stored_holder_field_name(
+        holder=holder, schema=node.get_schema(), schema_branch=db.schema.get_schema_branch(name=branch.name)
+    )
+    if name is None:
+        return None
+    return AttributeChangelog(
+        name=name,
+        kind=OWNERS_CHANGELOG_KIND,
+        value=owner_list_value(owner_ids=owner_ids),
+        value_previous=owner_list_value(owner_ids=previous_owner_ids),
+    )
 
 
 async def store_owner_states(
@@ -172,16 +190,23 @@ async def store_owner_states(
     owner_states: Mapping[HolderKey, StoredOwnerState],
     user_id: str,
     at: Timestamp | None = None,
+    stored: Mapping[str, StoredNodeOwnership] | None = None,
 ) -> None:
-    """Store owner states on a saved node. Give the transaction and the time of the save."""
+    """Store owner states on a saved node. Give the transaction and the time of the save.
+
+    Args:
+        stored: The states that the node stores, with the states of its attributes. Without it, the call reads them.
+
+    """
     if not owner_states:
         return
     repository = OwnershipRepository(db=db, branch=branch, at=at)
     writer = OwnershipWriter(repository=repository)
     at = Timestamp(at)
-    stored = await repository.read(
-        node_ids=[node.get_id()], attributes=any(holder.is_attribute for holder in owner_states)
-    )
+    if stored is None:
+        stored = await repository.read(
+            node_ids=[node.get_id()], attributes=any(holder.is_attribute for holder in owner_states)
+        )
     source_ids = [
         source_id
         for holder, state in owner_states.items()
@@ -225,7 +250,7 @@ async def copy_owner_changes(db: InfrahubDatabase, changelog: NodeChangelog, nod
         await node.add_changelog_attribute(db=db, attribute=copy)
 
 
-def _write_branch(node: Node, holder: HolderKey) -> Branch:
+def holder_write_branch(node: Node, holder: HolderKey) -> Branch:
     # The owner edges and the source edges of an attribute follow the branch support of the attribute.
     if holder.is_attribute:
         return node.get_attribute(name=str(holder.attribute)).get_branch_based_on_support_type()

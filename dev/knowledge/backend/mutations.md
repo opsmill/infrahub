@@ -151,7 +151,7 @@ A relationship's peers are all-or-nothing with respect to Profile sourcing: eith
 
 `NodeProfilesApplier` then treats such a relationship as user-defined and does not re-apply Profile peers to it.
 
-`NodeProfilesApplier.apply_profiles()` changes the node in memory only, relationships included, and returns the names of the fields it changed. Save the node with those fields: the save writes the Profile values and records them in the node changelog, so they reach the node event.
+`NodeProfilesApplier.apply_profiles()` changes the node in memory only, relationships included, and returns the names of the fields it changed. Save the node with those fields: the save writes the Profile values and records them in the node changelog, so they reach the node event. Then store the lists of sources that it planned, with `store_sources()`, or with `pop_source_states()` and `store_owner_states()`: the save does not write them.
 
 `RelationshipRemove` on a node's `profiles` runs `RelationshipProfileRemovalConstraint` before the transaction, as a node update does: it refuses to remove a Profile that gives the node a required attribute or relationship.
 

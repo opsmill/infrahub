@@ -27,7 +27,7 @@ from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.helpers.graphql import graphql, graphql_query
 from tests.helpers.ownership import SOURCES_FIELD, add_node, create, run
-from tests.helpers.schema.ownership import MIXED_SUPPORT_SCHEMA, OWNERSHIP_SCHEMA
+from tests.helpers.schema.ownership import GENERIC_PROFILE_SCHEMA, MIXED_SUPPORT_SCHEMA, OWNERSHIP_SCHEMA
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -133,6 +133,7 @@ async def sources(
 ) -> dict[str, Node]:
     registry.schema.register_schema(schema=OWNERSHIP_SCHEMA, branch=default_branch_scope_class.name)
     registry.schema.register_schema(schema=MIXED_SUPPORT_SCHEMA, branch=default_branch_scope_class.name)
+    registry.schema.register_schema(schema=GENERIC_PROFILE_SCHEMA, branch=default_branch_scope_class.name)
     default_branch_scope_class.update_schema_hash()
     return {
         "cmdb-sync": await add_node(db=db, kind=InfrahubKind.ACCOUNT, name="cmdb-sync", password="a-password"),
@@ -185,11 +186,68 @@ query($name: String!) {
 }
 """
 
+GIVE_FIELD_SOURCES = """
+mutation($id: String!, $source: String!) {
+    Profile%(kind)sUpdate(
+        data: {id: $id, node_metadata: {target_field_sources: [{field: "%(field)s", sources: [{id: $source}]}]}}
+    ) { ok }
+}
+"""
+
+GIVE_SERIAL_SOURCES = GIVE_FIELD_SOURCES % {"kind": "TestAwareThing", "field": "serial"}
+
+GIVEN_FIELD_SOURCES = """
+query($id: ID!) {
+    Profile%(kind)s(ids: [$id]) {
+        edges { node_metadata { target_field_sources(fields: ["%(field)s"]) { field sources { id } } } }
+    }
+}
+"""
+
+RENAME = """
+mutation($id: String!, $name: String!) {
+    %(kind)sUpdate(data: {id: $id, name: {value: $name}}) { ok }
+}
+"""
+
+FIELD_SOURCES = """
+query($id: ID!) {
+    %(kind)s(ids: [$id]) { edges { node { %(field)s { value sources { id } } } } }
+}
+"""
+
+GIVE_NODE_SOURCES = """
+mutation($id: String!, $source: String!) {
+    Profile%(kind)sUpdate(data: {id: $id, node_metadata: {target_sources: [{id: $source}]}}) { ok }
+}
+"""
+
+CREATE_WITH_PROFILE = """
+mutation($name: String!, $profile: String!) {
+    %(kind)sCreate(data: {name: {value: $name}, profiles: [{id: $profile}]}) { object { id } }
+}
+"""
+
 GROUPS_OF_A_SOURCE = """
 query($source: ID!) {
     CoreAccountGroup(node_metadata__sources__ids: [$source]) { count }
 }
 """
+
+
+@dataclass
+class SharedFieldCase:
+    name: str
+    kind: str
+    """The kind of the node. The profile is of this kind, or of the generic of this kind."""
+    profile_kind: str
+    field: str
+
+
+SHARED_FIELD_CASES = [
+    SharedFieldCase(name="profile_of_the_kind", kind="TestAwareThing", profile_kind="TestAwareThing", field="serial"),
+    SharedFieldCase(name="profile_of_a_generic", kind="TestSharedWidget", profile_kind="TestWidget", field="color"),
+]
 
 
 @dataclass
@@ -332,7 +390,7 @@ class TestNodeSources:
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, Node]
     ) -> None:
         group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="team-default-branch-source")
-        profile = await add_node(db=db, kind="ProfileBuiltinTag", profile_name="profile-of-main", description="given")
+        repository = sources["infra-data"]
         branch = await create_branch(db=db, branch_name="feat-default-branch-source")
 
         await run(
@@ -340,12 +398,12 @@ class TestNodeSources:
             branch=branch,
             query=UPDATE_GROUP
             % {"sources": "name: {value: $name, sources: [{id: $source}]}, node_metadata: {sources: [{id: $source}]}"},
-            variables={"id": group.id, "name": group.name.value, "source": profile.id},
+            variables={"id": group.id, "name": group.name.value, "source": repository.id},
         )
 
         with_source = {
-            "node": {"name": {"sources": [{"id": profile.id}]}},
-            "node_metadata": {"sources": [{"id": profile.id}]},
+            "node": {"name": {"sources": [{"id": repository.id}]}},
+            "node_metadata": {"sources": [{"id": repository.id}]},
         }
         for read_branch in (default_branch_scope_class, branch):
             data = await run(db=db, branch=read_branch, query=GROUP_SOURCES, variables={"id": group.id})
@@ -374,6 +432,163 @@ class TestNodeSources:
             data = await run(db=db, branch=read_branch, query=THING_SERIAL, variables={"id": thing.id})
             assert data["TestAwareThing"]["edges"] == [unchanged]
 
+    async def test_profile_of_a_branch_with_given_sources_is_refused_on_a_shared_attribute(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        sources: dict[str, Node],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        thing = await add_node(db=db, kind="TestAwareThing", name="thing-of-a-branch-profile-list")
+        branch = await create_branch(db=db, branch_name="feat-branch-profile-list")
+        profile = await Node.init(db=db, schema="ProfileTestAwareThing", branch=branch)
+        await profile.new(db=db, profile_name="profile-of-a-branch-list", serial="from-profile")
+        await profile.save(db=db)
+        await run(
+            db=db,
+            branch=branch,
+            query=GIVE_SERIAL_SOURCES,
+            variables={"id": profile.id, "source": sources["infra-data"].id},
+            session=session_admin_scope_class,
+        )
+
+        result = await graphql_query(
+            query=ADD_PROFILE, db=db, branch=branch, variables={"id": thing.id, "profile": profile.id}
+        )
+
+        assert [error.message for error in result.errors or []] == [
+            f"Profile not found on the default branch: {profile.id} at serial.sources"
+        ]
+        unchanged = {
+            "node": {"serial": {"value": None, "is_from_profile": False, "sources": []}, "profiles": {"edges": []}}
+        }
+        for read_branch in (default_branch_scope_class, branch):
+            data = await run(db=db, branch=read_branch, query=THING_SERIAL, variables={"id": thing.id})
+            assert data["TestAwareThing"]["edges"] == [unchanged]
+
+    @pytest.mark.parametrize("case", SHARED_FIELD_CASES, ids=lambda case: case.name)
+    async def test_profile_edit_on_a_branch_refuses_a_branch_only_source_for_a_branch_agnostic_field(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        sources: dict[str, Node],
+        session_admin_scope_class: AccountSession,
+        case: SharedFieldCase,
+    ) -> None:
+        profile = await add_node(
+            db=db, kind=f"Profile{case.profile_kind}", profile_name=f"edit-{case.name}", **{case.field: "given"}
+        )
+        thing_id = await create(
+            db=db,
+            branch=default_branch_scope_class,
+            query=CREATE_WITH_PROFILE % {"kind": case.kind},
+            kind=case.kind,
+            name=f"thing-{case.name}",
+            profile=profile.id,
+        )
+        branch = await create_branch(db=db, branch_name=f"feat-edit-{case.name.replace('_', '-')}")
+        template = await Node.init(db=db, schema="TemplateTestSite", branch=branch)
+        await template.new(db=db, template_name=f"template-{case.name}")
+        await template.save(db=db)
+
+        refused = await graphql_query(
+            query=GIVE_FIELD_SOURCES % {"kind": case.profile_kind, "field": case.field},
+            db=db,
+            branch=branch,
+            variables={"id": profile.id, "source": template.id},
+            service=await InfrahubServices.new(workflow=WorkflowLocalExecution()),
+            account_session=session_admin_scope_class,
+        )
+        await run(db=db, branch=branch, query=RENAME % {"kind": case.kind}, variables={"id": thing_id, "name": "new"})
+
+        assert [error.message for error in refused.errors or []] == [
+            f"Source not found on the default branch: {template.id} at node_metadata.target_field_sources.sources"
+        ]
+        given = await run(
+            db=db,
+            branch=branch,
+            query=GIVEN_FIELD_SOURCES % {"kind": case.profile_kind, "field": case.field},
+            variables={"id": profile.id},
+        )
+        assert given[f"Profile{case.profile_kind}"]["edges"] == [
+            {"node_metadata": {"target_field_sources": [{"field": case.field, "sources": []}]}}
+        ]
+        data = await run(
+            db=db,
+            branch=branch,
+            query=FIELD_SOURCES % {"kind": case.kind, "field": case.field},
+            variables={"id": thing_id},
+        )
+        assert data[case.kind]["edges"] == [{"node": {case.field: {"value": "given", "sources": [{"id": profile.id}]}}}]
+
+    async def test_given_source_deleted_on_the_default_branch_stays_in_the_list_on_a_branch(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        sources: dict[str, Node],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="team-of-a-deleted-given-source")
+        profile = await add_node(
+            db=db, kind="ProfileTestAwareThing", profile_name="profile-of-a-deleted-source", serial="from-profile"
+        )
+        await run(
+            db=db,
+            branch=default_branch_scope_class,
+            query=GIVE_SERIAL_SOURCES,
+            variables={"id": profile.id, "source": group.id},
+            session=session_admin_scope_class,
+        )
+        await group.delete(db=db)
+        things = {
+            name: await add_node(db=db, kind="TestAwareThing", name=f"thing-of-a-deleted-source-{name}")
+            for name in ("main", "branch")
+        }
+        branch = await create_branch(db=db, branch_name="feat-deleted-given-source")
+
+        for write_branch, thing in ((default_branch_scope_class, things["main"]), (branch, things["branch"])):
+            await run(db=db, branch=write_branch, query=ADD_PROFILE, variables={"id": thing.id, "profile": profile.id})
+
+            data = await run(db=db, branch=write_branch, query=THING_SERIAL, variables={"id": thing.id})
+            serial = data["TestAwareThing"]["edges"][0]["node"]["serial"]
+            assert {source["id"] for source in serial["sources"]} == {group.id, profile.id}
+
+    async def test_profile_of_a_branch_gives_a_branch_only_source_to_a_branch_aware_node(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        sources: dict[str, Node],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        thing = await add_node(db=db, kind="TestAwareThing", name="thing-with-branch-only-node-sources")
+        branch = await create_branch(db=db, branch_name="feat-branch-only-node-sources")
+        profile = await Node.init(db=db, schema="ProfileTestAwareThing", branch=branch)
+        await profile.new(db=db, profile_name="profile-for-node-sources")
+        await profile.save(db=db)
+        template = await Node.init(db=db, schema="TemplateTestSite", branch=branch)
+        await template.new(db=db, template_name="template-for-node-sources")
+        await template.save(db=db)
+        await run(
+            db=db,
+            branch=branch,
+            query=GIVE_NODE_SOURCES % {"kind": "TestAwareThing"},
+            variables={"id": profile.id, "source": template.id},
+            session=session_admin_scope_class,
+        )
+
+        await run(
+            db=db,
+            branch=branch,
+            query=ADD_PROFILE,
+            variables={"id": thing.id, "profile": profile.id},
+            session=session_admin_scope_class,
+        )
+
+        _, nodes = await list_nodes(db=db, branch=branch, kind="TestAwareThing", ids=[thing.id])
+        assert {source["id"] for source in nodes[thing.id]["sources"]} == {template.id, profile.id}
+        _, nodes = await list_nodes(db=db, branch=default_branch_scope_class, kind="TestAwareThing", ids=[thing.id])
+        assert nodes[thing.id]["sources"] == []
+
     async def test_create_on_a_branch_refuses_a_branch_only_source_only_for_a_branch_agnostic_node(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, Node]
     ) -> None:
@@ -398,6 +613,62 @@ class TestNodeSources:
             assert data["TestSharedThing"]["edges"] == []
         data = await run(db=db, branch=branch, query=THING_SOURCES % {"kind": "TestAwareThing"}, variables=variables)
         assert data["TestAwareThing"]["edges"] == [{"node": {"name": {"sources": [{"id": tag.id}]}}}]
+
+    async def test_create_on_a_branch_refuses_a_branch_only_profile_list_only_for_a_branch_agnostic_node(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        sources: dict[str, Node],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        branch = await create_branch(db=db, branch_name="feat-create-with-a-profile")
+        profiles: dict[str, Node] = {}
+        for case in SHARED_FIELD_CASES:
+            profile = await Node.init(db=db, schema=f"Profile{case.profile_kind}", branch=branch)
+            await profile.new(db=db, profile_name=f"new-{case.name}", **{case.field: "from-profile"})
+            await profile.save(db=db)
+            await run(
+                db=db,
+                branch=branch,
+                query=GIVE_FIELD_SOURCES % {"kind": case.profile_kind, "field": case.field},
+                variables={"id": profile.id, "source": sources["infra-data"].id},
+                session=session_admin_scope_class,
+            )
+            profiles[case.kind] = profile
+
+        refused = await graphql_query(
+            query=CREATE_WITH_PROFILE % {"kind": "TestSharedWidget"},
+            db=db,
+            branch=branch,
+            variables={"name": "widget-of-a-branch-profile", "profile": profiles["TestSharedWidget"].id},
+        )
+        thing_id = await create(
+            db=db,
+            branch=branch,
+            query=CREATE_WITH_PROFILE % {"kind": "TestAwareThing"},
+            kind="TestAwareThing",
+            name="new-thing-of-a-branch-profile",
+            profile=profiles["TestAwareThing"].id,
+        )
+
+        assert [error.message for error in refused.errors or []] == [
+            f"Profile not found on the default branch: {profiles['TestSharedWidget'].id} at color.sources"
+        ]
+        for read_branch in (default_branch_scope_class, branch):
+            data = await run(
+                db=db,
+                branch=read_branch,
+                query=THING_SOURCES % {"kind": "TestSharedWidget"},
+                variables={"name": "widget-of-a-branch-profile"},
+            )
+            assert data["TestSharedWidget"]["edges"] == []
+        data = await run(db=db, branch=branch, query=THING_SERIAL, variables={"id": thing_id})
+        serial = data["TestAwareThing"]["edges"][0]["node"]["serial"]
+        assert serial["value"] == "from-profile"
+        assert {source["id"] for source in serial["sources"]} == {
+            sources["infra-data"].id,
+            profiles["TestAwareThing"].id,
+        }
 
 
 class TestNodeSourcesPermissions:

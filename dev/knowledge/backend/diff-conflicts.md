@@ -18,9 +18,9 @@ agree. A removed attribute leaves the branch's value edge hanging from nothing, 
 resolution in favor of the branch cannot save it. A conflict on an owner list or a source list is
 attribute-level in the diff, so the same rule applies to it. These lists are the owners of a node
 (`node_metadata__owners`), of an attribute (the `HAS_OWNER` property of the attribute) and of a
-relationship field, the owners that a profile or an object template gives, and the sources of a
-node (`node_metadata__sources`), of an attribute (the `HAS_SOURCE` property of the attribute) and
-of a relationship (`<relationship>__sources`). Each list is a set of edges, so after the rebase the
+relationship field, the owners and the sources that a profile or an object template gives, and
+the sources of a node (`node_metadata__sources`), of an attribute (the `HAS_SOURCE` property of the
+attribute) and of a relationship (`<relationship>__sources`). Each list is a set of edges, so after the rebase the
 branch would also read the owners or the sources that the default branch added. So, in the
 transaction that moves the branch, the rebase first reads the list that the branch stores for each
 of these conflicts, with the mark of a copy from an object template. After the move, it writes that
@@ -53,10 +53,11 @@ owners. The diff shows this holder as an update with the same list at both ends,
 closes the mark on the default branch. Such an update gives no conflict with a change of the list
 on the other branch (`ConflictsEnricher._have_same_value`).
 
-The owners and the sources of a relationship, and the owners that a profile or an object template
-gives to its nodes or to one attribute or relationship, show as an attribute with a reserved name:
-`<relationship>__owners`, `<relationship>__sources`, `node_metadata__target_owners` and
-`<field>__target_owners`. The schema of the diff branch gives
+The owners and the sources of a relationship, and the owners and the sources that a profile or an
+object template gives to its nodes or to one attribute or relationship, show as an attribute with a
+reserved name: `<relationship>__owners`, `<relationship>__sources`, `node_metadata__target_owners`,
+`<field>__target_owners`, `node_metadata__target_sources` and `<field>__target_sources`. The schema of
+the diff branch gives
 the field name from the key of the `LineageSet`, so a set whose field the schema lacks is not in the
 diff. For a change of the base branch on a kind that the schema of the diff branch does not have, for
 example after a kind migration on the base branch, the schema of the base branch gives the name. The merge reads the edges and not the diff, so it still merges that set.

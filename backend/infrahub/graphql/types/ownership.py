@@ -47,6 +47,11 @@ class InfrahubFieldOwnership(ObjectType):
     ownership = Field(InfrahubOwnership, required=True)
 
 
+class InfrahubFieldSources(ObjectType):
+    field = String(required=True)
+    sources = List(NonNull(InfrahubMetadataNode), required=True)
+
+
 class InfrahubFieldPermission(ObjectType):
     field = String(required=True)
     update = Field(BranchRelativePermissionDecision, required=True)
@@ -72,6 +77,7 @@ class InfrahubNodePermissions(ObjectType):
 
 OWNERS_INPUT_DESCRIPTION = "Left out: no change. null: inherit. []: no owner. List: own owners"
 SOURCES_INPUT_DESCRIPTION = "Left out: no change. []: no source. List: own sources. null is refused"
+TARGET_SOURCES_INPUT_DESCRIPTION = "Left out: no change. null or []: gives no source. List: the given sources"
 
 
 class MetadataNodeInput(InputObjectType):
@@ -85,6 +91,13 @@ class MetadataNodeInput(InputObjectType):
 class FieldOwnersInput(InputObjectType):
     field = String(required=True, description="Name of an attribute or a relationship")
     owners = List(NonNull(MetadataNodeInput), description=OWNERS_INPUT_DESCRIPTION)
+
+
+class FieldSourcesInput(InputObjectType):
+    field = String(
+        required=True, description="Name of an attribute or a relationship that the profile or the object template sets"
+    )
+    sources = List(NonNull(MetadataNodeInput), description=TARGET_SOURCES_INPUT_DESCRIPTION)
 
 
 class NodeMetadataInput(InputObjectType):
@@ -101,5 +114,13 @@ class NodeMetadataInput(InputObjectType):
     target_field_owners = List(
         NonNull(FieldOwnersInput),
         description="Profiles and object templates only: the owners given to one field of their nodes",
+    )
+    target_sources = List(
+        NonNull(MetadataNodeInput),
+        description="Profiles and object templates only: the sources given to their nodes. null or []: gives no source",
+    )
+    target_field_sources = List(
+        NonNull(FieldSourcesInput),
+        description="Profiles and object templates only: the sources given to one attribute or relationship of their nodes",
     )
     sources = List(NonNull(MetadataNodeInput), description="Left out: no change. null or []: no sources")

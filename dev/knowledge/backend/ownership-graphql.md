@@ -17,12 +17,31 @@ ID that the holder already stores (`GivenOwners.stored_ids`), so a client can se
 that it read. After the write of the owners or the sources of an attribute, `OwnershipWriter` sets the `owner` or the
 `source` property of the attribute in memory, because the response of the mutation reads them there.
 
+A profile or an object template gives sources with `target_sources` and `target_field_sources` in `node_metadata`
+(`_given_target_sources`). The parser refuses them on another kind. `null` and `[]` give no source. A
+`target_field_sources` entry must name an attribute or a relationship that the profile or the template sets, and it
+can name a field only once. How the nodes take these sources is in
+[Sources that Profiles and Object Templates Give](ownership-given-sources.md).
+
 ## Input Checks
 
 - An owner is an account or an account group (`OWNER_KINDS` in `core/ownership/input.py`). A repository is refused.
 - A source in a `sources` input, of a node or of an attribute, is an account, an account group, a repository, a
   resource pool, a profile or an object template (`NODE_SOURCE_RULE`). The deprecated `source` property of an
   attribute can be a node of any kind, but it must be active (`SOURCE_RULE`).
+- A profile in the `sources` of an attribute also marks its value as set by that profile: the read of the node takes
+  any active source edge to a profile as that mark (`is_from_profile`). A list of the node that holds a profile
+  belongs to that profile, so the next apply of the profiles replaces it. So the create and the update refuse a
+  `sources` list of an attribute or of the node that holds a profile, unless the list is the list that this profile
+  gives in the same write: its given sources and itself (`check_sent_sources` in `profiles/node_applier.py`). For an
+  attribute, that profile must set the value. For the node, it must be the profile of highest priority that gives
+  sources to the node. The error is a `ValidationError` at `<attribute>.sources` or at `node_metadata.sources`. To
+  find a profile among the IDs that are not a profile which gives a list in this write, the check reads their labels
+  with one query. A list without a profile stays: for an attribute, it takes the value over from the profile. The
+  deprecated `source` input has no such check: a profile there marks the value, and if no profile of the node sets
+  the attribute, the profile applier of the next update resets the value to its default.
+- `target_sources` and `target_field_sources` refuse a profile (`GIVEN_SOURCE_RULE`). A given profile in the list of
+  an attribute would mark its value as set by a profile that does not set it.
 - The create and the update of a node check the `owner` property of each attribute before the first write
   (`check_field_owner_kinds`), so a refused owner leaves the node unchanged also outside a transaction. The update
   also checks the `source` property of each attribute before the first write. The update checks only an owner or a
@@ -36,8 +55,20 @@ that it read. After the write of the owners or the sources of an attribute, `Own
   and the save of one attribute read the node on the default branch too. A node that only the branch holds raises
   `ValidationError` with "not found on the default branch". For a source that a profile sets, the error starts with
   "Profile" (`PROFILE_SOURCE_RULE`): the update and the profile refresh on the branch fail until the default branch
-  holds the profile. A create checks the deprecated `source` this way only for a branch-agnostic node, because the
-  default branch does not see a new branch-aware node.
+  holds the profile. `NodeProfilesApplier.apply_profiles` reads on the default branch the profile of each list that
+  it plans for a holder that writes on the global branch, before any write, with `PROFILE_SOURCE_RULE` at the path
+  `<field>.sources` or `node_metadata.sources`. It does not read the given sources there, because the write of the
+  profile checks them. A create checks the deprecated `source` and these lists only for a branch-agnostic node,
+  because the default branch does not see a new branch-aware node. An update checks them also when only the branch
+  holds the node, so a node that a branch creates with a profile that only the branch holds cannot take a new list
+  of that profile on the branch.
+- On a branch, the write of a profile reads on the default branch the `target_sources` and the
+  `target_field_sources` that a node of the profile writes on the global branch: the sources of a field that is
+  branch-agnostic on the kind of the nodes, and all the given sources when that kind is branch-agnostic. For a
+  profile of a generic, the kind of the nodes is each kind that implements the generic. A node that the default
+  branch holds can take the profile, so a source that only the branch holds raises `ValidationError` with "not found
+  on the default branch". The write of an object template has no such check, because only a new node takes the
+  given sources of a template.
 - A link has no owner, so no write checks an `owner` given to a link. The GraphQL schema marks `_relation__owner`
   and `properties { owner }` of a link as deprecated.
 
@@ -45,8 +76,8 @@ that it read. After the write of the owners or the sources of an attribute, `Own
 
 A branch and a repository branch status have no owners and no sources. Their edges keep the `InfrahubNodeMetadata`
 type of the nodes (`STATIC_EDGES_WITH_NODE_METADATA` in `graphql/manager.py`), because a released schema gives it to
-them. So on these edges, `ownership`, `target_ownership` and `target_field_ownership` are always null, and `sources` is
-always empty.
+them. So on these edges, `ownership`, `target_ownership`, `target_field_ownership` and `target_field_sources` are
+always null, and `sources` and `target_sources` are always empty.
 
 The GraphQL `ownership` field of an attribute and of a relationship reads the owners of the field with one data loader
 for the request (`graphql/resolvers/ownership.py`). A relationship of cardinality many gives each edge the reference of
@@ -64,6 +95,10 @@ loader for the request (`StoredOwnershipLoader`). The loader reads the attribute
 attribute. A field without sources, and `ancestors` and `descendants`, give an empty list. The relationship
 resolvers start the read of the sources of the field early with the same rules as for `ownership`.
 
+`target_sources` and `target_field_sources(fields:)` of a profile or an object template read the sources that it
+gives with the same loader. On another kind, `target_sources` is empty and `target_field_sources` is null. `fields`
+refuses a name that is not an attribute or a relationship of the nodes, with an error that names it.
+
 The `sources` of an attribute that a number pool tracks start with the pool, as the deprecated `source` does. The pool
 is not a stored source: the read of the node gives it from the `IS_RESERVED` edge of the pool
 (`MetadataOptions.TRACKING_POOL`), which a selection of `source` or `sources` on the attribute asks for. The
@@ -71,11 +106,6 @@ is not a stored source: the read of the node gives it from the `IS_RESERVED` edg
 stored sources, so they do not show the pool. A client that writes back the `sources` it read stores the pool as a
 source. The pool code does not clear that source, so it stays after the pool releases the number. While the pool
 tracks the value, `sources` lists it once.
-
-A profile in the `sources` of an attribute also marks its value as set by that profile: the read of the node takes
-any active source edge to a profile as that mark (`is_from_profile`). If no profile of the node sets the attribute,
-the profile applier of the next update resets the value to its default. The deprecated `source` input has the same
-effect.
 
 The read of the `owner` property (`NodeListGetAttributeQuery`) gives the own owner of the attribute when it has
 exactly one. It gives nothing when the attribute has several owners, no owner, or a copy from an object template: a
