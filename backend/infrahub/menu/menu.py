@@ -179,12 +179,22 @@ default_menu = [
             MenuItemDefinition(
                 namespace="Builtin",
                 name="Schema",
-                label="Schemas",
+                label="Schema Viewer",
                 path="/schema",
                 icon="mdi:file-code",
                 protected=True,
                 section=MenuSection.INTERNAL,
                 order_weight=2000,
+            ),
+            MenuItemDefinition(
+                namespace="Builtin",
+                name="SchemaChanges",
+                label="Schema Migrations",
+                path="/schema-migrations",
+                icon="mdi:file-clock-outline",
+                protected=True,
+                section=MenuSection.INTERNAL,
+                order_weight=2050,
             ),
             MenuItemDefinition(
                 namespace="Builtin",
