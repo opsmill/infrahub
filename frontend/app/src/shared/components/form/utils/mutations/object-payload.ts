@@ -19,11 +19,11 @@ import {
   isFormFieldValueFromPool,
   isFormFieldValueFromTemplate,
 } from "@/shared/components/form/type";
+import { getAllocatedKind } from "@/shared/components/form/utils/formFieldValueFactory";
 import {
   buildFromPoolPayload,
   buildNumberPoolMutationValue,
 } from "@/shared/components/form/utils/mutations/buildFromPoolMutationValue";
-import { getAllocatedKind } from "@/shared/components/form/utils/updateFormFieldValue";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 import type { MetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";

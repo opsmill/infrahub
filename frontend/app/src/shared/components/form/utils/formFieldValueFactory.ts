@@ -1,9 +1,48 @@
 import { isDeepEqual } from "remeda";
 
-import type { FormAttributeValue, FormFieldValue, PoolValue } from "@/shared/components/form/type";
+import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
+import type {
+  AttributeValueFromPool,
+  FormAttributeValue,
+  FormFieldValue,
+  PoolValue,
+  RelationshipValueFromPool,
+} from "@/shared/components/form/type";
 import { makePoolSource } from "@/shared/components/form/utils/make-pool-source";
 
 import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
+
+export type UserInput = Exclude<
+  FormFieldValue,
+  AttributeValueFromPool | RelationshipValueFromPool
+>["value"];
+
+export interface FormFieldValueFactory {
+  fromUser(input: UserInput): FormFieldValue;
+  fromPool(pool: PoolValue): FormFieldValue;
+  fromDefault(): FormFieldValue;
+  empty(): FormFieldValue;
+}
+
+interface FormFieldValueFactoryParams {
+  currentValue: FormFieldValue | undefined;
+  defaultValue?: FormFieldValue;
+}
+
+export function formFieldValueFactory({
+  currentValue,
+  defaultValue,
+}: FormFieldValueFactoryParams): FormFieldValueFactory {
+  const withCurrentOwners = (nextValue: FormFieldValue): FormFieldValue =>
+    currentValue?.metadata ? { ...nextValue, metadata: currentValue.metadata } : nextValue;
+
+  return {
+    fromUser: (input) => withCurrentOwners(valueFromUser({ input, defaultValue })),
+    fromPool: (pool) => withCurrentOwners(valueFromPool({ pool, currentValue, defaultValue })),
+    fromDefault: () => withCurrentOwners(structuredClone(defaultValue ?? DEFAULT_FORM_FIELD_VALUE)),
+    empty: () => withCurrentOwners(structuredClone(DEFAULT_FORM_FIELD_VALUE)),
+  };
+}
 
 export const getAllocatedKind = (value: FormFieldValue["value"]): string | undefined => {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
@@ -17,56 +56,26 @@ export const getPoolNumber = (value?: FormAttributeValue): number | null => {
   return typeof poolValue.from_pool.number === "number" ? poolValue.from_pool.number : null;
 };
 
-type PickedValue = FormFieldValue["value"] | PoolValue;
-
-interface UpdateFormFieldValueParams {
-  value: PickedValue;
-  currentValue: FormFieldValue | undefined;
+interface ValueFromUserParams {
+  input: UserInput;
   defaultValue?: FormFieldValue;
 }
 
-export function updateFormFieldValue({
-  value,
-  currentValue,
-  defaultValue,
-}: UpdateFormFieldValueParams): FormFieldValue {
-  const nextValue = isPickedPool(value)
-    ? getPoolFieldValue({ pool: value, currentValue, defaultValue })
-    : getPlainFieldValue({ value, defaultValue });
-
-  return withCurrentMetadata(nextValue, currentValue);
-}
-
-function isPickedPool(value: PickedValue): value is PoolValue {
-  return (
-    value !== null && typeof value === "object" && "from_pool" in value && "kind" in value.from_pool
-  );
-}
-
-interface GetPlainFieldValueParams {
-  value: Exclude<PickedValue, PoolValue>;
-  defaultValue?: FormFieldValue;
-}
-
-function getPlainFieldValue({ value, defaultValue }: GetPlainFieldValueParams): FormFieldValue {
-  if (defaultValue && isDeepEqual(value, defaultValue.value as typeof value)) {
+function valueFromUser({ input, defaultValue }: ValueFromUserParams): FormFieldValue {
+  if (defaultValue && isDeepEqual(input, defaultValue.value as UserInput)) {
     return structuredClone(defaultValue);
   }
 
-  return { source: { type: "user" }, value } as FormFieldValue;
+  return { source: { type: "user" }, value: input } as FormFieldValue;
 }
 
-interface GetPoolFieldValueParams {
+interface ValueFromPoolParams {
   pool: PoolValue;
   currentValue?: FormFieldValue;
   defaultValue?: FormFieldValue;
 }
 
-function getPoolFieldValue({
-  pool,
-  currentValue,
-  defaultValue,
-}: GetPoolFieldValueParams): FormFieldValue {
+function valueFromPool({ pool, currentValue, defaultValue }: ValueFromPoolParams): FormFieldValue {
   if (defaultValue && isOriginalAllocation({ pool, defaultValue })) {
     return structuredClone(defaultValue);
   }
@@ -128,12 +137,4 @@ function getNumberToReserve({ currentValue, defaultValue }: GetNumberToReservePa
   }
 
   return getPoolNumber(defaultValue);
-}
-
-function withCurrentMetadata(
-  nextValue: FormFieldValue,
-  currentValue: FormFieldValue | undefined
-): FormFieldValue {
-  if (!currentValue?.metadata) return nextValue;
-  return { ...nextValue, metadata: currentValue.metadata };
 }

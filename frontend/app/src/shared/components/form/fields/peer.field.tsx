@@ -4,9 +4,8 @@ import { LabelFormField } from "@/shared/components/form/fields/common";
 import type {
   DynamicRelationshipFieldProps,
   FormRelationshipValue,
-  PoolValue,
 } from "@/shared/components/form/type";
-import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 import { PeerInput } from "@/shared/components/inputs/peer";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 
@@ -53,15 +52,11 @@ const PeerField = ({
       render={({ field }) => {
         const fieldData: FormRelationshipValue = field.value;
 
-        const onChange = (newValue: Node | PoolValue | null) => {
-          field.onChange(
-            updateFormFieldValue({
-              value: newValue,
-              currentValue: field.value,
-              defaultValue: formattedDefaultValue,
-            })
-          );
-        };
+        const fieldValue = formFieldValueFactory({
+          currentValue: field.value,
+          defaultValue: formattedDefaultValue,
+        });
+        const onChange = (node: Node | null) => field.onChange(fieldValue.fromUser(node));
 
         const value =
           fieldData?.value && !Array.isArray(fieldData.value)

@@ -3,7 +3,7 @@ import { ResetAction } from "@/shared/components/form/fields/common";
 import { PoolBackedField } from "@/shared/components/form/pool-backed-field";
 import type { FormAttributeValue, FormFieldProps } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 import { Input, type InputProps } from "@/shared/components/ui/input";
 
@@ -33,6 +33,7 @@ const InputField = ({
       defaultValue={defaultValue}
       shouldUnregister={shouldUnregister}
       render={({ field }) => {
+        const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
         const fieldData: FormAttributeValue = field.value ?? DEFAULT_FORM_FIELD_VALUE;
 
         // Anything the text input cannot show — a from-pool marker, a list — renders empty
@@ -56,11 +57,7 @@ const InputField = ({
             pool={pool}
             valueTabLabel="Value"
             disabled={props.disabled}
-            onPoolChange={(value) =>
-              field.onChange(
-                updateFormFieldValue({ value, currentValue: field.value, defaultValue })
-              )
-            }
+            onPoolChange={(pool) => field.onChange(fieldValue.fromPool(pool))}
           >
             <FormInput>
               <Input
@@ -68,13 +65,7 @@ const InputField = ({
                 {...props}
                 value={inputValue}
                 onChange={(event) => {
-                  field.onChange(
-                    updateFormFieldValue({
-                      value: event.target.value,
-                      currentValue: field.value,
-                      defaultValue,
-                    })
-                  );
+                  field.onChange(fieldValue.fromUser(event.target.value));
                 }}
                 autoFocus={autoFocus}
               />

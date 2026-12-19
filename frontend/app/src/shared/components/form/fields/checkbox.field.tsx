@@ -3,7 +3,7 @@ import { Checkbox } from "@infrahub/ui";
 import { LabelFormField, ResetAction } from "@/shared/components/form/fields/common";
 import type { FormAttributeValue, FormFieldProps } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 
 export interface CheckboxFieldProps extends FormFieldProps {}
@@ -37,6 +37,7 @@ const CheckboxField = ({
       defaultValue={defaultValue}
       shouldUnregister={shouldUnregister}
       render={({ field }) => {
+        const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
         const fieldData: FormAttributeValue = field.value;
 
         return (
@@ -49,13 +50,7 @@ const CheckboxField = ({
                 isDisabled={disabled}
                 onBlur={field.onBlur}
                 onChange={(isSelected) => {
-                  field.onChange(
-                    updateFormFieldValue({
-                      value: isSelected,
-                      currentValue: field.value,
-                      defaultValue,
-                    })
-                  );
+                  field.onChange(fieldValue.fromUser(isSelected));
                 }}
               />
             </FormInput>

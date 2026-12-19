@@ -5,7 +5,7 @@ import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import { LabelFormField, ResetAction } from "@/shared/components/form/fields/common";
 import type { FormAttributeValue, FormFieldProps } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 
 export interface BooleanFieldProps extends FormFieldProps {}
@@ -41,16 +41,11 @@ const BooleanField = ({
       defaultValue={defaultValue}
       shouldUnregister={shouldUnregister}
       render={({ field }) => {
+        const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
         const fieldData: FormAttributeValue = field.value ?? DEFAULT_FORM_FIELD_VALUE;
         const value = typeof fieldData.value === "boolean" ? fieldData.value : null;
         const updateValue = (nextValue: boolean) => {
-          field.onChange(
-            updateFormFieldValue({
-              value: value === nextValue ? null : nextValue,
-              currentValue: field.value,
-              defaultValue,
-            })
-          );
+          field.onChange(fieldValue.fromUser(value === nextValue ? null : nextValue));
         };
 
         return (

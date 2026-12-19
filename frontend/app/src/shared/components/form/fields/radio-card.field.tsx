@@ -4,7 +4,7 @@ import { Col } from "@/shared/components/container";
 import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import { LabelFormField } from "@/shared/components/form/fields/common";
 import type { FormAttributeValue, FormFieldProps } from "@/shared/components/form/type";
-import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 import { FormField, FormMessage } from "@/shared/components/ui/form";
 
 export interface RadioCardFieldItem {
@@ -34,6 +34,7 @@ export function RadioCardField({
       rules={rules}
       defaultValue={defaultValue}
       render={({ field, fieldState }) => {
+        const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
         const fieldData: FormAttributeValue = field.value ?? DEFAULT_FORM_FIELD_VALUE;
         const selectedItem = items.find((item) => item.value === fieldData.value);
 
@@ -49,13 +50,7 @@ export function RadioCardField({
                 const item = items.find((option) => String(option.value) === value);
                 if (!item) return;
 
-                field.onChange(
-                  updateFormFieldValue({
-                    value: item.value,
-                    currentValue: field.value,
-                    defaultValue,
-                  })
-                );
+                field.onChange(fieldValue.fromUser(item.value));
               }}
             >
               {items.map((item) => (

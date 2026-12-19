@@ -2,7 +2,7 @@ import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import { LabelFormField, ResetAction } from "@/shared/components/form/fields/common";
 import type { DynamicEnumFieldProps, FormAttributeValue } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 import { Enum, type EnumProps } from "@/shared/components/inputs/enum";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 
@@ -32,6 +32,7 @@ const EnumField = ({
       defaultValue={defaultValue}
       shouldUnregister={shouldUnregister}
       render={({ field }) => {
+        const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
         const fieldData: FormAttributeValue = field.value;
 
         return (
@@ -54,13 +55,7 @@ const EnumField = ({
                 isRequired={!!rules?.required}
                 value={fieldData?.value as string | number | null}
                 onChange={(newValue) => {
-                  field.onChange(
-                    updateFormFieldValue({
-                      value: newValue,
-                      currentValue: field.value,
-                      defaultValue,
-                    })
-                  );
+                  field.onChange(fieldValue.fromUser(newValue));
                 }}
               />
             </FormInput>

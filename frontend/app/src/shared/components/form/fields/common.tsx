@@ -14,7 +14,7 @@ import type {
   ProfileSource,
   TemplateSource,
 } from "@/shared/components/form/type";
-import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 import { Badge } from "@/shared/components/ui/badge";
 import { FormLabel } from "@/shared/components/ui/form";
 import type { LabelProps } from "@/shared/components/ui/label";
@@ -152,21 +152,18 @@ interface ResetActionProps {
 }
 
 export const ResetAction = ({ field, defaultValue }: ResetActionProps) => {
+  const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
+  const emptiedByUser = formFieldValueFactory({ currentValue: field.value });
+
   return (
     <div className="flex justify-end">
       <Checkbox
         isSelected={field.value?.source?.type === "user" && field.value?.value === null}
         onChange={(isSelected) => {
           if (isSelected) {
-            return field.onChange(updateFormFieldValue({ value: null, currentValue: field.value }));
+            return field.onChange(emptiedByUser.fromUser(null));
           }
-          return field.onChange(
-            updateFormFieldValue({
-              value: defaultValue.value,
-              currentValue: field.value,
-              defaultValue,
-            })
-          );
+          return field.onChange(fieldValue.fromDefault());
         }}
         className="font-normal text-foreground-muted text-xs"
       >

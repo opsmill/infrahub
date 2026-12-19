@@ -8,7 +8,7 @@ import type {
   FormFieldProps,
 } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 
 export interface SelectFieldProps
@@ -36,6 +36,7 @@ export function SelectField({
       defaultValue={defaultValue}
       shouldUnregister={shouldUnregister}
       render={({ field }) => {
+        const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
         const fieldData: FormAttributeValue = field.value;
         const currentSelected = (fieldData?.value as string | undefined) ?? null;
 
@@ -47,11 +48,7 @@ export function SelectField({
                 value={currentSelected}
                 onChange={(newSelected) => {
                   field.onChange(
-                    updateFormFieldValue({
-                      value: currentSelected === newSelected ? null : newSelected,
-                      currentValue: field.value,
-                      defaultValue,
-                    })
+                    fieldValue.fromUser(currentSelected === newSelected ? null : newSelected)
                   );
                 }}
                 placeholder=""

@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 
-import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import type { FormRelationshipValue } from "@/shared/components/form/type";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 
 import type { NodeFieldsWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
@@ -52,7 +52,8 @@ export const useCommonParentFilter = (
     }
     if (previousParentId.current !== chosenParentId) {
       previousParentId.current = chosenParentId;
-      form.setValue(name, DEFAULT_FORM_FIELD_VALUE, { shouldDirty: true });
+      const fieldValue = formFieldValueFactory({ currentValue: form.getValues(name) });
+      form.setValue(name, fieldValue.empty(), { shouldDirty: true });
     }
   }, [chosenParentId, commonParent, name, form]);
 

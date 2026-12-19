@@ -58,6 +58,7 @@ Form fields wrap react-hook-form's Controller via the `FormField` component.
 ```tsx
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 import { LabelFormField } from "@/shared/components/form/fields/common";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 
 const MyField = ({ name, rules, defaultValue = DEFAULT_FORM_FIELD_VALUE, label, ...props }) => {
   return (
@@ -67,6 +68,7 @@ const MyField = ({ name, rules, defaultValue = DEFAULT_FORM_FIELD_VALUE, label, 
       defaultValue={defaultValue}
       render={({ field }) => {
         const fieldData: FormAttributeValue = field.value;
+        const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
 
         return (
           <div className="space-y-2">
@@ -80,15 +82,7 @@ const MyField = ({ name, rules, defaultValue = DEFAULT_FORM_FIELD_VALUE, label, 
               <Input
                 {...field}
                 value={fieldData?.value ?? ""}
-                onChange={(e) =>
-                  field.onChange(
-                    updateFormFieldValue({
-                      value: e.target.value,
-                      currentValue: field.value,
-                      defaultValue,
-                    })
-                  )
-                }
+                onChange={(e) => field.onChange(fieldValue.fromUser(e.target.value))}
               />
             </FormInput>
 
@@ -107,32 +101,31 @@ const MyField = ({ name, rules, defaultValue = DEFAULT_FORM_FIELD_VALUE, label, 
 2. **LabelFormField** - Renders label with source indicators
 3. **FormInput** - Wrapper for input styling and error states
 4. **FormMessage** - Displays validation errors
-5. **updateFormFieldValue** - Turns the value the user picked into the field value
+5. **formFieldValueFactory** - Gives the next field value for each kind of change
 
 ## Updating Values
 
-Write every new field value with `updateFormFieldValue` from
-`@/shared/components/form/utils/updateFormFieldValue`, the one function for text, numbers, lists,
-nodes and pools:
+Build every new field value with `formFieldValueFactory` from
+`@/shared/components/form/utils/formFieldValueFactory`. Give it the field once, then call the method
+that names the change:
 
 ```tsx
-field.onChange(updateFormFieldValue({ value, currentValue: field.value, defaultValue }));
+const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
+
+field.onChange(fieldValue.fromUser(input));   // the user typed or picked a value, a node or nodes
+field.onChange(fieldValue.fromPool(pool));    // the user picked a pool
+field.onChange(fieldValue.fromDefault());     // back to the default value
+field.onChange(fieldValue.empty());           // nothing set, which is not the user's own choice
 ```
 
-- `value`: what the user typed or picked, a node, or a pool (`{ from_pool: { id, name, kind } }`)
-- `currentValue`: the field value as it is now. It is required, so a call cannot forget it
-- `defaultValue`: the field value the form started from
-
-It returns:
-
-- A copy of the default value when `value` equals it, or when the user picks the pool that
-  allocated the field's value again with the same kind. A reset passes `defaultValue.value`.
-- For a pool picked otherwise, a pending allocation from that pool. A number pool keeps the number
-  staged in the field or held by the node.
-- Otherwise `{ source: { type: "user" }, value }`.
-
-In every case the result keeps the owners and sources of `currentValue` (`metadata`), so changing
-the value never drops them.
+- `currentValue` is the field value as it is now, and `defaultValue` the one the form started from.
+- `fromUser` gives back a copy of the default when the input equals it, so the value keeps its
+  origin, such as a profile. Otherwise the value becomes the user's own.
+- `fromPool` gives back a copy of the default when the pool that allocated the field's value is
+  picked again with the same kind. Otherwise it asks for an allocation from that pool, and a number
+  pool keeps the number staged in the field or held by the node.
+- Every method keeps the owners and sources of `currentValue` (`metadata`), so changing the value
+  never drops them. Write a field value only through these methods, including from `setValue`.
 
 ## Validation Rules
 

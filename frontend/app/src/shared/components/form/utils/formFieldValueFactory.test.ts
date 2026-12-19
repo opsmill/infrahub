@@ -6,7 +6,7 @@ import type {
   FormRelationshipValue,
   PoolValue,
 } from "@/shared/components/form/type";
-import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 
 const NETWORK_TEAM_OWNS: FormMetadataValue = {
   owners: {
@@ -42,7 +42,7 @@ const MANAGEMENT_POOL_SOURCE = {
   defaultAllocatedKind: null,
 } as const;
 
-describe("updateFormFieldValue - typed values", () => {
+describe("formFieldValueFactory - typed values", () => {
   const schemaDefault: FormAttributeValue = { source: { type: "schema" }, value: "core" };
 
   it("marks a typed value as the user's own", () => {
@@ -50,11 +50,9 @@ describe("updateFormFieldValue - typed values", () => {
     const currentValue = schemaDefault;
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: "edge",
-      currentValue,
-      defaultValue: schemaDefault,
-    });
+    const result = formFieldValueFactory({ currentValue, defaultValue: schemaDefault }).fromUser(
+      "edge"
+    );
 
     // THEN
     expect(result).toStrictEqual({ source: { type: "user" }, value: "edge" });
@@ -65,11 +63,9 @@ describe("updateFormFieldValue - typed values", () => {
     const currentValue: FormAttributeValue = { source: { type: "user" }, value: "edge" };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: "core",
-      currentValue,
-      defaultValue: schemaDefault,
-    });
+    const result = formFieldValueFactory({ currentValue, defaultValue: schemaDefault }).fromUser(
+      "core"
+    );
 
     // THEN
     expect(result).toStrictEqual(schemaDefault);
@@ -80,11 +76,9 @@ describe("updateFormFieldValue - typed values", () => {
     const currentValue: FormAttributeValue = { source: { type: "user" }, value: "edge" };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: "core",
-      currentValue,
-      defaultValue: schemaDefault,
-    });
+    const result = formFieldValueFactory({ currentValue, defaultValue: schemaDefault }).fromUser(
+      "core"
+    );
 
     // THEN
     expect(result).not.toBe(schemaDefault);
@@ -95,11 +89,10 @@ describe("updateFormFieldValue - typed values", () => {
     const listDefault: FormAttributeValue = { source: { type: "schema" }, value: ["a", "b"] };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: ["a", "b"],
+    const result = formFieldValueFactory({
       currentValue: listDefault,
       defaultValue: listDefault,
-    });
+    }).fromUser(["a", "b"]);
 
     // THEN
     expect(result).toStrictEqual(listDefault);
@@ -113,11 +106,10 @@ describe("updateFormFieldValue - typed values", () => {
     };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: { id: "site-1", display_label: "atl1", __typename: "LocationSite" },
+    const result = formFieldValueFactory({
       currentValue: nodeDefault,
       defaultValue: nodeDefault,
-    });
+    }).fromUser({ id: "site-1", display_label: "atl1", __typename: "LocationSite" });
 
     // THEN
     expect(result).toStrictEqual(nodeDefault);
@@ -128,7 +120,9 @@ describe("updateFormFieldValue - typed values", () => {
     const currentValue = schemaDefault;
 
     // WHEN
-    const result = updateFormFieldValue({ value: null, currentValue, defaultValue: schemaDefault });
+    const result = formFieldValueFactory({ currentValue, defaultValue: schemaDefault }).fromUser(
+      null
+    );
 
     // THEN
     expect(result).toStrictEqual({ source: { type: "user" }, value: null });
@@ -139,11 +133,10 @@ describe("updateFormFieldValue - typed values", () => {
     const emptyDefault: FormAttributeValue = { source: { type: "schema" }, value: null };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: null,
+    const result = formFieldValueFactory({
       currentValue: { source: { type: "user" }, value: "edge" },
       defaultValue: emptyDefault,
-    });
+    }).fromUser(null);
 
     // THEN
     expect(result).toStrictEqual(emptyDefault);
@@ -154,7 +147,7 @@ describe("updateFormFieldValue - typed values", () => {
     const currentValue: FormAttributeValue = { source: { type: "schema" }, value: null };
 
     // WHEN
-    const result = updateFormFieldValue({ value: null, currentValue });
+    const result = formFieldValueFactory({ currentValue }).fromUser(null);
 
     // THEN
     expect(result).toStrictEqual({ source: { type: "user" }, value: null });
@@ -168,11 +161,10 @@ describe("updateFormFieldValue - typed values", () => {
     };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: profileDefault.value,
+    const result = formFieldValueFactory({
       currentValue: { source: { type: "user" }, value: null },
       defaultValue: profileDefault,
-    });
+    }).fromDefault();
 
     // THEN
     expect(result).toStrictEqual(profileDefault);
@@ -186,11 +178,10 @@ describe("updateFormFieldValue - typed values", () => {
     };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: pendingAllocation.value,
+    const result = formFieldValueFactory({
       currentValue: { source: { type: "user" }, value: null },
       defaultValue: pendingAllocation,
-    });
+    }).fromDefault();
 
     // THEN
     expect(result).toStrictEqual(pendingAllocation);
@@ -212,7 +203,7 @@ describe.each<{ fieldKind: string; original: FormAttributeValue | FormRelationsh
       value: { from_pool: { id: "loopbacks", prefixLength: 24, allocatedKind: "IpamIPAddress" } },
     },
   },
-])("updateFormFieldValue - pool picked on a $fieldKind", ({ original }) => {
+])("formFieldValueFactory - pool picked on a $fieldKind", ({ original }) => {
   it("restores the existing allocation when the original pool is picked again, whatever the new prefix length", () => {
     // GIVEN
     const pool: PoolValue = {
@@ -225,11 +216,10 @@ describe.each<{ fieldKind: string; original: FormAttributeValue | FormRelationsh
     };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: pool,
+    const result = formFieldValueFactory({
       currentValue: original,
       defaultValue: original,
-    });
+    }).fromPool(pool);
 
     // THEN
     expect(result).toStrictEqual(original);
@@ -247,11 +237,10 @@ describe.each<{ fieldKind: string; original: FormAttributeValue | FormRelationsh
     };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: pool,
+    const result = formFieldValueFactory({
       currentValue: original,
       defaultValue: original,
-    });
+    }).fromPool(pool);
 
     // THEN
     expect(result).toStrictEqual(original);
@@ -269,11 +258,10 @@ describe.each<{ fieldKind: string; original: FormAttributeValue | FormRelationsh
     };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: pool,
+    const result = formFieldValueFactory({
       currentValue: original,
       defaultValue: original,
-    });
+    }).fromPool(pool);
 
     // THEN
     expect(result).toStrictEqual({
@@ -289,11 +277,10 @@ describe.each<{ fieldKind: string; original: FormAttributeValue | FormRelationsh
     };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: pool,
+    const result = formFieldValueFactory({
       currentValue: original,
       defaultValue: original,
-    });
+    }).fromPool(pool);
 
     // THEN
     expect(result).toStrictEqual({
@@ -309,11 +296,10 @@ describe.each<{ fieldKind: string; original: FormAttributeValue | FormRelationsh
     };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: pool,
+    const result = formFieldValueFactory({
       currentValue: original,
       defaultValue: original,
-    });
+    }).fromPool(pool);
 
     // THEN
     expect(result).toStrictEqual({
@@ -327,11 +313,10 @@ describe.each<{ fieldKind: string; original: FormAttributeValue | FormRelationsh
     const pool = MANAGEMENT_POOL;
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: pool,
+    const result = formFieldValueFactory({
       currentValue: original,
       defaultValue: original,
-    });
+    }).fromPool(pool);
 
     // THEN
     expect(result).toStrictEqual({
@@ -347,11 +332,10 @@ describe.each<{ fieldKind: string; original: FormAttributeValue | FormRelationsh
     };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: pool,
+    const result = formFieldValueFactory({
       currentValue: original,
       defaultValue: original,
-    });
+    }).fromPool(pool);
 
     // THEN
     expect(result).toStrictEqual({
@@ -373,11 +357,10 @@ describe.each<{ fieldKind: string; original: FormAttributeValue | FormRelationsh
     };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: pool,
+    const result = formFieldValueFactory({
       currentValue: original,
       defaultValue: original,
-    });
+    }).fromPool(pool);
 
     // THEN
     expect(result).toStrictEqual({
@@ -387,7 +370,7 @@ describe.each<{ fieldKind: string; original: FormAttributeValue | FormRelationsh
   });
 });
 
-describe("updateFormFieldValue - number pool picked on a number attribute", () => {
+describe("formFieldValueFactory - number pool picked on a number attribute", () => {
   const loopbackIdsPool: PoolValue = {
     from_pool: { id: "loopback-ids", name: "Loopback ids pool", kind: "CoreNumberPool" },
   };
@@ -410,11 +393,9 @@ describe("updateFormFieldValue - number pool picked on a number attribute", () =
     };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: loopbackIdsPool,
-      currentValue: staged,
-      defaultValue: tracked,
-    });
+    const result = formFieldValueFactory({ currentValue: staged, defaultValue: tracked }).fromPool(
+      loopbackIdsPool
+    );
 
     // THEN
     expect(result).toStrictEqual({
@@ -428,11 +409,9 @@ describe("updateFormFieldValue - number pool picked on a number attribute", () =
     const currentValue = tracked;
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: loopbackIdsPool,
-      currentValue,
-      defaultValue: tracked,
-    });
+    const result = formFieldValueFactory({ currentValue, defaultValue: tracked }).fromPool(
+      loopbackIdsPool
+    );
 
     // THEN
     expect(result).toStrictEqual({
@@ -446,11 +425,10 @@ describe("updateFormFieldValue - number pool picked on a number attribute", () =
     const userValue: FormAttributeValue = { source: { type: "user" }, value: 12 };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: loopbackIdsPool,
+    const result = formFieldValueFactory({
       currentValue: userValue,
       defaultValue: userValue,
-    });
+    }).fromPool(loopbackIdsPool);
 
     // THEN
     expect(result).toStrictEqual({
@@ -464,11 +442,10 @@ describe("updateFormFieldValue - number pool picked on a number attribute", () =
     const schemaDefault: FormAttributeValue = { source: { type: "schema" }, value: 100 };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: loopbackIdsPool,
+    const result = formFieldValueFactory({
       currentValue: schemaDefault,
       defaultValue: schemaDefault,
-    });
+    }).fromPool(loopbackIdsPool);
 
     // THEN
     expect(result).toStrictEqual({
@@ -488,11 +465,9 @@ describe("updateFormFieldValue - number pool picked on a number attribute", () =
     };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: vlanIdsPool,
-      currentValue: staged,
-      defaultValue: tracked,
-    });
+    const result = formFieldValueFactory({ currentValue: staged, defaultValue: tracked }).fromPool(
+      vlanIdsPool
+    );
 
     // THEN
     expect(result).toStrictEqual(tracked);
@@ -504,11 +479,10 @@ describe("updateFormFieldValue - number pool picked on a number attribute", () =
     const userValue: FormAttributeValue = { source: { type: "user" }, value: 12 };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: MANAGEMENT_POOL,
+    const result = formFieldValueFactory({
       currentValue: tracked,
       defaultValue: userValue,
-    });
+    }).fromPool(MANAGEMENT_POOL);
 
     // THEN
     expect(result).toStrictEqual({
@@ -518,7 +492,7 @@ describe("updateFormFieldValue - number pool picked on a number attribute", () =
   });
 });
 
-describe("updateFormFieldValue - owners and sources of the field", () => {
+describe("formFieldValueFactory - owners and sources of the field", () => {
   const schemaDefault: FormAttributeValue = {
     source: { type: "schema" },
     value: "core",
@@ -535,11 +509,9 @@ describe("updateFormFieldValue - owners and sources of the field", () => {
     const currentValue = ownedValue;
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: "core-2",
-      currentValue,
-      defaultValue: schemaDefault,
-    });
+    const result = formFieldValueFactory({ currentValue, defaultValue: schemaDefault }).fromUser(
+      "core-2"
+    );
 
     // THEN
     expect(result).toStrictEqual({
@@ -554,11 +526,9 @@ describe("updateFormFieldValue - owners and sources of the field", () => {
     const currentValue = ownedValue;
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: "core",
-      currentValue,
-      defaultValue: schemaDefault,
-    });
+    const result = formFieldValueFactory({ currentValue, defaultValue: schemaDefault }).fromUser(
+      "core"
+    );
 
     // THEN
     expect(result).toStrictEqual({ ...schemaDefault, metadata: NETWORK_TEAM_OWNS });
@@ -573,11 +543,10 @@ describe("updateFormFieldValue - owners and sources of the field", () => {
     };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: schemaDefault.value,
+    const result = formFieldValueFactory({
       currentValue,
       defaultValue: schemaDefault,
-    });
+    }).fromDefault();
 
     // THEN
     expect(result).toStrictEqual({ ...schemaDefault, metadata: NETWORK_TEAM_OWNS });
@@ -588,7 +557,7 @@ describe("updateFormFieldValue - owners and sources of the field", () => {
     const currentValue = ownedValue;
 
     // WHEN
-    const result = updateFormFieldValue({ value: null, currentValue });
+    const result = formFieldValueFactory({ currentValue }).fromUser(null);
 
     // THEN
     expect(result).toStrictEqual({
@@ -603,11 +572,9 @@ describe("updateFormFieldValue - owners and sources of the field", () => {
     const currentValue = ownedValue;
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: MANAGEMENT_POOL,
-      currentValue,
-      defaultValue: schemaDefault,
-    });
+    const result = formFieldValueFactory({ currentValue, defaultValue: schemaDefault }).fromPool(
+      MANAGEMENT_POOL
+    );
 
     // THEN
     expect(result).toStrictEqual({
@@ -631,11 +598,9 @@ describe("updateFormFieldValue - owners and sources of the field", () => {
     };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: MANAGEMENT_POOL,
-      currentValue,
-      defaultValue: allocated,
-    });
+    const result = formFieldValueFactory({ currentValue, defaultValue: allocated }).fromPool(
+      MANAGEMENT_POOL
+    );
 
     // THEN
     expect(result).toStrictEqual({ ...allocated, metadata: NETWORK_TEAM_OWNS });
@@ -653,11 +618,9 @@ describe("updateFormFieldValue - owners and sources of the field", () => {
     };
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: numberPool,
-      currentValue,
-      defaultValue: currentValue,
-    });
+    const result = formFieldValueFactory({ currentValue, defaultValue: currentValue }).fromPool(
+      numberPool
+    );
 
     // THEN
     expect(result).toStrictEqual({
@@ -677,7 +640,7 @@ describe("updateFormFieldValue - owners and sources of the field", () => {
     const currentValue: FormAttributeValue = { source: { type: "user" }, value: "edge" };
 
     // WHEN
-    const result = updateFormFieldValue({ value: "core-2", currentValue });
+    const result = formFieldValueFactory({ currentValue }).fromUser("core-2");
 
     // THEN
     expect(result).not.toHaveProperty("metadata");
@@ -688,13 +651,84 @@ describe("updateFormFieldValue - owners and sources of the field", () => {
     const currentValue = undefined;
 
     // WHEN
-    const result = updateFormFieldValue({
-      value: "core",
-      currentValue,
-      defaultValue: schemaDefault,
-    });
+    const result = formFieldValueFactory({ currentValue, defaultValue: schemaDefault }).fromUser(
+      "core"
+    );
 
     // THEN
     expect(result).toStrictEqual(schemaDefault);
+  });
+});
+
+describe("formFieldValueFactory - default and empty values", () => {
+  const profileDefault: FormAttributeValue = {
+    source: { type: "profile", id: "edge-profile", kind: "ProfileInfraDevice", label: "Edge" },
+    value: "Edge router",
+  };
+
+  it("gives back a copy of the default, so editing the field never changes the default", () => {
+    // GIVEN
+    const currentValue: FormAttributeValue = { source: { type: "user" }, value: "Core router" };
+
+    // WHEN
+    const result = formFieldValueFactory({
+      currentValue,
+      defaultValue: profileDefault,
+    }).fromDefault();
+
+    // THEN
+    expect(result).not.toBe(profileDefault);
+  });
+
+  it("empties a field that has no default when it goes back to its default", () => {
+    // GIVEN
+    const currentValue: FormAttributeValue = { source: { type: "user" }, value: "Core router" };
+
+    // WHEN
+    const result = formFieldValueFactory({ currentValue }).fromDefault();
+
+    // THEN
+    expect(result).toStrictEqual({ source: null, value: null });
+  });
+
+  it("empties the field without making the empty value the user's choice", () => {
+    // GIVEN
+    const currentValue: FormAttributeValue = { source: { type: "user" }, value: "Core router" };
+
+    // WHEN
+    const result = formFieldValueFactory({ currentValue, defaultValue: profileDefault }).empty();
+
+    // THEN
+    expect(result).toStrictEqual({ source: null, value: null });
+  });
+
+  it("keeps the owners and sources when the field is emptied", () => {
+    // GIVEN
+    const currentValue: FormAttributeValue = {
+      source: { type: "user" },
+      value: "Core router",
+      metadata: NETWORK_TEAM_OWNS,
+    };
+
+    // WHEN
+    const result = formFieldValueFactory({ currentValue }).empty();
+
+    // THEN
+    expect(result).toStrictEqual({ source: null, value: null, metadata: NETWORK_TEAM_OWNS });
+  });
+
+  it("keeps the owners and sources when the field goes back to a missing default", () => {
+    // GIVEN
+    const currentValue: FormAttributeValue = {
+      source: { type: "user" },
+      value: "Core router",
+      metadata: NETWORK_TEAM_OWNS,
+    };
+
+    // WHEN
+    const result = formFieldValueFactory({ currentValue }).fromDefault();
+
+    // THEN
+    expect(result).toStrictEqual({ source: null, value: null, metadata: NETWORK_TEAM_OWNS });
   });
 });
