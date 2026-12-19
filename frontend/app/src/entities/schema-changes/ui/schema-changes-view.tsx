@@ -5,6 +5,7 @@ import { SchemaChangeImpactStatus, SchemaChangeStatus } from "@/shared/api/graph
 import { Col } from "@/shared/components/container";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
+import { RetryNotice } from "@/shared/components/errors/retry-notice";
 import UnauthorizedScreen from "@/shared/components/errors/unauthorized-screen";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { InfiniteScroll } from "@/shared/components/utils/infinite-scroll";
@@ -86,7 +87,7 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
   // The history never lists a failed schema change, nor a history of the merge the staged one, however far it loads.
   const isSelectionLeftOut =
     selected.data?.status === SchemaChangeStatus.FAILED ||
-    (isMergeScope && selected.data?.status === SchemaChangeStatus.STAGED);
+    (isMergeScope && !!selected.data && selected.data.status !== SchemaChangeStatus.APPLIED);
   // A link can select a schema change that the loaded pages do not reach yet; the list loads on to show it, until a page fails.
   const isSelectionToLoad =
     !!schemaChangeId &&
@@ -103,7 +104,7 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
     return <LoadingIndicator message="Loading schema changes..." className="grow p-6" />;
   }
 
-  if (error) {
+  if (error && !data) {
     return (
       <div role="alert" className="flex grow">
         <ErrorScreen
@@ -130,15 +131,15 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
   return (
     // Once the header above scrolls away, the two columns fill the scrolling area and scroll apart.
     <div className="flex shrink-0 flex-col lg:h-full lg:flex-row">
-      {(changes.length > 0 || mainSteps.length > 0 || (isMergeScope && resultOnMain)) && (
+      {(error || changes.length > 0 || mainSteps.length > 0 || (isMergeScope && resultOnMain)) && (
         <aside
           aria-label={`Schema changes of ${branchName}`}
           className="flex max-h-72 shrink-0 flex-col border-b lg:max-h-none lg:w-72 lg:border-r lg:border-b-0 xl:w-80"
         >
           <InfiniteScroll
-            hasNextPage={hasNextPage}
+            hasNextPage={hasNextPage && !error}
             onLoadMore={() => {
-              if (!isFetchingNextPage) fetchNextPage();
+              if (!isFetchingNextPage && !error) fetchNextPage();
             }}
             className="min-h-0 grow"
           >
@@ -164,6 +165,17 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
                 mergeCount={isMergeScope ? count : undefined}
               />
             )}
+            {error && (
+              <RetryNotice
+                message={
+                  query.isFetchNextPageError
+                    ? "Could not load older schema changes."
+                    : "Could not refresh schema changes."
+                }
+                isRetrying={query.isFetching}
+                onRetry={() => (query.isFetchNextPageError ? fetchNextPage() : refetch())}
+              />
+            )}
             {isFetchingNextPage && (
               <div className="flex justify-center pb-3">
                 <Spinner aria-label="Loading older schema changes" />
@@ -182,7 +194,6 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
             branchName={branchName}
             mainBranchName={resultOnMain.mainBranchName}
             here={here}
-            isTitleFocused={false}
           />
         ) : !schemaChangeId ? (
           <NoDataFound

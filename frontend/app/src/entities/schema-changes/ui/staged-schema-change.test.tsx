@@ -10,7 +10,7 @@ import { discardStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/
 import { getMergeApplicationFromApi } from "@/entities/schema-changes/api/get-merge-application-from-api";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
 import { getSchemaChangeOperationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
-import { getSchemaChangeStepMigrationsFromApi } from "@/entities/schema-changes/api/get-schema-change-step-migrations-from-api";
+import { getStagedApplyProgressFromApi } from "@/entities/schema-changes/api/get-schema-change-step-migrations-from-api";
 import { getSchemaChangesFromApi } from "@/entities/schema-changes/api/get-schema-changes-from-api";
 import { getSchemaChangesToMergeFromApi } from "@/entities/schema-changes/api/get-schema-changes-to-merge-from-api";
 import { getStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/get-staged-schema-change-from-api";
@@ -189,7 +189,7 @@ function mockStaged(detail: DetailWire) {
       ),
     ])
   );
-  vi.mocked(getSchemaChangeStepMigrationsFromApi).mockResolvedValue(
+  vi.mocked(getStagedApplyProgressFromApi).mockResolvedValue(
     generateStepMigrationsApiResult(STAGED_ID, "apply-step", [
       generateSchemaChangeMigration({ id: "m-1", status: "APPLIED" }),
       generateSchemaChangeMigration({ id: "m-2", status: "RUNNING" }),
@@ -425,6 +425,22 @@ describe("the staged schema change", () => {
     await expect
       .element(component.getByRole("button", { name: /Remove the attribute legacy_code/ }))
       .toHaveAccessibleName(new RegExp(`${expected}$`));
+  });
+
+  test("reports unknown impact when a planned migration has no object counts", async () => {
+    const step = generateImpactStepWire({
+      migrations: {
+        count: 1,
+        edges: [{ node: generateSchemaChangeMigration({ kind_counts: null }) }],
+      },
+    });
+    mockStaged(
+      stagedDetail({ impact: impactWith({ steps: { count: 1, edges: [{ node: step }] } }) })
+    );
+    const component = await render(<SchemaMigrationsPage />);
+    await expect
+      .element(summaryRows(component))
+      .toMatchTextContent("The data impact could not be fully counted.");
   });
 
   test("lists the operations that would fail first, with the words of what they would do", async () => {

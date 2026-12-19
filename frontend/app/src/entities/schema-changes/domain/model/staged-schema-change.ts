@@ -61,6 +61,7 @@ export type DeletedUnit = (typeof DELETED_UNITS)[number];
 export interface DataEffect {
   /** The nodes that the migrations would change: of each kind, those of the migration that changes the most. */
   changedNodes: number;
+  isLowerBound: boolean;
   deleted: Record<DeletedUnit, number>;
 }
 

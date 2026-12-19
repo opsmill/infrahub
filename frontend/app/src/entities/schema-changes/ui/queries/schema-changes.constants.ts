@@ -2,7 +2,7 @@ export const SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE = 50;
 
 export const SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE = 10;
 
-// How many migration statuses of each operation the list reads to find a failed one: the API's default page.
+// Page size for reading each operation's migration statuses and counts.
 export const SCHEMA_CHANGE_OPERATION_STATUSES_LIMIT = 50;
 
 export const SCHEMA_CHANGE_STEPS_LIMIT = 10;
@@ -17,15 +17,14 @@ export const SCHEMA_CHANGE_FAILING_NODES_LIMIT = 10;
 // The largest page of schema changes the API serves, so a long history and the operation counts of its schema changes load in the fewest requests.
 export const SCHEMA_CHANGES_PAGE_SIZE = 50;
 
-// The largest page of migrations the API serves, so the totals of an impact count every planned migration of a step.
+// The largest migration page the API serves for a staged impact.
 export const SCHEMA_CHANGE_IMPACT_MIGRATIONS_LIMIT = 500;
 
-// The largest page of migrations the API serves, so the progress of an apply counts every migration it runs.
+// The number of migration statuses requested per page of apply progress.
 export const SCHEMA_CHANGE_APPLY_PROGRESS_LIMIT = 500;
 
 // How often a staged schema change is read again while its impact is calculated or it is applied, because no event reports the end.
 export const STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS = 3000;
-
 // The task that a request starts takes a moment to record its work, so the page reads the staged schema change again until it does, for at most this long.
 export const STAGED_SCHEMA_CHANGE_START_TIMEOUT_MS = 60_000;
 

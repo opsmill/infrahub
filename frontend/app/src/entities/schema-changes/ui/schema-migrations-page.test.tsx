@@ -155,7 +155,9 @@ function mockHistory() {
   );
   operationsApiMock.mockImplementation(async ({ schemaChangeId }) =>
     schemaChangeId === "change-2"
-      ? generateOperationsApiResult("change-2", [generateOperationWire({}, MIGRATION_COUNT)])
+      ? generateOperationsApiResult("change-2", [
+          generateOperationWire({}, MIGRATION_COUNT, Array(MIGRATION_COUNT).fill("APPLIED")),
+        ])
       : generateOperationsApiResult("change-1", [])
   );
   operationMigrationsApiMock.mockImplementation(async ({ offset = 0, limit = 0 }) => {
@@ -813,7 +815,8 @@ describe("SchemaMigrationsPage", () => {
         noMigration(3, "d"),
         generateOperationWire(
           { position: 4, operation_type: "ELEMENT_REMOVE", element_name: "legacy_code" },
-          2
+          2,
+          ["APPLIED", "APPLIED"]
         ),
         generateOperationWire({ position: 5 }, 3, ["APPLIED", "FAILED", "CANCELLED"]),
       ])
@@ -1091,14 +1094,27 @@ describe("SchemaMigrationsPage", () => {
     const component = await render(<SchemaMigrationsPage />);
 
     // THEN
-    await expect
-      .element(component.getByText("Could not load the schema changes: The server stopped"))
-      .toBeVisible();
+    await expect.element(component.getByText("Could not load older schema changes.")).toBeVisible();
     await new Promise((resolve) => setTimeout(resolve, HISTORY_RETRY_WAIT_MS));
     const nextPageReads = listApiMock.mock.calls.filter(
       ([{ offset }]) => offset === HISTORY_PAGE_SIZE
     );
     expect(nextPageReads).toHaveLength(1);
+    await expect
+      .element(component.getByRole("complementary", { name: /Schema changes of/ }))
+      .toBeVisible();
+    listApiMock.mockResolvedValueOnce(
+      generateSchemaChangesApiResult([OLDEST], HISTORY_PAGE_SIZE + 1)
+    );
+    await component.getByRole("button", { name: "Retry" }).click();
+    await expect
+      .element(component.getByText("Could not load older schema changes."))
+      .not.toBeInTheDocument();
+    expect(listApiMock.mock.calls.map(([params]) => params.offset)).toEqual([
+      0,
+      HISTORY_PAGE_SIZE,
+      HISTORY_PAGE_SIZE,
+    ]);
   });
 
   test("says that the history never lists a linked failed schema change, instead of loading its place", async () => {

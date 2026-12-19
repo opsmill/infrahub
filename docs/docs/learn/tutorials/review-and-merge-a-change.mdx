@@ -59,7 +59,7 @@ Open the **CI Pipeline** tab and look for **Data Integrity** under **System chec
 
 The pipeline also runs the [pre-merge schema checks](../../proposed-changes/overview.mdx#pre-merge-schema-checks), which check whether the sites meet constraints such as uniqueness. To review those checks, open the **Schema migrations** tab of the Proposed Change and wait until the line under the header no longer reads "Checking the merge into main…". If it reads "The check of the merge into main could not finish", select **Check again**. With only the two new sites and no schema changes on either branch, expect "Merging into main passes".
 
-If a data validation fails, select **View the validations** to list the affected objects. Correct the data, then select **Check again** and wait for the new result.
+If a data validation fails, select **Details** on the data validations row to list the affected objects. Correct the data, then select **Check again** and wait for the new result.
 
 You can also add custom checks for technical or business requirements in your environment. For example, you might check that device names follow a naming convention or that certain devices have connections to two separate network devices.
 

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { StagedSchemaChange } from "@/entities/schema-changes/domain/model/staged-schema-change";
-import { STAGED_WORK_RUNNING_LIMIT_MS } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { getStagedSchemaChangeQueryOptions } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
 import { STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 
@@ -35,7 +34,7 @@ describe("getStagedSchemaChangeQueryOptions", () => {
 
   test("reads the staged schema change again while its impact is calculated", () => {
     // GIVEN
-    vi.useFakeTimers({ now: Date.parse(STARTED_AT) + STAGED_WORK_RUNNING_LIMIT_MS - 1 });
+    vi.useFakeTimers({ now: Date.parse(STARTED_AT) + 1000 });
 
     // WHEN
     const interval = getPollInterval(CALCULATING);
@@ -44,14 +43,29 @@ describe("getStagedSchemaChangeQueryOptions", () => {
     expect(interval).toBe(STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS);
   });
 
-  test("stops reading it once the calculation runs past the limit, as it did not finish", () => {
+  test("stops polling when the calculation is done", () => {
+    expect(getPollInterval({ ...CALCULATING, impact: null })).toBe(false);
+  });
+
+  test("keeps polling a long-running apply", () => {
+    vi.useFakeTimers({ now: Date.parse(STARTED_AT) + 60 * 60 * 1000 });
+    const interval = getPollInterval({
+      ...CALCULATING,
+      impact: null,
+      applies: [{ status: "RUNNING", at: STARTED_AT, updated_at: STARTED_AT, error: null }],
+    });
+    expect(typeof interval).toBe("number");
+  });
+
+  test("keeps polling an hour-old calculation that is still running", () => {
     // GIVEN
-    vi.useFakeTimers({ now: Date.parse(STARTED_AT) + STAGED_WORK_RUNNING_LIMIT_MS });
+    vi.useFakeTimers({ now: Date.parse(STARTED_AT) + 60 * 60 * 1000 });
 
     // WHEN
     const interval = getPollInterval(CALCULATING);
 
     // THEN
-    expect(interval).toBe(false);
+    expect(typeof interval).toBe("number");
+    expect(Number(interval)).toBeGreaterThan(STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS);
   });
 });

@@ -65,12 +65,41 @@ const SCHEMA_CHANGE_STEP_FIELDS = graphql(
   [SCHEMA_CHANGE_MIGRATION_FIELDS, SCHEMA_CHANGE_OPERATION_FIELDS, SCHEMA_CHANGE_VALIDATION_FIELDS]
 );
 
+const IMPACT_STEP_FIELDS = graphql(
+  `
+  fragment SchemaChangeImpactStepFields on InfrahubSchemaChangeStep @_unmask {
+    id
+    status
+    error
+    migrations(limit: $impactMigrationsLimit, offset: $impactMigrationsOffset) {
+      count
+      edges {
+        node {
+          ...SchemaChangeMigrationFields
+        }
+      }
+    }
+    validations(limit: $validationsLimit, offset: $impactValidationsOffset) {
+      count
+      edges {
+        node {
+          ...SchemaChangeValidationFields
+        }
+      }
+    }
+  }
+`,
+  [SCHEMA_CHANGE_MIGRATION_FIELDS, SCHEMA_CHANGE_VALIDATION_FIELDS]
+);
+
 const SCHEMA_CHANGE = graphql(
   `
   query GetSchemaChange(
     $schemaChangeId: String!
     $stepsLimit: Int
     $stepMigrationsLimit: Int
+    $impactMigrationsOffset: Int
+    $impactValidationsOffset: Int
     $impactMigrationsLimit: Int
     $validationsLimit: Int
     $failingNodesLimit: Int
@@ -107,25 +136,7 @@ const SCHEMA_CHANGE = graphql(
               count
               edges {
                 node {
-                  id
-                  status
-                  error
-                  migrations(limit: $impactMigrationsLimit) {
-                    count
-                    edges {
-                      node {
-                        ...SchemaChangeMigrationFields
-                      }
-                    }
-                  }
-                  validations(limit: $validationsLimit) {
-                    count
-                    edges {
-                      node {
-                        ...SchemaChangeValidationFields
-                      }
-                    }
-                  }
+                  ...SchemaChangeImpactStepFields
                 }
               }
             }
@@ -157,12 +168,7 @@ const SCHEMA_CHANGE = graphql(
     }
   }
 `,
-  [
-    SCHEMA_CHANGE_MIGRATION_FIELDS,
-    SCHEMA_CHANGE_OPERATION_FIELDS,
-    SCHEMA_CHANGE_STEP_FIELDS,
-    SCHEMA_CHANGE_VALIDATION_FIELDS,
-  ]
+  [IMPACT_STEP_FIELDS, SCHEMA_CHANGE_OPERATION_FIELDS, SCHEMA_CHANGE_STEP_FIELDS]
 );
 
 export type SchemaChangeResponse = ResultOf<typeof SCHEMA_CHANGE>;
@@ -229,5 +235,38 @@ export function getSchemaChangeStepsFromApi({
       branch: branchName,
       processErrorMessage: () => {},
     },
+  });
+}
+
+const IMPACT_STEPS = graphql(
+  `
+  query GetSchemaChangeImpactSteps(
+    $schemaChangeId: String!
+    $stepsLimit: Int
+    $stepsOffset: Int!
+    $impactMigrationsLimit: Int
+    $impactMigrationsOffset: Int
+    $validationsLimit: Int
+    $impactValidationsOffset: Int
+    $failingNodesLimit: Int
+  ) {
+    InfrahubSchemaChange(ids: [$schemaChangeId], limit: 1) {
+      edges { node { id impact { id calculated_at steps(limit: $stepsLimit, offset: $stepsOffset) {
+        count edges { node { ...SchemaChangeImpactStepFields } }
+      } } } }
+    }
+  }
+`,
+  [IMPACT_STEP_FIELDS]
+);
+
+export function getSchemaChangeImpactStepsFromApi({
+  branchName,
+  ...variables
+}: BranchContextParams & VariablesOf<typeof IMPACT_STEPS>) {
+  return graphqlClient.query({
+    query: IMPACT_STEPS,
+    variables,
+    context: { branch: branchName, processErrorMessage: () => {} },
   });
 }

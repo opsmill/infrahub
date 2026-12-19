@@ -2,7 +2,6 @@ import {
   SchemaChangeApplicationStatus,
   SchemaChangeApplicationType,
   SchemaChangeImpactStatus,
-  SchemaChangeMigrationStatus,
   SchemaChangeStatus,
   SchemaChangeStepStatus,
   SchemaChangeValidationResult,
@@ -92,24 +91,6 @@ export function isStagedStateRunning(state: StagedState): boolean {
   return state === "APPLYING" || state === "CALCULATING";
 }
 
-// The API says that an impact running for longer than 30 minutes did not finish; a running apply is given the same time.
-export const STAGED_WORK_RUNNING_LIMIT_MS = 30 * 60 * 1000;
-
-/**
- * Whether the staged schema change runs an apply or a calculation of its impact that can still end on
- * its own, so the page reads it again; after the limit, the work did not finish and the page stops.
- */
-export function isStagedWorkInProgress(input: StagedStateInput, now: number): boolean {
-  const state = getStagedState(input);
-  const since =
-    state === "APPLYING"
-      ? input.applies.at(-1)?.at
-      : state === "CALCULATING"
-        ? input.impact?.calculated_at
-        : undefined;
-  return since !== undefined && now - Date.parse(since) < STAGED_WORK_RUNNING_LIMIT_MS;
-}
-
 export function getImpactValidations(impact: SchemaChangeImpact): SchemaChangeValidation[] {
   return impact.steps.items.flatMap((step) => step.validations.items);
 }
@@ -152,16 +133,19 @@ export function getDeletedUnit(migrationName: string): DeletedUnit {
 
 /**
  * What planned migrations would do to the data. Several migrations often change the same nodes of
- * a kind, so the changed nodes of a kind are those of the migration that changes the most of them.
+ * a kind, so the largest count for that kind is a lower bound on distinct changed nodes.
  */
 export function getDataEffect(migrations: MigrationCounts[]): DataEffect {
+  let isLowerBound = false;
   const changedByKind = new Map<string, number>();
   const deleted: DataEffect["deleted"] = { object: 0, value: 0, peer: 0 };
 
   for (const migration of migrations) {
+    if (migration.kind_counts === null) isLowerBound = true;
     for (const count of migration.kind_counts ?? []) {
       deleted[getDeletedUnit(migration.migration_name)] += count.deleted_count;
       if (migration.migration_name !== NODE_REMOVE_MIGRATION) {
+        if (count.node_count > 0 && (changedByKind.get(count.kind) ?? 0) > 0) isLowerBound = true;
         changedByKind.set(
           count.kind,
           Math.max(changedByKind.get(count.kind) ?? 0, count.node_count)
@@ -171,17 +155,7 @@ export function getDataEffect(migrations: MigrationCounts[]): DataEffect {
   }
 
   const changedNodes = [...changedByKind.values()].reduce((total, count) => total + count, 0);
-  return { changedNodes, deleted };
-}
-
-/** How many migrations of a running apply ended, out of every migration it runs. */
-export function getApplyProgress(migrations: { count: number; items: SchemaChangeMigration[] }) {
-  return {
-    done: migrations.items.filter(
-      (migration) => migration.status === SchemaChangeMigrationStatus.APPLIED
-    ).length,
-    total: migrations.count,
-  };
+  return { changedNodes, deleted, isLowerBound };
 }
 
 /** The steps of the impact that ran validations, which hold the objects that would fail. */

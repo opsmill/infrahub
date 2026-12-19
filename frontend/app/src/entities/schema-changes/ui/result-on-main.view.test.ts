@@ -142,7 +142,11 @@ describe("getDataEffectText", () => {
 
   test("says what the migrations would change and delete, unit by unit", () => {
     // GIVEN
-    const effect = { changedNodes: 120, deleted: { object: 2, value: 0, peer: 5 } };
+    const effect = {
+      isLowerBound: false,
+      changedNodes: 120,
+      deleted: { object: 2, value: 0, peer: 5 },
+    };
 
     // WHEN
     const text = getDataEffectText(effect, [counted]);
@@ -153,18 +157,26 @@ describe("getDataEffectText", () => {
 
   test("says how many migrations are not counted", () => {
     // GIVEN
-    const effect = { changedNodes: 0, deleted: { object: 0, value: 1, peer: 0 } };
+    const effect = {
+      isLowerBound: false,
+      changedNodes: 0,
+      deleted: { object: 0, value: 1, peer: 0 },
+    };
 
     // WHEN
     const text = getDataEffectText(effect, [counted, { kind_counts: null }, { kind_counts: null }]);
 
     // THEN
-    expect(text).toBe("would delete 1 value · 2 migrations not counted");
+    expect(text).toBe("would delete at least 1 value · 2 migrations not counted");
   });
 
   test("says nothing when the migrations would change nothing and every one is counted", () => {
     // GIVEN
-    const effect = { changedNodes: 0, deleted: { object: 0, value: 0, peer: 0 } };
+    const effect = {
+      isLowerBound: false,
+      changedNodes: 0,
+      deleted: { object: 0, value: 0, peer: 0 },
+    };
 
     // WHEN
     const text = getDataEffectText(effect, [counted]);

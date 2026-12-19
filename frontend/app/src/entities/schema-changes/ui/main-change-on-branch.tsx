@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import React from "react";
 
 import { SchemaChangeStepStatus } from "@/shared/api/graphql/generated/types";
 import { CopyToClipboardButton } from "@/shared/components/buttons/copy-to-clipboard-button";
@@ -47,7 +46,6 @@ interface MainChangeOnBranchProps {
   mainBranchName: string;
   /** "this branch", or "the branch" where the view belongs to a proposed change. */
   here: string;
-  isTitleFocused: boolean;
 }
 
 /**
@@ -61,17 +59,11 @@ export function MainChangeOnBranch({
   branchName,
   mainBranchName,
   here,
-  isTitleFocused,
 }: MainChangeOnBranchProps) {
   const change = step.schema_change;
   const schemaChangeId = change?.id ?? "";
   const detail = useMainChangeDetail(schemaChangeId, mainBranchName);
   const href = useSchemaChangeLink(schemaChangeId, change?.branch ?? mainBranchName);
-  const titleRef = React.useRef<HTMLHeadingElement>(null);
-
-  React.useEffect(() => {
-    if (isTitleFocused) titleRef.current?.focus({ preventScroll: true });
-  }, [isTitleFocused]);
 
   const isChecked = isStepChecked(step);
   const read = step.migrations.items.map(({ migration }) => migration);
@@ -96,9 +88,7 @@ export function MainChangeOnBranch({
               </span>
             )}
             <h2
-              ref={titleRef}
               id="schema-change-title"
-              tabIndex={-1}
               title={step.summary}
               className="@2xl:order-2 order-4 line-clamp-2 min-w-0 grow @2xl:basis-0 basis-full text-pretty break-words font-semibold text-lg leading-7 outline-none"
             >

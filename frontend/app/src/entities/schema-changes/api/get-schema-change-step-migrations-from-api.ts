@@ -63,3 +63,48 @@ export function getSchemaChangeStepMigrationsFromApi({
     },
   });
 }
+
+const APPLY_PROGRESS = graphql(
+  `
+  query GetStagedApplyProgress(
+    $schemaChangeId: String!
+    $stepOffset: Int!
+    $limit: Int
+    $offset: Int
+  ) {
+    InfrahubSchemaChange(ids: [$schemaChangeId], limit: 1) {
+      edges {
+        node {
+          id
+          steps(limit: 1, offset: $stepOffset) {
+            edges {
+              node {
+                id
+                migrations(limit: $limit, offset: $offset) {
+                  count
+                  edges {
+                    node {
+                      status
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`
+);
+
+export function getStagedApplyProgressFromApi({
+  branchName,
+  ...variables
+}: BranchContextParams & VariablesOf<typeof APPLY_PROGRESS>) {
+  return graphqlClient.query({
+    query: APPLY_PROGRESS,
+    variables,
+    context: { branch: branchName, processErrorMessage: () => {} },
+  });
+}

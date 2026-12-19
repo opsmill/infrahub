@@ -29,7 +29,7 @@ describe("getSchemaChangesToMergeFromApi", () => {
     expect(mockQuery.mock.lastCall?.[0].variables).toEqual({
       limit: 20,
       offset: 0,
-      status: ["APPLIED", "RUNNING"],
+      status: ["APPLIED"],
     });
   });
 });

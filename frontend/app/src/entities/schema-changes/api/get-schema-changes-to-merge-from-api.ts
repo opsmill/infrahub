@@ -2,10 +2,7 @@ import { graphql, graphqlClient } from "@/shared/api/graphql/client";
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import type { BranchContextParams } from "@/shared/api/types";
 
-import {
-  LISTED_SCHEMA_CHANGE_STATUSES,
-  SCHEMA_CHANGE_SUMMARY_FIELDS,
-} from "@/entities/schema-changes/api/schema-change-fields-query";
+import { SCHEMA_CHANGE_SUMMARY_FIELDS } from "@/entities/schema-changes/api/schema-change-fields-query";
 
 const SCHEMA_CHANGES_TO_MERGE = graphql(
   `
@@ -23,11 +20,6 @@ const SCHEMA_CHANGES_TO_MERGE = graphql(
   [SCHEMA_CHANGE_SUMMARY_FIELDS]
 );
 
-// A staged schema change applies to its branch only, so a merge never applies it.
-const STATUSES_TO_MERGE = LISTED_SCHEMA_CHANGE_STATUSES.filter(
-  (status) => status !== SchemaChangeStatus.STAGED
-);
-
 export interface GetSchemaChangesToMergeFromApiParams extends BranchContextParams {
   limit: number;
   offset: number;
@@ -41,7 +33,7 @@ export function getSchemaChangesToMergeFromApi({
 }: GetSchemaChangesToMergeFromApiParams) {
   return graphqlClient.query({
     query: SCHEMA_CHANGES_TO_MERGE,
-    variables: { limit, offset, status: STATUSES_TO_MERGE },
+    variables: { limit, offset, status: [SchemaChangeStatus.APPLIED] },
     context: {
       branch: branchName,
       // Failures render in place on the page.

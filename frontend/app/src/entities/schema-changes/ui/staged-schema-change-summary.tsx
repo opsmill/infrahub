@@ -56,6 +56,7 @@ function ApplyProgress({ change, step }: { change: SchemaChangeDetail; step: Sch
     schemaChangeId: change.id,
     stepId: step.id,
     stepOffset: change.steps.items.indexOf(step),
+    updatedAt: step.application.updated_at,
   });
   if (!data || data.total === 0) return null;
 
@@ -367,7 +368,16 @@ function joinClauses(clauses: React.ReactNode[], lastJoin: string): React.ReactN
 /** What applying would do to the data, in one sentence. */
 export function ImpactRow({ impact }: { impact: SchemaChangeImpact }) {
   const failedValidations = countFailedValidations(impact);
-  const { changedNodes, deleted } = getDataEffect(getImpactMigrations(impact));
+  const migrations = getImpactMigrations(impact);
+  const incomplete =
+    impact.steps.items.length < impact.steps.count ||
+    impact.steps.items.some(
+      (step) =>
+        step.migrations.items.length < step.migrations.count ||
+        step.validations.items.length < step.validations.count
+    );
+  const { changedNodes, deleted, isLowerBound } = getDataEffect(migrations);
+  const unknown = incomplete || migrations.some((migration) => migration.kind_counts === null);
   const deletedUnits = DELETED_UNITS.filter((unit) => deleted[unit] > 0);
 
   const clauses: React.ReactNode[] = [];
@@ -381,7 +391,7 @@ export function ImpactRow({ impact }: { impact: SchemaChangeImpact }) {
   if (deletedUnits.length > 0) {
     clauses.push(
       <>
-        delete{" "}
+        delete {unknown ? "at least " : ""}
         {joinClauses(
           deletedUnits.map((unit) => <Count key={unit} count={deleted[unit]} word={unit} />),
           " and "
@@ -392,7 +402,8 @@ export function ImpactRow({ impact }: { impact: SchemaChangeImpact }) {
   if (changedNodes > 0) {
     clauses.push(
       <>
-        change <Count count={changedNodes} word="object" />
+        change {isLowerBound || incomplete ? "at least " : ""}
+        <Count count={changedNodes} word="object" />
       </>
     );
   }
@@ -403,9 +414,16 @@ export function ImpactRow({ impact }: { impact: SchemaChangeImpact }) {
     <SummaryRow icon="mdi:database-edit-outline">
       <span className="text-foreground-muted">
         {clauses.length === 0 ? (
-          "Applying would change no data"
+          unknown ? (
+            "The data impact could not be fully counted."
+          ) : (
+            "Applying would change no data"
+          )
         ) : (
-          <>Applying would {joinClauses(clauses, lastJoin)}</>
+          <>
+            Applying would {joinClauses(clauses, lastJoin)}
+            {unknown && ". Some impact counts are unknown."}
+          </>
         )}
       </span>
     </SummaryRow>

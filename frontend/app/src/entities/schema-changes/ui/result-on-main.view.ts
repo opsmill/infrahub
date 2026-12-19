@@ -101,9 +101,11 @@ export function getOperationOnMainText(
         return { text: `would delete data on ${main}`, className: "text-warning-strong" };
       }
       if (outcome === "WOULD_CHANGE_DATA") {
-        const { changedNodes } = getDataEffect(onMain.migrations.map(({ migration }) => migration));
+        const { changedNodes, isLowerBound } = getDataEffect(
+          onMain.migrations.map(({ migration }) => migration)
+        );
         return {
-          text: `would change ${pluralize(changedNodes, "object")} on ${main}`,
+          text: `would change ${isLowerBound ? "at least " : ""}${pluralize(changedNodes, "object")} on ${main}`,
           className: "text-foreground-muted",
         };
       }
@@ -226,14 +228,17 @@ export function getSectionDetail(count: MergeOutcomeCount): string {
 
 /** What planned migrations would do to the data, in a few words; null when they would change nothing and every one is counted. */
 export function getDataEffectText(
-  { changedNodes, deleted }: DataEffect,
+  { changedNodes, deleted, isLowerBound }: DataEffect,
   migrations: Pick<SchemaChangeMigration, "kind_counts">[]
 ): string | null {
   const uncounted = migrations.filter(({ kind_counts }) => kind_counts === null).length;
   const parts = [
-    changedNodes > 0 && `would change ${pluralize(changedNodes, "object")}`,
+    changedNodes > 0 &&
+      `would change ${isLowerBound ? "at least " : ""}${pluralize(changedNodes, "object")}`,
     ...DELETED_UNITS.map(
-      (unit) => deleted[unit] > 0 && `would delete ${pluralize(deleted[unit], unit)}`
+      (unit) =>
+        deleted[unit] > 0 &&
+        `would delete ${uncounted ? "at least " : ""}${pluralize(deleted[unit], unit)}`
     ),
     uncounted > 0 && `${pluralize(uncounted, "migration")} not counted`,
   ].filter(Boolean);

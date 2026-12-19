@@ -12,6 +12,8 @@ import {
   throwOnGraphQLErrors,
 } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 
+import { readCompleteConnection } from "./read-complete-connection";
+
 export type GetSchemaChangeOperationsParams = GetSchemaChangeOperationsFromApiParams;
 
 export type GetSchemaChangeOperationsResult = Page<SchemaChangeOperationWithMigrationCount>;
@@ -24,5 +26,27 @@ export const getSchemaChangeOperations: GetSchemaChangeOperations = async (param
   const { data, errors } = await getSchemaChangeOperationsFromApi(params);
   throwOnGraphQLErrors(errors);
 
-  return mapToSchemaChangeOperationPage(getSchemaChangeNode(data, params).operations);
+  const operations = getSchemaChangeNode(data, params).operations;
+  const edges = await Promise.all(
+    operations.edges.map(async ({ node }, index) => {
+      const migrations = await readCompleteConnection(
+        node.migrations,
+        async (migrationStatusesOffset) => {
+          const page = await getSchemaChangeOperationsFromApi({
+            ...params,
+            limit: 1,
+            offset: (params.offset ?? 0) + index,
+            migrationStatusesOffset,
+          });
+          throwOnGraphQLErrors(page.errors);
+          const operation = getSchemaChangeNode(page.data, params).operations.edges[0]?.node;
+          if (operation?.position !== node.position)
+            throw new Error("The operation changed while reading its migrations.");
+          return operation.migrations;
+        }
+      );
+      return { node: { ...node, migrations } };
+    })
+  );
+  return mapToSchemaChangeOperationPage({ ...operations, edges });
 };

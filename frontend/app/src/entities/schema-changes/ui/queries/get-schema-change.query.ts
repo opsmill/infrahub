@@ -2,11 +2,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 
-import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
-import {
-  getStagedApplies,
-  isStagedWorkInProgress,
-} from "@/entities/schema-changes/domain/rules/staged-schema-change";
+import { getStagedApplies } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { getSchemaChange } from "@/entities/schema-changes/domain/use-cases/get-schema-change";
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 import {
@@ -16,22 +12,14 @@ import {
   SCHEMA_CHANGE_STEPS_LIMIT,
   SCHEMA_CHANGE_STEPS_PAGE_SIZE,
   SCHEMA_CHANGE_VALIDATIONS_LIMIT,
-  STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS,
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import { useSchemaChangesBranchName } from "@/entities/schema-changes/ui/schema-changes-branch";
+
+import { getStagedWorkPollInterval } from "./staged-poll-interval";
 
 export interface SchemaChangeQueryParams {
   branchName: string;
   schemaChangeId: string;
-}
-
-/** Whether a staged schema change is being applied or its impact calculated, which ends without a page event. */
-export function isStagedSchemaChangeRunning(change: SchemaChangeDetail | undefined): boolean {
-  if (change?.status !== SchemaChangeStatus.STAGED) return false;
-  return isStagedWorkInProgress(
-    { impact: change.impact, applies: getStagedApplies(change.steps.items) },
-    Date.now()
-  );
 }
 
 export function getSchemaChangeQueryOptions({
@@ -52,7 +40,12 @@ export function getSchemaChangeQueryOptions({
         failingNodesLimit: SCHEMA_CHANGE_FAILING_NODES_LIMIT,
       }),
     refetchInterval: ({ state }) =>
-      isStagedSchemaChangeRunning(state.data) ? STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS : false,
+      state.data?.status === SchemaChangeStatus.STAGED
+        ? getStagedWorkPollInterval({
+            impact: state.data.impact,
+            applies: getStagedApplies(state.data.steps.items),
+          })
+        : false,
   });
 }
 
