@@ -12,7 +12,7 @@ import type {
   PoolValue,
 } from "@/shared/components/form/type";
 import { getParentRelationship } from "@/shared/components/form/utils/getParentRelationship";
-import { updateRelationshipFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
 import { RelationshipManyInput } from "@/shared/components/inputs/relationship-many";
 import { RelationshipInput } from "@/shared/components/inputs/relationship-one";
 import { Badge } from "@/shared/components/ui/badge";
@@ -222,12 +222,18 @@ export const GenericRelationshipField = ({
           const fieldData: FormRelationshipValue = field.value ?? DEFAULT_FORM_FIELD_VALUE;
 
           const onChange = (newValue: Node | PoolValue | null) => {
-            field.onChange(updateRelationshipFieldValue(newValue, defaultValue));
+            field.onChange(
+              updateFormFieldValue({ value: newValue, currentValue: field.value, defaultValue })
+            );
           };
 
           const onNodesChange = (nodes: Array<NodeCore>) => {
             field.onChange(
-              updateRelationshipFieldValue(nodes.length > 0 ? nodes : null, defaultValue)
+              updateFormFieldValue({
+                value: nodes.length > 0 ? nodes : null,
+                currentValue: field.value,
+                defaultValue,
+              })
             );
           };
 

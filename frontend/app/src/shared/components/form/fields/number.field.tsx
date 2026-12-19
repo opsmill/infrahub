@@ -5,7 +5,6 @@ import type { DynamicNumberFieldProps, FormAttributeValue } from "@/shared/compo
 import {
   getPoolNumber,
   updateFormFieldValue,
-  updateNumberPoolFieldValue,
 } from "@/shared/components/form/utils/updateFormFieldValue";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 import { Input, type InputProps } from "@/shared/components/ui/input";
@@ -63,7 +62,7 @@ const NumberField = ({
             initialTab={trackedPoolId === null ? "value" : "from-pool"}
             disabled={props.disabled}
             onPoolChange={(value) =>
-              field.onChange(updateNumberPoolFieldValue(value, fieldData, defaultValue))
+              field.onChange(updateFormFieldValue({ value, currentValue: fieldData, defaultValue }))
             }
           >
             <FormInput>
@@ -77,7 +76,13 @@ const NumberField = ({
                 }
                 onChange={(event) => {
                   const value = event.target.valueAsNumber;
-                  field.onChange(updateFormFieldValue(isNaN(value) ? null : value, defaultValue));
+                  field.onChange(
+                    updateFormFieldValue({
+                      value: isNaN(value) ? null : value,
+                      currentValue: field.value,
+                      defaultValue,
+                    })
+                  );
                 }}
                 {...props}
               />

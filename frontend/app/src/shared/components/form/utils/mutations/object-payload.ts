@@ -5,13 +5,14 @@ import {
   getRelationshipManyPayload,
   getRelationshipOnePayload,
 } from "@/shared/api/graphql/relationship-payload";
+import {
+  RELATIONSHIP_BULK_ADD_PREFIX,
+  RELATIONSHIP_BULK_REMOVE_PREFIX,
+} from "@/shared/components/form/constants";
 import type {
-  DynamicFieldProps,
-  FormFieldPool,
   FormFieldValue,
   FormMetadataValue,
   FormOwnersValue,
-  RelationshipFieldType,
   RelationshipValueFromPool,
 } from "@/shared/components/form/type";
 import {
@@ -26,53 +27,54 @@ import { getAllocatedKind } from "@/shared/components/form/utils/updateFormField
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 import type { MetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
+import { getTemplatePoolRelationshipName } from "@/entities/nodes/object/domain/rules/get-template-pool-relationship-name";
 import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
-import type {
-  AttributeSchema,
-  ModelSchema,
-  RelationshipSchema,
-} from "@/entities/schema/domain/model/schema";
+import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
+import type { ModelSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
 
-interface PayloadFieldBase {
+type FormValues = Record<string, FormFieldValue>;
+
+interface PayloadField {
   name: string;
-  defaultValue?: FormFieldValue | null;
-  pool?: FormFieldPool;
+  initialValue?: FormFieldValue;
+  relationship?: RelationshipSchema;
+  isBulkRelationship: boolean;
+  isNumberAttribute: boolean;
+  fromPoolRelationshipName?: string;
 }
 
-interface AttributePayloadField extends PayloadFieldBase {
-  type: Exclude<DynamicFieldProps["type"], RelationshipFieldType> | AttributeSchema["kind"];
-}
-
-interface RelationshipPayloadField extends PayloadFieldBase {
-  type: RelationshipFieldType;
+interface RelationshipPayloadField extends PayloadField {
   relationship: RelationshipSchema;
 }
-
-export type PayloadField = AttributePayloadField | RelationshipPayloadField;
 
 type ObjectPayload = Record<string, unknown>;
 
 const OBJECT_TEMPLATE_RELATIONSHIP = "object_template";
 
-interface GetCreateObjectPayloadParams {
-  fields: Array<PayloadField>;
-  formData: Record<string, FormFieldValue>;
+interface ObjectPayloadParams {
+  objectSchema: ModelSchema;
+  initialValues: Readonly<Partial<FormValues>> | undefined;
+  submittedValues: FormValues;
+}
+
+interface GetCreateObjectPayloadParams extends ObjectPayloadParams {
   objectTemplateId?: string;
 }
 
 export function getCreateObjectPayload({
-  fields,
-  formData,
+  objectSchema,
+  initialValues,
+  submittedValues,
   objectTemplateId,
 }: GetCreateObjectPayloadParams): ObjectPayload {
   const initialPayload = objectTemplateId
     ? { [OBJECT_TEMPLATE_RELATIONSHIP]: getRelationshipOnePayload({ id: objectTemplateId }) }
     : {};
 
-  return fields.reduce<ObjectPayload>((payload, field) => {
-    const fieldData = formData[field.name];
+  return Object.entries(submittedValues).reduce<ObjectPayload>((payload, [name, fieldData]) => {
+    const field = getPayloadField({ objectSchema, initialValues, name });
 
-    if (!fieldData || isFormFieldValueFromTemplate(fieldData)) {
+    if (!field || !fieldData || isFormFieldValueFromTemplate(fieldData)) {
       return payload;
     }
 
@@ -91,7 +93,7 @@ export function getCreateObjectPayload({
     if (
       isRelationshipField(field) &&
       isEmptyRelationshipValue(fieldData.value) &&
-      isEmptyRelationshipValue(field.defaultValue?.value ?? null)
+      isEmptyRelationshipValue(field.initialValue?.value ?? null)
     ) {
       return payload;
     }
@@ -111,15 +113,10 @@ export function getCreateObjectPayload({
 export function getPoolAllocationPayload(params: GetCreateObjectPayloadParams): ObjectPayload {
   const cardinalityByRelationship = new Map<string, RelationshipSchema["cardinality"]>([
     [OBJECT_TEMPLATE_RELATIONSHIP, "one"],
+    ...(params.objectSchema.relationships ?? []).map(
+      ({ name, cardinality }) => [name, cardinality] as const
+    ),
   ]);
-  for (const field of params.fields) {
-    if (isRelationshipField(field)) {
-      cardinalityByRelationship.set(field.name, field.relationship.cardinality);
-    }
-    if (field.pool?.fromPoolRelationshipName) {
-      cardinalityByRelationship.set(field.pool.fromPoolRelationshipName, "one");
-    }
-  }
 
   return R.mapValues(getCreateObjectPayload(params), (value, name) => {
     const cardinality = cardinalityByRelationship.get(name);
@@ -131,23 +128,19 @@ export function getPoolAllocationPayload(params: GetCreateObjectPayloadParams): 
   });
 }
 
-interface GetUpdateObjectPayloadParams {
-  fields: Array<PayloadField>;
-  formData: Record<string, FormFieldValue>;
-}
-
 export function getUpdateObjectPayload({
-  fields,
-  formData,
-}: GetUpdateObjectPayloadParams): ObjectPayload {
-  return fields.reduce<ObjectPayload>((payload, field) => {
-    const fieldData = formData[field.name];
-    if (!fieldData) return payload;
+  objectSchema,
+  initialValues,
+  submittedValues,
+}: ObjectPayloadParams): ObjectPayload {
+  return Object.entries(submittedValues).reduce<ObjectPayload>((payload, [name, fieldData]) => {
+    const field = getPayloadField({ objectSchema, initialValues, name });
+    if (!field || !fieldData) return payload;
 
     const valuePayload = getUpdatedValuePayload({ field, fieldData });
     const metadataPayload = getUpdatedMetadataPayload({
       metadata: fieldData.metadata,
-      defaultMetadata: field.defaultValue?.metadata,
+      defaultMetadata: field.initialValue?.metadata,
     });
     if (R.isEmpty(metadataPayload)) return { ...payload, ...valuePayload };
 
@@ -166,19 +159,19 @@ interface GetUpdatedValuePayloadParams {
 }
 
 function getUpdatedValuePayload({ field, fieldData }: GetUpdatedValuePayloadParams): ObjectPayload {
-  const defaultValue = field.defaultValue;
+  const initialValue = field.initialValue;
 
-  if (defaultValue && R.isDeepEqual(withoutMetadata(fieldData), withoutMetadata(defaultValue))) {
+  if (initialValue && R.isDeepEqual(withoutMetadata(fieldData), withoutMetadata(initialValue))) {
     return {};
   }
 
-  if (defaultValue && isSamePoolAllocation({ field, fieldData, defaultValue })) {
+  if (initialValue && isSamePoolAllocation({ field, fieldData, initialValue })) {
     return {};
   }
 
-  const fromPoolField = field.pool?.fromPoolRelationshipName;
+  const fromPoolField = field.fromPoolRelationshipName;
   const detachFromPool =
-    field.type === "Number" && !fromPoolField && defaultValue?.source?.type === "pool"
+    field.isNumberAttribute && !fromPoolField && initialValue?.source?.type === "pool"
       ? { from_pool: null }
       : {};
 
@@ -202,7 +195,7 @@ function getUpdatedValuePayload({ field, fieldData }: GetUpdatedValuePayloadPara
         ? { [fromPoolField]: getRelationshipOnePayload(null) }
         : {};
 
-      if (isBulkRelationshipField(field)) {
+      if (field.isBulkRelationship) {
         if (Array.isArray(fieldData.value) && !fieldData.value.length) {
           return {};
         }
@@ -276,22 +269,47 @@ function withoutMetadata(fieldValue: FormFieldValue) {
   return R.omit(fieldValue, ["metadata"]);
 }
 
-interface GetFieldsFromSchemaParams {
-  schema: ModelSchema;
-  defaultValues: Record<string, FormFieldValue>;
+interface GetPayloadFieldParams {
+  objectSchema: ModelSchema;
+  initialValues: Readonly<Partial<FormValues>> | undefined;
+  name: string;
 }
 
-/** The fields of a form that builds its own values from the schema, one for each value. */
-export function getFieldsFromSchema({ schema, defaultValues }: GetFieldsFromSchemaParams) {
-  return Object.entries(defaultValues).map(([name, defaultValue]): PayloadField => {
-    const relationship = schema.relationships?.find((field) => field.name === name);
-    if (relationship) {
-      return { name, type: "relationship", relationship, defaultValue };
-    }
+function getPayloadField({
+  objectSchema,
+  initialValues,
+  name,
+}: GetPayloadFieldParams): PayloadField | null {
+  const attribute = objectSchema.attributes?.find((field) => field.name === name);
+  const relationship = objectSchema.relationships?.find((field) => field.name === name);
+  const bulkRelationshipName = getBulkRelationshipName(name);
+  const isBulkRelationship =
+    bulkRelationshipName !== null &&
+    !!objectSchema.relationships?.some((field) => field.name === bulkRelationshipName);
 
-    const attribute = schema.attributes?.find((field) => field.name === name);
-    return { name, type: attribute?.kind ?? "Text", defaultValue };
-  });
+  if (!attribute && !relationship && !isBulkRelationship) return null;
+
+  const isNumberAttribute =
+    attribute?.kind === ATTRIBUTE_KIND.NUMBER && !Array.isArray(attribute.enum);
+  const canUseFromPoolRelationship = relationship !== undefined || isNumberAttribute;
+
+  return {
+    name,
+    initialValue: initialValues?.[name],
+    relationship,
+    isBulkRelationship,
+    isNumberAttribute,
+    fromPoolRelationshipName: canUseFromPoolRelationship
+      ? getTemplatePoolRelationshipName({ schema: objectSchema, fieldName: name })
+      : undefined,
+  };
+}
+
+function getBulkRelationshipName(name: string): string | null {
+  for (const prefix of [RELATIONSHIP_BULK_ADD_PREFIX, RELATIONSHIP_BULK_REMOVE_PREFIX]) {
+    if (name.startsWith(prefix)) return name.slice(prefix.length);
+  }
+  return null;
 }
 
 interface GetPoolPayloadParams {
@@ -304,7 +322,7 @@ function getPoolPayload({ field, fieldData }: GetPoolPayloadParams): ObjectPaylo
     return { [field.name]: getRelationshipOnePayload({ id: fieldData.value.id }) };
   }
 
-  const fromPoolField = field.pool?.fromPoolRelationshipName;
+  const fromPoolField = field.fromPoolRelationshipName;
   if (fromPoolField) {
     // `<rel>_from_resource_pool` peers with the pool itself, so the allocation overrides have no place on it.
     return { [fromPoolField]: getRelationshipOnePayload({ id: fieldData.value.from_pool.id }) };
@@ -347,21 +365,21 @@ function getAttributePayload(value: FormFieldValue["value"]) {
 interface IsSamePoolAllocationParams {
   field: PayloadField;
   fieldData: FormFieldValue;
-  defaultValue: FormFieldValue;
+  initialValue: FormFieldValue;
 }
 
 // Reselecting the pool that already allocated the value changes nothing, unless it asks for another number or kind.
-function isSamePoolAllocation({ field, fieldData, defaultValue }: IsSamePoolAllocationParams) {
+function isSamePoolAllocation({ field, fieldData, initialValue }: IsSamePoolAllocationParams) {
   if (
     fieldData.source?.type !== "pool" ||
-    defaultValue.source?.type !== "pool" ||
-    defaultValue.source.id !== fieldData.source.id
+    initialValue.source?.type !== "pool" ||
+    initialValue.source.id !== fieldData.source.id
   ) {
     return false;
   }
 
-  if (fieldData.source.kind === NUMBER_POOL_KIND && !field.pool?.fromPoolRelationshipName) {
-    return stagedNumber(fieldData.value) === stagedNumber(defaultValue.value);
+  if (fieldData.source.kind === NUMBER_POOL_KIND && !field.fromPoolRelationshipName) {
+    return stagedNumber(fieldData.value) === stagedNumber(initialValue.value);
   }
 
   // Allocation is idempotent on the reservation identifier, but none is sent for the kind, so a
@@ -369,7 +387,7 @@ function isSamePoolAllocation({ field, fieldData, defaultValue }: IsSamePoolAllo
   const requestedKind = isPoolAllocation(fieldData.value)
     ? fieldData.value.from_pool.allocatedKind
     : undefined;
-  return !requestedKind || requestedKind === getAllocatedKind(defaultValue.value);
+  return !requestedKind || requestedKind === getAllocatedKind(initialValue.value);
 }
 
 function stagedNumber(value: FormFieldValue["value"]): number | null {
@@ -384,11 +402,7 @@ function isPoolAllocation(
 }
 
 function isRelationshipField(field: PayloadField): field is RelationshipPayloadField {
-  return field.type === "relationship";
-}
-
-function isBulkRelationshipField(field: PayloadField) {
-  return field.type === "relationship-add" || field.type === "relationship-remove";
+  return field.relationship !== undefined;
 }
 
 function isEmptyRelationshipValue(value: FormFieldValue["value"]) {

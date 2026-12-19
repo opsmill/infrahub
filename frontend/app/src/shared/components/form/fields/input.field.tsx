@@ -3,10 +3,7 @@ import { ResetAction } from "@/shared/components/form/fields/common";
 import { PoolBackedField } from "@/shared/components/form/pool-backed-field";
 import type { FormAttributeValue, FormFieldProps } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import {
-  updateAttributeFieldValue,
-  updateFormFieldValue,
-} from "@/shared/components/form/utils/updateFormFieldValue";
+import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 import { Input, type InputProps } from "@/shared/components/ui/input";
 
@@ -59,7 +56,11 @@ const InputField = ({
             pool={pool}
             valueTabLabel="Value"
             disabled={props.disabled}
-            onPoolChange={(value) => field.onChange(updateAttributeFieldValue(value, defaultValue))}
+            onPoolChange={(value) =>
+              field.onChange(
+                updateFormFieldValue({ value, currentValue: field.value, defaultValue })
+              )
+            }
           >
             <FormInput>
               <Input
@@ -67,7 +68,13 @@ const InputField = ({
                 {...props}
                 value={inputValue}
                 onChange={(event) => {
-                  field.onChange(updateFormFieldValue(event.target.value, defaultValue));
+                  field.onChange(
+                    updateFormFieldValue({
+                      value: event.target.value,
+                      currentValue: field.value,
+                      defaultValue,
+                    })
+                  );
                 }}
                 autoFocus={autoFocus}
               />

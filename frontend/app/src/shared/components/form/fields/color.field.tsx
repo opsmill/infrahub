@@ -48,7 +48,13 @@ const ColorField = ({
                 {...field}
                 value={fieldData?.value}
                 onChange={(newValue: string) => {
-                  field.onChange(updateFormFieldValue(newValue, defaultValue));
+                  field.onChange(
+                    updateFormFieldValue({
+                      value: newValue,
+                      currentValue: field.value,
+                      defaultValue,
+                    })
+                  );
                 }}
                 {...props}
               />

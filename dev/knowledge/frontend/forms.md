@@ -58,9 +58,17 @@ hierarchy when its peer accepts the parent node's kind.
 
 Without `onSubmit`, `NodeForm` creates the node and shows a success toast. On that path, submitting a
 form with no values and no profiles does nothing, unless every attribute and relationship of the
-schema is read-only. With `onSubmit`, `NodeForm` calls it with the values, the field entries, and the
-profiles; the edit form uses this to send an update with only the fields that differ from their
-defaults (`entities/nodes/object/ui/object-edit/object-item-edit-paginated.tsx`).
+schema is read-only. With `onSubmit`, `NodeForm` calls it with the submitted values, the values the
+form started from, and the profiles; the edit form uses this to send an update with only the fields
+that differ from their starting values
+(`entities/nodes/object/ui/object-edit/object-item-edit-paginated.tsx`).
+
+The payload builders in `shared/components/form/utils/mutations/object-payload.ts` take the schema,
+the starting values and the submitted values. They read each field's type and cardinality from the
+schema by the field's name, so a form that renders its own fields can use them as well. They send
+only the values whose name is an attribute or a relationship of the schema, or a bulk add or remove
+key, so a form can keep other values beside them, such as the file that `CoreFileForm` uploads. A
+field missing from the submitted values is left unchanged.
 
 ## Open a form in a side panel
 
@@ -92,11 +100,12 @@ such as the proposed change creation page, has no guard.
 
 ## Submit and report errors
 
-`Form` validates the fields, then calls `onSubmit` with the values and waits for its promise.
-`FormSubmit` shows a pending state while validation or that promise runs.
+`Form` validates the fields, then calls `onSubmit` with the values and `{ initialValues }`, the values
+the form started from, and waits for its promise. `FormSubmit` shows a pending state while validation
+or that promise runs.
 
 - When the promise resolves, `Form` makes the submitted values the new defaults, so the form no
-  longer has unsaved changes. Errors the handler set stay.
+  longer has unsaved changes and the next submit starts from them. Errors the handler set stay.
 - When the promise rejects, `Form` logs the error and keeps the values unsaved, so the user can retry.
   The handler reports the failure itself.
 

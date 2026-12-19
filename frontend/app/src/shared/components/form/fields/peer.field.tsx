@@ -6,7 +6,7 @@ import type {
   FormRelationshipValue,
   PoolValue,
 } from "@/shared/components/form/type";
-import { updateRelationshipFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
 import { PeerInput } from "@/shared/components/inputs/peer";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 
@@ -54,7 +54,13 @@ const PeerField = ({
         const fieldData: FormRelationshipValue = field.value;
 
         const onChange = (newValue: Node | PoolValue | null) => {
-          field.onChange(updateRelationshipFieldValue(newValue, formattedDefaultValue));
+          field.onChange(
+            updateFormFieldValue({
+              value: newValue,
+              currentValue: field.value,
+              defaultValue: formattedDefaultValue,
+            })
+          );
         };
 
         const value =

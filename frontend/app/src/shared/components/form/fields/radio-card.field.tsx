@@ -49,7 +49,13 @@ export function RadioCardField({
                 const item = items.find((option) => String(option.value) === value);
                 if (!item) return;
 
-                field.onChange(updateFormFieldValue(item.value, defaultValue));
+                field.onChange(
+                  updateFormFieldValue({
+                    value: item.value,
+                    currentValue: field.value,
+                    defaultValue,
+                  })
+                );
               }}
             >
               {items.map((item) => (

@@ -37,7 +37,9 @@ const DatetimeField = ({
 
         const handleChange = (newDate: Date | null) => {
           const newDateValue = newDate ? formatISO(newDate) : null;
-          field.onChange(updateFormFieldValue(newDateValue, defaultValue));
+          field.onChange(
+            updateFormFieldValue({ value: newDateValue, currentValue: field.value, defaultValue })
+          );
         };
 
         return (

@@ -56,7 +56,11 @@ const ListField = ({
                 value={fieldData?.value ?? ""}
                 onChange={(newValue) => {
                   field.onChange(
-                    updateFormFieldValue(newValue.length > 0 ? newValue : null, defaultValue)
+                    updateFormFieldValue({
+                      value: newValue.length > 0 ? newValue : null,
+                      currentValue: field.value,
+                      defaultValue,
+                    })
                   );
                 }}
               />

@@ -5,7 +5,7 @@ import type {
   FormRelationshipValue,
 } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { updateRelationshipFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
 import { RelationshipManyInput } from "@/shared/components/inputs/relationship-many";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 import { classNames } from "@/shared/utils/common";
@@ -72,10 +72,11 @@ export default function RelationshipManyField({
                 value={fieldData.value as NodeCore[] | null}
                 onChange={(newValue) => {
                   field.onChange(
-                    updateRelationshipFieldValue(
-                      newValue.length > 0 ? newValue : null,
-                      defaultValue
-                    )
+                    updateFormFieldValue({
+                      value: newValue.length > 0 ? newValue : null,
+                      currentValue: field.value,
+                      defaultValue,
+                    })
                   );
                 }}
               />

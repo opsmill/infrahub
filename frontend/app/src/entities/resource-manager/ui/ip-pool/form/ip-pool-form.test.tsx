@@ -404,13 +404,13 @@ describe("IpPoolForm", () => {
       // THEN
       await expect.poll(() => onSubmit).toHaveBeenCalledTimes(1);
       expect(onSubmit).toHaveBeenCalledWith({
-        formData: expect.objectContaining({
+        submittedValues: expect.objectContaining({
           name: { source: { type: "user" }, value: "pool-1" },
           [poolCase.fieldName]: { source: { type: "user" }, value: poolCase.resource.kind },
         }),
-        fields: expect.arrayContaining([
-          expect.objectContaining({ name: poolCase.fieldName, type: "select" }),
-        ]),
+        initialValues: expect.objectContaining({
+          [poolCase.fieldName]: { source: { type: "user" }, value: poolCase.resource.kind },
+        }),
       });
       expect(create).not.toHaveBeenCalled();
       expect(update).not.toHaveBeenCalled();

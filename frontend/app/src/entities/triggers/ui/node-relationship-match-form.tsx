@@ -82,14 +82,18 @@ export const NodeRelationshipMatchForm = ({
   });
 
   async function handleSubmit(data: Record<string, FormFieldValue>) {
-    // `peer` is a text attribute that holds the ID of the node picked in the form.
-    const fieldsWithoutPeer = schemaFields.filter((field) => field.name !== "peer");
-    const peerId = (data.peer?.value as NodeCore | null | undefined)?.id;
+    const { peer: pickedPeer, ...submittedValues } = data;
+    const pickedPeerId = (pickedPeer?.value as NodeCore | null | undefined)?.id;
+    const payloadParams = {
+      objectSchema: props.schema,
+      initialValues: fieldDefaultValues,
+      submittedValues,
+    };
     const newObject = {
       ...(currentObject?.id
-        ? getUpdateObjectPayload({ fields: fieldsWithoutPeer, formData: data })
-        : getCreateObjectPayload({ fields: fieldsWithoutPeer, formData: data })),
-      ...(peerId && { peer: { value: peerId } }),
+        ? getUpdateObjectPayload(payloadParams)
+        : getCreateObjectPayload(payloadParams)),
+      ...(pickedPeerId && { peer: { value: pickedPeerId } }),
     };
 
     if (!Object.keys(newObject).length) {

@@ -47,7 +47,13 @@ const TextareaField = ({
                 className={classNames("w-full")}
                 value={fieldData?.value as string | undefined}
                 onChange={(newValue) => {
-                  field.onChange(updateFormFieldValue(newValue, defaultValue));
+                  field.onChange(
+                    updateFormFieldValue({
+                      value: newValue,
+                      currentValue: field.value,
+                      defaultValue,
+                    })
+                  );
                 }}
               />
             </FormInput>

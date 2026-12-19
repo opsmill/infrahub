@@ -54,7 +54,13 @@ const EnumField = ({
                 isRequired={!!rules?.required}
                 value={fieldData?.value as string | number | null}
                 onChange={(newValue) => {
-                  field.onChange(updateFormFieldValue(newValue, defaultValue));
+                  field.onChange(
+                    updateFormFieldValue({
+                      value: newValue,
+                      currentValue: field.value,
+                      defaultValue,
+                    })
+                  );
                 }}
               />
             </FormInput>

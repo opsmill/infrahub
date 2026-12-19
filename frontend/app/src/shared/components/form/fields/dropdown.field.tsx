@@ -51,7 +51,13 @@ const DropdownField = ({
                 items={items}
                 value={fieldData?.value as string | null}
                 onChange={(newValue) => {
-                  field.onChange(updateFormFieldValue(newValue, defaultValue));
+                  field.onChange(
+                    updateFormFieldValue({
+                      value: newValue,
+                      currentValue: field.value,
+                      defaultValue,
+                    })
+                  );
                 }}
               />
             </FormInput>

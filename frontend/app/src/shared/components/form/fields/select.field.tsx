@@ -47,10 +47,11 @@ export function SelectField({
                 value={currentSelected}
                 onChange={(newSelected) => {
                   field.onChange(
-                    updateFormFieldValue(
-                      currentSelected === newSelected ? null : newSelected,
-                      defaultValue
-                    )
+                    updateFormFieldValue({
+                      value: currentSelected === newSelected ? null : newSelected,
+                      currentValue: field.value,
+                      defaultValue,
+                    })
                   );
                 }}
                 placeholder=""

@@ -42,7 +42,13 @@ const PasswordInputField = ({
                 {...field}
                 value={fieldData?.value?.toString() ?? ""}
                 onChange={(event) => {
-                  field.onChange(updateFormFieldValue(event.target.value, defaultValue));
+                  field.onChange(
+                    updateFormFieldValue({
+                      value: event.target.value,
+                      currentValue: field.value,
+                      defaultValue,
+                    })
+                  );
                 }}
                 {...props}
               />

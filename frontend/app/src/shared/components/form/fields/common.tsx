@@ -158,9 +158,15 @@ export const ResetAction = ({ field, defaultValue }: ResetActionProps) => {
         isSelected={field.value?.source?.type === "user" && field.value?.value === null}
         onChange={(isSelected) => {
           if (isSelected) {
-            return field.onChange(updateFormFieldValue(null));
+            return field.onChange(updateFormFieldValue({ value: null, currentValue: field.value }));
           }
-          return field.onChange(defaultValue);
+          return field.onChange(
+            updateFormFieldValue({
+              value: defaultValue.value,
+              currentValue: field.value,
+              defaultValue,
+            })
+          );
         }}
         className="font-normal text-foreground-muted text-xs"
       >

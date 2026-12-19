@@ -7,7 +7,7 @@ import type {
   PoolValue,
 } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { updateRelationshipFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
@@ -71,7 +71,9 @@ export default function RelationshipHierarchicalField({
         const { peer } = relationship;
 
         const onChange = (newValue: NodeCore | NodeCore[] | PoolValue | null) => {
-          field.onChange(updateRelationshipFieldValue(newValue, defaultValue));
+          field.onChange(
+            updateFormFieldValue({ value: newValue, currentValue: field.value, defaultValue })
+          );
         };
 
         return (

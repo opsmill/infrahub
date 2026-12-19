@@ -4,6 +4,7 @@ import React from "react";
 import {
   Controller,
   type ControllerProps,
+  type DeepPartial,
   type DefaultValues,
   type FieldValues,
   FormProvider,
@@ -22,10 +23,14 @@ import { classNames } from "@/shared/utils/common";
 
 export type FormRef<TValues extends FieldValues = FieldValues> = UseFormReturn<TValues>;
 
+export interface FormSubmitContext<TValues extends FieldValues = FieldValues> {
+  initialValues: Readonly<DeepPartial<TValues>> | undefined;
+}
+
 export interface FormProps<TValues extends FieldValues = FieldValues>
   extends Omit<React.FormHTMLAttributes<HTMLFormElement>, "onSubmit"> {
   /** A rejected promise keeps the form dirty, so the user can retry; the handler reports the failure itself. */
-  onSubmit?: (v: TValues) => unknown;
+  onSubmit?: (values: TValues, context: FormSubmitContext<TValues>) => unknown;
   onCancel?: () => void;
   defaultValues?: DefaultValues<TValues>;
   /** When the fields validate; ignored when `form` is given, since that form already has one. */
@@ -72,7 +77,7 @@ export const Form = <TValues extends FieldValues = FieldValues>({
           if (onSubmit) {
             currentForm
               .handleSubmit(async (data) => {
-                await onSubmit(data);
+                await onSubmit(data, { initialValues: currentForm.formState.defaultValues });
                 // Keeps errors the submit handler set, such as a refusal from the backend.
                 currentForm.reset(data, { keepErrors: true });
               })(event)

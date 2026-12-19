@@ -40,14 +40,30 @@ export function NamespaceKindFields({
   };
 
   const clearKind = () => {
-    setValue("name", updateFormFieldValue(null, kindDefaultValue), { shouldDirty: true });
+    setValue(
+      "name",
+      updateFormFieldValue({
+        value: null,
+        currentValue: getValues("name"),
+        defaultValue: kindDefaultValue,
+      }),
+      { shouldDirty: true }
+    );
   };
 
   const setNamespace = (namespace: string) => {
-    setValue("namespace", updateFormFieldValue(namespace, namespaceDefaultValue), {
-      shouldDirty: true,
-      shouldValidate: true,
-    });
+    setValue(
+      "namespace",
+      updateFormFieldValue({
+        value: namespace,
+        currentValue: getValues("namespace"),
+        defaultValue: namespaceDefaultValue,
+      }),
+      {
+        shouldDirty: true,
+        shouldValidate: true,
+      }
+    );
   };
 
   return (
@@ -94,7 +110,13 @@ function NamespaceField({ defaultValue, onNamespacePicked }: NamespaceFieldProps
               placeholder=""
               value={namespace}
               onChange={(id) => {
-                field.onChange(updateFormFieldValue(String(id), defaultValue));
+                field.onChange(
+                  updateFormFieldValue({
+                    value: String(id),
+                    currentValue: field.value,
+                    defaultValue,
+                  })
+                );
                 onNamespacePicked(String(id));
               }}
             >
@@ -163,7 +185,13 @@ function KindField({ defaultValue, onNamespaceChange }: KindFieldProps) {
               onChange={(id) => {
                 const schema =
                   namespace === null ? schemas.find(({ kind }) => kind === id) : undefined;
-                field.onChange(updateFormFieldValue(schema?.name ?? String(id), defaultValue));
+                field.onChange(
+                  updateFormFieldValue({
+                    value: schema?.name ?? String(id),
+                    currentValue: field.value,
+                    defaultValue,
+                  })
+                );
                 if (schema) onNamespaceChange(schema.namespace);
               }}
             >

@@ -47,7 +47,9 @@ export function FileField({
         const showFileCard = hasFile || hasExistingFile;
 
         const handleFileSelect = (file: File) => {
-          field.onChange(updateFormFieldValue(file.name, defaultValue));
+          field.onChange(
+            updateFormFieldValue({ value: file.name, currentValue: field.value, defaultValue })
+          );
           onFileSelect(file);
         };
 
