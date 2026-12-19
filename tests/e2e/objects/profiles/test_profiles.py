@@ -118,10 +118,10 @@ class TestProfiles:
         await admin_page.get_by_role("link", name="tag with profile").click()
 
         # Verify profile metadata
-        await admin_page.get_by_text("Nametag with profile").get_by_test_id("view-metadata-button").click()
+        await admin_page.get_by_text("Nametag with profile").get_by_role("button", name="View metadata").click()
         await expect(admin_page.get_by_test_id("metadata-tooltip").get_by_text("Source-")).to_be_visible()
         await admin_page.get_by_test_id("metadata-tooltip").press("Escape")  # to close popover
-        await admin_page.get_by_text("DescriptionA profile for E2E").get_by_test_id("view-metadata-button").click()
+        await admin_page.get_by_text("DescriptionA profile for E2E").get_by_role("button", name="View metadata").click()
         await expect(
             admin_page.get_by_test_id("metadata-tooltip").get_by_role("link", name="profile test tag")
         ).to_be_visible()
@@ -188,5 +188,5 @@ class TestProfiles:
         await admin_page.goto(f"/objects/BuiltinTag?branch={branch}")
         await admin_page.get_by_role("link", name="tag with profile").click()
         await expect(admin_page.get_by_text("Description-", exact=True)).to_be_visible()
-        await admin_page.get_by_text("Description-").get_by_test_id("view-metadata-button").click()
+        await admin_page.get_by_text("Description-").get_by_role("button", name="View metadata").click()
         await expect(admin_page.get_by_test_id("metadata-tooltip").get_by_text("Source-")).to_be_visible()

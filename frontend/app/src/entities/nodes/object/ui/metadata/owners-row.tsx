@@ -35,9 +35,9 @@ export function OwnersRow({ ownership }: { ownership: Ownership }) {
           </MetadataRowPanel>
         </MetadataRow>
       );
-    case "owners": {
+    case "has-owners": {
       const { origin, owners } = ownership;
-      const count = owners.nodes.length + owners.deletedCount;
+      const count = owners.nodes.length + owners.deletedIds.length;
 
       return (
         <MetadataRow label={count > 1 ? "Owners" : "Owner"}>

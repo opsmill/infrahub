@@ -86,7 +86,7 @@ class TestTemplateWithProfiles:
         await (
             admin_page.get_by_role("definition")
             .filter(has_text="Active")
-            .get_by_test_id("view-metadata-button")
+            .get_by_role("button", name="View metadata")
             .click()
         )
         await expect(
@@ -126,7 +126,7 @@ class TestTemplateWithProfiles:
         await (
             admin_page.get_by_role("definition")
             .filter(has_text="Active")
-            .get_by_test_id("view-metadata-button")
+            .get_by_role("button", name="View metadata")
             .click()
         )
         await expect(

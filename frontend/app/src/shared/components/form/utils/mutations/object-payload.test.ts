@@ -10,6 +10,7 @@ import type {
   DynamicFieldProps,
   FormAttributeValue,
   FormFieldValue,
+  FormMetadataValue,
   FormRelationshipValue,
   RelationshipValueFromPool,
 } from "@/shared/components/form/type";
@@ -18,7 +19,10 @@ import {
   getFieldsFromSchema,
   getPoolAllocationPayload,
   getUpdateObjectPayload,
+  type PayloadField,
 } from "@/shared/components/form/utils/mutations/object-payload";
+
+import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 
 import { buildFormField } from "../../../../../../tests/fake/form";
 import {
@@ -1782,6 +1786,130 @@ describe("getUpdateObjectPayload - relationships", () => {
 
     // THEN
     expect(mutationData).toStrictEqual({ tags: { peers: [] } });
+  });
+});
+
+describe("getUpdateObjectPayload - owners and sources", () => {
+  const group = (id: string): NodeCore => ({
+    id,
+    display_label: id,
+    __typename: "CoreAccountGroup",
+  });
+
+  const METADATA: FormMetadataValue = {
+    owners: {
+      status: "has-owners",
+      owners: {
+        nodes: [group("group-netops"), group("group-security")],
+        deletedIds: ["group-old"],
+      },
+    },
+    sources: { nodes: [group("repo-1")], deletedIds: [] },
+  };
+
+  const attributeField = (metadata: FormMetadataValue): PayloadField => ({
+    name: "description",
+    type: "Text",
+    defaultValue: { source: { type: "user" }, value: "edge", metadata },
+  });
+
+  const payloadFor = (metadata: FormMetadataValue, value = "edge") =>
+    getUpdateObjectPayload({
+      fields: [attributeField(METADATA)],
+      formData: { description: { source: { type: "user" }, value, metadata } },
+    });
+
+  it("sends nothing when neither the value nor the metadata changed", () => {
+    // WHEN
+    const mutationData = payloadFor(METADATA);
+
+    // THEN
+    expect(mutationData).toStrictEqual({});
+  });
+
+  it("sends only the owners when only the owners changed, keeping the deleted ones", () => {
+    // WHEN
+    const mutationData = payloadFor({
+      ...METADATA,
+      owners: {
+        status: "has-owners",
+        owners: { nodes: [group("group-netops")], deletedIds: ["group-old"] },
+      },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      description: { owners: [{ id: "group-netops" }, { id: "group-old" }] },
+    });
+  });
+
+  it("drops the deleted owners once they are removed", () => {
+    // WHEN
+    const mutationData = payloadFor({
+      ...METADATA,
+      owners: {
+        status: "has-owners",
+        owners: { nodes: [group("group-netops"), group("group-security")], deletedIds: [] },
+      },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      description: { owners: [{ id: "group-netops" }, { id: "group-security" }] },
+    });
+  });
+
+  it.each([
+    { status: "not-set", owners: null },
+    { status: "no-owner", owners: [] },
+  ] as const)("sends $owners as the owners of a field set to $status", ({ status, owners }) => {
+    // WHEN
+    const mutationData = payloadFor({ ...METADATA, owners: { status } });
+
+    // THEN
+    expect(mutationData).toStrictEqual({ description: { owners } });
+  });
+
+  it("sends an empty list when every source is removed", () => {
+    // WHEN
+    const mutationData = payloadFor({ ...METADATA, sources: { nodes: [], deletedIds: [] } });
+
+    // THEN
+    expect(mutationData).toStrictEqual({ description: { sources: [] } });
+  });
+
+  it("sends the value and the owners together when both changed", () => {
+    // WHEN
+    const mutationData = payloadFor({ ...METADATA, owners: { status: "no-owner" } }, "core");
+
+    // THEN
+    expect(mutationData).toStrictEqual({ description: { value: "core", owners: [] } });
+  });
+
+  it("sends the owners of a relationship without its peer", () => {
+    // GIVEN
+    const peer = { id: "site-1", display_label: "atl1", __typename: "LocationSite" };
+    const field: PayloadField = {
+      name: "site",
+      type: "relationship",
+      relationship: generateRelationshipSchema({ name: "site", cardinality: "one" }),
+      defaultValue: { source: { type: "user" }, value: peer, metadata: METADATA },
+    };
+
+    // WHEN
+    const mutationData = getUpdateObjectPayload({
+      fields: [field],
+      formData: {
+        site: {
+          source: { type: "user" },
+          value: peer,
+          metadata: { ...METADATA, owners: { status: "not-set" } },
+        },
+      },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({ site: { owners: null } });
   });
 });
 

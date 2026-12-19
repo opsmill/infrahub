@@ -15,6 +15,7 @@ pulls in `infrastructure_data`).
 from __future__ import annotations
 
 import contextlib
+import re
 from typing import TYPE_CHECKING
 
 import pytest
@@ -103,15 +104,17 @@ class TestCoreGraphQLQueryDetails:
         await (
             admin_page.get_by_role("definition")
             .filter(has_text="test-graphql-query")
-            .get_by_test_id("view-metadata-button")
+            .get_by_role("button", name="View metadata")
             .click()
         )
-        await admin_page.get_by_test_id("edit-metadata-button").click()
-        await admin_page.get_by_label("Kind").first.click()
-        await admin_page.get_by_role("option", name="Account").first.click()
-        await admin_page.get_by_label("Account").click()
-        await admin_page.get_by_role("option", name="Admin").click()
-        await admin_page.get_by_role("button", name="Save").click()
+        metadata_tooltip = admin_page.get_by_test_id("metadata-tooltip")
+        await metadata_tooltip.get_by_role("button", name="Edit metadata").click()
+        await metadata_tooltip.get_by_role("button", name=re.compile(r"Owners")).click()
+        await admin_page.get_by_role("searchbox", name="Search").fill("Admin")
+        await admin_page.get_by_role("option", name="Admin", exact=True).click()
+        await admin_page.get_by_role("searchbox", name="Search").press("Escape")
+        await admin_page.get_by_role("searchbox", name="Search").press("Escape")
+        await metadata_tooltip.get_by_role("button", name="Save").click()
         await expect(admin_page.get_by_text("Metadata updated")).to_be_visible()
 
         # dismiss the metadata popover so it stops overlaying the breadcrumb

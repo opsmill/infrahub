@@ -481,7 +481,7 @@ describe("getAttributeDefaultValue", () => {
           updated_at: new Date().toISOString(),
           updated_by: null,
           ownership: null,
-          sources: { nodes: [], deletedCount: 0 },
+          sources: { nodes: [], deletedIds: [] },
           permissions: null,
           source: {
             id: "pool-id",
@@ -556,7 +556,7 @@ describe("getAttributeDefaultValue", () => {
           updated_at: new Date().toISOString(),
           updated_by: null,
           ownership: null,
-          sources: { nodes: [], deletedCount: 0 },
+          sources: { nodes: [], deletedIds: [] },
           permissions: null,
           source: {
             id: "some-id",

@@ -28,11 +28,11 @@ const REPOSITORY = {
 
 const LINEAGE = generateDataLineage({
   ownership: {
-    status: "owners",
+    status: "has-owners",
     origin: { from: "self" },
-    owners: { nodes: [NETOPS], deletedCount: 0 },
+    owners: { nodes: [NETOPS], deletedIds: [] },
   },
-  sources: { nodes: [REPOSITORY], deletedCount: 0 },
+  sources: { nodes: [REPOSITORY], deletedIds: [] },
 });
 
 const renderTab = () => {
@@ -109,6 +109,7 @@ describe("ObjectDetailsTab", () => {
     await infoButton.click();
     await expect.element(component.getByText("Network error")).toBeVisible();
     await userEvent.keyboard("{Escape}");
+    await expect.element(component.getByTestId("metadata-tooltip")).not.toBeInTheDocument();
     isBackendDown = false;
 
     // WHEN

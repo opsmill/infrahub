@@ -30,17 +30,9 @@ export function ObjectDetails({ objectSchema, objectData, permission }: ObjectDe
     <DetailsLayout>
       <DetailsLayout.Main>
         {isOfKind(GENERIC_REPOSITORY_KIND, objectSchema) ? (
-          <RepositoryObjectDetails
-            objectSchema={objectSchema}
-            objectData={objectData}
-            permission={permission}
-          />
+          <RepositoryObjectDetails objectSchema={objectSchema} objectData={objectData} />
         ) : (
-          <ObjectDetailsCard
-            objectSchema={objectSchema}
-            objectData={objectData}
-            permission={permission}
-          />
+          <ObjectDetailsCard objectSchema={objectSchema} objectData={objectData} />
         )}
 
         {isOfKind(FILE_OBJECT_KIND, objectSchema) && (
