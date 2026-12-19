@@ -47,7 +47,7 @@ from infrahub.core.schema_change.recorder import SchemaChangeRecording, SchemaCh
 from infrahub.core.schema_change.repository import AppliedSchemaChanges
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
-from infrahub.database import InfrahubDatabase, InfrahubDatabaseMode
+from infrahub.database import DatabaseType, InfrahubDatabase, InfrahubDatabaseMode
 from infrahub.exceptions import DatabaseError
 from tests.constants import TestKind
 from tests.helpers.schema import DEVICE, INTERFACE, INTERFACE_HOLDER, PHYSICAL_INTERFACE, SFP, TAG, VIRTUAL_INTERFACE
@@ -1001,6 +1001,7 @@ class TransientFailingDatabase(InfrahubDatabase):
         row: Mapping[str, object] | None = None,
     ) -> None:
         self._mode = mode
+        self.db_type = DatabaseType.NEO4J
         self.failing_query_name = failing_query_name
         self.nbr_failures = nbr_failures
         self.row = dict(row or {})
