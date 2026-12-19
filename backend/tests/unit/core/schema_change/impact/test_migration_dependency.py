@@ -11,7 +11,7 @@ from infrahub.core.models import SchemaUpdateMigrationInfo
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.enums import SchemaChangeMigrationCountUnknownReason, SchemaOperationSection
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
-from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
+from infrahub.core.schema_change.impact.migration_dependency import MigrationCountDependencyDetector
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import DEVICE_SPARE_SFPS_RELATIONSHIP
 from tests.unit.core.schema_change.replay.helpers import (

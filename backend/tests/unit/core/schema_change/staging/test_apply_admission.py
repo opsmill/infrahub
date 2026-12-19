@@ -7,10 +7,10 @@ import pytest
 
 from infrahub.core.branch import Branch
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaState
 from infrahub.core.schema_change.staging.apply_admission import AdmittedApply, RefusedApply, StagedApplyAdmission
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.apply_state import StagedApplyState
-from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import BranchNeedsRebaseError
 from tests.unit.core.schema_change.staging.helpers import (

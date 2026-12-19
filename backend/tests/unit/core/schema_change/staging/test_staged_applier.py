@@ -31,6 +31,7 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationSection,
 )
 from infrahub.core.schema_change.factory import build_schema_replay_planner
+from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaState
 from infrahub.core.schema_change.impact_repository import build_running_staged_impact
 from infrahub.core.schema_change.models import StagedOperationProblem
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
@@ -49,7 +50,6 @@ from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.apply_locks import StagedApplyLocks
 from infrahub.core.schema_change.staging.apply_planner import StagedApplyPlanner
 from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
-from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator, StagedImpactOutcome
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersion, SchemaChangeVersionResolver
 from infrahub.core.timestamp import Timestamp

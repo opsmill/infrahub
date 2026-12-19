@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeSource, SchemaChangeStatus
 from infrahub.core.schema_change.factory import build_schema_replay_planner, build_staged_operation_checker
+from infrahub.core.schema_change.impact.impact_builder import SchemaChangeImpactBuilder
+from infrahub.core.schema_change.impact.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.protocols import (
     ApplyStateReader,
@@ -32,8 +34,6 @@ from infrahub.core.schema_change.protocols import (
 )
 from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
-from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
-from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
 from infrahub.exceptions import BranchNotFoundError
 from infrahub.lock import InfrahubLock, InfrahubLockRegistry
@@ -54,6 +54,8 @@ if TYPE_CHECKING:
     from infrahub.core.schema.cleared_fields import SchemaFieldClears
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.enums import SchemaChangeStepDirection
+    from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaState
+    from infrahub.core.schema_change.impact.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.models import SchemaChangeImpact, StagedOperationProblem
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
@@ -66,9 +68,7 @@ if TYPE_CHECKING:
         StartedApply,
     )
     from infrahub.core.schema_change.staging.apply_state import StagedApplyState
-    from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
-    from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
     from infrahub.core.schema_change.staging.stager import StagingCandidate
     from infrahub.core.timestamp import Timestamp

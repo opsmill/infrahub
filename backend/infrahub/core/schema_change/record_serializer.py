@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from infrahub.core.query import CypherValue
+    from infrahub.core.schema_change.impact.records import ImpactStepRecords
 
 type RecordProperty = str | int | list[str]
 type RecordProperties = dict[str, RecordProperty]
@@ -69,6 +70,12 @@ class ValidationCreateParameter(TypedDict):
 
     properties: RecordProperties
     causes: list[RecordCauseProperties]
+
+
+class ImpactStepParameter(TypedDict):
+    properties: RecordProperties
+    migrations: list[MigrationCreateParameter]
+    validations: list[ValidationCreateParameter]
 
 
 class SchemaChangeRecordSerializer:
@@ -259,6 +266,19 @@ class SchemaChangeRecordSerializer:
             created_by=reader.text("created_by"),
             updated_at=reader.text("updated_at"),
             updated_by=reader.text("updated_by"),
+        )
+
+    def impact_step_to_create_parameter(self, *, records: ImpactStepRecords) -> ImpactStepParameter:
+        return ImpactStepParameter(
+            properties=self.step_to_properties(record=records.step),
+            migrations=[
+                self.migration_to_create_parameter(record=row.migration, causes=row.causes)
+                for row in records.migrations
+            ],
+            validations=[
+                self.validation_to_create_parameter(record=row.validation, causes=row.causes)
+                for row in records.validations
+            ],
         )
 
     def step_to_properties(self, record: SchemaChangeStep) -> RecordProperties:

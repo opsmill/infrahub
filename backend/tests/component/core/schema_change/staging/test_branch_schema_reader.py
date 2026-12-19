@@ -12,7 +12,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.registry import registry
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_BRANCH_SCHEMA_RELOAD_ATTEMPTS
-from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader, BranchSchemaUnsettledError
+from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaReader, BranchSchemaUnsettledError
 from infrahub.tasks.registry import reload_branch_registry
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.schema_load import store_default_branch_schema, widget_file
