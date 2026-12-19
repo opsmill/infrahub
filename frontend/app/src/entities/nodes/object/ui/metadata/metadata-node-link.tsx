@@ -56,7 +56,7 @@ export function MetadataNodeName({ node }: MetadataNodeProps) {
   );
 }
 
-function NodeKindIcon({ node }: MetadataNodeProps) {
+export function NodeKindIcon({ node }: MetadataNodeProps) {
   const { schema } = useSchema(node.__typename);
 
   return <Icon icon={getSchemaIcon(schema)} className="shrink-0 text-foreground-muted" />;
@@ -69,7 +69,7 @@ interface MetadataNodeLinksProps {
 }
 
 export function MetadataNodeLinks({ nodes, deletedLabel }: MetadataNodeLinksProps) {
-  const { deletedCount } = nodes;
+  const deletedCount = nodes.deletedIds.length;
 
   return (
     <>

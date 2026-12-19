@@ -120,11 +120,11 @@ describe("mapToNodeObjectWithMetadata", () => {
       value: "Edge router",
       updated_by: { id: "account-1" },
       ownership: {
-        status: "owners",
+        status: "has-owners",
         origin: { from: "profile", node: { id: "profile-1", __typename: "ProfileInfraDevice" } },
-        owners: { nodes: [{ id: "group-security" }, { id: "group-netops" }], deletedCount: 0 },
+        owners: { nodes: [{ id: "group-security" }, { id: "group-netops" }], deletedIds: [] },
       },
-      sources: { nodes: [{ id: "repo-1" }, { id: "profile-1" }], deletedCount: 0 },
+      sources: { nodes: [{ id: "repo-1" }, { id: "profile-1" }], deletedIds: [] },
     });
   });
 
@@ -158,7 +158,7 @@ describe("mapToNodeObjectWithMetadata", () => {
 
     // THEN
     expect(node.description).toMatchObject({
-      ownership: { status: "owners", origin: { from: "object" } },
+      ownership: { status: "has-owners", origin: { from: "object" } },
     });
   });
 
@@ -194,7 +194,7 @@ describe("mapToNodeObjectWithMetadata", () => {
       node: { id: "site-1", display_label: "atl1", __typename: "LocationSite" },
       properties: linkProperties,
       ownership: {
-        status: "owners",
+        status: "has-owners",
         origin: {
           from: "profile",
           node: {
@@ -219,7 +219,7 @@ describe("mapToNodeObjectWithMetadata", () => {
               __typename: "CoreAccountGroup",
             },
           ],
-          deletedCount: 0,
+          deletedIds: [],
         },
       },
       sources: {
@@ -231,7 +231,7 @@ describe("mapToNodeObjectWithMetadata", () => {
             __typename: "CoreRepository",
           },
         ],
-        deletedCount: 0,
+        deletedIds: [],
       },
       permissions: null,
     });
@@ -252,7 +252,7 @@ describe("mapToNodeObjectWithMetadata", () => {
     // THEN
     expect(node.site).toMatchObject({
       node: null,
-      ownership: { status: "owners", origin: { from: "self" } },
+      ownership: { status: "has-owners", origin: { from: "self" } },
     });
   });
 
@@ -271,8 +271,8 @@ describe("mapToNodeObjectWithMetadata", () => {
     // THEN
     expect(node.tags).toMatchObject({
       edges: tagsResponse.edges,
-      ownership: { status: "owners", origin: { from: "object" } },
-      sources: { nodes: [], deletedCount: 0 },
+      ownership: { status: "has-owners", origin: { from: "object" } },
+      sources: { nodes: [], deletedIds: [] },
     });
     expect(node.tags).toHaveProperty("edges", tagsResponse.edges);
   });
@@ -288,7 +288,7 @@ describe("mapToNodeObjectWithMetadata", () => {
     expect(node.tags).toEqual({
       edges: [],
       ownership: null,
-      sources: { nodes: [], deletedCount: 0 },
+      sources: { nodes: [], deletedIds: [] },
       permissions: null,
     });
   });

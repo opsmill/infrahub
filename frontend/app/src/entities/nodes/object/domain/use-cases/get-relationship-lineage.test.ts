@@ -72,7 +72,7 @@ describe("getRelationshipLineage", () => {
     };
     expect(lineage).toEqual({
       ownership: {
-        status: "owners",
+        status: "has-owners",
         origin: {
           from: "profile",
           node: {
@@ -82,9 +82,9 @@ describe("getRelationshipLineage", () => {
             __typename: "ProfileInfraDevice",
           },
         },
-        owners: { nodes: [netops], deletedCount: 0 },
+        owners: { nodes: [netops], deletedIds: [] },
       },
-      sources: { nodes: [netops], deletedCount: 1 },
+      sources: { nodes: [netops], deletedIds: ["deleted-1"] },
     });
   });
 

@@ -13,7 +13,7 @@ import {
 } from "@/entities/nodes/object/ui/metadata/metadata-node-link";
 
 export function SourcesRow({ sources }: { sources: MetadataNodes }) {
-  const count = sources.nodes.length + sources.deletedCount;
+  const count = sources.nodes.length + sources.deletedIds.length;
   const [source] = sources.nodes;
 
   if (count === 0) {

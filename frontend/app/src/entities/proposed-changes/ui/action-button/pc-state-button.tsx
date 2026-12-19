@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useFormContext } from "react-hook-form";
+import { useFormState } from "react-hook-form";
 
 import { Combobox, ComboboxContent } from "@/shared/components/ui/combobox";
 import { PopoverTrigger } from "@/shared/components/ui/popover";
@@ -20,9 +20,9 @@ interface PcStateButtonProps {
 
 export const PcStateButton = ({ state = "open", setState }: PcStateButtonProps) => {
   const { isAuthenticated } = useAuth();
-  const { formState } = useFormContext();
+  const { isSubmitting, isValidating } = useFormState();
 
-  const isLoading = formState.isSubmitting || formState.isValidating;
+  const isLoading = isSubmitting || isValidating;
 
   const [open, setOpen] = useState(false);
 

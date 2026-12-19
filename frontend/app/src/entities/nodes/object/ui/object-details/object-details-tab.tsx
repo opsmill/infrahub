@@ -34,7 +34,7 @@ export function ObjectDetailsTab({
     <RelationshipMetadataTab
       objectKind={parentKind}
       objectId={parentId}
-      relationshipName={relationship.name}
+      relationshipSchema={relationship}
       to={to ?? constructPathForIpam(relationship.name)}
       label={label}
       badge={

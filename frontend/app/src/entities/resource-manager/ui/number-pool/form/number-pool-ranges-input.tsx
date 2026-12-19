@@ -1,7 +1,13 @@
 import { Button } from "@infrahub/ui";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import React from "react";
-import { useController, useFieldArray, useFormContext, useWatch } from "react-hook-form";
+import {
+  useController,
+  useFieldArray,
+  useFormContext,
+  useFormState,
+  useWatch,
+} from "react-hook-form";
 
 import { Col, Row } from "@/shared/components/container";
 import { usePreventScrollOnNumberInput } from "@/shared/components/form/fields/usePreventScrollOnNumber";
@@ -210,7 +216,8 @@ function NumberPoolRangeRowInput({
 }
 
 export function NumberPoolRangesInput() {
-  const { control, formState, trigger } = useFormContext<NumberPoolFormData>();
+  const { control, trigger } = useFormContext<NumberPoolFormData>();
+  const { isSubmitted } = useFormState({ control });
   const { fields, append, remove } = useFieldArray({ control, name: "ranges" });
   const [nodeKind, nodeAttribute] = useWatch({
     control,
@@ -223,7 +230,7 @@ export function NumberPoolRangesInput() {
   const removeRow = (index: number) => {
     remove(index);
     // Removing a row can clear another row's overlap, and a row only re-renders on errors under its own field names.
-    if (formState.isSubmitted) trigger(getRangeBoundNames(fields.length - 1));
+    if (isSubmitted) trigger(getRangeBoundNames(fields.length - 1));
   };
 
   return (

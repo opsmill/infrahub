@@ -40,11 +40,7 @@ function ObjectDetailsPage() {
             />
 
             {objectKind === GRAPHQL_QUERY_OBJECT ? (
-              <GraphqlQueryDetails
-                graphqlQuerySchema={schema}
-                graphqlQueryId={objectId}
-                permission={permission}
-              />
+              <GraphqlQueryDetails graphqlQuerySchema={schema} graphqlQueryId={objectId} />
             ) : (
               <ObjectDetailsBody
                 objectSchema={schema}

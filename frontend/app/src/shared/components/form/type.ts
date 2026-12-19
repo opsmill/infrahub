@@ -3,8 +3,10 @@ import type { ComponentProps } from "react";
 import type { DropdownOption } from "@/shared/components/inputs/dropdown";
 import type { SelectOption } from "@/shared/components/inputs/select-old";
 import type { FormField } from "@/shared/components/ui/form";
+import type { DistributiveOmit } from "@/shared/utils/types";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
+import type { MetadataNodes, Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
 import type { IpPoolKind, NumberPoolKind } from "@/entities/resource-manager/domain/model/pool";
 import type {
   AttributeKind,
@@ -112,12 +114,25 @@ export type AttributeValueFromTemplate = {
   value: string | string[] | number | boolean | null;
 };
 
-export type FormAttributeValue =
+export type FormOwnersValue = DistributiveOmit<Ownership, "origin">;
+
+export interface FormMetadataValue {
+  owners: FormOwnersValue;
+  sources: MetadataNodes;
+}
+
+type FormFieldMetadata = {
+  metadata?: FormMetadataValue;
+};
+
+export type FormAttributeValue = (
   | AttributeValueFromUser
   | AttributeValueFromProfile
   | AttributeValueFromPool
   | AttributeValueFromTemplate
-  | EmptyFieldValue;
+  | EmptyFieldValue
+) &
+  FormFieldMetadata;
 
 export type RelationshipOneValueFromUser = {
   source: {
@@ -170,12 +185,14 @@ export type RelationshipValueFromProfile =
   | RelationshipOneValueFromProfile
   | RelationshipManyValueFromProfile;
 
-export type FormRelationshipValue =
+export type FormRelationshipValue = (
   | RelationshipValueFromUser
   | RelationshipValueFromPool
   | RelationshipValueFromTemplate
   | RelationshipValueFromProfile
-  | EmptyFieldValue;
+  | EmptyFieldValue
+) &
+  FormFieldMetadata;
 
 export type FormFieldValue = FormAttributeValue | FormRelationshipValue;
 

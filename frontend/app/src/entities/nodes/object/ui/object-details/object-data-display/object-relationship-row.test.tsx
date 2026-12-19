@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { BranchStatus } from "@/shared/api/graphql/generated/types";
 import { store } from "@/shared/stores";
 
+import { BranchContext } from "@/entities/branches/ui/branches-provider";
 import type {
   NodeCore,
   NodeObjectWithMetadata,
@@ -10,12 +12,13 @@ import type {
   NodeRelationshipOneWithMetadata,
 } from "@/entities/nodes/object/domain/model/node";
 import type { DataLineage } from "@/entities/nodes/object/domain/model/node-metadata";
-import type { Permission } from "@/entities/permission/domain/model/permission";
+import type { PermissionDecisionData } from "@/entities/permission/domain/model/permission";
 import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
 import { nodeSchemasAtom, profileSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../../tests/components/render";
 import { visibleOpacity } from "../../../../../../../tests/components/utils";
+import { generateBranch } from "../../../../../../../tests/fake/branch";
 import { generateFieldMetadata } from "../../../../../../../tests/fake/node";
 import {
   generateNodeSchema,
@@ -46,45 +49,37 @@ const objectData: NodeObjectWithMetadata = {
   __typename: "TestDevice",
 };
 
-const allowedPermission: Permission = {
-  view: { isAllowed: true },
-  create: { isAllowed: true },
-  update: { isAllowed: true },
-  delete: { isAllowed: true },
-};
-
-const deniedPermission: Permission = {
-  view: { isAllowed: true },
-  create: { isAllowed: true },
-  update: { isAllowed: false, message: "You do not have permission to update" },
-  delete: { isAllowed: true },
-};
-
 const ownersFromProfile: DataLineage = {
   ownership: {
-    status: "owners",
+    status: "has-owners",
     origin: { from: "profile", node: PROFILE },
-    owners: { nodes: [NETOPS], deletedCount: 0 },
+    owners: { nodes: [NETOPS], deletedIds: [] },
   },
-  sources: { nodes: [REPOSITORY], deletedCount: 0 },
+  sources: { nodes: [REPOSITORY], deletedIds: [] },
 };
 
 const renderRow = ({
   relationshipSchema,
   relationshipData,
-  permission = allowedPermission,
+  branchStatus = BranchStatus.OPEN,
 }: {
   relationshipSchema: RelationshipSchema;
   relationshipData: NodeRelationshipOneWithMetadata | NodeRelationshipManyWithMetadata;
-  permission?: Permission;
+  branchStatus?: BranchStatus;
 }) =>
   render(
-    <ObjectRelationshipRow
-      objectData={objectData}
-      relationshipSchema={relationshipSchema}
-      relationshipData={relationshipData}
-      permission={permission}
-    />
+    <BranchContext
+      value={{
+        currentBranch: generateBranch({ status: branchStatus }),
+        setCurrentBranch: () => {},
+      }}
+    >
+      <ObjectRelationshipRow
+        objectData={objectData}
+        relationshipSchema={relationshipSchema}
+        relationshipData={relationshipData}
+      />
+    </BranchContext>
   );
 
 const termNames = (component: Awaited<ReturnType<typeof render>>) =>
@@ -214,11 +209,15 @@ describe("ObjectRelationshipRow", () => {
         .toHaveAttribute("href", "/objects/CoreAccountGroup/group-netops");
     });
 
-    it("lets a user who can update the object edit the metadata of the relationship", async () => {
+    it.each<{ case: string; edit: PermissionDecisionData | null; isEnabled: boolean }>([
+      { case: "can edit the relationship", edit: "ALLOW", isEnabled: true },
+      { case: "cannot edit the relationship", edit: "DENY", isEnabled: false },
+      { case: "has no permissions in the data", edit: null, isEnabled: false },
+    ])("offers to edit the metadata only when the user $case", async ({ edit, isEnabled }) => {
       // GIVEN
       const component = await renderRow({
         relationshipSchema: relationshipSchemaOne,
-        relationshipData: relationshipDataWithNode,
+        relationshipData: { ...relationshipDataWithNode, permissions: edit ? { edit } : null },
       });
 
       // WHEN
@@ -227,24 +226,26 @@ describe("ObjectRelationshipRow", () => {
       // THEN
       const editButton = component.getByRole("button", { name: "Edit metadata" });
       await expect.element(editButton).toBeVisible();
-      await expect.element(editButton).toBeEnabled();
+      if (isEnabled) {
+        await expect.element(editButton).toBeEnabled();
+      } else {
+        await expect.element(editButton).toBeDisabled();
+      }
     });
 
-    it("does not let a user who cannot update the object edit the metadata of the relationship", async () => {
+    it("does not offer to edit the metadata on a merged branch", async () => {
       // GIVEN
       const component = await renderRow({
         relationshipSchema: relationshipSchemaOne,
-        relationshipData: relationshipDataWithNode,
-        permission: deniedPermission,
+        relationshipData: { ...relationshipDataWithNode, permissions: { edit: "ALLOW" } },
+        branchStatus: BranchStatus.MERGED,
       });
 
       // WHEN
       await component.getByRole("button", { name: "View metadata" }).click();
 
       // THEN
-      const editButton = component.getByRole("button", { name: "Edit metadata" });
-      await expect.element(editButton).toBeVisible();
-      await expect.element(editButton).toBeDisabled();
+      await expect.element(component.getByRole("button", { name: "Edit metadata" })).toBeDisabled();
     });
 
     it("shows the lock when the user cannot edit the relationship", async () => {
@@ -401,7 +402,7 @@ describe("ObjectRelationshipRow", () => {
       expect(component.container.querySelector("svg.lucide-lock")).toBeNull();
     });
 
-    it("shows the label of the relationship without the edit button", async () => {
+    it("shows the label of the relationship and offers to edit its owners and sources", async () => {
       // GIVEN
       const component = await renderRow({
         relationshipSchema: relationshipSchemaMany,
@@ -415,9 +416,7 @@ describe("ObjectRelationshipRow", () => {
       const popover = component.getByTestId("metadata-tooltip");
       await expect.element(popover.getByText("Tags", { exact: true })).toBeVisible();
       expect(termNames(component)).toEqual(["Owner", "Source"]);
-      await expect
-        .element(popover.getByRole("button", { name: "Edit metadata" }))
-        .not.toBeInTheDocument();
+      await expect.element(popover.getByRole("button", { name: "Edit metadata" })).toBeVisible();
     });
 
     it("shows a dash and the metadata button for a relationship without peers", async () => {
@@ -444,9 +443,9 @@ describe("ObjectRelationshipRow", () => {
         relationshipData: {
           ...relationshipDataEmpty,
           ownership: {
-            status: "owners",
+            status: "has-owners",
             origin: { from: "object" },
-            owners: { nodes: [NETOPS], deletedCount: 0 },
+            owners: { nodes: [NETOPS], deletedIds: [] },
           },
         },
       });

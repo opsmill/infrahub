@@ -14,7 +14,6 @@ import { nodeSchemasAtom, profileSchemasAtom } from "@/entities/schema/stores/sc
 import { render } from "../../../../../../../tests/components/render";
 import { visibleOpacity } from "../../../../../../../tests/components/utils";
 import { generateNodeAttributeWithMetadata } from "../../../../../../../tests/fake/node";
-import { generatePermission } from "../../../../../../../tests/fake/permission";
 import {
   generateAttributeSchema,
   generateNodeSchema,
@@ -36,7 +35,6 @@ const PROFILE = node("profile-1", "Edge defaults", "ProfileTestDevice");
 const JANE = node("account-jane", "Jane Smith", "CoreAccount");
 
 const attributeSchema = generateAttributeSchema({ name: "name", label: "Name" });
-const permission = generatePermission();
 
 const objectWith = (attributeData: NodeAttributeWithMetadata): NodeObjectWithMetadata => ({
   id: "device-1",
@@ -53,7 +51,6 @@ const renderRow = (
     <ObjectAttributeRow
       attributeSchema={schema}
       attributeData={attributeData}
-      permission={permission}
       objectData={objectWith(attributeData)}
     />
   );
@@ -169,11 +166,11 @@ describe("ObjectAttributeRow", () => {
         updated_at: "2026-12-02T10:00:00Z",
         updated_by: JANE,
         ownership: {
-          status: "owners",
+          status: "has-owners",
           origin: { from: "profile", node: PROFILE },
-          owners: { nodes: [SECURITY, NETOPS], deletedCount: 0 },
+          owners: { nodes: [SECURITY, NETOPS], deletedIds: [] },
         },
-        sources: { nodes: [REPOSITORY], deletedCount: 0 },
+        sources: { nodes: [REPOSITORY], deletedIds: [] },
       });
 
       // WHEN
@@ -216,9 +213,9 @@ describe("ObjectAttributeRow", () => {
       const component = await openPopover(
         generateNodeAttributeWithMetadata({
           ownership: {
-            status: "owners",
+            status: "has-owners",
             origin: { from: "profile", node: PROFILE },
-            owners: { nodes: [SECURITY, NETOPS], deletedCount: 0 },
+            owners: { nodes: [SECURITY, NETOPS], deletedIds: [] },
           },
         })
       );
@@ -255,9 +252,9 @@ describe("ObjectAttributeRow", () => {
       const component = await openPopover(
         generateNodeAttributeWithMetadata({
           ownership: {
-            status: "owners",
+            status: "has-owners",
             origin: { from: "object" },
-            owners: { nodes: [NETOPS], deletedCount: 0 },
+            owners: { nodes: [NETOPS], deletedIds: [] },
           },
         })
       );
@@ -305,7 +302,7 @@ describe("ObjectAttributeRow", () => {
       const component = await openPopover(
         generateNodeAttributeWithMetadata({
           ownership: { status: "not-set" },
-          sources: { nodes: [POOL, REPOSITORY], deletedCount: 0 },
+          sources: { nodes: [POOL, REPOSITORY], deletedIds: [] },
         })
       );
 

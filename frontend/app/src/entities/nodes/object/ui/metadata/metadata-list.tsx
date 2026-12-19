@@ -31,6 +31,10 @@ export function MetadataRowValue({ children }: { children: React.ReactNode }) {
   );
 }
 
+export function MetadataRowInput({ children }: { children: React.ReactNode }) {
+  return <dd className="flex min-w-0 flex-1 justify-end p-1">{children}</dd>;
+}
+
 export function MetadataRowTrigger({ children }: { children: React.ReactNode }) {
   return (
     <dd className="flex min-w-0 flex-1 justify-end p-2 text-right">
