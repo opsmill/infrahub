@@ -895,6 +895,9 @@ class WorkflowSettings(BaseSettings):
     tls_enabled: bool = Field(default=False, description="Indicates if TLS is enabled for the connection")
     driver: WorkflowDriver = WorkflowDriver.WORKER
     default_worker_type: str = "infrahubasync"
+    artifact_check_batch_size: int = Field(
+        default=1, ge=1, le=8, description="Number of Proposed Change artifact targets per worker flow."
+    )
     extra_loggers: list[str] = Field(
         default_factory=list, description="A list of additional logger that will be captured during task execution."
     )
@@ -1429,9 +1432,6 @@ class AnalyticsSettings(BaseSettings):
 class ExperimentalFeaturesSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="INFRAHUB_EXPERIMENTAL_")
     graphql_enums: bool = False
-    artifact_check_batch_size: int = Field(
-        default=1, ge=1, le=8, description="Number of Proposed Change artifact targets per worker flow."
-    )
     value_db_index: bool = Field(
         default=False,
         deprecated="This setting has no effect and will be removed in a future version.",

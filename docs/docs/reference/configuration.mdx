@@ -198,6 +198,7 @@ Configuration settings for the message bus.
 | `INFRAHUB_WORKFLOW_TLS_ENABLED` | Indicates if TLS is enabled for the connection | boolean | False |
 | `INFRAHUB_WORKFLOW_DRIVER` | None | string (local, worker) | worker |
 | `INFRAHUB_WORKFLOW_DEFAULT_WORKER_TYPE` | None | string | infrahubasync |
+| `INFRAHUB_WORKFLOW_ARTIFACT_CHECK_BATCH_SIZE` | Number of Proposed Change artifact targets per worker flow. | integer | 1 |
 | `INFRAHUB_WORKFLOW_EXTRA_LOGGERS` | A list of additional logger that will be captured during task execution. | array[string] | [] |
 | `INFRAHUB_WORKFLOW_EXTRA_LOG_LEVEL` | Log level applied to all extra loggers. | string (CRITICAL, ERROR, WARNING, INFO, DEBUG) | INFO |
 | `INFRAHUB_WORKFLOW_WORKER_POLLING_INTERVAL` | Specify how often the worker should poll the server for tasks (sec) | integer | 2 |
@@ -415,7 +416,6 @@ LDAP authentication configuration.
 | Name | Description | Type | Default |
 |------|-------------|------|---------|
 | `INFRAHUB_EXPERIMENTAL_GRAPHQL_ENUMS` | None | boolean | False |
-| `INFRAHUB_EXPERIMENTAL_ARTIFACT_CHECK_BATCH_SIZE` | Number of Proposed Change artifact targets per worker flow. | integer | 1 |
 | `INFRAHUB_EXPERIMENTAL_VALUE_DB_INDEX` | None | boolean | False |
 
 ## Log forwarding

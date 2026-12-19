@@ -31,7 +31,6 @@ export const generateConfig = (overrides: Partial<Config> = {}): Config => ({
   },
   experimental_features: {
     graphql_enums: false,
-    artifact_check_batch_size: 1,
     value_db_index: false,
   },
   sso: {
