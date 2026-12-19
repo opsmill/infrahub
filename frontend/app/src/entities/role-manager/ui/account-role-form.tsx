@@ -11,7 +11,6 @@ import { getAttributeDefaultValue } from "@/shared/components/form/utils/getAttr
 import { getRelationshipDefaultValue } from "@/shared/components/form/utils/getRelationshipDefaultValue";
 import {
   getCreateObjectPayload,
-  getFieldsFromSchema,
   getUpdateObjectPayload,
 } from "@/shared/components/form/utils/mutations/object-payload";
 import { updateRelationshipFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
@@ -58,10 +57,14 @@ export const AccountRoleForm = ({ currentObject, onCancel, onSuccess }: AccountR
   const form = useForm({ defaultValues });
 
   async function handleSubmit(data: Record<string, FormFieldValue>) {
-    const fields = getFieldsFromSchema({ schema, defaultValues });
+    const payloadParams = {
+      objectSchema: schema,
+      initialValues: defaultValues,
+      submittedValues: data,
+    };
     const newObject = currentObject
-      ? getUpdateObjectPayload({ fields, formData: data })
-      : getCreateObjectPayload({ fields, formData: data });
+      ? getUpdateObjectPayload(payloadParams)
+      : getCreateObjectPayload(payloadParams);
 
     if (!Object.keys(newObject).length) {
       return;

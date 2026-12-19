@@ -1,5 +1,4 @@
 import type { components } from "@/shared/api/rest/types.generated";
-import { FROM_RESOURCE_POOL_SUFFIX } from "@/shared/components/form/constants";
 import type { ProfileData } from "@/shared/components/form/object-form";
 import type {
   DynamicAttributeFieldProps,
@@ -18,6 +17,7 @@ import type {
   NodeFieldsWithMetadata,
   NodeObject,
 } from "@/entities/nodes/object/domain/model/node";
+import { getTemplatePoolRelationshipName } from "@/entities/nodes/object/domain/rules/get-template-pool-relationship-name";
 import { canEditField } from "@/entities/permission/domain/rules/can-edit-field";
 import type { NumberPool } from "@/entities/resource-manager/domain/model/number-pool";
 import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
@@ -166,8 +166,10 @@ export const getFormFieldFromAttribute = ({
   if (attributeSchema.kind === ATTRIBUTE_KIND.NUMBER) {
     const numberPools = pools?.filter((pool) => pool.attributeName === attributeSchema.name) ?? [];
 
-    const fromPoolName = `${attributeSchema.name}${FROM_RESOURCE_POOL_SUFFIX}`;
-    const hasFromPoolRelationship = schema.relationships?.some((r) => r.name === fromPoolName);
+    const fromPoolRelationshipName = getTemplatePoolRelationshipName({
+      schema,
+      fieldName: attributeSchema.name,
+    });
 
     // A number attribute reaches a pool two ways: a template's `<name>_from_resource_pool`, or a
     // CoreNumberPool for this kind and attribute. Only the relationship decides where it is submitted.
@@ -175,11 +177,11 @@ export const getFormFieldFromAttribute = ({
       ...basicFormFieldProps,
       type: "Number",
       pool:
-        hasFromPoolRelationship || numberPools.length
+        fromPoolRelationshipName || numberPools.length
           ? {
               kind: NUMBER_POOL_KIND,
               defaultAllocatedObjectKind: schema.kind!,
-              fromPoolRelationshipName: hasFromPoolRelationship ? fromPoolName : undefined,
+              fromPoolRelationshipName,
               // Narrowing CoreNumberPool to this kind and attribute is the caller's job, so a
               // supplied list that matches nothing means none apply. Only an absent list queries.
               options: pools === undefined ? undefined : numberPools,

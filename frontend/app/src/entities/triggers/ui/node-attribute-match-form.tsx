@@ -74,9 +74,14 @@ export const NodeAttributeMatchForm = ({
   });
 
   async function handleSubmit(data: Record<string, FormFieldValue>) {
+    const payloadParams = {
+      objectSchema: props.schema,
+      initialValues: defaultValues,
+      submittedValues: data,
+    };
     const newObject = currentObject?.id
-      ? getUpdateObjectPayload({ fields: schemaFields, formData: data })
-      : getCreateObjectPayload({ fields: schemaFields, formData: data });
+      ? getUpdateObjectPayload(payloadParams)
+      : getCreateObjectPayload(payloadParams);
 
     if (!Object.keys(newObject).length) {
       return;

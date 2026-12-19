@@ -24,6 +24,7 @@ import {
   type FormProps,
   type FormRef,
   FormSubmit,
+  type FormSubmitContext,
 } from "@/shared/components/ui/form";
 import { warnUnexpectedType } from "@/shared/utils/common";
 
@@ -35,7 +36,7 @@ export interface DynamicFormProps extends Omit<FormProps, "onSubmit"> {
   isBulkUpdate?: boolean;
   fields: Array<DynamicFieldProps>;
   submitLabel?: string;
-  onSubmit?: (data: Record<string, FormFieldValue>) => void;
+  onSubmit?: (submittedValues: Record<string, FormFieldValue>, context: FormSubmitContext) => void;
   ref?: React.Ref<FormRef>;
 }
 

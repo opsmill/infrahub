@@ -2,13 +2,14 @@ import { toast } from "react-toastify";
 
 import DynamicForm from "@/shared/components/form/dynamic-form";
 import type { ProfileData } from "@/shared/components/form/object-form";
-import type { DynamicFieldProps, FormFieldValue } from "@/shared/components/form/type";
+import type { FormFieldValue } from "@/shared/components/form/type";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
 import { getCreateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
 import { shouldAllowEmptySubmission } from "@/shared/components/form/utils/shouldAllowEmptySubmission";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
+import type { FormSubmitContext } from "@/shared/components/ui/form";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import type {
@@ -21,11 +22,10 @@ import { useGetNumberPools } from "@/entities/resource-manager/ui/queries/get-nu
 import type { NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
 import { isTemplateSchema } from "@/entities/schema/domain/rules/is-template-schema";
 
-export type NodeFormSubmitParams = {
-  fields: Array<DynamicFieldProps>;
-  formData: Record<string, FormFieldValue>;
+export interface NodeFormSubmitParams extends FormSubmitContext {
+  submittedValues: Record<string, FormFieldValue>;
   profiles?: Array<ProfileData>;
-};
+}
 
 export type NodeFormProps = {
   className?: string;
@@ -82,10 +82,14 @@ export const NodeForm = ({
     parentData,
   });
 
-  async function onSubmitCreate(data: Record<string, FormFieldValue>) {
+  async function onSubmitCreate(
+    submittedValues: Record<string, FormFieldValue>,
+    { initialValues }: FormSubmitContext
+  ) {
     const newObject = getCreateObjectPayload({
-      fields,
-      formData: data,
+      objectSchema: schema,
+      initialValues,
+      submittedValues,
       objectTemplateId: objectTemplate?.id,
     });
     const isObjectEmpty = Object.keys(newObject).length === 0;
@@ -123,8 +127,10 @@ export const NodeForm = ({
     <DynamicForm
       isBulkUpdate={isBulkUpdate}
       fields={fields}
-      onSubmit={(formData: Record<string, FormFieldValue>) =>
-        onSubmit ? onSubmit({ formData, fields, profiles }) : onSubmitCreate(formData)
+      onSubmit={(submittedValues, { initialValues }) =>
+        onSubmit
+          ? onSubmit({ submittedValues, initialValues, profiles })
+          : onSubmitCreate(submittedValues, { initialValues })
       }
       className={className}
       {...props}

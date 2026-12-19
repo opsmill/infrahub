@@ -5,6 +5,7 @@ import DynamicForm from "@/shared/components/form/dynamic-form";
 import type { DynamicFieldProps, FormFieldValue } from "@/shared/components/form/type";
 import { getUpdateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
+import type { FormSubmitContext } from "@/shared/components/ui/form";
 
 import { branchesState } from "@/entities/branches/stores";
 import type { AttributeType } from "@/entities/nodes/getObjectItemDisplayValue";
@@ -98,8 +99,15 @@ export const ProposedChangeEditForm = ({
     },
   ];
 
-  async function onSubmit(formData: any) {
-    const updatedObject = getUpdateObjectPayload({ fields, formData });
+  const onSubmit = async (
+    submittedValues: Record<string, FormFieldValue>,
+    { initialValues }: FormSubmitContext
+  ) => {
+    const updatedObject = getUpdateObjectPayload({
+      objectSchema: proposedChangeSchema,
+      initialValues,
+      submittedValues,
+    });
 
     if (Object.keys(updatedObject).length) {
       await updateObject.mutateAsync(
@@ -132,7 +140,7 @@ export const ProposedChangeEditForm = ({
         }
       );
     }
-  }
+  };
 
   return <DynamicForm onSubmit={onSubmit} onCancel={onCancel} fields={fields} />;
 };
