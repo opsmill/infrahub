@@ -110,7 +110,7 @@ FAILED_APPLICATION_CASES: list[FailedApplicationCase] = [
     ),
     FailedApplicationCase(
         name="constraint_refusal_keeps_its_advice",
-        error=MergeConstraintsViolatedError(violations=[], schema_conflicts=[], result_stored=True),
+        error=MergeConstraintsViolatedError(result_stored=True),
         graph_merged=False,
         expected_status=SchemaChangeApplicationStatus.REFUSED,
         expected_reverted_error=CONSTRAINT_REFUSAL_TEXT,

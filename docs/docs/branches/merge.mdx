@@ -10,7 +10,11 @@ The merge process creates a permanent record in the commit history that document
 
 Infrahub implements a **"latest-value wins"** merge strategy that optimizes for clarity and efficiency. During a merge, only the most recent value for each changed attribute transfers to the destination branch. The complete change history within the branch doesn't carry over — instead, the final state becomes a single change at the merge point.
 
-When a merge starts, Infrahub blocks writes to the branch and to the default branch, takes the global graph lock and sets the branch status to `MERGING`. It refreshes the branch's diff and checks the merge again against the current default branch, because another branch may have merged after the Proposed Change ran its checks. These checks run before Infrahub changes the schema or the data of the default branch, in this order, and the first one that fails refuses the merge:
+When a merge starts, Infrahub blocks writes to the branch and to the default branch, takes the global graph lock and sets the branch status to `MERGING`. It refreshes the branch's diff and checks the current state of both branches. Data can change after the Proposed Change ran its checks.
+
+Infrahub checks for a staged schema change first. It then reports schema changes it cannot apply together with any changes to renamed fields or kinds that it found. Only a merge that passes these checks proceeds to data conflicts and then validation.
+
+A merge changes the default branch only when all of the following conditions hold. Infrahub checks them in this order.
 
 1. The branch holds no [staged schema change](../schema/stage-a-schema-change.mdx); see [Merges of the branch](../schema/stage-a-schema-change.mdx#merges-of-the-branch). Infrahub also checks this when it receives the merge request, before the merge starts.
 2. Each schema change made on the branch or on the default branch since the branch was created or last rebased can be applied to the schema of the other branch; see [Schema changes that a merge refuses](#schema-changes-that-a-merge-refuses).
@@ -19,7 +23,9 @@ When a merge starts, Infrahub blocks writes to the branch and to the default bra
 5. The objects that the merge would produce comply with each schema change made on the branch; see [Objects that do not comply with a schema change of the branch](#objects-that-do-not-comply-with-a-schema-change-of-the-branch).
 6. The data changes of the branch comply with the constraints of the schema, for example no duplicate value in a unique attribute.
 
-A refused merge returns the branch to `OPEN`. The schema and the data of both branches are unchanged.
+A refused merge leaves the branch open and the schema and data of both branches unchanged. A staged schema change stops the merge before Infrahub creates a [merge application](#view-what-a-merge-ran).
+
+Infrahub checks data constraints even if a step validation fails. When validation finishes and blocks the merge, Infrahub counts the planned migrations and saves a complete [pre-merge result](../proposed-changes/overview.mdx#pre-merge-schema-checks) on the source branch. If Infrahub cannot save the details, the refusal tells you to run the checks again. A merge that passes validation or stops before validation leaves the result from the checks unchanged.
 
 While an apply of a staged schema change runs, on any branch, the merge waits before it takes the global graph lock, and writes to the branch and to the default branch stay blocked while it waits. See [Apply the staged schema change](../schema/stage-a-schema-change.mdx#apply-the-staged-schema-change).
 
@@ -100,7 +106,7 @@ Schema change 'infrainterface_speed_update' (version 3): The validation attribut
 Fix the objects that fail these validations, and merge again.
 ```
 
-The message does not list the objects or their values, and the merge application of a refused merge stores this message without the objects. Change or delete the objects on the default branch that do not comply, or change the schema on the branch, then merge again.
+The merge message omits the objects and their values. If the message says that Infrahub could not save the details, run the pre-merge checks again. To find the objects, read `failing_nodes` for the failed validation in the [pre-merge result](../proposed-changes/overview.mdx#pre-merge-schema-checks) on the source branch. Change or delete the objects that do not comply, or change the schema on the branch, then merge again.
 
 The schema changes of the default branch are not validated before the merge writes. Infrahub checks them after the last schema change, with the schema changes of the branch.
 
@@ -118,7 +124,7 @@ When the rollback does not complete, Infrahub marks the branch `MERGE_FAILED`, a
 
 ### View what a merge ran
 
-Infrahub stores what each merge with schema changes ran as a merge application on the default branch: its status, one step for each schema change, and the result of the check after the last schema change. Query the latest merge application of a branch with `InfrahubSchemaChangeMergeApplication`. The query needs an authenticated account, and it returns the merge application of a merged branch after the branch is deleted:
+A merge application on the default branch records the status of a merge attempt, its planned schema steps and the results of any final validations. Query the latest merge application of a branch with `InfrahubSchemaChangeMergeApplication`. The query needs an authenticated account, and it returns the merge application of a merged branch after the branch is deleted:
 
 ```graphql title="View the merge of a branch"
 query MergeOfBranch {
@@ -170,15 +176,15 @@ query MergeOfBranch {
 }
 ```
 
-The `status` of the merge application is `RUNNING`, `REFUSED`, `FAILED`, `ROLLED_BACK` or `APPLIED`, and `error` holds the reason of a refused, failed or rolled-back merge. Each step applies one schema change. Its `direction` is `DEFAULT_ON_BRANCH` for a schema change of the default branch, run on the objects that came from the branch, and `BRANCH_ON_DEFAULT` for a schema change of the branch, run on the objects of the default branch. A step of a refused merge is `NOT_REACHED`, and a step whose operations the merge did not apply is `SKIPPED`.
+The `status` of the merge application is `RUNNING`, `REFUSED`, `FAILED`, `ROLLED_BACK` or `APPLIED`, and `error` holds the reason of a refused, failed or rolled-back merge. Each step applies one schema change. Its `direction` is `DEFAULT_ON_BRANCH` for a schema change of the default branch, run on the objects that came from the branch, and `BRANCH_ON_DEFAULT` for a schema change of the branch, run on the objects of the default branch. A refused merge marks pending steps `NOT_REACHED`. A step with no operations to apply stays `SKIPPED`.
 
 `final_validations` lists the validations of the check after the last schema change, with the objects that fail each one. It is empty for a merge that did not reach that check, such as a refused merge. `failing_nodes` lists only the objects of the kinds that you can view on the default branch. An object that only the merged branch holds, such as an object that the branch created when the merge was rolled back, is listed only when you can also view its kind on the merged branch. `hidden_count` counts the others, including the objects that neither branch holds.
 
-The query returns `null` when the branch has no merge application, for example because neither branch changed the schema. A merge refused by a conflict stores no merge application.
+When a data conflict or a data constraint violation blocks a merge, the application reports `REFUSED` and gives the reason in `error`. If neither branch changed the schema, `steps.count` is zero. The next merge deletes the previous refused application when it starts checking the merge plan. If a query reports that the result is no longer available, retry the query.
 
-### Limits of the schema checks at merge
+The query returns `null` when the branch has no stored application. For example, a successful merge without schema steps creates no application.
 
-- The **Schema Integrity** check of a Proposed Change does not run the checks of the merge. It combines the schema of the branch with the schema of the default branch, and checks it against the default branch as it was when the branch was created or last rebased. So the check can fail while the merge succeeds, and pass while the merge is refused, for example when both branches added the same attribute, with the same definition, to a kind.
+A passing pre-merge result can remain on the source branch after a rollback. To see why the merge failed, read `merge_application` on `InfrahubSchemaChangeBeforeMergeResult`. It returns the latest merge application, including `error` and `final_validations`.
 
 ## Before the merge starts: repository imports
 

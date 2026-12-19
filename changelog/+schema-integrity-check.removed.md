@@ -1,0 +1,1 @@
+Removed the **Schema Integrity** check and deleted its records from all proposed changes on upgrade, including merged and closed ones. The `CoreSchemaValidator` and `CoreSchemaCheck` kinds are deprecated and will be removed in a later release.

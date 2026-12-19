@@ -53,7 +53,6 @@ from infrahub.core.schema_change.factory import build_staged_schema_change_guard
 from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord
 from infrahub.core.schema_change.models import SchemaChangeApplication, SchemaChangeStep
 from infrahub.core.timestamp import Timestamp
-from infrahub.core.validators.model import SchemaViolation
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.events.node_action import NodeMutatedEvent
 from infrahub.events.schema_action import SchemaUpdatedEvent
@@ -715,19 +714,7 @@ def _graph_merge_failure() -> MergeFailedError:
 
 
 def _constraint_refusal() -> MergeConstraintsViolatedError:
-    return MergeConstraintsViolatedError(
-        result_stored=True,
-        violations=[
-            SchemaViolation(
-                node_id="car-1",
-                node_kind="TestCar",
-                display_label="volt",
-                full_display_label="volt",
-                message=f"Node volt (TestCar: car-1) is not compliant. The error relates to field name='{NODE_VALUE}'.",
-            )
-        ],
-        schema_conflicts=[],
-    )
+    return MergeConstraintsViolatedError(result_stored=True)
 
 
 @dataclass(frozen=True)
@@ -798,7 +785,7 @@ FAILED_MERGE_RECORDS_CASES: list[FailedMergeRecordsCase] = [
         expected_record_writes=[_close(SchemaChangeApplicationStatus.ROLLED_BACK, GRAPH_MERGE_FAILED_TEXT)],
     ),
     FailedMergeRecordsCase(
-        name="constraint_refusal_stores_the_error_without_node_values",
+        name="constraint_refusal_stores_the_error_on_the_application",
         raised_as_it_is=True,
         expected_message=CONSTRAINT_REFUSAL_TEXT,
         stored_status=SchemaChangeApplicationStatus.RUNNING,

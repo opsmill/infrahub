@@ -51,6 +51,7 @@ from tests.node_creation import create_and_save
 from .helpers import (
     WIDGET_KIND,
     WIDGET_NAME,
+    assert_duplicate_name_failures,
     calculate_before_merge,
     components_of_a_merge,
     latest_merge_application,
@@ -99,20 +100,27 @@ async def _read(db: InfrahubDatabase, impact: SchemaChangeImpact) -> StoredResul
     )
 
 
-async def _assert_duplicate_name(db: InfrahubDatabase, result: StoredResult, device_ids: set[str]) -> None:
+async def _assert_duplicate_name(db: InfrahubDatabase, result: StoredResult, device_ids: set[str], name: str) -> None:
     assert result.steps == []
     assert result.impact.refusals == ()
+    await assert_duplicate_name_failures(
+        db=db, validations=result.data, attribute_kind=DEVICE, node_kind=DEVICE, node_ids=device_ids, name=name
+    )
+
+
+async def _assert_code_failures(db: InfrahubDatabase, result: StoredResult, widget_id: str) -> None:
     failed = [item for item in result.data if item.result is not SchemaChangeValidationResult.PASSED]
-    # A unique attribute also contributes a node-level uniqueness constraint.
-    assert sorted((item.constraint_name, item.result, item.failing_nodes_total) for item in failed) == [
-        ("attribute.unique.update", SchemaChangeValidationResult.FAILED, 2),
-        ("node.uniqueness_constraints.update", SchemaChangeValidationResult.FAILED, 2),
+    assert sorted((item.constraint_name, item.field_name, item.failing_nodes_total) for item in failed) == [
+        ("attribute.kind.update", "code", 1),
+        ("attribute.parameters.regex.update", "code", 1),
+        ("attribute.regex.update", "code", 1),
     ]
     nodes = await build_schema_change_history_reader(db=db).get_failing_nodes(
         validation_ids=[item.uuid for item in failed]
     )
     for item in failed:
-        assert set(nodes[item.uuid].node_ids) == device_ids
+        assert item.result is SchemaChangeValidationResult.FAILED
+        assert nodes[item.uuid].node_ids == (widget_id,)
 
 
 @dataclass(frozen=True)
@@ -224,14 +232,13 @@ class TestBeforeMergeResult:
         device_ids = {device.id, main_device.id}
         if not after_checks:
             checked = await checks.calculate(branch, refused=True)
-            await _assert_duplicate_name(db=db, result=checked, device_ids=device_ids)
+            await _assert_duplicate_name(db=db, result=checked, device_ids=device_ids, name=name)
 
         before = await read_default_branch_state(db=db, default_branch=checks.main)
         with pytest.raises(
             MergeConstraintsViolatedError, match="Cannot merge because data constraints failed"
         ) as error:
             await checks.merge(branch)
-        assert {item.node_id for item in error.value.violations} == device_ids
         refused = await latest_merge_application(db=db, branch_name=branch.name)
         assert refused.steps == ()
         assert refused.application.status is SchemaChangeApplicationStatus.REFUSED
@@ -241,7 +248,7 @@ class TestBeforeMergeResult:
         assert stored is not None
         assert (stored.status, stored.calculated_by) == (SchemaChangeImpactStatus.DONE, MERGER)
         assert stored.uuid != checked.impact.uuid
-        await _assert_duplicate_name(db=db, result=await _read(db=db, impact=stored), device_ids=device_ids)
+        await _assert_duplicate_name(db=db, result=await _read(db=db, impact=stored), device_ids=device_ids, name=name)
 
     async def test_staged_schema_change_refuses_the_whole_merge(
         self, db: InfrahubDatabase, checks: MergeChecks
@@ -356,23 +363,13 @@ class TestBeforeMergeResult:
         )
 
         result = await checks.calculate(branch, refused=True)
-        failed = [item for item in result.data if item.result is SchemaChangeValidationResult.FAILED]
-        assert sorted((item.constraint_name, item.field_name, item.failing_nodes_total) for item in failed) == [
-            ("attribute.kind.update", "code", 1),
-            ("attribute.parameters.regex.update", "code", 1),
-            ("attribute.regex.update", "code", 1),
-        ]
-        nodes = await build_schema_change_history_reader(db=db).get_failing_nodes(
-            validation_ids=[item.uuid for item in failed]
-        )
-        assert [nodes[item.uuid].node_ids for item in failed] == [(widget.id,)] * len(failed)
-        with pytest.raises(
-            MergeConstraintsViolatedError, match="Cannot merge because data constraints failed"
-        ) as error:
+        await _assert_code_failures(db=db, result=result, widget_id=widget.id)
+        with pytest.raises(MergeConstraintsViolatedError, match=r"^Cannot merge because data constraints failed\."):
             await checks.merge(branch)
-        assert sorted((item.type, item.id) for item in error.value.schema_conflicts) == sorted(
-            (item.constraint_name, widget.id) for item in failed
-        )
+        stored = await build_before_merge_result_repository(db=db).get(branch=branch.name)
+        assert stored is not None
+        assert stored.uuid != result.impact.uuid
+        await _assert_code_failures(db=db, result=await _read(db=db, impact=stored), widget_id=widget.id)
 
     async def test_car_color_and_manufacturer_changed_together(self, db: InfrahubDatabase, checks: MergeChecks) -> None:
         owner = await create_and_save(db=db, branch=checks.main, schema=TestKind.PERSON, name="John")

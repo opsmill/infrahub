@@ -26,6 +26,7 @@ from infrahub.core.schema_change.before_merge.reader import BeforeMergeReader
 from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecordBuilder
 from infrahub.core.schema_change.before_merge.repository import BeforeMergeResultRepository
 from infrahub.core.schema_change.before_merge.requester import BeforeMergeResultRequester
+from infrahub.core.schema_change.before_merge.result_reader import BeforeMergeResultReader
 from infrahub.core.schema_change.before_merge.runner import BeforeMergeCalculationRunner
 from infrahub.core.schema_change.before_merge.selection_hash import SchemaConflictSelectionReader
 from infrahub.core.schema_change.before_merge.state_reader import BeforeMergeCalculationStateReader
@@ -355,6 +356,14 @@ def build_before_merge_calculation_state_reader() -> BeforeMergeCalculationState
 
 def build_before_merge_result_repository(db: InfrahubDatabase) -> BeforeMergeResultRepository:
     return BeforeMergeResultRepository(db=db, serializer=SchemaChangeRecordSerializer())
+
+
+def build_before_merge_result_reader(db: InfrahubDatabase) -> BeforeMergeResultReader:
+    """Bind the first result read and any confirmation to the same session."""
+    return BeforeMergeResultReader(
+        repository=build_before_merge_result_repository(db=db),
+        state_reader=build_before_merge_calculation_state_reader(),
+    )
 
 
 def build_before_merge_result_requester(

@@ -113,11 +113,6 @@ class RepositoryFileDiffPopulator:
             repo.files_removed = diff.files_removed
 
 
-def has_data_changes(diff_summary: list[NodeDiff], branch: str) -> bool:
-    """Indicates if there are node or schema changes within the branch."""
-    return any(entry["branch"] == branch for entry in diff_summary)
-
-
 def has_node_changes(diff_summary: list[NodeDiff], branch: str) -> bool:
     """Indicates if there is at least one node object that has been modified in the branch."""
     return any(entry["branch"] == branch and not SCHEMA_CHANGE.match(entry["kind"]) for entry in diff_summary)

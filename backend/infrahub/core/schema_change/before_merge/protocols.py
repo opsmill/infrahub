@@ -33,10 +33,12 @@ class BeforeMergeResultStore(Protocol):
     async def store_done(self, *, branch: str, records: BeforeMergeRecords) -> None: ...
 
 
-class BeforeMergeCalculationStore(Protocol):
-    """A worker may update only its own running calculation."""
-
+class BeforeMergeResultSource(Protocol):
     async def get(self, *, branch: str) -> SchemaChangeImpact | None: ...
+
+
+class BeforeMergeCalculationStore(BeforeMergeResultSource, Protocol):
+    """A worker may update only its own running calculation."""
 
     async def set_stage(self, *, impact_id: str, stage: str) -> bool: ...
 
@@ -45,10 +47,8 @@ class BeforeMergeCalculationStore(Protocol):
     async def fail(self, *, impact_id: str, error: str) -> bool: ...
 
 
-class BeforeMergeRequestStore(Protocol):
+class BeforeMergeRequestStore(BeforeMergeResultSource, Protocol):
     """Start a calculation and record the outcome of submitting its task."""
-
-    async def get(self, *, branch: str) -> SchemaChangeImpact | None: ...
 
     async def start(
         self, *, branch: str, at: Timestamp, user_id: str, expected_impact_id: str | None

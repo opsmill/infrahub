@@ -14,7 +14,7 @@ from infrahub.exceptions import MergeConstraintsViolatedError
 from tests.helpers.schema_load import SCHEMA_FILE_VERSION, load_schema_on_branch, store_default_branch_schema
 from tests.node_creation import create_and_save
 
-from .helpers import merge_with_the_components_of_a_merge
+from .helpers import assert_duplicate_name_failures, merge_with_the_components_of_a_merge, read_data_validations
 
 if TYPE_CHECKING:
     from fast_depends import Provider
@@ -70,7 +70,7 @@ async def test_merge_is_refused_when_the_branch_gives_a_device_the_name_of_a_hos
     device_on_branch.name.value = DUPLICATE_NAME
     await device_on_branch.save(db=db)
 
-    with pytest.raises(MergeConstraintsViolatedError) as refusal:
+    with pytest.raises(MergeConstraintsViolatedError, match=r"^Cannot merge because data constraints failed\."):
         await merge_with_the_components_of_a_merge(
             compare_before_merge=True,
             db=db,
@@ -80,20 +80,13 @@ async def test_merge_is_refused_when_the_branch_gives_a_device_the_name_of_a_hos
             user_id=USER_ID,
         )
 
-    labels = [f"InfraDevice(ID: {device.id})", f"InfraHost: {host.id}"]
-    assert sorted(violation.message for violation in refusal.value.violations) == sorted(
-        [
-            *(
-                f"Node-level 'uniqueness_constraints' constraint violation on schema 'InfraHost'. Node ({label}) is "
-                f"not compliant. The error relates to field name.value='{DUPLICATE_NAME}'."
-                for label in labels
-            ),
-            *(
-                f"Attribute-level 'unique' constraint violation on schema 'InfraHost'. Node ({label}) is not "
-                f"compliant. The error relates to field name='{DUPLICATE_NAME}'."
-                for label in labels
-            ),
-        ]
+    await assert_duplicate_name_failures(
+        db=db,
+        validations=await read_data_validations(db=db, branch_name=branch.name),
+        attribute_kind=HOST,
+        node_kind=HOST,
+        node_ids={device.id, host.id},
+        name=DUPLICATE_NAME,
     )
     hosts = await NodeManager.query(db=db, branch=default_branch, schema=HOST, filters={"name__value": DUPLICATE_NAME})
     assert [node.id for node in hosts] == [host.id]

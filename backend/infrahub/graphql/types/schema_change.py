@@ -21,7 +21,11 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
 )
-from infrahub.core.schema_change.enums import APPLICATION_STEP_STATUSES, STAGED_IMPACT_STEP_STATUSES
+from infrahub.core.schema_change.enums import (
+    APPLICATION_STEP_STATUSES,
+    BEFORE_MERGE_IMPACT_STEP_STATUSES,
+    STAGED_IMPACT_STEP_STATUSES,
+)
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus as SchemaChangeApplicationStatusEnum
 from infrahub.core.schema_change.enums import SchemaChangeApplicationType as SchemaChangeApplicationTypeEnum
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus as SchemaChangeImpactStatusEnum
@@ -47,6 +51,8 @@ from infrahub.graphql.resolvers.schema_change import (
     schema_change_expected_version_resolver,
     schema_change_final_validations_resolver,
     schema_change_impact_data_changed_resolver,
+    schema_change_impact_data_validations_resolver,
+    schema_change_impact_merge_application_resolver,
     schema_change_impact_out_of_date_resolver,
     schema_change_impact_resolver,
     schema_change_impact_steps_resolver,
@@ -55,6 +61,7 @@ from infrahub.graphql.resolvers.schema_change import (
     schema_change_operations_resolver,
     schema_change_step_left_out_operations_resolver,
     schema_change_step_schema_change_resolver,
+    schema_change_step_target_version_resolver,
     schema_change_step_validations_resolver,
     schema_change_steps_resolver,
     schema_change_validation_failing_nodes_resolver,
@@ -160,6 +167,10 @@ _STEP_STATUS_DESCRIPTIONS = {
     SchemaChangeStepStatusEnum.NOT_REACHED.name: "The merge was refused, or failed before this step started.",
     SchemaChangeStepStatusEnum.PASSES.name: "A step of an impact whose validations all passed.",
     SchemaChangeStepStatusEnum.WOULD_FAIL.name: "A step of an impact with a validation that failed or could not run.",
+    SchemaChangeStepStatusEnum.CONFLICT.name: (
+        "A step of a before-merge result that the merge would refuse. `error` holds the reason."
+    ),
+    SchemaChangeStepStatusEnum.NOT_CHECKED.name: "A step of a before-merge result after a step that the merge would refuse.",
 }
 
 
@@ -169,10 +180,12 @@ def _describe_step_status(value: PyEnum | None) -> str | None:
     return _STEP_STATUS_DESCRIPTIONS.get(value.name)
 
 
-# The stored enumeration also holds statuses of a step of an impact that no field returns.
 SchemaChangeStepStatus = Enum(
     "SchemaChangeStepStatus",
-    [(status.name, status.value) for status in (*APPLICATION_STEP_STATUSES, *STAGED_IMPACT_STEP_STATUSES)],
+    [
+        (status.name, status.value)
+        for status in (*APPLICATION_STEP_STATUSES, *STAGED_IMPACT_STEP_STATUSES, *BEFORE_MERGE_IMPACT_STEP_STATUSES)
+    ],
     description=_describe_step_status,
 )
 
@@ -201,7 +214,7 @@ SchemaChangeImpactType = Enum.from_enum(
         description="What an impact describes.",
         values={
             SchemaChangeImpactTypeEnum.BEFORE_MERGE: (
-                "What a merge of the branch would run on the default branch. No query returns it."
+                "What a merge of the branch would run on the default branch. Returned by InfrahubSchemaChangeBeforeMergeResult."
             ),
             SchemaChangeImpactTypeEnum.STAGED: (
                 "The impact of the staged schema change of a branch on that branch's data."
@@ -213,9 +226,8 @@ SchemaChangeImpactType = Enum.from_enum(
 SchemaChangeImpactStatus = Enum.from_enum(
     SchemaChangeImpactStatusEnum,
     description=(
-        "Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than "
-        f"{_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes can still be running; an impact whose calculation stopped "
-        "before it could store its result is also left RUNNING."
+        "Whether the calculation is running, completed or failed. An interrupted staged impact can remain RUNNING. "
+        "A before-merge calculation that stopped or did not start in time returns FAILED."
     ),
 )
 
@@ -244,8 +256,8 @@ SchemaChangeMigrationCountUnknownReason = Enum.from_enum(
     SchemaChangeMigrationCountUnknownReasonEnum,
     description=_describe_values(
         description=(
-            "Why the impact does not count a planned migration: it selects objects by what an earlier migration of "
-            "the same schema change writes, and the impact counts every migration before any of them runs."
+            "Why the impact cannot count a planned migration. It selects objects by what an earlier migration "
+            "writes, and the impact counts every migration before any of them runs."
         ),
         values={
             SchemaChangeMigrationCountUnknownReasonEnum.KIND_RENAMED: (
@@ -256,6 +268,9 @@ SchemaChangeMigrationCountUnknownReason = Enum.from_enum(
                 "An earlier migration renames an attribute of the kind of this migration: the attribute that this "
                 "migration selects by its new name, the attribute whose previous name this migration selects, or "
                 "any attribute when this migration updates the kind as a whole."
+            ),
+            SchemaChangeMigrationCountUnknownReasonEnum.ATTRIBUTE_ADDED_OR_REMOVED: (
+                "An earlier step adds or removes an attribute that this migration selects by name."
             ),
             SchemaChangeMigrationCountUnknownReasonEnum.INHERITANCE_CHANGED: (
                 "An earlier migration adds or removes the generic that this migration selects in the inherit_from of "
@@ -282,7 +297,7 @@ SchemaChangeValidationResult = Enum.from_enum(
     description=_describe_values(
         description="Result of one constraint validation on one schema path.",
         values={
-            SchemaChangeValidationResultEnum.ERROR: "The validation could not run. `error` holds the reason.",
+            SchemaChangeValidationResultEnum.ERROR: "The validation could not run.",
         },
     ),
 )
@@ -405,7 +420,9 @@ class InfrahubSchemaChangeMigration(ObjectType):
         required=False,
         description=(
             "For a planned migration, one entry for each kind of object it would change. Empty for a migration that "
-            "ran. Null when the count is not known: kind_counts_unknown_reason then says why."
+            "ran. Null when the count is unknown, with the reason in kind_counts_unknown_reason. For BEFORE_MERGE, "
+            "the count covers the nodes the merge would migrate at calculated_at. It excludes nodes created or "
+            "changed after the calculation."
         ),
     )
     kind_counts_unknown_reason = Field(
@@ -546,7 +563,9 @@ class InfrahubSchemaChangeValidation(ObjectType):
     """One constraint validation on one schema path."""
 
     id = ID(required=True)
-    position = Int(required=True, description="Order in the list of validations of its step or application, from 0.")
+    position = Int(
+        required=True, description="Order in the list of validations of its step, impact or application, from 0."
+    )
     constraint_name = String(
         required=True, description='Name of the constraint, for example "attribute.optional.update".'
     )
@@ -559,13 +578,15 @@ class InfrahubSchemaChangeValidation(ObjectType):
     field_name = String(required=False)
     property_name = String(required=False)
     result = Field(SchemaChangeValidationResult, required=True)
-    error = String(required=False, description="Set when the result is ERROR.")
+    error = String(
+        required=False, description="The reason for an ERROR, when available. Pre-merge checks omit checker errors."
+    )
     causes = List(
         of_type=NonNull(InfrahubSchemaChangeValidationCause),
         required=True,
         description=(
             "The operations of the schema change of the step that caused the validation, in the order of their "
-            "position. Empty when no cause is recorded, and for a validation of the final check of a merge."
+            "position. Empty when no cause is recorded, including for data validations and the final check of a merge."
         ),
     )
     failing_nodes = Field(
@@ -587,7 +608,7 @@ class InfrahubSchemaChangeValidationEdge(ObjectType):
 
 
 class InfrahubSchemaChangeValidations(ObjectType):
-    """One page of the validation records of a step or of the final check of a merge, in the order of `position`."""
+    """One page of the validation records of a step, an impact or an application, in the order of `position`."""
 
     count = Int(required=True, description="Number of validation records, on all pages.")
     edges = List(of_type=NonNull(InfrahubSchemaChangeValidationEdge), required=True)
@@ -649,7 +670,17 @@ class InfrahubSchemaChangeStep(ObjectType):
         description="The operations of the schema change that the step did not apply, each with its reason.",
         resolver=schema_change_step_left_out_operations_resolver,
     )
-    error = String(required=False, description="The error of a FAILED step.")
+    error = String(required=False, description="The refusal reason of a CONFLICT step, or the error of a FAILED step.")
+    target_version = Int(
+        required=False,
+        resolver=schema_change_step_target_version_resolver,
+        description=(
+            "Version of the schema change on the branch that the step applies it to. For a step of a before-merge "
+            "result: the version it would get on the default branch if the merge ran now. For an applied step with "
+            "the direction BRANCH_ON_DEFAULT: the version of the default branch's copy. Null for a skipped step, for "
+            "a step that is not applied yet, for the other directions, and for a step of a staged impact."
+        ),
+    )
     migrations = Field(
         InfrahubSchemaChangeMigrations,
         required=True,
@@ -698,7 +729,7 @@ class InfrahubSchemaChangeSteps(ObjectType):
 
 
 class InfrahubSchemaChangeApplication(ObjectType):
-    """One load, merge or rebase that applied one or more schema changes to a branch."""
+    """A schema change application or merge attempt. A refused merge can have no steps."""
 
     id = ID(required=True)
     type = Field(SchemaChangeApplicationType, required=True)
@@ -768,7 +799,11 @@ class InfrahubSchemaChangeInvalidOperation(ObjectType):
 
 
 class InfrahubSchemaChangeImpact(ObjectType):
-    """What a staged schema change would run on its branch, calculated without applying it."""
+    """What one or more schema changes would run on a branch, calculated without applying them.
+
+    With the type BEFORE_MERGE, it is the before-merge result: what a merge of the branch would run on the default
+    branch.
+    """
 
     id = String(required=True)
     impact_type = Field(SchemaChangeImpactType, required=True)
@@ -776,11 +811,19 @@ class InfrahubSchemaChangeImpact(ObjectType):
         SchemaChangeImpactStatus,
         required=True,
         description=(
-            "RUNNING, DONE or FAILED. An impact RUNNING for longer than "
-            f"{_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes can still be running. An impact is also left RUNNING when "
+            "RUNNING, DONE or FAILED. For BEFORE_MERGE, a calculation that stopped or did not start in time "
+            "returns FAILED. A staged impact RUNNING for longer than "
+            f"{_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes can still be running. A staged impact stays RUNNING when "
             "its calculation stopped before it could store its result: its worker stopped, or the impact could not "
             "be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at "
             f"most {_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes after a worker stopped."
+        ),
+    )
+    stage = String(
+        required=False,
+        description=(
+            'What a running calculation is doing, for example "Updating the diff of the branch". '
+            "Null when the calculation is not running."
         ),
     )
     calculated_at = DateTime(
@@ -801,8 +844,10 @@ class InfrahubSchemaChangeImpact(ObjectType):
     out_of_date = Boolean(
         required=False,
         description=(
-            "True when the branch's schema or branched_from changed after the calculation. Null while the calculation "
-            "runs or when it failed."
+            "True after a schema change on the branch or a rebase of the branch. For BEFORE_MERGE, also true "
+            "after a schema change on the default branch, staging or discarding a schema change on the branch, "
+            "or changing the selected branch of a conflict on a schema vertex. A data change does not set it. "
+            "Null while the calculation runs or when it failed."
         ),
         resolver=schema_change_impact_out_of_date_resolver,
     )
@@ -814,7 +859,8 @@ class InfrahubSchemaChangeImpact(ObjectType):
             "branch. A change to a peer of another kind is not read, although a constraint can involve it. Null "
             "while the calculation runs or when it failed. The changes made on every branch after the calculation "
             "are read up to a limit, so null also when none of the changes read changes an object of these kinds "
-            "and more changes were made after the calculation."
+            "and more changes were made after the calculation. Null for BEFORE_MERGE, "
+            "which a data change does not mark."
         ),
         resolver=schema_change_impact_data_changed_resolver,
     )
@@ -831,6 +877,40 @@ class InfrahubSchemaChangeImpact(ObjectType):
         description=(
             "When every operation fits, the error of the schema they produce when that schema is not valid. The "
             "staged schema change cannot be applied while it is set."
+        ),
+    )
+    refusals = List(
+        of_type=NonNull(String),
+        required=True,
+        description=(
+            "For BEFORE_MERGE: the refusals of the merge as a whole, which belong to no step. The result is refused "
+            "when the list is not empty, so read it before the steps. The refusals of one step are on that step. "
+            "A refusal names a number of nodes and no node ID. Empty for a staged impact."
+        ),
+    )
+    data_validations = Field(
+        InfrahubSchemaChangeValidations,
+        required=True,
+        description=(
+            "For BEFORE_MERGE, the validations of constraints raised by data changes on the branch that belong to "
+            "no schema change. The result is refused when any validation did not pass. Empty for a staged impact."
+        ),
+        limit=Int(
+            description=(
+                f"Number of validation records to return. Default {SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT}, "
+                f"maximum {SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT}, minimum 1."
+            )
+        ),
+        offset=Int(description="Number of validation records to skip. Minimum 0."),
+        resolver=schema_change_impact_data_validations_resolver,
+    )
+    merge_application = Field(
+        InfrahubSchemaChangeApplication,
+        required=False,
+        resolver=schema_change_impact_merge_application_resolver,
+        description=(
+            "For BEFORE_MERGE, the latest stored merge application of the branch. A refused merge can have no "
+            "steps. Null when no application is stored or the impact is of another type."
         ),
     )
     steps = Field(

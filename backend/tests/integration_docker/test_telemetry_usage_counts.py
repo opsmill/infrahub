@@ -107,7 +107,7 @@ RUNS_INSIDE_A_PROPOSED_CHANGE: RunCounts = {
 }
 PIPELINE_RUNS: RunCounts = {("proposed-changed-pipeline", "COMPLETED"): 1}
 # One validator starts for each definition that runs inside a proposed change and one for the repository, and
-# the data and schema integrity validators send no started event.
+# the data integrity validator sends no started event.
 STARTED_VALIDATORS: dict[str, int | None] = {
     "CoreArtifactValidator": 6,
     "CoreDataValidator": 0,
