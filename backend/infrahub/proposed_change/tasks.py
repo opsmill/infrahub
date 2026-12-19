@@ -1317,9 +1317,7 @@ async def _validate_artifacts_generation(model: RequestArtifactDefinitionCheck, 
     )
     if prepared.has_failed_target:
         validator.conclusion.value = ValidatorConclusion.FAILURE.value
-    batches = batched(
-        prepared.check_models, config.SETTINGS.workflow.artifact_check_batch_size, strict=False
-    )
+    batches = batched(prepared.check_models, config.SETTINGS.workflow.artifact_check_batch_size, strict=False)
     await _run_artifact_checks(
         checks=[_run_artifact_batch(client=client, check_models=batch) for batch in batches],
         validator=validator,
