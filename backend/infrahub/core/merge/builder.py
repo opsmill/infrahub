@@ -26,6 +26,7 @@ from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeR
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY
 from infrahub.core.schema_change.factory import (
     build_before_merge_migration_counter,
+    build_before_merge_node_id_reader,
     build_before_merge_reader,
     build_before_merge_result_repository,
     build_before_merge_step_validator,
@@ -118,6 +119,7 @@ def build_merge_schema_gate(
         step_validator=build_before_merge_step_validator(
             before_merge_check=before_merge_check, constraint_validator=constraint_validator
         ),
+        node_id_reader=build_before_merge_node_id_reader(db=db, diff_repository=diff_repository),
         migration_counter=build_before_merge_migration_counter(
             migration_counter=MigrationImpactCounter(database=db, concurrency=SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY)
         ),

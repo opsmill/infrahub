@@ -21,6 +21,7 @@ from infrahub.core.schema_change.queries.before_merge import (
     BeforeMergeStartQuery,
     BeforeMergeStoreDoneQuery,
 )
+from infrahub.core.schema_change.record_errors import BeforeMergeSourceMissingError
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.database import retry_db_transaction
 
@@ -117,7 +118,8 @@ class BeforeMergeResultRepository(BeforeMergeResultStore, BeforeMergeCalculation
         """Replace the branch's result with the merge's calculation, including its new ID.
 
         Raises:
-            ValueError: If the branch or a source schema change is unavailable or the result belongs to another branch.
+            BeforeMergeSourceMissingError: If the branch or a source schema change is unavailable.
+            ValueError: If the result belongs to another branch.
 
         """
         if branch != records.impact.branch:
@@ -130,7 +132,7 @@ class BeforeMergeResultRepository(BeforeMergeResultStore, BeforeMergeCalculation
         )
         await self._write(query=query)
         if query.get_data() is None:
-            raise ValueError("The branch or a schema change of the pre-merge result is missing")
+            raise BeforeMergeSourceMissingError("The branch or a schema change of the pre-merge result is missing")
 
     def _steps(self, *, records: BeforeMergeRecords) -> list[ImpactStepParameter]:
         return [self.serializer.impact_step_to_create_parameter(records=step) for step in records.steps]

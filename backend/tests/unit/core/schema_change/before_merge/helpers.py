@@ -8,8 +8,8 @@ from infrahub.core.migrations.schema.node_scope import BranchDiffNodesScope, Cre
 from infrahub.core.schema_change.before_merge.models import (
     BeforeMergeFacts,
     BeforeMergeMigrationCounts,
+    BeforeMergeNodeIds,
     BeforeMergeReading,
-    BeforeMergeValidation,
 )
 from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecordBuilder
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeImpactType
@@ -30,7 +30,11 @@ if TYPE_CHECKING:
     from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
     from infrahub.core.models import SchemaUpdateConstraintInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.schema_change.before_merge.models import BeforeMergeResult
+    from infrahub.core.schema_change.before_merge.models import (
+        BeforeMergeResult,
+        BeforeMergeStepValidation,
+        BeforeMergeValidation,
+    )
     from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecords
     from infrahub.core.schema_change.before_merge.state_reader import BeforeMergeCalculationState
     from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
@@ -65,8 +69,6 @@ def build_reading(plan: MergeSchemaPlan) -> BeforeMergeReading:
         conflicted_fields=frozenset(),
         default_on_branch_scope=branch_scope,
         branch_on_default_scope=default_scope,
-        default_on_branch_node_ids=(),
-        branch_on_default_node_ids=(),
     )
 
 
@@ -245,6 +247,8 @@ class CalculationRecorder:
     def __init__(self, *, record: SchemaChangeImpact, reading: BeforeMergeReading) -> None:
         self.record: SchemaChangeImpact | None = record
         self.reading = reading
+        self.node_ids = BeforeMergeNodeIds(default_on_branch=("branch-node",), branch_on_default=("default-node",))
+        self.constraint_result = MergeConstraintValidationResult()
         self.timeline = LockTimeline()
         self.replace_at: str | None = None
         self.raise_at: str | None = None
@@ -259,57 +263,75 @@ class CalculationRecorder:
             if event.action is not LockAction.WAIT
         ]
 
-    def _record(self, call: str) -> None:
+    def record_call(self, call: str) -> None:
         self.timeline.checkpoint(call)
         if call == self.raise_at:
-            if call == "validate":
+            if call in {"validate steps", "validate data"}:
                 raise ImpactValidationError("Internal checker details")
             raise RuntimeError("Internal calculation details")
 
     async def get(self, *, branch: str) -> SchemaChangeImpact | None:
-        self._record(f"get {branch}")
+        self.record_call(f"get {branch}")
         return self.record
 
     async def set_stage(self, *, impact_id: str, stage: str) -> bool:
-        self._record(f"{impact_id}: {stage}")
+        self.record_call(f"{impact_id}: {stage}")
         return stage != self.replace_at
 
     async def fail(self, *, impact_id: str, error: str) -> bool:
         self.errors.append((impact_id, error))
-        self._record("fail")
+        self.record_call("fail")
         return True
 
     async def complete(self, *, impact_id: str, records: BeforeMergeRecords) -> bool:
-        self._record("complete")
+        self.record_call("complete")
         self.completed.append((impact_id, records))
         return True
 
     async def refresh_registry(self, *, branch_name: str) -> SchemaBranch:
-        self._record(f"refresh {branch_name}")
+        self.record_call(f"refresh {branch_name}")
         schema = self.reading.plan.plan.final_schema
         assert schema is not None
         return schema
 
     async def update_branch_diff(self, *, base_branch: Branch, diff_branch: Branch) -> None:
-        self._record(f"update {diff_branch.name} on {base_branch.name}")
+        self.record_call(f"update {diff_branch.name} on {base_branch.name}")
 
     async def read(self, *, source_branch: Branch, destination_branch: Branch) -> BeforeMergeReading:
-        self._record(f"read {source_branch.name} on {destination_branch.name}")
+        self.record_call(f"read {source_branch.name} on {destination_branch.name}")
         return self.reading
 
-    async def validate(self, *, reading: BeforeMergeReading, user_id: str) -> BeforeMergeValidation:
-        self._record("validate")
+    async def validate_steps(
+        self, *, reading: BeforeMergeReading, user_id: str
+    ) -> tuple[BeforeMergeStepValidation, ...]:
+        self.record_call("validate steps")
         assert reading is self.reading
         assert user_id == "requester"
-        return BeforeMergeValidation(steps=(), data_validations=(), constraint_result=MergeConstraintValidationResult())
+        return ()
+
+    async def validate_data(self, *, reading: BeforeMergeReading) -> MergeConstraintValidationResult:
+        self.record_call("validate data")
+        assert reading is self.reading
+        return self.constraint_result
 
     async def count(
-        self, *, reading: BeforeMergeReading, validation: BeforeMergeValidation
+        self, *, reading: BeforeMergeReading, validation: BeforeMergeValidation, node_ids: BeforeMergeNodeIds
     ) -> BeforeMergeMigrationCounts:
-        self._record("count")
+        self.record_call("count")
         assert reading is self.reading
+        assert node_ids is self.node_ids
         return BeforeMergeMigrationCounts(by_step=())
 
     def build(self, *, result: BeforeMergeResult, user_id: str) -> BeforeMergeRecords:
-        self._record("build")
+        self.record_call("build")
         return BeforeMergeRecordBuilder().build(result=result, user_id=user_id)
+
+
+class RecordingNodeIdReader:
+    def __init__(self, *, recorder: CalculationRecorder) -> None:
+        self.recorder = recorder
+
+    async def read(self, *, reading: BeforeMergeReading) -> BeforeMergeNodeIds:
+        self.recorder.record_call("read node IDs")
+        assert reading is self.recorder.reading
+        return self.recorder.node_ids

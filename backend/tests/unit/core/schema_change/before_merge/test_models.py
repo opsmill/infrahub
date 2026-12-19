@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from infrahub.core.merge.constraints import MergeConstraintValidationResult
 from infrahub.core.schema_change.before_merge.models import (
     BeforeMergeMigrationCounts,
     BeforeMergeResult,
@@ -76,7 +77,9 @@ def test_result_is_refused(case: RefusalCase, equivalence_base_schema: SchemaBra
         )
     result = BeforeMergeResult(
         reading=replace(build_reading(plan=plan), refusals=case.refusals),
-        validation=BeforeMergeValidation(steps=steps, data_validations=case.data_validations, constraint_result=None),
+        validation=BeforeMergeValidation(
+            steps=steps, constraint_result=MergeConstraintValidationResult(validations=case.data_validations)
+        ),
         counts=BeforeMergeMigrationCounts(by_step=tuple(() for _ in steps)),
     )
 

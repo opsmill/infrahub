@@ -16,9 +16,10 @@ from infrahub.core.merge.schema_gate import MergeSchemaGate
 from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan, MergeSchemaSource, StoredSchemaChangeReader
 from infrahub.core.merge.schema_step_applier import SchemaVertexMetadataStore
 from infrahub.core.path import SchemaPath
-from infrahub.core.schema_change.before_merge.models import BeforeMergeMigrationCounts
+from infrahub.core.schema_change.before_merge.models import BeforeMergeMigrationCounts, BeforeMergeNodeIds
 from infrahub.core.schema_change.before_merge.protocols import (
     BeforeMergeCounter,
+    BeforeMergeNodeIdSource,
     BeforeMergeReadingSource,
     BeforeMergeResultStore,
 )
@@ -50,10 +51,15 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.diff.model.path import NodeDiffFieldSummary
+    from infrahub.core.merge.constraints import MergeConstraintValidationResult
     from infrahub.core.merge.schema_gate import MergeSchemaGateResult
     from infrahub.core.models import SchemaItemCause, SchemaUpdateConstraintInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.schema_change.before_merge.models import BeforeMergeReading, BeforeMergeValidation
+    from infrahub.core.schema_change.before_merge.models import (
+        BeforeMergeReading,
+        BeforeMergeStepValidation,
+        BeforeMergeValidation,
+    )
     from infrahub.core.schema_change.before_merge.protocols import DataConstraintValidator
     from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecords
     from infrahub.core.schema_change.operations import SchemaOperation
@@ -78,7 +84,9 @@ BUILD_PLAN = "build_plan"
 CHECK_DATA_CONFLICTS = "check_data_conflicts"
 READ_VALIDATION_OUTCOMES = "read_validation_outcomes"
 READ_BEFORE_MERGE = "read_before_merge"
-VALIDATE_BEFORE_MERGE = "validate_before_merge"
+VALIDATE_STEPS = "validate_steps"
+VALIDATE_DATA = "validate_data"
+READ_NODE_IDS = "read_node_ids"
 COUNT_MIGRATIONS = "count_migrations"
 STORE_BEFORE_MERGE = "store_before_merge"
 NODE_VALUE = "SN-48213"
@@ -214,6 +222,7 @@ class FixedBeforeMergeCheck(BeforeMergeCheck):
             schema_change_id: list(step_outcomes) for schema_change_id, step_outcomes in outcomes.items()
         }
         self.requests: list[BeforeMergeCheckRequest] = []
+        self.error: Exception | None = None
 
     @override
     async def outcomes(
@@ -223,6 +232,8 @@ class FixedBeforeMergeCheck(BeforeMergeCheck):
         self.requests.append(
             BeforeMergeCheckRequest(branch=branch, default_branch=default_branch, plan=plan, user_id=user_id)
         )
+        if self.error is not None:
+            raise self.error
         return self.outcomes_by_schema_change
 
 
@@ -251,23 +262,48 @@ class RecordingBeforeMergeStepValidator(BeforeMergeStepValidator):
         self.order = order
 
     @override
-    async def validate(self, *, reading: BeforeMergeReading, user_id: str) -> BeforeMergeValidation:
-        self.order.append(VALIDATE_BEFORE_MERGE)
-        return await super().validate(reading=reading, user_id=user_id)
+    async def validate_steps(
+        self, *, reading: BeforeMergeReading, user_id: str
+    ) -> tuple[BeforeMergeStepValidation, ...]:
+        self.order.append(VALIDATE_STEPS)
+        return await super().validate_steps(reading=reading, user_id=user_id)
+
+    @override
+    async def validate_data(self, *, reading: BeforeMergeReading) -> MergeConstraintValidationResult | None:
+        self.order.append(VALIDATE_DATA)
+        return await super().validate_data(reading=reading)
+
+
+class RecordingBeforeMergeNodeIdReader(BeforeMergeNodeIdSource):
+    def __init__(self, *, order: list[str]) -> None:
+        self.order = order
+        self.error: BaseException | None = None
+        self.node_ids = BeforeMergeNodeIds(default_on_branch=("branch-node",), branch_on_default=("main-node",))
+
+    @override
+    async def read(self, *, reading: BeforeMergeReading) -> BeforeMergeNodeIds:
+        self.order.append(READ_NODE_IDS)
+        if self.error is not None:
+            raise self.error
+        return self.node_ids
 
 
 class RecordingBeforeMergeMigrationCounter(BeforeMergeCounter):
-    """Record the count and return one empty migration list per step."""
-
     def __init__(self, *, order: list[str]) -> None:
         self.order = order
+        self.error: BaseException | None = None
+        self.counts: BeforeMergeMigrationCounts | None = None
+        self.node_ids: list[BeforeMergeNodeIds] = []
 
     @override
     async def count(
-        self, *, reading: BeforeMergeReading, validation: BeforeMergeValidation
+        self, *, reading: BeforeMergeReading, validation: BeforeMergeValidation, node_ids: BeforeMergeNodeIds
     ) -> BeforeMergeMigrationCounts:
         self.order.append(COUNT_MIGRATIONS)
-        return BeforeMergeMigrationCounts(by_step=tuple(() for _ in validation.steps))
+        self.node_ids.append(node_ids)
+        if self.error is not None:
+            raise self.error
+        return self.counts or BeforeMergeMigrationCounts(by_step=tuple(() for _ in validation.steps))
 
 
 class RecordingBeforeMergeResultStore(BeforeMergeResultStore):

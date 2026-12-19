@@ -1,13 +1,10 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
-
-import pytest
 
 from infrahub.core.branch import Branch
 from infrahub.core.merge.constraints import ConflictedField
-from infrahub.core.migrations.schema.node_scope import BranchDiffNodesScope, CreatedNodesScope, MigrationScopeSelector
+from infrahub.core.migrations.schema.node_scope import BranchDiffNodesScope, CreatedNodesScope
 from infrahub.core.models import SchemaUpdateConstraintInfo
 from infrahub.core.schema_change.before_merge.models import BeforeMergeFacts
 from infrahub.core.schema_change.before_merge.reader import BeforeMergeReader
@@ -25,10 +22,8 @@ from tests.unit.core.merge.helpers import (
     FixedMergeSchemaPlanSource,
     build_merge_plan,
 )
-from tests.unit.core.schema_change.helpers import DEVICE_SPARE_SFPS_RELATIONSHIP
 from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
-    RELATIONSHIPS,
     attribute_key,
     remove_element,
     set_element_property,
@@ -44,7 +39,6 @@ from .helpers import (
 
 if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.schema_change.operations import SchemaOperation
 
 
 AT = Timestamp("2026-12-07T10:00:00Z")
@@ -90,7 +84,6 @@ async def test_records_the_staged_change_and_reads_both_scopes_at_one_time(
         schema_changes=FixedStagedSchemaChangeReader(staged={"feature": staged}),
         constraint_reader=data,
         scope_resolver=scopes,
-        scope_selector=MigrationScopeSelector(),
         clock=SteppingClock(start=AT, step_seconds=1),
     )
 
@@ -117,9 +110,8 @@ async def test_records_the_staged_change_and_reads_both_scopes_at_one_time(
     assert scopes.requests == [(branch, main, AT)]
     assert data.plans == [plan.plan]
     assert (reading.constraints, reading.conflicted_fields) == (constraints, conflicted)
-    assert scopes.resolved == [BRANCH_SCOPE, DEFAULT_SCOPE]
-    assert reading.default_on_branch_node_ids == ("branch-node",)
-    assert reading.branch_on_default_node_ids == ("default-node",)
+    assert (reading.default_on_branch_scope, reading.branch_on_default_scope) == (BRANCH_SCOPE, DEFAULT_SCOPE)
+    assert scopes.resolved == []
 
 
 async def test_refused_plan_keeps_both_rename_counts_and_original_messages_without_data_constraints(
@@ -160,7 +152,6 @@ async def test_refused_plan_keeps_both_rename_counts_and_original_messages_witho
         schema_changes=FixedStagedSchemaChangeReader(staged={}),
         constraint_reader=data,
         scope_resolver=RecordingMergeScopes(branch_scope=BRANCH_SCOPE, default_scope=DEFAULT_SCOPE),
-        scope_selector=MigrationScopeSelector(),
         clock=SteppingClock(start=AT, step_seconds=1),
     )
 
@@ -175,48 +166,3 @@ async def test_refused_plan_keeps_both_rename_counts_and_original_messages_witho
     assert reading.facts.staged_schema_change_id is None
     assert (reading.constraints, reading.conflicted_fields) == ((), frozenset())
     assert data.plans == []
-
-
-@dataclass(frozen=True)
-class ScopeCase:
-    name: str
-    on_default: tuple[SchemaOperation, ...]
-    on_branch: tuple[SchemaOperation, ...]
-    expected: tuple[BranchDiffNodesScope | CreatedNodesScope, ...]
-
-
-REMOVE_SPARES = remove_element(kind=TestKind.DEVICE, section=RELATIONSHIPS, name=DEVICE_SPARE_SFPS_RELATIONSHIP)
-SCOPE_CASES = (
-    ScopeCase(name="empty", on_default=(), on_branch=(), expected=()),
-    ScopeCase(name="default_on_branch", on_default=(REMOVE_WEIGHT,), on_branch=(), expected=(BRANCH_SCOPE,)),
-    ScopeCase(name="branch_on_default", on_default=(), on_branch=(REMOVE_WEIGHT,), expected=(DEFAULT_SCOPE,)),
-    ScopeCase(name="relationship_removal_runs_on_all_nodes", on_default=(), on_branch=(REMOVE_SPARES,), expected=()),
-)
-
-
-@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in SCOPE_CASES])
-async def test_resolves_only_the_scopes_needed_by_planned_migrations(
-    equivalence_base_schema: SchemaBranch, case: ScopeCase
-) -> None:
-    plan = build_merge_plan(
-        base_schema=equivalence_base_schema,
-        default_branch_changes=[case.on_default] if case.on_default else [],
-        branch_changes=[case.on_branch] if case.on_branch else [],
-    )
-    scopes = RecordingMergeScopes(branch_scope=BRANCH_SCOPE, default_scope=DEFAULT_SCOPE)
-    reader = BeforeMergeReader(
-        plan_builder=FixedMergeSchemaPlanSource(plan=plan, order=[]),
-        renamed_field_detector=FixedFieldDetector(refusals=[]),
-        renamed_kind_detector=FixedKindDetector(refusals=[]),
-        schema_changes=FixedStagedSchemaChangeReader(staged={}),
-        constraint_reader=RecordingConstraints(),
-        scope_resolver=scopes,
-        scope_selector=MigrationScopeSelector(),
-        clock=SteppingClock(start=AT, step_seconds=1),
-    )
-
-    reading = await reader.read(source_branch=Branch(name="feature"), destination_branch=Branch(name="main"))
-
-    assert tuple(scopes.resolved) == case.expected
-    assert reading.default_on_branch_node_ids == (("branch-node",) if BRANCH_SCOPE in case.expected else ())
-    assert reading.branch_on_default_node_ids == (("default-node",) if DEFAULT_SCOPE in case.expected else ())

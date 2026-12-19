@@ -10,7 +10,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from infrahub.core.branch import Branch
-    from infrahub.core.migrations.schema.node_scope import MigrationNodeScope, MigrationScopeSelector
     from infrahub.core.schema_change.before_merge.protocols import (
         MergeConstraintReader,
         MergeScopeResolver,
@@ -18,11 +17,10 @@ if TYPE_CHECKING:
         RenamedKindDetector,
     )
     from infrahub.core.schema_change.protocols import MergeSchemaPlanSource, StagedSchemaChangeReader
-    from infrahub.core.schema_change.replay.planner import PlannedStep
 
 
 class BeforeMergeReader:
-    """Collect all inputs that depend on the diff while the caller holds its lock."""
+    """Read the merge plan and constraints while the caller holds the diff lock."""
 
     def __init__(
         self,
@@ -33,7 +31,6 @@ class BeforeMergeReader:
         schema_changes: StagedSchemaChangeReader,
         constraint_reader: MergeConstraintReader,
         scope_resolver: MergeScopeResolver,
-        scope_selector: MigrationScopeSelector,
         clock: Callable[[], Timestamp],
     ) -> None:
         self.plan_builder = plan_builder
@@ -42,7 +39,6 @@ class BeforeMergeReader:
         self.schema_changes = schema_changes
         self.constraint_reader = constraint_reader
         self.scope_resolver = scope_resolver
-        self.scope_selector = scope_selector
         self.clock = clock
 
     async def read(self, *, source_branch: Branch, destination_branch: Branch) -> BeforeMergeReading:
@@ -90,22 +86,4 @@ class BeforeMergeReader:
             conflicted_fields=conflicted_fields,
             default_on_branch_scope=branch_scope,
             branch_on_default_scope=default_scope,
-            default_on_branch_node_ids=await self._node_ids(steps=plan.plan.default_on_branch, scope=branch_scope),
-            branch_on_default_node_ids=await self._node_ids(steps=plan.plan.branch_on_default, scope=default_scope),
         )
-
-    async def _node_ids(self, *, steps: tuple[PlannedStep, ...], scope: MigrationNodeScope) -> tuple[str, ...]:
-        for step in steps:
-            if step.candidate is None or step.origin_schema is None:
-                continue
-            if any(
-                self.scope_selector.requires_node_ids(
-                    migration=migration,
-                    scope=scope,
-                    previous_schema=step.origin_schema,
-                    new_schema=step.candidate.schema,
-                )
-                for migration in step.candidate.validation.migrations
-            ):
-                return tuple(await self.scope_resolver.resolve(scope=scope))
-        return ()

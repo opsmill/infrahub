@@ -100,13 +100,16 @@ class MergeApplicationCreateQuery(Query):
         WHERE size(found) = size($steps)
         CREATE (application:%(application_label)s $application)
         WITH application, found
-        UNWIND found AS item
-        WITH application, item.schema_change AS schema_change, item.properties AS properties
-        CREATE (step:%(step_label)s)
-        SET step = properties
-        CREATE (application)-[:%(application_has_step)s]->(step)
-        CREATE (schema_change)-[:%(schema_change_has_step)s]->(step)
-        RETURN application.uuid AS application_id, count(step) AS nbr_steps
+        CALL (application, found) {
+            UNWIND found AS item
+            WITH application, item.schema_change AS schema_change, item.properties AS properties
+            CREATE (step:%(step_label)s)
+            SET step = properties
+            CREATE (application)-[:%(application_has_step)s]->(step)
+            CREATE (schema_change)-[:%(schema_change_has_step)s]->(step)
+            RETURN count(step) AS nbr_steps
+        }
+        RETURN application.uuid AS application_id, nbr_steps
         """
             % CYPHER_NAMES
         )
@@ -694,13 +697,9 @@ class MergeApplicationRepository(MergeApplicationStore):
             source_branch: The branch that is merged.
 
         Raises:
-            ValueError: When `steps` is empty.
             QueryError: When the schema change of a step is not stored; nothing is created.
 
         """
-        if not steps:
-            raise ValueError("The application of a merge needs at least one step")
-
         created_at = Timestamp().to_string()
         application = SchemaChangeApplication(
             uuid=str(UUIDT()),

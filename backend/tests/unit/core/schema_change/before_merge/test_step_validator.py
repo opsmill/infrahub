@@ -7,10 +7,15 @@ import pytest
 
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.merge.before_merge_check import UnstoredBeforeMergeCheck
-from infrahub.core.merge.constraints import ConflictedField, MergeConstraintValidationResult
+from infrahub.core.merge.constraints import (
+    ConflictedField,
+    MergeConstraintValidationResult,
+    build_merge_constraint_result,
+)
 from infrahub.core.models import SchemaUpdateConstraintInfo
 from infrahub.core.path import SchemaPath
-from infrahub.core.schema_change.before_merge.step_validator import BeforeMergeCheckerError, BeforeMergeStepValidator
+from infrahub.core.schema_change.before_merge.models import BeforeMergeValidation
+from infrahub.core.schema_change.before_merge.step_validator import BeforeMergeStepValidator
 from infrahub.core.schema_change.enums import SchemaChangeStepStatus
 from infrahub.core.schema_change.impact.impact_builder import ImpactValidationError, PlannedStepValidator
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner
@@ -35,6 +40,7 @@ from .helpers import RecordingConstraints, build_reading
 
 if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.before_merge.models import BeforeMergeReading
 
 
 REMOVE_WEIGHT = remove_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="weight")
@@ -50,6 +56,12 @@ MAKE_UNIQUE = set_element_property(
 PART_NUMBER = SchemaPath(
     path_type=SchemaPathType.ATTRIBUTE, schema_kind=TestKind.DEVICE, field_name="part_number", property_name="unique"
 )
+
+
+async def validate(*, validator: BeforeMergeStepValidator, reading: BeforeMergeReading) -> BeforeMergeValidation:
+    steps = await validator.validate_steps(reading=reading, user_id="requester")
+    constraint_result = await validator.validate_data(reading=reading)
+    return BeforeMergeValidation(steps=steps, constraint_result=constraint_result)
 
 
 async def test_validates_the_step_before_a_refusal_on_the_merge_view(equivalence_base_schema: SchemaBranch) -> None:
@@ -83,7 +95,7 @@ async def test_validates_the_step_before_a_refusal_on_the_merge_view(equivalence
         constraint_validator=data,
     )
 
-    result = await validator.validate(reading=build_reading(plan=plan), user_id="requester")
+    result = await validate(validator=validator, reading=build_reading(plan=plan))
 
     assert [(entry.status, entry.target_version) for entry in result.steps] == [
         (SchemaChangeStepStatus.PASSES, None),
@@ -123,8 +135,9 @@ async def test_only_applied_branch_changes_get_consecutive_versions_and_validati
     data = RecordingConstraints()
     validator = BeforeMergeStepValidator(before_merge_check=check, constraint_validator=data)
 
-    result = await validator.validate(reading=build_reading(plan=plan), user_id="requester")
+    result = await validate(validator=validator, reading=build_reading(plan=plan))
 
+    assert not result.refuses_merge
     assert [(entry.status, entry.target_version) for entry in result.steps] == [
         (SchemaChangeStepStatus.SKIPPED, None),
         (SchemaChangeStepStatus.PASSES, None),
@@ -153,7 +166,7 @@ async def test_validates_data_against_the_final_schema_without_schema_changes(
         before_merge_check=FixedBeforeMergeCheck(order=[], outcomes={}), constraint_validator=constraints
     )
 
-    result = await validator.validate(reading=reading, user_id="requester")
+    result = await validate(validator=validator, reading=reading)
 
     assert result.steps == ()
     assert constraints.validations == [(reading.constraints, reading.conflicted_fields, plan.plan.final_schema)]
@@ -167,9 +180,9 @@ async def test_first_change_on_the_default_branch_would_get_version_one(equivale
         before_merge_check=FixedBeforeMergeCheck(order=[], outcomes={}), constraint_validator=RecordingConstraints()
     )
 
-    result = await validator.validate(reading=build_reading(plan=plan), user_id="requester")
+    steps = await validator.validate_steps(reading=build_reading(plan=plan), user_id="requester")
 
-    (step,) = result.steps
+    (step,) = steps
     assert step.target_version == 1
 
 
@@ -180,28 +193,35 @@ async def test_validation_that_raises_fails_the_calculation(equivalence_base_sch
         constraint_validator=RecordingConstraints(error=error),
     )
 
-    with pytest.raises(ImpactValidationError) as raised:
-        await validator.validate(
-            reading=build_reading(plan=build_merge_plan(base_schema=equivalence_base_schema)), user_id="requester"
-        )
+    reading = build_reading(plan=build_merge_plan(base_schema=equivalence_base_schema))
+    with pytest.raises(ImpactValidationError, match=r"^The validations of the data changes could not run$") as raised:
+        await validator.validate_data(reading=reading)
     assert raised.value.__cause__ is error
 
 
 @pytest.mark.parametrize("data_error", [False, True], ids=["step", "data"])
-async def test_a_checker_error_fails_the_calculation(data_error: bool, equivalence_base_schema: SchemaBranch) -> None:
+async def test_a_checker_error_returns_a_refusal(data_error: bool, equivalence_base_schema: SchemaBranch) -> None:
     plan = build_merge_plan(base_schema=equivalence_base_schema, branch_changes=[[MAKE_UNIQUE]])
     error = errored_outcome(constraint_name="attribute.unique.update", path=PART_NUMBER)
+    response = SchemaValidatorPathResponseData(
+        constraint_name=error.constraint_name, schema_path=PART_NUMBER, error=error.error
+    )
     validator = BeforeMergeStepValidator(
         before_merge_check=FixedBeforeMergeCheck(
             order=[], outcomes={} if data_error else {"schema-change-101": [error]}
         ),
         constraint_validator=RecordingConstraints(
-            result=MergeConstraintValidationResult(validations=(error,) if data_error else ())
+            result=build_merge_constraint_result(
+                responses=[response] if data_error else [], conflicted_fields=frozenset(), branch="feature"
+            )
         ),
     )
 
-    with pytest.raises(BeforeMergeCheckerError) as raised:
-        await validator.validate(reading=build_reading(plan=plan), user_id="requester")
-    validation = raised.value.validation
+    validation = await validate(validator=validator, reading=build_reading(plan=plan))
+
+    assert validation.refuses_merge
+    assert validation.steps[0].status is (
+        SchemaChangeStepStatus.PASSES if data_error else SchemaChangeStepStatus.WOULD_FAIL
+    )
     assert validation.data_validations == ((error,) if data_error else ())
     assert validation.steps[0].validations == (() if data_error else (error,))

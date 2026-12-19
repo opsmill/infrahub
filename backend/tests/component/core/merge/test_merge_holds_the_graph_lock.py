@@ -15,7 +15,7 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.merge.builder import build_branch_merge_orchestrator
 from infrahub.core.merge.conflict_gate import RefuseEveryConflictGate
-from infrahub.core.schema_change.before_merge.protocols import BeforeMergeCounter
+from infrahub.core.schema_change.before_merge.protocols import BeforeMergeReadingSource
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.lock import GLOBAL_GRAPH_LOCK
@@ -37,11 +37,7 @@ if TYPE_CHECKING:
     from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.schema_change.before_merge.models import (
-        BeforeMergeMigrationCounts,
-        BeforeMergeReading,
-        BeforeMergeValidation,
-    )
+    from infrahub.core.schema_change.before_merge.models import BeforeMergeReading
     from infrahub.core.schema_change.replay.step_runner import StepSchemaUpdateExecutor
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
@@ -50,21 +46,19 @@ if TYPE_CHECKING:
 BRANCH_NAME = "widget-finish"
 USER_ID = "merge-user"
 STEP_ENDED = "step ended"
-COUNTING_MIGRATIONS = "counting migrations"
+READING_PLAN = "reading plan"
 REBASE_HOLDS_THE_GRAPH_LOCK = "rebase holds the graph lock"
 
 
-class RecordingMigrationCounter(BeforeMergeCounter):
-    def __init__(self, *, counter: BeforeMergeCounter, timeline: LockTimeline) -> None:
-        self.counter = counter
+class RecordingPlanReader(BeforeMergeReadingSource):
+    def __init__(self, *, reader: BeforeMergeReadingSource, timeline: LockTimeline) -> None:
+        self.reader = reader
         self.timeline = timeline
 
     @override
-    async def count(
-        self, *, reading: BeforeMergeReading, validation: BeforeMergeValidation
-    ) -> BeforeMergeMigrationCounts:
-        self.timeline.checkpoint(COUNTING_MIGRATIONS)
-        return await self.counter.count(reading=reading, validation=validation)
+    async def read(self, *, source_branch: Branch, destination_branch: Branch) -> BeforeMergeReading:
+        self.timeline.checkpoint(READING_PLAN)
+        return await self.reader.read(source_branch=source_branch, destination_branch=destination_branch)
 
 
 class ExecutorStartingARebase:
@@ -156,9 +150,7 @@ async def test_rebase_that_starts_during_a_step_takes_the_graph_lock_after_the_m
             ),
         )
         gate = orchestrator.graph_merger.schema_gate
-        gate.migration_counter = RecordingMigrationCounter(
-            counter=gate.migration_counter, timeline=recording_lock_timeline
-        )
+        gate.reader = RecordingPlanReader(reader=gate.reader, timeline=recording_lock_timeline)
         await merge_and_compare(
             orchestrator=orchestrator,
             context=InfrahubContext.init(
@@ -177,7 +169,7 @@ async def test_rebase_that_starts_during_a_step_takes_the_graph_lock_after_the_m
     assert graph_lock_events == [
         LockAction.WAIT.value,
         LockAction.ACQUIRE.value,
-        COUNTING_MIGRATIONS,
+        READING_PLAN,
         LockAction.WAIT.value,
         STEP_ENDED,
         STEP_ENDED,

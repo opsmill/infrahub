@@ -10,8 +10,10 @@ if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.before_merge.models import (
         BeforeMergeMigrationCounts,
+        BeforeMergeNodeIds,
         BeforeMergeReading,
         BeforeMergeResult,
+        BeforeMergeStepValidation,
         BeforeMergeValidation,
     )
     from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecords
@@ -119,13 +121,21 @@ class BeforeMergeReadingSource(Protocol):
     async def read(self, *, source_branch: Branch, destination_branch: Branch) -> BeforeMergeReading: ...
 
 
+class BeforeMergeNodeIdSource(Protocol):
+    async def read(self, *, reading: BeforeMergeReading) -> BeforeMergeNodeIds: ...
+
+
 class BeforeMergeValidator(Protocol):
-    async def validate(self, *, reading: BeforeMergeReading, user_id: str) -> BeforeMergeValidation: ...
+    async def validate_steps(
+        self, *, reading: BeforeMergeReading, user_id: str
+    ) -> tuple[BeforeMergeStepValidation, ...]: ...
+
+    async def validate_data(self, *, reading: BeforeMergeReading) -> MergeConstraintValidationResult | None: ...
 
 
 class BeforeMergeCounter(Protocol):
     async def count(
-        self, *, reading: BeforeMergeReading, validation: BeforeMergeValidation
+        self, *, reading: BeforeMergeReading, validation: BeforeMergeValidation, node_ids: BeforeMergeNodeIds
     ) -> BeforeMergeMigrationCounts: ...
 
 

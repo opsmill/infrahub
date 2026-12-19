@@ -1,19 +1,22 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import pytest
-from neo4j.exceptions import SessionExpired
+from neo4j.exceptions import ConnectionAcquisitionTimeoutError, ServiceUnavailable, SessionExpired
 from structlog.testing import capture_logs
 
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.merge.constraints import MergeConstraintValidationResult, build_merge_constraint_result
 from infrahub.core.merge.schema_gate import MergeSchemaGate, MergeSchemaGateResult, build_refusal_text
-from infrahub.core.models import SchemaItemCause
+from infrahub.core.migrations.query.selection import MigrationKindCount
+from infrahub.core.models import SchemaItemCause, SchemaUpdateMigrationInfo
 from infrahub.core.path import SchemaPath
+from infrahub.core.schema_change.before_merge.models import BeforeMergeMigrationCounts
 from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecordBuilder
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
@@ -21,11 +24,19 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeStepStatus,
     SchemaChangeValidationResult,
 )
-from infrahub.core.schema_change.impact.impact_builder import ImpactValidationError
+from infrahub.core.schema_change.impact.impact_builder import ImpactValidationError, PlannedMigration
+from infrahub.core.schema_change.record_errors import BeforeMergeSourceMissingError
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.timestamp import Timestamp
+from infrahub.core.validators.model import SchemaViolation
 from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
-from infrahub.exceptions import DatabaseError, MergeConflictsUnresolvedError, MergeSchemaChangesRefusedError
+from infrahub.exceptions import (
+    DatabaseError,
+    MergeConflictsUnresolvedError,
+    MergeConstraintsViolatedError,
+    MergeRefusedError,
+    MergeSchemaChangesRefusedError,
+)
 from tests.helpers.merge_application_doubles import (
     APPLICATION_ID,
     CLOSE_MERGE_APPLICATION,
@@ -49,14 +60,17 @@ from .helpers import (
     DEVICE_UNIQUENESS_PATH,
     NODE_VALUE,
     READ_BEFORE_MERGE,
+    READ_NODE_IDS,
     SERIAL_OPTIONAL_PATH,
     SERIAL_UNIQUE_PATH,
     STORE_BEFORE_MERGE,
-    VALIDATE_BEFORE_MERGE,
+    VALIDATE_DATA,
+    VALIDATE_STEPS,
     BeforeMergeCheckRequest,
     FixedBeforeMergeCheck,
     FixedBeforeMergeReader,
     RecordingBeforeMergeMigrationCounter,
+    RecordingBeforeMergeNodeIdReader,
     RecordingBeforeMergeResultStore,
     RecordingBeforeMergeStepValidator,
     RecordingDataConflictGate,
@@ -76,13 +90,10 @@ if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecords
 
-CALCULATION_ORDER = [
-    DELETE_UNAPPLIED_MERGE_APPLICATIONS,
-    READ_BEFORE_MERGE,
-    VALIDATE_BEFORE_MERGE,
-    COUNT_MIGRATIONS,
-    STORE_BEFORE_MERGE,
-]
+READ_ORDER = [DELETE_UNAPPLIED_MERGE_APPLICATIONS, READ_BEFORE_MERGE]
+VALIDATION_ORDER = [*READ_ORDER, CHECK_DATA_CONFLICTS, VALIDATE_STEPS, VALIDATE_DATA]
+RESULT_ORDER = [READ_NODE_IDS, COUNT_MIGRATIONS, STORE_BEFORE_MERGE]
+REFUSAL_ORDER = [CREATE_MERGE_APPLICATION, CLOSE_MERGE_APPLICATION]
 DEFAULT_BRANCH_NAME = "main"
 BRANCH_NAME = "feature"
 DEVICE = "TestingDevice"
@@ -148,6 +159,8 @@ FAILED_VALIDATION_REFUSAL = (
     "'part_number' of 'TestingDevice' failed for 2 objects.\n"
     "Fix the objects that fail these validations, and merge again."
 )
+DETAILS_NOT_SAVED = "The details could not be saved. Run the pre-merge checks again."
+DETAILS_SAVED = "See the pre-merge results on the source branch for details you have permission to view."
 CONFLICT_REFUSAL = (
     "Unable to merge the branch 'feature', conflict resolution missing: "
     "data/18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d/height/value"
@@ -162,6 +175,8 @@ class GateHarness:
     order: list[str]
     store: RecordingMergeApplicationStore
     reader: FixedBeforeMergeReader
+    node_id_reader: RecordingBeforeMergeNodeIdReader
+    counter: RecordingBeforeMergeMigrationCounter
     result_store: RecordingBeforeMergeResultStore
     conflict_gate: RecordingDataConflictGate
     before_merge_check: FixedBeforeMergeCheck
@@ -195,6 +210,8 @@ def build_harness(
         refusals=tuple(message.replace(f" ({ATLANTA_ID})", "") for message in merge_refusals),
     )
     reader = FixedBeforeMergeReader(order=order, reading=reading)
+    node_id_reader = RecordingBeforeMergeNodeIdReader(order=order)
+    counter = RecordingBeforeMergeMigrationCounter(order=order)
     result_store = RecordingBeforeMergeResultStore(order=order)
     conflict_gate = RecordingDataConflictGate(order=order, error=conflict_error)
     before_merge_check = FixedBeforeMergeCheck(order=[], outcomes=outcomes or {})
@@ -206,7 +223,8 @@ def build_harness(
                 before_merge_check=before_merge_check,
                 constraint_validator=constraint_validator or RecordingConstraints(),
             ),
-            migration_counter=RecordingBeforeMergeMigrationCounter(order=order),
+            node_id_reader=node_id_reader,
+            migration_counter=counter,
             record_builder=BeforeMergeRecordBuilder(),
             result_store=result_store,
             conflict_gate=conflict_gate,
@@ -216,6 +234,8 @@ def build_harness(
         ),
         order=order,
         store=store,
+        node_id_reader=node_id_reader,
+        counter=counter,
         reader=reader,
         result_store=result_store,
         conflict_gate=conflict_gate,
@@ -314,22 +334,18 @@ async def test_check_deletes_the_application_of_the_previous_merge_that_is_not_a
     assert harness.reader.requests == [(harness.source_branch, harness.destination_branch)]
 
 
-async def test_check_of_a_plan_without_a_step_stores_data_validations_and_returns_no_application(
+async def test_accepted_merge_without_steps_creates_no_application_or_result(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     plan = build_merge_plan(base_schema=equivalence_base_schema)
-    constraints = MergeConstraintValidationResult(validations=(PART_NUMBER_HAS_DUPLICATES,))
-    harness = build_harness(plan, constraint_validator=RecordingConstraints(result=constraints))
+    harness = build_harness(plan)
 
     result = await harness.check()
 
-    assert result == MergeSchemaGateResult(
-        result_stored=True, plan=plan, application_id=None, step_ids=(), constraint_result=constraints
-    )
-    (validation,) = harness.stored_result().data_validations
-    assert validation.failing_node_ids == (ATLANTA_ID, BOSTON_ID)
-    assert harness.order == [*CALCULATION_ORDER, CHECK_DATA_CONFLICTS]
+    assert result == MergeSchemaGateResult(plan=plan, application_id=None, step_ids=())
+    assert harness.order == VALIDATION_ORDER
     assert harness.conflict_gate.checked == [harness.source_branch]
+    assert harness.result_store.writes == []
 
 
 async def test_check_stores_a_refused_application_and_raises_for_a_step_that_the_plan_refuses(
@@ -343,10 +359,7 @@ async def test_check_stores_a_refused_application_and_raises_for_a_step_that_the
     assert writes_after_the_deletion(harness) == refused_application_calls(
         harness, error=RENAMED_ON_BOTH_BRANCHES_REFUSAL
     )
-    assert [item.step.status for item in harness.stored_result().steps] == [
-        SchemaChangeStepStatus.CONFLICT,
-        SchemaChangeStepStatus.CONFLICT,
-    ]
+    assert harness.order == [*READ_ORDER, *REFUSAL_ORDER]
 
 
 async def test_check_stores_a_refused_application_and_raises_for_a_value_changed_on_a_renamed_field(
@@ -358,9 +371,7 @@ async def test_check_stores_a_refused_application_and_raises_for_a_value_changed
         await harness.check()
 
     assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=RENAMED_FIELD_REFUSAL)
-    records = harness.stored_result()
-    assert records.impact.refusals == (RENAMED_FIELD_REFUSAL.replace(f" ({ATLANTA_ID})", ""),)
-    assert records.steps[1].step.status is SchemaChangeStepStatus.WOULD_FAIL
+    assert harness.order == [*READ_ORDER, *REFUSAL_ORDER]
 
 
 async def test_check_stores_a_refused_application_and_raises_for_a_changed_node_of_a_renamed_kind(
@@ -372,27 +383,35 @@ async def test_check_stores_a_refused_application_and_raises_for_a_changed_node_
         await harness.check()
 
     assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=RENAMED_KIND_NODE_REFUSAL)
-    assert harness.stored_result().impact.refusals == (RENAMED_KIND_NODE_REFUSAL.replace(f" ({ATLANTA_ID})", ""),)
+    assert harness.order == [*READ_ORDER, *REFUSAL_ORDER]
 
 
-async def test_conflict_gate_refuses_after_storing_the_result_and_before_raising_a_failed_validation(
+@pytest.mark.parametrize("with_steps", [False, True])
+@pytest.mark.parametrize(
+    ("conflict", "message"),
+    [
+        pytest.param(data_conflict(), CONFLICT_REFUSAL, id="proposed-change"),
+        pytest.param(MergeRefusedError("Conflicting data"), "Conflicting data", id="direct"),
+    ],
+)
+async def test_data_conflict_records_the_refusal_before_any_validation(
     equivalence_base_schema: SchemaBranch,
+    with_steps: bool,
+    conflict: MergeConflictsUnresolvedError | MergeRefusedError,
+    message: str,
 ) -> None:
-    plan = build_merge_plan(base_schema=equivalence_base_schema, branch_changes=[[MAKE_PART_NUMBER_UNIQUE]])
-    conflict_error = data_conflict()
-    harness = build_harness(
-        plan, conflict_error=conflict_error, outcomes={BRANCH_SCHEMA_CHANGE_ID: [PART_NUMBER_HAS_DUPLICATES]}
+    plan = build_merge_plan(
+        base_schema=equivalence_base_schema, branch_changes=[[MAKE_PART_NUMBER_UNIQUE]] if with_steps else []
     )
+    harness = build_harness(plan, conflict_error=conflict)
 
-    with pytest.raises(MergeConflictsUnresolvedError, match=rf"^{re.escape(CONFLICT_REFUSAL)}$") as exc_info:
+    with pytest.raises(type(conflict), match=rf"^{re.escape(message)}$") as raised:
         await harness.check()
 
-    assert exc_info.value is conflict_error
-    assert harness.order == [*CALCULATION_ORDER, CHECK_DATA_CONFLICTS]
-    records = harness.stored_result()
-    assert records.impact.refusals == ()
-    (step,) = records.steps
-    assert step.step.status is SchemaChangeStepStatus.WOULD_FAIL
+    assert raised.value is conflict
+    assert harness.order == [*READ_ORDER, CHECK_DATA_CONFLICTS, *REFUSAL_ORDER]
+    assert harness.result_store.writes == []
+    assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=message)
 
 
 async def test_check_stores_a_refused_application_and_raises_for_a_validation_that_failed(
@@ -400,16 +419,24 @@ async def test_check_stores_a_refused_application_and_raises_for_a_validation_th
 ) -> None:
     harness = refused_by_a_validation(equivalence_base_schema)
 
+    migration = PlannedMigration(
+        migration=SchemaUpdateMigrationInfo(path=PART_NUMBER_UNIQUE_PATH, migration_name="attribute.unique.update"),
+        kind_counts=(MigrationKindCount(kind=DEVICE, node_count=3, deleted_count=0),),
+    )
+    harness.counter.counts = BeforeMergeMigrationCounts(by_step=((), (migration,)))
+
     with pytest.raises(MergeSchemaChangesRefusedError, match=rf"^{re.escape(FAILED_VALIDATION_REFUSAL)}$"):
         await harness.check()
 
     assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=FAILED_VALIDATION_REFUSAL)
-    assert harness.order == [
-        *CALCULATION_ORDER,
-        CHECK_DATA_CONFLICTS,
-        CREATE_MERGE_APPLICATION,
-        CLOSE_MERGE_APPLICATION,
-    ]
+    assert harness.order == [*VALIDATION_ORDER, *RESULT_ORDER, *REFUSAL_ORDER]
+    assert harness.counter.node_ids == [harness.node_id_reader.node_ids]
+    first, failed = harness.stored_result().steps
+    assert (first.step.status, failed.step.status) == (SchemaChangeStepStatus.PASSES, SchemaChangeStepStatus.WOULD_FAIL)
+    (counted,) = failed.migrations
+    assert counted.migration.kind_counts == migration.kind_counts
+    (validation,) = failed.validations
+    assert validation.validation.failing_node_ids == (ATLANTA_ID, BOSTON_ID)
 
 
 async def test_check_creates_the_application_and_returns_the_ids_of_its_steps_when_every_validation_passes(
@@ -428,21 +455,12 @@ async def test_check_creates_the_application_and_returns_the_ids_of_its_steps_wh
     result = await harness.check()
 
     assert result == MergeSchemaGateResult(
-        result_stored=True,
         plan=plan,
         application_id=APPLICATION_ID,
         step_ids=("step-0", "step-1", "step-2"),
-        constraint_result=MergeConstraintValidationResult(),
     )
-    records = harness.stored_result()
-    assert [item.step.status for item in records.steps] == [SchemaChangeStepStatus.PASSES] * 3
-    (validation,) = records.steps[1].validations
-    assert validation.validation.result is SchemaChangeValidationResult.PASSED
-    assert harness.order == [
-        *CALCULATION_ORDER,
-        CHECK_DATA_CONFLICTS,
-        CREATE_MERGE_APPLICATION,
-    ]
+    assert harness.result_store.writes == []
+    assert harness.order == [*VALIDATION_ORDER, CREATE_MERGE_APPLICATION]
     assert harness.before_merge_check.requests == [
         BeforeMergeCheckRequest(
             branch=harness.source_branch, default_branch=harness.destination_branch, plan=plan, user_id=USER_ID
@@ -697,7 +715,7 @@ async def test_check_raises_the_refusal_and_logs_the_error_when_a_write_of_the_r
     )
 
 
-async def test_refused_step_precedes_a_rename_and_a_data_conflict_and_keeps_the_earlier_failed_validation(
+async def test_refused_step_and_rename_are_reported_together_before_checking_data_conflicts(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     plan = build_merge_plan(
@@ -717,59 +735,122 @@ async def test_refused_step_precedes_a_rename_and_a_data_conflict_and_keeps_the_
     with pytest.raises(MergeSchemaChangesRefusedError) as raised:
         await harness.check()
 
-    assert raised.value.message == f"Schema change 'schema_change_102' (version 102): {refusal}"
-    failed, conflict = harness.stored_result().steps
-    assert (failed.step.status, conflict.step.status) == (
-        SchemaChangeStepStatus.WOULD_FAIL,
-        SchemaChangeStepStatus.CONFLICT,
-    )
-    assert conflict.step.error == refusal
-    (validation,) = failed.validations
-    assert validation.validation.failing_node_ids == (ATLANTA_ID, BOSTON_ID)
-    assert harness.order == [*CALCULATION_ORDER, CREATE_MERGE_APPLICATION, CLOSE_MERGE_APPLICATION]
+    message = f"Schema change 'schema_change_102' (version 102): {refusal}\n{RENAMED_FIELD_REFUSAL}"
+    assert raised.value.message == message
+    assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=message)
+    assert harness.order == [*READ_ORDER, *REFUSAL_ORDER]
+    assert harness.result_store.writes == []
 
 
 @pytest.mark.parametrize(
-    "error",
-    [DatabaseError(message="Failed to store the result"), SessionExpired("Session expired")],
-    ids=["database", "session-expired"],
+    ("stage", "error"),
+    [
+        pytest.param(READ_NODE_IDS, SessionExpired("Expired"), id="read"),
+        pytest.param(COUNT_MIGRATIONS, SessionExpired("Expired"), id="count"),
+        pytest.param(
+            COUNT_MIGRATIONS,
+            ExceptionGroup(
+                "Counts",
+                [
+                    SessionExpired("Expired"),
+                    ServiceUnavailable("Disconnected"),
+                    ConnectionAcquisitionTimeoutError("Pool exhausted"),
+                ],
+            ),
+            id="grouped-counts",
+        ),
+        pytest.param(STORE_BEFORE_MERGE, DatabaseError(message="Unavailable"), id="write"),
+        pytest.param(STORE_BEFORE_MERGE, SessionExpired("Expired"), id="write-session"),
+        pytest.param(STORE_BEFORE_MERGE, BeforeMergeSourceMissingError("Missing schema change"), id="missing"),
+    ],
 )
 async def test_failure_to_store_the_result_preserves_the_refusal(
-    equivalence_base_schema: SchemaBranch, error: Exception
+    equivalence_base_schema: SchemaBranch, stage: str, error: Exception
 ) -> None:
-    plan = build_merge_plan(base_schema=equivalence_base_schema, branch_changes=[[MAKE_PART_NUMBER_UNIQUE]])
-    harness = build_harness(
-        plan,
-        outcomes={BRANCH_SCHEMA_CHANGE_ID: [PART_NUMBER_HAS_DUPLICATES]},
-    )
-    harness.result_store.error = error
+    harness = refused_by_a_validation(equivalence_base_schema)
+    if stage == READ_NODE_IDS:
+        harness.node_id_reader.error = error
+    elif stage == COUNT_MIGRATIONS:
+        harness.counter.error = error
+    else:
+        harness.result_store.error = error
 
     with capture_logs() as logs, pytest.raises(MergeSchemaChangesRefusedError) as raised:
         await harness.check()
 
-    assert raised.value.message == FAILED_VALIDATION_REFUSAL
+    message = f"{FAILED_VALIDATION_REFUSAL}\n{DETAILS_NOT_SAVED}"
+    assert raised.value.message == message
     assert [(entry["event"], entry["exc_info"]) for entry in logs] == [("merge.schema_gate.result_not_stored", True)]
-    assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=FAILED_VALIDATION_REFUSAL)
+    assert harness.order == [*VALIDATION_ORDER, *RESULT_ORDER[: RESULT_ORDER.index(stage) + 1], *REFUSAL_ORDER]
+    assert harness.result_store.writes == []
+    assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=message)
 
 
-@pytest.mark.parametrize(
-    "error",
-    [ValueError("The branch or a schema change is missing"), SessionExpired("Session expired")],
-    ids=["missing", "session-expired"],
-)
-async def test_failure_to_store_the_result_allows_an_accepted_merge(
-    equivalence_base_schema: SchemaBranch, error: Exception
+@pytest.mark.parametrize("error", [asyncio.CancelledError(), ValueError("Invalid migration")])
+async def test_count_propagates_cancellation_and_unexpected_errors(
+    equivalence_base_schema: SchemaBranch, error: BaseException
 ) -> None:
-    plan = build_merge_plan(base_schema=equivalence_base_schema, branch_changes=[[LABEL_HEIGHT]])
-    harness = build_harness(plan)
-    harness.result_store.error = error
+    harness = refused_by_a_validation(equivalence_base_schema)
+    harness.counter.error = error
 
-    with capture_logs() as logs:
-        result = await harness.check()
+    with pytest.raises(type(error), match=rf"^{re.escape(str(error))}$") as raised:
+        await harness.check()
 
-    assert result.application_id == APPLICATION_ID
-    assert result.result_stored is False
-    assert [(entry["event"], entry["exc_info"]) for entry in logs] == [("merge.schema_gate.result_not_stored", True)]
+    assert raised.value is error
+    assert harness.order == [*VALIDATION_ORDER, READ_NODE_IDS, COUNT_MIGRATIONS]
+
+
+async def test_unexpected_store_error_propagates(equivalence_base_schema: SchemaBranch) -> None:
+    harness = refused_by_a_validation(equivalence_base_schema)
+    harness.result_store.error = ValueError("The pre-merge result belongs to a different branch")
+
+    with pytest.raises(ValueError, match=r"^The pre-merge result belongs to a different branch$"):
+        await harness.check()
+
+    assert harness.order == [*VALIDATION_ORDER, *RESULT_ORDER]
+    assert harness.result_store.writes == []
+
+
+async def test_unexpected_error_in_a_group_of_count_failures_propagates(equivalence_base_schema: SchemaBranch) -> None:
+    harness = refused_by_a_validation(equivalence_base_schema)
+    unexpected = ValueError("Invalid migration")
+    harness.counter.error = ExceptionGroup("Counts", [SessionExpired("Expired"), unexpected])
+
+    with pytest.raises(ExceptionGroup, match=r"^Counts") as raised:
+        await harness.check()
+
+    assert raised.value.exceptions == (unexpected,)
+    assert harness.result_store.writes == []
+
+
+async def test_failed_step_refuses_even_when_the_data_validation_raises(equivalence_base_schema: SchemaBranch) -> None:
+    harness = build_harness(
+        build_merge_plan(base_schema=equivalence_base_schema, branch_changes=[[MAKE_PART_NUMBER_UNIQUE]]),
+        outcomes={BRANCH_SCHEMA_CHANGE_ID: [PART_NUMBER_HAS_DUPLICATES]},
+        constraint_validator=RecordingConstraints(error=RuntimeError("Workflow failed")),
+    )
+
+    with capture_logs() as logs, pytest.raises(MergeSchemaChangesRefusedError) as raised:
+        await harness.check()
+
+    message = f"{FAILED_VALIDATION_REFUSAL}\n{DETAILS_NOT_SAVED}"
+    assert raised.value.message == message
+    assert [(entry["event"], entry["exc_info"]) for entry in logs] == [
+        ("merge.schema_gate.data_validation_failed", True)
+    ]
+    assert harness.order == [*VALIDATION_ORDER, *REFUSAL_ORDER]
+    assert harness.result_store.writes == []
+    assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=message)
+
+
+async def test_accepted_merge_with_steps_requires_an_application(equivalence_base_schema: SchemaBranch) -> None:
+    harness = build_harness(build_merge_plan(base_schema=equivalence_base_schema, branch_changes=[[LABEL_HEIGHT]]))
+    harness.store.create_error = SessionExpired("Expired")
+
+    with pytest.raises(SessionExpired, match=r"^Expired$"):
+        await harness.check()
+
+    assert harness.order == [*VALIDATION_ORDER, CREATE_MERGE_APPLICATION]
 
 
 async def test_step_checker_error_refuses_the_merge_without_storing_the_raw_error(
@@ -792,13 +873,29 @@ async def test_step_checker_error_refuses_the_merge_without_storing_the_raw_erro
     assert (record.validation.result, record.validation.error) == (SchemaChangeValidationResult.ERROR, None)
 
 
-async def test_validation_call_that_raises_leaves_no_completed_result(equivalence_base_schema: SchemaBranch) -> None:
+async def test_step_validation_exception_stops_before_data_validation(equivalence_base_schema: SchemaBranch) -> None:
+    harness = refused_by_a_validation(equivalence_base_schema)
+    error = RuntimeError("The workflow failed")
+    harness.before_merge_check.error = error
+
+    with pytest.raises(ImpactValidationError, match=r"^The validations of the schema changes could not run$") as raised:
+        await harness.check()
+
+    assert raised.value.__cause__ is error
+    assert harness.order == [*READ_ORDER, CHECK_DATA_CONFLICTS, VALIDATE_STEPS]
+    assert harness.result_store.writes == []
+    assert writes_after_the_deletion(harness) == []
+
+
+async def test_data_validation_exception_without_a_failed_step_stops_the_merge(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
     error = RuntimeError("The workflow failed")
     harness = build_harness(
         build_merge_plan(base_schema=equivalence_base_schema), constraint_validator=RecordingConstraints(error=error)
     )
 
-    with pytest.raises(ImpactValidationError) as raised:
+    with pytest.raises(ImpactValidationError, match=r"^The validations of the data changes could not run$") as raised:
         await harness.check()
 
     assert raised.value.__cause__ is error
@@ -806,7 +903,7 @@ async def test_validation_call_that_raises_leaves_no_completed_result(equivalenc
     assert writes_after_the_deletion(harness) == []
 
 
-async def test_data_checker_error_returns_the_violation_after_creating_the_application(
+async def test_data_checker_error_refuses_the_merge_without_storing_the_raw_error(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     plan = build_merge_plan(base_schema=equivalence_base_schema, branch_changes=[[LABEL_HEIGHT]])
@@ -821,11 +918,120 @@ async def test_data_checker_error_returns_the_violation_after_creating_the_appli
     )
     harness = build_harness(plan, constraint_validator=RecordingConstraints(result=constraints))
 
-    result = await harness.check()
+    with pytest.raises(
+        MergeConstraintsViolatedError, match=r"^Cannot merge because data constraints failed\."
+    ) as raised:
+        await harness.check()
 
-    assert result.application_id == APPLICATION_ID
-    assert [violation.message for violation in result.constraint_result.violations] == [
+    assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=raised.value.message)
+    assert [violation.message for violation in raised.value.violations] == [
         "Error validating attribute.unique.update on TestingDevice"
     ]
     (validation,) = harness.stored_result().data_validations
     assert (validation.result, validation.error) == (SchemaChangeValidationResult.ERROR, None)
+
+
+def duplicate_part_number() -> MergeConstraintValidationResult:
+    return build_merge_constraint_result(
+        responses=[
+            SchemaValidatorPathResponseData(
+                constraint_name="attribute.unique.update",
+                schema_path=PART_NUMBER_UNIQUE_PATH,
+                violations=[
+                    SchemaViolation(
+                        node_id=ATLANTA_ID,
+                        node_kind=DEVICE,
+                        display_label="Atlanta",
+                        full_display_label="Atlanta",
+                        message="Duplicate part number PN-1",
+                    )
+                ],
+            )
+        ],
+        conflicted_fields=frozenset(),
+        branch=BRANCH_NAME,
+    )
+
+
+@pytest.mark.parametrize("with_steps", [False, True])
+@pytest.mark.parametrize("save_details", [False, True])
+async def test_data_constraint_refusal_reports_whether_the_validation_was_saved(
+    equivalence_base_schema: SchemaBranch, with_steps: bool, save_details: bool
+) -> None:
+    plan = build_merge_plan(base_schema=equivalence_base_schema, branch_changes=[[LABEL_HEIGHT]] if with_steps else [])
+    constraints = duplicate_part_number()
+    harness = build_harness(plan, constraint_validator=RecordingConstraints(result=constraints))
+    if not save_details:
+        harness.result_store.error = SessionExpired("Expired")
+
+    with pytest.raises(MergeConstraintsViolatedError) as raised:
+        await harness.check()
+
+    message = f"Cannot merge because data constraints failed. {DETAILS_SAVED if save_details else DETAILS_NOT_SAVED}"
+    assert raised.value.message == message
+    assert raised.value.violations == constraints.violations
+    assert raised.value.schema_conflicts == constraints.schema_conflicts
+    assert harness.order == [*VALIDATION_ORDER, *RESULT_ORDER, *REFUSAL_ORDER]
+    assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=message)
+    if save_details:
+        (validation,) = harness.stored_result().data_validations
+        assert validation.failing_node_ids == (ATLANTA_ID,)
+    else:
+        assert harness.result_store.writes == []
+
+
+async def test_step_failure_precedes_a_data_violation_and_saves_both(equivalence_base_schema: SchemaBranch) -> None:
+    harness = build_harness(
+        build_merge_plan(base_schema=equivalence_base_schema, branch_changes=[[MAKE_PART_NUMBER_UNIQUE]]),
+        outcomes={BRANCH_SCHEMA_CHANGE_ID: [PART_NUMBER_HAS_DUPLICATES]},
+        constraint_validator=RecordingConstraints(result=duplicate_part_number()),
+    )
+
+    with pytest.raises(MergeSchemaChangesRefusedError) as raised:
+        await harness.check()
+
+    assert raised.value.message == FAILED_VALIDATION_REFUSAL
+    records = harness.stored_result()
+    (step,) = records.steps
+    assert step.step.status is SchemaChangeStepStatus.WOULD_FAIL
+    (validation,) = records.data_validations
+    assert validation.failing_node_ids == (ATLANTA_ID,)
+
+
+async def test_application_write_failure_preserves_the_constraint_error_and_saved_details(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    harness = build_harness(
+        build_merge_plan(base_schema=equivalence_base_schema),
+        constraint_validator=RecordingConstraints(result=duplicate_part_number()),
+    )
+    harness.store.create_error = ServiceUnavailable("Disconnected")
+
+    with capture_logs() as logs, pytest.raises(MergeConstraintsViolatedError) as raised:
+        await harness.check()
+
+    assert raised.value.message == f"Cannot merge because data constraints failed. {DETAILS_SAVED}"
+    assert [(entry["event"], entry["exc_info"]) for entry in logs] == [
+        ("merge.schema_gate.refused_application_not_created", True)
+    ]
+    assert harness.order == [*VALIDATION_ORDER, *RESULT_ORDER, CREATE_MERGE_APPLICATION]
+    (validation,) = harness.stored_result().data_validations
+    assert validation.failing_node_ids == (ATLANTA_ID,)
+
+
+async def test_application_close_failure_preserves_the_conflict(equivalence_base_schema: SchemaBranch) -> None:
+    conflict = data_conflict()
+    harness = build_harness(build_merge_plan(base_schema=equivalence_base_schema), conflict_error=conflict)
+    harness.store.close_error = SessionExpired("Expired")
+
+    with (
+        capture_logs() as logs,
+        pytest.raises(MergeConflictsUnresolvedError, match=rf"^{re.escape(CONFLICT_REFUSAL)}$") as raised,
+    ):
+        await harness.check()
+
+    assert raised.value is conflict
+    assert [(entry["event"], entry["exc_info"]) for entry in logs] == [
+        ("merge.schema_gate.refused_application_not_closed", True)
+    ]
+    assert harness.order == [*READ_ORDER, CHECK_DATA_CONFLICTS, *REFUSAL_ORDER]

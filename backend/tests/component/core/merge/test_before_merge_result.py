@@ -20,6 +20,7 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
 )
 from infrahub.core.schema_change.enums import (
+    SchemaChangeApplicationStatus,
     SchemaChangeImpactStatus,
     SchemaChangeStepDirection,
     SchemaChangeStepStatus,
@@ -52,6 +53,7 @@ from .helpers import (
     WIDGET_NAME,
     calculate_before_merge,
     components_of_a_merge,
+    latest_merge_application,
     merge_branch,
     merge_with_the_components_of_a_merge,
     read_default_branch_state,
@@ -145,6 +147,7 @@ class MergeChecks:
         ]
         with pytest.raises(MergeSchemaChangesRefusedError, match=re.escape(message)):
             await self.merge(branch)
+        assert await build_before_merge_result_repository(db=self.db).get(branch=branch.name) == result.impact
 
 
 @pytest.mark.usefixtures("pinned_merge_failure_grace_period")
@@ -229,6 +232,10 @@ class TestBeforeMergeResult:
         ) as error:
             await checks.merge(branch)
         assert {item.node_id for item in error.value.violations} == device_ids
+        refused = await latest_merge_application(db=db, branch_name=branch.name)
+        assert refused.steps == ()
+        assert refused.application.status is SchemaChangeApplicationStatus.REFUSED
+        assert refused.application.error == error.value.message
         assert await read_default_branch_state(db=db, default_branch=checks.main) == before
         stored = await build_before_merge_result_repository(db=db).get(branch=branch.name)
         assert stored is not None
@@ -267,8 +274,13 @@ class TestBeforeMergeResult:
         assert {item.result for item in result.data} == {SchemaChangeValidationResult.PASSED}
         with pytest.raises(
             MergeRefusedError, match=r"Branch edit-description contains conflicts with the default branch"
-        ):
+        ) as error:
             await checks.merge(branch)
+        assert await build_before_merge_result_repository(db=db).get(branch=branch.name) == result.impact
+        refused = await latest_merge_application(db=db, branch_name=branch.name)
+        assert refused.steps == ()
+        assert refused.application.status is SchemaChangeApplicationStatus.REFUSED
+        assert refused.application.error == error.value.message
 
     async def test_migrations_count_only_the_new_devices_of_the_opposite_branch(
         self, db: InfrahubDatabase, checks: MergeChecks
@@ -301,6 +313,7 @@ class TestBeforeMergeResult:
             (SchemaChangeStepDirection.BRANCH_ON_DEFAULT, "asset_tag", DEVICE, 3),
         ]
         await checks.merge(branch)
+        assert await build_before_merge_result_repository(db=db).get(branch=branch.name) == result.impact
         assert [
             (entry.direction, entry.nbr_nodes)
             for entry in await read_merge_migration_counts(db=db, branch_name=branch.name)

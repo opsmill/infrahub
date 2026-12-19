@@ -7,7 +7,6 @@ from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, Sch
 from infrahub.core.schema_change.factory import build_merge_application_repository
 from infrahub.core.schema_change.merge_application_repository import SchemaChangeCopy
 from infrahub.core.schema_change.operations import SchemaOperation
-from infrahub.core.timestamp import Timestamp
 from tests.unit.core.schema_change.helpers import TransientFailingDatabase
 
 STEP_ID = "7b4e2d19-5a6c-4f08-b3d7-91c2e8a05f63"
@@ -36,17 +35,6 @@ def test_a_copy_needs_one_stored_position_for_each_operation(operation_positions
 def _recording_database() -> TransientFailingDatabase:
     """A database that records the name of each query and fails none."""
     return TransientFailingDatabase(failing_query_name="", nbr_failures=0)
-
-
-async def test_create_merge_application_without_a_step_raises_before_any_query() -> None:
-    db = _recording_database()
-
-    with pytest.raises(ValueError, match=r"^The application of a merge needs at least one step$"):
-        await build_merge_application_repository(db=db).create_merge_application(
-            branch="main", source_branch="branch-1", at=Timestamp(), steps=[], user_id=SYSTEM_USER_ID
-        )
-
-    assert db.write_names == []
 
 
 @pytest.mark.parametrize(

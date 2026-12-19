@@ -1,33 +1,19 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from itertools import chain
 from typing import TYPE_CHECKING
 
-from infrahub.core.schema_change.before_merge.models import BeforeMergeStepValidation, BeforeMergeValidation
-from infrahub.core.schema_change.enums import (
-    SchemaChangeStepDirection,
-    SchemaChangeStepStatus,
-    SchemaChangeValidationResult,
-)
+from infrahub.core.schema_change.before_merge.models import BeforeMergeStepValidation
+from infrahub.core.schema_change.enums import SchemaChangeStepDirection, SchemaChangeStepStatus
 from infrahub.core.schema_change.impact.impact_builder import ImpactValidationError, PlannedStepValidation
 from infrahub.core.schema_change.version_resolver import FIRST_SCHEMA_CHANGE_VERSION
 
 if TYPE_CHECKING:
     from infrahub.core.merge.before_merge_check import BeforeMergeCheck
     from infrahub.core.merge.constraints import MergeConstraintValidationResult
-    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.before_merge.models import BeforeMergeReading
     from infrahub.core.schema_change.before_merge.protocols import DataConstraintValidator
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-
-
-class BeforeMergeCheckerError(ImpactValidationError):
-    """A checker returned an error among the outcomes that determine the merge refusal."""
-
-    def __init__(self, *, constraint_name: str, validation: BeforeMergeValidation) -> None:
-        super().__init__(f"The validation of {constraint_name} could not run")
-        self.validation = validation
 
 
 class BeforeMergeStepValidator:
@@ -37,31 +23,16 @@ class BeforeMergeStepValidator:
         self.before_merge_check = before_merge_check
         self.constraint_validator = constraint_validator
 
-    async def validate(self, *, reading: BeforeMergeReading, user_id: str) -> BeforeMergeValidation:
-        """Validate all available steps and data constraints.
+    async def validate_data(self, *, reading: BeforeMergeReading) -> MergeConstraintValidationResult | None:
+        """Check the data changes when the plan has a final schema.
 
         Raises:
-            BeforeMergeCheckerError: When a checker reports an error in the completed outcomes.
             ImpactValidationError: When the validation call itself fails.
 
         """
-        steps = await self._validate_steps(reading=reading, user_id=user_id)
         schema = reading.plan.plan.final_schema
-        result = None
-        if schema is not None:
-            result = await self._validate_data(reading=reading, schema=schema)
-        validation = BeforeMergeValidation(
-            steps=steps, data_validations=result.validations if result is not None else (), constraint_result=result
-        )
-        step_outcomes = chain.from_iterable(step.validations for step in steps)
-        for outcome in chain(step_outcomes, validation.data_validations):
-            if outcome.result is SchemaChangeValidationResult.ERROR:
-                raise BeforeMergeCheckerError(constraint_name=outcome.constraint_name, validation=validation)
-        return validation
-
-    async def _validate_data(
-        self, *, reading: BeforeMergeReading, schema: SchemaBranch
-    ) -> MergeConstraintValidationResult:
+        if schema is None:
+            return None
         try:
             return await self.constraint_validator.validate(
                 constraints=reading.constraints, conflicted_fields=reading.conflicted_fields, schema=schema
@@ -70,9 +41,15 @@ class BeforeMergeStepValidator:
         except Exception as exc:
             raise ImpactValidationError("The validations of the data changes could not run") from exc
 
-    async def _validate_steps(
+    async def validate_steps(
         self, *, reading: BeforeMergeReading, user_id: str
     ) -> tuple[BeforeMergeStepValidation, ...]:
+        """Report each step in merge order, including any checker errors.
+
+        Raises:
+            ImpactValidationError: When the validation call itself fails.
+
+        """
         plan = reading.plan.plan
         candidates = tuple(step for step in plan.branch_on_default if step.candidate is not None and step.operations)
         outcomes: dict[str, list[ValidationOutcome]] = {}

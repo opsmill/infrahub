@@ -6,8 +6,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from infrahub.core.branch import Branch
-from infrahub.core.diff.model.diff import SchemaConflict
-from infrahub.core.merge.constraints import MergeConstraintValidationResult
 from infrahub.core.merge.graph_merger import GraphMerger
 from infrahub.core.merge.schema_gate import MergeSchemaGateResult
 from infrahub.core.timestamp import Timestamp
@@ -79,18 +77,14 @@ class MergerHarness:
 def build_harness(
     base_schema: SchemaBranch,
     *,
-    result_stored: bool = True,
     gate_error: Exception | None = None,
-    constraint_result: MergeConstraintValidationResult | None = None,
     graph_merge_error: Exception | None = None,
 ) -> MergerHarness:
     plan = build_merge_plan(base_schema=base_schema, branch_changes=[[LABEL_HEIGHT]])
     gate_result = MergeSchemaGateResult(
-        result_stored=result_stored,
         plan=plan,
         application_id=APPLICATION_ID,
         step_ids=step_ids_of(plan),
-        constraint_result=constraint_result or MergeConstraintValidationResult(),
     )
     order: list[str] = []
     timeline = LockTimeline()
@@ -165,41 +159,16 @@ async def test_refusal_of_the_schema_changes_is_raised_as_it_is(
     assert harness.timeline.currently_held() == set()
 
 
-@pytest.mark.parametrize(
-    ("result_stored", "advice"),
-    [
-        pytest.param(
-            True, "See the pre-merge results on the source branch for details you have permission to view.", id="saved"
-        ),
-        pytest.param(False, "The details could not be saved. Run the pre-merge checks again.", id="write_failed"),
-    ],
-)
 async def test_violation_of_the_data_diff_refuses_the_merge_before_the_graph_merge(
     equivalence_base_schema: SchemaBranch,
-    result_stored: bool,
-    advice: str,
 ) -> None:
-    conflict = SchemaConflict(
-        name="TestingDevice.serial",
-        type="attribute.unique.update",
-        kind=DEVICE,
-        id=DUPLICATE_SERIAL.node_id,
-        path="TestingDevice.serial",
-        value=DUPLICATE_SERIAL.message,
-        branch=BRANCH_NAME,
-    )
-    harness = build_harness(
-        equivalence_base_schema,
-        result_stored=result_stored,
-        constraint_result=MergeConstraintValidationResult(violations=[DUPLICATE_SERIAL], schema_conflicts=[conflict]),
-    )
+    refusal = MergeConstraintsViolatedError(violations=[DUPLICATE_SERIAL], schema_conflicts=[], result_stored=True)
+    harness = build_harness(equivalence_base_schema, gate_error=refusal)
 
     with pytest.raises(MergeConstraintsViolatedError) as exc_info:
         await harness.merge()
 
-    assert exc_info.value.message == f"Cannot merge because data constraints failed. {advice}"
-    assert exc_info.value.violations == [DUPLICATE_SERIAL]
-    assert exc_info.value.schema_conflicts == [conflict]
+    assert exc_info.value is refusal
     harness.timeline.assert_held_at_checkpoint(lock_name=DIFF_LOCK, label=CHECK_SCHEMA_CHANGES)
     assert harness.timeline.currently_held() == set()
     assert harness.order == [UPDATE_BRANCH_DIFF, CHECK_SCHEMA_CHANGES]

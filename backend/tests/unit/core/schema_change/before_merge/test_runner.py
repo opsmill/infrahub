@@ -9,13 +9,13 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 
 from infrahub.core.schema_change.before_merge.runner import BeforeMergeCalculationRunner
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_IMPACT_STAGE_WAITING
-from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
+from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeValidationResult
 from infrahub.core.timestamp import Timestamp
 from tests.adapters.lock import RecordingLockRegistry
-from tests.unit.core.merge.helpers import RecordingDiffLocker, build_merge_plan
+from tests.unit.core.merge.helpers import SERIAL_UNIQUE_PATH, RecordingDiffLocker, build_merge_plan, errored_outcome
 from tests.unit.core.schema_change.staging.helpers import AcquireFailingLockRegistry
 
-from .helpers import CalculationRecorder, build_reading, running_calculation
+from .helpers import CalculationRecorder, RecordingNodeIdReader, build_reading, running_calculation
 
 if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -35,9 +35,11 @@ STAGES = [
     "impact: Reading the branch and its schema",
     "acquire diff-update.main__feature",
     "read feature on main",
+    "read node IDs",
     DIFF_RELEASE,
     "impact: Running the validations",
-    "validate",
+    "validate steps",
+    "validate data",
     "impact: Counting the migrations",
     "count",
     "impact: Storing the impact",
@@ -69,6 +71,7 @@ async def run_calculation(
         source_branch=recorder.reading.source_branch,
         destination_branch=recorder.reading.destination_branch,
         reader=recorder,
+        node_id_reader=RecordingNodeIdReader(recorder=recorder),
         step_validator=recorder,
         migration_counter=recorder,
         record_builder=recorder,
@@ -86,6 +89,22 @@ async def test_holds_the_diff_lock_only_for_the_read_and_the_calculation_lock_th
     assert recorder.calls == [*START, *STAGES, RELEASE]
     ((impact_id, records),) = recorder.completed
     assert (impact_id, records.impact.calculated_by) == ("impact", "requester")
+
+
+async def test_checker_error_completes_the_calculation_without_storing_the_raw_error(
+    recorder: CalculationRecorder,
+) -> None:
+    recorder.constraint_result.validations = (
+        errored_outcome(constraint_name="attribute.unique.update", path=SERIAL_UNIQUE_PATH),
+    )
+
+    await run_calculation(recorder=recorder)
+
+    assert recorder.calls == [*START, *STAGES, RELEASE]
+    ((impact_id, records),) = recorder.completed
+    assert (impact_id, records.impact.status) == ("impact", SchemaChangeImpactStatus.DONE)
+    (validation,) = records.data_validations
+    assert (validation.result, validation.error) == (SchemaChangeValidationResult.ERROR, None)
 
 
 @pytest.mark.parametrize(
@@ -138,14 +157,16 @@ STAGE_FAILURES: list[StageFailure] = [
     StageFailure(name="refresh", call="refresh feature", action="updating the diff of the branch"),
     StageFailure(name="update", call="update feature on main", action="updating the diff of the branch"),
     StageFailure(name="read", call="read feature on main", action="reading the branch and its schema"),
-    StageFailure(name="validate", call="validate", action="running the validations"),
+    StageFailure(name="node_ids", call="read node IDs", action="reading the branch and its schema"),
+    StageFailure(name="validate_steps", call="validate steps", action="running the validations"),
+    StageFailure(name="validate_data", call="validate data", action="running the validations"),
     StageFailure(name="count", call="count", action="counting the migrations"),
     StageFailure(name="build", call="build", action="storing the impact"),
     StageFailure(name="complete", call="complete", action="storing the impact"),
 ]
 
 
-@pytest.mark.parametrize("case", STAGE_FAILURES, ids=lambda case: case.name)
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in STAGE_FAILURES])
 async def test_a_stage_exception_stores_only_the_public_error_and_frees_the_locks(
     recorder: CalculationRecorder, case: StageFailure, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -156,10 +177,12 @@ async def test_a_stage_exception_stores_only_the_public_error_and_frees_the_lock
     assert log.getMessage() == "Pre-merge calculation impact on branch feature failed"
     assert isinstance(log.exc_info, tuple)
     assert str(log.exc_info[1]) == (
-        "Internal checker details" if case.name == "validate" else "Internal calculation details"
+        "Internal checker details"
+        if case.name in {"validate_steps", "validate_data"}
+        else "Internal calculation details"
     )
     reached = STAGES[: STAGES.index(case.call) + 1]
-    if case.name == "read":
+    if case.name in {"read", "node_ids"}:
         reached.append(DIFF_RELEASE)
     assert recorder.calls == [*START, *reached, "fail", RELEASE]
     assert recorder.errors == [

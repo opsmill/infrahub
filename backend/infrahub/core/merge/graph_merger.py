@@ -6,7 +6,6 @@ from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.exceptions import (
     GRAPH_MERGE_FAILED_REASON,
-    MergeConstraintsViolatedError,
     MergeFailedError,
     ValidationError,
 )
@@ -46,8 +45,6 @@ class GraphMerger:
     async def merge(self, at: Timestamp, user_id: str = SYSTEM_USER_ID) -> MergeSchemaGateResult:
         """Merge the data of the current branch into the default branch, and leave out the vertices that store the schema.
 
-        A violation of a data constraint refuses the merge after the schema checks and data conflict gate pass.
-
         Returns:
             What the checks of the schema changes planned and stored, which the steps that follow the graph merge run.
 
@@ -81,13 +78,6 @@ class GraphMerger:
             # freshly-recomputed diff, so a violation introduced after a proposed change's pipeline ran
             # (e.g. another branch merging the same unique value) is still caught.
             gate_result = await self.schema_gate.check(merge_at=at, user_id=user_id)
-            constraints = gate_result.constraint_result
-            if constraints.violations:
-                raise MergeConstraintsViolatedError(
-                    violations=constraints.violations,
-                    schema_conflicts=constraints.schema_conflicts,
-                    result_stored=gate_result.result_stored,
-                )
 
             try:
                 await self.diff_merger.merge_graph(at=at, user_id=user_id, excluded_kinds=INTERNAL_SCHEMA_NODE_KINDS)

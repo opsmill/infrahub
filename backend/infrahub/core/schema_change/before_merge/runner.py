@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from redis.exceptions import RedisError
 
-from infrahub.core.schema_change.before_merge.models import BeforeMergeResult
+from infrahub.core.schema_change.before_merge.models import BeforeMergeResult, BeforeMergeValidation
 from infrahub.core.schema_change.before_merge.state_reader import calculation_lock, worker_start_expired
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_BEFORE_MERGE_RESULT_DIFF_UPDATE_ERROR,
@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.before_merge.protocols import (
         BeforeMergeCalculationStore,
         BeforeMergeCounter,
+        BeforeMergeNodeIdSource,
         BeforeMergeReadingSource,
         BeforeMergeRecordSource,
         BeforeMergeValidator,
@@ -69,6 +70,7 @@ class BeforeMergeCalculationRunner:
         source_branch: Branch,
         destination_branch: Branch,
         reader: BeforeMergeReadingSource,
+        node_id_reader: BeforeMergeNodeIdSource,
         step_validator: BeforeMergeValidator,
         migration_counter: BeforeMergeCounter,
         record_builder: BeforeMergeRecordSource,
@@ -84,6 +86,7 @@ class BeforeMergeCalculationRunner:
         self.source_branch = source_branch
         self.destination_branch = destination_branch
         self.reader = reader
+        self.node_id_reader = node_id_reader
         self.step_validator = step_validator
         self.migration_counter = migration_counter
         self.record_builder = record_builder
@@ -147,16 +150,19 @@ class BeforeMergeCalculationRunner:
                 reading = await self.reader.read(
                     source_branch=self.source_branch, destination_branch=self.destination_branch
                 )
+                node_ids = await self.node_id_reader.read(reading=reading)
 
             stage = SCHEMA_CHANGE_IMPACT_STAGE_VALIDATION
             if not await self.repository.set_stage(impact_id=impact_id, stage=stage):
                 return
-            validation = await self.step_validator.validate(reading=reading, user_id=user_id)
+            steps = await self.step_validator.validate_steps(reading=reading, user_id=user_id)
+            constraint_result = await self.step_validator.validate_data(reading=reading)
+            validation = BeforeMergeValidation(steps=steps, constraint_result=constraint_result)
 
             stage = SCHEMA_CHANGE_IMPACT_STAGE_MIGRATION_COUNT
             if not await self.repository.set_stage(impact_id=impact_id, stage=stage):
                 return
-            counts = await self.migration_counter.count(reading=reading, validation=validation)
+            counts = await self.migration_counter.count(reading=reading, validation=validation, node_ids=node_ids)
 
             stage = SCHEMA_CHANGE_IMPACT_STAGE_STORE
             if not await self.repository.set_stage(impact_id=impact_id, stage=stage):

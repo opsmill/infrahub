@@ -20,6 +20,7 @@ from infrahub.core.schema_change.application_runner import SchemaChangeApplicati
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.before_merge.merge_task_finder import PrefectBranchMergeTaskFinder
 from infrahub.core.schema_change.before_merge.migration_counter import BeforeMergeMigrationCounter
+from infrahub.core.schema_change.before_merge.node_id_reader import BeforeMergeNodeIdReader
 from infrahub.core.schema_change.before_merge.out_of_date_reader import BeforeMergeOutOfDateReader
 from infrahub.core.schema_change.before_merge.reader import BeforeMergeReader
 from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecordBuilder
@@ -281,6 +282,7 @@ async def build_before_merge_calculation_runner(
             default_branch_name=destination_branch.name,
             constraint_reader=constraint_validator,
         ),
+        node_id_reader=build_before_merge_node_id_reader(db=db, diff_repository=diff_repository),
         step_validator=build_before_merge_step_validator(
             before_merge_check=build_unstored_before_merge_check(), constraint_validator=constraint_validator
         ),
@@ -306,8 +308,16 @@ def build_before_merge_reader(
         schema_changes=build_schema_change_repository(db=db),
         constraint_reader=constraint_reader,
         scope_resolver=MigrationNodeScopeResolver(db=db, diff_repository=diff_repository),
-        scope_selector=MigrationScopeSelector(),
         clock=Timestamp,
+    )
+
+
+def build_before_merge_node_id_reader(
+    *, db: InfrahubDatabase, diff_repository: DiffRepository
+) -> BeforeMergeNodeIdReader:
+    return BeforeMergeNodeIdReader(
+        scope_resolver=MigrationNodeScopeResolver(db=db, diff_repository=diff_repository),
+        scope_selector=MigrationScopeSelector(),
     )
 
 

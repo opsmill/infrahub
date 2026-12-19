@@ -18,7 +18,6 @@ from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.merge.builder import build_branch_merge_orchestrator
 from infrahub.core.merge.conflict_gate import RefuseEveryConflictGate
-from infrahub.core.merge.constraints import MergeConstraintValidationResult
 from infrahub.core.merge.graph_merger import GraphMerger
 from infrahub.core.merge.orchestrator import BranchMergeOrchestrator
 from infrahub.core.merge.rollback_handler import MergeRollbackHandler
@@ -127,7 +126,6 @@ def gate_result_without_a_step(
 ) -> MergeSchemaGateResult:
     """Return what the checks before a merge return for a plan with no step, with the application that they stored."""
     return MergeSchemaGateResult(
-        result_stored=True,
         plan=MergeSchemaPlan(
             plan=SchemaReplayPlan(
                 default_on_branch=(),
@@ -144,7 +142,6 @@ def gate_result_without_a_step(
             branched_from=source_branch.get_branched_from(),
         ),
         application_id=application_id,
-        constraint_result=MergeConstraintValidationResult(),
         step_ids=(),
     )
 
@@ -353,7 +350,7 @@ async def merge_and_compare(
     context: InfrahubContext,
     validation_depends_on_earlier_change: bool = False,
 ) -> None:
-    """Check that the merge replaces the checks' result and makes the predicted decision before its first graph write.
+    """Compare the merge decision, stored result and migration counts with the pre-merge checks.
 
     Raises:
         MergeSchemaChangesRefusedError: When the schema changes prevent the merge.
@@ -391,17 +388,22 @@ async def merge_and_compare(
     finally:
         gate.record_builder = builder
         if decision is not None:
-            ((recalculated, replacement),) = merge.calculations
             stored = await repository.get(branch=branch.name)
-            assert stored == replacement, f"Missing or different merge result for {branch.name}"
-            assert replacement.uuid != checked.uuid, f"The merge reused the checks' result for {branch.name}"
-            assert recalculated.counts == before.counts, f"Migration counts changed for {branch.name}"
+            refused_before_validation = before.reading.plan.plan.refusals or before.reading.merge_refusals
+            if decision is _MergeDecision.REFUSED and not refused_before_validation:
+                ((recalculated, replacement),) = merge.calculations
+                assert stored == replacement
+                assert replacement.uuid != checked.uuid
+                assert recalculated.is_refused
+                assert recalculated.counts == before.counts, f"Migration counts changed for {branch.name}"
+            else:
+                assert merge.calculations == []
+                assert stored == checked
             if decision is _MergeDecision.ACCEPTED and before.validation.steps:
                 await _compare_migration_counts(db=db, before=before)
             if decision is not _MergeDecision.DATA_CONFLICT and not validation_depends_on_earlier_change:
-                assert before.is_refused == recalculated.is_refused == (decision is _MergeDecision.REFUSED), (
-                    f"{branch.name} was {decision.name} with checks reporting refused={before.is_refused} "
-                    f"and the merge reporting refused={recalculated.is_refused}"
+                assert before.is_refused == (decision is _MergeDecision.REFUSED), (
+                    f"{branch.name} was {decision.name} with checks reporting refused={before.is_refused}"
                 )
 
 

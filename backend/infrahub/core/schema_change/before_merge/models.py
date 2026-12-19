@@ -33,7 +33,7 @@ class BeforeMergeFacts:
 
 @dataclass(frozen=True)
 class BeforeMergeReading:
-    """All inputs the calculation needs after it releases the diff lock."""
+    """The merge plan, constraints and migration scopes read under the diff lock."""
 
     source_branch: Branch
     destination_branch: Branch
@@ -49,8 +49,14 @@ class BeforeMergeReading:
     conflicted_fields: frozenset[ConflictedField]
     default_on_branch_scope: BranchDiffNodesScope
     branch_on_default_scope: CreatedNodesScope
-    default_on_branch_node_ids: tuple[str, ...]
-    branch_on_default_node_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class BeforeMergeNodeIds:
+    """The nodes selected for scoped migration counts in each direction."""
+
+    default_on_branch: tuple[str, ...]
+    branch_on_default: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -72,9 +78,20 @@ class BeforeMergeValidation:
     """Step and data validations, with the constraint violations the merge reports."""
 
     steps: tuple[BeforeMergeStepValidation, ...]
-    data_validations: tuple[ValidationOutcome, ...]
     constraint_result: MergeConstraintValidationResult | None
-    """Absent when the plan has no final schema to check the data against."""
+    """Absent when the plan has no final schema or the data check raised after a step failed."""
+
+    @property
+    def data_validations(self) -> tuple[ValidationOutcome, ...]:
+        return self.constraint_result.validations if self.constraint_result is not None else ()
+
+    @property
+    def has_failed_step(self) -> bool:
+        return any(step.status is SchemaChangeStepStatus.WOULD_FAIL for step in self.steps)
+
+    @property
+    def refuses_merge(self) -> bool:
+        return self.has_failed_step or (self.constraint_result is not None and bool(self.constraint_result.violations))
 
     @property
     def validations_by_schema_change(self) -> dict[str, tuple[ValidationOutcome, ...]]:

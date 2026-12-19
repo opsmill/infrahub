@@ -663,9 +663,6 @@ CONSTRAINT_REFUSAL_TEXT = (
     "See the pre-merge results on the source branch for details you have permission to view."
 )
 SCHEMA_CHANGE_REFUSAL_TEXT = "Schema change 'testcar_color_add' (version 2): refused"
-REFUSED_AFTER_THE_SCHEMA_CHECKS_TEXT = (
-    "The merge was refused before its first write, after the checks of its schema changes passed."
-)
 
 
 def _stored_application(
@@ -801,14 +798,14 @@ FAILED_MERGE_RECORDS_CASES: list[FailedMergeRecordsCase] = [
         expected_record_writes=[_close(SchemaChangeApplicationStatus.ROLLED_BACK, GRAPH_MERGE_FAILED_TEXT)],
     ),
     FailedMergeRecordsCase(
-        name="refusal_after_the_checks_of_the_schema_changes_stores_no_value_of_a_node",
+        name="constraint_refusal_stores_the_error_without_node_values",
         raised_as_it_is=True,
         expected_message=CONSTRAINT_REFUSAL_TEXT,
         stored_status=SchemaChangeApplicationStatus.RUNNING,
         stored_step_ats=(None,),
         graph_merge_error=_constraint_refusal,
         expected_step_timestamps=[],
-        expected_record_writes=[_close(SchemaChangeApplicationStatus.REFUSED, REFUSED_AFTER_THE_SCHEMA_CHECKS_TEXT)],
+        expected_record_writes=[_close(SchemaChangeApplicationStatus.REFUSED, CONSTRAINT_REFUSAL_TEXT)],
     ),
     FailedMergeRecordsCase(
         name="error_that_is_not_a_refusal_after_the_checks_of_the_schema_changes_closes_the_application_as_rolled_back",

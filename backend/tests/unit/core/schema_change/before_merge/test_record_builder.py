@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from infrahub.core.constants import SchemaPathType
+from infrahub.core.merge.constraints import MergeConstraintValidationResult
 from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.models import SchemaUpdateMigrationInfo
 from infrahub.core.path import SchemaPath
@@ -90,10 +91,11 @@ class TestBeforeMergeRecords:
                     target_version=2,
                 ),
             ),
-            data_validations=(
-                failed_outcome(constraint_name="attribute.unique.update", path=SERIAL_UNIQUE_PATH, total=LIMIT + 2),
+            constraint_result=MergeConstraintValidationResult(
+                validations=(
+                    failed_outcome(constraint_name="attribute.unique.update", path=SERIAL_UNIQUE_PATH, total=LIMIT + 2),
+                ),
             ),
-            constraint_result=None,
         )
         removal = PlannedMigration(
             migration=SchemaUpdateMigrationInfo(
@@ -199,7 +201,6 @@ def test_conflict_keeps_the_plan_refusal_on_its_step(equivalence_base_schema: Sc
                     step=step, status=SchemaChangeStepStatus.CONFLICT, validations=(), target_version=None
                 ),
             ),
-            data_validations=(),
             constraint_result=None,
         ),
         counts=BeforeMergeMigrationCounts(by_step=((),)),

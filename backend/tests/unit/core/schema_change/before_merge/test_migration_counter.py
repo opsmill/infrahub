@@ -1,12 +1,16 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
 
 from infrahub.core.migrations.query.selection import MigrationKindCount
-from infrahub.core.schema_change.before_merge.models import BeforeMergeStepValidation, BeforeMergeValidation
+from infrahub.core.schema_change.before_merge.models import (
+    BeforeMergeNodeIds,
+    BeforeMergeStepValidation,
+    BeforeMergeValidation,
+)
 from infrahub.core.schema_change.enums import SchemaChangeMigrationCountUnknownReason, SchemaChangeStepStatus
 from infrahub.core.schema_change.factory import build_before_merge_migration_counter
 from tests.constants import TestKind
@@ -48,7 +52,6 @@ def validation_for(plan: MergeSchemaPlan, *statuses: SchemaChangeStepStatus) -> 
             BeforeMergeStepValidation(step=step, status=status, validations=(), target_version=None)
             for step, status in zip(planned_steps(plan), statuses, strict=True)
         ),
-        data_validations=(),
         constraint_result=None,
     )
 
@@ -69,10 +72,10 @@ async def test_counts_both_directions_in_the_merge_view_and_leaves_conflicted_st
             [ADD_SERIAL],
         ],
     )
-    reading = replace(
-        build_reading(plan=plan),
-        default_on_branch_node_ids=("branch-node",),
-        branch_on_default_node_ids=("main-node", "global-node"),
+    reading = build_reading(plan=plan)
+    node_ids = BeforeMergeNodeIds(
+        default_on_branch=("branch-node",),
+        branch_on_default=("main-node", "global-node"),
     )
     validation = validation_for(
         plan,
@@ -84,7 +87,7 @@ async def test_counts_both_directions_in_the_merge_view_and_leaves_conflicted_st
     recorded = RecordingMigrationCounter(kind_counts={"attribute.optional.update": COUNT})
     counter = build_before_merge_migration_counter(migration_counter=recorded)
 
-    counts = await counter.count(reading=reading, validation=validation)
+    counts = await counter.count(reading=reading, validation=validation, node_ids=node_ids)
 
     first, second, conflict, remaining = counts.by_step
     assert conflict == remaining == ()
@@ -161,7 +164,7 @@ CASES: list[DependencyCase] = [
 ]
 
 
-@pytest.mark.parametrize("case", CASES, ids=lambda case: case.name)
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CASES])
 async def test_migration_that_reads_an_earlier_steps_write_has_a_reason_instead_of_a_count(
     case: DependencyCase, equivalence_base_schema: SchemaBranch
 ) -> None:
@@ -171,6 +174,7 @@ async def test_migration_that_reads_an_earlier_steps_write_has_a_reason_instead_
 
     counts = await counter.count(
         reading=build_reading(plan=plan),
+        node_ids=BeforeMergeNodeIds(default_on_branch=(), branch_on_default=()),
         validation=validation_for(plan, SchemaChangeStepStatus.PASSES, SchemaChangeStepStatus.PASSES),
     )
 
@@ -191,6 +195,7 @@ async def test_a_rename_on_the_other_branch_does_not_prevent_a_count(equivalence
 
     counts = await counter.count(
         reading=build_reading(plan=plan),
+        node_ids=BeforeMergeNodeIds(default_on_branch=(), branch_on_default=()),
         validation=validation_for(plan, SchemaChangeStepStatus.PASSES, SchemaChangeStepStatus.PASSES),
     )
 

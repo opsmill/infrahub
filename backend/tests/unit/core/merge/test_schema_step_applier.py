@@ -15,7 +15,6 @@ from infrahub.core.constants import SchemaPathType
 from infrahub.core.diff.parent_node_adder import DiffParentNodeAdder
 from infrahub.core.diff.repository.deserializer import EnrichedDiffDeserializer
 from infrahub.core.diff.repository.repository import DiffRepository
-from infrahub.core.merge.constraints import MergeConstraintValidationResult
 from infrahub.core.merge.schema_gate import MergeSchemaGateResult
 from infrahub.core.merge.schema_step_applier import MergeSchemaStepApplier
 from infrahub.core.migrations.schema.models import SchemaApplyMigrationData
@@ -314,9 +313,7 @@ def build_harness(
             clock=clock or AdvancingClock(start=Timestamp(MERGE_AT).add(seconds=1), interval_seconds=1),
         ),
         gate_result=MergeSchemaGateResult(
-            result_stored=True,
             plan=plan,
-            constraint_result=MergeConstraintValidationResult(),
             application_id=application_id,
             step_ids=step_ids_of(plan) if application_id else (),
         ),

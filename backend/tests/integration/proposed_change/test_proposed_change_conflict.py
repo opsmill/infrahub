@@ -504,8 +504,8 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
         assert [error["message"] for error in exc.value.errors] == [merge_failed]
         result = await results.get(branch="failing_branch")
         assert result is not None
-        assert result.uuid != pending_id
-        assert result.status is SchemaChangeImpactStatus.DONE
+        assert result.uuid == pending_id
+        assert result.status is SchemaChangeImpactStatus.RUNNING
 
     async def test_connectivity(self, db: InfrahubDatabase, initial_dataset: str, client: InfrahubClient) -> None:
         """Validate that the request to check connectivity to the remote repository is successful."""

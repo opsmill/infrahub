@@ -1,18 +1,24 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Never
 
-from infrahub.core.schema_change.before_merge.models import BeforeMergeResult
-from infrahub.core.schema_change.before_merge.step_validator import BeforeMergeCheckerError
+from infrahub.core.schema_change.before_merge.models import BeforeMergeResult, BeforeMergeValidation
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
-    SchemaChangeStepStatus,
     SchemaChangeValidationResult,
 )
-from infrahub.core.schema_change.record_errors import RECORD_WRITE_ERRORS
-from infrahub.exceptions import MergeSchemaChangesRefusedError, describe_schema_change
+from infrahub.core.schema_change.impact.impact_builder import ImpactValidationError
+from infrahub.core.schema_change.record_errors import MERGE_RECORD_ERRORS, BeforeMergeSourceMissingError
+from infrahub.exceptions import (
+    MERGE_DETAILS_NOT_SAVED_ADVICE,
+    MergeConflictsUnresolvedError,
+    MergeConstraintsViolatedError,
+    MergeRefusedError,
+    MergeSchemaChangesRefusedError,
+    describe_schema_change,
+)
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
@@ -20,10 +26,11 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.merge.conflict_gate import DataConflictGate
-    from infrahub.core.merge.constraints import MergeConstraintValidationResult
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
+    from infrahub.core.schema_change.before_merge.models import BeforeMergeReading
     from infrahub.core.schema_change.before_merge.protocols import (
         BeforeMergeCounter,
+        BeforeMergeNodeIdSource,
         BeforeMergeReadingSource,
         BeforeMergeRecordSource,
         BeforeMergeResultStore,
@@ -80,8 +87,6 @@ class MergeSchemaGateResult:
     """What the checks of the schema changes of a merge planned and stored before the first write of the merge."""
 
     plan: MergeSchemaPlan
-    constraint_result: MergeConstraintValidationResult
-    result_stored: bool
     application_id: str | None
     """The application of the merge, absent when the plan has no step."""
 
@@ -96,6 +101,7 @@ class MergeSchemaGate:
         self,
         reader: BeforeMergeReadingSource,
         step_validator: BeforeMergeValidator,
+        node_id_reader: BeforeMergeNodeIdSource,
         migration_counter: BeforeMergeCounter,
         record_builder: BeforeMergeRecordSource,
         result_store: BeforeMergeResultStore,
@@ -106,6 +112,7 @@ class MergeSchemaGate:
     ) -> None:
         self.reader = reader
         self.step_validator = step_validator
+        self.node_id_reader = node_id_reader
         self.migration_counter = migration_counter
         self.record_builder = record_builder
         self.result_store = result_store
@@ -115,13 +122,18 @@ class MergeSchemaGate:
         self.destination_branch = destination_branch
 
     async def check(self, *, merge_at: Timestamp, user_id: str) -> MergeSchemaGateResult:
-        """Calculate and store the result under the diff lock before deciding which refusal to raise.
+        """Stop at the first refusal and record it in the application of the merge.
 
-        A refused step takes precedence over changes to renamed fields or kinds, then data conflicts,
-        then failed step validations. Only a plan with steps gets a merge application.
+        A refused step or a change to a renamed field or kind comes first, then a data conflict, then a failed step
+        validation, then a violation of a data constraint. An accepted merge gets an application only when its plan
+        has steps.
 
         Raises:
-            MergeSchemaChangesRefusedError: When a step, a rename or a validation refuses the merge.
+            MergeSchemaChangesRefusedError: When a step, a rename or a step validation refuses the merge.
+            MergeRefusedError: When the diff holds a conflict that the entry point of the merge does not accept.
+            MergeConflictsUnresolvedError: When a conflict of the diff is not resolved.
+            MergeConstraintsViolatedError: When the data changes violate a constraint and no step validation failed.
+            ImpactValidationError: When a validation could not run and no step validation had failed.
             ValueError: When an accepted plan has no final schema for the data constraints.
 
         """
@@ -129,51 +141,75 @@ class MergeSchemaGate:
             source_branch=self.source_branch.name, batch_size=SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE
         )
         reading = await self.reader.read(source_branch=self.source_branch, destination_branch=self.destination_branch)
-        try:
-            validation = await self.step_validator.validate(reading=reading, user_id=user_id)
-        except BeforeMergeCheckerError as exc:
-            # A checker that returned an error still supplies the outcomes for the merge refusal.
-            validation = exc.validation
-        counts = await self.migration_counter.count(reading=reading, validation=validation)
-        result = BeforeMergeResult(reading=reading, validation=validation, counts=counts)
-        records = self.record_builder.build(result=result, user_id=user_id)
-        try:
-            await self.result_store.store_done(branch=self.source_branch.name, records=records)
-        except (*RECORD_WRITE_ERRORS, ValueError):
-            log.exception("merge.schema_gate.result_not_stored", **self._branch_names())
-            result_stored = False
-        else:
-            result_stored = True
-
-        plan = reading.plan
-        steps = (*plan.plan.default_on_branch, *plan.plan.branch_on_default)
-        if plan.plan.refusals:
-            await self._refuse(steps=steps, refusals=[], validations={}, merge_at=merge_at, user_id=user_id)
-        if reading.merge_refusals:
+        plan = reading.plan.plan
+        steps = (*plan.default_on_branch, *plan.branch_on_default)
+        if plan.refusals or reading.merge_refusals:
+            text = build_refusal_text(steps=steps, refusals=reading.merge_refusals, validations={})
             await self._refuse(
-                steps=steps, refusals=reading.merge_refusals, validations={}, merge_at=merge_at, user_id=user_id
+                refusal=MergeSchemaChangesRefusedError(text), steps=steps, merge_at=merge_at, user_id=user_id
             )
 
-        await self.conflict_gate.check(source_branch=self.source_branch)
-        if any(item.status is SchemaChangeStepStatus.WOULD_FAIL for item in validation.steps):
-            await self._refuse(
-                steps=steps,
-                refusals=[],
-                validations=validation.validations_by_schema_change,
-                merge_at=merge_at,
-                user_id=user_id,
-            )
+        try:
+            await self.conflict_gate.check(source_branch=self.source_branch)
+        except (MergeRefusedError, MergeConflictsUnresolvedError) as exc:
+            await self._refuse(refusal=exc, steps=steps, merge_at=merge_at, user_id=user_id)
 
-        if validation.constraint_result is None:
-            raise ValueError("The plan of a merge that its checks accepted holds no schema for the default branch")
+        refusal = await self._validation_refusal(reading=reading, steps=steps, user_id=user_id)
+        if refusal is not None:
+            await self._refuse(refusal=refusal, steps=steps, merge_at=merge_at, user_id=user_id)
+
         application = await self._create_application(steps=steps, merge_at=merge_at, user_id=user_id) if steps else None
         return MergeSchemaGateResult(
-            plan=plan,
-            constraint_result=validation.constraint_result,
-            result_stored=result_stored,
+            plan=reading.plan,
             application_id=application.application_id if application else None,
             step_ids=application.step_ids if application else (),
         )
+
+    async def _validation_refusal(
+        self, *, reading: BeforeMergeReading, steps: Sequence[PlannedStep], user_id: str
+    ) -> MergeSchemaChangesRefusedError | MergeConstraintsViolatedError | None:
+        checked = await self.step_validator.validate_steps(reading=reading, user_id=user_id)
+        try:
+            constraints = await self.step_validator.validate_data(reading=reading)
+        except ImpactValidationError:
+            validation = BeforeMergeValidation(steps=checked, constraint_result=None)
+            if not validation.has_failed_step:
+                raise
+            log.exception("merge.schema_gate.data_validation_failed", **self._branch_names())
+            stored = False
+        else:
+            if constraints is None:
+                raise ValueError("The plan of a merge that its checks accepted holds no schema for the default branch")
+            validation = BeforeMergeValidation(steps=checked, constraint_result=constraints)
+            if not validation.refuses_merge:
+                return None
+            stored = await self._store_result(reading=reading, validation=validation, user_id=user_id)
+            if not validation.has_failed_step:
+                return MergeConstraintsViolatedError(
+                    violations=constraints.violations,
+                    schema_conflicts=constraints.schema_conflicts,
+                    result_stored=stored,
+                )
+
+        text = build_refusal_text(steps=steps, refusals=(), validations=validation.validations_by_schema_change)
+        if not stored:
+            text = f"{text}\n{MERGE_DETAILS_NOT_SAVED_ADVICE}"
+        return MergeSchemaChangesRefusedError(text)
+
+    async def _store_result(
+        self, *, reading: BeforeMergeReading, validation: BeforeMergeValidation, user_id: str
+    ) -> bool:
+        try:
+            node_ids = await self.node_id_reader.read(reading=reading)
+            counts = await self.migration_counter.count(reading=reading, validation=validation, node_ids=node_ids)
+            result = BeforeMergeResult(reading=reading, validation=validation, counts=counts)
+            records = self.record_builder.build(result=result, user_id=user_id)
+            await self.result_store.store_done(branch=self.source_branch.name, records=records)
+        except* (*MERGE_RECORD_ERRORS, BeforeMergeSourceMissingError):
+            log.exception("merge.schema_gate.result_not_stored", **self._branch_names())
+        else:
+            return True
+        return False
 
     async def _create_application(
         self, *, steps: Sequence[PlannedStep], merge_at: Timestamp, user_id: str
@@ -189,26 +225,15 @@ class MergeSchemaGate:
     async def _refuse(
         self,
         *,
+        refusal: MergeRefusedError | MergeConflictsUnresolvedError | MergeConstraintsViolatedError,
         steps: Sequence[PlannedStep],
-        refusals: Sequence[str],
-        validations: Mapping[str, Sequence[ValidationOutcome]],
         merge_at: Timestamp,
         user_id: str,
-    ) -> None:
-        """Store the application of the merge as refused, then raise the refusal.
-
-        Raises:
-            MergeSchemaChangesRefusedError: Always, with the text that the application stores as its error; a
-                database error while storing the application is logged and does not replace it.
-
-        """
-        refusal = MergeSchemaChangesRefusedError(
-            build_refusal_text(steps=steps, refusals=refusals, validations=validations)
-        )
+    ) -> Never:
         # The user can only act on the refusal, so a failure to store the record of it must not replace it.
         try:
             application = await self._create_application(steps=steps, merge_at=merge_at, user_id=user_id)
-        except RECORD_WRITE_ERRORS:
+        except MERGE_RECORD_ERRORS:
             log.exception("merge.schema_gate.refused_application_not_created", **self._branch_names())
             raise refusal from None
         try:
@@ -218,7 +243,7 @@ class MergeSchemaGate:
                 error=refusal.message,
                 user_id=user_id,
             )
-        except RECORD_WRITE_ERRORS:
+        except MERGE_RECORD_ERRORS:
             log.exception(
                 "merge.schema_gate.refused_application_not_closed",
                 application_id=application.application_id,
