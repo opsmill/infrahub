@@ -30,6 +30,8 @@ log = logging.getLogger("infrahub.e2e.data")
 _TRANSIENT_CREATE_PATTERNS = (
     re.compile(r"Unable to find the node"),
     re.compile(r"'[a-z0-9_]+__[a-z0-9_]+::[0-9a-f-]{36}'"),
+    # TEMPORARY: concurrent creates on the owners and sources branch abort on a read conflict that Neo4j asks to retry.
+    re.compile(r"read outdated data and cannot be recovered due to concurrent data modification"),
 )
 _SAVE_ATTEMPTS = 4
 

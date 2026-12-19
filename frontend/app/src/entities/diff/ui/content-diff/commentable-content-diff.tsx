@@ -4,6 +4,8 @@ import { Button } from "react-aria-components";
 import { getChangeKey, type HunkData, type RenderGutter } from "react-diff-view";
 import { toast } from "react-toastify";
 
+import type { CoreThreadCommentCreateInput } from "@/shared/api/graphql/generated/types";
+import { getRelationshipOnePayload } from "@/shared/api/graphql/relationship-payload";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
@@ -75,9 +77,7 @@ export function CommentableContentDiff<TThread extends LineThread>({
       {
         objectKind: threadKind,
         data: {
-          change: {
-            id: proposedChangeId,
-          },
+          change: getRelationshipOnePayload({ id: proposedChangeId }),
           resolved: {
             value: false,
           },
@@ -98,10 +98,8 @@ export function CommentableContentDiff<TThread extends LineThread>({
                 text: {
                   value: comment,
                 },
-                thread: {
-                  id: threadId,
-                },
-              },
+                thread: getRelationshipOnePayload({ id: threadId }),
+              } satisfies CoreThreadCommentCreateInput,
             },
             {
               onSuccess: async () => {
