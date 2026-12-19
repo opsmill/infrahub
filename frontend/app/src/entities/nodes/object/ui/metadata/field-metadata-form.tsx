@@ -37,7 +37,6 @@ import {
 } from "@/entities/repository/domain/model/repository";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
-// The form does not edit the value, so the same empty value on both sides keeps it out of the payload.
 const UNCHANGED_VALUE = { source: null, value: null };
 
 const OWNER_CHOICES: Array<{ id: "not-set" | "no-owner"; label: string }> = [
@@ -165,7 +164,6 @@ function OwnersInput({ value, onChange, currentOwnership, autoFocus }: OwnersInp
       itemName="owner"
       excludeKinds={KINDS_REFUSED_AS_OWNERS}
       value={value.status === "has-owners" ? value.owners : NO_NODES}
-      // An emptied list falls back to the inherited owners, the same as picking that choice.
       onChange={(nodes) =>
         onChange(
           nodes.nodes.length + nodes.deletedIds.length > 0
@@ -253,7 +251,6 @@ function getFieldMetadataFormDefaultValues({ ownership, sources }: DataLineage):
   return { owners: getDefaultOwnersValue(ownership), sources };
 }
 
-// Owners the field inherits are not its own, so the form starts from not set and saving does not copy them onto it.
 function getDefaultOwnersValue(ownership: Ownership | null): FormOwnersValue {
   if (!ownership || ownership.status === "not-set" || ownership.origin.from !== "self") {
     return { status: "not-set" };

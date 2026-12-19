@@ -96,7 +96,6 @@ function useEditPermission({
     return { isAllowed: false, message: "Cannot edit objects on a merged branch" };
   }
 
-  // No permissions in the data means no logged-in session, which cannot save.
   if (!fieldData.permissions) {
     return { isAllowed: false, message: "Unable to determine permission to edit this field." };
   }

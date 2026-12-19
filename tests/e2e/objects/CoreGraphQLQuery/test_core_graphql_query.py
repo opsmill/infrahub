@@ -112,7 +112,6 @@ class TestCoreGraphQLQueryDetails:
         await metadata_tooltip.get_by_role("button", name=re.compile(r"Owners")).click()
         await admin_page.get_by_role("searchbox", name="Search").fill("Admin")
         await admin_page.get_by_role("option", name="Admin", exact=True).click()
-        # The first Escape clears the search, the second closes the list
         await admin_page.get_by_role("searchbox", name="Search").press("Escape")
         await admin_page.get_by_role("searchbox", name="Search").press("Escape")
         await metadata_tooltip.get_by_role("button", name="Save").click()

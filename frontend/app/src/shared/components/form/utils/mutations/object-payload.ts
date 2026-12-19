@@ -268,7 +268,6 @@ function getOwnersPayload(owners: FormOwnersValue): Array<MetadataNodeInput> | n
   }
 }
 
-// Deleted nodes are sent back too, so a save does not drop them unless the user removed them.
 function getMetadataNodesPayload({ nodes, deletedIds }: MetadataNodes): Array<MetadataNodeInput> {
   return [...nodes.map(({ id }) => id), ...deletedIds].map((id) => ({ id }));
 }

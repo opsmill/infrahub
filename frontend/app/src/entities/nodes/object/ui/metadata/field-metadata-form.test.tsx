@@ -81,7 +81,6 @@ describe("FieldMetadataForm", () => {
   });
 
   afterAll(async () => {
-    // the last form re-renders when the schemas change, so it must be gone before they are restored
     await cleanup();
     store.set(nodeSchemasAtom, initialNodeSchemas);
   });

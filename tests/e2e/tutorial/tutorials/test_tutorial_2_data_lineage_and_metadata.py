@@ -38,7 +38,6 @@ class TestTutorial2Metadata:
         await metadata_tooltip.get_by_role("button", name=re.compile(r"Owners")).click()
         await read_write_page.get_by_role("searchbox", name="Search").fill("Admin")
         await read_write_page.get_by_role("option", name="Admin", exact=True).click()
-        # The first Escape clears the search, the second closes the list
         await read_write_page.get_by_role("searchbox", name="Search").press("Escape")
         await read_write_page.get_by_role("searchbox", name="Search").press("Escape")
         await save_screenshot_for_docs(read_write_page, "tutorial_4_metadata_edit")
@@ -46,6 +45,5 @@ class TestTutorial2Metadata:
 
         await expect(read_write_page.get_by_text("Metadata updated")).to_be_visible()
 
-        # the popover stays open and shows the saved owner
         await expect(metadata_tooltip.get_by_role("button", name="Edit metadata")).to_be_visible()
         await expect(metadata_tooltip).to_contain_text("Admin")

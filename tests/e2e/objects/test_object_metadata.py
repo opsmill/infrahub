@@ -37,7 +37,6 @@ class TestObjectMetadata:
         metadata_tooltip = admin_page.get_by_test_id("metadata-tooltip")
         await metadata_tooltip.get_by_role("button", name="Edit metadata").click()
 
-        # The type inherits its owners until it gets its own
         owners = metadata_tooltip.get_by_role("button", name=re.compile(r"Owners"))
         await expect(owners).to_contain_text("Inherit")
 
@@ -45,7 +44,6 @@ class TestObjectMetadata:
         await owners.click()
         await admin_page.get_by_role("searchbox", name="Search").fill("Architecture Team")
         await admin_page.get_by_role("option", name="Architecture Team").click()
-        # The first Escape clears the search, the second closes the list
         await admin_page.get_by_role("searchbox", name="Search").press("Escape")
         await admin_page.get_by_role("searchbox", name="Search").press("Escape")
         await expect(metadata_tooltip.get_by_role("grid", name="Owners")).to_contain_text("Architecture Team")
@@ -62,7 +60,6 @@ class TestObjectMetadata:
         # Access device details
         await admin_page.get_by_role("link", name="atl1-core2").click()
 
-        # The type now shows its own owner
         type_row_updated = admin_page.get_by_text("TypeMX204")
         await type_row_updated.get_by_role("button", name="View metadata").click()
         await expect(admin_page.get_by_test_id("metadata-tooltip")).to_contain_text("Architecture Team")
