@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from prefect import flow, get_run_logger
 
-from infrahub.artifacts.checks import artifact_check_name, save_artifact_check
+from infrahub.artifacts.checks import artifact_check_name, record_artifact_target_failure, save_artifact_check
 from infrahub.artifacts.models import CheckArtifactCreate  # noqa: TC001  needed for prefect flow
 from infrahub.artifacts.repositories import get_artifact_repositories
 from infrahub.core.constants import Severity, ValidatorConclusion
@@ -13,16 +13,51 @@ from infrahub.workers.dependencies import get_client
 from infrahub.workflows.utils import add_tags
 
 if TYPE_CHECKING:
+    from infrahub_sdk import InfrahubClient
     from infrahub_sdk.protocols import CoreArtifact
+
+    from infrahub.artifacts.repositories import ArtifactRepositories
 
 
 @flow(name="git-repository-check-artifact-create", flow_run_name="Check artifact creation")
-async def create(model: CheckArtifactCreate) -> ValidatorConclusion:
-    await add_tags(branches=[model.branch_name], nodes=[model.target_id])
-
+async def create(
+    model: CheckArtifactCreate, additional_models: tuple[CheckArtifactCreate, ...] = ()
+) -> ValidatorConclusion:
+    targets = (model, *additional_models)
+    await add_tags(branches=[model.branch_name], nodes=[target.target_id for target in targets])
     client = get_client()
     client.request_context = model.context.to_request_context()
     repositories = get_artifact_repositories()
+    if not additional_models:
+        return await _create_target(model=model, client=client, repositories=repositories)
+
+    log = get_run_logger()
+    conclusion = ValidatorConclusion.SUCCESS
+    for target in targets:
+        try:
+            outcome = await _create_target(model=target, client=client, repositories=repositories)
+        except Exception as exc:
+            log.exception("Artifact target check failed", extra={"target_id": target.target_id})
+            await record_artifact_target_failure(
+                client=client,
+                validator_id=target.validator_id,
+                check_id=target.check_id,
+                artifact_id=target.artifact_id,
+                artifact_name=target.artifact_name,
+                origin=target.repository_id,
+                target_id=target.target_id,
+                target_name=target.target_name,
+                error=exc,
+            )
+            outcome = ValidatorConclusion.FAILURE
+        if outcome == ValidatorConclusion.FAILURE:
+            conclusion = outcome
+    return conclusion
+
+
+async def _create_target(
+    model: CheckArtifactCreate, client: InfrahubClient, repositories: ArtifactRepositories
+) -> ValidatorConclusion:
     log = get_run_logger()
 
     check = await save_artifact_check(

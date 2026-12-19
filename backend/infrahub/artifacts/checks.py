@@ -3,13 +3,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from infrahub_sdk.protocols import CoreArtifactCheck
+from prefect import get_run_logger
 
+from infrahub.core.constants import Severity, ValidatorConclusion
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
     from infrahub_sdk import InfrahubClient
-
-    from infrahub.core.constants import Severity, ValidatorConclusion
 
 
 def artifact_check_name(*, artifact_name: str, target_name: str) -> str:
@@ -74,3 +74,33 @@ async def save_artifact_check(
     )
     await check.create()
     return check
+
+
+async def record_artifact_target_failure(
+    client: InfrahubClient,
+    *,
+    validator_id: str,
+    check_id: str | None,
+    artifact_id: str | None,
+    artifact_name: str,
+    origin: str,
+    target_id: str,
+    target_name: str,
+    error: Exception,
+) -> None:
+    try:
+        await save_artifact_check(
+            client=client,
+            validator_id=validator_id,
+            check_id=check_id,
+            artifact_id=artifact_id,
+            name=artifact_check_name(artifact_name=artifact_name, target_name=target_name),
+            origin=origin,
+            conclusion=ValidatorConclusion.FAILURE,
+            severity=Severity.CRITICAL,
+            message=f"Failed to render artifact: {error}",
+        )
+    # Recording the failure must not replace the failed conclusion of the target.
+    except Exception:
+        log = get_run_logger()
+        log.exception("Unable to record the artifact check failure", extra={"target_id": target_id})

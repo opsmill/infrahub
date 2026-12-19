@@ -1429,6 +1429,9 @@ class AnalyticsSettings(BaseSettings):
 class ExperimentalFeaturesSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="INFRAHUB_EXPERIMENTAL_")
     graphql_enums: bool = False
+    artifact_check_batch_size: int = Field(
+        default=1, ge=1, le=8, description="Number of Proposed Change artifact targets per worker flow."
+    )
     value_db_index: bool = Field(
         default=False,
         deprecated="This setting has no effect and will be removed in a future version.",

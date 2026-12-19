@@ -5,6 +5,7 @@ import os
 import sys
 import uuid
 from dataclasses import dataclass
+from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -33,7 +34,7 @@ from prefect.states import Completed, Failed
 from pydantic import BaseModel
 
 from infrahub import config, lock
-from infrahub.artifacts.checks import artifact_check_name, artifact_target_name, save_artifact_check
+from infrahub.artifacts.checks import artifact_target_name, record_artifact_target_failure
 from infrahub.artifacts.models import CheckArtifactCreate
 from infrahub.context import InfrahubContext  # noqa: TC001  needed for prefect flow
 from infrahub.core import registry
@@ -44,7 +45,6 @@ from infrahub.core.constants import (
     GeneratorInstanceStatus,
     InfrahubKind,
     RepositoryInternalStatus,
-    Severity,
     ValidatorConclusion,
     ValidatorState,
 )
@@ -857,7 +857,7 @@ async def _prepare_artifact_checks(
         except Exception as exc:
             log = get_run_logger()
             log.exception("Artifact target check failed", extra={"target_id": target_id})
-            await _record_artifact_target_failure(
+            await record_artifact_target_failure(
                 client=client,
                 validator_id=validator_id,
                 check_id=check_id,
@@ -924,7 +924,7 @@ async def _run_artifact_target(client: InfrahubClient, check_model: CheckArtifac
     except Exception as exc:
         log = get_run_logger()
         log.exception("Artifact target check failed", extra={"target_id": check_model.target_id})
-        await _record_artifact_target_failure(
+        await record_artifact_target_failure(
             client=client,
             validator_id=check_model.validator_id,
             check_id=check_model.check_id,
@@ -938,34 +938,29 @@ async def _run_artifact_target(client: InfrahubClient, check_model: CheckArtifac
         return ValidatorConclusion.FAILURE
 
 
-async def _record_artifact_target_failure(
-    client: InfrahubClient,
-    *,
-    validator_id: str,
-    check_id: str | None,
-    artifact_id: str | None,
-    artifact_name: str,
-    origin: str,
-    target_id: str,
-    target_name: str,
-    error: Exception,
-) -> None:
+async def _run_artifact_batch(
+    client: InfrahubClient, check_models: tuple[CheckArtifactCreate, ...]
+) -> ValidatorConclusion:
+    first, *remaining = check_models
+    if not remaining:
+        return await _run_artifact_target(client=client, check_model=first)
+
     try:
-        await save_artifact_check(
-            client=client,
-            validator_id=validator_id,
-            check_id=check_id,
-            artifact_id=artifact_id,
-            name=artifact_check_name(artifact_name=artifact_name, target_name=target_name),
-            origin=origin,
-            conclusion=ValidatorConclusion.FAILURE,
-            severity=Severity.CRITICAL,
-            message=f"Failed to render artifact: {error}",
+        return await get_workflow().execute_workflow(
+            workflow=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE,
+            context=first.context,
+            parameters={"model": first, "additional_models": remaining},
+            expected_return=ValidatorConclusion,
         )
-    # Recording the failure must not replace the failed conclusion of the target.
+    except WorkflowOrchestrationError:
+        raise
     except Exception:
         log = get_run_logger()
-        log.exception("Unable to record the artifact check failure", extra={"target_id": target_id})
+        log.exception("Artifact batch ended without a result; retrying its targets individually")
+        outcomes = await asyncio.gather(
+            *(_run_artifact_target(client=client, check_model=model) for model in check_models)
+        )
+        return ValidatorConclusion.FAILURE if ValidatorConclusion.FAILURE in outcomes else ValidatorConclusion.SUCCESS
 
 
 async def _select_artifact_targets(
@@ -1319,8 +1314,11 @@ async def _validate_artifacts_generation(model: RequestArtifactDefinitionCheck, 
     )
     if prepared.has_failed_target:
         validator.conclusion.value = ValidatorConclusion.FAILURE.value
+    batches = batched(
+        prepared.check_models, config.SETTINGS.experimental_features.artifact_check_batch_size, strict=False
+    )
     await _run_artifact_checks(
-        checks=[_run_artifact_target(client=client, check_model=check_model) for check_model in prepared.check_models],
+        checks=[_run_artifact_batch(client=client, check_models=batch) for batch in batches],
         validator=validator,
         proposed_change_id=model.proposed_change,
         context=context,
