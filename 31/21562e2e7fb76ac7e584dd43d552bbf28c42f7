@@ -67,10 +67,11 @@ backend/tests/unit/core/schema_change/replay/test_renamed_kind_node_detector.py
 backend/infrahub/core/schema_change/factory.py
   s_3faa8049e4532d::t_cd5da31ff636a9 45,468-470,492-493
   s_3faa8049e4532d::t_1b5d2fcb17d692 5,15,23,26,29-30,327-350
-  s_3faa8049e4532d::t_f53009a39f8acd 9-11,14,22,24,31,74,98-100,110,111-112,116,122,212-244,294-326
-  s_3faa8049e4532d::t_5c5219c2d16c68 45,74,98-100,110,111-112,116,122,212-244,294-350,468-470,492-493
-  s_3faa8049e4532d::t_3a33d980e745f7 5,9-11,14-15,22-24,26,29-31
-  s_3faa8049e4532d::t_d86be530c04ee6 6-8,21,25,27-28,36,102-103,106-107,109,131,245-256,260-262,264-271,273-293,351-367
+  s_3faa8049e4532d::t_f53009a39f8acd 9-11,14,22,24,31,74,98-100,98-99,110,111-112,116,122,212-244,212-239,241-244,294-326,294-307,314-326
+  s_3faa8049e4532d::t_5c5219c2d16c68 45,74,98-100,98-99,110,111-112,116,122,212-244,212-239,241-244,294-350,294-307,314-350,468-470,492-493
+  s_3faa8049e4532d::t_3a33d980e745f7 5,9-11,14-15,22-24,22,23-24,26,29-31
+  s_3faa8049e4532d::t_d86be530c04ee6 6-8,21,25,27-28,36,102-103,106-107,109,131,245-256,260-262,264-271,273-293,273-283,284-293,351-367
+  s_6cc574ce4b090e::t_c99cd996be2828 308-309,311-313
 backend/infrahub/core/schema_change/impact/impact_builder.py
   s_3faa8049e4532d::t_60dae901d2f4c3 3,7,13,21-22,101-106,109-111,113,115-131,135,138,140-141,148-184,186-221,223-224,226,231,235,239
   s_3faa8049e4532d::t_fd8b7a73666aed 3,7,13,21-22,101-106,109-111,113,115-131,135,138,140-141,148-184,186-221,223-224,226,231,235,239
@@ -111,20 +112,20 @@ dev/knowledge/backend/schema-change-staging.md
   s_3faa8049e4532d::t_50b3ba77ed1bca 107-110,158-161,163,338,356-359
   s_3faa8049e4532d::t_e06af8f183ddc3 107-110,158-161,163,338,356-359
 backend/infrahub/core/schema_change/before_merge/models.py
-  s_3faa8049e4532d::t_e4129a6262e0dd 1-122
-  s_3faa8049e4532d::t_fc0b417a540ed2 1-122
+  s_3faa8049e4532d::t_e4129a6262e0dd 1-122,1-35,37-51,54-74,76,78-122
+  s_3faa8049e4532d::t_fc0b417a540ed2 1-122,1-35,37-51,54-74,76,78-122
 backend/infrahub/core/schema_change/before_merge/out_of_date_reader.py
   s_3faa8049e4532d::t_209ebbd109506a 1-55
   s_3faa8049e4532d::t_1ad7feac7aabfd 1-55
 backend/infrahub/core/schema_change/before_merge/protocols.py
-  s_3faa8049e4532d::t_c6e70b74c9045a 1-133
-  s_3faa8049e4532d::t_6ba005f66115e2 1-133
+  s_3faa8049e4532d::t_c6e70b74c9045a 1-133,1-12,13-14,15-121,122,124-127,129-133
+  s_3faa8049e4532d::t_6ba005f66115e2 1-133,1-12,13-14,15-121,122,124-127,129-133
 backend/infrahub/core/schema_change/before_merge/record_builder.py
   s_3faa8049e4532d::t_8b0c3b4cd20711 1-103
   s_3faa8049e4532d::t_57b57373d6a3f2 1-103
 backend/infrahub/core/schema_change/before_merge/repository.py
-  s_3faa8049e4532d::t_b82801c6761cc1 1-139
-  s_3faa8049e4532d::t_6f17a1f71c0814 1-139
+  s_3faa8049e4532d::t_b82801c6761cc1 1-139,1-23,24-119,121-132,134-139
+  s_3faa8049e4532d::t_6f17a1f71c0814 1-139,1-23,24-119,121-132,134-139
 backend/infrahub/core/schema_change/before_merge/selection_hash.py
   s_3faa8049e4532d::t_29807e8af29c53 1-61
   s_3faa8049e4532d::t_71bfbfee48bbd6 1-61
@@ -150,8 +151,8 @@ backend/infrahub/core/schema_change/replay/conflict_resolutions.py
   s_3faa8049e4532d::t_1d83a9e86dcde6 9,85-87,90-91,97,117,120
   s_3faa8049e4532d::t_a7e7fbdc14175b 9,59-68,70-83,85-87,90-91,97,117,120
 backend/tests/component/core/schema_change/before_merge/helpers.py
-  s_3faa8049e4532d::t_7ba1a4c98b506b 1-26
-  s_3faa8049e4532d::t_7f2c63b9a55958 1-26
+  s_3faa8049e4532d::t_7ba1a4c98b506b 1-26,1-5,6-23,25-26
+  s_3faa8049e4532d::t_7f2c63b9a55958 1-26,1-5,6-23,25-26
 backend/tests/component/core/schema_change/before_merge/test_calculation_lock.py
   s_3faa8049e4532d::t_d9ea18df492707 1-45
   s_3faa8049e4532d::t_a0d8516c9695af 1-45
@@ -165,17 +166,17 @@ backend/tests/component/core/schema_change/test_delete_by_branch.py
   s_3faa8049e4532d::t_10a4b292a7fef1 10-12,19,22,58,718-744
   s_3faa8049e4532d::t_2eddc66a7fc56a 10-12,19,22,58,718-744
 backend/tests/unit/core/schema_change/before_merge/helpers.py
-  s_3faa8049e4532d::t_706a6328ed096b 1-188,190-215,218-286,293-315
-  s_3faa8049e4532d::t_ec98c02282c772 1-188,190-215,218-286,293-315
+  s_3faa8049e4532d::t_706a6328ed096b 1-188,1-10,11,13-32,34-67,70-188,190-215,218-286,218-247,248-261,263-264,266-269,271-273,275-278,280-282,284-286,293-315,293,295-296,298-299,302-303,305-306,308,310,311-313,315
+  s_3faa8049e4532d::t_ec98c02282c772 1-188,1-10,11,13-32,34-67,70-188,190-215,218-286,218-247,248-261,263-264,266-269,271-273,275-278,280-282,284-286,293-315,293,295-296,298-299,302-303,305-306,308,310,311-313,315
 backend/tests/unit/core/schema_change/before_merge/test_models.py
-  s_3faa8049e4532d::t_69a7651e3747e1 1-90
-  s_3faa8049e4532d::t_e562fe39f1a431 1-90
+  s_3faa8049e4532d::t_69a7651e3747e1 1-90,1-7,8-78,80-90
+  s_3faa8049e4532d::t_e562fe39f1a431 1-90,1-7,8-78,80-90
 backend/tests/unit/core/schema_change/before_merge/test_out_of_date_reader.py
   s_3faa8049e4532d::t_7b7481bc9966a9 1-123
   s_3faa8049e4532d::t_bc01555dcf7107 1-123
 backend/tests/unit/core/schema_change/before_merge/test_record_builder.py
-  s_3faa8049e4532d::t_fbaee3d3b8e431 1-215
-  s_3faa8049e4532d::t_b632cf51b60c87 1-215
+  s_3faa8049e4532d::t_fbaee3d3b8e431 1-215,1-8,9-92,95,97-201,203-215
+  s_3faa8049e4532d::t_b632cf51b60c87 1-215,1-8,9-92,95,97-201,203-215
 backend/tests/unit/core/schema_change/before_merge/test_state_reader.py
   s_3faa8049e4532d::t_1e2582d661e59f 1-3,5-19,23-50,92-119
   s_3faa8049e4532d::t_bcb21a0641f7ea 1-3,5-19,23-50,92-119
@@ -183,8 +184,8 @@ backend/infrahub/core/merge/before_merge_check.py
   s_3faa8049e4532d::t_8f54f7343a9832 8-9,25-26,44-48
   s_3faa8049e4532d::t_e41f2e39da0807 8-9,25-26,44-48
 backend/infrahub/core/merge/builder.py
-  s_3faa8049e4532d::t_52226814320157 17-18,25-26,28-31,33-34,39,41,90,101,107-109,111-122,124-125,136,145,193,204,228
-  s_3faa8049e4532d::t_ae0a696ea9fe6b 17-18,25-26,28-31,33-34,39,41,90,101,107-109,111-122,124-125,136,145,193,204,228
+  s_3faa8049e4532d::t_52226814320157 17-18,25-26,28-31,28,29-31,33-34,39,41,90,101,107-109,111-122,111-120,121-122,124-125,136,145,193,204,228
+  s_3faa8049e4532d::t_ae0a696ea9fe6b 17-18,25-26,28-31,28,29-31,33-34,39,41,90,101,107-109,111-122,111-120,121-122,124-125,136,145,193,204,228
 backend/infrahub/core/merge/constraints.py
   s_3faa8049e4532d::t_b8cc71a01ecde7 9,16,20,24,39,80-93,96,108-113,126-136,138-142,182-185,207-221,227
   s_3faa8049e4532d::t_3411aaa7597f11 9,16,20,24,39,80-93,96,108-113,126-136,138-142,182-185,207-221,227
@@ -193,9 +194,9 @@ backend/infrahub/core/merge/graph_merger.py
   s_3faa8049e4532d::t_9a8a0f37a106f2 49,84-86,90
   s_3faa8049e4532d::t_1b5c3527fb9b45 87-89
 backend/infrahub/core/merge/schema_gate.py
-  s_3faa8049e4532d::t_247ccc00e61b60 6-7,9-13,23,25-31,33,83,86,97-101,107-111,118,120-121,124-125,131-143,147-148,152-158,161-162,167-168,171-172
-  s_3faa8049e4532d::t_b45fd9eedc318b 6-7,9-13,23,25-31,33,83,86,97-101,107-111,118,120-121,124-125,131-143,147-148,152-158,161-162,167-168,171-172
-  s_3faa8049e4532d::t_ab33a471323544 84,144-146,169,173-175
+  s_3faa8049e4532d::t_247ccc00e61b60 6-7,9-13,9-10,12-13,23,25-31,25-26,27-31,33,83,86,97-101,97-98,99-101,107-111,107-108,109-111,118,120-121,124-125,125,131-143,131,147-148,152-158,153,155-156,161-162,167-168,171-172
+  s_3faa8049e4532d::t_b45fd9eedc318b 6-7,9-13,9-10,12-13,23,25-31,25-26,27-31,33,83,86,97-101,97-98,99-101,107-111,107-108,109-111,118,120-121,124-125,125,131-143,131,147-148,152-158,153,155-156,161-162,167-168,171-172
+  s_3faa8049e4532d::t_ab33a471323544 84,144-146,169,173-175,174-175
 backend/infrahub/core/merge/schema_plan_builder.py
   s_3faa8049e4532d::t_f0fd572b662099 16,36-49,55-57,79,82,85,88,106,108,114-121,123-124,127,131-141
   s_3faa8049e4532d::t_d95fcc6ca3067e 16,36-49,55-57,79,82,85,88,106,108,114-121,123-124,127,131-141
@@ -203,14 +204,14 @@ backend/infrahub/core/merge/schema_step_applier.py
   s_3faa8049e4532d::t_e552da49d986d0 17,27,59,71,139-140
   s_3faa8049e4532d::t_c800384f3de2c4 17,27,59,71,139-140
 backend/infrahub/core/schema_change/before_merge/migration_counter.py
-  s_3faa8049e4532d::t_559b23be1af3e0 1-84
-  s_3faa8049e4532d::t_7440f032bab34d 1-84
+  s_3faa8049e4532d::t_559b23be1af3e0 1-84,1-10,12-23,25-29,41-50,52-84
+  s_3faa8049e4532d::t_7440f032bab34d 1-84,1-10,12-23,25-29,41-50,52-84
 backend/infrahub/core/schema_change/before_merge/reader.py
-  s_3faa8049e4532d::t_4b87b1d777da82 1-111
-  s_3faa8049e4532d::t_f97ec6c72b83ca 1-111
+  s_3faa8049e4532d::t_4b87b1d777da82 1-111,1-12,14-20,22-24,26-35,37-44,46-92,95
+  s_3faa8049e4532d::t_f97ec6c72b83ca 1-111,1-12,14-20,22-24,26-35,37-44,46-92,95
 backend/infrahub/core/schema_change/before_merge/step_validator.py
-  s_3faa8049e4532d::t_cd4308dd5df1bc 1-116
-  s_3faa8049e4532d::t_baff680ef685ae 1-116
+  s_3faa8049e4532d::t_cd4308dd5df1bc 1-116,1-3,5-6,13-18,20-24,33-39,42-43,45-47,49,65-72,74-75,76-116
+  s_3faa8049e4532d::t_baff680ef685ae 1-116,1-3,5-6,13-18,20-24,33-39,42-43,45-47,49,65-72,74-75,76-116
 backend/infrahub/core/schema_change/impact/branch_schema_reader.py
   s_3faa8049e4532d::t_edc3c0921082d9 100-102
   s_3faa8049e4532d::t_1d370d49862d57 100-102
@@ -223,50 +224,52 @@ backend/tests/component/core/diff/test_coordinator_lock.py
 backend/tests/component/core/merge/helpers.py
   s_3faa8049e4532d::t_9375273d119da9 21,138-140,147,734
   s_3faa8049e4532d::t_87d5e6ad8975fe 21,138-140,147,734
-  s_3faa8049e4532d::t_d8135e6bc63b9b 4-5,33,35,39-43,45-46,51,59-66,68,92-93,95-99,235-242,252-259,265-273,275-278,290-291,293-405,449,469,476-493
+  s_3faa8049e4532d::t_d8135e6bc63b9b 4-5,33,35,39-43,45-46,51,59-66,68,92-93,95-99,235-242,252-259,265-273,275-278,290-291,293-405,293-330,332-355,357-393,395,399-401,405,449,469,476-493
   s_3faa8049e4532d::t_b4588c71aa3e46 130
 backend/tests/component/core/merge/test_schema_plan_builder.py
   s_3faa8049e4532d::t_873ce5b43a816c 18,27,119-121,299
   s_3faa8049e4532d::t_61808184bfce0b 18,27,119-121,299
 backend/tests/integration/proposed_change/test_proposed_change_conflict.py
-  s_3faa8049e4532d::t_2142f49ba1d134 27-29,91,121,480-484,505-508
-  s_3faa8049e4532d::t_3894b34f76c898 27-29,91,121,480-484,505-508
+  s_3faa8049e4532d::t_2142f49ba1d134 27-29,91,121,480-484,505-508,505-506
+  s_3faa8049e4532d::t_3894b34f76c898 27-29,91,121,480-484,505-508,505-506
 backend/tests/unit/core/merge/helpers.py
-  s_3faa8049e4532d::t_c1564fd4d9ffb9 19-25,56-58,80-83,138-140,229-288
-  s_3faa8049e4532d::t_8fb24fe2540d35 19-25,56-58,80-83,138-140,229-288
+  s_3faa8049e4532d::t_c1564fd4d9ffb9 19-25,20-21,22-25,56-58,57-58,80-83,80,82-83,138-140,229-288,229-253,262-263,264-266,268-269,271-288
+  s_3faa8049e4532d::t_8fb24fe2540d35 19-25,20-21,22-25,56-58,57-58,80-83,80,82-83,138-140,229-288,229-253,262-263,264-266,268-269,271-288
+  s_8aaedb8d0903fe::t_a67594714d1e8c 257-259
 backend/tests/unit/core/merge/test_before_merge_check.py
   s_3faa8049e4532d::t_4b5e4cdc458f8e 13,100-102,297
   s_3faa8049e4532d::t_a3eb95fee52295 13,100-102,297
 backend/tests/unit/core/merge/test_constraint_validator.py
-  s_3faa8049e4532d::t_cab5bcc1d960a6 8,10-11,14,17,112-115,144-149,171-273,284,302
-  s_3faa8049e4532d::t_616a61278e61c6 8,10-11,14,17,112-115,144-149,171-273,284,302
+  s_3faa8049e4532d::t_cab5bcc1d960a6 8,10-11,14,17,112-115,144-149,171-273,171-194,196-241,243-273,284,302
+  s_3faa8049e4532d::t_616a61278e61c6 8,10-11,14,17,112-115,144-149,171-273,171-194,196-241,243-273,284,302
+  s_6cc574ce4b090e::t_629f306d89d000 23
 backend/tests/unit/core/merge/test_constraints.py
   s_3faa8049e4532d::t_99fb64255cd816 7,87-90,107-111
   s_3faa8049e4532d::t_2fd654c99ccd07 7,87-90,107-111
 backend/tests/unit/core/merge/test_graph_merger.py
-  s_3faa8049e4532d::t_05f04cb54fc2f3 9,84,88,90-94,122,130,133,154,182-192,194-195,202-205
-  s_3faa8049e4532d::t_1e7cbd39b9617f 9,84,88,90-94,122,130,133,154,182-192,194-195,202-205
+  s_3faa8049e4532d::t_05f04cb54fc2f3 9,84,88,90-94,90-92,94,122,130,133,154,182-192,194-195,202-205,203-205
+  s_3faa8049e4532d::t_1e7cbd39b9617f 9,84,88,90-94,90-92,94,122,130,133,154,182-192,194-195,202-205,203-205
   s_3faa8049e4532d::t_39d7cd73782b4f 82,89,168-176,179-180,193,197,200
 backend/tests/unit/core/merge/test_schema_gate.py
-  s_3faa8049e4532d::t_2bc21883f8a0e2 13,17-24,27,36,48,51,54-55,58-61,74,77,79-85,87,152,164-165,174-180,185,188,192-198,200,203-207,209-211,214-215,219-220,223-224,228-231,250-253,260,280,310,314,317,321-322,329-331,346-349,361-363,375,378,382,391-395,408,432-435,437-440,442,698-731,740-744,746-754,763-764,766-770,772-831
-  s_3faa8049e4532d::t_237e15d1ecc1bf 13,17-24,27,36,48,51,54-55,58-61,74,77,79-85,87,152,164-165,174-180,185,188,192-198,200,203-207,209-211,214-215,219-220,223-224,228-231,250-253,260,280,310,314,317,321-322,329-331,346-349,361-363,375,378,382,391-395,408,432-435,437-440,442,698-731,740-744,746-754,763-764,766-770,772-831
+  s_3faa8049e4532d::t_2bc21883f8a0e2 13,17-24,17-23,27,36,48,51,54-55,54,58-61,58-59,60-61,74,77,79-85,87,152,164-165,164,165,174-180,185,188,192-198,192-197,198,200,203-207,209-211,210-211,214-215,219-220,223-224,228-231,250-253,260,280,310,314,317,321-322,329-331,346-349,361-363,375,378,382,391-395,408,432-435,432-434,437-440,442,698-731,698-699,701-719,730-731,740-744,741,743,744,746-754,746-749,753-754,763-764,766-770,766,769,772-831,773-794,796-800,802-808,810-823,825,828-831
+  s_3faa8049e4532d::t_237e15d1ecc1bf 13,17-24,17-23,27,36,48,51,54-55,54,58-61,58-59,60-61,74,77,79-85,87,152,164-165,164,165,174-180,185,188,192-198,192-197,198,200,203-207,209-211,210-211,214-215,219-220,223-224,228-231,250-253,260,280,310,314,317,321-322,329-331,346-349,361-363,375,378,382,391-395,408,432-435,432-434,437-440,442,698-731,698-699,701-719,730-731,740-744,741,743,744,746-754,746-749,753-754,763-764,766-770,766,769,772-831,773-794,796-800,802-808,810-823,825,828-831
   s_3faa8049e4532d::t_2a2042c960875d 326-328,431,771
 backend/tests/unit/core/merge/test_schema_plan_builder.py
   s_3faa8049e4532d::t_80e10fec52dc4d 6-7,9-13,16-17,36-40,43-49,53,72-83,85,92,96-107,116-119
   s_3faa8049e4532d::t_4a824c1f9d6fab 6-7,9-13,16-17,36-40,43-49,53,72-83,85,92,96-107,116-119
 backend/tests/unit/core/merge/test_schema_step_applier.py
-  s_3faa8049e4532d::t_a91f56d8c0f979 15-18,22-26,60,286-288,303,318-321
-  s_3faa8049e4532d::t_db3d3deed90baa 15-18,22-26,60,286-288,303,318-321
+  s_3faa8049e4532d::t_a91f56d8c0f979 15-18,15-17,22-26,60,286-288,303,318-321,318,320-321
+  s_3faa8049e4532d::t_db3d3deed90baa 15-18,15-17,22-26,60,286-288,303,318-321,318,320-321
   s_3faa8049e4532d::t_0c01b8d7c7b2f6 317
 backend/tests/unit/core/schema_change/before_merge/test_migration_counter.py
-  s_3faa8049e4532d::t_e6fa67adbd792e 1-200
-  s_3faa8049e4532d::t_f7fe01864aaef1 1-200
+  s_3faa8049e4532d::t_e6fa67adbd792e 1-200,1-2,4-8,10-50,52-71,76-86,88-163,165-173,174-193,194-200
+  s_3faa8049e4532d::t_f7fe01864aaef1 1-200,1-2,4-8,10-50,52-71,76-86,88-163,165-173,174-193,194-200
 backend/tests/unit/core/schema_change/before_merge/test_reader.py
-  s_3faa8049e4532d::t_1f247d7124207e 1-222
-  s_3faa8049e4532d::t_a535e99087acde 1-222
+  s_3faa8049e4532d::t_1f247d7124207e 1-222,1-2,4-5,8-9,11-27,29-30,32-46,48-92,94-119,123-162,164-177
+  s_3faa8049e4532d::t_a535e99087acde 1-222,1-2,4-5,8-9,11-27,29-30,32-46,48-92,94-119,123-162,164-177
 backend/tests/unit/core/schema_change/before_merge/test_step_validator.py
-  s_3faa8049e4532d::t_d74b378e5569df 1-207
-  s_3faa8049e4532d::t_1bb741d6339237 1-207
+  s_3faa8049e4532d::t_d74b378e5569df 1-207,1-9,11-12,14-37,38-54,55-85,87-125,127,128-155,157-169,171,173-182,187-190,192-193,194-198,200-202,206-207
+  s_3faa8049e4532d::t_1bb741d6339237 1-207,1-9,11-12,14-37,38-54,55-85,87-125,127,128-155,157-169,171,173-182,187-190,192-193,194-198,200-202,206-207
 backend/tests/unit/core/schema_change/replay/test_conflict_resolutions.py
   s_3faa8049e4532d::t_516492f885c965 3,8-9,13-14,32-37,40-41,64,69-70,102,109-110,119,122-123,132,137-138,147,152-153,164,169,171-173,185,190-193,197,202-203,211,216,221,226,231-245
   s_3faa8049e4532d::t_145af0a5679d8c 3,8-9,13-14,32-37,40-41,64,69-70,102,109-110,119,122-123,132,137-138,147,152-153,164,169,171-173,185,190-193,197,202-203,211,216,221,226,231-245
@@ -277,9 +280,9 @@ backend/infrahub/core/schema_change/before_merge/merge_task_finder.py
 backend/infrahub/core/schema_change/before_merge/requester.py
   s_3faa8049e4532d::t_3a9551ea4c6c49 1-8,13-60,62-89,92-120,127
 backend/infrahub/core/schema_change/before_merge/runner.py
-  s_3faa8049e4532d::t_bf6aca80e25e02 1-42,44-65,67-80,82-131,135-173
+  s_3faa8049e4532d::t_bf6aca80e25e02 1-42,1-6,8-35,36-42,44-65,67-80,67-71,72-80,82-131,82-86,87-131,135-173,135-149,150-153,155-158,160-173
 backend/infrahub/core/schema_change/before_merge/tasks.py
-  s_3faa8049e4532d::t_0bf33b86ebc9f3 1-30
+  s_3faa8049e4532d::t_0bf33b86ebc9f3 1-30,1-10,12-24,26-30
 backend/infrahub/workflows/catalogue.py
   s_3faa8049e4532d::t_616e27fa02bdba 71-77,841
 backend/tests/component/core/schema_change/before_merge/test_tasks.py
@@ -291,16 +294,16 @@ backend/tests/unit/core/schema_change/before_merge/test_merge_task_finder.py
 backend/tests/unit/core/schema_change/before_merge/test_requester.py
   s_3faa8049e4532d::t_bfafa9c0404eea 1-6,9-90,119-194,215-248
 backend/tests/unit/core/schema_change/before_merge/test_runner.py
-  s_3faa8049e4532d::t_943225e3b56e4c 1-31,34-65,67-137,139-183
+  s_3faa8049e4532d::t_943225e3b56e4c 1-31,1-11,13-14,16-17,19-31,34-65,34-37,38-39,41-65,67-137,67-71,72-90,91-137,139-183,139-140,142-147,149-158,160-161,163-183
 docs/docs/reference/configuration.mdx
   s_3faa8049e4532d::t_34aac6ea9aeffa 42
 backend/tests/component/core/merge/test_before_merge_result.py
-  s_3faa8049e4532d::t_77c41d4ed6a46c 1-227,229-356,358-418
+  s_3faa8049e4532d::t_77c41d4ed6a46c 1-227,1-22,23-54,55-147,148-227,229-356,229-231,232-269,271,272-303,304-356,358-418
   s_3faa8049e4532d::t_54d82b697e2f75 228,357
 backend/tests/component/core/merge/test_merge_final_check.py
   s_3faa8049e4532d::t_4466e755fabe53 12,14,19,73-74,127,180-202,246,253
 backend/tests/component/core/merge/test_merge_holds_the_graph_lock.py
-  s_3faa8049e4532d::t_2278f4e0e963a2 7,18,24-30,40-44,53,57-69,158-163,166,180
+  s_3faa8049e4532d::t_2278f4e0e963a2 7,18,24-30,40-44,53,57-69,60-62,68-69,158-163,158,162-163,166,180
 backend/tests/component/core/merge/test_merge_migration_scope.py
   s_3faa8049e4532d::t_4b0da74230a196 12-13,15-16,24,38,67-87,89,104,138-139,153,161-166,174-178,182-186,190-194,205-207,209-211,226,234-250,278,311-312,321,335-409
 backend/tests/component/core/merge/test_merge_of_a_kind_that_inherits_a_human_friendly_id.py
@@ -334,7 +337,7 @@ backend/infrahub/core/validators/aggregated_checker.py
 backend/infrahub/core/validators/model.py
   s_3faa8049e4532d::t_933024a0a7334a 56
 backend/infrahub/exceptions.py
-  s_3faa8049e4532d::t_0b824ff175657a 1119-1121,1124-1129
+  s_3faa8049e4532d::t_0b824ff175657a 1119-1121,1124-1129,1124-1126,1128-1129
 backend/tests/component/core/merge/test_orchestrator.py
   s_3faa8049e4532d::t_34d91bd7ea736a 662-663,722,729
 backend/tests/integration/merge/test_merge_uniqueness_field_scoping.py
@@ -386,6 +389,30 @@ backend/tests/unit/graphql/resolvers/test_schema_change.py
   "base_commit_sha": "3121562e2e7fb76ac7e584dd43d552bbf28c42f7",
   "prompts": {},
   "sessions": {
+    "s_22e17fc49cdb7c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28c2a-5111-7b20-a021-3396a3edf7d1",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_32175a5cef044c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28c2a-249a-7c82-b7e3-c7a6f4f1992b",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_399399f8fd8b27": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28c2a-50fc-7b30-99b5-fadd9da1cbd8",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
     "s_3faa8049e4532d": {
       "agent_id": {
         "tool": "codex",
@@ -410,10 +437,34 @@ backend/tests/unit/graphql/resolvers/test_schema_change.py
       },
       "human_author": "Aaron McCarty <aaron@opsmill.com>"
     },
+    "s_67f5ccdcf981e0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28c2a-3a12-71a1-aa6c-52672a282079",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_6cc574ce4b090e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e925d07-4829-424e-adf5-393dbd868728",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
     "s_860b3601dc887b": {
       "agent_id": {
         "tool": "codex",
         "id": "01a2828d-95e2-7950-b71e-0298fd6aedc5",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_8aaedb8d0903fe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28c27-9c38-7682-ab67-354f79a7d7ee",
         "model": "unknown"
       },
       "human_author": "Aaron McCarty <aaron@opsmill.com>"

@@ -18,7 +18,7 @@ backend/infrahub/core/graph/__init__.py
 backend/infrahub/core/merge/graph_merger.py
   s_3faa8049e4532d::t_cbe369a0c2e1d8 87-89
 backend/infrahub/core/merge/schema_gate.py
-  s_3faa8049e4532d::t_29216a23843041 84,144-146,169,173-175
+  s_3faa8049e4532d::t_29216a23843041 84,144-146,169,173-175,174-175
 backend/infrahub/core/migrations/graph/m087_delete_schema_validators.py
   s_3faa8049e4532d::t_bca5eb22834924 1-120
 backend/infrahub/core/schema/definitions/deprecated.py
@@ -32,7 +32,7 @@ backend/infrahub/core/validators/aggregated_checker.py
 backend/infrahub/core/validators/model.py
   s_3faa8049e4532d::t_d8f15b51c97443 56
 backend/infrahub/exceptions.py
-  s_3faa8049e4532d::t_446f783a5de225 1119-1121,1124-1129
+  s_3faa8049e4532d::t_446f783a5de225 1119-1121,1124-1129,1124-1126,1128-1129
 backend/infrahub/graphql/auth/query_permission_checker/default_branch_checker.py
   s_3faa8049e4532d::t_63b07711048916 29
 backend/infrahub/graphql/loaders/schema_change.py
