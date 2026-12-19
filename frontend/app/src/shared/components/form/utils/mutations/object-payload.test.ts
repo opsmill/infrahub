@@ -14,11 +14,11 @@ import type {
   RelationshipValueFromPool,
 } from "@/shared/components/form/type";
 import {
-  allocationNodeData,
-  createMutationInput,
-  mutationFields,
-  updateMutationInput,
-} from "@/shared/components/form/utils/mutations/mutation-input";
+  getCreateObjectPayload,
+  getFieldsFromSchema,
+  getPoolAllocationPayload,
+  getUpdateObjectPayload,
+} from "@/shared/components/form/utils/mutations/object-payload";
 
 import { buildFormField } from "../../../../../../tests/fake/form";
 import {
@@ -27,12 +27,12 @@ import {
   generateRelationshipSchema,
 } from "../../../../../../tests/fake/schema";
 
-describe("createMutationInput", () => {
+describe("getCreateObjectPayload", () => {
   it("returns empty if there is no fields in form", () => {
     const fields: Array<DynamicFieldProps> = [];
     const formData: Record<string, FormFieldValue> = {};
 
-    const mutationData = createMutationInput({ fields, formData });
+    const mutationData = getCreateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({});
   });
@@ -41,7 +41,7 @@ describe("createMutationInput", () => {
     const fields: Array<DynamicFieldProps> = [buildFormField()];
     const formData: Record<string, FormFieldValue> = {};
 
-    const mutationData = createMutationInput({ fields, formData });
+    const mutationData = getCreateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({});
   });
@@ -52,7 +52,7 @@ describe("createMutationInput", () => {
       field1: { source: { type: "user" }, value: null },
     };
 
-    const mutationData = createMutationInput({ fields, formData });
+    const mutationData = getCreateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       field1: { value: null },
@@ -76,7 +76,7 @@ describe("createMutationInput", () => {
       },
     };
 
-    const mutationData = createMutationInput({ fields, formData });
+    const mutationData = getCreateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({});
   });
@@ -103,7 +103,7 @@ describe("createMutationInput", () => {
       field1: profileFieldValue,
     };
 
-    const mutationData = createMutationInput({ fields, formData });
+    const mutationData = getCreateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({});
   });
@@ -131,7 +131,7 @@ describe("createMutationInput", () => {
       },
     };
 
-    const mutationData = createMutationInput({ fields, formData });
+    const mutationData = getCreateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       field1: { value: "value2" },
@@ -160,7 +160,7 @@ describe("createMutationInput", () => {
       },
     };
 
-    const mutationData = createMutationInput({ fields, formData });
+    const mutationData = getCreateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       relationship1: { peer: { id: "relationship-id" } },
@@ -190,7 +190,7 @@ describe("createMutationInput", () => {
       },
     };
 
-    const mutationData = createMutationInput({ fields, formData });
+    const mutationData = getCreateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       relationship1: { peer: { from_pool: { id: "pool-id" } } },
@@ -212,7 +212,7 @@ describe("createMutationInput", () => {
       },
     };
 
-    const mutationData = createMutationInput({ fields, formData });
+    const mutationData = getCreateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       primary_address: { peer: { from_pool: { id: "pool-id", prefixlen: 32 } } },
@@ -234,7 +234,7 @@ describe("createMutationInput", () => {
       },
     };
 
-    const mutationData = createMutationInput({ fields, formData });
+    const mutationData = getCreateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       primary_address: { peer: { from_pool: { id: "pool-id" } } },
@@ -256,7 +256,7 @@ describe("createMutationInput", () => {
       },
     };
 
-    const mutationData = createMutationInput({ fields, formData });
+    const mutationData = getCreateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       primary_address: { peer: { from_pool: { id: "pool-id", address_type: "IpamIPAddress" } } },
@@ -278,7 +278,7 @@ describe("createMutationInput", () => {
       },
     };
 
-    const mutationData = createMutationInput({ fields, formData });
+    const mutationData = getCreateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       prefix: { peer: { from_pool: { id: "pool-id", size: 26, prefix_type: "IpamIPPrefix" } } },
@@ -300,7 +300,7 @@ describe("createMutationInput", () => {
       },
     };
 
-    const mutationData = createMutationInput({ fields, formData });
+    const mutationData = getCreateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       primary_address: { peer: { from_pool: { id: "pool-id" } } },
@@ -319,7 +319,7 @@ describe("createMutationInput", () => {
         vlan_id: { source: { type: "user" }, value: 42 },
       };
 
-      const mutationData = createMutationInput({ fields: [numberPoolField], formData });
+      const mutationData = getCreateObjectPayload({ fields: [numberPoolField], formData });
 
       expect(mutationData).to.deep.equal({ vlan_id: { value: 42 } });
     });
@@ -332,7 +332,7 @@ describe("createMutationInput", () => {
         },
       };
 
-      const mutationData = createMutationInput({ fields: [numberPoolField], formData });
+      const mutationData = getCreateObjectPayload({ fields: [numberPoolField], formData });
 
       expect(mutationData).to.deep.equal({
         vlan_id: { value: null, from_pool: { id: "pool-b" } },
@@ -347,7 +347,7 @@ describe("createMutationInput", () => {
         },
       };
 
-      const mutationData = createMutationInput({ fields: [numberPoolField], formData });
+      const mutationData = getCreateObjectPayload({ fields: [numberPoolField], formData });
 
       expect(mutationData).to.deep.equal({
         vlan_id: { value: null, from_pool: { id: "pool-b" } },
@@ -362,7 +362,7 @@ describe("createMutationInput", () => {
         },
       };
 
-      const mutationData = createMutationInput({ fields: [numberPoolField], formData });
+      const mutationData = getCreateObjectPayload({ fields: [numberPoolField], formData });
 
       expect(mutationData).to.deep.equal({
         vlan_id: { value: 42, from_pool: { id: "pool-b" } },
@@ -377,7 +377,7 @@ describe("createMutationInput", () => {
         },
       };
 
-      const mutationData = createMutationInput({ fields: [numberPoolField], formData });
+      const mutationData = getCreateObjectPayload({ fields: [numberPoolField], formData });
 
       expect(mutationData).to.deep.equal({
         vlan_id: { value: 0, from_pool: { id: "pool-b" } },
@@ -389,7 +389,7 @@ describe("createMutationInput", () => {
         vlan_id: { source: null, value: null },
       };
 
-      const mutationData = createMutationInput({ fields: [numberPoolField], formData });
+      const mutationData = getCreateObjectPayload({ fields: [numberPoolField], formData });
 
       expect(mutationData).to.deep.equal({});
     });
@@ -416,7 +416,7 @@ describe("createMutationInput", () => {
         },
       };
 
-      const mutationData = createMutationInput({ fields, formData });
+      const mutationData = getCreateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({
         ip_address_from_resource_pool: { peer: { id: "pool-id" } },
@@ -442,7 +442,7 @@ describe("createMutationInput", () => {
         },
       };
 
-      const mutationData = createMutationInput({ fields, formData });
+      const mutationData = getCreateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({
         ip_address_from_resource_pool: { peer: { id: "pool-id" } },
@@ -473,7 +473,7 @@ describe("createMutationInput", () => {
         },
       };
 
-      const mutationData = createMutationInput({ fields, formData });
+      const mutationData = getCreateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({
         ip_address_from_resource_pool: { peer: { id: "pool-id" } },
@@ -504,7 +504,7 @@ describe("createMutationInput", () => {
         } as any,
       };
 
-      const mutationData = createMutationInput({ fields, formData });
+      const mutationData = getCreateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({
         weight_from_resource_pool: { peer: { id: "pool-id" } },
@@ -534,7 +534,7 @@ describe("createMutationInput", () => {
         },
       };
 
-      const mutationData = createMutationInput({ fields, formData });
+      const mutationData = getCreateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({
         ip_address: { peer: { id: "ip-id" } },
@@ -570,7 +570,7 @@ describe("createMutationInput", () => {
         },
       };
 
-      const mutationData = createMutationInput({
+      const mutationData = getCreateObjectPayload({
         fields,
         formData,
         objectTemplateId: "template-id",
@@ -605,7 +605,7 @@ describe("createMutationInput", () => {
         },
       };
 
-      const mutationData = createMutationInput({
+      const mutationData = getCreateObjectPayload({
         fields,
         formData,
         objectTemplateId: "template-id",
@@ -636,7 +636,7 @@ describe("createMutationInput", () => {
         },
       };
 
-      const mutationData = createMutationInput({ fields, formData });
+      const mutationData = getCreateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({});
     });
@@ -667,7 +667,7 @@ describe("createMutationInput", () => {
       },
     };
 
-    const mutationData = createMutationInput({ fields, formData });
+    const mutationData = getCreateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       relationship1: { peers: [{ id: "relationship-id" }] },
@@ -680,7 +680,7 @@ describe("createMutationInput", () => {
       field1: { source: { type: "user" }, value: "" },
     };
 
-    const mutationData = createMutationInput({ fields, formData });
+    const mutationData = getCreateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       field1: { value: null },
@@ -693,7 +693,7 @@ describe("createMutationInput", () => {
       field1: { source: { type: "user" }, value: 0 },
     };
 
-    const mutationData = createMutationInput({ fields, formData });
+    const mutationData = getCreateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       field1: { value: 0 },
@@ -718,7 +718,11 @@ describe("createMutationInput", () => {
       field2: { source: { type: "user" }, value: 0 },
     };
 
-    const mutationData = createMutationInput({ fields, formData, objectTemplateId: "template-id" });
+    const mutationData = getCreateObjectPayload({
+      fields,
+      formData,
+      objectTemplateId: "template-id",
+    });
 
     expect(mutationData).to.deep.equal({
       object_template: { id: "template-id" },
@@ -732,7 +736,11 @@ describe("createMutationInput", () => {
       field1: { source: { type: "user" }, value: "value1" },
     };
 
-    const mutationData = createMutationInput({ fields, formData, objectTemplateId: "template-id" });
+    const mutationData = getCreateObjectPayload({
+      fields,
+      formData,
+      objectTemplateId: "template-id",
+    });
 
     expect(mutationData).to.deep.equal({
       field1: { value: "value1" },
@@ -753,7 +761,7 @@ describe("createMutationInput", () => {
         listField: { source: { type: "schema" }, value: ["item1"] },
       };
 
-      const mutationData = createMutationInput({ fields, formData });
+      const mutationData = getCreateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({});
     });
@@ -770,7 +778,7 @@ describe("createMutationInput", () => {
         listField: { source: { type: "user" }, value: ["item2", "item3"] },
       };
 
-      const mutationData = createMutationInput({ fields, formData });
+      const mutationData = getCreateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({
         listField: { value: ["item2", "item3"] },
@@ -789,7 +797,7 @@ describe("createMutationInput", () => {
         listField: { source: { type: "user" }, value: [] },
       };
 
-      const mutationData = createMutationInput({ fields, formData });
+      const mutationData = getCreateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({
         listField: { value: [] },
@@ -798,12 +806,12 @@ describe("createMutationInput", () => {
   });
 });
 
-describe("updateMutationInput", () => {
+describe("getUpdateObjectPayload", () => {
   it("returns empty if there is no fields in form", () => {
     const fields: Array<DynamicFieldProps> = [];
     const formData: Record<string, FormAttributeValue> = {};
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({});
   });
@@ -819,7 +827,7 @@ describe("updateMutationInput", () => {
       field1: { source: { type: "user" }, value: "test-value" },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       field1: { value: "test-value" },
@@ -837,7 +845,7 @@ describe("updateMutationInput", () => {
       field1: { source: { type: "user" }, value: [] },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       field1: { value: [] },
@@ -855,7 +863,7 @@ describe("updateMutationInput", () => {
       field1: { source: { type: "user" }, value: "" },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       field1: { value: null },
@@ -873,7 +881,7 @@ describe("updateMutationInput", () => {
       field1: { source: { type: "user" }, value: null },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       field1: { value: null },
@@ -895,7 +903,7 @@ describe("updateMutationInput", () => {
       relationship1: { source: { type: "user" }, value: null },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       relationship1: { peer: null },
@@ -913,7 +921,7 @@ describe("updateMutationInput", () => {
       field1: { source: { type: "user" }, value: "old-value" },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({});
   });
@@ -929,7 +937,7 @@ describe("updateMutationInput", () => {
       field1: { source: { type: "user" }, value: "value1" },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       field1: { value: "value1" },
@@ -961,7 +969,7 @@ describe("updateMutationInput", () => {
       },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       field1: { peer: { from_pool: { id: "pool-id" } } },
@@ -984,7 +992,7 @@ describe("updateMutationInput", () => {
       },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       primary_address: { peer: { from_pool: { id: "pool-id", prefixlen: 24 } } },
@@ -1009,7 +1017,7 @@ describe("updateMutationInput", () => {
       },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       primary_address: { peer: { from_pool: { id: "pool-id" } } },
@@ -1042,7 +1050,7 @@ describe("updateMutationInput", () => {
       },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({});
   });
@@ -1071,7 +1079,7 @@ describe("updateMutationInput", () => {
       },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({});
   });
@@ -1100,7 +1108,7 @@ describe("updateMutationInput", () => {
       },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).toEqual({
       primary_address: { peer: { from_pool: { id: "pool-id", address_type: "InfraIPAddress" } } },
@@ -1123,7 +1131,7 @@ describe("updateMutationInput", () => {
       },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       primary_address: { peer: { from_pool: { id: "pool-id", address_type: "IpamIPAddress" } } },
@@ -1146,7 +1154,7 @@ describe("updateMutationInput", () => {
       },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       prefix: { peer: { from_pool: { id: "pool-id", size: 26, prefix_type: "IpamIPPrefix" } } },
@@ -1169,7 +1177,7 @@ describe("updateMutationInput", () => {
       },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       primary_address: { peer: { from_pool: { id: "pool-id" } } },
@@ -1190,7 +1198,7 @@ describe("updateMutationInput", () => {
         vlan_id: { source: { type: "user" }, value: 42 },
       };
 
-      const mutationData = updateMutationInput({ fields, formData });
+      const mutationData = getUpdateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({ vlan_id: { value: 42 } });
     });
@@ -1295,7 +1303,7 @@ describe("updateMutationInput", () => {
       const fields = [numberPoolField(defaultValue)];
       const formData: Record<string, FormAttributeValue> = { vlan_id: formValue };
 
-      const mutationData = updateMutationInput({ fields, formData });
+      const mutationData = getUpdateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal(expected);
     });
@@ -1320,7 +1328,7 @@ describe("updateMutationInput", () => {
         vlan_id: { source: { type: "user" }, value: 42 },
       };
 
-      const mutationData = updateMutationInput({ fields, formData });
+      const mutationData = getUpdateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({
         vlan_id: { value: 42 },
@@ -1354,7 +1362,7 @@ describe("updateMutationInput", () => {
         },
       };
 
-      const mutationData = updateMutationInput({ fields, formData });
+      const mutationData = getUpdateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({
         ip_address: { peer: null },
@@ -1390,7 +1398,7 @@ describe("updateMutationInput", () => {
         },
       };
 
-      const mutationData = updateMutationInput({ fields, formData });
+      const mutationData = getUpdateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({
         ip_address: { peer: null },
@@ -1425,7 +1433,7 @@ describe("updateMutationInput", () => {
         },
       };
 
-      const mutationData = updateMutationInput({ fields, formData });
+      const mutationData = getUpdateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({
         ip_address: { peer: { id: "new-ip" } },
@@ -1461,7 +1469,7 @@ describe("updateMutationInput", () => {
         },
       };
 
-      const mutationData = updateMutationInput({ fields, formData });
+      const mutationData = getUpdateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({
         weight: { value: null },
@@ -1497,7 +1505,7 @@ describe("updateMutationInput", () => {
         },
       };
 
-      const mutationData = updateMutationInput({ fields, formData });
+      const mutationData = getUpdateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({
         weight: { value: 100 },
@@ -1533,7 +1541,7 @@ describe("updateMutationInput", () => {
         },
       };
 
-      const mutationData = updateMutationInput({ fields, formData });
+      const mutationData = getUpdateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({
         weight: { value: null },
@@ -1564,7 +1572,7 @@ describe("updateMutationInput", () => {
         },
       };
 
-      const mutationData = updateMutationInput({ fields, formData });
+      const mutationData = getUpdateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({
         ip_address: { peer: null },
@@ -1592,7 +1600,7 @@ describe("updateMutationInput", () => {
       },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       field1: { is_default: true },
@@ -1610,7 +1618,7 @@ describe("updateMutationInput", () => {
       field1: { source: { type: "schema" }, value: "value2" },
     };
 
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     expect(mutationData).to.deep.equal({
       field1: { is_default: true },
@@ -1630,7 +1638,7 @@ describe("updateMutationInput", () => {
         listField: { source: { type: "user" }, value: ["item2", "item3"] },
       };
 
-      const mutationData = updateMutationInput({ fields, formData });
+      const mutationData = getUpdateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({
         listField: { value: ["item2", "item3"] },
@@ -1649,7 +1657,7 @@ describe("updateMutationInput", () => {
         listField: { source: { type: "user" }, value: ["item2", "item3"] },
       };
 
-      const mutationData = updateMutationInput({ fields, formData });
+      const mutationData = getUpdateObjectPayload({ fields, formData });
 
       expect(mutationData).to.deep.equal({
         listField: { value: ["item2", "item3"] },
@@ -1658,7 +1666,7 @@ describe("updateMutationInput", () => {
   });
 });
 
-describe("updateMutationInput - bulk relationship fields", () => {
+describe("getUpdateObjectPayload - bulk relationship fields", () => {
   const addField = buildFormField({
     name: `${RELATIONSHIP_BULK_ADD_PREFIX}tags`,
     type: "relationship-add",
@@ -1684,7 +1692,7 @@ describe("updateMutationInput - bulk relationship fields", () => {
     };
 
     // WHEN
-    const mutationData = updateMutationInput({ fields: [addField, removeField], formData });
+    const mutationData = getUpdateObjectPayload({ fields: [addField, removeField], formData });
 
     // THEN
     expect(mutationData).toStrictEqual({
@@ -1700,14 +1708,14 @@ describe("updateMutationInput - bulk relationship fields", () => {
     };
 
     // WHEN
-    const mutationData = updateMutationInput({ fields: [removeField], formData });
+    const mutationData = getUpdateObjectPayload({ fields: [removeField], formData });
 
     // THEN
     expect(mutationData).toStrictEqual({ [removeField.name]: null });
   });
 });
 
-describe("updateMutationInput - relationships", () => {
+describe("getUpdateObjectPayload - relationships", () => {
   it("removes every peer of a relationship with several peers that the user emptied", () => {
     // GIVEN
     const fields = [
@@ -1726,15 +1734,15 @@ describe("updateMutationInput - relationships", () => {
     };
 
     // WHEN
-    const mutationData = updateMutationInput({ fields, formData });
+    const mutationData = getUpdateObjectPayload({ fields, formData });
 
     // THEN
     expect(mutationData).toStrictEqual({ tags: { peers: [] } });
   });
 });
 
-describe("allocationNodeData", () => {
-  it("gives each relationship its peers alone, since a pool does not read relationship inputs", () => {
+describe("getPoolAllocationPayload", () => {
+  it("gives each relationship its peers alone, since a pool does not read relationship objects", () => {
     // GIVEN
     const fields = [
       buildFormField({ name: "description", type: "Text" }),
@@ -1762,7 +1770,7 @@ describe("allocationNodeData", () => {
     };
 
     // WHEN
-    const data = allocationNodeData({ fields, formData });
+    const data = getPoolAllocationPayload({ fields, formData });
 
     // THEN
     expect(data).toStrictEqual({
@@ -1773,7 +1781,7 @@ describe("allocationNodeData", () => {
   });
 });
 
-describe("mutationFields", () => {
+describe("getFieldsFromSchema", () => {
   it("describes each value of the form with the attribute or relationship of the same name", () => {
     // GIVEN
     const relationship = generateRelationshipSchema({ name: "members", cardinality: "many" });
@@ -1787,7 +1795,7 @@ describe("mutationFields", () => {
     };
 
     // WHEN
-    const fields = mutationFields({ schema, defaultValues });
+    const fields = getFieldsFromSchema({ schema, defaultValues });
 
     // THEN
     expect(fields).toStrictEqual([

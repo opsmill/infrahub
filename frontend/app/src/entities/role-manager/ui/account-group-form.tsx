@@ -10,10 +10,10 @@ import type { FormFieldValue } from "@/shared/components/form/type";
 import { getAttributeDefaultValue } from "@/shared/components/form/utils/getAttributeDefaultValue";
 import { getRelationshipDefaultValue } from "@/shared/components/form/utils/getRelationshipDefaultValue";
 import {
-  createMutationInput,
-  mutationFields,
-  updateMutationInput,
-} from "@/shared/components/form/utils/mutations/mutation-input";
+  getCreateObjectPayload,
+  getFieldsFromSchema,
+  getUpdateObjectPayload,
+} from "@/shared/components/form/utils/mutations/object-payload";
 import { isRequired } from "@/shared/components/form/utils/validation";
 import type { DropdownOption } from "@/shared/components/inputs/dropdown";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
@@ -67,10 +67,10 @@ export const AccountGroupForm = ({ currentObject, onSuccess, onCancel }: Account
   const form = useForm({ defaultValues });
 
   async function handleSubmit(data: Record<string, FormFieldValue>) {
-    const fields = mutationFields({ schema, defaultValues });
+    const fields = getFieldsFromSchema({ schema, defaultValues });
     const newObject = currentObject
-      ? updateMutationInput({ fields, formData: data })
-      : createMutationInput({ fields, formData: data });
+      ? getUpdateObjectPayload({ fields, formData: data })
+      : getCreateObjectPayload({ fields, formData: data });
 
     if (!Object.keys(newObject).length) {
       return;

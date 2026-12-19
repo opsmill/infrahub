@@ -5,7 +5,7 @@ import RelationshipField from "@/shared/components/form/fields/relationships/rel
 import type { NodeFormProps } from "@/shared/components/form/node-form";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
-import { createMutationInput } from "@/shared/components/form/utils/mutations/mutation-input";
+import { getCreateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
 import { Form, FormActions, FormSubmit } from "@/shared/components/ui/form";
 import { classNames } from "@/shared/utils/common";
 
@@ -53,7 +53,7 @@ const RepositoryForm = ({
         await createObject.mutateAsync(
           {
             objectKind: schema.kind as string,
-            data: createMutationInput({
+            data: getCreateObjectPayload({
               fields,
               formData,
               objectTemplateId: props.objectTemplate?.id,

@@ -5,7 +5,7 @@ import type { ProfileData } from "@/shared/components/form/object-form";
 import type { DynamicFieldProps, FormFieldValue } from "@/shared/components/form/type";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
-import { createMutationInput } from "@/shared/components/form/utils/mutations/mutation-input";
+import { getCreateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
 import { shouldAllowEmptySubmission } from "@/shared/components/form/utils/shouldAllowEmptySubmission";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
@@ -83,7 +83,7 @@ export const NodeForm = ({
   });
 
   async function onSubmitCreate(data: Record<string, FormFieldValue>) {
-    const newObject = createMutationInput({
+    const newObject = getCreateObjectPayload({
       fields,
       formData: data,
       objectTemplateId: objectTemplate?.id,

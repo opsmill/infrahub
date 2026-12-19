@@ -4,7 +4,7 @@ import type {
   CoreObjectThreadCreateInput,
   CoreThreadCommentCreateInput,
 } from "@/shared/api/graphql/generated/types";
-import { relationshipOneInput } from "@/shared/api/graphql/relationship-input";
+import { getRelationshipOnePayload } from "@/shared/api/graphql/relationship-payload";
 
 import { getThreadLabel } from "@/entities/diff/ui/diff-utils";
 import { useGetDiffComments } from "@/entities/diff/ui/queries/get-diff-comments.query";
@@ -50,7 +50,7 @@ export const DiffComments = (props: tDiffComments) => {
     const label = getThreadLabel(path);
 
     const newThread = {
-      change: relationshipOneInput({ id: proposedChangeId }),
+      change: getRelationshipOnePayload({ id: proposedChangeId }),
       label: {
         value: label,
       },
@@ -75,7 +75,7 @@ export const DiffComments = (props: tDiffComments) => {
             text: {
               value: comment,
             },
-            thread: relationshipOneInput({ id: threadId }),
+            thread: getRelationshipOnePayload({ id: threadId }),
           } satisfies CoreThreadCommentCreateInput;
 
           await createObject.mutateAsync(

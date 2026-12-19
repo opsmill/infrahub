@@ -6,7 +6,7 @@ import type {
   CoreChangeThreadCreateInput,
   CoreThreadCommentCreateInput,
 } from "@/shared/api/graphql/generated/types";
-import { relationshipOneInput } from "@/shared/api/graphql/relationship-input";
+import { getRelationshipOnePayload } from "@/shared/api/graphql/relationship-payload";
 import { queryClient } from "@/shared/api/rest/client";
 import type { FormRef } from "@/shared/components/ui/form";
 import { classNames } from "@/shared/utils/common";
@@ -32,7 +32,7 @@ export const Overview = ({ className, ...props }: HTMLAttributes<HTMLDivElement>
     if (!comment) return;
 
     const newThread = {
-      change: relationshipOneInput({ id: proposedChangeId }),
+      change: getRelationshipOnePayload({ id: proposedChangeId }),
       label: {
         value: "Conversation",
       },
@@ -54,7 +54,7 @@ export const Overview = ({ className, ...props }: HTMLAttributes<HTMLDivElement>
             text: {
               value: comment,
             },
-            thread: relationshipOneInput({ id: threadId }),
+            thread: getRelationshipOnePayload({ id: threadId }),
           } satisfies CoreThreadCommentCreateInput;
 
           await createObject.mutateAsync(

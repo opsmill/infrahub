@@ -3,7 +3,7 @@ import { toast } from "react-toastify";
 
 import DynamicForm from "@/shared/components/form/dynamic-form";
 import type { DynamicFieldProps, FormFieldValue } from "@/shared/components/form/type";
-import { updateMutationInput } from "@/shared/components/form/utils/mutations/mutation-input";
+import { getUpdateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
 import { branchesState } from "@/entities/branches/stores";
@@ -99,7 +99,7 @@ export const ProposedChangeEditForm = ({
   ];
 
   async function onSubmit(formData: any) {
-    const updatedObject = updateMutationInput({ fields, formData });
+    const updatedObject = getUpdateObjectPayload({ fields, formData });
 
     if (Object.keys(updatedObject).length) {
       await updateObject.mutateAsync(

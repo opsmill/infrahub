@@ -1,9 +1,9 @@
 import * as R from "remeda";
 
 import {
-  relationshipManyInput,
-  relationshipOneInput,
-} from "@/shared/api/graphql/relationship-input";
+  getRelationshipManyPayload,
+  getRelationshipOnePayload,
+} from "@/shared/api/graphql/relationship-payload";
 import type {
   DynamicFieldProps,
   FormFieldPool,
@@ -29,79 +29,79 @@ import type {
   RelationshipSchema,
 } from "@/entities/schema/domain/model/schema";
 
-interface MutationFieldBase {
+interface PayloadFieldBase {
   name: string;
   defaultValue?: FormFieldValue | null;
   pool?: FormFieldPool;
 }
 
-interface AttributeMutationField extends MutationFieldBase {
+interface AttributePayloadField extends PayloadFieldBase {
   type: Exclude<DynamicFieldProps["type"], RelationshipFieldType> | AttributeSchema["kind"];
 }
 
-interface RelationshipMutationField extends MutationFieldBase {
+interface RelationshipPayloadField extends PayloadFieldBase {
   type: RelationshipFieldType;
   relationship: RelationshipSchema;
 }
 
-export type MutationField = AttributeMutationField | RelationshipMutationField;
+export type PayloadField = AttributePayloadField | RelationshipPayloadField;
 
-type MutationInput = Record<string, unknown>;
+type ObjectPayload = Record<string, unknown>;
 
-interface CreateMutationInputParams {
-  fields: Array<MutationField>;
+interface GetCreateObjectPayloadParams {
+  fields: Array<PayloadField>;
   formData: Record<string, FormFieldValue>;
   objectTemplateId?: string;
 }
 
-export function createMutationInput({
+export function getCreateObjectPayload({
   fields,
   formData,
   objectTemplateId,
-}: CreateMutationInputParams): MutationInput {
-  const initialInput = objectTemplateId ? { object_template: { id: objectTemplateId } } : {};
+}: GetCreateObjectPayloadParams): ObjectPayload {
+  const initialPayload = objectTemplateId ? { object_template: { id: objectTemplateId } } : {};
 
-  return fields.reduce<MutationInput>((input, field) => {
+  return fields.reduce<ObjectPayload>((payload, field) => {
     const fieldData = formData[field.name];
 
     if (!fieldData || isFormFieldValueFromTemplate(fieldData)) {
-      return input;
+      return payload;
     }
 
     if (isFormFieldValueFromPool(fieldData)) {
       if (fieldData.source.fromTemplate) {
-        return input;
+        return payload;
       }
-      return { ...input, ...poolInput({ field, fieldData }) };
+      return { ...payload, ...getPoolPayload({ field, fieldData }) };
     }
 
     if (fieldData.source?.type !== "user") {
-      return input;
+      return payload;
     }
 
     // A new object has no peers to remove.
     if (isRelationshipField(field) && isEmptyRelationshipValue(fieldData.value)) {
-      return input;
+      return payload;
     }
 
     if (isRelationshipField(field)) {
       return {
-        ...input,
-        [field.name]: relationshipInput({ field, value: fieldData.value as Peers }),
+        ...payload,
+        [field.name]: getRelationshipPayload({ field, value: fieldData.value as Peers }),
       };
     }
 
-    return { ...input, [field.name]: attributeInput(fieldData.value) };
-  }, initialInput);
+    return { ...payload, [field.name]: getAttributePayload(fieldData.value) };
+  }, initialPayload);
 }
 
-// A pool creates its node from this data without reading relationship inputs, so each relationship gives its peers alone.
-export function allocationNodeData(params: CreateMutationInputParams): MutationInput {
+// A pool creates its node from this data without reading relationship objects, so each relationship gives its peers alone.
+export function getPoolAllocationPayload(params: GetCreateObjectPayloadParams): ObjectPayload {
   const relationships = new Map(
     params.fields.filter(isRelationshipField).map((field) => [field.name, field.relationship])
   );
 
-  return R.mapValues(createMutationInput(params), (value, name) => {
+  return R.mapValues(getCreateObjectPayload(params), (value, name) => {
     const relationship = relationships.get(name);
     if (!relationship) {
       return value;
@@ -111,25 +111,25 @@ export function allocationNodeData(params: CreateMutationInputParams): MutationI
   });
 }
 
-interface UpdateMutationInputParams {
-  fields: Array<MutationField>;
+interface GetUpdateObjectPayloadParams {
+  fields: Array<PayloadField>;
   formData: Record<string, FormFieldValue>;
 }
 
-export function updateMutationInput({
+export function getUpdateObjectPayload({
   fields,
   formData,
-}: UpdateMutationInputParams): MutationInput {
-  return fields.reduce<MutationInput>((input, field) => {
+}: GetUpdateObjectPayloadParams): ObjectPayload {
+  return fields.reduce<ObjectPayload>((payload, field) => {
     const fieldData = formData[field.name];
     const defaultValue = field.defaultValue;
 
     if (!fieldData || (defaultValue && R.isDeepEqual(fieldData, defaultValue))) {
-      return input;
+      return payload;
     }
 
     if (defaultValue && isSamePoolAllocation({ field, fieldData, defaultValue })) {
-      return input;
+      return payload;
     }
 
     const fromPoolField = field.pool?.fromPoolRelationshipName;
@@ -142,42 +142,42 @@ export function updateMutationInput({
       if (fromPoolField && isPoolAllocation(fieldData.value)) {
         // The field and its `_from_resource_pool` relationship are exclusive, so the field is cleared.
         const clearedField = isRelationshipField(field)
-          ? relationshipOneInput(null)
+          ? getRelationshipOnePayload(null)
           : { value: null };
         return {
-          ...input,
+          ...payload,
           [field.name]: clearedField,
-          [fromPoolField]: relationshipOneInput({ id: fieldData.value.from_pool.id }),
+          [fromPoolField]: getRelationshipOnePayload({ id: fieldData.value.from_pool.id }),
         };
       }
-      return { ...input, ...poolInput({ field, fieldData }) };
+      return { ...payload, ...getPoolPayload({ field, fieldData }) };
     }
 
     switch (fieldData.source?.type) {
       case "user": {
         const clearedFromPool = fromPoolField
-          ? { [fromPoolField]: relationshipOneInput(null) }
+          ? { [fromPoolField]: getRelationshipOnePayload(null) }
           : {};
 
         if (isBulkRelationshipField(field)) {
           if (Array.isArray(fieldData.value) && !fieldData.value.length) {
-            return input;
+            return payload;
           }
-          return { ...input, [field.name]: bulkRelationshipInput(fieldData.value as Peers) };
+          return { ...payload, [field.name]: getBulkRelationshipPayload(fieldData.value as Peers) };
         }
 
         if (isRelationshipField(field)) {
           return {
-            ...input,
-            [field.name]: relationshipInput({ field, value: fieldData.value as Peers }),
+            ...payload,
+            [field.name]: getRelationshipPayload({ field, value: fieldData.value as Peers }),
             ...clearedFromPool,
           };
         }
 
         return {
-          ...input,
+          ...payload,
           [field.name]: {
-            ...attributeInput(fieldData.value),
+            ...getAttributePayload(fieldData.value),
             ...detachFromPool,
           },
           ...clearedFromPool,
@@ -185,22 +185,22 @@ export function updateMutationInput({
       }
       case "profile":
       case "schema": {
-        return { ...input, [field.name]: { is_default: true, ...detachFromPool } };
+        return { ...payload, [field.name]: { is_default: true, ...detachFromPool } };
       }
       default:
-        return input;
+        return payload;
     }
   }, {});
 }
 
-interface MutationFieldsParams {
+interface GetFieldsFromSchemaParams {
   schema: ModelSchema;
   defaultValues: Record<string, FormFieldValue>;
 }
 
 /** The fields of a form that builds its own values from the schema, one for each value. */
-export function mutationFields({ schema, defaultValues }: MutationFieldsParams) {
-  return Object.entries(defaultValues).map(([name, defaultValue]): MutationField => {
+export function getFieldsFromSchema({ schema, defaultValues }: GetFieldsFromSchemaParams) {
+  return Object.entries(defaultValues).map(([name, defaultValue]): PayloadField => {
     const relationship = schema.relationships?.find((field) => field.name === name);
     if (relationship) {
       return { name, type: "relationship", relationship, defaultValue };
@@ -211,20 +211,20 @@ export function mutationFields({ schema, defaultValues }: MutationFieldsParams) 
   });
 }
 
-interface PoolInputParams {
-  field: MutationField;
+interface GetPoolPayloadParams {
+  field: PayloadField;
   fieldData: RelationshipValueFromPool;
 }
 
-function poolInput({ field, fieldData }: PoolInputParams): MutationInput {
+function getPoolPayload({ field, fieldData }: GetPoolPayloadParams): ObjectPayload {
   if (!("from_pool" in fieldData.value)) {
-    return { [field.name]: relationshipOneInput({ id: fieldData.value.id }) };
+    return { [field.name]: getRelationshipOnePayload({ id: fieldData.value.id }) };
   }
 
   const fromPoolField = field.pool?.fromPoolRelationshipName;
   if (fromPoolField) {
     // `<rel>_from_resource_pool` peers with the pool itself, so the allocation overrides have no place on it.
-    return { [fromPoolField]: relationshipOneInput({ id: fieldData.value.from_pool.id }) };
+    return { [fromPoolField]: getRelationshipOnePayload({ id: fieldData.value.from_pool.id }) };
   }
 
   if (fieldData.source.kind === NUMBER_POOL_KIND) {
@@ -233,36 +233,36 @@ function poolInput({ field, fieldData }: PoolInputParams): MutationInput {
 
   const fromPool = buildFromPoolPayload(fieldData.value.from_pool, fieldData.source.kind);
   if (isRelationshipField(field)) {
-    return { [field.name]: relationshipOneInput({ from_pool: fromPool }) };
+    return { [field.name]: getRelationshipOnePayload({ from_pool: fromPool }) };
   }
   return { [field.name]: { from_pool: fromPool } };
 }
 
 type Peers = NodeCore | Array<NodeCore> | null;
 
-interface RelationshipInputParams {
-  field: RelationshipMutationField;
+interface GetRelationshipPayloadParams {
+  field: RelationshipPayloadField;
   value: Peers;
 }
 
-function relationshipInput({ field, value }: RelationshipInputParams) {
+function getRelationshipPayload({ field, value }: GetRelationshipPayloadParams) {
   if (field.relationship.cardinality === "many") {
-    return relationshipManyInput(Array.isArray(value) ? value.map(({ id }) => ({ id })) : []);
+    return getRelationshipManyPayload(Array.isArray(value) ? value.map(({ id }) => ({ id })) : []);
   }
-  return relationshipOneInput(value && !Array.isArray(value) ? { id: value.id } : null);
+  return getRelationshipOnePayload(value && !Array.isArray(value) ? { id: value.id } : null);
 }
 
 // The bulk fields go to RelationshipAdd and RelationshipRemove, which take the peers alone; null removes every peer.
-function bulkRelationshipInput(value: Peers) {
+function getBulkRelationshipPayload(value: Peers) {
   return Array.isArray(value) ? value.map(({ id }) => ({ id })) : null;
 }
 
-function attributeInput(value: FormFieldValue["value"]) {
+function getAttributePayload(value: FormFieldValue["value"]) {
   return { value: value === "" ? null : value };
 }
 
 interface IsSamePoolAllocationParams {
-  field: MutationField;
+  field: PayloadField;
   fieldData: FormFieldValue;
   defaultValue: FormFieldValue;
 }
@@ -300,11 +300,11 @@ function isPoolAllocation(
   return value !== null && typeof value === "object" && "from_pool" in value;
 }
 
-function isRelationshipField(field: MutationField): field is RelationshipMutationField {
+function isRelationshipField(field: PayloadField): field is RelationshipPayloadField {
   return field.type === "relationship";
 }
 
-function isBulkRelationshipField(field: MutationField) {
+function isBulkRelationshipField(field: PayloadField) {
   return field.type === "relationship-add" || field.type === "relationship-remove";
 }
 

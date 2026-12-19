@@ -1,9 +1,9 @@
 // A node mutation takes each relationship as an object that holds its peers, and can hold its owners and sources.
 
-export function relationshipOneInput<Peer>(peer: Peer | null) {
+export function getRelationshipOnePayload<Peer>(peer: Peer | null) {
   return { peer };
 }
 
-export function relationshipManyInput<Peer>(peers: Array<Peer>) {
+export function getRelationshipManyPayload<Peer>(peers: Array<Peer>) {
   return { peers };
 }

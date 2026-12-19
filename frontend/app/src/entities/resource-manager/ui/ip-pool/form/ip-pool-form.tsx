@@ -5,7 +5,7 @@ import type { NodeFormProps } from "@/shared/components/form/node-form";
 import type { DynamicSelectFieldProps, FormFieldValue } from "@/shared/components/form/type";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
-import { createMutationInput } from "@/shared/components/form/utils/mutations/mutation-input";
+import { getCreateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
@@ -118,7 +118,7 @@ export function IpPoolForm({
   })();
 
   async function handleSubmit(data: Record<string, FormFieldValue>) {
-    const newObject = createMutationInput({
+    const newObject = getCreateObjectPayload({
       fields,
       formData: data,
       objectTemplateId: props.objectTemplate?.id,

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { toast } from "react-toastify";
 
 import type { CoreThreadCommentCreateInput } from "@/shared/api/graphql/generated/types";
-import { relationshipOneInput } from "@/shared/api/graphql/relationship-input";
+import { getRelationshipOnePayload } from "@/shared/api/graphql/relationship-payload";
 import { queryClient } from "@/shared/api/rest/client";
 import { ModalConfirm } from "@/shared/components/modals/modal-confirm";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
@@ -44,7 +44,7 @@ export const Thread = (props: tThread) => {
       text: {
         value: comment,
       },
-      thread: relationshipOneInput({ id: thread.id }),
+      thread: getRelationshipOnePayload({ id: thread.id }),
     } satisfies CoreThreadCommentCreateInput;
 
     await createObject.mutateAsync(

@@ -17,9 +17,9 @@ import type {
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
 import {
-  createMutationInput,
-  updateMutationInput,
-} from "@/shared/components/form/utils/mutations/mutation-input";
+  getCreateObjectPayload,
+  getUpdateObjectPayload,
+} from "@/shared/components/form/utils/mutations/object-payload";
 import type { DropdownOption } from "@/shared/components/inputs/dropdown";
 import { Skeleton } from "@/shared/components/loading/skeleton";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
@@ -87,8 +87,8 @@ export const NodeRelationshipMatchForm = ({
     const peerId = (data.peer?.value as NodeCore | null | undefined)?.id;
     const newObject = {
       ...(currentObject?.id
-        ? updateMutationInput({ fields: fieldsWithoutPeer, formData: data })
-        : createMutationInput({ fields: fieldsWithoutPeer, formData: data })),
+        ? getUpdateObjectPayload({ fields: fieldsWithoutPeer, formData: data })
+        : getCreateObjectPayload({ fields: fieldsWithoutPeer, formData: data })),
       ...(peerId && { peer: { value: peerId } }),
     };
 

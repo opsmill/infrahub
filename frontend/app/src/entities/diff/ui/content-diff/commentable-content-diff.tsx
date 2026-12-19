@@ -5,7 +5,7 @@ import { getChangeKey, type HunkData, type RenderGutter } from "react-diff-view"
 import { toast } from "react-toastify";
 
 import type { CoreThreadCommentCreateInput } from "@/shared/api/graphql/generated/types";
-import { relationshipOneInput } from "@/shared/api/graphql/relationship-input";
+import { getRelationshipOnePayload } from "@/shared/api/graphql/relationship-payload";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
@@ -77,7 +77,7 @@ export function CommentableContentDiff<TThread extends LineThread>({
       {
         objectKind: threadKind,
         data: {
-          change: relationshipOneInput({ id: proposedChangeId }),
+          change: getRelationshipOnePayload({ id: proposedChangeId }),
           resolved: {
             value: false,
           },
@@ -98,7 +98,7 @@ export function CommentableContentDiff<TThread extends LineThread>({
                 text: {
                   value: comment,
                 },
-                thread: relationshipOneInput({ id: threadId }),
+                thread: getRelationshipOnePayload({ id: threadId }),
               } satisfies CoreThreadCommentCreateInput,
             },
             {
