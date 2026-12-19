@@ -1,0 +1,49 @@
+backend/infrahub/api/schema.py
+  s_6cc574ce4b090e::t_1d4b387fb52df0 83,274,639
+backend/infrahub/core/merge/constraints.py
+  s_6cc574ce4b090e::t_322595d1afbbac 23,222-223
+backend/infrahub/core/schema_change/before_merge/tasks.py
+  s_6cc574ce4b090e::t_c0a9daa2dadf82 11,25
+backend/infrahub/core/schema_change/factory.py
+  s_6cc574ce4b090e::t_ee65317fa7544e 240
+backend/infrahub/core/schema_change/impact/branch_schema_reader.py
+  s_6cc574ce4b090e::t_5f0a3abba0e663 24,136
+backend/infrahub/core/schema_change/staging/tasks.py
+  s_6cc574ce4b090e::t_e4a5e7ff6423bc 26,43,77
+backend/infrahub/graphql/resolvers/schema_change.py
+  s_6cc574ce4b090e::t_a7466b06a87fea 36,653-656
+backend/infrahub/tasks/registry.py
+  s_6cc574ce4b090e::t_f04ebf45dda888 101-110
+backend/tests/component/core/merge/helpers.py
+  s_6cc574ce4b090e::t_3c375e0d712ce1 67,328
+backend/tests/component/core/schema_change/staging/test_apply_recoverer.py
+  s_6cc574ce4b090e::t_7c46cad8a8e154 53,181
+backend/tests/component/core/schema_change/staging/test_branch_schema_reader.py
+  s_6cc574ce4b090e::t_4f870143082106 5,16,34-37,104-107,162-179,188,202,207,210-214,217
+backend/tests/component/core/schema_change/staging/test_impact_calculation.py
+  s_6cc574ce4b090e::t_223dc84ffdd6dc 34,74
+backend/tests/component/core/schema_change/staging/test_older_registry_schema.py
+  s_6cc574ce4b090e::t_d1c0792b4d1a09 22,58-61
+backend/tests/component/core/schema_change/staging/test_staged_schema.py
+  s_6cc574ce4b090e::t_94769f31b95fe7 22,64
+backend/tests/unit/core/merge/test_constraint_validator.py
+  s_6cc574ce4b090e::t_629f306d89d000 20,22-27,70,84,118,185,232
+dev/guidelines/backend/component-design.md
+  s_6cc574ce4b090e::t_65658b3fbf7168 49-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f93fc5f02f1d588dce0c737d3458140701413761",
+  "prompts": {},
+  "sessions": {
+    "s_6cc574ce4b090e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e925d07-4829-424e-adf5-393dbd868728",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
