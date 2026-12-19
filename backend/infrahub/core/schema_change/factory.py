@@ -98,7 +98,6 @@ from infrahub.core.schema_change.version_resolver import SchemaChangeVersionReso
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
-from infrahub.core.validators.tasks import schema_validate_migrations
 from infrahub.locks.cleaner import StaleLockCleaner
 from infrahub.task_manager.flow_run.filters import FlowRunFilterBuilder
 from infrahub.task_manager.flow_run.prefect_client import PrefectClientAdapter
@@ -238,7 +237,7 @@ def build_merge_constraint_validator(
         diff_repository=diff_repository,
         determiner=build_constraint_validator_determiner(db=db, branch=source_branch),
         constraint_info_merger=build_constraint_info_merger(),
-        migration_validator=schema_validate_migrations,
+        migration_validator=WorkflowMigrationValidator(),
         kind_renames=build_planned_kind_renames(),
     )
 

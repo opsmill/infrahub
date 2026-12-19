@@ -12,7 +12,6 @@ from infrahub.core.validators.models.validate_migration import VALIDATION_ERROR_
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
     from collections.abc import Set as AbstractSet
 
     from infrahub.core.branch import Branch
@@ -21,12 +20,10 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.protocols import BranchDiffReader
     from infrahub.core.schema_change.replay.kind_renames import PlannedKindRenames
     from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
-    from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
+    from infrahub.core.schema_change.replay.validation_runner import MigrationValidator, ValidationOutcome
     from infrahub.core.validators.constraint_merge import ConstraintInfoMerger
     from infrahub.core.validators.determiner import ConstraintValidatorDeterminer
     from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
-
-    MigrationValidator = Callable[[SchemaValidateMigrationData], Awaitable[list[SchemaValidatorPathResponseData]]]
 
 
 log = get_logger()
@@ -222,8 +219,8 @@ class MergeConstraintValidator:
         if not constraints:
             return MergeConstraintValidationResult()
 
-        responses = await self.migration_validator(
-            SchemaValidateMigrationData(
+        responses = await self.migration_validator.validate(
+            message=SchemaValidateMigrationData(
                 branch=self.branch, schema_branch=schema, constraints=list(constraints), is_isolated=True
             )
         )

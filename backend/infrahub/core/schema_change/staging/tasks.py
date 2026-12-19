@@ -23,7 +23,7 @@ from infrahub.core.schema_change.replay.validation_runner import StepValidationR
 from infrahub.core.schema_change.staging.applier import UnappliedStagedChange
 from infrahub.exceptions import StagedSchemaChangeNotAppliedError
 from infrahub.schema.load_applier import SchemaChangeAppliedNotifier, SchemaUpdateNotifier
-from infrahub.tasks.registry import reload_branch_registry
+from infrahub.tasks.registry import WorkerBranchRegistryReloader
 from infrahub.workers.dependencies import get_cache, get_component, get_database, get_event_service, get_workflow
 
 
@@ -40,7 +40,7 @@ async def calculate_staged_impact(branch_name: str, impact_id: str, context: Inf
             db=db,
             schema_manager=registry.schema,
             lock_registry=lock_registry,
-            registry_reloader=reload_branch_registry,
+            registry_reloader=WorkerBranchRegistryReloader(db=db),
             default_branch_name=registry.default_branch,
             validation_runner=StepValidationRunner(migration_validator=WorkflowMigrationValidator()),
             migration_counter=MigrationImpactCounter(
@@ -74,7 +74,7 @@ async def apply_staged_schema_change(branch_name: str, schema_change_id: str, co
             db=db,
             schema_manager=registry.schema,
             lock_registry=lock_registry,
-            registry_reloader=reload_branch_registry,
+            registry_reloader=WorkerBranchRegistryReloader(db=db),
             default_branch_name=registry.default_branch,
             validation_runner=StepValidationRunner(migration_validator=WorkflowMigrationValidator()),
             migration_counter=MigrationImpactCounter(

@@ -8,7 +8,7 @@ from infrahub.core.schema_change.constants import SCHEMA_CHANGE_IMPACT_COUNT_CON
 from infrahub.core.schema_change.factory import build_before_merge_calculation_runner, build_stored_branch_reader
 from infrahub.core.schema_change.impact.migration_counter import MigrationImpactCounter
 from infrahub.dependencies.registry import get_component_registry
-from infrahub.tasks.registry import reload_branch_registry
+from infrahub.tasks.registry import WorkerBranchRegistryReloader
 from infrahub.workers.dependencies import get_database
 
 
@@ -22,7 +22,7 @@ async def calculate_before_merge_result(branch_name: str, impact_id: str, contex
             source_branch=await build_stored_branch_reader(db=db).get_branch(name=branch_name),
             destination_branch=await registry.get_branch(db=db),
             component_registry=component_registry,
-            registry_reloader=reload_branch_registry,
+            registry_reloader=WorkerBranchRegistryReloader(db=db),
             migration_counter=MigrationImpactCounter(
                 database=database, concurrency=SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY
             ),

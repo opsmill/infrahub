@@ -64,7 +64,7 @@ from infrahub.exceptions import (
     MergeSchemaChangesRefusedError,
 )
 from infrahub.git.sync_status import RepositoryBranchSyncStatus, RepositoryBranchSyncStatusReader
-from infrahub.tasks.registry import reload_branch_registry
+from infrahub.tasks.registry import WorkerBranchRegistryReloader
 from infrahub.workers.dependencies import build_cache, build_component, build_database, build_event_service
 from tests.adapters.cache import MemoryCache
 from tests.adapters.event import MemoryInfrahubEvent
@@ -325,7 +325,7 @@ async def calculate_before_merge(
         source_branch=branch,
         destination_branch=default_branch,
         component_registry=get_component_registry(),
-        registry_reloader=reload_branch_registry,
+        registry_reloader=WorkerBranchRegistryReloader(db=db),
         migration_counter=MigrationImpactCounter(database=db, concurrency=SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY),
     )
     checks = _RecordingBuilder(builder=runner.record_builder)

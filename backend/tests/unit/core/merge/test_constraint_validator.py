@@ -17,12 +17,14 @@ from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.model import SchemaViolation
-from infrahub.core.validators.models.validate_migration import (
-    SchemaValidateMigrationData,
-    SchemaValidatorPathResponseData,
-)
+from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
 from tests.unit.core.merge.helpers import DataDiffConstraintRequest, RecordingConstraintDeterminer
-from tests.unit.core.schema_change.replay.helpers import FakeBranchDiffReader, plan_two_sides, rename_kind
+from tests.unit.core.schema_change.replay.helpers import (
+    FakeBranchDiffReader,
+    RecordingMigrationValidator,
+    plan_two_sides,
+    rename_kind,
+)
 
 if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -49,18 +51,6 @@ ATLANTA_VIOLATION = SchemaViolation(
 )
 
 
-class RecordingMigrationValidation:
-    """Returns the responses it was built with, and keeps each message."""
-
-    def __init__(self, responses: list[SchemaValidatorPathResponseData]) -> None:
-        self.responses = responses
-        self.messages: list[SchemaValidateMigrationData] = []
-
-    async def __call__(self, message: SchemaValidateMigrationData) -> list[SchemaValidatorPathResponseData]:
-        self.messages.append(message)
-        return self.responses
-
-
 def field_summary(kind: str) -> NodeDiffFieldSummary:
     return NodeDiffFieldSummary(kind=kind, attribute_node_uuids={"name": {ATLANTA_ID}})
 
@@ -77,7 +67,7 @@ def build_validator(
         diff_repository=FakeBranchDiffReader(field_summaries=[field_summary(kind) for kind in kinds]),
         determiner=determiner,
         constraint_info_merger=build_constraint_info_merger(),
-        migration_validator=RecordingMigrationValidation(responses=[]),
+        migration_validator=RecordingMigrationValidator(),
         kind_renames=build_planned_kind_renames(),
     )
 
@@ -91,7 +81,7 @@ async def test_diff_nodes_of_the_schema_kinds_give_no_constraint(
     equivalence_base_schema: SchemaBranch, source_branch: Branch
 ) -> None:
     determiner = RecordingConstraintDeterminer()
-    migration_validation = RecordingMigrationValidation(responses=[])
+    migration_validation = RecordingMigrationValidator()
     validator = MergeConstraintValidator(
         branch=source_branch,
         diff_repository=FakeBranchDiffReader(
@@ -125,7 +115,7 @@ async def test_constraints_of_the_data_diff_are_validated_on_the_branch_view_aga
     equivalence_base_schema: SchemaBranch, source_branch: Branch
 ) -> None:
     determiner = RecordingConstraintDeterminer(constraints=[NAME_REGEX_CONSTRAINT])
-    migration_validation = RecordingMigrationValidation(
+    migration_validation = RecordingMigrationValidator(
         responses=[
             SchemaValidatorPathResponseData(
                 constraint_name=REGEX_CONSTRAINT, schema_path=NAME_REGEX_PATH, violations=[ATLANTA_VIOLATION]
@@ -192,7 +182,7 @@ async def test_duplicate_names_on_nodes_created_on_different_branches_give_one_f
         ),
         determiner=RecordingConstraintDeterminer(constraints=[constraint]),
         constraint_info_merger=build_constraint_info_merger(),
-        migration_validator=RecordingMigrationValidation(
+        migration_validator=RecordingMigrationValidator(
             responses=[
                 SchemaValidatorPathResponseData(
                     constraint_name="attribute.unique.update", schema_path=path, violations=violations
@@ -239,7 +229,7 @@ async def test_only_violation_on_a_conflicted_field_gives_a_passing_validation(
         ),
         determiner=RecordingConstraintDeterminer(constraints=[NAME_REGEX_CONSTRAINT]),
         constraint_info_merger=build_constraint_info_merger(),
-        migration_validator=RecordingMigrationValidation(
+        migration_validator=RecordingMigrationValidator(
             responses=[
                 SchemaValidatorPathResponseData(
                     constraint_name=REGEX_CONSTRAINT, schema_path=NAME_REGEX_PATH, violations=[ATLANTA_VIOLATION]
