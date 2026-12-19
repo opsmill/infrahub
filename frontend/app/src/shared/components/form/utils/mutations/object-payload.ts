@@ -48,6 +48,8 @@ export type PayloadField = AttributePayloadField | RelationshipPayloadField;
 
 type ObjectPayload = Record<string, unknown>;
 
+const OBJECT_TEMPLATE_RELATIONSHIP = "object_template";
+
 interface GetCreateObjectPayloadParams {
   fields: Array<PayloadField>;
   formData: Record<string, FormFieldValue>;
@@ -59,7 +61,9 @@ export function getCreateObjectPayload({
   formData,
   objectTemplateId,
 }: GetCreateObjectPayloadParams): ObjectPayload {
-  const initialPayload = objectTemplateId ? { object_template: { id: objectTemplateId } } : {};
+  const initialPayload = objectTemplateId
+    ? { [OBJECT_TEMPLATE_RELATIONSHIP]: getRelationshipOnePayload({ id: objectTemplateId }) }
+    : {};
 
   return fields.reduce<ObjectPayload>((payload, field) => {
     const fieldData = formData[field.name];
@@ -79,8 +83,12 @@ export function getCreateObjectPayload({
       return payload;
     }
 
-    // A new object has no peers to remove.
-    if (isRelationshipField(field) && isEmptyRelationshipValue(fieldData.value)) {
+    // A relationship left out of a create gets the peers of the template or profile that filled it.
+    if (
+      isRelationshipField(field) &&
+      isEmptyRelationshipValue(fieldData.value) &&
+      isEmptyRelationshipValue(field.defaultValue?.value ?? null)
+    ) {
       return payload;
     }
 
@@ -97,17 +105,25 @@ export function getCreateObjectPayload({
 
 // A pool creates its node from this data without reading relationship objects, so each relationship gives its peers alone.
 export function getPoolAllocationPayload(params: GetCreateObjectPayloadParams): ObjectPayload {
-  const relationships = new Map(
-    params.fields.filter(isRelationshipField).map((field) => [field.name, field.relationship])
-  );
+  const cardinalityByRelationship = new Map<string, RelationshipSchema["cardinality"]>([
+    [OBJECT_TEMPLATE_RELATIONSHIP, "one"],
+  ]);
+  for (const field of params.fields) {
+    if (isRelationshipField(field)) {
+      cardinalityByRelationship.set(field.name, field.relationship.cardinality);
+    }
+    if (field.pool?.fromPoolRelationshipName) {
+      cardinalityByRelationship.set(field.pool.fromPoolRelationshipName, "one");
+    }
+  }
 
   return R.mapValues(getCreateObjectPayload(params), (value, name) => {
-    const relationship = relationships.get(name);
-    if (!relationship) {
+    const cardinality = cardinalityByRelationship.get(name);
+    if (!cardinality) {
       return value;
     }
     const { peer, peers } = value as { peer?: unknown; peers?: unknown };
-    return relationship.cardinality === "many" ? peers : peer;
+    return cardinality === "many" ? peers : peer;
   });
 }
 

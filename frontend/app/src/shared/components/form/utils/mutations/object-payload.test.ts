@@ -577,7 +577,7 @@ describe("getCreateObjectPayload", () => {
       });
 
       expect(mutationData).to.deep.equal({
-        object_template: { id: "template-id" },
+        object_template: { peer: { id: "template-id" } },
       });
     });
 
@@ -612,7 +612,7 @@ describe("getCreateObjectPayload", () => {
       });
 
       expect(mutationData).to.deep.equal({
-        object_template: { id: "template-id" },
+        object_template: { peer: { id: "template-id" } },
         ip_address_from_resource_pool: { peer: { id: "user-pool-id" } },
       });
     });
@@ -725,7 +725,7 @@ describe("getCreateObjectPayload", () => {
     });
 
     expect(mutationData).to.deep.equal({
-      object_template: { id: "template-id" },
+      object_template: { peer: { id: "template-id" } },
       field2: { value: 0 },
     });
   });
@@ -744,7 +744,7 @@ describe("getCreateObjectPayload", () => {
 
     expect(mutationData).to.deep.equal({
       field1: { value: "value1" },
-      object_template: { id: "template-id" },
+      object_template: { peer: { id: "template-id" } },
     });
   });
 
@@ -1715,6 +1715,50 @@ describe("getUpdateObjectPayload - bulk relationship fields", () => {
   });
 });
 
+describe("getCreateObjectPayload - relationships filled by a template or a profile", () => {
+  it("removes the peers that a template gave to a relationship the user cleared", () => {
+    // GIVEN
+    const fields = [
+      buildFormField({
+        name: "tags",
+        type: "relationship",
+        relationship: generateRelationshipSchema({ name: "tags", cardinality: "many" }),
+        defaultValue: {
+          source: { type: "template", id: "template-id", kind: "TemplateDevice", label: "Edge" },
+          value: [{ id: "tag-red", display_label: "red", __typename: "BuiltinTag" }],
+        },
+      }),
+      buildFormField({
+        name: "site",
+        type: "relationship",
+        relationship: generateRelationshipSchema({ name: "site", cardinality: "one" }),
+        defaultValue: {
+          source: { type: "template", id: "template-id", kind: "TemplateDevice", label: "Edge" },
+          value: { id: "site-1", display_label: "atl1", __typename: "LocationSite" },
+        },
+      }),
+    ];
+    const formData: Record<string, FormRelationshipValue> = {
+      tags: { source: { type: "user" }, value: [] },
+      site: { source: { type: "user" }, value: null },
+    };
+
+    // WHEN
+    const mutationData = getCreateObjectPayload({
+      fields,
+      formData,
+      objectTemplateId: "template-id",
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      object_template: { peer: { id: "template-id" } },
+      tags: { peers: [] },
+      site: { peer: null },
+    });
+  });
+});
+
 describe("getUpdateObjectPayload - relationships", () => {
   it("removes every peer of a relationship with several peers that the user emptied", () => {
     // GIVEN
@@ -1778,6 +1822,35 @@ describe("getPoolAllocationPayload", () => {
       site: { id: "site-1" },
       tags: [{ id: "tag-1" }],
     });
+  });
+});
+
+describe("getPoolAllocationPayload - pool relationships", () => {
+  it("gives the pool picked for a field as its ID alone, since a pool does not read relationship objects", () => {
+    // GIVEN
+    const fields = [
+      buildFormField({
+        name: "vlan_id",
+        type: "Number",
+        pool: {
+          kind: "CoreNumberPool",
+          defaultAllocatedObjectKind: "IpamIPPrefix",
+          fromPoolRelationshipName: "vlan_id_from_resource_pool",
+        },
+      }),
+    ];
+    const formData: Record<string, FormFieldValue> = {
+      vlan_id: {
+        source: { type: "pool", label: "VLAN ids pool", id: "pool-1", kind: "CoreNumberPool" },
+        value: { from_pool: { id: "pool-1" } },
+      },
+    };
+
+    // WHEN
+    const data = getPoolAllocationPayload({ fields, formData });
+
+    // THEN
+    expect(data).toStrictEqual({ vlan_id_from_resource_pool: { id: "pool-1" } });
   });
 });
 
