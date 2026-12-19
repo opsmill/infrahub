@@ -13,7 +13,7 @@ from infrahub.exceptions import MergeConstraintsViolatedError
 from tests.helpers.schema_load import kind_definition, load_schema_on_branch, schema_file, store_default_branch_schema
 from tests.node_creation import create_and_save
 
-from .helpers import merge_with_the_components_of_a_merge
+from .helpers import assert_duplicate_name_failures, merge_with_the_components_of_a_merge, read_data_validations
 
 if TYPE_CHECKING:
     from fast_depends import Provider
@@ -49,7 +49,7 @@ async def test_merge_is_refused_when_the_inherited_human_friendly_id_is_not_uniq
     await load_schema_on_branch(db=db, branch=branch, schema=SchemaRoot(**schema_file(shelf, generics=[interface])))
     shelves = [await create_and_save(db=db, branch=branch, schema=SHELF, name=DUPLICATE_NAME) for _ in range(2)]
 
-    with pytest.raises(MergeConstraintsViolatedError) as refusal:
+    with pytest.raises(MergeConstraintsViolatedError, match=r"^Cannot merge because data constraints failed\."):
         await merge_with_the_components_of_a_merge(
             compare_before_merge=True,
             db=db,
@@ -59,19 +59,12 @@ async def test_merge_is_refused_when_the_inherited_human_friendly_id_is_not_uniq
             user_id=USER_ID,
         )
 
-    labels = [f"{SHELF}(ID: {shelf_node.id})" for shelf_node in shelves]
-    assert sorted(violation.message for violation in refusal.value.violations) == sorted(
-        [
-            *(
-                "Node-level 'uniqueness_constraints' constraint violation on schema 'TestingInterface'. "
-                f"Node ({label}) is not compliant. The error relates to field name.value='{DUPLICATE_NAME}'."
-                for label in labels
-            ),
-            *(
-                f"Attribute-level 'unique' constraint violation on schema '{SHELF}'. Node ({label}) is not "
-                f"compliant. The error relates to field name='{DUPLICATE_NAME}'."
-                for label in labels
-            ),
-        ]
+    await assert_duplicate_name_failures(
+        db=db,
+        validations=await read_data_validations(db=db, branch_name=branch.name),
+        attribute_kind=SHELF,
+        node_kind="TestingInterface",
+        node_ids={shelf.id for shelf in shelves},
+        name=DUPLICATE_NAME,
     )
     assert await NodeManager.query(db=db, branch=default_branch, schema="TestingInterface") == []

@@ -212,7 +212,7 @@ async def test_a_checker_error_returns_a_refusal(data_error: bool, equivalence_b
         ),
         constraint_validator=RecordingConstraints(
             result=build_merge_constraint_result(
-                responses=[response] if data_error else [], conflicted_fields=frozenset(), branch="feature"
+                responses=[response] if data_error else [], conflicted_fields=frozenset()
             )
         ),
     )

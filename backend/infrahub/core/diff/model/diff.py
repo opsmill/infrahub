@@ -265,16 +265,6 @@ class DataConflict(ObjectConflict):
         return self.path
 
 
-class SchemaConflict(ObjectConflict):
-    path: str
-    branch: str
-    value: str
-
-    @property
-    def label(self) -> str:
-        return self.value
-
-
 class DiffElementType(StrEnum):
     ATTRIBUTE = "Attribute"
     RELATIONSHIP_ONE = "RelationshipOne"

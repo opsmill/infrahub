@@ -11,13 +11,11 @@ if TYPE_CHECKING:
 
     from pydantic import JsonValue
 
-    from infrahub.core.diff.model.diff import SchemaConflict
     from infrahub.core.path import SchemaPath
     from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
     from infrahub.core.schema_change.models import StagedOperationProblem
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.timestamp import Timestamp
-    from infrahub.core.validators.model import SchemaViolation
     from infrahub.git.models import PushRejectionReason
     from infrahub.pools.scope import Division
 
@@ -1117,11 +1115,7 @@ class MergeFinalCheckFailedError(Error):
 class MergeConstraintsViolatedError(ValidationError):
     """Raised when merging a branch would violate a schema/data constraint on the destination."""
 
-    def __init__(
-        self, *, violations: list[SchemaViolation], schema_conflicts: list[SchemaConflict], result_stored: bool
-    ) -> None:
-        self.violations = violations
-        self.schema_conflicts = schema_conflicts
+    def __init__(self, *, result_stored: bool) -> None:
         advice = (
             "See the pre-merge results on the source branch for details you have permission to view."
             if result_stored
