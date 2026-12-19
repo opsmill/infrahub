@@ -1,22 +1,24 @@
 import { useParams } from "react-router";
 
+import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 import { classNames } from "@/shared/utils/common";
 
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
+import { ConflictPicker, useCanResolveConflicts } from "@/entities/diff/ui/node-diff/conflict";
 import type { DiffProperty, DiffStatus } from "@/entities/diff/ui/node-diff/types";
 import { DiffRow, formatPropertyName, formatValue } from "@/entities/diff/ui/node-diff/utils";
 
 import { DiffThread } from "./thread";
 
-type DiffNodePropertyProps = {
+interface DiffNodePropertyProps {
   className?: string;
   property: DiffProperty;
   status: DiffStatus;
-};
+}
 
-export const getPreviousValue = (property: DiffProperty) => {
+export const getPreviousValue = (property: Pick<DiffProperty, "previous_value" | "conflict">) => {
   const previousValue = formatValue(property.previous_value);
   if (previousValue === null) return null;
 
@@ -28,17 +30,17 @@ export const getPreviousValue = (property: DiffProperty) => {
     property.conflict.base_branch_label || property.conflict.base_branch_value
   );
   return (
-    <div className="flex items-center gap-2">
+    <Row>
       {previousValue}
       <Icon icon="mdi:chevron-right" />
       <Badge variant="yellow" className="font-medium">
         {conflictValue}
       </Badge>
-    </div>
+    </Row>
   );
 };
 
-export const getNewValue = (property: DiffProperty) => {
+export const getNewValue = (property: Pick<DiffProperty, "new_value" | "conflict">) => {
   const newValue = formatValue(property.new_value);
   if (newValue === null) return null;
 
@@ -56,8 +58,9 @@ export const getNewValue = (property: DiffProperty) => {
   );
 };
 
-export const DiffNodeProperty = ({ status, property, className }: DiffNodePropertyProps) => {
+export function DiffNodeProperty({ status, property, className }: DiffNodePropertyProps) {
   const { "*": branchName } = useParams();
+  const canResolveConflicts = useCanResolveConflicts();
 
   return (
     <DiffRow
@@ -65,23 +68,23 @@ export const DiffNodeProperty = ({ status, property, className }: DiffNodeProper
       iconClassName="left-4"
       hasConflicts={!!property.conflict}
       title={
-        <div className={classNames("flex items-center justify-between pr-2 pl-4", className)}>
-          <div className="flex items-center gap-2 py-3">
+        <Row className={classNames("justify-between pr-2 pl-4", className)}>
+          <Row className="py-3">
             {formatPropertyName(property.property_type)}
             {property.conflict && <BadgeConflict>Conflict</BadgeConflict>}
-          </div>
+          </Row>
 
           {!branchName && property.path_identifier && (
             <DiffThread path={property.path_identifier} />
           )}
-        </div>
+        </Row>
       }
       left={getPreviousValue(property)}
       leftClassName="font-normal"
       rightClassName="font-normal"
       right={getNewValue(property)}
     >
-      {property.conflict && <DataConflict conflict={property.conflict} />}
+      {property.conflict && canResolveConflicts && <ConflictPicker conflict={property.conflict} />}
     </DiffRow>
   );
-};
+}

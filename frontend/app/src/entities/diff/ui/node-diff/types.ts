@@ -16,9 +16,11 @@ export type DiffConflict = {
   base_branch_action: DiffStatus;
   base_branch_changed_at: string;
   base_branch_value: any;
+  base_branch_label?: string | null;
   diff_branch_action: DiffStatus;
-  diff_branch_changed_at: "2024-08-21T19:06:12.429813+00:00";
+  diff_branch_changed_at: string;
   diff_branch_value: any;
+  diff_branch_label?: string | null;
   uuid: string;
   selected_branch?: ConflictSelection | null;
 };
@@ -27,7 +29,9 @@ export type DiffProperty = {
   last_changed_at: string;
   conflict: DiffConflict | null;
   new_value: any;
+  new_label?: string | null;
   previous_value: any;
+  previous_label?: string | null;
   property_type: PropertyType;
   path_identifier: string | null;
   status: DiffStatus;
@@ -56,6 +60,7 @@ export type DiffRelationship = {
   uuid: string;
   name: string;
   label: string;
+  cardinality: "ONE" | "MANY";
   elements: Array<DiffRelationshipElement>;
   path_identifier: string | null;
   contains_conflict: boolean;

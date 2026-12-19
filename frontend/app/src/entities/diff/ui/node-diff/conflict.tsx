@@ -1,4 +1,5 @@
 import { Checkbox, Spinner } from "@infrahub/ui";
+import { matchPath, useLocation } from "react-router";
 import { toast } from "react-toastify";
 
 import type { ConflictSelection } from "@/shared/api/graphql/generated/types";
@@ -9,17 +10,18 @@ import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Badge } from "@/shared/components/ui/badge";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import type { DiffConflict } from "@/entities/diff/ui/node-diff/types";
 import { treeQueryKeys } from "@/entities/diff/ui/queries/diff.query-keys";
 import { useResolveConflictMutation } from "@/entities/diff/ui/queries/resolve-conflict.mutation";
 import { useProposedChange } from "@/entities/proposed-changes/ui/hooks/use-proposed-change";
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
 
-interface ConflictData {
+interface ConflictProps {
   id: string;
   selectedBranch?: ConflictSelection | null;
 }
 
-export const Conflict = ({ id, selectedBranch }: ConflictData) => {
+export function Conflict({ id, selectedBranch }: ConflictProps) {
   const proposedChange = useProposedChange();
   const { mutate, isPending } = useResolveConflictMutation();
 
@@ -80,4 +82,21 @@ export const Conflict = ({ id, selectedBranch }: ConflictData) => {
       </Checkbox>
     </Row>
   );
-};
+}
+
+interface ConflictPickerProps {
+  conflict: Pick<DiffConflict, "uuid" | "selected_branch">;
+}
+
+// Only a proposed change resolves its conflicts: the diff of a branch shows them without a picker.
+export function useCanResolveConflicts() {
+  const { pathname } = useLocation();
+  return !!matchPath({ path: "/proposed-changes", end: false }, pathname);
+}
+
+export function ConflictPicker({ conflict }: ConflictPickerProps) {
+  const canResolveConflicts = useCanResolveConflicts();
+  if (!canResolveConflicts) return null;
+
+  return <Conflict id={conflict.uuid} selectedBranch={conflict.selected_branch} />;
+}

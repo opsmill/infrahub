@@ -1,20 +1,29 @@
 import { useParams } from "react-router";
 
+import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 
+import { hasListConflict, type OwnerList } from "@/entities/diff/ui/node-diff/card-rows";
+import { OwnerListRow } from "@/entities/diff/ui/node-diff/owner-list-row";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
 import type { DiffRelationship, DiffStatus } from "@/entities/diff/ui/node-diff/types";
 import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
 
 import { DiffNodeRelationshipElement } from "./node-relationship-element";
 
-type DiffNodeRelationshipProps = {
+interface DiffNodeRelationshipProps {
   relationship: DiffRelationship;
   status: DiffStatus;
-};
+  // The lists of the relationship, which the diff sends as fields of their own.
+  fieldLists?: OwnerList[];
+}
 
-export const DiffNodeRelationship = ({ status, relationship }: DiffNodeRelationshipProps) => {
+export function DiffNodeRelationship({
+  status,
+  relationship,
+  fieldLists = [],
+}: DiffNodeRelationshipProps) {
   const { "*": branchName } = useParams();
 
   const AddedCount = relationship.elements.filter(({ status }) => status === "ADDED").length;
@@ -23,15 +32,15 @@ export const DiffNodeRelationship = ({ status, relationship }: DiffNodeRelations
   return (
     <DiffRow
       status={status}
-      hasConflicts={relationship.contains_conflict}
+      hasConflicts={relationship.contains_conflict || hasListConflict(fieldLists)}
       title={
-        <div className="flex items-center justify-between pr-2">
+        <Row className="justify-between pr-2">
           <div className="py-2 font-semibold">{relationship.label}</div>
 
           {!branchName && relationship.path_identifier && (
             <DiffThread path={relationship.path_identifier} />
           )}
-        </div>
+        </Row>
       }
       right={
         <div className="space-x-1">
@@ -57,10 +66,13 @@ export const DiffNodeRelationship = ({ status, relationship }: DiffNodeRelations
       }
     >
       <div className="divide-y border-t">
+        {fieldLists.map((ownerList, index) => (
+          <OwnerListRow key={`${ownerList.list}-${index}`} {...ownerList} status={status} />
+        ))}
         {relationship.elements.map((element, index: number) => (
           <DiffNodeRelationshipElement key={index} element={element} status={status} />
         ))}
       </div>
     </DiffRow>
   );
-};
+}

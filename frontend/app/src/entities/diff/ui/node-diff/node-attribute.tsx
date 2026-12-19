@@ -1,59 +1,74 @@
-import { useLocation, useParams } from "react-router";
+import type React from "react";
+import { useParams } from "react-router";
+
+import { Row } from "@/shared/components/container";
 
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
-import { Conflict } from "@/entities/diff/ui/node-diff/conflict";
+import {
+  attributeListsOf,
+  hasListConflict,
+  isOwnerListProperty,
+  type OwnerList,
+} from "@/entities/diff/ui/node-diff/card-rows";
+import { ConflictPicker } from "@/entities/diff/ui/node-diff/conflict";
 import { DiffNodeProperty } from "@/entities/diff/ui/node-diff/node-property";
+import { OwnerListRow } from "@/entities/diff/ui/node-diff/owner-list-row";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
 import type { DiffAttribute, DiffStatus } from "@/entities/diff/ui/node-diff/types";
 import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
 
-type DiffNodeAttributeProps = {
+interface DiffNodeAttributeProps {
   attribute: DiffAttribute;
   status: DiffStatus;
-  previousValue?: string;
-  newValue?: string;
-};
+  previousValue?: React.ReactNode;
+  newValue?: React.ReactNode;
+  // The lists that the diff sends as fields of their own, such as the owners given to this field.
+  fieldLists?: OwnerList[];
+}
 
-export const DiffNodeAttribute = ({
+export function DiffNodeAttribute({
   attribute,
   previousValue,
   newValue,
   status,
-}: DiffNodeAttributeProps) => {
+  fieldLists = [],
+}: DiffNodeAttributeProps) {
   const { "*": branchName } = useParams();
-  const { pathname } = useLocation();
+
+  const lists = [...attributeListsOf(attribute), ...fieldLists];
+  const otherProperties = attribute.properties.filter((property) => !isOwnerListProperty(property));
+  const hasConflicts = attribute.contains_conflict || hasListConflict(fieldLists);
 
   return (
     <DiffRow
       status={status}
-      hasConflicts={attribute.contains_conflict}
+      hasConflicts={hasConflicts}
       title={
-        <div className="flex items-center justify-between pr-2">
-          <div className="flex items-center gap-2 py-3 font-semibold">
+        <Row className="justify-between pr-2">
+          <Row className="py-3 font-semibold">
             {attribute.name}
             {attribute.conflict && <BadgeConflict>Conflict</BadgeConflict>}
-          </div>
+          </Row>
 
           {!branchName && attribute.path_identifier && (
             <DiffThread path={attribute.path_identifier} />
           )}
-        </div>
+        </Row>
       }
       left={previousValue}
       right={newValue}
     >
       <div className="divide-y border-t">
-        {attribute.conflict && pathname.includes("/proposed-changes") && (
-          <Conflict
-            id={attribute.conflict.uuid}
-            selectedBranch={attribute.conflict.selected_branch}
-          />
-        )}
+        {attribute.conflict && <ConflictPicker conflict={attribute.conflict} />}
 
-        {attribute.properties.map((property, index: number) => (
+        {otherProperties.map((property, index: number) => (
           <DiffNodeProperty key={index} property={property} status={status} />
+        ))}
+
+        {lists.map((ownerList, index) => (
+          <OwnerListRow key={`${ownerList.list}-${index}`} {...ownerList} status={status} />
         ))}
       </div>
     </DiffRow>
   );
-};
+}
