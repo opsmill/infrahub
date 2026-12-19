@@ -3,7 +3,18 @@ from pydantic import BaseModel, Field
 from infrahub.context import InfrahubContext
 
 
-class CheckArtifactCreate(BaseModel):
+class ArtifactCheckTarget(BaseModel):
+    """The target-specific input to an artifact check."""
+
+    target_id: str = Field(..., description="The ID of the target object for this artifact")
+    target_kind: str = Field(..., description="The kind of the target object for this artifact")
+    target_name: str = Field(..., description="Name of the artifact target")
+    artifact_id: str | None = Field(default=None, description="The id of the artifact if it previously existed")
+    variables: dict = Field(..., description="Input variables when generating the artifact")
+    check_id: str | None = Field(default=None, description="The ID to reuse or create for this target's check")
+
+
+class CheckArtifactCreate(ArtifactCheckTarget):
     """Runs a check to verify the creation of an artifact."""
 
     artifact_name: str = Field(..., description="Name of the artifact")
@@ -21,16 +32,10 @@ class CheckArtifactCreate(BaseModel):
     repository_name: str = Field(..., description="The name of the Repository")
     repository_kind: str = Field(..., description="The kind of the Repository")
     branch_name: str = Field(..., description="The branch where the check is run")
-    target_id: str = Field(..., description="The ID of the target object for this artifact")
-    target_kind: str = Field(..., description="The kind of the target object for this artifact")
-    target_name: str = Field(..., description="Name of the artifact target")
-    artifact_id: str | None = Field(default=None, description="The id of the artifact if it previously existed")
     query: str = Field(..., description="The name of the query to use when collecting data")  # Deprecated
     query_id: str = Field(..., description="The id of the query to use when collecting data")
     timeout: int = Field(..., description="Timeout for requests used to generate this artifact")
-    variables: dict = Field(..., description="Input variables when generating the artifact")
     validator_id: str = Field(..., description="The ID of the validator")
-    check_id: str | None = Field(default=None, description="The ID to reuse or create for this target's check")
     context: InfrahubContext = Field(..., description="The context of the task")
     check_stored_file: bool = Field(
         default=False,

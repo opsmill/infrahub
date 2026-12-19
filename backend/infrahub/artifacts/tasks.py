@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from prefect import flow, get_run_logger
 
 from infrahub.artifacts.checks import artifact_check_name, record_artifact_target_failure, save_artifact_check
-from infrahub.artifacts.models import CheckArtifactCreate  # noqa: TC001  needed for prefect flow
+from infrahub.artifacts.models import ArtifactCheckTarget, CheckArtifactCreate  # noqa: TC001  needed for prefect flow
 from infrahub.artifacts.repositories import get_artifact_repositories
 from infrahub.core.constants import Severity, ValidatorConclusion
 from infrahub.tasks.artifact import define_artifact
@@ -21,14 +21,14 @@ if TYPE_CHECKING:
 
 @flow(name="git-repository-check-artifact-create", flow_run_name="Check artifact creation")
 async def create(
-    model: CheckArtifactCreate, additional_models: tuple[CheckArtifactCreate, ...] = ()
+    model: CheckArtifactCreate, additional_targets: tuple[ArtifactCheckTarget, ...] = ()
 ) -> ValidatorConclusion:
-    targets = (model, *additional_models)
+    targets = (model, *(model.model_copy(update=target.model_dump()) for target in additional_targets))
     await add_tags(branches=[model.branch_name], nodes=[target.target_id for target in targets])
     client = get_client()
     client.request_context = model.context.to_request_context()
     repositories = get_artifact_repositories()
-    if not additional_models:
+    if not additional_targets:
         return await _create_target(model=model, client=client, repositories=repositories)
 
     log = get_run_logger()

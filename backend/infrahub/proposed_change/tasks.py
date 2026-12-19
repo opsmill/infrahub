@@ -35,7 +35,7 @@ from pydantic import BaseModel
 
 from infrahub import config, lock
 from infrahub.artifacts.checks import artifact_target_name, record_artifact_target_failure
-from infrahub.artifacts.models import CheckArtifactCreate
+from infrahub.artifacts.models import ArtifactCheckTarget, CheckArtifactCreate
 from infrahub.context import InfrahubContext  # noqa: TC001  needed for prefect flow
 from infrahub.core import registry
 from infrahub.core.branch import Branch
@@ -949,7 +949,10 @@ async def _run_artifact_batch(
         return await get_workflow().execute_workflow(
             workflow=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE,
             context=first.context,
-            parameters={"model": first, "additional_models": remaining},
+            parameters={
+                "model": first,
+                "additional_targets": [ArtifactCheckTarget.model_validate(target.model_dump()) for target in remaining],
+            },
             expected_return=ValidatorConclusion,
         )
     except WorkflowOrchestrationError:

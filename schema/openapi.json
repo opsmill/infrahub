@@ -4072,6 +4072,14 @@
                         "title": "Graphql Enums",
                         "default": false
                     },
+                    "artifact_check_batch_size": {
+                        "type": "integer",
+                        "maximum": 8.0,
+                        "minimum": 1.0,
+                        "title": "Artifact Check Batch Size",
+                        "description": "Number of Proposed Change artifact targets per worker flow.",
+                        "default": 1
+                    },
                     "value_db_index": {
                         "type": "boolean",
                         "title": "Value Db Index",
