@@ -267,7 +267,7 @@ function LineageNames({ nodes, itemName, placeholder }: LineageNamesProps) {
   }
 
   return (
-    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground">
+    <span className="flex flex-col items-start gap-1 text-foreground">
       {nodes.nodes.map((node) => (
         <span key={node.id} className="inline-flex items-center gap-1">
           <NodeKindIcon node={node} />

@@ -66,7 +66,7 @@ export function MetadataFields({
   switch (variant) {
     case "row":
       return (
-        <div className="flex flex-col">
+        <div className="-mx-1 flex flex-col">
           {ownersInput}
           {sourcesInput}
         </div>

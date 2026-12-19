@@ -58,14 +58,16 @@ export function FieldMetadataSettings({
       >
         <FieldWithTriggerBeside trigger={triggerBesideField}>{children}</FieldWithTriggerBeside>
         <AriaDisclosurePanel>
-          <div className="mt-2 border-border border-t pt-1.5">
-            <MetadataFields
-              variant="row"
-              value={metadata}
-              onChange={setMetadata}
-              ownership={ownership}
-            />
-          </div>
+          {isExpanded && (
+            <div className="mt-2 border-border border-t pt-1.5">
+              <MetadataFields
+                variant="row"
+                value={metadata}
+                onChange={setMetadata}
+                ownership={ownership}
+              />
+            </div>
+          )}
         </AriaDisclosurePanel>
       </AriaDisclosure>
     </div>
@@ -122,7 +124,7 @@ export function FieldMetadataTrigger({
           <span
             aria-hidden
             className={classNames(
-              "pointer-events-none absolute right-0 bottom-0 -z-10 h-10 w-9 rounded-r-xl transition-colors duration-150 ease-out peer-aria-expanded:bg-border peer-data-hovered:bg-border/60",
+              "pointer-events-none absolute right-0 bottom-0 -z-10 h-10 w-9 rounded-r-xl transition-colors duration-150 ease-out peer-aria-expanded:bg-border peer-data-hovered:bg-content-strong",
               !isLocked && "peer-aria-expanded:peer-data-hovered:bg-border-strong"
             )}
           />

@@ -102,15 +102,24 @@ function DynamicFormField({ field, hasMetadata }: DynamicFormFieldProps) {
     />
   );
 
-  return (
-    <FieldMetadataSettings
-      fieldName={field.name}
-      ownership={ownership}
-      triggerBesideField={placement === "besideField" ? trigger : undefined}
-    >
-      <DynamicField {...fieldProps} endSlot={placement === "inPoolTabs" ? trigger : undefined} />
-    </FieldMetadataSettings>
-  );
+  switch (placement) {
+    case "besideField":
+      return (
+        <FieldMetadataSettings
+          fieldName={field.name}
+          ownership={ownership}
+          triggerBesideField={trigger}
+        >
+          <DynamicField {...fieldProps} />
+        </FieldMetadataSettings>
+      );
+    case "inPoolTabs":
+      return (
+        <FieldMetadataSettings fieldName={field.name} ownership={ownership}>
+          <DynamicField {...fieldProps} endSlot={trigger} />
+        </FieldMetadataSettings>
+      );
+  }
 }
 
 export const DynamicField = (props: DynamicFieldProps) => {
