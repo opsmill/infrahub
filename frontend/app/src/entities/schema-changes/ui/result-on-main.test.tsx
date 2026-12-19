@@ -1105,7 +1105,7 @@ describe("the result of the merge into the default branch", () => {
     await expect.element(band.getByText(/1 object not listed/)).toBeVisible();
   });
 
-  test("keeps the band when a later page of data validations fails, and offers to read it again in their section", async () => {
+  test("keeps the proposed change overview visible while more validations load and if they fail", async () => {
     // GIVEN
     const validationCount = 60;
     mockResult(
@@ -1122,15 +1122,27 @@ describe("the result of the merge into the default branch", () => {
         },
       })
     );
-    vi.mocked(getBeforeMergeDataValidationsFromApi).mockRejectedValue(
-      new Error("The server is unavailable")
+    let rejectPage!: (error: Error) => void;
+    vi.mocked(getBeforeMergeDataValidationsFromApi).mockReturnValueOnce(
+      new Promise<never>((_, reject) => {
+        rejectPage = reject;
+      })
     );
 
     // WHEN
-    const component = await renderBranchTab();
+    const component = await renderProposedChangeTab();
 
     // THEN
     const band = component.getByRole("region", { name: "Merge into main" });
+    await expect
+      .element(band.getByText("Reading the remaining merge check results…"))
+      .toBeVisible();
+    await expect
+      .element(band.getByRole("heading", { name: "Branch schema operations by outcome on main" }))
+      .toBeVisible();
+    await expect.element(band.getByText("From main", { exact: true })).toBeVisible();
+    await expect.element(band.getByText("From the branch", { exact: true })).toBeVisible();
+    rejectPage(new Error("The server is unavailable"));
     await expect
       .element(band.getByText("Could not read the whole check of the merge into main"))
       .toBeVisible();
@@ -1146,6 +1158,26 @@ describe("the result of the merge into the default branch", () => {
       .toBeVisible();
     await expect.element(band.getByRole("button", { name: "Check again" })).toBeVisible();
     expect(band.getByText("Merging into main passes").elements()).toHaveLength(0);
+    vi.mocked(getBeforeMergeDataValidationsFromApi).mockResolvedValue({
+      data: {
+        InfrahubSchemaChangeBeforeMergeResult: {
+          id: "before-merge-1",
+          data_validations: {
+            count: validationCount,
+            edges: Array.from({ length: 10 }, (_, i) => ({
+              node: generateBeforeMergeValidationWire({
+                id: `data-${50 + i}`,
+                position: 50 + i,
+                causes: [],
+              }),
+            })),
+          },
+        },
+      },
+    });
+    await band.getByRole("button", { name: "Try again" }).click();
+    await expect.element(band.getByText("Merging into main passes")).toBeVisible();
+    expect(resultApiMock).toHaveBeenCalledTimes(1);
   });
 
   test("counts the operations and migrations of the merge over one bar, and the schema changes of each step by status", async () => {

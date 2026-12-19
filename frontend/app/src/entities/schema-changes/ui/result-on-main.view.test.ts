@@ -105,10 +105,8 @@ describe("the words of a section of the bar of outcomes", () => {
   if (!step) throw new Error("The result has no step");
   const COUNT: MergeOutcomeCount = {
     outcome: "WOULD_FAIL",
-    operations: [
-      { step, position: 0 },
-      { step, position: 1 },
-    ],
+    operationCount: 2,
+    firstOperation: { step, position: 0 },
     migrationCount: 1,
     failedValidationCount: 3,
     stepCount: 2,

@@ -257,6 +257,44 @@ export function getOperationOnMain(step: BeforeMergeStep, position: number): Ope
     const cause = causes.find((item) => item.position === position);
     return cause ? [{ migration, cause: cause.cause }] : [];
   });
+  return operationResult(step, { leftOut, failedValidations, migrations });
+}
+
+type OperationEvidence = Omit<OperationOnMain, "state">;
+
+export function indexStepOperations(step: BeforeMergeStep) {
+  const evidence = new Map<number, OperationEvidence>();
+  function at(position: number): OperationEvidence {
+    const existing = evidence.get(position);
+    if (existing) return existing;
+    const entry: OperationEvidence = { leftOut: null, failedValidations: [], migrations: [] };
+    evidence.set(position, entry);
+    return entry;
+  }
+  for (const leftOut of step.left_out_operations) {
+    at(leftOut.operation.position).leftOut ??= leftOut;
+  }
+  for (const validation of step.validations.items) {
+    if (!isFailedValidation(validation)) continue;
+    for (const position of new Set(validation.cause_positions))
+      at(position).failedValidations.push(validation);
+  }
+  for (const { migration, causes } of step.migrations.items) {
+    const seen = new Set<number>();
+    for (const { position, cause } of causes) {
+      if (seen.has(position)) continue;
+      seen.add(position);
+      at(position).migrations.push({ migration, cause });
+    }
+  }
+  const empty: OperationEvidence = { leftOut: null, failedValidations: [], migrations: [] };
+  return (position: number) => operationResult(step, evidence.get(position) ?? empty);
+}
+
+function operationResult(
+  step: BeforeMergeStep,
+  { leftOut, failedValidations, migrations }: OperationEvidence
+): OperationOnMain {
   const state: OperationOnMainState = !isStepChecked(step)
     ? "NOT_CHECKED"
     : failedValidations.length > 0

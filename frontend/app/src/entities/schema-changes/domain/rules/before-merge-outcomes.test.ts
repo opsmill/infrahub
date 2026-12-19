@@ -18,7 +18,7 @@ function result(...args: Parameters<typeof generateBeforeMergeResultWire>) {
 
 function countsOf(outcomes: ReturnType<typeof countMergeOutcomes>) {
   return Object.fromEntries(
-    outcomes.counts.map(({ outcome, operations }) => [outcome, operations.length])
+    outcomes.counts.map(({ outcome, operationCount }) => [outcome, operationCount])
   );
 }
 
@@ -146,7 +146,7 @@ describe("countMergeOutcomes", () => {
     expect(byOutcome.NOT_CHECKED?.stepCount).toBe(2);
   });
 
-  test("lists the operations of an outcome in the order the merge applies them", () => {
+  test("targets the first operation of an outcome in merge order", () => {
     // GIVEN
     const operationCount = mainOperationCount;
 
@@ -155,11 +155,8 @@ describe("countMergeOutcomes", () => {
 
     // THEN
     const notChecked = outcomes.counts.find(({ outcome }) => outcome === "NOT_CHECKED");
-    expect(notChecked?.operations.map(({ step, position }) => [step.id, position])).toEqual([
-      ["step-2", 2],
-      ["step-4", 0],
-      ["step-4", 1],
-    ]);
+    expect(notChecked?.operationCount).toBe(3);
+    expect(notChecked?.firstOperation).toMatchObject({ step: { id: "step-2" }, position: 2 });
   });
 
   test("counts every operation of a refused step and of the steps after it as not checked", () => {
@@ -211,9 +208,9 @@ describe("countMergeOutcomes", () => {
 
     // THEN
     expect(outcomes.total).toBe(2);
-    expect(
-      outcomes.counts.flatMap(({ operations }) => operations.map(({ step }) => step.id))
-    ).not.toContain("step-2");
+    expect(outcomes.counts.map(({ firstOperation }) => firstOperation?.step.id)).not.toContain(
+      "step-2"
+    );
   });
 
   test("says when steps on a page the view did not read are left out of the counts", () => {

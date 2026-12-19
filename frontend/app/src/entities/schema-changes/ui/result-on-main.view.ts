@@ -213,7 +213,7 @@ export function getNotCheckedAfterText({ notCheckedAfter }: MergeStop): string |
 
 /** The name of a section of the bar of outcomes: its operations and their outcome on the default branch. */
 export function getSectionName(count: MergeOutcomeCount, main: string): string {
-  return `${pluralize(count.operations.length, "operation")} ${MERGE_OUTCOME_LABEL[count.outcome]} on ${main}`;
+  return `${pluralize(count.operationCount, "operation")} ${MERGE_OUTCOME_LABEL[count.outcome]} on ${main}`;
 }
 
 /** What a section of the bar of outcomes adds to its name: failed validations, migrations and schema changes. */

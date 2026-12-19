@@ -9,10 +9,8 @@ import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/b
 import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import { getRevisionOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rules/schema-change-history";
-import { useMergeIntoMain } from "@/entities/schema-changes/ui/hooks/use-merge-into-main";
 import { CalculationStage } from "@/entities/schema-changes/ui/impact-calculation";
 import { OutOfDateText } from "@/entities/schema-changes/ui/out-of-date-text";
-import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
 import {
   getRevisionOnMainText,
   OUT_OF_DATE_LOOK,
@@ -21,6 +19,8 @@ import {
 import { STATUS_TONE_TEXT } from "@/entities/schema-changes/ui/schema-change.view";
 import { useBranchReference } from "@/entities/schema-changes/ui/schema-change-history";
 import { SummaryRow } from "@/entities/schema-changes/ui/schema-change-summary-parts";
+
+import { useMergeCheck } from "./result-on-main";
 
 /** The stage of a running check, and whether the schema changed after the check; the band gives its time. */
 function CheckState({
@@ -48,11 +48,10 @@ function CheckState({
 
 /** A line of the summary of an applied revision: what the merge into the default branch would do with it. */
 export function OnMainSummaryRow({ change }: { change: SchemaChangeDetail }) {
-  const merge = useMergeIntoMain(change.branch);
-  const { data: result } = useGetBeforeMergeResult(
-    { branchName: change.branch },
-    { enabled: merge.state === "OPEN" }
-  );
+  const {
+    merge,
+    query: { data: result },
+  } = useMergeCheck();
   if (merge.state !== "OPEN" || result === undefined) return null;
 
   // Null for a revision that no merge takes, such as a staged one, which has its own impact.

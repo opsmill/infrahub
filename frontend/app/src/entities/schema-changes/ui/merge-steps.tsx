@@ -73,6 +73,7 @@ interface MergeStepProps {
   side: MergeStepSide;
   result?: BeforeMergeResult | null;
   checkStateLabel?: string;
+  loadingSteps?: boolean;
   action?: React.ReactNode;
 }
 
@@ -83,6 +84,7 @@ function MergeStep({
   side,
   result,
   checkStateLabel,
+  loadingSteps,
   action,
 }: MergeStepProps) {
   const summary =
@@ -95,7 +97,9 @@ function MergeStep({
     if (result.steps.items.length < result.steps.count) {
       return summary.total
         ? `At least ${formatNumberDisplay(summary.total)} ${plural(summary.total, "schema change")}`
-        : "Some steps could not be loaded";
+        : loadingSteps
+          ? "Loading remaining steps…"
+          : "Some steps could not be loaded";
     }
     if (result.refusals.length && !summary.total)
       return "Merge refused before this step was counted";
@@ -140,6 +144,7 @@ function MergeStep({
 interface MergeStepsProps {
   result?: BeforeMergeResult | null;
   checkStateLabel?: string;
+  loadingSteps?: boolean;
   mainBranchName: string;
   /** "this branch", or "the branch" where the view belongs to a proposed change. */
   here: string;
@@ -155,6 +160,7 @@ interface MergeStepsProps {
 export function MergeSteps({
   result,
   checkStateLabel,
+  loadingSteps,
   mainBranchName,
   here,
   onViewMainChanges,
@@ -170,6 +176,7 @@ export function MergeSteps({
         where={`On ${here}'s objects`}
         side="MAIN"
         checkStateLabel={checkStateLabel}
+        loadingSteps={loadingSteps}
         result={result}
         action={
           onViewMainChanges && (
@@ -191,6 +198,7 @@ export function MergeSteps({
         where={`On ${mainBranchName}'s objects`}
         side="BRANCH"
         checkStateLabel={checkStateLabel}
+        loadingSteps={loadingSteps}
         result={result}
       />
     </ol>

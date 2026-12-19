@@ -64,9 +64,9 @@ function useNarrowOutcomes(key: string) {
  * words shows its number, and its tooltip gives the rest.
  */
 export function MergeOutcomeBar({ counts, mainBranchName, onSelect }: MergeOutcomeBarProps) {
-  const shown = counts.filter(({ operations }) => operations.length > 0);
+  const shown = counts.filter(({ operationCount }) => operationCount > 0);
   const { list, narrow } = useNarrowOutcomes(
-    shown.map(({ outcome, operations }) => `${outcome}${operations.length}`).join()
+    shown.map(({ outcome, operationCount }) => `${outcome}${operationCount}`).join()
   );
 
   return (
@@ -79,7 +79,7 @@ export function MergeOutcomeBar({ counts, mainBranchName, onSelect }: MergeOutco
         const words = (
           <>
             <span className="font-semibold tabular-nums">
-              {formatNumberDisplay(count.operations.length)}
+              {formatNumberDisplay(count.operationCount)}
             </span>{" "}
             {MERGE_OUTCOME_LABEL[count.outcome]}
           </>
@@ -89,7 +89,7 @@ export function MergeOutcomeBar({ counts, mainBranchName, onSelect }: MergeOutco
             key={count.outcome}
             data-outcome={count.outcome}
             // A section is as wide as its share of the operations, a value that no class can hold.
-            style={{ flexGrow: count.operations.length, flexBasis: 0 }}
+            style={{ flexGrow: count.operationCount, flexBasis: 0 }}
             className="relative min-w-10"
           >
             <Tooltip
@@ -125,7 +125,7 @@ export function MergeOutcomeBar({ counts, mainBranchName, onSelect }: MergeOutco
                 >
                   {narrow.has(count.outcome) ? (
                     <span className="font-semibold tabular-nums">
-                      {formatNumberDisplay(count.operations.length)}
+                      {formatNumberDisplay(count.operationCount)}
                     </span>
                   ) : (
                     words

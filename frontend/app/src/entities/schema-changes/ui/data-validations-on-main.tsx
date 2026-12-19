@@ -122,7 +122,7 @@ export function DataValidationsOnMain({
       {nextPagesError && (
         <RetryNotice
           message={`Could not load every data validation of the check: ${nextPagesError.error.message}`}
-          isRetrying={false}
+          isRetrying={nextPagesError.isRetrying}
           onRetry={nextPagesError.retry}
           label="Try again"
           className="border-t-0 px-0"

@@ -16,7 +16,19 @@ export interface ResultOnMain {
   mainBranchName: string;
 }
 
-const ResultOnMainContext = React.createContext<ResultOnMain | null>(null);
+interface MergeCheckContextValue {
+  merge: ReturnType<typeof useMergeIntoMain>;
+  query: ReturnType<typeof useGetBeforeMergeResult>;
+  isShownWhenNotChecked: boolean;
+}
+
+const ResultOnMainContext = React.createContext<MergeCheckContextValue | null>(null);
+
+export function useMergeCheck() {
+  const value = React.use(ResultOnMainContext);
+  if (!value) throw new Error("Merge check requires ResultOnMainProvider");
+  return value;
+}
 
 interface ResultOnMainProviderProps {
   /** The branch whose merge was checked. */
@@ -35,19 +47,24 @@ export function ResultOnMainProvider({
   // A merged branch, like the default branch, has no merge left to check, so it shows no result.
   const merge = useMergeIntoMain(branchName);
   const isOpen = merge.state === "OPEN";
-  const { data: result } = useGetBeforeMergeResult({ branchName }, { enabled: isOpen });
+  const query = useGetBeforeMergeResult({ branchName }, { enabled: isOpen });
 
-  const value: ResultOnMain | null =
-    isOpen && result !== undefined && (result !== null || isShownWhenNotChecked)
-      ? { result, mainBranchName: merge.mainBranchName }
-      : null;
-
-  return <ResultOnMainContext value={value}>{children}</ResultOnMainContext>;
+  return (
+    <ResultOnMainContext value={{ merge, query, isShownWhenNotChecked }}>
+      {children}
+    </ResultOnMainContext>
+  );
 }
 
 /** The result of the merge into the default branch, or null when the view shows none. */
 export function useResultOnMain(): ResultOnMain | null {
-  return React.use(ResultOnMainContext);
+  const { merge, query, isShownWhenNotChecked } = useMergeCheck();
+  const result = query.data;
+  return merge.state === "OPEN" &&
+    result !== undefined &&
+    (result !== null || isShownWhenNotChecked)
+    ? { result, mainBranchName: merge.mainBranchName }
+    : null;
 }
 
 /** What the merge into the default branch would do with a revision of the branch, or null when the view shows nothing. */

@@ -24,6 +24,7 @@ import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-sch
 import {
   type ResultOnMain,
   ResultOnMainProvider,
+  useMergeCheck,
   useResultOnMain,
 } from "@/entities/schema-changes/ui/result-on-main";
 import { SchemaChangeDetails } from "@/entities/schema-changes/ui/schema-change-details";
@@ -45,7 +46,7 @@ interface SchemaChangesViewProps {
   scope?: SchemaChangeHistoryScope;
 }
 
-function getMainHistoryMessage({ mainBranchName, result }: ResultOnMain) {
+function getMainHistoryMessage({ mainBranchName, result }: ResultOnMain, loadingSteps: boolean) {
   if (!result) return `Check the merge to see which changes from ${mainBranchName} apply.`;
   if (result.status === SchemaChangeImpactStatus.RUNNING)
     return `Checking for changes from ${mainBranchName}…`;
@@ -55,6 +56,7 @@ function getMainHistoryMessage({ mainBranchName, result }: ResultOnMain) {
     return `Check again to see which changes from ${mainBranchName} apply now.`;
   if (result.refusals.length > 0)
     return `The merge was refused. No changes from ${mainBranchName} were confirmed.`;
+  if (loadingSteps) return `Loading changes from ${mainBranchName}…`;
   if (result.steps.items.length < result.steps.count)
     return "Could not load all steps from the merge check.";
   return `No changes from ${mainBranchName} to apply.`;
@@ -69,6 +71,7 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
   const { data, error, isPending, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = query;
   const changes = data ? getLoadedSchemaChanges(data.pages) : [];
   const resultOnMain = useResultOnMain();
+  const { query: mergeQuery } = useMergeCheck();
   const here = useBranchReference();
   const mainSteps =
     resultOnMain?.result?.status === SchemaChangeImpactStatus.DONE
@@ -144,7 +147,7 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
             )}
             {isMergeScope && resultOnMain && mainSteps.length === 0 && (
               <p className="px-4 py-2 text-foreground-muted text-sm">
-                {getMainHistoryMessage(resultOnMain)}
+                {getMainHistoryMessage(resultOnMain, mergeQuery.isLoadingSteps)}
               </p>
             )}
             {schemaChangeId && (

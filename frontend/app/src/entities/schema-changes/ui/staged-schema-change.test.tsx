@@ -236,7 +236,7 @@ describe("the staged schema change", () => {
     const history = component.getByRole("complementary", { name: `Schema changes of ${BRANCH}` });
     await expect.element(history.getByRole("button").first()).toMatchTextContent(/^Staged/);
     await expect
-      .element(component.getByRole("region").first().getByText("Staged", { exact: true }))
+      .element(component.getByRole("article").getByText("Staged", { exact: true }))
       .toBeVisible();
     await expect.element(component.getByText("Becomes 00004 if applied now")).toBeVisible();
     await expect.element(component.getByRole("link", { name: "00003" })).toBeVisible();

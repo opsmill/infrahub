@@ -3,6 +3,7 @@ import { queryOptions, skipToken, useQuery, useQueryClient } from "@tanstack/rea
 import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
 
 import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
+import { BeforeMergeResultReplacedError } from "@/entities/schema-changes/domain/model/before-merge-result-replaced-error";
 import { getNextPageOffsets } from "@/entities/schema-changes/domain/rules/pages";
 import {
   getBeforeMergeNextDataValidations,
@@ -49,12 +50,11 @@ export function getBeforeMergeResultQueryOptions({ branchName }: { branchName: s
 export interface BeforeMergeNextPagesError {
   error: Error;
   retry: () => void;
+  isRetrying: boolean;
 }
 
 /**
- * The result of the check of a merge with the items of every page. It shows once each set of later
- * pages is read or has failed; a set that failed keeps the items read so far and gives its error,
- * which the section of those items shows.
+ * The result of the check of a merge with the items of every page. Sections receive the first page while later pages load.
  */
 export function useGetBeforeMergeResult(
   { branchName }: { branchName: string },
@@ -119,30 +119,38 @@ export function useGetBeforeMergeResult(
     refetchInterval: getPollInterval(result),
   });
 
-  // Reading the result again also reads the newer result that replaced it.
-  const retry = () => {
-    queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.beforeMerge({ branchName }) });
-  };
-  const toPagesError = ({ error }: { error: Error | null }): BeforeMergeNextPagesError | null =>
-    error ? { error, retry } : null;
-  const isStepsSettled = stepOffsets.length === 0 || !!nextSteps.data || !!nextSteps.error;
-  const isValidationsSettled =
-    validationOffsets.length === 0 || !!nextValidations.data || !!nextValidations.error;
-
-  return {
-    data:
-      result && isStepsSettled && isValidationsSettled
-        ? ({
-            ...result,
-            steps: { ...result.steps, items: [...result.steps.items, ...(nextSteps.data ?? [])] },
-            data_validations: {
-              ...result.data_validations,
-              items: [...result.data_validations.items, ...(nextValidations.data ?? [])],
+  function toPagesError(
+    page: Pick<typeof nextSteps, "error" | "isFetching"> & { refetch: () => Promise<unknown> }
+  ): BeforeMergeNextPagesError | null {
+    if (!page.error) return null;
+    return {
+      error: page.error,
+      isRetrying: page.isFetching,
+      retry:
+        page.error instanceof BeforeMergeResultReplacedError
+          ? () => {
+              queryClient.invalidateQueries({
+                queryKey: schemaChangesQueryKeys.beforeMerge({ branchName }),
+              });
+            }
+          : () => {
+              page.refetch();
             },
-          } satisfies BeforeMergeResult)
-        : result === null
-          ? null
-          : undefined,
+    };
+  }
+  return {
+    isLoadingSteps: stepOffsets.length > 0 && nextSteps.isPending,
+    isLoadingValidations: validationOffsets.length > 0 && nextValidations.isPending,
+    data: result
+      ? ({
+          ...result,
+          steps: { ...result.steps, items: [...result.steps.items, ...(nextSteps.data ?? [])] },
+          data_validations: {
+            ...result.data_validations,
+            items: [...result.data_validations.items, ...(nextValidations.data ?? [])],
+          },
+        } satisfies BeforeMergeResult)
+      : result,
     error: query.error,
     refetch: query.refetch,
     nextStepsError: toPagesError(nextSteps),

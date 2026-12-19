@@ -6,7 +6,7 @@ import type {
 } from "@/entities/schema-changes/domain/model/before-merge-result";
 import type { SchemaChangeOperation } from "@/entities/schema-changes/domain/model/schema-change";
 import {
-  getOperationOnMain,
+  indexStepOperations,
   type OperationOnMain,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { getDataEffect } from "@/entities/schema-changes/domain/rules/staged-schema-change";
@@ -54,14 +54,23 @@ export interface MergeOutcomeOperation {
 
 export interface MergeOutcomeCount {
   outcome: MergeOutcome;
-  /** The operations with this outcome, in the order the merge applies them. */
-  operations: MergeOutcomeOperation[];
+  operationCount: number;
+  firstOperation: MergeOutcomeOperation | null;
   /** The migrations that these operations would start, each counted once. */
   migrationCount: number;
   /** The validations of these operations that failed or could not run, each counted once. */
   failedValidationCount: number;
   /** The schema changes that hold these operations. */
   stepCount: number;
+}
+
+interface OutcomeBucket {
+  outcome: MergeOutcome;
+  operationCount: number;
+  firstOperation: MergeOutcomeOperation | null;
+  migrationIds: Set<string>;
+  validationIds: Set<string>;
+  stepIds: Set<string>;
 }
 
 export interface MergeOutcomes {
@@ -85,13 +94,19 @@ export function countMergeOutcomes(
   result: BeforeMergeResult,
   getOperationCount: (step: BeforeMergeStep) => number | undefined
 ): MergeOutcomes {
-  const operations = new Map<MergeOutcome, MergeOutcomeOperation[]>(
-    MERGE_OUTCOMES.map((outcome) => [outcome, []])
+  const buckets = new Map(
+    MERGE_OUTCOMES.map((outcome): [MergeOutcome, OutcomeBucket] => [
+      outcome,
+      {
+        outcome,
+        operationCount: 0,
+        firstOperation: null,
+        migrationIds: new Set(),
+        validationIds: new Set(),
+        stepIds: new Set(),
+      },
+    ])
   );
-  const migrationIds = new Map<MergeOutcome, Set<string>>(
-    MERGE_OUTCOMES.map((outcome) => [outcome, new Set()])
-  );
-  const failedValidationIds = new Set<string>();
   let uncountedStepCount = 0;
 
   const branchSteps = result.steps.items.filter(
@@ -103,34 +118,40 @@ export function countMergeOutcomes(
       uncountedStepCount += 1;
       continue;
     }
+    const operationAt = indexStepOperations(step);
     for (let position = 0; position < count; position++) {
-      const onMain = getOperationOnMain(step, position);
+      const onMain = operationAt(position);
       const outcome = getOperationOutcome(onMain);
-      operations.get(outcome)?.push({ step, position });
+      const bucket = buckets.get(outcome);
+      if (!bucket) throw new Error(`Unknown merge outcome: ${outcome}`);
+      bucket.operationCount++;
+      bucket.firstOperation ??= { step, position };
+      bucket.stepIds.add(step.id);
       for (const { migration } of onMain.migrations) {
-        migrationIds.get(outcome)?.add(`${step.id}/${migration.id}`);
+        bucket.migrationIds.add(`${step.id}/${migration.id}`);
       }
       if (outcome !== "WOULD_FAIL") continue;
       for (const validation of onMain.failedValidations) {
-        failedValidationIds.add(`${step.id}/${validation.id}`);
+        bucket.validationIds.add(`${step.id}/${validation.id}`);
       }
     }
   }
 
-  const counts = MERGE_OUTCOMES.map((outcome): MergeOutcomeCount => {
-    const ofOutcome = operations.get(outcome) ?? [];
-    return {
-      outcome,
-      operations: ofOutcome,
-      migrationCount: migrationIds.get(outcome)?.size ?? 0,
-      failedValidationCount: outcome === "WOULD_FAIL" ? failedValidationIds.size : 0,
-      stepCount: new Set(ofOutcome.map(({ step }) => step.id)).size,
-    };
-  });
+  const counts = Array.from(
+    buckets.values(),
+    (bucket): MergeOutcomeCount => ({
+      outcome: bucket.outcome,
+      operationCount: bucket.operationCount,
+      firstOperation: bucket.firstOperation,
+      migrationCount: bucket.migrationIds.size,
+      failedValidationCount: bucket.validationIds.size,
+      stepCount: bucket.stepIds.size,
+    })
+  );
 
   return {
     counts,
-    total: counts.reduce((sum, { operations: ofOutcome }) => sum + ofOutcome.length, 0),
+    total: counts.reduce((sum, group) => sum + group.operationCount, 0),
     isPartial: result.steps.items.length < result.steps.count,
     uncountedStepCount,
   };
@@ -146,8 +167,9 @@ export function isStepResultIncomplete(step: BeforeMergeStep): boolean {
 /** Group the stored operations by what the merge would do on the other side, apart from those it leaves out. */
 export function groupMergeOperations(step: BeforeMergeStep, operations: SchemaChangeOperation[]) {
   const incomplete = isStepResultIncomplete(step);
+  const operationAt = indexStepOperations(step);
   const rows = operations.flatMap((operation) => {
-    const result = getOperationOnMain(step, operation.position);
+    const result = operationAt(operation.position);
     if (result.leftOut) return [];
     const outcome =
       incomplete && result.state === "PASSES" ? "DATA_NOT_COUNTED" : getOperationOutcome(result);
