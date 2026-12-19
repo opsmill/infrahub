@@ -113,6 +113,7 @@ STARTED_VALIDATORS: dict[str, int | None] = {
     "CoreDataValidator": 0,
     "CoreGeneratorValidator": 4,
     "CoreRepositoryValidator": 1,
+    "CoreSchemaValidator": 0,
     "CoreUserValidator": 2,
 }
 

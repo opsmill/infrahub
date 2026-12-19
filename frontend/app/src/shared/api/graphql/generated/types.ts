@@ -14166,6 +14166,430 @@ export type CoreResourcePoolUpdateInput = {
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
 };
 
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type CoreSchemaCheck = CoreCheck & CoreNode & {
+  __typename: 'CoreSchemaCheck';
+  /** Outcome of the check */
+  conclusion: Maybe<TextAttribute>;
+  /** Details of detected schema conflicts (required) */
+  conflicts: Maybe<JsonAttribute>;
+  /** Timestamp when the check was created */
+  created_at: Maybe<TextAttribute>;
+  display_label: Maybe<Scalars['String']['output']>;
+  /** Unique identifier for the enriched conflict */
+  enriched_conflict_id: Maybe<TextAttribute>;
+  /** Human friendly identifier */
+  hfid: Maybe<Array<Scalars['String']['output']>>;
+  /** Unique identifier */
+  id: Scalars['String']['output'];
+  /** Type of check being performed */
+  kind: Maybe<TextAttribute>;
+  label: Maybe<TextAttribute>;
+  member_of_groups: NestedPaginatedCoreGroup;
+  /** Detailed message about the check result */
+  message: Maybe<TextAttribute>;
+  name: Maybe<TextAttribute>;
+  /** Source that created this check */
+  origin: Maybe<TextAttribute>;
+  /** Severity level of any issues found */
+  severity: Maybe<TextAttribute>;
+  subscriber_of_groups: NestedPaginatedCoreGroup;
+  validator: NestedEdgedCoreValidator;
+};
+
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type CoreSchemaCheckMember_Of_GroupsArgs = {
+  description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  description__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  description__source__id?: InputMaybe<Scalars['ID']['input']>;
+  description__value?: InputMaybe<Scalars['String']['input']>;
+  description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  group_type__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  group_type__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__source__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__value?: InputMaybe<Scalars['String']['input']>;
+  group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  label__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  label__source__id?: InputMaybe<Scalars['ID']['input']>;
+  label__value?: InputMaybe<Scalars['String']['input']>;
+  label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  name__value?: InputMaybe<Scalars['String']['input']>;
+  name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+};
+
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type CoreSchemaCheckSubscriber_Of_GroupsArgs = {
+  description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  description__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  description__source__id?: InputMaybe<Scalars['ID']['input']>;
+  description__value?: InputMaybe<Scalars['String']['input']>;
+  description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  group_type__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  group_type__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__source__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__value?: InputMaybe<Scalars['String']['input']>;
+  group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  label__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  label__source__id?: InputMaybe<Scalars['ID']['input']>;
+  label__value?: InputMaybe<Scalars['String']['input']>;
+  label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  name__value?: InputMaybe<Scalars['String']['input']>;
+  name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+};
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type CoreSchemaCheckCreate = {
+  __typename: 'CoreSchemaCheckCreate';
+  object: Maybe<CoreSchemaCheck>;
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type CoreSchemaCheckCreateInput = {
+  /** Outcome of the check */
+  conclusion?: InputMaybe<TextAttributeCreate>;
+  /** Details of detected schema conflicts */
+  conflicts?: InputMaybe<JsonAttributeCreate>;
+  /** Timestamp when the check was created */
+  created_at?: InputMaybe<TextAttributeCreate>;
+  /** Unique identifier for the enriched conflict */
+  enriched_conflict_id?: InputMaybe<TextAttributeCreate>;
+  id?: InputMaybe<Scalars['String']['input']>;
+  /** Type of check being performed */
+  kind?: InputMaybe<TextAttributeCreate>;
+  label?: InputMaybe<TextAttributeCreate>;
+  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Detailed message about the check result */
+  message?: InputMaybe<TextAttributeCreate>;
+  name?: InputMaybe<TextAttributeCreate>;
+  /** Source that created this check */
+  origin?: InputMaybe<TextAttributeCreate>;
+  /** Severity level of any issues found */
+  severity?: InputMaybe<TextAttributeCreate>;
+  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  validator?: InputMaybe<RelatedNodeInput>;
+};
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type CoreSchemaCheckDelete = {
+  __typename: 'CoreSchemaCheckDelete';
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type CoreSchemaCheckUpdate = {
+  __typename: 'CoreSchemaCheckUpdate';
+  object: Maybe<CoreSchemaCheck>;
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type CoreSchemaCheckUpdateInput = {
+  /** Outcome of the check */
+  conclusion?: InputMaybe<TextAttributeUpdate>;
+  /** Details of detected schema conflicts */
+  conflicts?: InputMaybe<JsonAttributeUpdate>;
+  /** Timestamp when the check was created */
+  created_at?: InputMaybe<TextAttributeUpdate>;
+  /** Unique identifier for the enriched conflict */
+  enriched_conflict_id?: InputMaybe<TextAttributeUpdate>;
+  hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  id?: InputMaybe<Scalars['String']['input']>;
+  /** Type of check being performed */
+  kind?: InputMaybe<TextAttributeUpdate>;
+  label?: InputMaybe<TextAttributeUpdate>;
+  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Detailed message about the check result */
+  message?: InputMaybe<TextAttributeUpdate>;
+  name?: InputMaybe<TextAttributeUpdate>;
+  /** Source that created this check */
+  origin?: InputMaybe<TextAttributeUpdate>;
+  /** Severity level of any issues found */
+  severity?: InputMaybe<TextAttributeUpdate>;
+  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  validator?: InputMaybe<RelatedNodeInput>;
+};
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type CoreSchemaCheckUpsert = {
+  __typename: 'CoreSchemaCheckUpsert';
+  object: Maybe<CoreSchemaCheck>;
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type CoreSchemaCheckUpsertInput = {
+  /** Outcome of the check */
+  conclusion?: InputMaybe<TextAttributeUpdate>;
+  /** Details of detected schema conflicts */
+  conflicts?: InputMaybe<JsonAttributeUpdate>;
+  /** Timestamp when the check was created */
+  created_at?: InputMaybe<TextAttributeUpdate>;
+  /** Unique identifier for the enriched conflict */
+  enriched_conflict_id?: InputMaybe<TextAttributeUpdate>;
+  hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  id?: InputMaybe<Scalars['String']['input']>;
+  /** Type of check being performed */
+  kind?: InputMaybe<TextAttributeUpdate>;
+  label?: InputMaybe<TextAttributeUpdate>;
+  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Detailed message about the check result */
+  message?: InputMaybe<TextAttributeUpdate>;
+  name?: InputMaybe<TextAttributeUpdate>;
+  /** Source that created this check */
+  origin?: InputMaybe<TextAttributeUpdate>;
+  /** Severity level of any issues found */
+  severity?: InputMaybe<TextAttributeUpdate>;
+  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  validator?: InputMaybe<RelatedNodeInput>;
+};
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type CoreSchemaValidator = CoreNode & CoreValidator & {
+  __typename: 'CoreSchemaValidator';
+  checks: NestedPaginatedCoreCheck;
+  /** Timestamp when the validator finished */
+  completed_at: Maybe<TextAttribute>;
+  /** Final outcome of the validation */
+  conclusion: Maybe<TextAttribute>;
+  display_label: Maybe<Scalars['String']['output']>;
+  /** Human friendly identifier */
+  hfid: Maybe<Array<Scalars['String']['output']>>;
+  /** Unique identifier */
+  id: Scalars['String']['output'];
+  label: Maybe<TextAttribute>;
+  member_of_groups: NestedPaginatedCoreGroup;
+  proposed_change: NestedEdgedCoreProposedChange;
+  /** Timestamp when the validator started */
+  started_at: Maybe<TextAttribute>;
+  /** Current execution state of the validator */
+  state: Maybe<TextAttribute>;
+  subscriber_of_groups: NestedPaginatedCoreGroup;
+};
+
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type CoreSchemaValidatorChecksArgs = {
+  conclusion__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  conclusion__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  conclusion__source__id?: InputMaybe<Scalars['ID']['input']>;
+  conclusion__value?: InputMaybe<Scalars['String']['input']>;
+  conclusion__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  created_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  created_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  created_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  created_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  created_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  failed_first?: InputMaybe<Scalars['Boolean']['input']>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  kind__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  kind__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  kind__source__id?: InputMaybe<Scalars['ID']['input']>;
+  kind__value?: InputMaybe<Scalars['String']['input']>;
+  kind__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  label__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  label__source__id?: InputMaybe<Scalars['ID']['input']>;
+  label__value?: InputMaybe<Scalars['String']['input']>;
+  label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  message__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  message__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  message__source__id?: InputMaybe<Scalars['ID']['input']>;
+  message__value?: InputMaybe<Scalars['String']['input']>;
+  message__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  name__value?: InputMaybe<Scalars['String']['input']>;
+  name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+  origin__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  origin__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  origin__source__id?: InputMaybe<Scalars['ID']['input']>;
+  origin__value?: InputMaybe<Scalars['String']['input']>;
+  origin__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  severity__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  severity__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  severity__source__id?: InputMaybe<Scalars['ID']['input']>;
+  severity__value?: InputMaybe<Scalars['String']['input']>;
+  severity__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+};
+
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type CoreSchemaValidatorMember_Of_GroupsArgs = {
+  description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  description__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  description__source__id?: InputMaybe<Scalars['ID']['input']>;
+  description__value?: InputMaybe<Scalars['String']['input']>;
+  description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  group_type__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  group_type__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__source__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__value?: InputMaybe<Scalars['String']['input']>;
+  group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  label__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  label__source__id?: InputMaybe<Scalars['ID']['input']>;
+  label__value?: InputMaybe<Scalars['String']['input']>;
+  label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  name__value?: InputMaybe<Scalars['String']['input']>;
+  name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+};
+
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type CoreSchemaValidatorSubscriber_Of_GroupsArgs = {
+  description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  description__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  description__source__id?: InputMaybe<Scalars['ID']['input']>;
+  description__value?: InputMaybe<Scalars['String']['input']>;
+  description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  group_type__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  group_type__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__source__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__value?: InputMaybe<Scalars['String']['input']>;
+  group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  label__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  label__source__id?: InputMaybe<Scalars['ID']['input']>;
+  label__value?: InputMaybe<Scalars['String']['input']>;
+  label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  name__value?: InputMaybe<Scalars['String']['input']>;
+  name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+};
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type CoreSchemaValidatorCreate = {
+  __typename: 'CoreSchemaValidatorCreate';
+  object: Maybe<CoreSchemaValidator>;
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type CoreSchemaValidatorCreateInput = {
+  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Timestamp when the validator finished */
+  completed_at?: InputMaybe<TextAttributeCreate>;
+  /** Final outcome of the validation */
+  conclusion?: InputMaybe<TextAttributeCreate>;
+  id?: InputMaybe<Scalars['String']['input']>;
+  label?: InputMaybe<TextAttributeCreate>;
+  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  proposed_change?: InputMaybe<RelatedNodeInput>;
+  /** Timestamp when the validator started */
+  started_at?: InputMaybe<TextAttributeCreate>;
+  /** Current execution state of the validator */
+  state?: InputMaybe<TextAttributeCreate>;
+  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+};
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type CoreSchemaValidatorDelete = {
+  __typename: 'CoreSchemaValidatorDelete';
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type CoreSchemaValidatorUpdate = {
+  __typename: 'CoreSchemaValidatorUpdate';
+  object: Maybe<CoreSchemaValidator>;
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type CoreSchemaValidatorUpdateInput = {
+  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Timestamp when the validator finished */
+  completed_at?: InputMaybe<TextAttributeUpdate>;
+  /** Final outcome of the validation */
+  conclusion?: InputMaybe<TextAttributeUpdate>;
+  hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  id?: InputMaybe<Scalars['String']['input']>;
+  label?: InputMaybe<TextAttributeUpdate>;
+  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  proposed_change?: InputMaybe<RelatedNodeInput>;
+  /** Timestamp when the validator started */
+  started_at?: InputMaybe<TextAttributeUpdate>;
+  /** Current execution state of the validator */
+  state?: InputMaybe<TextAttributeUpdate>;
+  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+};
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type CoreSchemaValidatorUpsert = {
+  __typename: 'CoreSchemaValidatorUpsert';
+  object: Maybe<CoreSchemaValidator>;
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type CoreSchemaValidatorUpsertInput = {
+  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Timestamp when the validator finished */
+  completed_at?: InputMaybe<TextAttributeUpdate>;
+  /** Final outcome of the validation */
+  conclusion?: InputMaybe<TextAttributeUpdate>;
+  hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  id?: InputMaybe<Scalars['String']['input']>;
+  label?: InputMaybe<TextAttributeUpdate>;
+  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  proposed_change?: InputMaybe<RelatedNodeInput>;
+  /** Timestamp when the validator started */
+  started_at?: InputMaybe<TextAttributeUpdate>;
+  /** Current execution state of the validator */
+  state?: InputMaybe<TextAttributeUpdate>;
+  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+};
+
 /** A standard check */
 export type CoreStandardCheck = CoreCheck & CoreNode & {
   __typename: 'CoreStandardCheck';
@@ -17439,6 +17863,20 @@ export type EdgedCoreResourcePool = {
   node_metadata: Maybe<InfrahubNodeMetadata>;
 };
 
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type EdgedCoreSchemaCheck = {
+  __typename: 'EdgedCoreSchemaCheck';
+  node: Maybe<CoreSchemaCheck>;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
+};
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type EdgedCoreSchemaValidator = {
+  __typename: 'EdgedCoreSchemaValidator';
+  node: Maybe<CoreSchemaValidator>;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
+};
+
 /** A standard check */
 export type EdgedCoreStandardCheck = {
   __typename: 'EdgedCoreStandardCheck';
@@ -20286,6 +20724,22 @@ export type Mutation = {
   CoreRepositoryValidatorUpsert: Maybe<CoreRepositoryValidatorUpsert>;
   /** The resource manager contains pools of resources to allow for automatic assignments. */
   CoreResourcePoolUpdate: Maybe<CoreResourcePoolUpdate>;
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+  CoreSchemaCheckCreate: Maybe<CoreSchemaCheckCreate>;
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+  CoreSchemaCheckDelete: Maybe<CoreSchemaCheckDelete>;
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+  CoreSchemaCheckUpdate: Maybe<CoreSchemaCheckUpdate>;
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+  CoreSchemaCheckUpsert: Maybe<CoreSchemaCheckUpsert>;
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+  CoreSchemaValidatorCreate: Maybe<CoreSchemaValidatorCreate>;
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+  CoreSchemaValidatorDelete: Maybe<CoreSchemaValidatorDelete>;
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+  CoreSchemaValidatorUpdate: Maybe<CoreSchemaValidatorUpdate>;
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+  CoreSchemaValidatorUpsert: Maybe<CoreSchemaValidatorUpsert>;
   /** A standard check */
   CoreStandardCheckCreate: Maybe<CoreStandardCheckCreate>;
   /** A standard check */
@@ -21769,6 +22223,54 @@ export type MutationCoreResourcePoolUpdateArgs = {
 };
 
 
+export type MutationCoreSchemaCheckCreateArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: CoreSchemaCheckCreateInput;
+};
+
+
+export type MutationCoreSchemaCheckDeleteArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: DeleteInput;
+};
+
+
+export type MutationCoreSchemaCheckUpdateArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: CoreSchemaCheckUpdateInput;
+};
+
+
+export type MutationCoreSchemaCheckUpsertArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: CoreSchemaCheckUpsertInput;
+};
+
+
+export type MutationCoreSchemaValidatorCreateArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: CoreSchemaValidatorCreateInput;
+};
+
+
+export type MutationCoreSchemaValidatorDeleteArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: DeleteInput;
+};
+
+
+export type MutationCoreSchemaValidatorUpdateArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: CoreSchemaValidatorUpdateInput;
+};
+
+
+export type MutationCoreSchemaValidatorUpsertArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: CoreSchemaValidatorUpsertInput;
+};
+
+
 export type MutationCoreStandardCheckCreateArgs = {
   context?: InputMaybe<ContextInput>;
   data: CoreStandardCheckCreateInput;
@@ -22908,6 +23410,24 @@ export type NestedEdgedCoreResourcePool = {
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
 
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type NestedEdgedCoreSchemaCheck = {
+  __typename: 'NestedEdgedCoreSchemaCheck';
+  node: Maybe<CoreSchemaCheck>;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
+  properties: Maybe<RelationshipProperty>;
+  relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+};
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type NestedEdgedCoreSchemaValidator = {
+  __typename: 'NestedEdgedCoreSchemaValidator';
+  node: Maybe<CoreSchemaValidator>;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
+  properties: Maybe<RelationshipProperty>;
+  relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+};
+
 /** A standard check */
 export type NestedEdgedCoreStandardCheck = {
   __typename: 'NestedEdgedCoreStandardCheck';
@@ -23671,6 +24191,22 @@ export type NestedPaginatedCoreResourcePool = {
   __typename: 'NestedPaginatedCoreResourcePool';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreResourcePool>>;
+};
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type NestedPaginatedCoreSchemaCheck = {
+  __typename: 'NestedPaginatedCoreSchemaCheck';
+  count: Scalars['Int']['output'];
+  edges: Array<NestedEdgedCoreSchemaCheck>;
+  permissions: PaginatedObjectPermission;
+};
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type NestedPaginatedCoreSchemaValidator = {
+  __typename: 'NestedPaginatedCoreSchemaValidator';
+  count: Scalars['Int']['output'];
+  edges: Array<NestedEdgedCoreSchemaValidator>;
+  permissions: PaginatedObjectPermission;
 };
 
 /** A standard check */
@@ -24716,6 +25252,22 @@ export type PaginatedCoreResourcePool = {
   __typename: 'PaginatedCoreResourcePool';
   count: Scalars['Int']['output'];
   edges: Array<EdgedCoreResourcePool>;
+  permissions: PaginatedObjectPermission;
+};
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type PaginatedCoreSchemaCheck = {
+  __typename: 'PaginatedCoreSchemaCheck';
+  count: Scalars['Int']['output'];
+  edges: Array<EdgedCoreSchemaCheck>;
+  permissions: PaginatedObjectPermission;
+};
+
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
+export type PaginatedCoreSchemaValidator = {
+  __typename: 'PaginatedCoreSchemaValidator';
+  count: Scalars['Int']['output'];
+  edges: Array<EdgedCoreSchemaValidator>;
   permissions: PaginatedObjectPermission;
 };
 
@@ -26274,6 +26826,8 @@ export type Query = {
   CoreRepositoryGroup: PaginatedCoreRepositoryGroup;
   CoreRepositoryValidator: PaginatedCoreRepositoryValidator;
   CoreResourcePool: PaginatedCoreResourcePool;
+  CoreSchemaCheck: PaginatedCoreSchemaCheck;
+  CoreSchemaValidator: PaginatedCoreSchemaValidator;
   CoreStandardCheck: PaginatedCoreStandardCheck;
   CoreStandardGroup: PaginatedCoreStandardGroup;
   CoreStandardWebhook: PaginatedCoreStandardWebhook;
@@ -36292,6 +36846,317 @@ export type QueryCoreResourcePoolArgs = {
   offset?: InputMaybe<Scalars['Int']['input']>;
   order?: InputMaybe<OrderInput>;
   partial_match?: InputMaybe<Scalars['Boolean']['input']>;
+  subscriber_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  subscriber_of_groups__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__group_type__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  subscriber_of_groups__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  subscriber_of_groups__label__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__name__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+};
+
+
+export type QueryCoreSchemaCheckArgs = {
+  any__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  any__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  any__source__id?: InputMaybe<Scalars['ID']['input']>;
+  any__value?: InputMaybe<Scalars['String']['input']>;
+  any__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  conclusion__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  conclusion__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  conclusion__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  conclusion__source__id?: InputMaybe<Scalars['ID']['input']>;
+  conclusion__value?: InputMaybe<Scalars['String']['input']>;
+  conclusion__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  conflicts__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  conflicts__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  conflicts__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  conflicts__source__id?: InputMaybe<Scalars['ID']['input']>;
+  conflicts__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  conflicts__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  created_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  created_at__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  created_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  created_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  created_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  created_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  enriched_conflict_id__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  enriched_conflict_id__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  enriched_conflict_id__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  enriched_conflict_id__source__id?: InputMaybe<Scalars['ID']['input']>;
+  enriched_conflict_id__value?: InputMaybe<Scalars['String']['input']>;
+  enriched_conflict_id__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  kind__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  kind__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  kind__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  kind__source__id?: InputMaybe<Scalars['ID']['input']>;
+  kind__value?: InputMaybe<Scalars['String']['input']>;
+  kind__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  label__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  label__source__id?: InputMaybe<Scalars['ID']['input']>;
+  label__value?: InputMaybe<Scalars['String']['input']>;
+  label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  member_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  member_of_groups__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__group_type__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  member_of_groups__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  member_of_groups__label__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__name__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  message__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  message__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  message__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  message__source__id?: InputMaybe<Scalars['ID']['input']>;
+  message__value?: InputMaybe<Scalars['String']['input']>;
+  message__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  name__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  name__value?: InputMaybe<Scalars['String']['input']>;
+  name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  node_metadata__created_at?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__created_at__after?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
+  node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__updated_by__id?: InputMaybe<Scalars['ID']['input']>;
+  node_metadata__updated_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+  origin__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  origin__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  origin__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  origin__source__id?: InputMaybe<Scalars['ID']['input']>;
+  origin__value?: InputMaybe<Scalars['String']['input']>;
+  origin__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  partial_match?: InputMaybe<Scalars['Boolean']['input']>;
+  severity__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  severity__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  severity__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  severity__source__id?: InputMaybe<Scalars['ID']['input']>;
+  severity__value?: InputMaybe<Scalars['String']['input']>;
+  severity__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  subscriber_of_groups__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__group_type__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  subscriber_of_groups__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  subscriber_of_groups__label__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__name__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  validator__completed_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  validator__completed_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  validator__completed_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  validator__completed_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  validator__completed_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  validator__conclusion__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  validator__conclusion__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  validator__conclusion__source__id?: InputMaybe<Scalars['ID']['input']>;
+  validator__conclusion__value?: InputMaybe<Scalars['String']['input']>;
+  validator__conclusion__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  validator__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  validator__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  validator__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  validator__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  validator__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  validator__label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  validator__label__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  validator__label__source__id?: InputMaybe<Scalars['ID']['input']>;
+  validator__label__value?: InputMaybe<Scalars['String']['input']>;
+  validator__label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  validator__started_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  validator__started_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  validator__started_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  validator__started_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  validator__started_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  validator__state__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  validator__state__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  validator__state__source__id?: InputMaybe<Scalars['ID']['input']>;
+  validator__state__value?: InputMaybe<Scalars['String']['input']>;
+  validator__state__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+};
+
+
+export type QueryCoreSchemaValidatorArgs = {
+  any__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  any__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  any__source__id?: InputMaybe<Scalars['ID']['input']>;
+  any__value?: InputMaybe<Scalars['String']['input']>;
+  any__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__conclusion__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__conclusion__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__conclusion__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__conclusion__value?: InputMaybe<Scalars['String']['input']>;
+  checks__conclusion__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__created_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__created_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__created_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__created_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  checks__created_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  checks__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  checks__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  checks__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__kind__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__kind__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__kind__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__kind__value?: InputMaybe<Scalars['String']['input']>;
+  checks__kind__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__label__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__label__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__label__value?: InputMaybe<Scalars['String']['input']>;
+  checks__label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__message__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__message__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__message__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__message__value?: InputMaybe<Scalars['String']['input']>;
+  checks__message__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__name__value?: InputMaybe<Scalars['String']['input']>;
+  checks__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__origin__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__origin__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__origin__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__origin__value?: InputMaybe<Scalars['String']['input']>;
+  checks__origin__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__severity__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__severity__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__severity__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__severity__value?: InputMaybe<Scalars['String']['input']>;
+  checks__severity__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  completed_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  completed_at__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  completed_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  completed_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  completed_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  completed_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  conclusion__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  conclusion__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  conclusion__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  conclusion__source__id?: InputMaybe<Scalars['ID']['input']>;
+  conclusion__value?: InputMaybe<Scalars['String']['input']>;
+  conclusion__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  label__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  label__source__id?: InputMaybe<Scalars['ID']['input']>;
+  label__value?: InputMaybe<Scalars['String']['input']>;
+  label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  member_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  member_of_groups__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__group_type__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  member_of_groups__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  member_of_groups__label__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__name__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  node_metadata__created_at?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__created_at__after?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
+  node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__updated_by__id?: InputMaybe<Scalars['ID']['input']>;
+  node_metadata__updated_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+  partial_match?: InputMaybe<Scalars['Boolean']['input']>;
+  proposed_change__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  proposed_change__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  proposed_change__description__source__id?: InputMaybe<Scalars['ID']['input']>;
+  proposed_change__description__value?: InputMaybe<Scalars['String']['input']>;
+  proposed_change__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  proposed_change__destination_branch__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  proposed_change__destination_branch__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  proposed_change__destination_branch__source__id?: InputMaybe<Scalars['ID']['input']>;
+  proposed_change__destination_branch__value?: InputMaybe<Scalars['String']['input']>;
+  proposed_change__destination_branch__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  proposed_change__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  proposed_change__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  proposed_change__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  proposed_change__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  proposed_change__is_draft__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  proposed_change__is_draft__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  proposed_change__is_draft__source__id?: InputMaybe<Scalars['ID']['input']>;
+  proposed_change__is_draft__value?: InputMaybe<Scalars['Boolean']['input']>;
+  proposed_change__is_draft__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
+  proposed_change__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  proposed_change__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  proposed_change__name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  proposed_change__name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  proposed_change__name__value?: InputMaybe<Scalars['String']['input']>;
+  proposed_change__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  proposed_change__source_branch__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  proposed_change__source_branch__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  proposed_change__source_branch__source__id?: InputMaybe<Scalars['ID']['input']>;
+  proposed_change__source_branch__value?: InputMaybe<Scalars['String']['input']>;
+  proposed_change__source_branch__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  proposed_change__state__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  proposed_change__state__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  proposed_change__state__source__id?: InputMaybe<Scalars['ID']['input']>;
+  proposed_change__state__value?: InputMaybe<Scalars['String']['input']>;
+  proposed_change__state__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  proposed_change__total_comments__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  proposed_change__total_comments__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  proposed_change__total_comments__source__id?: InputMaybe<Scalars['ID']['input']>;
+  proposed_change__total_comments__value?: InputMaybe<Scalars['BigInt']['input']>;
+  proposed_change__total_comments__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  started_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  started_at__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  started_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  started_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  started_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  started_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  state__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  state__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  state__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  state__source__id?: InputMaybe<Scalars['ID']['input']>;
+  state__value?: InputMaybe<Scalars['String']['input']>;
+  state__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   subscriber_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
   subscriber_of_groups__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   subscriber_of_groups__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;

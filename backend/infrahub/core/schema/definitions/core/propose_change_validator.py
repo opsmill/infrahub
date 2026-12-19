@@ -133,6 +133,18 @@ core_user_validator = NodeSchema(
     ],
 )
 
+core_schema_validator = NodeSchema(
+    name="SchemaValidator",
+    namespace="Core",
+    description="Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.",
+    include_in_menu=False,
+    label="Schema Validator",
+    display_label="label__value",
+    generate_profile=False,
+    inherit_from=[InfrahubKind.VALIDATOR],
+    branch=BranchSupportType.AGNOSTIC,
+)
+
 core_artifact_validator = NodeSchema(
     name="ArtifactValidator",
     namespace="Core",
@@ -267,6 +279,27 @@ core_standard_check = NodeSchema(
     inherit_from=[InfrahubKind.CHECK],
     generate_profile=False,
     branch=BranchSupportType.AGNOSTIC,
+)
+
+core_schema_check = NodeSchema(
+    name="SchemaCheck",
+    namespace="Core",
+    description="Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.",
+    include_in_menu=False,
+    label="Schema Check",
+    display_label="label__value",
+    inherit_from=[InfrahubKind.CHECK],
+    generate_profile=False,
+    branch=BranchSupportType.AGNOSTIC,
+    attributes=[
+        Attr(name="conflicts", kind="JSON", description="Details of detected schema conflicts"),
+        Attr(
+            name="enriched_conflict_id",
+            kind="Text",
+            description="Unique identifier for the enriched conflict",
+            optional=True,
+        ),
+    ],
 )
 
 core_file_check = NodeSchema(

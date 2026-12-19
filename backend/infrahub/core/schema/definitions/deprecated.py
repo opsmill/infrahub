@@ -3,10 +3,6 @@ from typing import Any
 from infrahub.core.constants import HashableModelState
 
 deprecated_models: dict[str, Any] = {
-    "nodes": [
-        {"name": "SchemaCheck", "namespace": "Core", "state": HashableModelState.ABSENT},
-        {"name": "SchemaValidator", "namespace": "Core", "state": HashableModelState.ABSENT},
-    ],
     "generics": [
         {
             "name": "Source",
@@ -26,5 +22,5 @@ deprecated_models: dict[str, Any] = {
                 {"name": "description", "kind": "Text", "state": HashableModelState.ABSENT},
             ],
         },
-    ],
+    ]
 }

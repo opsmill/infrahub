@@ -724,6 +724,36 @@ describe("CI Pipeline tab", () => {
       .toBeVisible();
   });
 
+  test("omits deprecated schema validators from System checks", async () => {
+    // GIVEN
+    const data = generateOtherValidator("CoreDataValidator", { display_label: "Data Integrity" });
+    vi.mocked(getValidatorsFromApi).mockResolvedValue({
+      data: {
+        CoreValidator: {
+          edges: [
+            { node: data },
+            {
+              node: {
+                ...data,
+                id: "schema-validator",
+                __typename: "CoreSchemaValidator",
+                display_label: "Schema Integrity",
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    // WHEN
+    const component = await renderChecks();
+
+    // THEN
+    const systemChecks = component.getByRole("region", { name: "System checks" });
+    await expect.element(systemChecks.getByText("Data Integrity")).toBeVisible();
+    expect(systemChecks.getByText("Schema Integrity").query()).toBeNull();
+  });
+
   test("lists a validator of a type this page does not know under System checks, without actions", async () => {
     // GIVEN
     const future = {

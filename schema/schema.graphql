@@ -6663,6 +6663,307 @@ input CoreResourcePoolUpdateInput {
   subscriber_of_groups: [RelatedNodeInput]
 }
 
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type CoreSchemaCheck implements CoreCheck & CoreNode {
+  """Outcome of the check"""
+  conclusion: TextAttribute
+  """Details of detected schema conflicts (required)"""
+  conflicts: JSONAttribute
+  """Timestamp when the check was created"""
+  created_at: TextAttribute
+  display_label: String
+  """Unique identifier for the enriched conflict"""
+  enriched_conflict_id: TextAttribute
+  """Human friendly identifier"""
+  hfid: [String!]
+  """Unique identifier"""
+  id: String!
+  """Type of check being performed"""
+  kind: TextAttribute
+  label: TextAttribute
+  member_of_groups(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], group_type__is_protected: Boolean, group_type__owner__id: ID, group_type__source__id: ID, group_type__value: String, group_type__values: [String], ids: [ID], isnull: Boolean, label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput): NestedPaginatedCoreGroup!
+  """Detailed message about the check result"""
+  message: TextAttribute
+  name: TextAttribute
+  """Source that created this check"""
+  origin: TextAttribute
+  """Severity level of any issues found"""
+  severity: TextAttribute
+  subscriber_of_groups(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], group_type__is_protected: Boolean, group_type__owner__id: ID, group_type__source__id: ID, group_type__value: String, group_type__values: [String], ids: [ID], isnull: Boolean, label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput): NestedPaginatedCoreGroup!
+  validator: NestedEdgedCoreValidator!
+}
+
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type CoreSchemaCheckCreate {
+  object: CoreSchemaCheck
+  ok: Boolean
+}
+
+input CoreSchemaCheckCreateInput {
+  """Outcome of the check"""
+  conclusion: TextAttributeCreate
+  """Details of detected schema conflicts"""
+  conflicts: JSONAttributeCreate
+  """Timestamp when the check was created"""
+  created_at: TextAttributeCreate
+  """Unique identifier for the enriched conflict"""
+  enriched_conflict_id: TextAttributeCreate
+  id: String
+  """Type of check being performed"""
+  kind: TextAttributeCreate
+  label: TextAttributeCreate
+  member_of_groups: [RelatedNodeInput]
+  """Detailed message about the check result"""
+  message: TextAttributeCreate
+  name: TextAttributeCreate
+  """Source that created this check"""
+  origin: TextAttributeCreate
+  """Severity level of any issues found"""
+  severity: TextAttributeCreate
+  subscriber_of_groups: [RelatedNodeInput]
+  validator: RelatedNodeInput
+}
+
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type CoreSchemaCheckDelete {
+  ok: Boolean
+}
+
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type CoreSchemaCheckUpdate {
+  object: CoreSchemaCheck
+  ok: Boolean
+}
+
+input CoreSchemaCheckUpdateInput {
+  """Outcome of the check"""
+  conclusion: TextAttributeUpdate
+  """Details of detected schema conflicts"""
+  conflicts: JSONAttributeUpdate
+  """Timestamp when the check was created"""
+  created_at: TextAttributeUpdate
+  """Unique identifier for the enriched conflict"""
+  enriched_conflict_id: TextAttributeUpdate
+  hfid: [String]
+  id: String
+  """Type of check being performed"""
+  kind: TextAttributeUpdate
+  label: TextAttributeUpdate
+  member_of_groups: [RelatedNodeInput]
+  """Detailed message about the check result"""
+  message: TextAttributeUpdate
+  name: TextAttributeUpdate
+  """Source that created this check"""
+  origin: TextAttributeUpdate
+  """Severity level of any issues found"""
+  severity: TextAttributeUpdate
+  subscriber_of_groups: [RelatedNodeInput]
+  validator: RelatedNodeInput
+}
+
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type CoreSchemaCheckUpsert {
+  object: CoreSchemaCheck
+  ok: Boolean
+}
+
+input CoreSchemaCheckUpsertInput {
+  """Outcome of the check"""
+  conclusion: TextAttributeUpdate
+  """Details of detected schema conflicts"""
+  conflicts: JSONAttributeUpdate
+  """Timestamp when the check was created"""
+  created_at: TextAttributeUpdate
+  """Unique identifier for the enriched conflict"""
+  enriched_conflict_id: TextAttributeUpdate
+  hfid: [String]
+  id: String
+  """Type of check being performed"""
+  kind: TextAttributeUpdate
+  label: TextAttributeUpdate
+  member_of_groups: [RelatedNodeInput]
+  """Detailed message about the check result"""
+  message: TextAttributeUpdate
+  name: TextAttributeUpdate
+  """Source that created this check"""
+  origin: TextAttributeUpdate
+  """Severity level of any issues found"""
+  severity: TextAttributeUpdate
+  subscriber_of_groups: [RelatedNodeInput]
+  validator: RelatedNodeInput
+}
+
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type CoreSchemaValidator implements CoreNode & CoreValidator {
+  checks(
+    conclusion__is_protected: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    created_at__is_protected: Boolean
+    created_at__owner__id: ID
+    created_at__source__id: ID
+    created_at__value: DateTime
+    created_at__values: [DateTime]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    """
+    Place failed checks first, preserving ID order within failed and other checks. Cannot be combined with an explicit order.
+    """
+    failed_first: Boolean = false
+    ids: [ID]
+    isnull: Boolean
+    kind__is_protected: Boolean
+    kind__owner__id: ID
+    kind__source__id: ID
+    kind__value: String
+    kind__values: [String]
+    label__is_protected: Boolean
+    label__owner__id: ID
+    label__source__id: ID
+    label__value: String
+    label__values: [String]
+    limit: Int
+    message__is_protected: Boolean
+    message__owner__id: ID
+    message__source__id: ID
+    message__value: String
+    message__values: [String]
+    name__is_protected: Boolean
+    name__owner__id: ID
+    name__source__id: ID
+    name__value: String
+    name__values: [String]
+    offset: Int
+    order: OrderInput
+    origin__is_protected: Boolean
+    origin__owner__id: ID
+    origin__source__id: ID
+    origin__value: String
+    origin__values: [String]
+    severity__is_protected: Boolean
+    severity__owner__id: ID
+    severity__source__id: ID
+    severity__value: String
+    severity__values: [String]
+  ): NestedPaginatedCoreCheck!
+  """Timestamp when the validator finished"""
+  completed_at: TextAttribute
+  """Final outcome of the validation"""
+  conclusion: TextAttribute
+  display_label: String
+  """Human friendly identifier"""
+  hfid: [String!]
+  """Unique identifier"""
+  id: String!
+  label: TextAttribute
+  member_of_groups(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], group_type__is_protected: Boolean, group_type__owner__id: ID, group_type__source__id: ID, group_type__value: String, group_type__values: [String], ids: [ID], isnull: Boolean, label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput): NestedPaginatedCoreGroup!
+  proposed_change: NestedEdgedCoreProposedChange!
+  """Timestamp when the validator started"""
+  started_at: TextAttribute
+  """Current execution state of the validator"""
+  state: TextAttribute
+  subscriber_of_groups(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], group_type__is_protected: Boolean, group_type__owner__id: ID, group_type__source__id: ID, group_type__value: String, group_type__values: [String], ids: [ID], isnull: Boolean, label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput): NestedPaginatedCoreGroup!
+}
+
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type CoreSchemaValidatorCreate {
+  object: CoreSchemaValidator
+  ok: Boolean
+}
+
+input CoreSchemaValidatorCreateInput {
+  checks: [RelatedNodeInput]
+  """Timestamp when the validator finished"""
+  completed_at: TextAttributeCreate
+  """Final outcome of the validation"""
+  conclusion: TextAttributeCreate
+  id: String
+  label: TextAttributeCreate
+  member_of_groups: [RelatedNodeInput]
+  proposed_change: RelatedNodeInput
+  """Timestamp when the validator started"""
+  started_at: TextAttributeCreate
+  """Current execution state of the validator"""
+  state: TextAttributeCreate
+  subscriber_of_groups: [RelatedNodeInput]
+}
+
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type CoreSchemaValidatorDelete {
+  ok: Boolean
+}
+
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type CoreSchemaValidatorUpdate {
+  object: CoreSchemaValidator
+  ok: Boolean
+}
+
+input CoreSchemaValidatorUpdateInput {
+  checks: [RelatedNodeInput]
+  """Timestamp when the validator finished"""
+  completed_at: TextAttributeUpdate
+  """Final outcome of the validation"""
+  conclusion: TextAttributeUpdate
+  hfid: [String]
+  id: String
+  label: TextAttributeUpdate
+  member_of_groups: [RelatedNodeInput]
+  proposed_change: RelatedNodeInput
+  """Timestamp when the validator started"""
+  started_at: TextAttributeUpdate
+  """Current execution state of the validator"""
+  state: TextAttributeUpdate
+  subscriber_of_groups: [RelatedNodeInput]
+}
+
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type CoreSchemaValidatorUpsert {
+  object: CoreSchemaValidator
+  ok: Boolean
+}
+
+input CoreSchemaValidatorUpsertInput {
+  checks: [RelatedNodeInput]
+  """Timestamp when the validator finished"""
+  completed_at: TextAttributeUpdate
+  """Final outcome of the validation"""
+  conclusion: TextAttributeUpdate
+  hfid: [String]
+  id: String
+  label: TextAttributeUpdate
+  member_of_groups: [RelatedNodeInput]
+  proposed_change: RelatedNodeInput
+  """Timestamp when the validator started"""
+  started_at: TextAttributeUpdate
+  """Current execution state of the validator"""
+  state: TextAttributeUpdate
+  subscriber_of_groups: [RelatedNodeInput]
+}
+
 """A standard check"""
 type CoreStandardCheck implements CoreCheck & CoreNode {
   """Outcome of the check"""
@@ -8572,6 +8873,22 @@ The resource manager contains pools of resources to allow for automatic assignme
 """
 type EdgedCoreResourcePool {
   node: CoreResourcePool
+  node_metadata: InfrahubNodeMetadata
+}
+
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type EdgedCoreSchemaCheck {
+  node: CoreSchemaCheck
+  node_metadata: InfrahubNodeMetadata
+}
+
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type EdgedCoreSchemaValidator {
+  node: CoreSchemaValidator
   node_metadata: InfrahubNodeMetadata
 }
 
@@ -10772,6 +11089,38 @@ type Mutation {
   The resource manager contains pools of resources to allow for automatic assignments.
   """
   CoreResourcePoolUpdate(context: ContextInput, data: CoreResourcePoolUpdateInput!): CoreResourcePoolUpdate
+  """
+  Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+  """
+  CoreSchemaCheckCreate(context: ContextInput, data: CoreSchemaCheckCreateInput!): CoreSchemaCheckCreate
+  """
+  Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+  """
+  CoreSchemaCheckDelete(context: ContextInput, data: DeleteInput!): CoreSchemaCheckDelete
+  """
+  Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+  """
+  CoreSchemaCheckUpdate(context: ContextInput, data: CoreSchemaCheckUpdateInput!): CoreSchemaCheckUpdate
+  """
+  Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+  """
+  CoreSchemaCheckUpsert(context: ContextInput, data: CoreSchemaCheckUpsertInput!): CoreSchemaCheckUpsert
+  """
+  Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+  """
+  CoreSchemaValidatorCreate(context: ContextInput, data: CoreSchemaValidatorCreateInput!): CoreSchemaValidatorCreate
+  """
+  Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+  """
+  CoreSchemaValidatorDelete(context: ContextInput, data: DeleteInput!): CoreSchemaValidatorDelete
+  """
+  Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+  """
+  CoreSchemaValidatorUpdate(context: ContextInput, data: CoreSchemaValidatorUpdateInput!): CoreSchemaValidatorUpdate
+  """
+  Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+  """
+  CoreSchemaValidatorUpsert(context: ContextInput, data: CoreSchemaValidatorUpsertInput!): CoreSchemaValidatorUpsert
   """A standard check"""
   CoreStandardCheckCreate(context: ContextInput, data: CoreStandardCheckCreateInput!): CoreStandardCheckCreate
   """A standard check"""
@@ -11565,6 +11914,26 @@ type NestedEdgedCoreResourcePool {
   relationship_metadata: InfrahubRelationshipMetadata
 }
 
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type NestedEdgedCoreSchemaCheck {
+  node: CoreSchemaCheck
+  node_metadata: InfrahubNodeMetadata
+  properties: RelationshipProperty
+  relationship_metadata: InfrahubRelationshipMetadata
+}
+
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type NestedEdgedCoreSchemaValidator {
+  node: CoreSchemaValidator
+  node_metadata: InfrahubNodeMetadata
+  properties: RelationshipProperty
+  relationship_metadata: InfrahubRelationshipMetadata
+}
+
 """A standard check"""
 type NestedEdgedCoreStandardCheck {
   node: CoreStandardCheck
@@ -12265,6 +12634,24 @@ The resource manager contains pools of resources to allow for automatic assignme
 type NestedPaginatedCoreResourcePool {
   count: Int!
   edges: [NestedEdgedCoreResourcePool!]
+}
+
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type NestedPaginatedCoreSchemaCheck {
+  count: Int!
+  edges: [NestedEdgedCoreSchemaCheck!]!
+  permissions: PaginatedObjectPermission!
+}
+
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type NestedPaginatedCoreSchemaValidator {
+  count: Int!
+  edges: [NestedEdgedCoreSchemaValidator!]!
+  permissions: PaginatedObjectPermission!
 }
 
 """A standard check"""
@@ -13284,6 +13671,24 @@ The resource manager contains pools of resources to allow for automatic assignme
 type PaginatedCoreResourcePool {
   count: Int!
   edges: [EdgedCoreResourcePool!]!
+  permissions: PaginatedObjectPermission!
+}
+
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type PaginatedCoreSchemaCheck {
+  count: Int!
+  edges: [EdgedCoreSchemaCheck!]!
+  permissions: PaginatedObjectPermission!
+}
+
+"""
+Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks.
+"""
+type PaginatedCoreSchemaValidator {
+  count: Int!
+  edges: [EdgedCoreSchemaValidator!]!
   permissions: PaginatedObjectPermission!
 }
 
@@ -24783,6 +25188,333 @@ type Query {
     subscriber_of_groups__name__value: String
     subscriber_of_groups__name__values: [String]
   ): PaginatedCoreResourcePool!
+  CoreSchemaCheck(
+    any__is_protected: Boolean
+    any__owner__id: ID
+    any__source__id: ID
+    any__value: String
+    any__values: [String]
+    conclusion__is_protected: Boolean
+    conclusion__isnull: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    conflicts__is_protected: Boolean
+    conflicts__isnull: Boolean
+    conflicts__owner__id: ID
+    conflicts__source__id: ID
+    conflicts__value: GenericScalar
+    conflicts__values: [GenericScalar]
+    created_at__is_protected: Boolean
+    created_at__isnull: Boolean
+    created_at__owner__id: ID
+    created_at__source__id: ID
+    created_at__value: DateTime
+    created_at__values: [DateTime]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    enriched_conflict_id__is_protected: Boolean
+    enriched_conflict_id__isnull: Boolean
+    enriched_conflict_id__owner__id: ID
+    enriched_conflict_id__source__id: ID
+    enriched_conflict_id__value: String
+    enriched_conflict_id__values: [String]
+    ids: [ID]
+    kind__is_protected: Boolean
+    kind__isnull: Boolean
+    kind__owner__id: ID
+    kind__source__id: ID
+    kind__value: String
+    kind__values: [String]
+    label__is_protected: Boolean
+    label__isnull: Boolean
+    label__owner__id: ID
+    label__source__id: ID
+    label__value: String
+    label__values: [String]
+    limit: Int
+    member_of_groups__description__value: String
+    member_of_groups__description__values: [String]
+    member_of_groups__display_label__isnull: Boolean
+    member_of_groups__display_label__value: String
+    member_of_groups__display_label__values: [String]
+    member_of_groups__group_type__value: String
+    member_of_groups__group_type__values: [String]
+    member_of_groups__ids: [ID]
+    member_of_groups__isnull: Boolean
+    member_of_groups__label__value: String
+    member_of_groups__label__values: [String]
+    member_of_groups__name__value: String
+    member_of_groups__name__values: [String]
+    message__is_protected: Boolean
+    message__isnull: Boolean
+    message__owner__id: ID
+    message__source__id: ID
+    message__value: String
+    message__values: [String]
+    name__is_protected: Boolean
+    name__isnull: Boolean
+    name__owner__id: ID
+    name__source__id: ID
+    name__value: String
+    name__values: [String]
+    """Filter by exact creation timestamp"""
+    node_metadata__created_at: DateTime
+    """Filter for objects created after this timestamp"""
+    node_metadata__created_at__after: DateTime
+    """Filter for objects created before this timestamp"""
+    node_metadata__created_at__before: DateTime
+    """Filter by exact creator account UUID"""
+    node_metadata__created_by__id: ID
+    """Filter by list of creator account UUIDs"""
+    node_metadata__created_by__ids: [ID]
+    """Filter by exact update timestamp"""
+    node_metadata__updated_at: DateTime
+    """Filter for objects updated after this timestamp"""
+    node_metadata__updated_at__after: DateTime
+    """Filter for objects updated before this timestamp"""
+    node_metadata__updated_at__before: DateTime
+    """Filter by exact updater account UUID"""
+    node_metadata__updated_by__id: ID
+    """Filter by list of updater account UUIDs"""
+    node_metadata__updated_by__ids: [ID]
+    offset: Int
+    order: OrderInput
+    origin__is_protected: Boolean
+    origin__isnull: Boolean
+    origin__owner__id: ID
+    origin__source__id: ID
+    origin__value: String
+    origin__values: [String]
+    partial_match: Boolean
+    severity__is_protected: Boolean
+    severity__isnull: Boolean
+    severity__owner__id: ID
+    severity__source__id: ID
+    severity__value: String
+    severity__values: [String]
+    subscriber_of_groups__description__value: String
+    subscriber_of_groups__description__values: [String]
+    subscriber_of_groups__display_label__isnull: Boolean
+    subscriber_of_groups__display_label__value: String
+    subscriber_of_groups__display_label__values: [String]
+    subscriber_of_groups__group_type__value: String
+    subscriber_of_groups__group_type__values: [String]
+    subscriber_of_groups__ids: [ID]
+    subscriber_of_groups__isnull: Boolean
+    subscriber_of_groups__label__value: String
+    subscriber_of_groups__label__values: [String]
+    subscriber_of_groups__name__value: String
+    subscriber_of_groups__name__values: [String]
+    validator__completed_at__is_protected: Boolean
+    validator__completed_at__owner__id: ID
+    validator__completed_at__source__id: ID
+    validator__completed_at__value: DateTime
+    validator__completed_at__values: [DateTime]
+    validator__conclusion__is_protected: Boolean
+    validator__conclusion__owner__id: ID
+    validator__conclusion__source__id: ID
+    validator__conclusion__value: String
+    validator__conclusion__values: [String]
+    validator__display_label__isnull: Boolean
+    validator__display_label__value: String
+    validator__display_label__values: [String]
+    validator__ids: [ID]
+    validator__isnull: Boolean
+    validator__label__is_protected: Boolean
+    validator__label__owner__id: ID
+    validator__label__source__id: ID
+    validator__label__value: String
+    validator__label__values: [String]
+    validator__started_at__is_protected: Boolean
+    validator__started_at__owner__id: ID
+    validator__started_at__source__id: ID
+    validator__started_at__value: DateTime
+    validator__started_at__values: [DateTime]
+    validator__state__is_protected: Boolean
+    validator__state__owner__id: ID
+    validator__state__source__id: ID
+    validator__state__value: String
+    validator__state__values: [String]
+  ): PaginatedCoreSchemaCheck!
+  CoreSchemaValidator(
+    any__is_protected: Boolean
+    any__owner__id: ID
+    any__source__id: ID
+    any__value: String
+    any__values: [String]
+    checks__conclusion__is_protected: Boolean
+    checks__conclusion__owner__id: ID
+    checks__conclusion__source__id: ID
+    checks__conclusion__value: String
+    checks__conclusion__values: [String]
+    checks__created_at__is_protected: Boolean
+    checks__created_at__owner__id: ID
+    checks__created_at__source__id: ID
+    checks__created_at__value: DateTime
+    checks__created_at__values: [DateTime]
+    checks__display_label__isnull: Boolean
+    checks__display_label__value: String
+    checks__display_label__values: [String]
+    checks__ids: [ID]
+    checks__isnull: Boolean
+    checks__kind__is_protected: Boolean
+    checks__kind__owner__id: ID
+    checks__kind__source__id: ID
+    checks__kind__value: String
+    checks__kind__values: [String]
+    checks__label__is_protected: Boolean
+    checks__label__owner__id: ID
+    checks__label__source__id: ID
+    checks__label__value: String
+    checks__label__values: [String]
+    checks__message__is_protected: Boolean
+    checks__message__owner__id: ID
+    checks__message__source__id: ID
+    checks__message__value: String
+    checks__message__values: [String]
+    checks__name__is_protected: Boolean
+    checks__name__owner__id: ID
+    checks__name__source__id: ID
+    checks__name__value: String
+    checks__name__values: [String]
+    checks__origin__is_protected: Boolean
+    checks__origin__owner__id: ID
+    checks__origin__source__id: ID
+    checks__origin__value: String
+    checks__origin__values: [String]
+    checks__severity__is_protected: Boolean
+    checks__severity__owner__id: ID
+    checks__severity__source__id: ID
+    checks__severity__value: String
+    checks__severity__values: [String]
+    completed_at__is_protected: Boolean
+    completed_at__isnull: Boolean
+    completed_at__owner__id: ID
+    completed_at__source__id: ID
+    completed_at__value: DateTime
+    completed_at__values: [DateTime]
+    conclusion__is_protected: Boolean
+    conclusion__isnull: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    ids: [ID]
+    label__is_protected: Boolean
+    label__isnull: Boolean
+    label__owner__id: ID
+    label__source__id: ID
+    label__value: String
+    label__values: [String]
+    limit: Int
+    member_of_groups__description__value: String
+    member_of_groups__description__values: [String]
+    member_of_groups__display_label__isnull: Boolean
+    member_of_groups__display_label__value: String
+    member_of_groups__display_label__values: [String]
+    member_of_groups__group_type__value: String
+    member_of_groups__group_type__values: [String]
+    member_of_groups__ids: [ID]
+    member_of_groups__isnull: Boolean
+    member_of_groups__label__value: String
+    member_of_groups__label__values: [String]
+    member_of_groups__name__value: String
+    member_of_groups__name__values: [String]
+    """Filter by exact creation timestamp"""
+    node_metadata__created_at: DateTime
+    """Filter for objects created after this timestamp"""
+    node_metadata__created_at__after: DateTime
+    """Filter for objects created before this timestamp"""
+    node_metadata__created_at__before: DateTime
+    """Filter by exact creator account UUID"""
+    node_metadata__created_by__id: ID
+    """Filter by list of creator account UUIDs"""
+    node_metadata__created_by__ids: [ID]
+    """Filter by exact update timestamp"""
+    node_metadata__updated_at: DateTime
+    """Filter for objects updated after this timestamp"""
+    node_metadata__updated_at__after: DateTime
+    """Filter for objects updated before this timestamp"""
+    node_metadata__updated_at__before: DateTime
+    """Filter by exact updater account UUID"""
+    node_metadata__updated_by__id: ID
+    """Filter by list of updater account UUIDs"""
+    node_metadata__updated_by__ids: [ID]
+    offset: Int
+    order: OrderInput
+    partial_match: Boolean
+    proposed_change__description__is_protected: Boolean
+    proposed_change__description__owner__id: ID
+    proposed_change__description__source__id: ID
+    proposed_change__description__value: String
+    proposed_change__description__values: [String]
+    proposed_change__destination_branch__is_protected: Boolean
+    proposed_change__destination_branch__owner__id: ID
+    proposed_change__destination_branch__source__id: ID
+    proposed_change__destination_branch__value: String
+    proposed_change__destination_branch__values: [String]
+    proposed_change__display_label__isnull: Boolean
+    proposed_change__display_label__value: String
+    proposed_change__display_label__values: [String]
+    proposed_change__ids: [ID]
+    proposed_change__is_draft__is_protected: Boolean
+    proposed_change__is_draft__owner__id: ID
+    proposed_change__is_draft__source__id: ID
+    proposed_change__is_draft__value: Boolean
+    proposed_change__is_draft__values: [Boolean]
+    proposed_change__isnull: Boolean
+    proposed_change__name__is_protected: Boolean
+    proposed_change__name__owner__id: ID
+    proposed_change__name__source__id: ID
+    proposed_change__name__value: String
+    proposed_change__name__values: [String]
+    proposed_change__source_branch__is_protected: Boolean
+    proposed_change__source_branch__owner__id: ID
+    proposed_change__source_branch__source__id: ID
+    proposed_change__source_branch__value: String
+    proposed_change__source_branch__values: [String]
+    proposed_change__state__is_protected: Boolean
+    proposed_change__state__owner__id: ID
+    proposed_change__state__source__id: ID
+    proposed_change__state__value: String
+    proposed_change__state__values: [String]
+    proposed_change__total_comments__is_protected: Boolean
+    proposed_change__total_comments__owner__id: ID
+    proposed_change__total_comments__source__id: ID
+    proposed_change__total_comments__value: BigInt
+    proposed_change__total_comments__values: [BigInt]
+    started_at__is_protected: Boolean
+    started_at__isnull: Boolean
+    started_at__owner__id: ID
+    started_at__source__id: ID
+    started_at__value: DateTime
+    started_at__values: [DateTime]
+    state__is_protected: Boolean
+    state__isnull: Boolean
+    state__owner__id: ID
+    state__source__id: ID
+    state__value: String
+    state__values: [String]
+    subscriber_of_groups__description__value: String
+    subscriber_of_groups__description__values: [String]
+    subscriber_of_groups__display_label__isnull: Boolean
+    subscriber_of_groups__display_label__value: String
+    subscriber_of_groups__display_label__values: [String]
+    subscriber_of_groups__group_type__value: String
+    subscriber_of_groups__group_type__values: [String]
+    subscriber_of_groups__ids: [ID]
+    subscriber_of_groups__isnull: Boolean
+    subscriber_of_groups__label__value: String
+    subscriber_of_groups__label__values: [String]
+    subscriber_of_groups__name__value: String
+    subscriber_of_groups__name__values: [String]
+  ): PaginatedCoreSchemaValidator!
   CoreStandardCheck(
     any__is_protected: Boolean
     any__owner__id: ID

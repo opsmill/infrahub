@@ -597,6 +597,15 @@ class CoreRepositoryValidator(CoreValidator):
     repository: RelationshipManager[CoreGenericRepository]
 
 
+class CoreSchemaCheck(CoreCheck):
+    conflicts: JSONAttribute
+    enriched_conflict_id: StringOptional
+
+
+class CoreSchemaValidator(CoreValidator):
+    pass
+
+
 class CoreStandardCheck(CoreCheck):
     pass
 

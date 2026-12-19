@@ -28,6 +28,8 @@ DEVICE = kind_with(
 )
 RESULT_QUERY = """
 query {
+  CoreSchemaValidator { count }
+  CoreSchemaCheck { count }
   InfrahubSchemaChangeBeforeMergeResult {
     status refusals
     steps {
@@ -68,6 +70,8 @@ class TestBeforeMergeResult(TestInfrahubApp):
         )
         await change.save()
         response = await client.execute_graphql(query=RESULT_QUERY, branch_name=branch.name)
+        assert response["CoreSchemaValidator"] == {"count": 0}
+        assert response["CoreSchemaCheck"] == {"count": 0}
         result = response["InfrahubSchemaChangeBeforeMergeResult"]
         assert result["status"] == "DONE"
         assert result["refusals"] == []
@@ -96,4 +100,8 @@ class TestBeforeMergeResult(TestInfrahubApp):
             "Cause: the change of 'optional' on the attribute 'serial' of 'DcimDevice'.\n"
             "Fix the objects that fail these validations, and merge again."
         )
+        after_merge = await client.execute_graphql(
+            query="{ CoreSchemaValidator { count } CoreSchemaCheck { count } }", branch_name=branch.name
+        )
+        assert after_merge == {"CoreSchemaValidator": {"count": 0}, "CoreSchemaCheck": {"count": 0}}
         await verify_graph(db=db, kinds=["DcimDevice"])

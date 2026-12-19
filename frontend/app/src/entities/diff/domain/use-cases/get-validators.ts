@@ -8,7 +8,10 @@ export const getValidators = async ({ proposedChangeId }: GetValidatorsParams) =
 
   if (error) throw error;
 
-  return data.CoreValidator.edges.map((edge) => edge.node).filter(hasId);
+  return data.CoreValidator.edges
+    .map((edge) => edge.node)
+    .filter(hasId)
+    .filter((validator) => validator.__typename !== "CoreSchemaValidator");
 };
 
 type GetValidatorsResult = Awaited<ReturnType<typeof getValidators>>;
