@@ -1,5 +1,7 @@
-import type { BeforeMergeDataFailingNodesResponse } from "@/entities/schema-changes/api/get-before-merge-data-failing-nodes-from-api";
-import type { BeforeMergeFailingNodesResponse } from "@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api";
+import type {
+  BeforeMergeDataFailingNodesResponse,
+  BeforeMergeFailingNodesResponse,
+} from "@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api";
 import type { BeforeMergeResultResponse } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
 import type { BeforeMergeStepsResponse } from "@/entities/schema-changes/api/get-before-merge-steps-from-api";
 

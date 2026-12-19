@@ -5,54 +5,17 @@ import { Icon } from "@/shared/components/display/icon";
 import { RetryNotice } from "@/shared/components/errors/retry-notice";
 import { classNames } from "@/shared/utils/common";
 import { pluralize } from "@/shared/utils/string";
-import { getOffset } from "@/shared/utils/table-pagination";
 
-import type {
-  BeforeMergeResult,
-  BeforeMergeValidation,
-} from "@/entities/schema-changes/domain/model/before-merge-result";
+import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
 import { getFailedDataValidations } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { Explanation } from "@/entities/schema-changes/ui/explanation";
 import { PagedFailingObjects } from "@/entities/schema-changes/ui/paged-failing-objects";
-import { useGetBeforeMergeDataFailingNodes } from "@/entities/schema-changes/ui/queries/get-before-merge-data-failing-nodes.query";
 import type { BeforeMergeNextPagesError } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
-import { SCHEMA_CHANGE_FAILING_NODES_LIMIT } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import {
   getMigrationLabel,
   getStatusLook,
   STATUS_TONE_TEXT,
 } from "@/entities/schema-changes/ui/schema-change.view";
-
-function DataFailingObjects({
-  branchName,
-  resultId,
-  validation,
-}: {
-  branchName: string;
-  resultId: string;
-  validation: BeforeMergeValidation;
-}) {
-  const [page, setPage] = React.useState(1);
-  const laterPage = useGetBeforeMergeDataFailingNodes(
-    {
-      branchName,
-      resultId,
-      validationPosition: validation.position,
-      offset: getOffset(page, SCHEMA_CHANGE_FAILING_NODES_LIMIT),
-    },
-    { enabled: page > 1 }
-  );
-
-  return (
-    <PagedFailingObjects
-      label={`Pages of the objects that fail ${validation.path}`}
-      firstPage={validation.failing_nodes}
-      laterPage={laterPage}
-      page={page}
-      onPageChange={setPage}
-    />
-  );
-}
 
 interface DataValidationsOnMainProps {
   result: BeforeMergeResult;
@@ -145,7 +108,9 @@ export function DataValidationsOnMain({
               </p>
               {validation.error && <p className="text-danger text-sm">{validation.error}</p>}
               {validation.failing_nodes.total > 0 && (
-                <DataFailingObjects
+                <PagedFailingObjects
+                  source={{ kind: "data" }}
+                  label={`Pages of the objects that fail ${validation.path}`}
                   branchName={branchName}
                   resultId={result.id}
                   validation={validation}

@@ -1,3 +1,4 @@
+import type { GetBeforeMergeFailingNodesParams } from "@/entities/schema-changes/domain/use-cases/get-before-merge-failing-nodes";
 export interface SchemaChangeListKeyParams {
   branchName: string;
   limit: number;
@@ -40,18 +41,7 @@ export interface BeforeMergeNextPagesKeyParams extends BeforeMergeKeyParams {
   offsets: number[];
 }
 
-export interface BeforeMergeFailingNodesKeyParams extends BeforeMergeKeyParams {
-  resultId: string;
-  stepPosition: number;
-  validationPosition: number;
-  offset: number;
-}
-
-export interface BeforeMergeDataFailingNodesKeyParams extends BeforeMergeKeyParams {
-  resultId: string;
-  validationPosition: number;
-  offset: number;
-}
+export type BeforeMergeFailingNodesKeyParams = Omit<GetBeforeMergeFailingNodesParams, "limit">;
 
 export interface OperationCountsKeyParams {
   branchName: string;
@@ -79,10 +69,11 @@ export const schemaChangesQueryKeys = {
   mergeApplication: (params: BeforeMergeKeyParams) =>
     [...schemaChangesQueryKeys.all, "merge-application", params] as const,
 
-  beforeMergeFailingNodes: ({ branchName, ...page }: BeforeMergeFailingNodesKeyParams) =>
+  beforeMergeFailingNodes: ({
+    branchName,
+    ...page
+  }: Omit<BeforeMergeFailingNodesKeyParams, "offset">) =>
     [...schemaChangesQueryKeys.beforeMerge({ branchName }), "failing-nodes", page] as const,
-  beforeMergeDataFailingNodes: ({ branchName, ...page }: BeforeMergeDataFailingNodesKeyParams) =>
-    [...schemaChangesQueryKeys.beforeMerge({ branchName }), "data-failing-nodes", page] as const,
   applyProgress: ({ stepId, ...params }: ApplyProgressKeyParams) =>
     [...schemaChangesQueryKeys.schemaChange(params), "apply-progress", { stepId }] as const,
   operationCounts: (params: OperationCountsKeyParams) =>

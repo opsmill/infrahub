@@ -1,20 +1,12 @@
-import React from "react";
-
 import { CountBadge } from "@/shared/components/display/count-badge";
 import { pluralize } from "@/shared/utils/string";
-import { getOffset } from "@/shared/utils/table-pagination";
 
-import type {
-  BeforeMergeStep,
-  BeforeMergeValidation,
-} from "@/entities/schema-changes/domain/model/before-merge-result";
+import type { BeforeMergeStep } from "@/entities/schema-changes/domain/model/before-merge-result";
 import type { SchemaChangeOperation } from "@/entities/schema-changes/domain/model/schema-change";
 import { isStepResultIncomplete } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
 import type { OperationOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { getOperationPath } from "@/entities/schema-changes/domain/rules/schema-operation";
 import { PagedFailingObjects } from "@/entities/schema-changes/ui/paged-failing-objects";
-import { useGetBeforeMergeFailingNodes } from "@/entities/schema-changes/ui/queries/get-before-merge-failing-nodes.query";
-import { SCHEMA_CHANGE_FAILING_NODES_LIMIT } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import {
   formatEnumValue,
   getMigrationLabel,
@@ -27,36 +19,6 @@ export interface MergeOperationLocation {
   targetLabel: string;
   resultId: string;
   step: BeforeMergeStep;
-}
-
-function MergeFailingObjects({
-  location,
-  validation,
-}: {
-  location: MergeOperationLocation;
-  validation: BeforeMergeValidation;
-}) {
-  const [page, setPage] = React.useState(1);
-  const laterPage = useGetBeforeMergeFailingNodes(
-    {
-      branchName: location.branchName,
-      resultId: location.resultId,
-      stepPosition: location.step.position,
-      validationPosition: validation.position,
-      offset: getOffset(page, SCHEMA_CHANGE_FAILING_NODES_LIMIT),
-    },
-    { enabled: page > 1 }
-  );
-
-  return (
-    <PagedFailingObjects
-      label={`Pages of the objects that fail ${validation.path} on ${location.targetLabel}`}
-      firstPage={validation.failing_nodes}
-      laterPage={laterPage}
-      page={page}
-      onPageChange={setPage}
-    />
-  );
 }
 
 interface MergeOperationDetailsProps {
@@ -109,7 +71,13 @@ export function MergeOperationDetails({ location, result, operation }: MergeOper
           </p>
           {validation.error && <p className="text-danger text-sm">{validation.error}</p>}
           {validation.failing_nodes.total > 0 && (
-            <MergeFailingObjects location={location} validation={validation} />
+            <PagedFailingObjects
+              branchName={location.branchName}
+              resultId={location.resultId}
+              source={{ kind: "step", position: location.step.position }}
+              label={`Pages of the objects that fail ${validation.path} on ${location.targetLabel}`}
+              validation={validation}
+            />
           )}
         </div>
       ))}

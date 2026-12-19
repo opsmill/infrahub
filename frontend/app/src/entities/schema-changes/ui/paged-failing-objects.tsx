@@ -1,21 +1,22 @@
-import { pluralize } from "@/shared/utils/string";
+import React from "react";
 
-import type { FailingNodes } from "@/entities/schema-changes/domain/model/schema-change";
+import { pluralize } from "@/shared/utils/string";
+import { getOffset } from "@/shared/utils/table-pagination";
+
+import type { BeforeMergeValidation } from "@/entities/schema-changes/domain/model/before-merge-result";
 import { SCHEMA_CHANGE_FAILING_NODES_LIMIT } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import { getHiddenFailingObjectsText } from "@/entities/schema-changes/ui/schema-change.view";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 import { SchemaChangePageNav } from "@/entities/schema-changes/ui/schema-change-page-nav";
 import { FailingNodeLink } from "@/entities/schema-changes/ui/schema-change-validations";
 
-interface PagedFailingObjectsProps {
-  /** The name of the page buttons, which says which validation the objects fail. */
+import { useGetBeforeMergeFailingNodes } from "./queries/get-before-merge-failing-nodes.query";
+import type { BeforeMergeFailingNodesKeyParams } from "./queries/schema-change.query-keys";
+
+interface PagedFailingObjectsProps
+  extends Omit<BeforeMergeFailingNodesKeyParams, "validationPosition" | "offset"> {
   label: string;
-  /** The page that the result returned with the validation. */
-  firstPage: FailingNodes;
-  /** The page read for a page after the first. */
-  laterPage: { data: FailingNodes | undefined; error: Error | null; refetch: () => void };
-  page: number;
-  onPageChange: (page: number) => void;
+  validation: BeforeMergeValidation;
 }
 
 /**
@@ -23,14 +24,18 @@ interface PagedFailingObjectsProps {
  * on the branch first and then on the default branch, and the API does not say which branch holds
  * it, so the objects are not linked.
  */
-export function PagedFailingObjects({
-  label,
-  firstPage,
-  laterPage,
-  page,
-  onPageChange,
-}: PagedFailingObjectsProps) {
+export function PagedFailingObjects({ label, validation, ...params }: PagedFailingObjectsProps) {
+  const [page, setPage] = React.useState(1);
   const isFirstPage = page === 1;
+  const firstPage = validation.failing_nodes;
+  const laterPage = useGetBeforeMergeFailingNodes(
+    {
+      ...params,
+      validationPosition: validation.position,
+      offset: getOffset(page, SCHEMA_CHANGE_FAILING_NODES_LIMIT),
+    },
+    { enabled: !isFirstPage }
+  );
   const failingNodes = isFirstPage ? firstPage : laterPage.data;
   const { count, hidden_count: hiddenCount, total } = firstPage;
   const kept = count + hiddenCount;
@@ -56,7 +61,7 @@ export function PagedFailingObjects({
           pageSize={SCHEMA_CHANGE_FAILING_NODES_LIMIT}
           count={count}
           unit="object"
-          onPageChange={onPageChange}
+          onPageChange={setPage}
         />
       )}
       {total > kept && (

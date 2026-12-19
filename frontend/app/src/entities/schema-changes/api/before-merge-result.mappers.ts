@@ -1,8 +1,10 @@
 import type { ResultOf } from "@/shared/api/graphql/client";
 
-import type { BeforeMergeDataFailingNodesResponse } from "@/entities/schema-changes/api/get-before-merge-data-failing-nodes-from-api";
 import type { BeforeMergeDataValidationsResponse } from "@/entities/schema-changes/api/get-before-merge-data-validations-from-api";
-import type { BeforeMergeFailingNodesResponse } from "@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api";
+import type {
+  BeforeMergeDataFailingNodesResponse,
+  BeforeMergeFailingNodesResponse,
+} from "@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api";
 import type {
   BEFORE_MERGE_STEP_FIELDS,
   BeforeMergeResultResponse,
@@ -106,22 +108,15 @@ export function mapToBeforeMergeDataValidations(
 
 /** A page of the failing objects of one validation, with the ID of the result that holds it; null when no result is stored or it no longer has that validation. */
 export function mapToBeforeMergeFailingNodes(
-  wire: BeforeMergeFailingNodesResponse
+  wire: BeforeMergeFailingNodesResponse | BeforeMergeDataFailingNodesResponse
 ): { resultId: string; failingNodes: FailingNodes } | null {
   const result = wire.InfrahubSchemaChangeBeforeMergeResult;
-  const validation = result?.steps.edges[0]?.node.validations.edges[0]?.node;
-  return result && validation
-    ? { resultId: result.id, failingNodes: mapToFailingNodes(validation.failing_nodes) }
-    : null;
-}
-
-/** A page of the failing objects of one data validation, with the ID of the result that holds it; null when no result is stored or it no longer has that validation. */
-export function mapToBeforeMergeDataFailingNodes(
-  wire: BeforeMergeDataFailingNodesResponse
-): { resultId: string; failingNodes: FailingNodes } | null {
-  const result = wire.InfrahubSchemaChangeBeforeMergeResult;
-  const validation = result?.data_validations.edges[0]?.node;
-  return result && validation
+  if (!result) return null;
+  const validation =
+    "steps" in result
+      ? result.steps.edges[0]?.node.validations.edges[0]?.node
+      : result.data_validations.edges[0]?.node;
+  return validation
     ? { resultId: result.id, failingNodes: mapToFailingNodes(validation.failing_nodes) }
     : null;
 }

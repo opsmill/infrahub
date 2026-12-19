@@ -5,9 +5,11 @@ import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useBranchStatus } from "@/entities/branches/ui/hooks/use-branch-status";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { calculateBeforeMergeResultFromApi } from "@/entities/schema-changes/api/calculate-before-merge-result-from-api";
-import { getBeforeMergeDataFailingNodesFromApi } from "@/entities/schema-changes/api/get-before-merge-data-failing-nodes-from-api";
 import { getBeforeMergeDataValidationsFromApi } from "@/entities/schema-changes/api/get-before-merge-data-validations-from-api";
-import { getBeforeMergeFailingNodesFromApi } from "@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api";
+import {
+  getBeforeMergeDataFailingNodesFromApi,
+  getBeforeMergeFailingNodesFromApi,
+} from "@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
 import { getBeforeMergeStepsFromApi } from "@/entities/schema-changes/api/get-before-merge-steps-from-api";
 import { getMergeApplicationFromApi } from "@/entities/schema-changes/api/get-merge-application-from-api";
@@ -59,7 +61,6 @@ vi.mock("@/entities/schema-changes/api/get-before-merge-result-from-api");
 vi.mock("@/entities/schema-changes/api/get-before-merge-steps-from-api");
 vi.mock("@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api");
 vi.mock("@/entities/schema-changes/api/calculate-before-merge-result-from-api");
-vi.mock("@/entities/schema-changes/api/get-before-merge-data-failing-nodes-from-api");
 vi.mock("@/entities/schema-changes/api/get-before-merge-data-validations-from-api");
 
 const resultApiMock = vi.mocked(getBeforeMergeResultFromApi);
