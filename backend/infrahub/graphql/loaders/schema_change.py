@@ -87,7 +87,7 @@ class SchemaChangeStepsWithApplicationDataLoader(DataLoader[str, SchemaChangeSte
         return [pages.get(key, SchemaChangeStepWithApplicationPage(count=0, steps=[])) for key in keys]
 
 
-class SchemaChangeStepsDataLoader(DataLoader[str, SchemaChangeStepPage]):
+class SchemaChangeStepsDataLoader(DataLoader[str, SchemaChangeStepPage | None]):
     """Load one page of the steps of each application ID, with one query for all the IDs of a batch."""
 
     def __init__(self, db: DatabaseSessionOpener, params: PageParams, *args: Any, **kwargs: Any) -> None:
@@ -95,12 +95,12 @@ class SchemaChangeStepsDataLoader(DataLoader[str, SchemaChangeStepPage]):
         self.db = db
         self.params = params
 
-    async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeStepPage]:
+    async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeStepPage | None]:
         async with self.db.start_session(read_only=True) as db:
             pages = await build_schema_change_history_reader(db=db).list_steps(
                 parent_ids=keys, selection=self.params.selection, limit=self.params.limit, offset=self.params.offset
             )
-        return [pages.get(key, SchemaChangeStepPage(count=0, steps=[])) for key in keys]
+        return [pages.get(key) for key in keys]
 
 
 class SchemaChangeImpactsDataLoader(DataLoader[str, "SchemaChangeImpact | None"]):
@@ -183,7 +183,7 @@ class SchemaChangeStepValidationsDataLoader(DataLoader[str, SchemaChangeValidati
         return [pages.get(key) for key in keys]
 
 
-class SchemaChangeFinalValidationsDataLoader(DataLoader[str, SchemaChangeValidationPage]):
+class SchemaChangeFinalValidationsDataLoader(DataLoader[str, SchemaChangeValidationPage | None]):
     """Load one page of the validation records that hang from each application ID, with one query for all the IDs of a batch."""
 
     def __init__(self, db: DatabaseSessionOpener, params: PageParams, *args: Any, **kwargs: Any) -> None:
@@ -191,12 +191,12 @@ class SchemaChangeFinalValidationsDataLoader(DataLoader[str, SchemaChangeValidat
         self.db = db
         self.params = params
 
-    async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeValidationPage]:
+    async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeValidationPage | None]:
         async with self.db.start_session(read_only=True) as db:
             pages = await build_schema_change_history_reader(db=db).list_parent_validations(
                 parent_ids=keys, selection=self.params.selection, limit=self.params.limit, offset=self.params.offset
             )
-        return [pages.get(key, SchemaChangeValidationPage(count=0, validations=[])) for key in keys]
+        return [pages.get(key) for key in keys]
 
 
 class SchemaChangeDataValidationsDataLoader(DataLoader[str, SchemaChangeValidationPage | None]):
@@ -304,7 +304,9 @@ class SchemaChangeLoaders:
             self._schema_change_steps[params] = SchemaChangeStepsWithApplicationDataLoader(db=self.db, params=params)
         return self._schema_change_steps[params]
 
-    def steps(self, *, limit: int, offset: int, selection: PageSelection) -> DataLoader[str, SchemaChangeStepPage]:
+    def steps(
+        self, *, limit: int, offset: int, selection: PageSelection
+    ) -> DataLoader[str, SchemaChangeStepPage | None]:
         params = PageParams(selection=selection, limit=limit, offset=offset)
         if params not in self._steps:
             self._steps[params] = SchemaChangeStepsDataLoader(db=self.db, params=params)
@@ -350,7 +352,7 @@ class SchemaChangeLoaders:
 
     def final_validations(
         self, *, limit: int, offset: int, selection: PageSelection
-    ) -> DataLoader[str, SchemaChangeValidationPage]:
+    ) -> DataLoader[str, SchemaChangeValidationPage | None]:
         params = PageParams(selection=selection, limit=limit, offset=offset)
         if params not in self._final_validations:
             self._final_validations[params] = SchemaChangeFinalValidationsDataLoader(db=self.db, params=params)

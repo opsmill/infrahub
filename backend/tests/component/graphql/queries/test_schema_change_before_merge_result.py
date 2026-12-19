@@ -502,6 +502,75 @@ class TestBeforeMergeResult:
     async def recalculation_branch(self, db: InfrahubDatabase, stored: StoredResult) -> Branch:
         return await create_branch(db=db, branch_name="recalculate")
 
+    @pytest.mark.parametrize("field", ["steps", "final_validations"])
+    async def test_empty_page_of_a_refused_merge_is_unavailable_after_deletion(
+        self,
+        db: InfrahubDatabase,
+        stored: StoredResult,
+        default_branch_scope_class: Branch,
+        recalculation_branch: Branch,
+        field: str,
+    ) -> None:
+        viewer = stored.sessions[PermissionDecision.ALLOW_ALL]
+        repository = build_merge_application_repository(db=db)
+        branch = recalculation_branch.name
+        created = await repository.create_merge_application(
+            branch=default_branch_scope_class.name,
+            source_branch=branch,
+            at=Timestamp(),
+            steps=(),
+            user_id=viewer.account_id,
+        )
+        error = "Cannot merge because data constraints failed."
+        assert await repository.close_merge_application(
+            application_id=created.application_id,
+            status=SchemaChangeApplicationStatus.REFUSED,
+            error=error,
+            user_id=viewer.account_id,
+        )
+        query = f"""
+            query($branch: String!) {{
+                InfrahubSchemaChangeMergeApplication(source_branch: $branch) {{
+                    id status error {field} {{ count edges {{ node {{ position }} }} }}
+                }}
+            }}
+        """
+        root = "InfrahubSchemaChangeMergeApplication"
+        result = await graphql_query(
+            db=db, branch=recalculation_branch, account_session=viewer, query=query, variables={"branch": branch}
+        )
+        assert result.errors is None
+        assert result.data == {
+            root: {
+                "id": created.application_id,
+                "status": "REFUSED",
+                "error": error,
+                field: {"count": 0, "edges": []},
+            }
+        }
+
+        async def delete_application(
+            resolve: GraphQLFieldResolver, parent: object, info: GraphQLResolveInfo, **kwargs: object
+        ) -> object:
+            if info.field_name == field:
+                assert await repository.delete_unapplied_merge_applications(source_branch=branch, batch_size=1) == 1
+            value = resolve(parent, info, **kwargs)
+            return await value if isawaitable(value) else value
+
+        params = await prepare_graphql_params(db=db, branch=recalculation_branch, account_session=viewer)
+        missing = await graphql(
+            schema=params.schema,
+            context_value=params.context,
+            source=query,
+            variable_values={"branch": branch},
+            middleware=[delete_application],
+        )
+        assert missing.errors
+        assert [(error.path, error.message) for error in missing.errors] == [
+            ([root, field], "The schema change result is no longer available. Retry the query.")
+        ]
+        assert missing.data == {root: None}
+
     async def test_completed_result_without_steps_or_data_validations_returns_empty_pages(
         self,
         db: InfrahubDatabase,

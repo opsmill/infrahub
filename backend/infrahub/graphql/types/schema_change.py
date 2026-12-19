@@ -729,7 +729,7 @@ class InfrahubSchemaChangeSteps(ObjectType):
 
 
 class InfrahubSchemaChangeApplication(ObjectType):
-    """One load, merge or rebase that applied one or more schema changes to a branch."""
+    """A schema change application or merge attempt. A refused merge can have no steps."""
 
     id = ID(required=True)
     type = Field(SchemaChangeApplicationType, required=True)
@@ -909,9 +909,8 @@ class InfrahubSchemaChangeImpact(ObjectType):
         required=False,
         resolver=schema_change_impact_merge_application_resolver,
         description=(
-            "For BEFORE_MERGE: the application of the latest merge of the branch: running, refused, failed, rolled "
-            "back or applied. Null when the branch was never merged, when its merge had no step, and for an impact "
-            "of another type."
+            "For BEFORE_MERGE, the latest stored merge application of the branch. A refused merge can have no "
+            "steps. Null when no application is stored or the impact is of another type."
         ),
     )
     steps = Field(

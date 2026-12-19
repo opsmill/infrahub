@@ -18282,7 +18282,7 @@ export type InfrahubRepositoryBranchStatusType = {
   edges: Array<InfrahubRepositoryBranchStatusEdge>;
 };
 
-/** One load, merge or rebase that applied one or more schema changes to a branch. */
+/** A schema change application or merge attempt. A refused merge can have no steps. */
 export type InfrahubSchemaChangeApplication = {
   __typename: 'InfrahubSchemaChangeApplication';
   /** For a load: the timestamp of its graph writes. For a merge: the merge timestamp. For an apply: the time the apply started. */
@@ -18306,14 +18306,14 @@ export type InfrahubSchemaChangeApplication = {
 };
 
 
-/** One load, merge or rebase that applied one or more schema changes to a branch. */
+/** A schema change application or merge attempt. A refused merge can have no steps. */
 export type InfrahubSchemaChangeApplicationFinal_ValidationsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
-/** One load, merge or rebase that applied one or more schema changes to a branch. */
+/** A schema change application or merge attempt. A refused merge can have no steps. */
 export type InfrahubSchemaChangeApplicationStepsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
@@ -18374,7 +18374,7 @@ export type InfrahubSchemaChangeImpact = {
   impact_type: SchemaChangeImpactType;
   /** The operations that no longer fit the branch's current schema. The staged schema change cannot be applied while this list is not empty. */
   invalid_operations: Array<InfrahubSchemaChangeInvalidOperation>;
-  /** For BEFORE_MERGE: the application of the latest merge of the branch: running, refused, failed, rolled back or applied. Null when the branch was never merged, when its merge had no step, and for an impact of another type. */
+  /** For BEFORE_MERGE, the latest stored merge application of the branch. A refused merge can have no steps. Null when no application is stored or the impact is of another type. */
   merge_application: Maybe<InfrahubSchemaChangeApplication>;
   /** True after a schema change on the branch or a rebase of the branch. For BEFORE_MERGE, also true after a schema change on the default branch, staging or discarding a schema change on the branch, or changing the selected branch of a conflict on a schema vertex. A data change does not set it. Null while the calculation runs or when it failed. */
   out_of_date: Maybe<Scalars['Boolean']['output']>;

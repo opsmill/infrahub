@@ -409,7 +409,6 @@ class SchemaChangeImpactNodeValue:
             return FailingNodeScope(
                 branch=self.branch,
                 permission_branches=(self.default_branch, self.branch),
-                fallback_branches=(self.default_branch,),
             )
         return FailingNodeScope(branch=self.branch, permission_branches=(self.branch,))
 
@@ -735,7 +734,7 @@ async def schema_change_impact_data_changed_resolver(
 
 async def _load_required[K, T](*, loader: DataLoader[K, T | None], key: K) -> T:
     value = await loader.load(key)
-    # A new calculation can delete a result between the root read and the read of its children.
+    # A new calculation or merge can delete the parent before its children are read.
     if value is None:
         raise ServiceUnavailableError("The schema change result is no longer available. Retry the query.")
     return value
@@ -787,8 +786,9 @@ async def schema_change_application_steps_resolver(
         default_limit=SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT,
         max_limit=SCHEMA_CHANGE_STEPS_MAX_LIMIT,
     )
-    step_page = await parent.loaders.steps(selection=_page_selection(info), limit=page.limit, offset=page.offset).load(
-        parent.id
+    step_page = await _load_required(
+        loader=parent.loaders.steps(selection=_page_selection(info), limit=page.limit, offset=page.offset),
+        key=parent.id,
     )
     return {
         "count": step_page.count,
@@ -848,9 +848,10 @@ async def schema_change_final_validations_resolver(
         default_limit=SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
         max_limit=SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
     )
-    validation_page = await parent.loaders.final_validations(
-        selection=_page_selection(info), limit=page.limit, offset=page.offset
-    ).load(parent.id)
+    validation_page = await _load_required(
+        loader=parent.loaders.final_validations(selection=_page_selection(info), limit=page.limit, offset=page.offset),
+        key=parent.id,
+    )
     return _validation_page_to_graphql(page=validation_page, scope=parent.failing_node_scope, loaders=parent.loaders)
 
 
