@@ -166,7 +166,6 @@ export function CoreFileForm({
         );
       }
     } catch (error) {
-      console.error("An error occurred during file operation: ", error);
       toast(
         <Alert
           type={ALERT_TYPES.ERROR}
@@ -174,6 +173,7 @@ export function CoreFileForm({
         />,
         { toastId: "alert-error-file-operation" }
       );
+      throw error;
     }
   }
 
