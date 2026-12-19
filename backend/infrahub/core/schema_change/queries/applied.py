@@ -16,6 +16,41 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
+class AppliedBranchVersion:
+    branch: str
+    version: int | None
+
+
+class SchemaChangeAppliedVersionsQuery(Query):
+    """Read each branch's latest applied version without loading changes or operations."""
+
+    name = "schema-change-applied-versions"
+    type = QueryType.READ
+    insert_return = False
+    insert_limit = False
+
+    def __init__(self, *, branches: Sequence[str]) -> None:
+        super().__init__()
+        self.params = {"branches": list(branches), "applied_status": SchemaChangeStatus.APPLIED.value}
+        self.add_to_query(
+            query="""
+            UNWIND $branches AS branch_name
+            OPTIONAL MATCH (change:%(schema_change_label)s {branch: branch_name, status: $applied_status})
+            RETURN branch_name, max(change.version) AS version
+            """
+            % CYPHER_NAMES
+        )
+        self.return_labels = ["branch_name", "version"]
+
+    def get_data(self) -> Generator[AppliedBranchVersion]:
+        for row in self.get_results():
+            yield AppliedBranchVersion(
+                branch=row.get_as_type(label="branch_name", return_type=str),
+                version=row.get_as_optional_type(label="version", return_type=int),
+            )
+
+
+@dataclass(frozen=True)
 class SchemaChangeVersionQueryResult:
     schema_change_id: str
     version: int

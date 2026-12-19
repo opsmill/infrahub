@@ -5,7 +5,12 @@ from typing import TYPE_CHECKING, Any, assert_never
 
 from pydantic import BaseModel, ConfigDict, field_serializer, field_validator
 
-from infrahub.core.constants import SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE, BranchSupportType, SchemaPathType
+from infrahub.core.constants import (
+    GLOBAL_BRANCH_NAME,
+    SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE,
+    BranchSupportType,
+    SchemaPathType,
+)
 from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.migrations.shared import SchemaMigration
 from infrahub.core.query import Query, QueryType
@@ -15,6 +20,7 @@ from infrahub.core.timestamp import Timestamp
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
 
+    from infrahub.core.branch import Branch
     from infrahub.core.diff.repository.repository import DiffRepository
     from infrahub.core.migrations.schema.models import SchemaApplyMigrationData
     from infrahub.core.models import SchemaUpdateMigrationInfo
@@ -109,6 +115,20 @@ class MigrationNodeScopeResolver:
         self.db = db
         self.diff_repository = diff_repository
 
+    @staticmethod
+    def merge_scopes(
+        *, branch: Branch, default_branch: Branch, at: Timestamp
+    ) -> tuple[BranchDiffNodesScope, CreatedNodesScope]:
+        """Return the scopes for migrations on the branch and on the default branch, in merge order."""
+        return (
+            BranchDiffNodesScope(diff_branch=branch.name),
+            CreatedNodesScope(
+                branches=[default_branch.name, GLOBAL_BRANCH_NAME],
+                created_from=Timestamp(branch.get_branched_from()).add(microseconds=1),
+                created_to=at,
+            ),
+        )
+
     async def resolve(self, *, scope: MigrationNodeScope) -> list[str]:
         """Return the UUID of each node of the scope once, in the order of the UUIDs."""
         match scope:
@@ -144,25 +164,43 @@ class MigrationScopeSelector:
     def scope_for(
         self, *, migration: SchemaUpdateMigrationInfo, data: SchemaApplyMigrationData, node_ids: list[str]
     ) -> list[str] | None:
-        """Return the nodes that the migration runs on, or `None` for every node.
+        """Return the nodes that the migration runs on, or None for every node."""
+        if self.requires_node_ids(
+            migration=migration,
+            scope=data.node_scope,
+            previous_schema=data.previous_schema,
+            new_schema=data.new_schema,
+        ):
+            return node_ids
+        return None
 
-        When the scope is a window of created nodes, a migration of branch-local or branch-agnostic data runs on every
-        node, because no merge copies that data to the nodes that existed before the window. A relationship removal
-        runs on every node too, because a node that existed before the window can have gained a peer inside it.
+    def requires_node_ids(
+        self,
+        *,
+        migration: SchemaUpdateMigrationInfo,
+        scope: MigrationNodeScope | None,
+        previous_schema: SchemaBranch,
+        new_schema: SchemaBranch,
+    ) -> bool:
+        """Return whether the migration can be limited to the nodes in the scope.
+
+        A node created before the window can gain a peer inside it. Relationship removals therefore run on
+        every node, as do changes to local and agnostic data that the graph merge leaves in place.
         """
-        match data.node_scope:
+        match scope:
             case None:
-                return None
+                return False
             case BranchDiffNodesScope():
-                return node_ids
+                return True
             case CreatedNodesScope():
-                if migration.migration_name == SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE or self._writes_unmerged_data(
-                    path=migration.path, previous_schema=data.previous_schema, new_schema=data.new_schema
-                ):
-                    return None
-                return node_ids
+                return (
+                    migration.migration_name != SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE
+                    and not self._writes_unmerged_data(
+                        path=migration.path, previous_schema=previous_schema, new_schema=new_schema
+                    )
+                )
             case _:
-                assert_never(data.node_scope)
+                assert_never(scope)
 
     def _writes_unmerged_data(self, path: SchemaPath, previous_schema: SchemaBranch, new_schema: SchemaBranch) -> bool:
         """Return whether the migration writes branch-local or branch-agnostic data, which no merge copies.

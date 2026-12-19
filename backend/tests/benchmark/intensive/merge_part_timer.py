@@ -16,13 +16,15 @@ from prefect.flow_engine import run_flow_async
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.merge.before_merge_check import UnstoredBeforeMergeCheck
-from infrahub.core.merge.graph_merger import GraphMerger
+from infrahub.core.merge.constraints import MergeConstraintValidator
 from infrahub.core.merge.orchestrator import BranchMergeOrchestrator
 from infrahub.core.merge.schema_gate import MergeSchemaGate
 from infrahub.core.merge.schema_plan_builder import MergeSchemaPlanBuilder
 from infrahub.core.merge.schema_step_applier import MergeSchemaStepApplier
 from infrahub.core.merge.schema_vertex_metadata import SchemaVertexMetadataRepository
 from infrahub.core.migrations.schema.tasks import schema_apply_migrations, schema_path_migrate
+from infrahub.core.schema_change.before_merge.migration_counter import BeforeMergeMigrationCounter
+from infrahub.core.schema_change.before_merge.repository import BeforeMergeResultRepository
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STEP_VALIDATION_CONCURRENCY
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
@@ -42,7 +44,10 @@ UPDATE_DIFF = "update of the diff"
 SCHEMA_CHECKS = "schema checks before the graph merge"
 PLAN = "plan of the steps"
 BEFORE_MERGE_VALIDATIONS = "validations of each step"
-DATA_CONSTRAINTS = "constraints of the data diff"
+READ_DATA_CONSTRAINTS = "reading constraints of the data diff"
+DATA_CONSTRAINTS = "validating constraints of the data diff"
+MIGRATION_COUNTS = "counting planned migrations"
+STORE_RESULT = "storing the pre-merge result"
 GRAPH_MERGE = "graph merge"
 METADATA_COPY = "metadata copy (SchemaVertexMetadataCopyQuery)"
 STEP = "step"
@@ -194,7 +199,10 @@ MERGE_PARTS: dict[str, TimedFunction] = {
     SCHEMA_CHECKS: TimedFunction(MergeSchemaGate.check),
     PLAN: TimedFunction(MergeSchemaPlanBuilder.build),
     BEFORE_MERGE_VALIDATIONS: TimedFunction(UnstoredBeforeMergeCheck.outcomes),
-    DATA_CONSTRAINTS: TimedFunction(GraphMerger._validate_constraints),  # noqa: SLF001
+    READ_DATA_CONSTRAINTS: TimedFunction(MergeConstraintValidator.read_constraints),
+    DATA_CONSTRAINTS: TimedFunction(MergeConstraintValidator.validate),
+    MIGRATION_COUNTS: TimedFunction(BeforeMergeMigrationCounter.count),
+    STORE_RESULT: TimedFunction(BeforeMergeResultRepository.store_done),
     GRAPH_MERGE: TimedFunction(DiffMerger.merge_graph),
     METADATA_COPY: TimedFunction(SchemaVertexMetadataRepository.copy_previous_metadata),
     STEP: TimedFunction(SchemaReplayStepRunner.run, capture=_step_label),
@@ -211,7 +219,6 @@ MERGE_PARTS: dict[str, TimedFunction] = {
 SEQUENTIAL_PARTS = (
     UPDATE_DIFF,
     SCHEMA_CHECKS,
-    DATA_CONSTRAINTS,
     GRAPH_MERGE,
     METADATA_COPY,
     STEP,
@@ -221,7 +228,14 @@ SEQUENTIAL_PARTS = (
 )
 """The parts that run one after the other in a merge, in their order, among which the slowest one is named."""
 
-SCHEMA_CHECK_PARTS = (PLAN, BEFORE_MERGE_VALIDATIONS)
+SCHEMA_CHECK_PARTS = (
+    PLAN,
+    READ_DATA_CONSTRAINTS,
+    BEFORE_MERGE_VALIDATIONS,
+    DATA_CONSTRAINTS,
+    MIGRATION_COUNTS,
+    STORE_RESULT,
+)
 
 
 def _union_length(intervals: list[tuple[float, float]]) -> float:

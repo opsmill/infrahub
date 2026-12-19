@@ -427,6 +427,7 @@ class TestReplaceStagedImpact:
             "impact_type": SchemaChangeImpactType.STAGED.value,
             "branch": BRANCH_NAME,
             "status": SchemaChangeImpactStatus.RUNNING.value,
+            "stage": "Waiting for a worker to start the calculation",
             "calculated_at": replaced.replaced_at.to_string(),
             "calculated_by": RECALCULATING_USER_ID,
             "resolutions_hash": NO_RESOLUTION_HASH,
@@ -584,6 +585,35 @@ async def test_failure_sets_the_running_impact_to_failed_with_the_error(
     assert (before.status, before.error) == (SchemaChangeImpactStatus.RUNNING, None)
     assert (impact.status, impact.error) == (SchemaChangeImpactStatus.FAILED, CALCULATION_ERROR)
     assert (impact.calculated_at, impact.schema_hash) == (before.calculated_at, None)
+
+
+async def test_only_running_staged_impacts_store_the_calculation_stage(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    repository = build_schema_change_impact_repository(db=db)
+    replaced = await _stage(db=db)
+    staged = await _stage(db=db)
+    stage = "Running the validations"
+    assert not await repository.set_impact_stage(impact_id=replaced.impact_id, stage=stage)
+    assert await repository.set_impact_stage(impact_id=staged.impact_id, stage=stage)
+    running = await repository.get_impact(impact_id=staged.impact_id)
+    assert running is not None
+    assert running.stage == stage
+
+    assert await repository.complete_impact(
+        impact_id=staged.impact_id, built=_built(staged), facts=_facts(), invalid_operations=(), schema_error=None
+    )
+    assert not await repository.set_impact_stage(impact_id=staged.impact_id, stage=stage)
+    completed = await repository.get_impact(impact_id=staged.impact_id)
+    assert completed is not None
+    assert (completed.status, completed.stage) == (SchemaChangeImpactStatus.DONE, None)
+
+    other = await _stage(db=db, branch=OTHER_BRANCH_NAME)
+    assert await repository.fail_impact(impact_id=other.impact_id, error=CALCULATION_ERROR)
+    assert not await repository.set_impact_stage(impact_id=other.impact_id, stage=stage)
+    failed = await repository.get_impact(impact_id=other.impact_id)
+    assert failed is not None
+    assert (failed.status, failed.stage) == (SchemaChangeImpactStatus.FAILED, None)
 
 
 async def test_task_of_a_calculation_is_stored_on_the_running_impact(

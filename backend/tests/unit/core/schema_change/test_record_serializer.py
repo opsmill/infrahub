@@ -923,6 +923,7 @@ class ImpactCase:
 
 
 SCHEMA_HASH = "0f343b0931126a20f133d67c2b018a3b"
+DEFAULT_SCHEMA_HASH = "d1f194fa15779a456d2bf57051a59d07"
 IMPACT_PROPERTIES: dict[str, CypherValue] = {
     "uuid": UUID,
     "impact_type": "before_merge",
@@ -932,6 +933,7 @@ IMPACT_PROPERTIES: dict[str, CypherValue] = {
     "calculated_by": USER_ID,
     "branched_from": BRANCHED_FROM,
     "schema_hash": SCHEMA_HASH,
+    "default_branch_schema_hash": DEFAULT_SCHEMA_HASH,
     "resolutions_hash": "d41d8cd98f00b204e9800998ecf8427e",
     "invalid_operations": "[]",
 }
@@ -975,6 +977,7 @@ IMPACT_CASES: list[ImpactCase] = [
             default_branch_version=3,
             branched_from=BRANCHED_FROM,
             schema_hash=SCHEMA_HASH,
+            default_branch_schema_hash=DEFAULT_SCHEMA_HASH,
             resolutions_hash="d41d8cd98f00b204e9800998ecf8427e",
             refusals=(),
         ),
@@ -991,6 +994,7 @@ IMPACT_CASES: list[ImpactCase] = [
             calculated_by=USER_ID,
             branched_from=BRANCHED_FROM,
             schema_hash=SCHEMA_HASH,
+            default_branch_schema_hash=DEFAULT_SCHEMA_HASH,
             resolutions_hash="d41d8cd98f00b204e9800998ecf8427e",
             refusals=("The branch changed a value of the renamed attribute color", "NULL"),
         ),

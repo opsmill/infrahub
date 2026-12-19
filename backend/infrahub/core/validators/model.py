@@ -53,4 +53,4 @@ class SchemaViolation(BaseModel):
     full_display_label: str
     message: str = ""
     detail: str = ""
-    """The part of the message after the node: the value, the peer or the count that the checker reported."""
+    """The field, value or count that a viewer of the failing node may see without permission to view its peers."""

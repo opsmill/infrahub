@@ -20,7 +20,7 @@ class SchemaChangeDeleteByBranchQuery(Query):
        application with its steps;
     2. the applications whose `source_branch` is the branch and whose status is not applied: the records of their
        steps, the validation records that hang from them, their steps, then the applications;
-    3. the impacts of the branch: the records of their steps, their steps, then the impacts;
+    3. the records of the steps of each impact, its data validations, its steps, then the impact
     4. the operations of the schema changes of the branch, then the schema changes.
 
     An applied application whose `source_branch` is the branch is kept with its steps; a step of it that is linked to
@@ -97,6 +97,11 @@ class SchemaChangeDeleteByBranchQuery(Query):
             DETACH DELETE impact_record
         } IN TRANSACTIONS OF $batch_size ROWS
         WITH count(*) AS nbr_impact_records
+        MATCH (:%(impact_label)s {branch: $branch_name})-[:%(impact_has_validation)s]->(impact_validation:%(validation_label)s)
+        CALL (impact_validation) {
+            DETACH DELETE impact_validation
+        } IN TRANSACTIONS OF $batch_size ROWS
+        WITH count(*) AS nbr_impact_validations
         MATCH (:%(impact_label)s {branch: $branch_name})-[:%(impact_has_step)s]->(impact_step:%(step_label)s)
         CALL (impact_step) {
             DETACH DELETE impact_step

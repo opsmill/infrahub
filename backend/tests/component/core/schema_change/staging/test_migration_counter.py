@@ -224,6 +224,30 @@ class TestMigrationImpactCounter:
             BEACON_SERIAL_REMOVE.kind_counts,
         ]
 
+    async def test_each_migration_counts_only_the_nodes_in_its_scope(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: SelectionDataset,
+        candidate: SchemaCandidate,
+    ) -> None:
+        previous_schema = registry.schema.get_schema_branch(name=default_branch_scope_class.name)
+
+        kind_counts = await MigrationImpactCounter(database=db, concurrency=2).count(
+            branch=dataset.branch,
+            previous_schema=previous_schema,
+            new_schema=candidate.schema,
+            migrations=candidate.validation.migrations,
+            at=Timestamp(),
+            scopes=[frozenset({dataset.nodes["b1"].id}), frozenset(), None],
+        )
+
+        assert kind_counts == [
+            (MigrationKindCount(kind=BEACON_KIND, node_count=1, deleted_count=1),),
+            (),
+            widget_color_kind_update(nbr_widgets=4).kind_counts,
+        ]
+
     async def test_counter_on_a_transaction_is_refused(self, db: InfrahubDatabase, dataset: SelectionDataset) -> None:
         async with db.start_transaction() as transaction:
             with pytest.raises(

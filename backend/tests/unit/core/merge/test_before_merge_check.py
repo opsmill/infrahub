@@ -10,6 +10,7 @@ from infrahub.core.constants import SchemaPathType
 from infrahub.core.merge.before_merge_check import UnstoredBeforeMergeCheck
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.enums import SchemaChangeValidationResult
+from infrahub.core.schema_change.impact.impact_builder import PlannedStepValidator
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, ValidationOutcome
 from infrahub.core.validators.model import SchemaViolation
 from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
@@ -96,7 +97,9 @@ def limit_manufacturer(max_length: int) -> SchemaOperation:
 async def outcomes_of(
     plan: MergeSchemaPlan, validator: RecordingMigrationValidator, branch: Branch
 ) -> dict[str, list[ValidationOutcome]]:
-    check = UnstoredBeforeMergeCheck(validation_runner=StepValidationRunner(migration_validator=validator))
+    check = UnstoredBeforeMergeCheck(
+        step_validator=PlannedStepValidator(validation_runner=StepValidationRunner(migration_validator=validator))
+    )
     return await check.outcomes(branch=branch, default_branch=Branch(name="main"), plan=plan, user_id=USER_ID)
 
 
@@ -291,7 +294,7 @@ async def test_plan_with_a_step_that_holds_no_candidate_raises_and_validates_not
 
     with pytest.raises(
         ValueError,
-        match=r"^The plan holds a step with no candidate to validate, for the schema change schema_change_102 \(version 102\)$",
+        match=r"^The step of the schema change schema-change-102 has no candidate to build an impact from$",
     ):
         await outcomes_of(plan, validator, Branch(name="branch-1"))
 

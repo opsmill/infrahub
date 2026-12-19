@@ -46,7 +46,9 @@ Anything that comes from outside the component's own domain — loaded settings,
 
 ## Single entry point, operating on arguments
 
-A component should generally expose a single entry point method (occasionally more, when justified by cohesive responsibility). That method only accepts the entities being operated on as arguments — it should not require additional dependencies to be passed in alongside the work payload.
+Give a component one entry method unless its responsibility calls for several. Pass data to those methods. Inject collaborators through the constructor and call their named methods to keep control flow explicit.
+
+Do not pass functions, lambdas, bound methods, or objects whose protocol defines only `__call__` as arguments. A [clock](testing.md#time-inject-a-clock-dont-freeze-one) may be a plain callable. Pass a callback when an external interface requires one, for example when registering a GraphQL field resolver.
 
 ## Constructor vs. method arguments
 

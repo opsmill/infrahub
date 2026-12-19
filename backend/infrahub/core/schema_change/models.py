@@ -4,7 +4,13 @@ import itertools
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
-from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeMigrationStatus
+from infrahub.core.schema_change.enums import (
+    SchemaChangeImpactStatus,
+    SchemaChangeImpactType,
+    SchemaChangeMigrationStatus,
+    SchemaChangeStepDirection,
+    SchemaChangeStepStatus,
+)
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
@@ -16,14 +22,11 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.enums import (
         SchemaChangeApplicationStatus,
         SchemaChangeApplicationType,
-        SchemaChangeImpactType,
         SchemaChangeInvalidOperationReason,
         SchemaChangeLeftOutReason,
         SchemaChangeMigrationCountUnknownReason,
         SchemaChangeSource,
         SchemaChangeStatus,
-        SchemaChangeStepDirection,
-        SchemaChangeStepStatus,
         SchemaChangeValidationResult,
         SchemaOperationNodeType,
         SchemaOperationSection,
@@ -134,6 +137,15 @@ class SchemaChangeStep:
     """The timestamp of every graph write of the step, set when the step starts; never set in an impact."""
 
     error: str | None = None
+    target_version: int | None = None
+    """The version the schema change would receive on the default branch if the merge succeeded."""
+
+    def __post_init__(self) -> None:
+        if self.target_version is not None and (
+            self.direction is not SchemaChangeStepDirection.BRANCH_ON_DEFAULT
+            or self.status not in {SchemaChangeStepStatus.PASSES, SchemaChangeStepStatus.WOULD_FAIL}
+        ):
+            raise ValueError("Only a checked branch_on_default step can hold a target version")
 
 
 @dataclass(frozen=True)
@@ -285,7 +297,19 @@ class SchemaChangeImpact:
     schema_error: str | None = None
     """The error of a schema that the operations produce but that is not valid; set only when every operation fits."""
 
+    stage: str | None = None
+    default_branch_schema_hash: str | None = None
+    staged_schema_change_id: str | None = None
+    """The schema change staged on the branch when the merge checks ran."""
+
     def __post_init__(self) -> None:
+        if self.stage is not None and self.status is not SchemaChangeImpactStatus.RUNNING:
+            raise ValueError("Only a running impact can have a stage")
+        if self.impact_type is SchemaChangeImpactType.BEFORE_MERGE:
+            if self.invalid_operations or self.schema_error is not None:
+                raise ValueError("A before-merge impact holds no invalid operations or schema error")
+            if self.status is SchemaChangeImpactStatus.DONE and self.default_branch_schema_hash is None:
+                raise ValueError("A done before-merge impact requires the default branch schema hash")
         holds_calculation = (
             self.branched_from is not None
             or self.schema_hash is not None
@@ -315,7 +339,7 @@ class SchemaChangeImpact:
         if self.schema_error is not None and self.invalid_operations:
             raise ValueError("An impact holds no schema error together with invalid operations")
 
-    def is_out_of_date(self, *, schema_hash: str, branched_from: str) -> bool | None:
+    def is_out_of_date(self, *, schema_hash: str | None, branched_from: str) -> bool | None:
         """Return whether the schema hash or the `branched_from` of the branch differs from what the calculation read.
 
         Args:
@@ -329,6 +353,28 @@ class SchemaChangeImpact:
         if self.status is not SchemaChangeImpactStatus.DONE or self.branched_from is None:
             return None
         return schema_hash != self.schema_hash or Timestamp(branched_from) != Timestamp(self.branched_from)
+
+    def before_merge_inputs_changed(
+        self,
+        *,
+        schema_hash: str | None,
+        default_branch_schema_hash: str | None,
+        branched_from: str,
+        staged_schema_change_id: str | None,
+        branch_version: int | None,
+        default_branch_version: int | None,
+    ) -> bool | None:
+        """Compare branch state before reading conflict selections for a completed pre-merge result."""
+        branch_changed = self.is_out_of_date(schema_hash=schema_hash, branched_from=branched_from)
+        if branch_changed is None:
+            return None
+        return (
+            branch_changed
+            or default_branch_schema_hash != self.default_branch_schema_hash
+            or staged_schema_change_id != self.staged_schema_change_id
+            or branch_version != self.branch_version
+            or default_branch_version != self.default_branch_version
+        )
 
 
 @dataclass(frozen=True)

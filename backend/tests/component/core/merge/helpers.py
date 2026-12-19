@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
+from enum import Enum, auto
 from typing import TYPE_CHECKING, Any, Never, override
 
 from infrahub import config
@@ -28,16 +29,25 @@ from infrahub.core.path import SchemaPath
 from infrahub.core.query.rollback import RollbackScope
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
+from infrahub.core.schema_change.before_merge.protocols import BeforeMergeRecordSource
 from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY,
     SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
 )
-from infrahub.core.schema_change.enums import SchemaChangeStepDirection, SchemaChangeValidationResult
+from infrahub.core.schema_change.enums import (
+    SchemaChangeImpactStatus,
+    SchemaChangeStepDirection,
+    SchemaChangeValidationResult,
+)
 from infrahub.core.schema_change.factory import (
+    build_before_merge_calculation_runner,
+    build_before_merge_result_repository,
     build_merge_application_repository,
     build_schema_change_history_reader,
     build_schema_change_repository,
 )
+from infrahub.core.schema_change.impact.migration_counter import MigrationImpactCounter
 from infrahub.core.schema_change.merge_application_repository import MergeApplicationRepository
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
@@ -45,7 +55,16 @@ from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunne
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner
 from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
+from infrahub.exceptions import (
+    MergeConflictsUnresolvedError,
+    MergeConstraintsViolatedError,
+    MergeFailedError,
+    MergeFinalCheckFailedError,
+    MergeRefusedError,
+    MergeSchemaChangesRefusedError,
+)
 from infrahub.git.sync_status import RepositoryBranchSyncStatus, RepositoryBranchSyncStatusReader
+from infrahub.tasks.registry import WorkerBranchRegistryReloader
 from infrahub.workers.dependencies import build_cache, build_component, build_database, build_event_service
 from tests.adapters.cache import MemoryCache
 from tests.adapters.event import MemoryInfrahubEvent
@@ -69,8 +88,14 @@ if TYPE_CHECKING:
     from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.before_merge.models import BeforeMergeResult
+    from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecords
     from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord, SchemaChangeCopy
-    from infrahub.core.schema_change.models import SchemaChangeMigration, SchemaChangeValidationSummary
+    from infrahub.core.schema_change.models import (
+        SchemaChangeImpact,
+        SchemaChangeMigration,
+        SchemaChangeValidationSummary,
+    )
     from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
     from infrahub.core.schema_change.replay.step_runner import StepSchemaUpdateExecutor
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
@@ -108,6 +133,9 @@ def gate_result_without_a_step(
                 final_schema=registry.schema.get_schema_branch(name=destination_branch.name),
             ),
             resolutions=SchemaConflictResolutions(),
+            schema_hash=registry.schema.get_schema_branch(name=source_branch.name).get_hash(),
+            default_branch_schema_hash=registry.schema.get_schema_branch(name=destination_branch.name).get_hash(),
+            resolutions_hash=SchemaConflictResolutions().hash(),
             ancestor_schema=None,
             branch_version=None,
             default_branch_version=None,
@@ -201,7 +229,14 @@ async def components_of_a_merge(
 
 
 async def merge_with_the_components_of_a_merge(
-    *, db: InfrahubDatabase, branch: Branch, default_branch: Branch, dependency_provider: Provider, user_id: str
+    *,
+    db: InfrahubDatabase,
+    branch: Branch,
+    default_branch: Branch,
+    dependency_provider: Provider,
+    user_id: str,
+    compare_before_merge: bool = False,
+    validation_depends_on_earlier_change: bool = False,
 ) -> CompletedMerge:
     """Merge a branch into the default branch with the components that a merge is built with.
 
@@ -211,19 +246,34 @@ async def merge_with_the_components_of_a_merge(
         ValueError: When the merge stored no application, as for a branch with no schema change.
 
     """
-    await merge_branch_without_schema_changes(
-        db=db, branch=branch, default_branch=default_branch, dependency_provider=dependency_provider, user_id=user_id
+    await merge_branch(
+        db=db,
+        branch=branch,
+        default_branch=default_branch,
+        dependency_provider=dependency_provider,
+        user_id=user_id,
+        compare_before_merge=compare_before_merge,
+        validation_depends_on_earlier_change=validation_depends_on_earlier_change,
     )
     application = await latest_merge_application(db=db, branch_name=branch.name)
     return CompletedMerge(merge_at=Timestamp(application.application.at), step_timestamps=application.step_timestamps)
 
 
-async def merge_branch_without_schema_changes(
-    *, db: InfrahubDatabase, branch: Branch, default_branch: Branch, dependency_provider: Provider, user_id: str
+async def merge_branch(
+    *,
+    db: InfrahubDatabase,
+    branch: Branch,
+    default_branch: Branch,
+    dependency_provider: Provider,
+    user_id: str,
+    compare_before_merge: bool = False,
+    validation_depends_on_earlier_change: bool = False,
 ) -> None:
-    """Merge a branch into the default branch with the components that a merge is built with, and read no application.
+    """Run a merge, optionally comparing its decision and migrations with the checks.
 
-    The merge refuses every conflict. The workflows that it submits are held and none of them runs.
+    Raises:
+        MergeFailedError: When the merge fails after its first write.
+
     """
     diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=branch)
     source_branch = await Branch.get_by_name(db=db, name=branch.name)
@@ -234,11 +284,127 @@ async def merge_branch_without_schema_changes(
             destination_branch=default_branch,
             conflict_gate=RefuseEveryConflictGate(diff_reader=diff_repository),
         )
-        await orchestrator.merge(
-            context=InfrahubContext.init(
-                branch=default_branch, account=AccountSession(account_id=user_id, auth_type=AuthType.NONE)
-            )
+        context = InfrahubContext.init(
+            branch=default_branch, account=AccountSession(account_id=user_id, auth_type=AuthType.NONE)
         )
+        if compare_before_merge:
+            await merge_and_compare(
+                orchestrator=orchestrator,
+                context=context,
+                validation_depends_on_earlier_change=validation_depends_on_earlier_change,
+            )
+        else:
+            await orchestrator.merge(context=context)
+
+
+@dataclass
+class _RecordingBuilder(BeforeMergeRecordSource):
+    builder: BeforeMergeRecordSource
+    calculations: list[tuple[BeforeMergeResult, SchemaChangeImpact]] = field(default_factory=list)
+
+    @override
+    def build(self, *, result: BeforeMergeResult, user_id: str) -> BeforeMergeRecords:
+        records = self.builder.build(result=result, user_id=user_id)
+        self.calculations.append((result, records.impact))
+        return records
+
+
+class _MergeDecision(Enum):
+    ACCEPTED = auto()
+    REFUSED = auto()
+    DATA_CONFLICT = auto()
+
+
+async def calculate_before_merge(
+    *, db: InfrahubDatabase, branch: Branch, default_branch: Branch, user_id: str
+) -> tuple[BeforeMergeResult, SchemaChangeImpact]:
+    """Run the checks and return the calculation and the completed result read from storage."""
+    repository = build_before_merge_result_repository(db=db)
+    runner = await build_before_merge_calculation_runner(
+        db=db,
+        source_branch=branch,
+        destination_branch=default_branch,
+        component_registry=get_component_registry(),
+        registry_reloader=WorkerBranchRegistryReloader(db=db),
+        migration_counter=MigrationImpactCounter(database=db, concurrency=SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY),
+    )
+    checks = _RecordingBuilder(builder=runner.record_builder)
+    runner.record_builder = checks
+    previous = await repository.get(branch=branch.name)
+    impact_id = await repository.start(
+        branch=branch.name, at=Timestamp(), user_id=user_id, expected_impact_id=previous.uuid if previous else None
+    )
+    assert impact_id is not None
+    await runner.run(branch_name=branch.name, impact_id=impact_id)
+    checked = await repository.get(branch=branch.name)
+    assert checked is not None
+    assert checked.status is SchemaChangeImpactStatus.DONE, checked
+    ((before, impact),) = checks.calculations
+    assert checked == replace(impact, uuid=impact_id)
+    return before, checked
+
+
+async def merge_and_compare(
+    *,
+    orchestrator: BranchMergeOrchestrator,
+    context: InfrahubContext,
+    validation_depends_on_earlier_change: bool = False,
+) -> None:
+    """Compare the merge decision, stored result and migration counts with the pre-merge checks.
+
+    Raises:
+        MergeSchemaChangesRefusedError: When the schema changes prevent the merge.
+        MergeConstraintsViolatedError: When the data would violate a constraint.
+        MergeRefusedError: When a conflict prevents the merge.
+        MergeConflictsUnresolvedError: When the merge requires a conflict resolution.
+        MergeFailedError: When the merge fails after its first graph write.
+
+    """
+    db = orchestrator.db
+    branch = orchestrator.source_branch
+    before, checked = await calculate_before_merge(
+        db=db, branch=branch, default_branch=orchestrator.destination_branch, user_id=context.account.account_id
+    )
+    repository = build_before_merge_result_repository(db=db)
+    gate = orchestrator.graph_merger.schema_gate
+    builder = gate.record_builder
+    merge = _RecordingBuilder(builder=builder)
+    gate.record_builder = merge
+    decision = None
+    try:
+        await orchestrator.merge(context=context)
+    except (MergeSchemaChangesRefusedError, MergeConstraintsViolatedError):
+        decision = _MergeDecision.REFUSED
+        raise
+    except (MergeRefusedError, MergeConflictsUnresolvedError):
+        decision = _MergeDecision.DATA_CONFLICT
+        raise
+    except MergeFailedError as exc:
+        if isinstance(exc.__cause__, MergeFinalCheckFailedError):
+            decision = _MergeDecision.ACCEPTED
+        raise
+    else:
+        decision = _MergeDecision.ACCEPTED
+    finally:
+        gate.record_builder = builder
+        if decision is not None:
+            stored = await repository.get(branch=branch.name)
+            refused_before_validation = before.reading.plan.plan.refusals or before.reading.merge_refusals
+            if decision is _MergeDecision.REFUSED and not refused_before_validation:
+                ((recalculated, replacement),) = merge.calculations
+                assert stored == replacement
+                assert replacement.uuid != checked.uuid
+                assert recalculated.is_refused
+                assert recalculated.counts == before.counts, f"Migration counts changed for {branch.name}"
+            else:
+                assert merge.calculations == []
+                assert stored == checked
+            if decision is _MergeDecision.ACCEPTED and before.validation.steps:
+                await _compare_migration_counts(db=db, before=before)
+            if decision is not _MergeDecision.DATA_CONFLICT and not validation_depends_on_earlier_change:
+                assert before.is_refused == (decision is _MergeDecision.REFUSED), (
+                    f"{branch.name} was {decision.name} with checks reporting refused={before.is_refused}"
+                )
 
 
 async def roll_back_completed_merge(*, db: InfrahubDatabase, default_branch: Branch, merge: CompletedMerge) -> None:
@@ -282,6 +448,7 @@ class MergeMigrationCount:
     """The schema path as the API returns it, such as `schema/<kind>/<field>/<property>`."""
 
     nbr_nodes: int | None
+    step_position: int = 0
 
 
 async def read_merge_migration_counts(*, db: InfrahubDatabase, branch_name: str) -> list[MergeMigrationCount]:
@@ -301,10 +468,29 @@ async def read_merge_migration_counts(*, db: InfrahubDatabase, branch_name: str)
             migration_name=caused.migration.migration_name,
             path=_schema_path(caused.migration),
             nbr_nodes=caused.migration.nbr_migrations_executed,
+            step_position=step.position,
         )
         for step in application.steps
         for caused in pages[step.uuid].migrations
     ]
+
+
+async def _compare_migration_counts(*, db: InfrahubDatabase, before: BeforeMergeResult) -> None:
+    applied = await read_merge_migration_counts(db=db, branch_name=before.reading.source_branch.name)
+    actual = {(m.step_position, m.direction, m.migration_name, m.path): m.nbr_nodes for m in applied}
+    assert len(actual) == len(applied)
+    for position, (checked, migrations) in enumerate(zip(before.validation.steps, before.counts.by_step, strict=True)):
+        for planned in migrations:
+            migration = planned.migration
+            key = position, checked.step.direction, migration.migration_name, migration.path.get_path()
+            assert key in actual, f"No migration recorded for {key}"
+            executed = actual.pop(key)
+            if planned.kind_counts is None:
+                assert planned.kind_counts_unknown_reason is not None, key
+            else:
+                expected = sum(count.node_count for count in planned.kind_counts)
+                assert expected == executed, f"{key} counted {expected} nodes before the merge and migrated {executed}"
+    assert actual == {}, f"Unplanned migrations: {actual}"
 
 
 @dataclass(frozen=True)
@@ -547,6 +733,7 @@ def step_applier_with(
     return MergeSchemaStepApplier(
         step_runner=step_runner or applier.step_runner,
         validation_runner=validation_runner or applier.validation_runner,
+        scope_resolver=applier.scope_resolver,
         records=records or applier.records,
         metadata_store=applier.metadata_store,
         version_resolver=applier.version_resolver,
@@ -577,7 +764,6 @@ def fail_in_the_graph_merge(
             ),
             diff_locker=graph_merger.diff_locker,
             schema_gate=graph_merger.schema_gate,
-            constraint_validator=graph_merger.constraint_validator,
         ),
     )
 

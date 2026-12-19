@@ -19,7 +19,7 @@ from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchema
 from infrahub.core.schema_change.staging.candidate_reader import StoredBranchStagingCandidateReader
 from infrahub.core.schema_change.staging.data_change_checker import StagedDataChangeChecker
 from infrahub.core.timestamp import Timestamp
-from infrahub.tasks.registry import reload_branch_registry
+from infrahub.tasks.registry import WorkerBranchRegistryReloader
 from tests.adapters.cache import MemoryCache
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.schema_load import NO_FIELD_CLEARS, SCHEMA_FILE_VERSION, store_default_branch_schema, widget_file
@@ -55,7 +55,10 @@ class OlderRegistry:
 
 def build_reader(db: InfrahubDatabase) -> BranchSchemaReader:
     return BranchSchemaReader(
-        db=db, schema_manager=registry.schema, lock_registry=lock.registry, registry_reloader=reload_branch_registry
+        db=db,
+        schema_manager=registry.schema,
+        lock_registry=lock.registry,
+        registry_reloader=WorkerBranchRegistryReloader(db=db),
     )
 
 

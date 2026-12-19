@@ -2,12 +2,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
-from infrahub.core.constants import GLOBAL_BRANCH_NAME
-from infrahub.core.migrations.schema.node_scope import BranchDiffNodesScope, CreatedNodesScope
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.enums import SchemaChangeValidationResult
 from infrahub.core.schema_change.merge_application_repository import SchemaChangeCopy
-from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import MergeFinalCheckFailedError, MergeSchemaStepFailedError, SchemaChangeStepNotFoundError
 from infrahub.log import get_logger
 
@@ -17,7 +14,7 @@ if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
     from infrahub.core.merge.schema_gate import MergeSchemaGateResult
-    from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
+    from infrahub.core.migrations.schema.node_scope import MigrationNodeScopeResolver
     from infrahub.core.models import SchemaDiff
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -27,6 +24,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
     from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner
     from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
+    from infrahub.core.timestamp import Timestamp
     from infrahub.lock import InfrahubLockRegistry
 
 log = get_logger()
@@ -58,6 +56,7 @@ class MergeSchemaStepApplier:
         self,
         step_runner: SchemaReplayStepRunner,
         validation_runner: StepValidationRunner,
+        scope_resolver: MigrationNodeScopeResolver,
         records: MergeApplicationStore,
         metadata_store: SchemaVertexMetadataStore,
         version_resolver: SchemaChangeVersionResolver,
@@ -69,6 +68,7 @@ class MergeSchemaStepApplier:
     ) -> None:
         self.step_runner = step_runner
         self.validation_runner = validation_runner
+        self.scope_resolver = scope_resolver
         self.records = records
         self.metadata_store = metadata_store
         self.version_resolver = version_resolver
@@ -136,11 +136,8 @@ class MergeSchemaStepApplier:
 
         """
         plan = gate_result.plan
-        branch_nodes: MigrationNodeScope = BranchDiffNodesScope(diff_branch=self.source_branch.name)
-        nodes_created_on_default_branch: MigrationNodeScope = CreatedNodesScope(
-            branches=[self.destination_branch.name, GLOBAL_BRANCH_NAME],
-            created_from=Timestamp(plan.branched_from).add(microseconds=1),
-            created_to=merge_at,
+        branch_nodes, nodes_created_on_default_branch = self.scope_resolver.merge_scopes(
+            branch=self.source_branch, default_branch=self.destination_branch, at=merge_at
         )
         scoped_steps = [
             *((step, branch_nodes) for step in plan.plan.default_on_branch),
