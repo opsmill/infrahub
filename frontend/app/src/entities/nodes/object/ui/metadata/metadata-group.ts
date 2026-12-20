@@ -5,9 +5,8 @@ import type { MetadataChanges } from "@/entities/nodes/object/ui/metadata/use-me
 
 export interface MetadataGroup {
   id: string;
-  name?: string;
-  /** Marks what a profile or template gives, which a chip shows apart from the field's own metadata. */
-  isGiven?: boolean;
+  labelPrefix?: string;
+  isGivenToObjects?: boolean;
   metadata: FormMetadataValue | undefined;
   onMetadataChange: (metadata: FormMetadataValue) => void;
   changes: MetadataChanges;

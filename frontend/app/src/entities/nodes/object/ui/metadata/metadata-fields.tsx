@@ -30,14 +30,14 @@ const KINDS_REFUSED_AS_OWNERS = [REPOSITORY_KIND, READONLY_REPOSITORY_KIND];
 
 const OWNERS_LABEL = "Owners";
 const SOURCES_LABEL = "Sources";
-const NAMED_ROW_LABEL_WIDTH = "w-28";
+const PREFIXED_ROW_LABEL_WIDTH = "w-28";
 
 interface MetadataFieldsProps {
   variant?: LineageTagSelectVariant;
   value: FormMetadataValue;
   onChange: (value: FormMetadataValue) => void;
   metadataChoices?: MetadataChoices;
-  groupName?: string;
+  labelPrefix?: string;
   autoFocus?: boolean;
 }
 
@@ -46,12 +46,14 @@ export function MetadataFields({
   value,
   onChange,
   metadataChoices = INHERITED_METADATA_CHOICES,
-  groupName,
+  labelPrefix,
   autoFocus,
 }: MetadataFieldsProps) {
-  const ownersLabel = groupName ? `${groupName} ${OWNERS_LABEL.toLowerCase()}` : OWNERS_LABEL;
-  const sourcesLabel = groupName ? `${groupName} ${SOURCES_LABEL.toLowerCase()}` : SOURCES_LABEL;
-  const rowLabelClassName = groupName ? NAMED_ROW_LABEL_WIDTH : undefined;
+  const ownersLabel = labelPrefix ? `${labelPrefix} ${OWNERS_LABEL.toLowerCase()}` : OWNERS_LABEL;
+  const sourcesLabel = labelPrefix
+    ? `${labelPrefix} ${SOURCES_LABEL.toLowerCase()}`
+    : SOURCES_LABEL;
+  const rowLabelClassName = labelPrefix ? PREFIXED_ROW_LABEL_WIDTH : undefined;
 
   const ownersInput = (
     <OwnersInput

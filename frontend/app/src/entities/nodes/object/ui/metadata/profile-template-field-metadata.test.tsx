@@ -270,8 +270,11 @@ const pick = async (component: Component, pickerName: string, option: string) =>
   await component.getByRole("option", { name: option, exact: true }).click();
   await userEvent.keyboard("{Escape}");
   // The next list offers the same names, so the closing one must be gone before it opens.
-  await expect.element(component.getByRole("listbox")).not.toBeInTheDocument();
+  await waitUntilListCloses(component);
 };
+
+const waitUntilListCloses = (component: Component) =>
+  expect.element(component.getByRole("listbox")).not.toBeInTheDocument();
 
 const optionNamesOf = (component: Component) =>
   component
@@ -294,6 +297,13 @@ const isBefore = (first: Element, second: Element) => {
   return elementsInOrder.indexOf(first) < elementsInOrder.indexOf(second);
 };
 
+const unmountFormsBeforeClearingTheirSchemas = async () => {
+  await cleanup();
+  store.set(nodeSchemasAtom, []);
+  store.set(profileSchemasAtom, []);
+  store.set(templateSchemasAtom, []);
+};
+
 const sentCreate = () => vi.mocked(createObject).mock.calls[0]?.[0].data;
 const sentUpdate = () => vi.mocked(updateObject).mock.calls[0]?.[0].data;
 
@@ -313,11 +323,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
   });
 
   afterEach(async () => {
-    // The form throws when its schema is missing, so it must be unmounted before the schemas are cleared.
-    await cleanup();
-    store.set(nodeSchemasAtom, []);
-    store.set(profileSchemasAtom, []);
-    store.set(templateSchemasAtom, []);
+    await unmountFormsBeforeClearingTheirSchemas();
     vi.resetAllMocks();
   });
 

@@ -76,7 +76,7 @@ export function MetadataDisclosure({
           {hasExpanded && editedGroups.length > 0 && (
             <div className="mt-2 border-border border-t pt-1.5">
               {editedGroups.map(
-                ({ id, name, metadata, onMetadataChange, metadataChoices }, index) => (
+                ({ id, labelPrefix, metadata, onMetadataChange, metadataChoices }, index) => (
                   <React.Fragment key={id}>
                     {index > 0 && <Separator className="my-1.5 bg-border" />}
                     <MetadataFields
@@ -84,7 +84,7 @@ export function MetadataDisclosure({
                       value={metadata}
                       onChange={onMetadataChange}
                       metadataChoices={metadataChoices}
-                      groupName={name}
+                      labelPrefix={labelPrefix}
                     />
                   </React.Fragment>
                 )

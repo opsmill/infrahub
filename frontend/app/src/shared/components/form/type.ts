@@ -148,7 +148,6 @@ export interface FormObjectMetadata {
 
 export type FieldMetadataGroupId = "own" | "target";
 
-/** `own` is the field's metadata on the node the form saves; `target` is what a profile or template gives to that field of its objects. */
 export type FormFieldMetadata = Partial<Record<FieldMetadataGroupId, FormMetadataValue>>;
 
 type FormFieldWithMetadata = {
@@ -306,8 +305,7 @@ export interface DynamicRelationshipFieldProps
 }
 
 export interface FieldMetadataGroupSettings {
-  /** Names the group in the labels of a field that has several; a field with one group needs none. */
-  name?: string;
+  labelPrefix?: string;
   ownership: Ownership | null;
   metadataChoices: MetadataChoices;
 }

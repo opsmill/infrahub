@@ -165,8 +165,8 @@ function withFieldMetadata({ field, groups }: WithFieldMetadataParams): DynamicF
       ...(field.defaultValue ?? DEFAULT_FORM_FIELD_VALUE),
       metadata: R.mapValues(groups, ({ lineage }) => getMetadataDefaultValue(lineage)),
     },
-    metadataSettings: R.mapValues(groups, ({ name, lineage, metadataChoices }) => ({
-      ...(name && { name }),
+    metadataSettings: R.mapValues(groups, ({ labelPrefix, lineage, metadataChoices }) => ({
+      ...(labelPrefix && { labelPrefix }),
       ownership: lineage?.ownership ?? null,
       metadataChoices,
     })),

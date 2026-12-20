@@ -1,14 +1,3 @@
-"""Owners of a field in the profile and object template forms.
-
-A field of a profile or an object template form has two groups of owners and
-sources: the field's own, and the ones given to that field of the objects.
-These tests set both in a profile create form and check that each is saved in
-its own place, clear the given owners in the edit form, and set a field's own
-owners in an object template edit form. The owner options come from the rbac
-slice, and the Regular_Patch_Panel template from the patch template slice.
-Each test runs on a throwaway branch.
-"""
-
 from __future__ import annotations
 
 import contextlib

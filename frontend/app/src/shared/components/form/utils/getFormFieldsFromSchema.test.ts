@@ -844,9 +844,9 @@ describe("getFormFieldsFromSchema - metadata", () => {
       target: { owners: { status: "no-owner" }, sources: { nodes: [], deletedIds: [] } },
     });
     expect(descriptionField?.metadataSettings).toStrictEqual({
-      own: { name: "Profile", ownership, metadataChoices: PROFILE_FIELD_METADATA_CHOICES },
+      own: { labelPrefix: "Profile", ownership, metadataChoices: PROFILE_FIELD_METADATA_CHOICES },
       target: {
-        name: "Target",
+        labelPrefix: "Target",
         ownership: { status: "no-owner", origin: { from: "self" } },
         metadataChoices: GIVEN_METADATA_CHOICES,
       },

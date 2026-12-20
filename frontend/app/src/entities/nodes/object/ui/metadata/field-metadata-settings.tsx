@@ -35,8 +35,8 @@ export function FieldMetadataSettings({
     return [
       {
         id,
-        name: groupSettings.name,
-        isGiven: id === "target",
+        labelPrefix: groupSettings.labelPrefix,
+        isGivenToObjects: id === "target",
         metadata: metadata?.[id],
         onMetadataChange: (nextMetadata) => setMetadata(id, nextMetadata),
         changes: changesOf(id),

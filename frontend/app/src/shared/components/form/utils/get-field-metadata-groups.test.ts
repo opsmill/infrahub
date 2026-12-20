@@ -96,7 +96,7 @@ const initialObject: NodeFieldsWithMetadata = {
 
 const target = { schema: objectSchema, lineage: TARGET_LINEAGE };
 
-const groupNamesOf = (
+const groupIdsOf = (
   schema: typeof profileSchema | typeof templateSchema,
   fieldName: string
 ): Array<string> => Object.keys(getFieldMetadataGroups({ schema, fieldName, target }));
@@ -128,12 +128,12 @@ describe("getFieldMetadataGroups", () => {
     // THEN
     expect(groups).toStrictEqual({
       own: {
-        name: "Profile",
+        labelPrefix: "Profile",
         lineage: initialObject.description,
         metadataChoices: PROFILE_FIELD_METADATA_CHOICES,
       },
       target: {
-        name: "Target",
+        labelPrefix: "Target",
         lineage: TARGET_FIELD_LINEAGE,
         metadataChoices: GIVEN_METADATA_CHOICES,
       },
@@ -151,12 +151,12 @@ describe("getFieldMetadataGroups", () => {
     // THEN
     expect(groups).toStrictEqual({
       own: {
-        name: "Template",
+        labelPrefix: "Template",
         lineage: undefined,
         metadataChoices: TEMPLATE_FIELD_METADATA_CHOICES,
       },
       target: {
-        name: "Target",
+        labelPrefix: "Target",
         lineage: TARGET_FIELD_LINEAGE,
         metadataChoices: GIVEN_METADATA_CHOICES,
       },
@@ -164,36 +164,36 @@ describe("getFieldMetadataGroups", () => {
   });
 
   it.each([
-    { fieldName: "platform", groupNames: ["own", "target"] },
-    { fieldName: "tags", groupNames: ["own", "target"] },
-    { fieldName: "member_of_groups", groupNames: ["own"] },
-    { fieldName: "profile_name", groupNames: [] },
-    { fieldName: "profile_priority", groupNames: [] },
+    { fieldName: "platform", expectedGroupIds: ["own", "target"] },
+    { fieldName: "tags", expectedGroupIds: ["own", "target"] },
+    { fieldName: "member_of_groups", expectedGroupIds: ["own"] },
+    { fieldName: "profile_name", expectedGroupIds: [] },
+    { fieldName: "profile_priority", expectedGroupIds: [] },
   ])(
-    "gives the $fieldName field of a profile the groups $groupNames",
-    ({ fieldName, groupNames }) => {
+    "gives the $fieldName field of a profile the groups $expectedGroupIds",
+    ({ fieldName, expectedGroupIds }) => {
       // WHEN
-      const names = groupNamesOf(profileSchema, fieldName);
+      const groupIds = groupIdsOf(profileSchema, fieldName);
 
       // THEN
-      expect(names).toEqual(groupNames);
+      expect(groupIds).toEqual(expectedGroupIds);
     }
   );
 
   it.each([
-    { fieldName: "platform", groupNames: ["own", "target"] },
-    { fieldName: "tags", groupNames: ["own", "target"] },
-    { fieldName: "member_of_groups", groupNames: ["own"] },
-    { fieldName: "device", groupNames: ["own"] },
-    { fieldName: "template_name", groupNames: [] },
+    { fieldName: "platform", expectedGroupIds: ["own", "target"] },
+    { fieldName: "tags", expectedGroupIds: ["own", "target"] },
+    { fieldName: "member_of_groups", expectedGroupIds: ["own"] },
+    { fieldName: "device", expectedGroupIds: ["own"] },
+    { fieldName: "template_name", expectedGroupIds: [] },
   ])(
-    "gives the $fieldName field of a template the groups $groupNames",
-    ({ fieldName, groupNames }) => {
+    "gives the $fieldName field of a template the groups $expectedGroupIds",
+    ({ fieldName, expectedGroupIds }) => {
       // WHEN
-      const names = groupNamesOf(templateSchema, fieldName);
+      const groupIds = groupIdsOf(templateSchema, fieldName);
 
       // THEN
-      expect(names).toEqual(groupNames);
+      expect(groupIds).toEqual(expectedGroupIds);
     }
   );
 

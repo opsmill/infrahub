@@ -35,7 +35,7 @@ export const PROFILE_METADATA_CHOICES: MetadataChoices = {
   acceptsProfileSources: false,
 };
 
-// A profile has no profile of its own, so a field left unset takes the owners of the profile.
+// The backend gives a field without owners the owners of its profile or template.
 export const PROFILE_FIELD_METADATA_CHOICES: MetadataChoices = {
   owners: {
     labels: { "not-set": "Same owner as profile", "no-owner": "No owner" },

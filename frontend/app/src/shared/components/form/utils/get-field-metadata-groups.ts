@@ -17,9 +17,9 @@ import { isProfileOrTemplateOwnAttribute } from "@/entities/schema/domain/rules/
 import { isProfileOrTemplateSchema } from "@/entities/schema/domain/rules/is-profile-or-template-schema";
 import { isProfileSchema } from "@/entities/schema/domain/rules/is-profile-schema";
 
-const PROFILE_GROUP_NAME = "Profile";
-const TEMPLATE_GROUP_NAME = "Template";
-const TARGET_GROUP_NAME = "Target";
+const PROFILE_LABEL_PREFIX = "Profile";
+const TEMPLATE_LABEL_PREFIX = "Template";
+const TARGET_LABEL_PREFIX = "Target";
 
 export interface FormTarget {
   schema: ModelSchema | null;
@@ -27,7 +27,7 @@ export interface FormTarget {
 }
 
 interface FieldMetadataGroup {
-  name?: string;
+  labelPrefix?: string;
   lineage: DataLineage | undefined;
   metadataChoices: MetadataChoices;
 }
@@ -57,12 +57,12 @@ export function getFieldMetadataGroups({
 
   const own: FieldMetadataGroup = isProfileSchema(schema)
     ? {
-        name: PROFILE_GROUP_NAME,
+        labelPrefix: PROFILE_LABEL_PREFIX,
         lineage: ownLineage,
         metadataChoices: PROFILE_FIELD_METADATA_CHOICES,
       }
     : {
-        name: TEMPLATE_GROUP_NAME,
+        labelPrefix: TEMPLATE_LABEL_PREFIX,
         lineage: ownLineage,
         metadataChoices: TEMPLATE_FIELD_METADATA_CHOICES,
       };
@@ -73,7 +73,7 @@ export function getFieldMetadataGroups({
   return {
     own,
     target: {
-      name: TARGET_GROUP_NAME,
+      labelPrefix: TARGET_LABEL_PREFIX,
       lineage: target.lineage?.fields[fieldName],
       metadataChoices: GIVEN_METADATA_CHOICES,
     },

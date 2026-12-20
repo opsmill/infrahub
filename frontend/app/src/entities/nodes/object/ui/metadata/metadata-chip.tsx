@@ -108,8 +108,8 @@ export function MetadataDescription({
 
 interface GroupSummary {
   id: string;
-  name?: string;
-  isGiven?: boolean;
+  labelPrefix?: string;
+  isGivenToObjects?: boolean;
   owners: OwnersSummary;
   ownerChoices: OwnerChoices;
   sourceCount: number;
@@ -119,8 +119,8 @@ interface GroupSummary {
 
 function summaryOf({
   id,
-  name,
-  isGiven,
+  labelPrefix,
+  isGivenToObjects,
   metadata,
   ownership,
   metadataChoices,
@@ -130,8 +130,8 @@ function summaryOf({
 
   return {
     id,
-    name,
-    isGiven,
+    labelPrefix,
+    isGivenToObjects,
     owners,
     ownerChoices: metadataChoices.owners,
     sourceCount: metadata ? countOf(metadata.sources) : 0,
@@ -165,10 +165,12 @@ interface GroupCountsProps {
   summary: GroupSummary;
 }
 
-function GroupCounts({ summary: { id, isGiven, owners, sourceCount, changes } }: GroupCountsProps) {
+function GroupCounts({
+  summary: { id, isGivenToObjects, owners, sourceCount, changes },
+}: GroupCountsProps) {
   return (
     <span data-metadata-group={id} className="flex items-center gap-1.5">
-      {isGiven && <ArrowRightIcon aria-hidden className="size-3 shrink-0" />}
+      {isGivenToObjects && <ArrowRightIcon aria-hidden className="size-3 shrink-0" />}
       <OwnersCount
         owners={owners}
         iconClassName={classNames(ICON_STYLE, changes.owners && CHANGED_ICON_COLOR)}
@@ -222,13 +224,14 @@ interface DescribeParams {
 }
 
 function describe({ label, summaries }: DescribeParams) {
-  if (summaries.every(({ name }) => !name)) {
+  if (summaries.every(({ labelPrefix }) => !labelPrefix)) {
     return `${label}: ${summaries.map(describeGroup).join("; ")}`;
   }
 
-  return [label, ...summaries.map((summary) => `${summary.name}: ${describeGroup(summary)}`)].join(
-    ". "
-  );
+  return [
+    label,
+    ...summaries.map((summary) => `${summary.labelPrefix}: ${describeGroup(summary)}`),
+  ].join(". ");
 }
 
 function describeGroup({ owners, ownerChoices, sourceCount, changes }: GroupSummary) {
@@ -265,9 +268,9 @@ interface MetadataTooltipProps {
 function MetadataTooltip({ groups }: MetadataTooltipProps) {
   return (
     <div className="flex max-w-64 flex-col gap-2 py-0.5">
-      {groups.map(({ id, name, metadata, ownership, metadataChoices }) => (
+      {groups.map(({ id, labelPrefix, metadata, ownership, metadataChoices }) => (
         <div key={id} className="flex flex-col gap-1">
-          {name && <span className="font-medium">{name}</span>}
+          {labelPrefix && <span className="font-medium">{labelPrefix}</span>}
           <dl className="flex flex-col gap-1">
             <TooltipRow label="Owners">
               <OwnersTooltipValue
