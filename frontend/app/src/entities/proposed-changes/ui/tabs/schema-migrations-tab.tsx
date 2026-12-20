@@ -1,7 +1,7 @@
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { ProposedChangeTab } from "@/entities/proposed-changes/ui/tabs/proposed-change-tab";
-import { useGetSchemaChangeToMergeCount } from "@/entities/schema-changes/ui/queries/get-schema-changes-to-merge.query";
+import { useGetSchemaChangeToMergeCount } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
 
 export interface SchemaMigrationsTabProps {
   sourceBranch: string;

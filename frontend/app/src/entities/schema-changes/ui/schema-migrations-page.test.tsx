@@ -11,7 +11,6 @@ import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema
 import { getSchemaChangeOperationMigrationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operation-migrations-from-api";
 import { getSchemaChangeOperationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
 import { getSchemaChangesFromApi } from "@/entities/schema-changes/api/get-schema-changes-from-api";
-import { getSchemaChangesToMergeFromApi } from "@/entities/schema-changes/api/get-schema-changes-to-merge-from-api";
 import { getStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/get-staged-schema-change-from-api";
 
 import { render } from "../../../../tests/components/render";
@@ -35,7 +34,6 @@ vi.mock("@/entities/schema-changes/api/get-staged-schema-change-from-api");
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-from-api");
-vi.mock("@/entities/schema-changes/api/get-schema-changes-to-merge-from-api");
 vi.mock("@/entities/schema-changes/api/get-before-merge-result-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-operations-from-api");
@@ -184,7 +182,6 @@ describe("SchemaMigrationsPage", () => {
       data: { InfrahubSchemaChange: { edges: [] } },
     });
     mockAuthentication(true);
-    vi.mocked(getSchemaChangesToMergeFromApi).mockResolvedValue(generateSchemaChangesApiResult([]));
     vi.mocked(useDefaultBranch).mockReturnValue(generateBranch({ name: "main", is_default: true }));
     vi.mocked(getBeforeMergeResultFromApi).mockResolvedValue(
       generateBeforeMergeResultApiResult(null)

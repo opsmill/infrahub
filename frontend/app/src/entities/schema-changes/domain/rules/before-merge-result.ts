@@ -246,20 +246,6 @@ export interface OperationOnMain {
   migrations: MigrationItem[];
 }
 
-/** What the merge would do with one operation of a revision, from the step of that revision. */
-export function getOperationOnMain(step: BeforeMergeStep, position: number): OperationOnMain {
-  const leftOut =
-    step.left_out_operations.find(({ operation }) => operation.position === position) ?? null;
-  const failedValidations = step.validations.items.filter(
-    (validation) => isFailedValidation(validation) && validation.cause_positions.includes(position)
-  );
-  const migrations = step.migrations.items.flatMap(({ migration, causes }) => {
-    const cause = causes.find((item) => item.position === position);
-    return cause ? [{ migration, cause: cause.cause }] : [];
-  });
-  return operationResult(step, { leftOut, failedValidations, migrations });
-}
-
 type OperationEvidence = Omit<OperationOnMain, "state">;
 
 export function indexStepOperations(step: BeforeMergeStep) {

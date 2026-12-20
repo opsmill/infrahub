@@ -205,3 +205,9 @@ export interface SchemaChangeDetail extends SchemaChangeSummary {
   expected_version: number | null;
   impact: SchemaChangeImpact | null;
 }
+
+/**
+ * Which schema changes a view lists: every schema change of the branch with its staged one first,
+ * or only those that a merge of the branch applies to the default branch, as a proposed change does.
+ */
+export type SchemaChangeHistoryScope = "BRANCH" | "MERGE";

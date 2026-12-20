@@ -14,7 +14,10 @@ test.each(["RUNNING", "APPLIED", "FAILED"] as const)(
     const location = { branchName: detail.branch, schemaChangeId: detail.id };
     const client = new QueryClient();
     const detailOptions = getSchemaChangeQueryOptions(location);
-    const historyOptions = getSchemaChangesQueryOptions(location);
+    const historyOptions = getSchemaChangesQueryOptions({ ...location, scope: "BRANCH" });
+    expect(getSchemaChangesQueryOptions({ ...location, scope: "MERGE" }).refetchInterval).toBe(
+      false
+    );
     const detailQuery = new QueryObserver(client, detailOptions).getCurrentQuery();
     const historyQuery = new InfiniteQueryObserver(client, historyOptions).getCurrentQuery();
     detailQuery.setData(detail);

@@ -10,6 +10,7 @@ import { LoadingIndicator } from "@/shared/components/loading/loading-indicator"
 import { InfiniteScroll } from "@/shared/components/utils/infinite-scroll";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import type { SchemaChangeHistoryScope } from "@/entities/schema-changes/domain/model/schema-change";
 import {
   findMainChangeStep,
   getMainChangesOnBranch,
@@ -30,7 +31,6 @@ import {
 import { SchemaChangeDetails } from "@/entities/schema-changes/ui/schema-change-details";
 import {
   SchemaChangeHistoryProvider,
-  type SchemaChangeHistoryScope,
   useBranchReference,
   useSchemaChangeHistory,
 } from "@/entities/schema-changes/ui/schema-change-history";

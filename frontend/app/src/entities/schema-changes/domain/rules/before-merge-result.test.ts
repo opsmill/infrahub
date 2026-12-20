@@ -25,8 +25,8 @@ import {
   getMainChangesOnBranch,
   getMergeCheckState,
   getMergeStops,
-  getOperationOnMain,
   getRevisionOnMain,
+  indexStepOperations,
 } from "./before-merge-result";
 
 const REVISION = { id: "change-2", branch: "add-serial", version: 2, status: "APPLIED" } as const;
@@ -257,13 +257,14 @@ describe("getRevisionOnMain", () => {
   });
 });
 
-describe("getOperationOnMain", () => {
+describe("indexStepOperations", () => {
   test("says an operation that caused a failed validation would fail, with that validation", () => {
     // GIVEN
     const step = onlyStep({}, [generateWouldFailStepWire()]);
 
     // WHEN
-    const [cause, other] = [getOperationOnMain(step, 0), getOperationOnMain(step, 1)];
+    const operationAt = indexStepOperations(step);
+    const [cause, other] = [operationAt(0), operationAt(1)];
 
     // THEN
     expect(cause.state).toBe("WOULD_FAIL");
@@ -285,7 +286,8 @@ describe("getOperationOnMain", () => {
     ]);
 
     // WHEN
-    const onMain = getOperationOnMain(step, 2);
+    const operationAt = indexStepOperations(step);
+    const onMain = operationAt(2);
 
     // THEN
     expect(onMain.state).toBe("LEFT_OUT");
@@ -303,7 +305,10 @@ describe("getOperationOnMain", () => {
             {
               node: generateBeforeMergeMigrationWire({
                 id: "before-merge-migration-2",
-                causes: [{ cause: "DERIVED", position: 1 }],
+                causes: [
+                  { cause: "DERIVED", position: 1 },
+                  { cause: "STATED", position: 1 },
+                ],
               }),
             },
           ],
@@ -312,10 +317,8 @@ describe("getOperationOnMain", () => {
     ]);
 
     // WHEN
-    const migrations = [
-      getOperationOnMain(step, 0).migrations,
-      getOperationOnMain(step, 1).migrations,
-    ];
+    const operationAt = indexStepOperations(step);
+    const migrations = [operationAt(0).migrations, operationAt(1).migrations];
 
     // THEN
     expect(migrations).toEqual([
@@ -329,7 +332,8 @@ describe("getOperationOnMain", () => {
     const step = onlyStep({}, [generateBeforeMergeStepWire({ status: "CONFLICT" })]);
 
     // WHEN
-    const onMain = getOperationOnMain(step, 0);
+    const operationAt = indexStepOperations(step);
+    const onMain = operationAt(0);
 
     // THEN
     expect(onMain.state).toBe("NOT_CHECKED");

@@ -11,11 +11,7 @@ import type {
 import type { ApplyAttempt } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import { getNotAppliedMigrations } from "@/entities/schema-changes/domain/rules/merge-application";
 
-const ENDED_WITHOUT_CHANGING: ReadonlySet<SchemaChangeApplicationStatus> = new Set([
-  SchemaChangeApplicationStatus.REFUSED,
-  SchemaChangeApplicationStatus.FAILED,
-  SchemaChangeApplicationStatus.ROLLED_BACK,
-]);
+import { isFailedApplyStatus } from "./staged-schema-change";
 
 /**
  * Whether the impact is the one that refused an apply. An apply calculates the impact again as it
@@ -38,7 +34,7 @@ export function getApplyAttempts(
     .filter(
       ({ application }) =>
         application.type === SchemaChangeApplicationType.APPLY &&
-        ENDED_WITHOUT_CHANGING.has(application.status)
+        isFailedApplyStatus(application.status)
     )
     .map(
       (step): ApplyAttempt => ({

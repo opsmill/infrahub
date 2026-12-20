@@ -1,5 +1,5 @@
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
-import type { SchemaChangeHistoryScope } from "@/entities/schema-changes/ui/schema-change-history";
+import type { SchemaChangeHistoryScope } from "@/entities/schema-changes/domain/model/schema-change";
 import { SchemaChangesView } from "@/entities/schema-changes/ui/schema-changes-view";
 import { SchemaMigrationsIntro } from "@/entities/schema-changes/ui/schema-migrations-intro";
 

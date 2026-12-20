@@ -29,11 +29,13 @@ import {
   type OperationFailures,
 } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
 
-const ENDED_WITHOUT_APPLYING: ReadonlySet<SchemaChangeApplicationStatus> = new Set([
-  SchemaChangeApplicationStatus.FAILED,
-  SchemaChangeApplicationStatus.REFUSED,
-  SchemaChangeApplicationStatus.ROLLED_BACK,
-]);
+export function isFailedApplyStatus(status: SchemaChangeApplicationStatus): boolean {
+  return (
+    status === SchemaChangeApplicationStatus.FAILED ||
+    status === SchemaChangeApplicationStatus.REFUSED ||
+    status === SchemaChangeApplicationStatus.ROLLED_BACK
+  );
+}
 
 const FAILED_RESULTS: ReadonlySet<SchemaChangeValidationResult> = new Set([
   SchemaChangeValidationResult.FAILED,
@@ -66,7 +68,7 @@ export function getStagedApplies(steps: SchemaChangeStep[]): StagedApply[] {
  */
 export function getFailedApply({ impact, applies }: StagedStateInput): StagedApply | null {
   const last = applies.at(-1);
-  if (!last || !ENDED_WITHOUT_APPLYING.has(last.status)) return null;
+  if (!last || !isFailedApplyStatus(last.status)) return null;
   if (impact && Date.parse(impact.calculated_at) > Date.parse(last.updated_at)) return null;
   return last;
 }

@@ -1,3 +1,4 @@
+import { QueryClient } from "@tanstack/react-query";
 import { Outlet, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -18,7 +19,6 @@ import { ProposedChangeTabs } from "@/entities/proposed-changes/ui/tabs/proposed
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
 import { getSchemaChangeOperationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
 import { getSchemaChangesFromApi } from "@/entities/schema-changes/api/get-schema-changes-from-api";
-import { getSchemaChangesToMergeFromApi } from "@/entities/schema-changes/api/get-schema-changes-to-merge-from-api";
 import { useGetTaskCount } from "@/entities/tasks/ui/queries/get-task-count.query";
 
 import { render } from "../../../../tests/components/render";
@@ -31,11 +31,13 @@ import {
   generateSchemaChangesApiResult,
   generateSummaryWire,
 } from "../../../../tests/fake/schema-change";
+import { getLoadedSchemaChanges } from "../domain/rules/schema-change-history";
+import { getSchemaChangesQueryOptions } from "./queries/get-schema-changes.query";
+import { SCHEMA_CHANGES_PAGE_SIZE } from "./queries/schema-changes.constants";
 
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-from-api");
-vi.mock("@/entities/schema-changes/api/get-schema-changes-to-merge-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-operations-from-api");
 vi.mock("@/entities/diff/ui/node-diff", () => ({
@@ -48,7 +50,6 @@ vi.mock("@/entities/diff/ui/queries/get-validators.query");
 vi.mock("@/entities/tasks/ui/queries/get-task-count.query");
 
 const listApiMock = vi.mocked(getSchemaChangesFromApi);
-const toMergeApiMock = vi.mocked(getSchemaChangesToMergeFromApi);
 const detailApiMock = vi.mocked(getSchemaChangeFromApi);
 
 const SOURCE_BRANCH = "add-serial";
@@ -89,11 +90,11 @@ const STAGED = generateSummaryWire({
 
 /** Answers as the server does for a branch that has a staged schema change besides its history. */
 function mockHistoryWithStaged() {
-  listApiMock.mockImplementation(async () => {
+  listApiMock.mockImplementation(async ({ scope }) => {
+    if (scope === "MERGE") return generateSchemaChangesApiResult([NEWEST, OLDEST]);
     const { data } = generateSchemaChangesApiResult([STAGED, NEWEST, OLDEST]);
     return { data: { ...data, staged: { edges: [{ node: STAGED }] } } };
   });
-  toMergeApiMock.mockResolvedValue(generateSchemaChangesApiResult([NEWEST, OLDEST]));
   detailApiMock.mockImplementation(async ({ schemaChangeId }) => {
     const summary = [STAGED, NEWEST, OLDEST].find(({ id }) => id === schemaChangeId);
     return generateSchemaChangeApiResult(
@@ -104,7 +105,6 @@ function mockHistoryWithStaged() {
 
 function mockHistory() {
   listApiMock.mockResolvedValue(generateSchemaChangesApiResult([NEWEST, OLDEST]));
-  toMergeApiMock.mockResolvedValue(generateSchemaChangesApiResult([NEWEST, OLDEST]));
   detailApiMock.mockImplementation(async ({ schemaChangeId }) => {
     const summary = [NEWEST, OLDEST].find(({ id }) => id === schemaChangeId);
     return generateSchemaChangeApiResult(summary ? generateDetailWire(summary) : null);
@@ -209,6 +209,49 @@ describe("Schema migrations tab", () => {
     window.history.replaceState(null, "", initialPath);
   });
 
+  test("keeps the paginated branch history when switching to merge history and back", async () => {
+    const client = new QueryClient();
+    const applied = Array.from({ length: SCHEMA_CHANGES_PAGE_SIZE }, (_, index) =>
+      generateSummaryWire({ id: `applied-${index}` })
+    );
+    listApiMock.mockImplementation(async ({ scope, limit, offset }) => {
+      const rows = scope === "BRANCH" ? [...applied, STAGED] : applied;
+      const start = offset ?? 0;
+      const { data } = generateSchemaChangesApiResult(
+        rows.slice(start, start + (limit ?? rows.length)),
+        rows.length
+      );
+      return {
+        data: {
+          ...data,
+          staged: scope === "BRANCH" && start === 0 ? { edges: [{ node: STAGED }] } : undefined,
+        },
+      };
+    });
+    const branch = getSchemaChangesQueryOptions({ branchName: SOURCE_BRANCH, scope: "BRANCH" });
+    const merge = getSchemaChangesQueryOptions({ branchName: SOURCE_BRANCH, scope: "MERGE" });
+    const branchData = await client.fetchInfiniteQuery({ ...branch, pages: 2 });
+    const mergeData = await client.fetchInfiniteQuery({ ...merge, pages: 2 });
+    const restored = await client.ensureInfiniteQueryData(branch);
+
+    expect(branchData.pages).toHaveLength(2);
+    expect(mergeData.pages).toHaveLength(1);
+    expect(mergeData.pages[0]?.count).toBe(applied.length);
+    expect(getLoadedSchemaChanges(mergeData.pages).map((change) => change.id)).toEqual(
+      applied.map((change) => change.id)
+    );
+    expect(getLoadedSchemaChanges(restored.pages).map((change) => change.id)).toEqual([
+      STAGED.id,
+      ...applied.map((change) => change.id),
+    ]);
+    expect(listApiMock.mock.calls.map(([{ scope, offset }]) => [scope, offset])).toEqual([
+      ["BRANCH", 0],
+      ["BRANCH", SCHEMA_CHANGES_PAGE_SIZE],
+      ["MERGE", 0],
+    ]);
+    client.clear();
+  });
+
   test("follows the Schema tab of a branch and lists the schema changes of that branch", async () => {
     // GIVEN
     const component = await renderBranchDetails(`/branches/${SOURCE_BRANCH}/schema`);
@@ -305,11 +348,11 @@ describe("Schema migrations tab", () => {
       (name) => name?.startsWith("Schema") && !name.startsWith("Schema migrations")
     );
     expect(tabs[schemaIndex + 1]).toBe("Schema migrations2");
-    expect(toMergeApiMock).toHaveBeenCalledWith(
-      expect.objectContaining({ branchName: SOURCE_BRANCH })
+    expect(listApiMock).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: "MERGE", branchName: SOURCE_BRANCH })
     );
-    expect(toMergeApiMock).not.toHaveBeenCalledWith(
-      expect.objectContaining({ branchName: "test-branch" })
+    expect(listApiMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ scope: "MERGE", branchName: "test-branch" })
     );
   });
 
@@ -345,8 +388,8 @@ describe("Schema migrations tab", () => {
     const history = component.getByRole("complementary");
     expect(history.getByRole("button").all()).toHaveLength(2);
     await expect.element(history.getByText(/^staged/)).not.toBeInTheDocument();
-    expect(toMergeApiMock).toHaveBeenCalled();
-    expect(listApiMock).not.toHaveBeenCalled();
+    expect(listApiMock).toHaveBeenCalledWith(expect.objectContaining({ scope: "MERGE" }));
+    expect(listApiMock).not.toHaveBeenCalledWith(expect.objectContaining({ scope: "BRANCH" }));
   });
 
   test.each(["RUNNING", "FAILED"] as const)(
@@ -419,6 +462,5 @@ describe("Schema migrations tab", () => {
       .toBeVisible();
     expect(await getTabNames(component)).toContain("Schema migrations");
     expect(listApiMock).not.toHaveBeenCalled();
-    expect(toMergeApiMock).not.toHaveBeenCalled();
   });
 });

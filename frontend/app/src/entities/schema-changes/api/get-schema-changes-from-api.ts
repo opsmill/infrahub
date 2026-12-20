@@ -4,12 +4,14 @@ import {
   type ResultOf,
   type VariablesOf,
 } from "@/shared/api/graphql/client";
+import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import type { BranchContextParams } from "@/shared/api/types";
 
 import {
   LISTED_SCHEMA_CHANGE_STATUSES,
   SCHEMA_CHANGE_SUMMARY_FIELDS,
 } from "@/entities/schema-changes/api/schema-change-fields-query";
+import type { SchemaChangeHistoryScope } from "@/entities/schema-changes/domain/model/schema-change";
 
 // The history lists the staged schema change first, wherever its creation date puts it among the others.
 const SCHEMA_CHANGES = graphql(
@@ -42,12 +44,14 @@ const SCHEMA_CHANGES = graphql(
 
 export type SchemaChangesResponse = ResultOf<typeof SCHEMA_CHANGES>;
 
-export type GetSchemaChangesFromApiParams = BranchContextParams &
-  Omit<VariablesOf<typeof SCHEMA_CHANGES>, "withStaged" | "status">;
+export type GetSchemaChangesFromApiParams = BranchContextParams & {
+  scope: SchemaChangeHistoryScope;
+} & Omit<VariablesOf<typeof SCHEMA_CHANGES>, "withStaged" | "status">;
 
-/** One page of the history of the branch, with its staged schema change on the first page. */
+/** One page of branch or merge history. Only the first branch page requests the staged revision. */
 export function getSchemaChangesFromApi({
   branchName,
+  scope,
   limit,
   offset,
 }: GetSchemaChangesFromApiParams) {
@@ -56,8 +60,8 @@ export function getSchemaChangesFromApi({
     variables: {
       limit,
       offset,
-      status: LISTED_SCHEMA_CHANGE_STATUSES,
-      withStaged: !offset,
+      status: scope === "MERGE" ? [SchemaChangeStatus.APPLIED] : LISTED_SCHEMA_CHANGE_STATUSES,
+      withStaged: scope === "BRANCH" && !offset,
     },
     context: {
       branch: branchName,

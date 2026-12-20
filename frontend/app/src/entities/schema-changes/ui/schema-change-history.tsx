@@ -1,19 +1,15 @@
 import React from "react";
 
-import type { SchemaChangeSummary } from "@/entities/schema-changes/domain/model/schema-change";
+import type {
+  SchemaChangeHistoryScope,
+  SchemaChangeSummary,
+} from "@/entities/schema-changes/domain/model/schema-change";
 import { getLoadedSchemaChanges } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { useGetSchemaChanges } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
-import { useGetSchemaChangesToMerge } from "@/entities/schema-changes/ui/queries/get-schema-changes-to-merge.query";
-
-/**
- * Which schema changes a view lists: every schema change of the branch with its staged one first,
- * or only those that a merge of the branch applies to the default branch, as a proposed change does.
- */
-export type SchemaChangeHistoryScope = "BRANCH" | "MERGE";
 
 interface SchemaChangeHistory {
   scope: SchemaChangeHistoryScope;
-  query: ReturnType<typeof useGetSchemaChanges> | ReturnType<typeof useGetSchemaChangesToMerge>;
+  query: ReturnType<typeof useGetSchemaChanges>;
 }
 
 const SchemaChangeHistoryContext = React.createContext<SchemaChangeHistory | null>(null);
@@ -23,33 +19,14 @@ interface ProviderProps {
   children: React.ReactNode;
 }
 
-function BranchHistoryProvider({ branchName, children }: ProviderProps) {
-  const query = useGetSchemaChanges({ branchName });
-  return (
-    <SchemaChangeHistoryContext value={{ scope: "BRANCH", query }}>
-      {children}
-    </SchemaChangeHistoryContext>
-  );
-}
-
-function MergeHistoryProvider({ branchName, children }: ProviderProps) {
-  const query = useGetSchemaChangesToMerge({ branchName });
-  return (
-    <SchemaChangeHistoryContext value={{ scope: "MERGE", query }}>
-      {children}
-    </SchemaChangeHistoryContext>
-  );
-}
-
-/** The history that every part of the view reads, so the list, the band and the last merge read the same pages. */
 export function SchemaChangeHistoryProvider({
+  branchName,
   scope,
-  ...props
+  children,
 }: ProviderProps & { scope: SchemaChangeHistoryScope }) {
-  return scope === "MERGE" ? (
-    <MergeHistoryProvider {...props} />
-  ) : (
-    <BranchHistoryProvider {...props} />
+  const query = useGetSchemaChanges({ branchName, scope });
+  return (
+    <SchemaChangeHistoryContext value={{ scope, query }}>{children}</SchemaChangeHistoryContext>
   );
 }
 

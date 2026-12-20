@@ -23,7 +23,7 @@ describe("getSchemaChangesFromApi", () => {
     const params = { branchName: "feature", limit: 20, offset: 0 };
 
     // WHEN
-    await getSchemaChangesFromApi(params);
+    await getSchemaChangesFromApi({ ...params, scope: "BRANCH" });
 
     // THEN
     expect(mockQuery.mock.lastCall?.[0].variables).toEqual({
@@ -39,9 +39,24 @@ describe("getSchemaChangesFromApi", () => {
     const params = { branchName: "feature", limit: 20, offset: 20 };
 
     // WHEN
-    await getSchemaChangesFromApi(params);
+    await getSchemaChangesFromApi({ ...params, scope: "BRANCH" });
 
     // THEN
     expect(mockQuery.mock.lastCall?.[0].variables).toMatchObject({ withStaged: false });
+  });
+  test("leaves the staged and the failed schema changes out of the page and of its count", async () => {
+    // GIVEN
+    const params = { branchName: "feature", limit: 20, offset: 0 };
+
+    // WHEN
+    await getSchemaChangesFromApi({ ...params, scope: "MERGE" });
+
+    // THEN
+    expect(mockQuery.mock.lastCall?.[0].variables).toEqual({
+      limit: 20,
+      offset: 0,
+      status: ["APPLIED"],
+      withStaged: false,
+    });
   });
 });

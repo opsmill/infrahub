@@ -12,7 +12,7 @@ import type {
   SchemaChangeOperationWithMigrationCount,
 } from "@/entities/schema-changes/domain/model/schema-change";
 import type { OperationEffect } from "@/entities/schema-changes/domain/model/schema-operation-effect";
-import { getOperationOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import type { OperationOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import {
   getOperationPath,
   getOperationTitle,
@@ -75,6 +75,7 @@ function OperationMigrations({ schemaChangeId, operation }: OperationMigrationsP
 interface SchemaChangeOperationRowProps {
   schemaChangeId: string;
   /** The merge check of the revision, which says what the merge would do with the operation; null when the view shows none. */
+  onMain: OperationOnMain | null;
   onMainLocation: MergeOperationLocation | null;
   operation: SchemaChangeOperationWithMigrationCount;
   effect: OperationEffect;
@@ -87,6 +88,7 @@ interface SchemaChangeOperationRowProps {
 export function SchemaChangeOperationRow({
   schemaChangeId,
   onMainLocation,
+  onMain,
   operation,
   effect,
   tense,
@@ -97,9 +99,6 @@ export function SchemaChangeOperationRow({
   const migrationCount = operation.migration_count;
   // The effect at the end of the row already counts the migrations, except a failure or a planned effect.
   const isMigrationCountApart = tense === "PLANNED" || effect === "FAILED";
-  const onMain = onMainLocation
-    ? getOperationOnMain(onMainLocation.step, operation.position)
-    : null;
   const onMainWords =
     onMain && onMainLocation ? getOperationOnMainText(onMain, onMainLocation.targetLabel) : null;
   const isInvalid = tense === "PLANNED" && !!findInvalidOperation(operation, impact);

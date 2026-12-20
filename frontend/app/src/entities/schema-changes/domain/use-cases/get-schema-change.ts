@@ -8,6 +8,7 @@ import {
 import { mapToSchemaChangeDetail } from "@/entities/schema-changes/api/schema-change.mappers";
 import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import { getNextPageOffsets } from "@/entities/schema-changes/domain/rules/pages";
+import { isFailedApplyStatus } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import {
   getSchemaChangeNode,
   throwOnGraphQLErrors,
@@ -92,9 +93,7 @@ async function readApplicationStep(
     }
     return { migrations: current.migrations, validations: current.application.final_validations };
   };
-  const failedApply =
-    app.type === "APPLY" &&
-    (app.status === "FAILED" || app.status === "REFUSED" || app.status === "ROLLED_BACK");
+  const failedApply = app.type === "APPLY" && isFailedApplyStatus(app.status);
   const [migrations, final_validations] = await Promise.all([
     failedApply
       ? readCompleteConnection(

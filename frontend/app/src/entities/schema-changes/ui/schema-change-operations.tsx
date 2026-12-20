@@ -10,6 +10,7 @@ import { pluralize } from "@/shared/utils/string";
 import { getOffset } from "@/shared/utils/table-pagination";
 
 import type { SchemaChangeImpact } from "@/entities/schema-changes/domain/model/schema-change";
+import { indexStepOperations } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import {
   groupOperationsByEffect,
   type OperationFailures,
@@ -89,6 +90,8 @@ export function SchemaChangeOperations(
     setScrollPosition(null);
   }, [scrollPosition]);
 
+  const step = "onMainLocation" in props ? props.onMainLocation?.step : undefined;
+  const operationAt = React.useMemo(() => (step ? indexStepOperations(step) : undefined), [step]);
   const groups =
     data && "failures" in props
       ? groupOperationsByEffect(data.items, props.failures, props.status === "STAGED")
@@ -143,6 +146,7 @@ export function SchemaChangeOperations(
                       key={operation.position}
                       schemaChangeId={schemaChangeId}
                       onMainLocation={props.onMainLocation}
+                      onMain={operationAt?.(operation.position) ?? null}
                       operation={operation}
                       effect={effect}
                       tense={getEffectTense(props.status)}

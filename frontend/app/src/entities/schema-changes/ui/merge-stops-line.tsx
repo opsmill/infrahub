@@ -7,7 +7,7 @@ import {
   type MergeStop,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/use-selected-schema-change-id";
-import { useGetSchemaChangeToMergeCount } from "@/entities/schema-changes/ui/queries/get-schema-changes-to-merge.query";
+import { useGetSchemaChangeToMergeCount } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
 import {
   getMergeStopPlace,
   getMergeStopVersion,

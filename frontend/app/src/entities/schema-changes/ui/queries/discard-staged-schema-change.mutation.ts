@@ -17,19 +17,21 @@ export function useDiscardStagedSchemaChange({ onDiscarded }: UseDiscardStagedSc
     onSuccess: async (_, { branchName, schemaChangeId }) => {
       // The page leaves the discarded schema change before the caches drop it, so it never reads it again by its ID.
       onDiscarded();
-      queryClient.setQueryData(getSchemaChangesQueryOptions({ branchName }).queryKey, (data) =>
-        data
-          ? {
-              ...data,
-              pages: data.pages.map((page) => ({
-                staged: page.staged?.id === schemaChangeId ? null : page.staged,
-                count: page.items.some(({ id }) => id === schemaChangeId)
-                  ? page.count - 1
-                  : page.count,
-                items: page.items.filter(({ id }) => id !== schemaChangeId),
-              })),
-            }
-          : data
+      queryClient.setQueryData(
+        getSchemaChangesQueryOptions({ branchName, scope: "BRANCH" }).queryKey,
+        (data) =>
+          data
+            ? {
+                ...data,
+                pages: data.pages.map((page) => ({
+                  staged: page.staged?.id === schemaChangeId ? null : page.staged,
+                  count: page.items.some(({ id }) => id === schemaChangeId)
+                    ? page.count - 1
+                    : page.count,
+                  items: page.items.filter(({ id }) => id !== schemaChangeId),
+                })),
+              }
+            : data
       );
       queryClient.setQueryData(schemaChangesQueryKeys.staged({ branchName }), null);
       queryClient.removeQueries({
