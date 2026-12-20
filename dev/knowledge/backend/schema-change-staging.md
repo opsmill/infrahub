@@ -376,7 +376,8 @@ that set the schema change to `applied` then deletes nothing.
 `SchemaChangeImpact.__post_init__` raises `ValueError` when the fields violate any of these rules.
 
 - A `running` or `failed` impact holds no `branched_from`, `schema_hash`, `default_branch_schema_hash`,
-  `staged_schema_change_id`, `invalid_operations`, or `schema_error`.
+  `branch_version`, `default_branch_version`, `staged_schema_change_id`, `invalid_operations`, or
+  `schema_error`.
 - A `done` impact holds `branched_from` and `schema_hash`.
 - A `failed` impact requires `error`. No other status allows it.
 - No impact holds `schema_error` together with `invalid_operations`.

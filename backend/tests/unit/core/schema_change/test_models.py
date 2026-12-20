@@ -36,14 +36,16 @@ STAGE = "Reading the branch and its schema"
 CALCULATION_ERROR = "The calculation of the impact stopped"
 RUNNING_ERROR = (
     r"^A running impact holds no branched_from, schema hash, default branch schema hash, "
-    r"staged schema change ID, invalid operations, schema error or error$"
+    r"branch version, default branch version, staged schema change ID, "
+    r"invalid operations, schema error or error$"
 )
 DONE_WITHOUT_CALCULATION_ERROR = r"^A done impact holds a branched_from and a schema hash$"
 DONE_WITH_ERROR_ERROR = r"^A done impact holds no error$"
 FAILED_WITHOUT_ERROR_ERROR = r"^A failed impact holds an error$"
 FAILED_WITH_CALCULATION_ERROR = (
     r"^A failed impact holds no branched_from, schema hash, default branch schema hash, "
-    r"staged schema change ID, invalid operations or schema error$"
+    r"branch version, default branch version, staged schema change ID, "
+    r"invalid operations or schema error$"
 )
 
 
@@ -55,6 +57,8 @@ class ImpactFieldsCase:
     stage: str | None = None
     branched_from: str | None = None
     schema_hash: str | None = None
+    branch_version: int | None = None
+    default_branch_version: int | None = None
     default_branch_schema_hash: str | None = None
     staged_schema_change_id: str | None = None
     invalid_operations: tuple[StagedOperationProblem, ...] = ()
@@ -80,6 +84,8 @@ def _build_impact(test_case: ImpactFieldsCase) -> SchemaChangeImpact:
         refusals=(),
         branched_from=test_case.branched_from,
         schema_hash=test_case.schema_hash,
+        branch_version=test_case.branch_version,
+        default_branch_version=test_case.default_branch_version,
         default_branch_schema_hash=test_case.default_branch_schema_hash,
         staged_schema_change_id=test_case.staged_schema_change_id,
         invalid_operations=test_case.invalid_operations,
@@ -200,6 +206,20 @@ IMPOSSIBLE_IMPACT_CASES: list[ImpossibleImpactCase] = [
         message=RUNNING_ERROR,
     ),
     ImpossibleImpactCase(
+        name="running_with_branch_version",
+        status=SchemaChangeImpactStatus.RUNNING,
+        impact_type=SchemaChangeImpactType.BEFORE_MERGE,
+        branch_version=1,
+        message=RUNNING_ERROR,
+    ),
+    ImpossibleImpactCase(
+        name="running_with_default_branch_version",
+        status=SchemaChangeImpactStatus.RUNNING,
+        impact_type=SchemaChangeImpactType.BEFORE_MERGE,
+        default_branch_version=1,
+        message=RUNNING_ERROR,
+    ),
+    ImpossibleImpactCase(
         name="running_with_default_branch_schema_hash",
         status=SchemaChangeImpactStatus.RUNNING,
         impact_type=SchemaChangeImpactType.BEFORE_MERGE,
@@ -268,6 +288,22 @@ IMPOSSIBLE_IMPACT_CASES: list[ImpossibleImpactCase] = [
         status=SchemaChangeImpactStatus.FAILED,
         error=CALCULATION_ERROR,
         schema_hash=SCHEMA_HASH,
+        message=FAILED_WITH_CALCULATION_ERROR,
+    ),
+    ImpossibleImpactCase(
+        name="failed_with_branch_version",
+        status=SchemaChangeImpactStatus.FAILED,
+        impact_type=SchemaChangeImpactType.BEFORE_MERGE,
+        error=CALCULATION_ERROR,
+        branch_version=1,
+        message=FAILED_WITH_CALCULATION_ERROR,
+    ),
+    ImpossibleImpactCase(
+        name="failed_with_default_branch_version",
+        status=SchemaChangeImpactStatus.FAILED,
+        impact_type=SchemaChangeImpactType.BEFORE_MERGE,
+        error=CALCULATION_ERROR,
+        default_branch_version=1,
         message=FAILED_WITH_CALCULATION_ERROR,
     ),
     ImpossibleImpactCase(
