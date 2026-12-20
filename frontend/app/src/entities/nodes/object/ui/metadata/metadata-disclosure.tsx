@@ -4,6 +4,7 @@ import {
   DisclosurePanel as AriaDisclosurePanel,
 } from "react-aria-components";
 
+import { Separator } from "@/shared/components/aria/separator";
 import { FormFieldLabelEndProvider } from "@/shared/components/form/form-field-label-end";
 import { classNames } from "@/shared/utils/common";
 
@@ -74,15 +75,20 @@ export function MetadataDisclosure({
         <AriaDisclosurePanel className="disclosure-panel-motion -mx-2 -mb-1 px-2 pb-1">
           {hasExpanded && editedGroups.length > 0 && (
             <div className="mt-2 border-border border-t pt-1.5">
-              {editedGroups.map(({ id, metadata, onMetadataChange, metadataChoices }) => (
-                <MetadataFields
-                  key={id}
-                  variant="row"
-                  value={metadata}
-                  onChange={onMetadataChange}
-                  metadataChoices={metadataChoices}
-                />
-              ))}
+              {editedGroups.map(
+                ({ id, name, metadata, onMetadataChange, metadataChoices }, index) => (
+                  <React.Fragment key={id}>
+                    {index > 0 && <Separator className="my-1.5 bg-border" />}
+                    <MetadataFields
+                      variant="row"
+                      value={metadata}
+                      onChange={onMetadataChange}
+                      metadataChoices={metadataChoices}
+                      groupName={name}
+                    />
+                  </React.Fragment>
+                )
+              )}
             </div>
           )}
         </AriaDisclosurePanel>
