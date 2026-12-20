@@ -171,7 +171,7 @@ export function getPoolAllocationPayload(params: GetCreateObjectPayloadParams): 
 
   // The pool request saves no owners or sources, so it is sent the values alone.
   const submittedValues = R.mapValues(params.submittedValues, (fieldData) =>
-    fieldData ? R.omit(fieldData, ["metadata"]) : fieldData
+    fieldData ? withoutMetadata(fieldData) : fieldData
   );
 
   return R.mapValues(getCreateObjectPayload({ ...params, submittedValues }), (value, name) => {
