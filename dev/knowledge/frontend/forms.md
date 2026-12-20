@@ -70,6 +70,28 @@ only the values whose name is an attribute or a relationship of the schema, or a
 key, so a form can keep other values beside them, such as the file that `CoreFileForm` uploads. A
 field missing from the submitted values is left unchanged.
 
+### Owners and sources of a field
+
+A `NodeForm` that is not a filter form or a bulk update form adds `metadata` to each field value, with
+one key for each group of owners and sources the field has:
+
+- `own`: the field's own owners and sources on the node the form saves. The payload builders send
+  them inside the attribute or relationship input.
+- `target`: the owners and sources a profile or an object template gives to that field of its nodes.
+  The payload builders send them as `target_field_owners` and `target_field_sources` in
+  `node_metadata`.
+
+`getFieldMetadataGroups` (`shared/components/form/utils/get-field-metadata-groups.ts`) gives each
+field its groups:
+
+- In the form of any other kind, a field has `own`.
+- In a profile or object template form, a field has `own`, and also `target` when the profile or
+  the template sets that field on its nodes (`isFieldSetOnObjects`). The name and the priority of the
+  profile or template have no group.
+
+A field without a group renders no metadata chip. Change a group through `useFieldMetadata`
+(`entities/nodes/object/ui/metadata/use-metadata.ts`), which keeps the other group of the field.
+
 ## Open a form in a side panel
 
 Render the form in a side panel, `Sheet` from `@infrahub/ui`, with `SlideOverTitle` above it, and close

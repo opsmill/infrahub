@@ -306,6 +306,8 @@ export interface DynamicRelationshipFieldProps
 }
 
 export interface FieldMetadataGroupSettings {
+  /** Names the group in the labels of a field that has several; a field with one group needs none. */
+  name?: string;
   ownership: Ownership | null;
   metadataChoices: MetadataChoices;
 }

@@ -1,6 +1,12 @@
 import { Tooltip } from "@infrahub/ui";
-import { ChevronDownIcon, ImportIcon, UserRoundXIcon, UsersRoundIcon } from "lucide-react";
-import React from "react";
+import {
+  ArrowRightIcon,
+  ChevronDownIcon,
+  ImportIcon,
+  UserRoundXIcon,
+  UsersRoundIcon,
+} from "lucide-react";
+import type React from "react";
 import { Button as AriaButton } from "react-aria-components";
 
 import type { FormOwnersValue, OwnerChoices } from "@/shared/components/form/type";
@@ -40,7 +46,9 @@ interface MetadataChipProps {
 
 export function MetadataChip({ testId, descriptionId, groups, disabledReason }: MetadataChipProps) {
   const summaries = groups.map(summaryOf);
-  const isEmpty = summaries.every((summary) => summary.isEmpty);
+  const setSummaries = summaries.filter((summary) => !summary.isEmpty);
+  const isEmpty = setSummaries.length === 0;
+  const shownSummaries = isEmpty ? summaries.slice(0, 1) : setSummaries;
 
   return (
     <Tooltip
@@ -60,7 +68,7 @@ export function MetadataChip({ testId, descriptionId, groups, disabledReason }: 
             : "cursor-pointer data-hovered:bg-content-strong data-hovered:text-foreground"
         )}
       >
-        {summaries.map((summary) => (
+        {shownSummaries.map((summary) => (
           <GroupCounts key={summary.id} summary={summary} />
         ))}
         <ChevronDownIcon
@@ -100,6 +108,8 @@ export function MetadataDescription({
 
 interface GroupSummary {
   id: string;
+  name?: string;
+  isGiven?: boolean;
   owners: OwnersSummary;
   ownerChoices: OwnerChoices;
   sourceCount: number;
@@ -109,6 +119,8 @@ interface GroupSummary {
 
 function summaryOf({
   id,
+  name,
+  isGiven,
   metadata,
   ownership,
   metadataChoices,
@@ -118,6 +130,8 @@ function summaryOf({
 
   return {
     id,
+    name,
+    isGiven,
     owners,
     ownerChoices: metadataChoices.owners,
     sourceCount: metadata ? countOf(metadata.sources) : 0,
@@ -147,9 +161,14 @@ function countOf(nodes: MetadataNodes) {
   return nodes.nodes.length + nodes.deletedIds.length;
 }
 
-function GroupCounts({ summary: { owners, sourceCount, changes } }: { summary: GroupSummary }) {
+interface GroupCountsProps {
+  summary: GroupSummary;
+}
+
+function GroupCounts({ summary: { id, isGiven, owners, sourceCount, changes } }: GroupCountsProps) {
   return (
-    <>
+    <span data-metadata-group={id} className="flex items-center gap-1.5">
+      {isGiven && <ArrowRightIcon aria-hidden className="size-3 shrink-0" />}
       <OwnersCount
         owners={owners}
         iconClassName={classNames(ICON_STYLE, changes.owners && CHANGED_ICON_COLOR)}
@@ -163,7 +182,7 @@ function GroupCounts({ summary: { owners, sourceCount, changes } }: { summary: G
           <span className="font-medium tabular-nums">{sourceCount}</span>
         </span>
       )}
-    </>
+    </span>
   );
 }
 
@@ -203,7 +222,13 @@ interface DescribeParams {
 }
 
 function describe({ label, summaries }: DescribeParams) {
-  return `${label}: ${summaries.map(describeGroup).join("; ")}`;
+  if (summaries.every(({ name }) => !name)) {
+    return `${label}: ${summaries.map(describeGroup).join("; ")}`;
+  }
+
+  return [label, ...summaries.map((summary) => `${summary.name}: ${describeGroup(summary)}`)].join(
+    ". "
+  );
 }
 
 function describeGroup({ owners, ownerChoices, sourceCount, changes }: GroupSummary) {
@@ -233,24 +258,31 @@ function ownersDescription({ owners, ownerChoices }: OwnersDescriptionParams) {
   }
 }
 
-function MetadataTooltip({ groups }: { groups: Array<MetadataGroup> }) {
+interface MetadataTooltipProps {
+  groups: Array<MetadataGroup>;
+}
+
+function MetadataTooltip({ groups }: MetadataTooltipProps) {
   return (
-    <dl className="flex max-w-64 flex-col gap-1 py-0.5">
-      {groups.map(({ id, metadata, ownership, metadataChoices }) => (
-        <React.Fragment key={id}>
-          <TooltipRow label="Owners">
-            <OwnersTooltipValue
-              owners={metadata?.owners}
-              ownership={ownership}
-              ownerChoices={metadataChoices.owners}
-            />
-          </TooltipRow>
-          <TooltipRow label="Sources">
-            <NodesValue nodes={metadata?.sources} />
-          </TooltipRow>
-        </React.Fragment>
+    <div className="flex max-w-64 flex-col gap-2 py-0.5">
+      {groups.map(({ id, name, metadata, ownership, metadataChoices }) => (
+        <div key={id} className="flex flex-col gap-1">
+          {name && <span className="font-medium">{name}</span>}
+          <dl className="flex flex-col gap-1">
+            <TooltipRow label="Owners">
+              <OwnersTooltipValue
+                owners={metadata?.owners}
+                ownership={ownership}
+                ownerChoices={metadataChoices.owners}
+              />
+            </TooltipRow>
+            <TooltipRow label="Sources">
+              <NodesValue nodes={metadata?.sources} />
+            </TooltipRow>
+          </dl>
+        </div>
       ))}
-    </dl>
+    </div>
   );
 }
 

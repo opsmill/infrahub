@@ -25,6 +25,7 @@ import { NodeKindIcon } from "@/entities/nodes/object/ui/metadata/metadata-node-
 import { useRelationships } from "@/entities/nodes/relationships/ui/queries/get-relationships.query";
 
 const DELETED_TAG_ID = "deleted";
+const DEFAULT_ROW_LABEL_WIDTH = "w-14";
 
 type LineageTagValue = NodeCore | { id: typeof DELETED_TAG_ID; count: number };
 
@@ -47,6 +48,7 @@ interface LineageTagSelectProps<TChoice extends string> {
   choices?: LineageChoices<TChoice>;
   excludeKinds?: string[];
   autoFocus?: boolean;
+  rowLabelClassName?: string;
 }
 
 export function LineageTagSelect<TChoice extends string>({
@@ -60,6 +62,7 @@ export function LineageTagSelect<TChoice extends string>({
   choices,
   excludeKinds = [],
   autoFocus,
+  rowLabelClassName = DEFAULT_ROW_LABEL_WIDTH,
 }: LineageTagSelectProps<TChoice>) {
   const groupRef = React.useRef<HTMLDivElement>(null);
   const buttonRef = React.useRef<HTMLButtonElement>(null);
@@ -121,6 +124,7 @@ export function LineageTagSelect<TChoice extends string>({
         tags={tags}
         placeholder={placeholder}
         autoFocus={autoFocus}
+        rowLabelClassName={rowLabelClassName}
         groupRef={groupRef}
         buttonRef={buttonRef}
         onRemove={remove}
@@ -176,6 +180,7 @@ interface LineageTriggerProps {
   tags: LineageTagValue[];
   placeholder: React.ReactNode;
   autoFocus?: boolean;
+  rowLabelClassName: string;
   groupRef: React.RefObject<HTMLDivElement | null>;
   buttonRef: React.RefObject<HTMLButtonElement | null>;
   onRemove: (keys: Set<Key>) => void;
@@ -189,6 +194,7 @@ function LineageTrigger({
   tags,
   placeholder,
   autoFocus,
+  rowLabelClassName,
   groupRef,
   buttonRef,
   onRemove,
@@ -207,7 +213,9 @@ function LineageTrigger({
             "flex w-full cursor-pointer items-start gap-2 rounded-md px-1 py-1 text-left text-xs outline-hidden transition-colors duration-150 ease-out aria-expanded:bg-border data-hovered:bg-border"
           )}
         >
-          <span className="w-14 shrink-0 text-foreground-muted">{label}</span>
+          <span className={classNames("shrink-0 text-foreground-muted", rowLabelClassName)}>
+            {label}
+          </span>
           <span id={namesId} className="min-w-0 flex-1">
             <LineageNames nodes={nodes} itemName={itemName} placeholder={placeholder} />
           </span>

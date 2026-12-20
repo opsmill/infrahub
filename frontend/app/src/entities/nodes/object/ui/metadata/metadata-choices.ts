@@ -34,3 +34,22 @@ export const PROFILE_METADATA_CHOICES: MetadataChoices = {
   ...NOTHING_TO_INHERIT_METADATA_CHOICES,
   acceptsProfileSources: false,
 };
+
+// A profile has no profile of its own, so a field left unset takes the owners of the profile.
+export const PROFILE_FIELD_METADATA_CHOICES: MetadataChoices = {
+  owners: {
+    labels: { "not-set": "Same owner as profile", "no-owner": "No owner" },
+    offered: ["not-set", "no-owner"],
+    notSetDescription: "same owner as profile",
+  },
+  acceptsProfileSources: false,
+};
+
+export const TEMPLATE_FIELD_METADATA_CHOICES: MetadataChoices = {
+  owners: {
+    labels: { "not-set": "Same owner as template", "no-owner": "No owner" },
+    offered: ["not-set", "no-owner"],
+    notSetDescription: "same owner as template",
+  },
+  acceptsProfileSources: false,
+};

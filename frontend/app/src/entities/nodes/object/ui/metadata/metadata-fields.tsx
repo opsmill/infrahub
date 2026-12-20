@@ -28,11 +28,16 @@ const NO_NODES = { nodes: [], deletedIds: [] };
 
 const KINDS_REFUSED_AS_OWNERS = [REPOSITORY_KIND, READONLY_REPOSITORY_KIND];
 
+const OWNERS_LABEL = "Owners";
+const SOURCES_LABEL = "Sources";
+const NAMED_ROW_LABEL_WIDTH = "w-28";
+
 interface MetadataFieldsProps {
   variant?: LineageTagSelectVariant;
   value: FormMetadataValue;
   onChange: (value: FormMetadataValue) => void;
   metadataChoices?: MetadataChoices;
+  groupName?: string;
   autoFocus?: boolean;
 }
 
@@ -41,11 +46,18 @@ export function MetadataFields({
   value,
   onChange,
   metadataChoices = INHERITED_METADATA_CHOICES,
+  groupName,
   autoFocus,
 }: MetadataFieldsProps) {
+  const ownersLabel = groupName ? `${groupName} ${OWNERS_LABEL.toLowerCase()}` : OWNERS_LABEL;
+  const sourcesLabel = groupName ? `${groupName} ${SOURCES_LABEL.toLowerCase()}` : SOURCES_LABEL;
+  const rowLabelClassName = groupName ? NAMED_ROW_LABEL_WIDTH : undefined;
+
   const ownersInput = (
     <OwnersInput
       variant={variant}
+      label={ownersLabel}
+      rowLabelClassName={rowLabelClassName}
       value={value.owners}
       choices={metadataChoices.owners}
       onChange={(owners) => onChange({ ...value, owners })}
@@ -55,6 +67,8 @@ export function MetadataFields({
   const sourcesInput = (
     <SourcesInput
       variant={variant}
+      label={sourcesLabel}
+      rowLabelClassName={rowLabelClassName}
       value={value.sources}
       acceptsProfiles={metadataChoices.acceptsProfileSources}
       onChange={(sources) => onChange({ ...value, sources })}
@@ -72,10 +86,10 @@ export function MetadataFields({
     case "tags":
       return (
         <MetadataList>
-          <MetadataRow label="Owners">
+          <MetadataRow label={ownersLabel}>
             <MetadataRowInput>{ownersInput}</MetadataRowInput>
           </MetadataRow>
-          <MetadataRow label="Sources">
+          <MetadataRow label={sourcesLabel}>
             <MetadataRowInput>{sourcesInput}</MetadataRowInput>
           </MetadataRow>
         </MetadataList>
@@ -85,19 +99,30 @@ export function MetadataFields({
 
 interface OwnersInputProps {
   variant: LineageTagSelectVariant;
+  label: string;
+  rowLabelClassName?: string;
   value: FormOwnersValue;
   choices: OwnerChoices;
   onChange: (value: FormOwnersValue) => void;
   autoFocus?: boolean;
 }
 
-function OwnersInput({ variant, value, choices, onChange, autoFocus }: OwnersInputProps) {
+function OwnersInput({
+  variant,
+  label,
+  rowLabelClassName,
+  value,
+  choices,
+  onChange,
+  autoFocus,
+}: OwnersInputProps) {
   const choiceStatus = value.status === "has-owners" ? null : value.status;
 
   return (
     <LineageTagSelect
       variant={variant}
-      label="Owners"
+      label={label}
+      rowLabelClassName={rowLabelClassName}
       peer="LineageOwner"
       itemName="owner"
       excludeKinds={KINDS_REFUSED_AS_OWNERS}
@@ -122,18 +147,28 @@ function OwnersInput({ variant, value, choices, onChange, autoFocus }: OwnersInp
 
 interface SourcesInputProps {
   variant: LineageTagSelectVariant;
+  label: string;
+  rowLabelClassName?: string;
   value: MetadataNodes;
   acceptsProfiles: boolean;
   onChange: (value: MetadataNodes) => void;
 }
 
-function SourcesInput({ variant, value, acceptsProfiles, onChange }: SourcesInputProps) {
+function SourcesInput({
+  variant,
+  label,
+  rowLabelClassName,
+  value,
+  acceptsProfiles,
+  onChange,
+}: SourcesInputProps) {
   const profileKinds = useAtomValue(profileSchemasAtom).map(({ kind }) => kind);
 
   return (
     <LineageTagSelect
       variant={variant}
-      label="Sources"
+      label={label}
+      rowLabelClassName={rowLabelClassName}
       peer="LineageSource"
       itemName="source"
       excludeKinds={acceptsProfiles ? [] : profileKinds}

@@ -194,14 +194,14 @@ const isBefore = (first: Element, second: Element) => {
   return elementsInOrder.indexOf(first) < elementsInOrder.indexOf(second);
 };
 
-const pickOwner = async (component: Component, option: string) => {
-  await component.getByRole("button", { name: "Owners", exact: true }).click();
+const pickOwner = async (component: Component, option: string, pickerName = "Owners") => {
+  await component.getByRole("button", { name: pickerName, exact: true }).click();
   await component.getByRole("option", { name: option }).click();
   await userEvent.keyboard("{Escape}");
 };
 
-const pickSource = async (component: Component, option: string) => {
-  await component.getByRole("button", { name: "Sources", exact: true }).click();
+const pickSource = async (component: Component, option: string, pickerName = "Sources") => {
+  await component.getByRole("button", { name: pickerName, exact: true }).click();
   await component.getByRole("option", { name: option }).click();
   await userEvent.keyboard("{Escape}");
 };
@@ -249,7 +249,9 @@ describe("metadata in the profile and template forms", () => {
       .toHaveAccessibleDescription("Device metadata: same owner as object");
     await expect
       .element(descriptionChipOf(component))
-      .toHaveAccessibleDescription("Description: same owner as object");
+      .toHaveAccessibleDescription(
+        "Description. Profile: same owner as profile. Target: same owner as object"
+      );
     expect(document.querySelector('[data-testid="field-metadata-profile_name"]')).toBeNull();
     expect(document.querySelector('[data-testid="field-metadata-profile_priority"]')).toBeNull();
     const inOrder = [
@@ -350,9 +352,14 @@ describe("metadata in the profile and template forms", () => {
     const component = await render(<ObjectForm kind="TemplateTestInterface" />);
 
     // THEN
-    await expect.element(descriptionChipOf(component)).toBeVisible();
-    await expect.element(component.getByText("Device", { exact: true })).toBeVisible();
-    expect(document.querySelector('[data-testid="field-metadata-device"]')).toBeNull();
+    await expect
+      .element(descriptionChipOf(component))
+      .toHaveAccessibleDescription(
+        "Description. Template: same owner as template. Target: same owner as object"
+      );
+    await expect
+      .element(component.getByTestId("field-metadata-device"))
+      .toHaveAccessibleDescription("Device. Template: same owner as template");
   });
 
   test("a profile gives metadata only to the fields it sets on its objects", async () => {
@@ -360,9 +367,14 @@ describe("metadata in the profile and template forms", () => {
     const component = await render(<ObjectForm kind="ProfileTestDevice" />);
 
     // THEN
-    await expect.element(descriptionChipOf(component)).toBeVisible();
-    await expect.element(component.getByText("Member of groups", { exact: true })).toBeVisible();
-    expect(document.querySelector('[data-testid="field-metadata-member_of_groups"]')).toBeNull();
+    await expect
+      .element(descriptionChipOf(component))
+      .toHaveAccessibleDescription(
+        "Description. Profile: same owner as profile. Target: same owner as object"
+      );
+    await expect
+      .element(component.getByTestId("field-metadata-member_of_groups"))
+      .toHaveAccessibleDescription("Member of groups. Profile: same owner as profile");
   });
 
   test("a profile's own sources leave out profiles, because no profile gives a profile its sources", async () => {
@@ -451,7 +463,7 @@ describe("metadata in the profile and template forms", () => {
       .toHaveAccessibleDescription("Device metadata: 2 owners, 1 source");
     await expect
       .element(descriptionChipOf(component))
-      .toHaveAccessibleDescription("Description: no owner");
+      .toHaveAccessibleDescription("Description. Profile: same owner as profile. Target: no owner");
   });
 
   test("the owners a profile gives to its objects are the same as the object's, no owner, or picked owners", async () => {
@@ -496,10 +508,8 @@ describe("metadata in the profile and template forms", () => {
     await pickOwner(component, "No owner");
     await targetChipOf(component).click();
     await descriptionChipOf(component).click();
-    await pickOwner(component, "NetOps");
-    await component.getByRole("button", { name: "Sources", exact: true }).click();
-    await component.getByRole("option", { name: "CRM Synchronization" }).click();
-    await userEvent.keyboard("{Escape}");
+    await pickOwner(component, "NetOps", "Target owners");
+    await pickSource(component, "CRM Synchronization", "Target sources");
     await component.getByRole("textbox", { name: "Description" }).fill("Edge router");
 
     // WHEN
@@ -548,7 +558,7 @@ describe("metadata in the profile and template forms", () => {
     await pickOwner(component, "No owner");
     await targetChipOf(component).click();
     await descriptionChipOf(component).click();
-    await pickSource(component, "CRM Synchronization");
+    await pickSource(component, "CRM Synchronization", "Target sources");
 
     // WHEN
     await component.getByRole("button", { name: "Save" }).click();
