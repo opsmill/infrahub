@@ -104,10 +104,11 @@ change", without the branch, and its `branch_name` parameter names the branch.
 
 `staging/calculator.py::StagedImpactCalculator.calculate` runs in the flow
 `schema-change-staged-impact-calculate`, and changes neither the schema nor the data of the branch.
-Read `stage` on a running impact to follow its progress. It starts at "Waiting for a worker to start
-the calculation". The calculator updates it as it reads the branch and schema, checks operations,
-plans the change, validates, counts migrations, and stores the impact. Completion and failure clear
-`stage`. A stage update that finds no running impact does not stop the staged calculation.
+The `stage` of a running impact record tells what the calculation is doing. It starts at "Waiting
+for a worker to start the calculation". The calculator updates it as it reads the branch and schema,
+checks operations, plans the change, validates, counts migrations, and stores the impact. Completion
+and failure clear `stage`. A stage update that finds no running impact does not stop the staged
+calculation.
 
 - One calculation holds the lock of a branch at a time. It holds the lock in the namespace
   `schema-change-staged-impact`, with a time to live of

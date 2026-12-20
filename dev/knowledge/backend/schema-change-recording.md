@@ -87,10 +87,10 @@ writes report progress and are best effort.
    that the runner is called for directly, such as the update of the core schema.
 
 A failure of `fail` itself is logged when it is one of `RECORD_WRITE_ERRORS`
-(`core/schema_change/record_errors.py`: a `DatabaseError`, a `QueryError`, a `QueryTimeoutError` or
-a `neo4j` `Neo4jError`), and the error of the load is raised. When the records were deleted during
-the load, for example with the branch, `fail` returns false and the runner logs a warning without a
-stack trace, because there is no record left to mark.
+(`core/schema_change/record_errors.py`: a `DatabaseError`, a `QueryError`, a `QueryTimeoutError`, a
+`neo4j` `Neo4jError` or a `neo4j` `SessionExpired`), and the error of the load is raised. When the
+records were deleted during the load, for example with the branch, `fail` returns false and the
+runner logs a warning without a stack trace, because there is no record left to mark.
 
 When the diff is not empty but the candidate has no operation, the runner calls the coordinator with
 `step_id=None`, stores no schema change and logs a warning naming the branch. This happens when
