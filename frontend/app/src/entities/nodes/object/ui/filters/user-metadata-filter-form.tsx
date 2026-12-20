@@ -4,7 +4,11 @@ import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
 import { isFieldFiltered } from "@/entities/nodes/filters/domain/rules/is-field-filtered";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import type { MetadataUserFilterDefinition } from "@/entities/nodes/object/domain/model/filter-definition";
-import { FILTER_CONDITION } from "@/entities/nodes/object/ui/filters/filter-condition-select";
+import {
+  FILTER_CONDITION,
+  FilterConditionSelect,
+  METADATA_USER_FILTER_CONDITION_OPTIONS,
+} from "@/entities/nodes/object/ui/filters/filter-condition-select";
 import { FilterFormLayout } from "@/entities/nodes/object/ui/filters/filter-form-layout";
 import { RelationshipFilterCombobox } from "@/entities/nodes/object/ui/filters/relationship-filter-combobox";
 import type { RelationshipNode } from "@/entities/nodes/relationships/domain/model/relationships";
@@ -42,10 +46,14 @@ export function UserMetadataFilterForm({ definition, onSuccess }: UserMetadataFi
 
   return (
     <FilterFormLayout
-      filterType="metadata-user"
       label={definition.label}
-      condition={FILTER_CONDITION.IS_ANY_OF}
-      onConditionChange={() => {}}
+      condition={
+        <FilterConditionSelect
+          options={METADATA_USER_FILTER_CONDITION_OPTIONS}
+          value={FILTER_CONDITION.IS_ANY_OF}
+          onChange={() => {}}
+        />
+      }
       testId="metadata-user-filter-form"
       onSubmit={(formData) => {
         handleSubmit(formData as UserFormData);

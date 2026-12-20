@@ -7,8 +7,10 @@ import { isFieldFiltered } from "@/entities/nodes/filters/domain/rules/is-field-
 import { getCurrentFilterCondition } from "@/entities/nodes/filters/ui/get-current-filter-condition";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import {
+  EXACT_MATCH_FILTER_CONDITION_OPTIONS,
   FILTER_CONDITION,
   type FilterCondition,
+  FilterConditionSelect,
 } from "@/entities/nodes/object/ui/filters/filter-condition-select";
 import { FilterFormLayout } from "@/entities/nodes/object/ui/filters/filter-form-layout";
 import { objectPermissionAppliesTo } from "@/entities/role-manager/domain/model/applies-to";
@@ -46,10 +48,14 @@ export function AppliesToFilterForm({ attributeSchema, onSuccess }: AppliesToFil
 
   return (
     <FilterFormLayout
-      filterType="permission-applies-to"
       label={attributeSchema.label}
-      condition={condition}
-      onConditionChange={setCondition}
+      condition={
+        <FilterConditionSelect
+          options={EXACT_MATCH_FILTER_CONDITION_OPTIONS}
+          value={condition}
+          onChange={setCondition}
+        />
+      }
       testId="applies-to-filter-form"
       onSubmit={(formData) => {
         handleSubmit(formData);

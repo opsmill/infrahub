@@ -9,7 +9,9 @@ import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import {
   FILTER_CONDITION,
   type FilterCondition,
-  type FilterConditionSelectProps,
+  FilterConditionSelect,
+  getAvailableFilterConditions,
+  type SupportedFilterConditions,
 } from "@/entities/nodes/object/ui/filters/filter-condition-select";
 import { FilterFormLayout } from "@/entities/nodes/object/ui/filters/filter-form-layout";
 import { RelationshipFilterCombobox } from "@/entities/nodes/object/ui/filters/relationship-filter-combobox";
@@ -20,7 +22,7 @@ import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 export interface RelationshipFilterFormProps {
   relationshipSchema: RelationshipSchema;
-  filterConditions?: FilterConditionSelectProps["filterConditions"];
+  filterConditions?: SupportedFilterConditions;
   onSuccess?: () => void;
 }
 
@@ -85,11 +87,14 @@ export function RelationshipFilterForm({
 
   return (
     <FilterFormLayout
-      filterConditions={filterConditions}
-      filterType="relationship"
       label={getRelationshipLabel(relationshipSchema, peerSchema)}
-      condition={condition}
-      onConditionChange={setCondition}
+      condition={
+        <FilterConditionSelect
+          options={getAvailableFilterConditions("relationship", filterConditions)}
+          value={condition}
+          onChange={setCondition}
+        />
+      }
       testId="relationship-filter-form"
       onSubmit={(formData) => {
         handleSubmit(formData as FormData);

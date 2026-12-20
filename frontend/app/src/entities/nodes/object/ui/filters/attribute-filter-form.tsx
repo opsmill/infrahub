@@ -11,8 +11,9 @@ import { DynamicFilterInput } from "@/entities/nodes/object/ui/filters/dynamic-f
 import {
   FILTER_CONDITION,
   type FilterCondition,
-  type FilterConditionSelectProps,
+  FilterConditionSelect,
   getAvailableFilterConditions,
+  type SupportedFilterConditions,
 } from "@/entities/nodes/object/ui/filters/filter-condition-select";
 import { FilterFormLayout } from "@/entities/nodes/object/ui/filters/filter-form-layout";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
@@ -20,7 +21,7 @@ import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
 
 export type AttributeFilterFormProps = {
   attributeSchema: AttributeSchema;
-  filterConditions?: FilterConditionSelectProps["filterConditions"];
+  filterConditions?: SupportedFilterConditions;
   isExactMatch?: boolean;
   onSuccess?: () => void;
 };
@@ -97,11 +98,14 @@ export function AttributeFilterForm({
 
   return (
     <FilterFormLayout
-      filterType={filterType}
-      filterConditions={filterConditions}
       label={attributeSchema.label}
-      condition={condition}
-      onConditionChange={setCondition}
+      condition={
+        <FilterConditionSelect
+          options={availableConditions}
+          value={condition}
+          onChange={setCondition}
+        />
+      }
       testId="attribute-filter-form"
       onSubmit={(formData) => {
         handleSubmit(formData as Record<string, FormAttributeValue["value"]>);
