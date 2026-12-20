@@ -742,20 +742,39 @@ class TestChangeCheckCalls:
         node = await add_node(db=db, kind=CASCADE_NODE, name="computed")
 
         renamed = await _run(db, dataset, RENAME_CASCADE_NODE, {"id": node.id, "name": "computed-renamed"})
-        # The update of a computed attribute sends its event itself.
-        service = await InfrahubServices.new(event=MemoryInfrahubEvent())
-        recomputed = await _run(
-            db, dataset, UPDATE_COMPUTED_ATTRIBUTE, {"id": node.id, "value": "recomputed"}, service=service
-        )
 
-        assert [renamed.errors, recomputed.errors] == [None, None]
-        stored = await NodeManager.get_one(db=db, branch=dataset.branch, id=node.id, raise_on_error=True)
-        assert stored.get_attribute("code").value == "recomputed"
+        assert renamed.errors is None
         assert recording_change_check.change_sets == [
             ChangeSet(
                 items=(ItemChange(node_id=node.id, kind=CASCADE_NODE, action=PermissionAction.UPDATE, field="name"),)
             )
         ]
+
+    async def test_update_of_a_computed_attribute_is_checked_as_an_update_of_the_attribute(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        node = await add_node(db=db, kind=CASCADE_NODE, name="computed-update")
+        # The update of a computed attribute sends its event itself.
+        service = await InfrahubServices.new(event=MemoryInfrahubEvent())
+
+        updated = await _run(
+            db, dataset, UPDATE_COMPUTED_ATTRIBUTE, {"id": node.id, "value": "updated"}, service=service
+        )
+        recording_change_check.refused_fields.add("code")
+        refused = await _run(
+            db, dataset, UPDATE_COMPUTED_ATTRIBUTE, {"id": node.id, "value": "refused"}, service=service
+        )
+
+        assert updated.errors is None
+        assert [error["message"] for error in _formatted_errors(refused)] == [
+            f"Only the owners can update the field code of {CASCADE_NODE}"
+        ]
+        stored = await NodeManager.get_one(db=db, branch=dataset.branch, id=node.id, raise_on_error=True)
+        assert stored.get_attribute("code").value == "updated"
+        code_update = ChangeSet(
+            items=(ItemChange(node_id=node.id, kind=CASCADE_NODE, action=PermissionAction.UPDATE, field="code"),)
+        )
+        assert recording_change_check.change_sets == [code_update, code_update]
 
     async def test_values_that_the_mutation_derives_from_the_input_are_not_checked(
         self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck

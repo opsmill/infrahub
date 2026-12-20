@@ -27,6 +27,8 @@ from infrahub.workflows.catalogue import (
     TRIGGER_UPDATE_PYTHON_COMPUTED_ATTRIBUTES,
 )
 
+from .main import run_change_check
+
 if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
 
@@ -105,6 +107,16 @@ class UpdateComputedAttribute(Mutation):
             attribute_field.value = str(data.value)
             async with graphql_context.db.start_transaction() as dbt:
                 await target_node.save(db=dbt, fields=[str(data.attribute)], user_id=graphql_context.assigned_user_id)
+                await run_change_check(
+                    db=dbt,
+                    branch=graphql_context.branch,
+                    permissions=graphql_context.permissions,
+                    collect=lambda collector: collector.node_change(
+                        changelog=target_node.node_changelog,
+                        fields={target_attribute.name},
+                        action=PermissionAction.UPDATE,
+                    ),
+                )
 
             # The node is loaded without the fields its HFID reads, so the HFID is read from storage before the event is sent.
             await build_relationship_changelog_getter(db=graphql_context.db, branch=graphql_context.branch).enrich(
