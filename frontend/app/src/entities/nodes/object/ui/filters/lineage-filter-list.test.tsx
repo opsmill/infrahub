@@ -25,6 +25,8 @@ const SECURITY = generateRelationshipNode({
   __typename: "CoreAccountGroup",
 });
 
+const RENDER_AFTER_FAILURE_MS = 300;
+
 describe("LineageFilterList", () => {
   beforeEach(() => {
     store.set(nodeSchemasAtom, [
@@ -133,16 +135,35 @@ describe("LineageFilterList", () => {
     { lineageKey: "source" as const, message: "No sources found" },
   ])("says '$message' when the search matches nothing", async ({ lineageKey, message }) => {
     // GIVEN
+    const component = await render(
+      <LineageFilterList lineageKey={lineageKey} selectedId={null} onSelect={vi.fn()} />
+    );
+    await expect.element(component.getByRole("option", { name: "NetOps" })).toBeVisible();
+    vi.mocked(getRelationships).mockResolvedValue([]);
+
+    // WHEN
+    await component.getByRole("searchbox", { name: "Search" }).fill("zzz");
+
+    // THEN
+    await expect.element(component.getByText(message)).toBeVisible();
+    await expect.element(component.getByRole("option", { name: "NetOps" })).not.toBeInTheDocument();
+    expect(vi.mocked(getRelationships)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: "zzz" })
+    );
+  });
+
+  it("says 'No owners found' when there is no owner to pick", async () => {
+    // GIVEN
     vi.mocked(getObjectsCount).mockResolvedValue(0);
     vi.mocked(getRelationships).mockResolvedValue([]);
 
     // WHEN
     const component = await render(
-      <LineageFilterList lineageKey={lineageKey} selectedId={null} onSelect={vi.fn()} />
+      <LineageFilterList lineageKey="owner" selectedId={null} onSelect={vi.fn()} />
     );
 
     // THEN
-    await expect.element(component.getByText(message)).toBeVisible();
+    await expect.element(component.getByText("No owners found")).toBeVisible();
   });
 
   it("does not say 'No owners found' while the owners load", async () => {
@@ -170,6 +191,43 @@ describe("LineageFilterList", () => {
 
     // THEN
     await expect.element(component.getByText("Permission denied")).toBeVisible();
+  });
+
+  it("keeps the loaded owners when the next page cannot be loaded", async () => {
+    // GIVEN
+    const PAGE_SIZE = 40;
+    const firstPage = Array.from({ length: PAGE_SIZE }, (_, index) =>
+      generateRelationshipNode({
+        id: `group-${index}`,
+        display_label: `Group ${index}`,
+        __typename: "CoreAccountGroup",
+      })
+    );
+    vi.mocked(getObjectsCount).mockResolvedValue(PAGE_SIZE + 1);
+    vi.mocked(getRelationships).mockImplementation(async ({ offset }) => {
+      if (offset) throw new Error("Next page failed");
+      return firstPage;
+    });
+    const component = await render(
+      <LineageFilterList lineageKey="owner" selectedId={null} onSelect={vi.fn()} />
+    );
+    await expect
+      .element(component.getByRole("option", { name: "Group 0", exact: true }))
+      .toBeVisible();
+
+    // WHEN
+    component.getByRole("listbox", { name: "Owners" }).element().scrollTo({ top: 100_000 });
+    await expect
+      .poll(() => vi.mocked(getRelationships).mock.calls.some(([params]) => params.offset))
+      .toBe(true);
+    // The failure shows nothing to wait for, so the test waits for the render that follows it.
+    await new Promise((resolve) => setTimeout(resolve, RENDER_AFTER_FAILURE_MS));
+
+    // THEN
+    await expect
+      .element(component.getByRole("option", { name: "Group 0", exact: true }))
+      .toBeInTheDocument();
+    await expect.element(component.getByText("Next page failed")).not.toBeInTheDocument();
   });
 
   it("loads the owners after the first page when the list is scrolled to its end", async () => {

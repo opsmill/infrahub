@@ -414,12 +414,45 @@ describe("getFilterTagDisplay", () => {
       filterDefinition: {
         type: "attribute",
         schema: generateAttributeSchema({ name: "hostname", label: "Hostname", kind: "Text" }),
+        hasLineageFilters: true,
       },
     });
 
     // THEN
     expect(result).toEqual({ label: "Hostname", condition: "owner is", value: "group-1" });
   });
+
+  it.each([
+    {
+      case: "a column of a table that has no kind",
+      filterDefinition: {
+        type: "attribute" as const,
+        schema: generateAttributeSchema({ name: "hostname", label: "Hostname", kind: "Text" }),
+      },
+    },
+    {
+      case: "a relationship",
+      filterDefinition: {
+        type: "relationship" as const,
+        schema: generateRelationshipSchema({ name: "hostname", label: "Hostname" }),
+      },
+    },
+  ])(
+    "returns null for an owner filter on $case, which has no such filter",
+    ({ filterDefinition }) => {
+      // GIVEN
+      const filter = {
+        name: "hostname__owner__id",
+        value: { id: "group-1", display_label: "Network team" },
+      };
+
+      // WHEN
+      const result = getFilterTagDisplay({ formatDate, filter, filterDefinition });
+
+      // THEN
+      expect(result).toBeNull();
+    }
+  );
 
   it("returns null for an owner filter whose value is not a node", () => {
     // GIVEN
@@ -432,6 +465,7 @@ describe("getFilterTagDisplay", () => {
       filterDefinition: {
         type: "attribute",
         schema: generateAttributeSchema({ name: "hostname", label: "Hostname", kind: "Text" }),
+        hasLineageFilters: true,
       },
     });
 

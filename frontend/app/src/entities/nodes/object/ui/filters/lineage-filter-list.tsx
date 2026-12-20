@@ -34,7 +34,7 @@ export function LineageFilterList({ lineageKey, selectedId, onSelect }: LineageF
     useRelationships({ peer: LINEAGE_FILTER_PEERS[lineageKey], search });
   const { label, plural } = LINEAGE_FILTER_NOUNS[lineageKey];
 
-  if (error) return <ErrorScreen message={error.message} />;
+  if (error && !data) return <ErrorScreen message={error.message} />;
 
   const nodes = data?.pages.flat() ?? [];
 

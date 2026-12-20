@@ -262,6 +262,8 @@ export function getFilterTagDisplay({
     filterDefinition.type === "relationship" || filterDefinition.type === "metadata-user";
 
   if (lineageKey) {
+    if (filterDefinition.type !== "attribute" || !filterDefinition.hasLineageFilters) return null;
+
     const node = parseFilterNode(filter.value);
     if (!node) return null;
 

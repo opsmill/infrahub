@@ -161,12 +161,16 @@ describe("removeFiltersNotInSchema", () => {
       { name: "attr1__owner__id", value: { id: "group-1", display_label: "Network team" } },
       { name: "attr2__source__id", value: { id: "repo-1", display_label: "netbox-sync" } },
     ];
+    const expectedFilters: Filter[] = [
+      { name: "attr1__owner__id", value: { id: "group-1", display_label: "Network team" } },
+      { name: "attr2__source__id", value: { id: "repo-1", display_label: "netbox-sync" } },
+    ];
 
     // WHEN
     const result = removeFiltersNotInSchema(filters, mockSchema);
 
     // THEN
-    expect(result).toEqual(filters);
+    expect(result).toEqual(expectedFilters);
   });
 
   it("removes the owner and source filters of an attribute that the schema does not have", () => {
@@ -189,11 +193,15 @@ describe("removeFiltersNotInSchema", () => {
       { name: "node_metadata__owners__ids", value: [{ id: "group-1" }] },
       { name: "node_metadata__sources__ids", value: [{ id: "repo-1" }] },
     ];
+    const expectedFilters: Filter[] = [
+      { name: "node_metadata__owners__ids", value: [{ id: "group-1" }] },
+      { name: "node_metadata__sources__ids", value: [{ id: "repo-1" }] },
+    ];
 
     // WHEN
     const result = removeFiltersNotInSchema(filters, mockSchema);
 
     // THEN
-    expect(result).toEqual(filters);
+    expect(result).toEqual(expectedFilters);
   });
 });
