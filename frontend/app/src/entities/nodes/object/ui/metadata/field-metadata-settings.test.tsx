@@ -330,6 +330,26 @@ describe("FieldMetadataSettings in the object form", () => {
       .toHaveTextContent("OwnersNetOps1 deletedSources1 deleted");
   });
 
+  test("an opened field counts its deleted inherited owners", async () => {
+    // GIVEN
+    const currentObject: NodeFieldsWithMetadata = {
+      description: generateNodeAttributeWithMetadata({
+        ownership: {
+          status: "has-owners",
+          origin: { from: "profile", node: PROFILE_NODE },
+          owners: { nodes: [], deletedIds: ["deleted-group"] },
+        },
+      }),
+    };
+    const component = await editForm(currentObject);
+
+    // WHEN
+    await chipOf(component, "description").click();
+
+    // THEN
+    await expect.element(component.getByText("1 deleted owner")).toBeVisible();
+  });
+
   test("opening a field shows its owners and sources under the control", async () => {
     // GIVEN
     const currentObject: NodeFieldsWithMetadata = {

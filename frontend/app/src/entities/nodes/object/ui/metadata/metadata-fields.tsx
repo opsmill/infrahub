@@ -1,5 +1,6 @@
 import type { FormMetadataValue, FormOwnersValue } from "@/shared/components/form/type";
 import { classNames } from "@/shared/utils/common";
+import { pluralize } from "@/shared/utils/string";
 
 import type { MetadataNodes, Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
@@ -171,6 +172,9 @@ function OwnersStatus({ variant, owners, ownership }: OwnersStatusProps) {
               {getNodeLabel(node)}
             </span>
           ))}
+          {ownership.owners.deletedIds.length > 0 && (
+            <span>{pluralize(ownership.owners.deletedIds.length, "deleted owner")}</span>
+          )}
         </span>
       ) : (
         <span className="text-foreground-muted">No owner</span>
