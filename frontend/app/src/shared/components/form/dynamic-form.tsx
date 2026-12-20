@@ -42,7 +42,7 @@ import {
 import { classNames, warnUnexpectedType } from "@/shared/utils/common";
 
 import { FieldMetadataSettings } from "@/entities/nodes/object/ui/metadata/field-metadata-settings";
-import type { OwnerChoices } from "@/entities/nodes/object/ui/metadata/owner-choices";
+import type { MetadataChoices } from "@/entities/nodes/object/ui/metadata/metadata-choices";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import { isHierarchicalSchema } from "@/entities/schema/domain/rules/is-hierarchical-schema";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
@@ -55,7 +55,7 @@ export interface DynamicFormSubmitContext extends FormSubmitContext {
 export interface DynamicFormMetadata {
   startingObjectMetadata: FormMetadataValue;
   startingTargetMetadata?: FormMetadataValue;
-  fieldOwnerChoices: OwnerChoices;
+  fieldMetadataChoices: MetadataChoices;
 }
 
 export interface DynamicFormHeader {
@@ -145,7 +145,7 @@ const DynamicForm = ({
             <DynamicFormField
               key={`${field.type}_${field.name}`}
               field={field}
-              fieldOwnerChoices={metadata?.fieldOwnerChoices}
+              fieldMetadataChoices={metadata?.fieldMetadataChoices}
             />
           ))}
         </MetadataDisabledReasonProvider>
@@ -166,21 +166,23 @@ const DynamicForm = ({
 
 interface DynamicFormFieldProps {
   field: DynamicFieldProps;
-  fieldOwnerChoices?: OwnerChoices;
+  fieldMetadataChoices?: MetadataChoices;
 }
 
-function DynamicFormField({ field, fieldOwnerChoices }: DynamicFormFieldProps) {
+function DynamicFormField({ field, fieldMetadataChoices }: DynamicFormFieldProps) {
   const disabledReason = useMetadataDisabledReason();
-  const { ownership = null, ...fieldProps } = field;
+  const { metadataSettings, ...fieldProps } = field;
 
-  if (!fieldOwnerChoices || field.disabled) return <DynamicField {...fieldProps} />;
+  if (!fieldMetadataChoices || !metadataSettings || field.disabled) {
+    return <DynamicField {...fieldProps} />;
+  }
 
   return (
     <FieldMetadataSettings
       fieldName={field.name}
       fieldLabel={field.label ?? field.name}
-      ownership={ownership}
-      ownerChoices={fieldOwnerChoices}
+      ownership={metadataSettings.ownership}
+      metadataChoices={fieldMetadataChoices}
       disabledReason={disabledReason}
     >
       <DynamicField {...fieldProps} />

@@ -7,7 +7,7 @@ import type { DistributiveOmit } from "@/shared/utils/types";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 import type { MetadataNodes, Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
-import type { OwnerChoices } from "@/entities/nodes/object/ui/metadata/owner-choices";
+import type { MetadataChoices } from "@/entities/nodes/object/ui/metadata/metadata-choices";
 import type { IpPoolKind, NumberPoolKind } from "@/entities/resource-manager/domain/model/pool";
 import type {
   AttributeKind,
@@ -130,7 +130,7 @@ export interface FormMetadataChange {
 export interface FormObjectMetadata {
   label: string;
   ownership: Ownership | null;
-  ownerChoices: OwnerChoices;
+  metadataChoices: MetadataChoices;
   startingValue: FormMetadataValue;
 }
 
@@ -288,12 +288,12 @@ export interface DynamicRelationshipFieldProps
   filterQuery?: Record<string, string | number | boolean | string[]>;
 }
 
-interface FieldOwnership {
-  ownership?: Ownership | null;
+interface FieldMetadataSettingsProps {
+  metadataSettings?: { ownership: Ownership | null };
 }
 
 export type DynamicFieldProps = (DynamicAttributeFieldProps | DynamicRelationshipFieldProps) &
-  FieldOwnership;
+  FieldMetadataSettingsProps;
 
 export const isFormFieldValueFromPool = (
   fieldData: FormFieldValue

@@ -9,11 +9,15 @@ import type { DataLineage, Ownership } from "@/entities/nodes/object/domain/mode
 import { getObjectsCount } from "@/entities/nodes/object/domain/use-cases/get-objects-count";
 import { updateObject } from "@/entities/nodes/object/domain/use-cases/update-object";
 import { getRelationships } from "@/entities/nodes/relationships/domain/use-cases/get-relationships";
-import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
+import { nodeSchemasAtom, profileSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../tests/components/render";
 import { generateNodeAttributeWithMetadata } from "../../../../../../tests/fake/node";
-import { generateAttributeSchema, generateNodeSchema } from "../../../../../../tests/fake/schema";
+import {
+  generateAttributeSchema,
+  generateNodeSchema,
+  generateProfileSchema,
+} from "../../../../../../tests/fake/schema";
 import { FieldMetadataForm } from "./field-metadata-form";
 
 vi.mock("@/entities/nodes/object/domain/use-cases/update-object");
@@ -65,6 +69,7 @@ const sentUpdate = () => vi.mocked(updateObject).mock.calls[0]?.[0].data.descrip
 
 describe("FieldMetadataForm", () => {
   const initialNodeSchemas = store.get(nodeSchemasAtom);
+  const initialProfileSchemas = store.get(profileSchemasAtom);
 
   beforeAll(() => {
     store.set(nodeSchemasAtom, [
@@ -78,11 +83,20 @@ describe("FieldMetadataForm", () => {
         attributes: [generateAttributeSchema({ name: "description", label: "Description" })],
       }),
     ]);
+    store.set(profileSchemasAtom, [
+      generateProfileSchema({
+        kind: "ProfileTestDevice",
+        name: "TestDevice",
+        attributes: [generateAttributeSchema({ name: "description", label: "Description" })],
+        relationships: [],
+      }),
+    ]);
   });
 
   afterAll(async () => {
     await cleanup();
     store.set(nodeSchemasAtom, initialNodeSchemas);
+    store.set(profileSchemasAtom, initialProfileSchemas);
   });
 
   beforeEach(() => {
@@ -167,6 +181,29 @@ describe("FieldMetadataForm", () => {
     // THEN
     await expect.poll(sentUpdate).toEqual({ owners: [{ id: "group-security" }] });
     expect(component.getByRole("listbox").query()).toBeNull();
+  });
+
+  it("saves the owners of a profile's field on that field, not as owners the profile gives to its objects", async () => {
+    // GIVEN
+    const component = await render(
+      <FieldMetadataForm
+        objectKind="ProfileTestDevice"
+        objectId="profile-1"
+        fieldName="description"
+        fieldData={generateNodeAttributeWithMetadata(ownLineage([NETOPS, SECURITY]))}
+        onCancel={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    );
+
+    // WHEN
+    await component.getByRole("button", { name: "Remove NetOps" }).click();
+    await component.getByRole("button", { name: "Save" }).click();
+
+    // THEN
+    await expect
+      .poll(() => vi.mocked(updateObject).mock.calls[0]?.[0].data)
+      .toEqual({ id: "profile-1", description: { owners: [{ id: "group-security" }] } });
   });
 
   it("adds an owner picked from the list", async () => {

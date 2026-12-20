@@ -13,8 +13,8 @@ import {
   MetadataChip,
   MetadataDescription,
 } from "@/entities/nodes/object/ui/metadata/metadata-chip";
+import type { MetadataChoices } from "@/entities/nodes/object/ui/metadata/metadata-choices";
 import { MetadataFields } from "@/entities/nodes/object/ui/metadata/metadata-fields";
-import type { OwnerChoices } from "@/entities/nodes/object/ui/metadata/owner-choices";
 import type { MetadataChanges } from "@/entities/nodes/object/ui/metadata/use-metadata";
 
 interface MetadataDisclosureProps {
@@ -24,7 +24,7 @@ interface MetadataDisclosureProps {
   onMetadataChange: (metadata: FormMetadataValue) => void;
   changes: MetadataChanges;
   ownership: Ownership | null;
-  ownerChoices: OwnerChoices;
+  metadataChoices: MetadataChoices;
   disabledReason?: string;
   children: React.ReactNode;
 }
@@ -36,7 +36,7 @@ export function MetadataDisclosure({
   onMetadataChange,
   changes,
   ownership,
-  ownerChoices,
+  metadataChoices,
   disabledReason,
   children,
 }: MetadataDisclosureProps) {
@@ -68,7 +68,7 @@ export function MetadataDisclosure({
               descriptionId={descriptionId}
               metadata={metadata}
               ownership={ownership}
-              ownerChoices={ownerChoices}
+              ownerChoices={metadataChoices.owners}
               changes={changes}
               disabledReason={disabledReason}
             />
@@ -81,7 +81,7 @@ export function MetadataDisclosure({
           label={label}
           metadata={metadata}
           ownership={ownership}
-          ownerChoices={ownerChoices}
+          ownerChoices={metadataChoices.owners}
           changes={changes}
           disabledReason={disabledReason}
         />
@@ -92,7 +92,7 @@ export function MetadataDisclosure({
                 variant="row"
                 value={metadata}
                 onChange={onMetadataChange}
-                ownerChoices={ownerChoices}
+                metadataChoices={metadataChoices}
               />
             </div>
           )}
