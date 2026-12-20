@@ -5,8 +5,8 @@ from typing import TYPE_CHECKING
 from infrahub.log import get_logger
 
 from .constants import MAX_INHERITANCE_DEPTH
-from .models import NODE_HOLDER
-from .resolution import resolve_field_ownership, resolve_node_ownership
+from .models import NODE_HOLDER, HolderVertex
+from .resolution import resolve_field_ownership, resolve_node_ownership, resolve_target_ownership
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -46,30 +46,41 @@ class OwnershipResolver:
                 )
         return resolved
 
-    async def resolve_fields(
-        self, fields: Iterable[tuple[str, HolderKey]]
+    async def resolve_holders(
+        self, holders: Iterable[tuple[str, HolderKey]]
     ) -> dict[tuple[str, HolderKey], ResolvedOwnership]:
-        """Return the owners that apply to each field, for the nodes that are active at the read time.
+        """Return the owners that apply to each holder, for the nodes that are active at the read time, with one read.
+
+        A holder is the node itself, one of its fields, or a list that a profile or an object template gives, which
+        resolves to what the profile or the template stores.
 
         Args:
-            fields: The ID of a node with the holder of the owners of one of its fields.
+            holders: The ID of a node with one of its holders.
 
         """
-        requested = list(dict.fromkeys(fields))
+        requested = list(dict.fromkeys(holders))
         stored = await self._read_with_parents(
-            node_ids=list(dict.fromkeys(node_id for node_id, _ in requested)), fields=True
+            node_ids=list(dict.fromkeys(node_id for node_id, _ in requested)),
+            fields=any(holder.vertex in {HolderVertex.ATTRIBUTE, HolderVertex.FIELD_SET} for _, holder in requested),
         )
         nodes: dict[str, ResolvedOwnership] = {}
         resolved: dict[tuple[str, HolderKey], ResolvedOwnership] = {}
         for node_id, holder in requested:
             if node_id not in stored:
                 continue
+            if holder.vertex == HolderVertex.TARGET_SET:
+                resolved[node_id, holder] = resolve_target_ownership(node=stored[node_id], holder=holder.receiving())
+                continue
             if node_id not in nodes:
                 nodes[node_id] = resolve_node_ownership(
                     lineage=_lineage(node_id=node_id, stored=stored), profiles=stored
                 )
-            resolved[node_id, holder] = resolve_field_ownership(
-                node=stored[node_id], holder=holder, profiles=stored, node_ownership=nodes[node_id]
+            resolved[node_id, holder] = (
+                nodes[node_id]
+                if holder.vertex == HolderVertex.NODE
+                else resolve_field_ownership(
+                    node=stored[node_id], holder=holder, profiles=stored, node_ownership=nodes[node_id]
+                )
             )
         return resolved
 

@@ -18,6 +18,9 @@ from infrahub.core.ownership.models import (
     HolderKey,
     HolderList,
     HolderVertex,
+    OwnerOrigin,
+    OwnerState,
+    ResolvedOwnership,
 )
 from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -421,7 +424,7 @@ def test_owner_change_that_a_profile_gives_names_the_field_of_its_nodes(collecto
         node_kind=DEVICE_PROFILE,
         display_label="profile-1",
         attributes={
-            name: AttributeChangelog(name=name, kind="List", value='["group-1"]', value_previous='["group-2"]')
+            name: AttributeChangelog(name=name, kind="List", value='["group-1"]', value_previous=None)
             for name in ("node_metadata__target_owners", "name__target_owners", "tags__target_owners")
         },
     )
@@ -435,18 +438,9 @@ def test_owner_change_that_a_profile_gives_names_the_field_of_its_nodes(collecto
 
     assert change_set == ChangeSet(
         owner_changes=(
-            OwnerChange(
-                node_id="profile-1",
-                kind=DEVICE_PROFILE,
-                field="node_metadata__target_owners",
-                previous_owner_ids=("group-2",),
-            ),
-            OwnerChange(
-                node_id="profile-1", kind=DEVICE_PROFILE, field="name__target_owners", previous_owner_ids=("group-2",)
-            ),
-            OwnerChange(
-                node_id="profile-1", kind=DEVICE_PROFILE, field="tags__target_owners", previous_owner_ids=("group-2",)
-            ),
+            OwnerChange(node_id="profile-1", kind=DEVICE_PROFILE, field="node_metadata__target_owners"),
+            OwnerChange(node_id="profile-1", kind=DEVICE_PROFILE, field="name__target_owners"),
+            OwnerChange(node_id="profile-1", kind=DEVICE_PROFILE, field="tags__target_owners"),
         )
     )
 
@@ -471,48 +465,38 @@ def test_owner_change_of_an_attribute_alone_is_no_update_of_the_attribute(collec
     assert change_set == ChangeSet(
         owner_changes=(
             OwnerChange(node_id="device-1", kind=DEVICE, field="name"),
-            OwnerChange(node_id="device-1", kind=DEVICE, field="description", previous_owner_ids=("group-1",)),
+            OwnerChange(node_id="device-1", kind=DEVICE, field="description"),
         )
     )
 
 
-def test_owner_change_gives_the_owners_that_the_item_stored_before_the_write(collector: ChangeSetCollector) -> None:
-    """None is an item that stored no owner list, and an empty tuple is an item that stored that it has no owner."""
-    name = _text("name", "device-a", "device-a")
-    name.add_property(name="owner", value_current="group-2", value_previous="group-1")
-    description = _text("description", "same", "same")
-    description.add_property(name="owners", value_current='["group-1","group-2"]', value_previous="[]")
+def test_owner_change_gives_the_owners_that_applied_before_the_write(collector: ChangeSetCollector) -> None:
+    """The node took its owners from a profile, and its tags took the owners of the node."""
+    tags_holder = HolderKey(vertex=HolderVertex.FIELD_SET, identifier="device__tags", direction="bidirectional")
+    from_profile = ResolvedOwnership(
+        state=OwnerState.INHERIT, owner_ids=("group-2",), origin=OwnerOrigin.PROFILE, origin_node_id="profile-1"
+    )
+    from_node = ResolvedOwnership(
+        state=OwnerState.INHERIT, owner_ids=("group-2",), origin=OwnerOrigin.OBJECT, origin_node_id="device-1"
+    )
     changelog = _device_changelog(
         attributes=[
-            name,
-            description,
-            AttributeChangelog(
-                name="node_metadata__owners", kind="List", value="[]", value_previous='["group-1","group-3"]'
-            ),
-            AttributeChangelog(name="tags__owners", kind="List", value='["group-2"]', value_previous='["group-3"]'),
-            AttributeChangelog(name="primary_tag__owners", kind="List", value='["group-2"]', value_previous=None),
+            AttributeChangelog(name="node_metadata__owners", kind="List", value='["group-1"]', value_previous=None),
+            AttributeChangelog(name="tags__owners", kind="List", value='["group-1"]', value_previous=None),
         ]
     )
 
     change_set = collector.node_change(
         changelog=changelog,
-        fields={"node_metadata", "name", "description"},
+        fields={"node_metadata"},
         action=PermissionAction.UPDATE,
-        owner_holders=[
-            NODE_HOLDER,
-            HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name"),
-            HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="description"),
-            HolderKey(vertex=HolderVertex.FIELD_SET, identifier="device__tags", direction="bidirectional"),
-            HolderKey(vertex=HolderVertex.FIELD_SET, identifier="device__primary_tag", direction="bidirectional"),
-        ],
+        owner_holders=[NODE_HOLDER, tags_holder],
+        previous_ownership={NODE_HOLDER: from_profile, tags_holder: from_node},
     )
 
     assert change_set.owner_changes == (
-        OwnerChange(node_id="device-1", kind=DEVICE, previous_owner_ids=("group-1", "group-3")),
-        OwnerChange(node_id="device-1", kind=DEVICE, field="name", previous_owner_ids=("group-1",)),
-        OwnerChange(node_id="device-1", kind=DEVICE, field="description", previous_owner_ids=()),
-        OwnerChange(node_id="device-1", kind=DEVICE, field="tags", previous_owner_ids=("group-3",)),
-        OwnerChange(node_id="device-1", kind=DEVICE, field="primary_tag", previous_owner_ids=None),
+        OwnerChange(node_id="device-1", kind=DEVICE, previous_ownership=from_profile),
+        OwnerChange(node_id="device-1", kind=DEVICE, field="tags", previous_ownership=from_node),
     )
 
 

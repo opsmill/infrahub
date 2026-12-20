@@ -262,10 +262,11 @@ The owners that apply to a node come from the first level that has a state:
 4. Its parent, with the same order on the parent (`PARENT`). The parent is the peer of the relationship of kind
    `Parent`, otherwise the peer of the hierarchy relationship `parent`.
 
-`OwnershipResolver.resolve_fields` gives the owners that apply to a field: its own state, its profiles by priority,
-its copy from an object template, then the owners of its node (`OBJECT`, with the node as origin node). The owners
-that a profile or an object template gives come from `resolve_target_ownership`, as the profile or the template
-stores them.
+`OwnershipResolver.resolve_holders` gives the owners that apply to a list of holders of nodes, with one read. For
+the node holder, it gives the owners of the node. For a field, it gives its own state, its profiles by priority, its
+copy from an object template, then the owners of its node (`OBJECT`, with the node as origin node). The owners that
+a profile or an object template gives come from `resolve_target_ownership`, as the profile or the template stores
+them.
 
 - The walk stops after `MAX_INHERITANCE_DEPTH` parents. A node with more parents and no state below the limit
   gets no inherited owner, and the resolver logs a warning with the ID of the node.

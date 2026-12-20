@@ -24,7 +24,9 @@ from infrahub.core.file_processor import FileUploadProcessor
 from infrahub.core.manager import NodeManager
 from infrahub.core.node.create import create_node, get_profile_ids
 from infrahub.core.ownership.input import OwnerInputParser
+from infrahub.core.ownership.models import HolderList
 from infrahub.core.ownership.repository import OwnershipRepository
+from infrahub.core.ownership.resolver import OwnershipResolver
 from infrahub.core.ownership.writer import OwnerStatesWrite, store_owner_states
 from infrahub.core.schema import MainSchemaTypes, NodeSchema
 from infrahub.core.schema.generic_schema import GenericSchema
@@ -61,7 +63,7 @@ if TYPE_CHECKING:
     from infrahub.core.mutation_context import RecordedNode
     from infrahub.core.node import Node
     from infrahub.core.node.create import AfterSave
-    from infrahub.core.ownership.models import HolderKey, StoredOwnerState
+    from infrahub.core.ownership.models import HolderKey, ResolvedOwnership, StoredOwnerState
     from infrahub.database import InfrahubDatabase
     from infrahub.graphql.types.context import ContextInput
     from infrahub.permissions.change_check.models import ChangeSet
@@ -160,6 +162,25 @@ async def run_change_check(
     refusals = await get_change_check().check(db=db, branch=branch, permissions=permissions, change_set=change_set)
     if refusals:
         raise ChangeRefusedError(refusals=refusals)
+
+
+async def resolve_sent_owners(
+    db: InfrahubDatabase,
+    branch: Branch,
+    permissions: PermissionManager | None,
+    node_id: str,
+    owner_holders: Iterable[HolderKey],
+) -> dict[HolderKey, ResolvedOwnership]:
+    """Return the owners that apply to each holder of the node that the user sends owners for, before the write.
+
+    A request without permissions gets no change check, so nothing is read for it.
+    """
+    holders = [holder for holder in owner_holders if holder.holds == HolderList.OWNERS]
+    if permissions is None or not holders:
+        return {}
+    resolver = OwnershipResolver(repository=OwnershipRepository(db=db, branch=branch, at=None))
+    resolved = await resolver.resolve_holders(holders=[(node_id, holder) for holder in holders])
+    return {holder: ownership for (_, holder), ownership in resolved.items()}
 
 
 def check_create(
@@ -548,6 +569,14 @@ class InfrahubMutationMixin:
         owner_states = await parse_owner_input(
             db=db, branch=branch, data=data, schema=obj.get_schema(), node_id=obj.get_id()
         )
+        owner_holders = sent_owner_holders(data=data, owner_holders=owner_states)
+        previous_ownership = await resolve_sent_owners(
+            db=db,
+            branch=branch,
+            permissions=graphql_context.permissions,
+            node_id=obj.get_id(),
+            owner_holders=owner_holders,
+        )
         # An upsert sends the profiles that the node already has, which does not change its profiles.
         previous_profile_ids = await get_profile_ids(db=db, obj=obj) if PROFILES_RELATIONSHIP_NAME in data else None
 
@@ -613,7 +642,8 @@ class InfrahubMutationMixin:
                 changelog=obj.node_changelog,
                 fields=set(data) if sent_fields is None else sent_fields,
                 action=PermissionAction.UPDATE,
-                owner_holders=sent_owner_holders(data=data, owner_holders=owner_states),
+                owner_holders=owner_holders,
+                previous_ownership=previous_ownership,
             ),
         )
 

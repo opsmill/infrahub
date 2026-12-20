@@ -201,13 +201,16 @@ one mutation changes, after the pipeline allowed the mutation. The code is in `p
   `owner_changes`, `moves`, `created_node_ids` and `cascade_node_ids`. `ChangeSetCollector` (`collector.py`) builds
   it from the changelog of the node and the names of the input. So the values that a write derives (profile values,
   computed attributes) and the nodes that it creates on its own (template components) are not in the set.
-- `check` reads the owners after the write, so each `OwnerChange` holds the owners that the item stored before the
-  write, in `previous_owner_ids`, from the changelog of the node. These are not always the owners that applied:
-  - A copy from an object template counts as stored, also when a profile gives other owners that apply. The
-    changelog does not record that the owners are a copy.
-  - It is None when the item stored no owner list, for example when it inherited its owners, or took them from a
-    profile and has no template copy.
-  - It is empty when the item stored that it has no owner.
+- `check` reads the owners after the write, so each `OwnerChange` holds in `previous_ownership` the owners that
+  applied to the item before the write, as a `ResolvedOwnership`: the state that the item stored, and the owner IDs
+  that applied with their origin.
+  - The update mutation reads them before it writes, with one `OwnershipResolver.resolve_holders` call for the
+    holders that the user sends owners to. A request without permissions, or without owners in its input, reads
+    nothing more.
+  - On a profile or an object template, a list that it gives holds what the profile or the template stored.
+  - It is None for an item of a node that the mutation creates.
+  - A mutation that also moves the node or changes its profiles is not covered: the value still comes from the
+    parent and the profiles that the node had before the mutation.
 - When `check` returns refusals, the mutation raises `ChangeRefusedError` (`exceptions.py`), and its transaction
   rolls back. `format_graphql_errors` (`graphql/error_formatter.py`) gives one `PERMISSION_DENIED` error for each
   refusal, with the refused item under `extensions.refusal`.

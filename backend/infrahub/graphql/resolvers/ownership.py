@@ -68,7 +68,7 @@ class FieldOwnershipLoader(DataLoader[tuple[str, HolderKey], ResolvedOwnership |
     async def batch_load_fn(self, keys: list[tuple[str, HolderKey]]) -> list[ResolvedOwnership | None]:
         async with self.db.start_session(read_only=True) as db:
             repository = OwnershipRepository(db=db, branch=self.branch, at=self.at)
-            resolved = await OwnershipResolver(repository=repository).resolve_fields(fields=keys)
+            resolved = await OwnershipResolver(repository=repository).resolve_holders(holders=keys)
         return [resolved.get(key) for key in keys]
 
 

@@ -7,6 +7,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from infrahub.core.constants import PermissionAction
+    from infrahub.core.ownership.models import ResolvedOwnership
     from infrahub.permissions.constants import BranchRelativePermissionDecision
 
 type LinkSide = Literal["source", "peer"]
@@ -53,11 +54,15 @@ class OwnerChange:
     `node_metadata__target_owners`, and the owners that it gives to a field of its nodes under
     `<field>__target_owners`."""
 
-    previous_owner_ids: tuple[str, ...] | None = None
-    """The owners that the item stored before the write, because the check reads the owners after it.
+    previous_ownership: ResolvedOwnership | None = None
+    """The owners that applied to the item before the write, because the check reads the owners after it.
 
-    A copy from an object template counts as stored, also when a profile gives other owners that apply. None when the
-    item stored no owner list, for example when it inherited its owners. Empty when it stored that it has no owner.
+    Its state is what the item stored, and its owner IDs and origin are the owners that applied. On a profile or an
+    object template, a list that it gives holds what the profile or the template stored. None for an item of a node
+    that the mutation creates.
+
+    A mutation that also moves the node or changes its profiles is not covered: the value still comes from the parent
+    and the profiles that the node had before the mutation.
     """
 
 
