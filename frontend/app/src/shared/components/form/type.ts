@@ -146,8 +146,13 @@ export interface FormObjectMetadata {
   startingValue: FormMetadataValue;
 }
 
-type FormFieldMetadata = {
-  metadata?: FormMetadataValue;
+export type FieldMetadataGroupId = "own" | "target";
+
+/** `own` is the field's metadata on the node the form saves; `target` is what a profile or template gives to that field of its objects. */
+export type FormFieldMetadata = Partial<Record<FieldMetadataGroupId, FormMetadataValue>>;
+
+type FormFieldWithMetadata = {
+  metadata?: FormFieldMetadata;
 };
 
 export type FormAttributeValue = (
@@ -157,7 +162,7 @@ export type FormAttributeValue = (
   | AttributeValueFromTemplate
   | EmptyFieldValue
 ) &
-  FormFieldMetadata;
+  FormFieldWithMetadata;
 
 export type RelationshipOneValueFromUser = {
   source: {
@@ -217,7 +222,7 @@ export type FormRelationshipValue = (
   | RelationshipValueFromProfile
   | EmptyFieldValue
 ) &
-  FormFieldMetadata;
+  FormFieldWithMetadata;
 
 export type FormFieldValue = FormAttributeValue | FormRelationshipValue;
 
@@ -300,8 +305,17 @@ export interface DynamicRelationshipFieldProps
   filterQuery?: Record<string, string | number | boolean | string[]>;
 }
 
+export interface FieldMetadataGroupSettings {
+  ownership: Ownership | null;
+  metadataChoices: MetadataChoices;
+}
+
+export type FormFieldMetadataSettings = Partial<
+  Record<FieldMetadataGroupId, FieldMetadataGroupSettings>
+>;
+
 interface FieldMetadataSettingsProps {
-  metadataSettings?: { ownership: Ownership | null };
+  metadataSettings?: FormFieldMetadataSettings;
 }
 
 export type DynamicFieldProps = (DynamicAttributeFieldProps | DynamicRelationshipFieldProps) &

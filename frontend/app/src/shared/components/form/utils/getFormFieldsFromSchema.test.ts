@@ -8,6 +8,10 @@ import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormF
 
 import type { NodeCore, NodeFieldsWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import type { TargetLineage } from "@/entities/nodes/object/domain/model/node-metadata";
+import {
+  GIVEN_METADATA_CHOICES,
+  INHERITED_METADATA_CHOICES,
+} from "@/entities/nodes/object/ui/metadata/metadata-choices";
 import { FROM_RESOURCE_POOL_SUFFIX } from "@/entities/resource-manager/domain/model/pool";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
@@ -680,8 +684,7 @@ describe("getFormFieldsFromSchema - metadata", () => {
 
     // THEN
     expect(field?.defaultValue?.metadata).toStrictEqual({
-      owners: { status: "not-set" },
-      sources: { nodes: [], deletedIds: [] },
+      own: { owners: { status: "not-set" }, sources: { nodes: [], deletedIds: [] } },
     });
   });
 
@@ -708,8 +711,10 @@ describe("getFormFieldsFromSchema - metadata", () => {
 
     // THEN
     expect(field?.defaultValue?.metadata).toStrictEqual({
-      owners: { status: "has-owners", owners: { nodes: [networkTeam], deletedIds: [] } },
-      sources: { nodes: [], deletedIds: ["repo-old"] },
+      own: {
+        owners: { status: "has-owners", owners: { nodes: [networkTeam], deletedIds: [] } },
+        sources: { nodes: [], deletedIds: ["repo-old"] },
+      },
     });
   });
 
@@ -734,7 +739,7 @@ describe("getFormFieldsFromSchema - metadata", () => {
     });
 
     // THEN
-    expect(field?.defaultValue?.metadata?.owners).toStrictEqual({ status: "not-set" });
+    expect(field?.defaultValue?.metadata?.own?.owners).toStrictEqual({ status: "not-set" });
   });
 
   it("gives the field its current owners, to show where inherited owners come from", () => {
@@ -757,7 +762,9 @@ describe("getFormFieldsFromSchema - metadata", () => {
     });
 
     // THEN
-    expect(field?.metadataSettings).toStrictEqual({ ownership });
+    expect(field?.metadataSettings).toStrictEqual({
+      own: { ownership, metadataChoices: INHERITED_METADATA_CHOICES },
+    });
   });
 
   it("keeps the field's value next to its owners", () => {
@@ -814,8 +821,13 @@ describe("getFormFieldsFromSchema - metadata", () => {
     // THEN
     expect(nameField?.defaultValue).not.toHaveProperty("metadata");
     expect(descriptionField?.defaultValue?.metadata).toStrictEqual({
-      owners: { status: "no-owner" },
-      sources: { nodes: [], deletedIds: [] },
+      target: { owners: { status: "no-owner" }, sources: { nodes: [], deletedIds: [] } },
+    });
+    expect(descriptionField?.metadataSettings).toStrictEqual({
+      target: {
+        ownership: { status: "no-owner", origin: { from: "self" } },
+        metadataChoices: GIVEN_METADATA_CHOICES,
+      },
     });
   });
 });

@@ -2,31 +2,39 @@ import { describe, expect, it } from "vitest";
 
 import type {
   FormAttributeValue,
-  FormMetadataValue,
+  FormFieldMetadata,
   FormRelationshipValue,
   PoolValue,
 } from "@/shared/components/form/type";
 import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 
-const NETWORK_TEAM_OWNS: FormMetadataValue = {
-  owners: {
-    status: "has-owners",
+const NETWORK_TEAM_OWNS: FormFieldMetadata = {
+  own: {
     owners: {
-      nodes: [
-        { id: "network-team", display_label: "Network team", __typename: "CoreAccountGroup" },
-      ],
+      status: "has-owners",
+      owners: {
+        nodes: [
+          { id: "network-team", display_label: "Network team", __typename: "CoreAccountGroup" },
+        ],
+        deletedIds: [],
+      },
+    },
+    sources: {
+      nodes: [{ id: "netbox", display_label: "NetBox", __typename: "CoreRepository" }],
       deletedIds: [],
     },
   },
-  sources: {
-    nodes: [{ id: "netbox", display_label: "NetBox", __typename: "CoreRepository" }],
-    deletedIds: [],
+  target: {
+    owners: { status: "no-owner" },
+    sources: { nodes: [], deletedIds: [] },
   },
 };
 
-const NO_OWNER: FormMetadataValue = {
-  owners: { status: "no-owner" },
-  sources: { nodes: [], deletedIds: [] },
+const NO_OWNER: FormFieldMetadata = {
+  own: {
+    owners: { status: "no-owner" },
+    sources: { nodes: [], deletedIds: [] },
+  },
 };
 
 const MANAGEMENT_POOL: PoolValue = {

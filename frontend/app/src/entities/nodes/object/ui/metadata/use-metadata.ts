@@ -1,7 +1,12 @@
 import { useFormContext, useWatch } from "react-hook-form";
 import * as R from "remeda";
 
-import type { FormMetadataValue, FormOwnersValue } from "@/shared/components/form/type";
+import type {
+  FieldMetadataGroupId,
+  FormFieldMetadata,
+  FormMetadataValue,
+  FormOwnersValue,
+} from "@/shared/components/form/type";
 
 import type { MetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
 
@@ -15,18 +20,24 @@ export function isMetadataSet(metadata: FormMetadataValue | undefined): boolean 
 
 export function useFieldMetadata(fieldName: string) {
   const { getValues, setValue, formState } = useFormContext();
-  const metadata: FormMetadataValue | undefined = useWatch({ name: metadataPathOf(fieldName) });
-  const startingMetadata: FormMetadataValue | undefined =
+  const metadata: FormFieldMetadata | undefined = useWatch({ name: metadataPathOf(fieldName) });
+  const startingMetadata: FormFieldMetadata | undefined =
     formState.defaultValues?.[fieldName]?.metadata;
 
-  const setMetadata = (nextMetadata: FormMetadataValue) => {
-    setValue(fieldName, { ...getValues(fieldName), metadata: nextMetadata }, { shouldDirty: true });
+  const setMetadata = (groupId: FieldMetadataGroupId, nextMetadata: FormMetadataValue) => {
+    const fieldValue = getValues(fieldName);
+    setValue(
+      fieldName,
+      { ...fieldValue, metadata: { ...fieldValue?.metadata, [groupId]: nextMetadata } },
+      { shouldDirty: true }
+    );
   };
 
   return {
     metadata,
     setMetadata,
-    changes: changesOf(startingMetadata, metadata),
+    changesOf: (groupId: FieldMetadataGroupId) =>
+      changesOf(startingMetadata?.[groupId], metadata?.[groupId]),
   };
 }
 

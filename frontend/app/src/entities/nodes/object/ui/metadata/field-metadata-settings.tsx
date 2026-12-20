@@ -1,16 +1,20 @@
 import type React from "react";
 
-import type { MetadataChoices } from "@/shared/components/form/type";
+import type {
+  FieldMetadataGroupId,
+  FormFieldMetadataSettings,
+} from "@/shared/components/form/type";
 
-import type { Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
 import { MetadataDisclosure } from "@/entities/nodes/object/ui/metadata/metadata-disclosure";
+import type { MetadataGroup } from "@/entities/nodes/object/ui/metadata/metadata-group";
 import { useFieldMetadata } from "@/entities/nodes/object/ui/metadata/use-metadata";
+
+const GROUP_ORDER: Array<FieldMetadataGroupId> = ["own", "target"];
 
 interface FieldMetadataSettingsProps {
   fieldName: string;
   fieldLabel: string;
-  ownership: Ownership | null;
-  metadataChoices: MetadataChoices;
+  settings: FormFieldMetadataSettings;
   disabledReason?: string;
   children: React.ReactNode;
 }
@@ -18,22 +22,33 @@ interface FieldMetadataSettingsProps {
 export function FieldMetadataSettings({
   fieldName,
   fieldLabel,
-  ownership,
-  metadataChoices,
+  settings,
   disabledReason,
   children,
 }: FieldMetadataSettingsProps) {
-  const { metadata, setMetadata, changes } = useFieldMetadata(fieldName);
+  const { metadata, setMetadata, changesOf } = useFieldMetadata(fieldName);
+
+  const groups = GROUP_ORDER.flatMap((id): Array<MetadataGroup> => {
+    const groupSettings = settings[id];
+    if (!groupSettings) return [];
+
+    return [
+      {
+        id,
+        metadata: metadata?.[id],
+        onMetadataChange: (nextMetadata) => setMetadata(id, nextMetadata),
+        changes: changesOf(id),
+        ownership: groupSettings.ownership,
+        metadataChoices: groupSettings.metadataChoices,
+      },
+    ];
+  });
 
   return (
     <MetadataDisclosure
       testId={`field-metadata-${fieldName}`}
       label={fieldLabel}
-      metadata={metadata}
-      onMetadataChange={setMetadata}
-      changes={changes}
-      ownership={ownership}
-      metadataChoices={metadataChoices}
+      groups={groups}
       disabledReason={disabledReason}
     >
       {children}
