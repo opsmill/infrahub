@@ -28,6 +28,8 @@ type OwnersSummary =
   | { status: "inherited"; count: number }
   | { status: "inherited-no-owner" };
 
+type InheritedOwnership = Exclude<Ownership, { status: "not-set" }>;
+
 interface FieldMetadataChipProps {
   fieldName: string;
   descriptionId: string;
@@ -113,11 +115,15 @@ function ownersSummaryOf(
 ): OwnersSummary {
   if (owners?.status === "has-owners") return { status: "own", count: countOf(owners.owners) };
   if (owners?.status === "no-owner") return { status: "own-no-owner" };
-  if (ownership?.status === "has-owners") {
+  if (!isInherited(ownership)) return { status: "none" };
+  if (ownership.status === "has-owners") {
     return { status: "inherited", count: countOf(ownership.owners) };
   }
-  if (ownership?.status === "no-owner") return { status: "inherited-no-owner" };
-  return { status: "none" };
+  return { status: "inherited-no-owner" };
+}
+
+function isInherited(ownership: Ownership | null): ownership is InheritedOwnership {
+  return !!ownership && ownership.status !== "not-set" && ownership.origin.from !== "self";
 }
 
 interface OwnersCountProps {
@@ -218,9 +224,7 @@ interface OwnersTooltipValueProps {
 function OwnersTooltipValue({ owners, ownership }: OwnersTooltipValueProps) {
   if (owners?.status === "has-owners") return <NodesValue nodes={owners.owners} />;
   if (owners?.status === "no-owner") return "None";
-  if (!ownership || ownership.status === "not-set") {
-    return <Muted>Inherited</Muted>;
-  }
+  if (!isInherited(ownership)) return <Muted>Inherited</Muted>;
 
   return (
     <>

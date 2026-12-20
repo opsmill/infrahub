@@ -63,13 +63,6 @@ form started from, and the profiles; the edit form uses this to send an update w
 that differ from their starting values
 (`entities/nodes/object/ui/object-edit/object-item-edit-paginated.tsx`).
 
-For a plain object kind, `NodeForm` also lets the user set the owners and sources of each field: it
-asks `getFormFieldsFromSchema` for `withMetadata`, which adds `metadata` to each field's starting value
-(the owners the field holds itself, otherwise "Inherited owners") and the field's current `ownership`,
-and renders `DynamicForm` with `hasMetadata`. The payload builders send a field's owners and sources in
-the same input as its value. On create, a field whose value comes from a profile, an object template or
-a pool sends its owners and sources alone, and the backend keeps the value it gives.
-
 The payload builders in `shared/components/form/utils/mutations/object-payload.ts` take the schema,
 the starting values and the submitted values. They read each field's type and cardinality from the
 schema by the field's name, so a form that renders its own fields can use them as well. They send

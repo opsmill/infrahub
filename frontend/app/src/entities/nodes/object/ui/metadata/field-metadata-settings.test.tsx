@@ -410,6 +410,29 @@ describe("FieldMetadataSettings in the object form", () => {
       .toHaveAccessibleDescription("Description: inherited owners");
   });
 
+  test("a field's own owners do not count as inherited once the user picks inherited owners", async () => {
+    // GIVEN
+    const currentObject: NodeFieldsWithMetadata = {
+      description: generateNodeAttributeWithMetadata({ ownership: ownOwners(NETOPS) }),
+    };
+    const component = await editForm(currentObject);
+    await chipOf(component, "description").click();
+    await component.getByRole("button", { name: "Owners", exact: true }).click();
+
+    // WHEN
+    await component.getByRole("option", { name: "Inherited owners" }).click();
+    await userEvent.keyboard("{Escape}");
+    await hoverChipOf(component, "description");
+
+    // THEN
+    await expect
+      .element(chipOf(component, "description"))
+      .toHaveAccessibleDescription("Description: inherited owners, changed");
+    await expect
+      .element(component.getByRole("tooltip"))
+      .toHaveTextContent("OwnersInheritedSourcesNone");
+  });
+
   test("saving a new object sends the owners and sources of a field with its value", async () => {
     // GIVEN
     const component = await render(<NodeForm schema={deviceSchema} />);

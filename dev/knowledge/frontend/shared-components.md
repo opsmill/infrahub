@@ -138,34 +138,6 @@ The content of these popovers, in the same folder:
 | `RelationshipMetadataList` | The owners and the sources of a relationship | Relationship rows, both cardinalities |
 | `RelationshipPropertiesList` | The `properties` of one link to a peer: source, update time, owner, protected status | Profiles and Groups card |
 
-### Label line end
-
-`FormFieldLabelEndProvider` in `shared/components/form/form-field-label-end.tsx` places an element on
-a field's label line: `LabelFormField` shows it right after the title and its description mark,
-before the source badges. A field that renders sub-field labels clears it for them, so the field
-shows it once: `PoolBackedField` clears it for everything after its own label, and the regular
-relationship field clears it under its parent filter. The label line keeps one row: the title wraps in
-its own column, and the source badges stay on the first line, capped in width with an ellipsis.
-
-### Editing owners and sources
-
-`MetadataFields` in `entities/nodes/object/ui/metadata/` is the owners and sources inputs of one
-value, controlled through `value` and `onChange`. Every place that edits owners and sources renders it:
-the metadata popover form with `variant="tags"`, and the object form with `variant="row"`. The object
-form writes the result on the whole field value (`setValue(field, { ...value, metadata })`), because a
-react-hook-form controller re-renders only for its own path: a write to `<field>.metadata` alone would
-leave the field's input with a stale value, and its next change would drop the owners. It shows "Inherited owners" or "No owner" for the owners, "No source" for empty sources,
-and where inherited owners come from when it gets the current `ownership`.
-
-In the object create and edit forms, `DynamicForm` with `hasMetadata` renders each editable field inside
-`FieldMetadataSettings`. It puts `FieldMetadataChip` on the field's label line (see
-[Label line end](#label-line-end)): the counts of the field's owners and sources, greyed when the owners are
-inherited, a dot when they changed since the form opened (`useFieldMetadata`), and the names in its
-tooltip. The chip opens the owners and sources under the control, and the open field becomes a card.
-Fields start closed and can always close; the rows mount on first open and the panel animates its
-height with the `disclosure-panel-motion` utility. `NodeForm` sets `hasMetadata` for plain object kinds,
-and not for profiles, object templates, filter forms or bulk edit.
-
 ### Layout
 
 | Need | Use | Location |
