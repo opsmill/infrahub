@@ -201,6 +201,10 @@ one mutation changes, after the pipeline allowed the mutation. The code is in `p
   `owner_changes`, `moves`, `created_node_ids` and `cascade_node_ids`. `ChangeSetCollector` (`collector.py`) builds
   it from the changelog of the node and the names of the input. So the values that a write derives (profile values,
   computed attributes) and the nodes that it creates on its own (template components) are not in the set.
+- An `OwnerChange` comes for each holder that the user sends owners to and whose stored state the write changes,
+  also when the owner IDs stay the same, for example when the user sets the owners that a copy from an object
+  template gave. The update mutation takes these holders from `store_owner_states`, because the changelog of the
+  node has no entry for a list whose owner IDs stay the same.
 - `check` reads the owners after the write, so each `OwnerChange` holds in `previous_ownership` the owners that
   applied to the item before the write, as a `ResolvedOwnership`: the state that the item stored, and the owner IDs
   that applied with their origin.

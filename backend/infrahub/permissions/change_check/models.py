@@ -45,7 +45,11 @@ class LinkChange:
 
 @dataclass(frozen=True)
 class OwnerChange:
-    """The user changes the owners of a node, or of the attribute or relationship that `field` names."""
+    """The user changes the owners of a node, or of the attribute or relationship that `field` names.
+
+    A change of the stored state alone counts, also when the owner IDs stay the same: for example, the user sets the
+    owners that a copy from an object template gave.
+    """
 
     node_id: str
     kind: str

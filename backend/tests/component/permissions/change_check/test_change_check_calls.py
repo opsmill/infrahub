@@ -256,7 +256,10 @@ class TemplateCopyOwnerCase:
     """The account group that the user gives to a node whose object template copied `network-emea` to it."""
 
 
-TEMPLATE_COPY_OWNER_CASES = [TemplateCopyOwnerCase(name="other_owners", owner="network-apac")]
+TEMPLATE_COPY_OWNER_CASES = [
+    TemplateCopyOwnerCase(name="other_owners", owner="network-apac"),
+    TemplateCopyOwnerCase(name="same_owners", owner="network-emea"),
+]
 
 
 PARENT_SIDE_ADD_CASES = [

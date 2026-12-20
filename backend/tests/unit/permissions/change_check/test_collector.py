@@ -500,6 +500,27 @@ def test_owner_change_gives_the_owners_that_applied_before_the_write(collector: 
     )
 
 
+def test_holder_whose_stored_state_changed_without_a_changelog_entry_gives_an_owner_change(
+    collector: ChangeSetCollector,
+) -> None:
+    """The write replaced a copy from an object template with the same owners, so the changelog has no entry."""
+    name_holder = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name")
+    tags_holder = HolderKey(vertex=HolderVertex.FIELD_SET, identifier="device__tags", direction="bidirectional")
+
+    change_set = collector.node_change(
+        changelog=_device_changelog(attributes=[]),
+        fields={"node_metadata"},
+        action=PermissionAction.UPDATE,
+        owner_holders=[NODE_HOLDER, name_holder, tags_holder],
+        changed_owner_holders=[NODE_HOLDER, name_holder],
+    )
+
+    assert change_set.owner_changes == (
+        OwnerChange(node_id="device-1", kind=DEVICE),
+        OwnerChange(node_id="device-1", kind=DEVICE, field="name"),
+    )
+
+
 def test_template_copy_of_the_owners_of_an_attribute_is_no_owner_change(collector: ChangeSetCollector) -> None:
     """The create records the owner that the object template gives to `name`, and the user sent `name` without owners."""
     name = _text("name", "device-1", None)

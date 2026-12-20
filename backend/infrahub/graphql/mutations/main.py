@@ -626,7 +626,7 @@ class InfrahubMutationMixin:
         # The values and the owners get one time, so a read at the time of the values finds the new owners.
         at = Timestamp()
         await obj.save(db=db, fields=fields, user_id=graphql_context.assigned_user_id, at=at)
-        await store_owner_states(
+        changed_owner_holders = await store_owner_states(
             db=db,
             branch=branch,
             node=obj,
@@ -643,6 +643,7 @@ class InfrahubMutationMixin:
                 fields=set(data) if sent_fields is None else sent_fields,
                 action=PermissionAction.UPDATE,
                 owner_holders=owner_holders,
+                changed_owner_holders=changed_owner_holders,
                 previous_ownership=previous_ownership,
             ),
         )
