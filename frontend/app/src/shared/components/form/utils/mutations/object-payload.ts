@@ -63,7 +63,8 @@ interface MetadataPayload {
 interface FieldPayload {
   fieldName: string;
   valuePayload: ObjectPayload;
-  metadataPayload: MetadataPayload;
+  ownMetadataPayload: MetadataPayload;
+  targetMetadataPayload: MetadataPayload;
 }
 
 const OBJECT_TEMPLATE_RELATIONSHIP = "object_template";
@@ -96,7 +97,8 @@ export function getCreateObjectPayload({
       {
         fieldName: field.name,
         valuePayload: getCreatedValuePayload({ field, fieldData }),
-        metadataPayload: getCreatedMetadataPayload(fieldData.metadata),
+        ownMetadataPayload: getCreatedMetadataPayload(fieldData.metadata?.own),
+        targetMetadataPayload: getCreatedMetadataPayload(fieldData.metadata?.target),
       },
     ];
   });
@@ -119,26 +121,18 @@ interface ComposeObjectPayloadParams {
   fieldPayloads: Array<FieldPayload>;
 }
 
-// Field metadata is what a profile or template gives only in a form that also sets what it gives to its objects.
 function composeObjectPayload({
   objectMetadataPayload,
   targetMetadataPayload,
   fieldPayloads,
 }: ComposeObjectPayloadParams): ObjectPayload {
-  if (!targetMetadataPayload) {
-    return mergePayloads([
-      nodeMetadataPayload(objectMetadataPayload),
-      ...fieldPayloads.map(withMetadataPayload),
-    ]);
-  }
-
   return mergePayloads([
     nodeMetadataPayload({
       ...objectMetadataPayload,
-      ...targetPayload(targetMetadataPayload),
+      ...(targetMetadataPayload && targetPayload(targetMetadataPayload)),
       ...targetFieldsPayload(fieldPayloads),
     }),
-    ...fieldPayloads.map(({ valuePayload }) => valuePayload),
+    ...fieldPayloads.map(withOwnMetadataPayload),
   ]);
 }
 
@@ -154,10 +148,10 @@ function targetPayload({ owners, sources }: MetadataPayload): ObjectPayload {
 }
 
 function targetFieldsPayload(fieldPayloads: Array<FieldPayload>): ObjectPayload {
-  const fieldOwners = fieldPayloads.flatMap(({ fieldName, metadataPayload: { owners } }) =>
+  const fieldOwners = fieldPayloads.flatMap(({ fieldName, targetMetadataPayload: { owners } }) =>
     owners === undefined ? [] : [{ field: fieldName, owners }]
   );
-  const fieldSources = fieldPayloads.flatMap(({ fieldName, metadataPayload: { sources } }) =>
+  const fieldSources = fieldPayloads.flatMap(({ fieldName, targetMetadataPayload: { sources } }) =>
     sources === undefined ? [] : [{ field: fieldName, sources }]
   );
 
@@ -222,17 +216,17 @@ function nodeMetadataPayload(metadataPayload: MetadataPayload | ObjectPayload): 
   return { [OBJECT_METADATA_FIELD]: metadataPayload };
 }
 
-function withMetadataPayload({
+function withOwnMetadataPayload({
   fieldName,
   valuePayload,
-  metadataPayload,
+  ownMetadataPayload,
 }: FieldPayload): ObjectPayload {
-  if (R.isEmpty(metadataPayload)) return valuePayload;
+  if (R.isEmpty(ownMetadataPayload)) return valuePayload;
 
   const fieldPayload = valuePayload[fieldName];
   return {
     ...valuePayload,
-    [fieldName]: { ...(R.isPlainObject(fieldPayload) && fieldPayload), ...metadataPayload },
+    [fieldName]: { ...(R.isPlainObject(fieldPayload) && fieldPayload), ...ownMetadataPayload },
   };
 }
 
@@ -282,9 +276,13 @@ export function getUpdateObjectPayload({
       {
         fieldName: field.name,
         valuePayload: getUpdatedValuePayload({ field, fieldData }),
-        metadataPayload: getUpdatedMetadataPayload({
-          metadata: fieldData.metadata,
-          defaultMetadata: field.initialValue?.metadata,
+        ownMetadataPayload: getUpdatedMetadataPayload({
+          metadata: fieldData.metadata?.own,
+          defaultMetadata: field.initialValue?.metadata?.own,
+        }),
+        targetMetadataPayload: getUpdatedMetadataPayload({
+          metadata: fieldData.metadata?.target,
+          defaultMetadata: field.initialValue?.metadata?.target,
         }),
       },
     ];

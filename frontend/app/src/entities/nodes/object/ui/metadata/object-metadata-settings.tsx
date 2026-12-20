@@ -28,11 +28,9 @@ export function ObjectMetadataSettings({
     <MetadataDisclosure
       testId={testId}
       label={label}
-      metadata={metadata}
-      onMetadataChange={setMetadata}
-      changes={changes}
-      ownership={ownership}
-      metadataChoices={metadataChoices}
+      groups={[
+        { id: name, metadata, onMetadataChange: setMetadata, changes, ownership, metadataChoices },
+      ]}
       disabledReason={disabledReason}
     >
       <FormFieldLabelLine

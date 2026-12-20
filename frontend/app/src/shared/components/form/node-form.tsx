@@ -169,9 +169,6 @@ export const NodeForm = ({
         objectMetadata && {
           startingObjectMetadata: objectMetadata.startingValue,
           startingTargetMetadata: targetMetadata?.startingValue,
-          fieldMetadataChoices: targetMetadata
-            ? GIVEN_METADATA_CHOICES
-            : INHERITED_METADATA_CHOICES,
         }
       }
       header={

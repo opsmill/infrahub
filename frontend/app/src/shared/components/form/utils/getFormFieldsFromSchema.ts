@@ -1,3 +1,5 @@
+import * as R from "remeda";
+
 import {
   DEFAULT_FORM_FIELD_VALUE,
   RELATIONSHIP_BULK_ADD_PREFIX,
@@ -6,6 +8,11 @@ import {
 import type { ProfileData } from "@/shared/components/form/object-form";
 import type { DynamicFieldProps } from "@/shared/components/form/type";
 import type { FormContextType } from "@/shared/components/form/utils/form-context";
+import {
+  type FieldMetadataGroups,
+  type FormTarget,
+  getFieldMetadataGroups,
+} from "@/shared/components/form/utils/get-field-metadata-groups";
 import { getFormFieldFromAttribute } from "@/shared/components/form/utils/getFormFieldFromAttribute";
 import { getFormFieldFromRelationship } from "@/shared/components/form/utils/getFormFieldFromRelationship";
 import { getMetadataDefaultValue } from "@/shared/components/form/utils/getMetadataDefaultValue";
@@ -14,10 +21,6 @@ import { sortByOrderWeight } from "@/shared/utils/common";
 
 import type { AttributeType } from "@/entities/nodes/getObjectItemDisplayValue";
 import type { NodeFieldsWithMetadata, NodeObject } from "@/entities/nodes/object/domain/model/node";
-import type {
-  DataLineage,
-  TargetLineage,
-} from "@/entities/nodes/object/domain/model/node-metadata";
 import type { NumberPool } from "@/entities/resource-manager/domain/model/number-pool";
 import { FROM_RESOURCE_POOL_SUFFIX } from "@/entities/resource-manager/domain/model/pool";
 import type {
@@ -25,8 +28,6 @@ import type {
   ModelSchema,
   RelationshipSchema,
 } from "@/entities/schema/domain/model/schema";
-import { isFieldSetOnObjects } from "@/entities/schema/domain/rules/is-field-set-on-objects";
-import { isProfileOrTemplateSchema } from "@/entities/schema/domain/rules/is-profile-or-template-schema";
 import { isRelationshipSchema } from "@/entities/schema/domain/rules/is-relationship-schema";
 
 interface GetFormFieldsFromSchema extends FormContextType {
@@ -41,11 +42,6 @@ interface GetFormFieldsFromSchema extends FormContextType {
   isBulkUpdate?: boolean;
   withMetadata?: boolean;
   target?: FormTarget;
-}
-
-interface FormTarget {
-  schema: ModelSchema | null;
-  lineage: TargetLineage | null | undefined;
 }
 
 export const getFormFieldsFromSchema = ({
@@ -147,54 +143,31 @@ export const getFormFieldsFromSchema = ({
 
   if (!withMetadata) return fields;
 
-  return fields.map((field) => {
-    if (!isProfileOrTemplateSchema(schema)) {
-      return withFieldMetadata({
-        field,
-        lineage: getFieldLineage({ initialObject, fieldName: field.name }),
-      });
-    }
-
-    const objectSchema = target?.schema;
-    if (!objectSchema || !isFieldSetOnObjects({ schema, objectSchema, fieldName: field.name })) {
-      return field;
-    }
-
-    return withFieldMetadata({ field, lineage: target?.lineage?.fields[field.name] });
-  });
+  return fields.map((field) =>
+    withFieldMetadata({
+      field,
+      groups: getFieldMetadataGroups({ schema, fieldName: field.name, initialObject, target }),
+    })
+  );
 };
-
-interface GetFieldLineageParams {
-  initialObject?: NodeFieldsWithMetadata;
-  fieldName: string;
-}
-
-function getFieldLineage({ initialObject, fieldName }: GetFieldLineageParams) {
-  const fieldData = initialObject?.[fieldName];
-  return isDataLineage(fieldData) ? fieldData : undefined;
-}
 
 interface WithFieldMetadataParams {
   field: DynamicFieldProps;
-  lineage: DataLineage | undefined;
+  groups: FieldMetadataGroups;
 }
 
-function withFieldMetadata({ field, lineage }: WithFieldMetadataParams): DynamicFieldProps {
+function withFieldMetadata({ field, groups }: WithFieldMetadataParams): DynamicFieldProps {
+  if (R.isEmpty(groups)) return field;
+
   return {
     ...field,
     defaultValue: {
       ...(field.defaultValue ?? DEFAULT_FORM_FIELD_VALUE),
-      metadata: getMetadataDefaultValue(lineage),
+      metadata: R.mapValues(groups, ({ lineage }) => getMetadataDefaultValue(lineage)),
     },
-    metadataSettings: { ownership: lineage?.ownership ?? null },
+    metadataSettings: R.mapValues(groups, ({ lineage, metadataChoices }) => ({
+      ownership: lineage?.ownership ?? null,
+      metadataChoices,
+    })),
   } as DynamicFieldProps;
-}
-
-function isDataLineage(fieldData: unknown): fieldData is DataLineage {
-  return (
-    typeof fieldData === "object" &&
-    fieldData !== null &&
-    "ownership" in fieldData &&
-    "sources" in fieldData
-  );
 }
