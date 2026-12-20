@@ -3,7 +3,11 @@ import { ChevronDownIcon, ImportIcon, UserRoundXIcon, UsersRoundIcon } from "luc
 import type React from "react";
 import { Button as AriaButton } from "react-aria-components";
 
-import type { FormMetadataValue, FormOwnersValue } from "@/shared/components/form/type";
+import type {
+  FormMetadataValue,
+  FormOwnersValue,
+  OwnerChoices,
+} from "@/shared/components/form/type";
 import { classNames } from "@/shared/utils/common";
 import { pluralize } from "@/shared/utils/string";
 
@@ -35,6 +39,7 @@ interface MetadataChipProps {
   descriptionId: string;
   metadata: FormMetadataValue | undefined;
   ownership: Ownership | null;
+  ownerChoices: OwnerChoices;
   changes: MetadataChanges;
   disabledReason?: string;
 }
@@ -44,6 +49,7 @@ export function MetadataChip({
   descriptionId,
   metadata,
   ownership,
+  ownerChoices,
   changes,
   disabledReason,
 }: MetadataChipProps) {
@@ -55,7 +61,11 @@ export function MetadataChip({
 
   return (
     <Tooltip
-      message={disabledReason ?? <MetadataTooltip metadata={metadata} ownership={ownership} />}
+      message={
+        disabledReason ?? (
+          <MetadataTooltip metadata={metadata} ownership={ownership} ownerChoices={ownerChoices} />
+        )
+      }
       delay={TOOLTIP_DELAY_MS}
     >
       <AriaButton
@@ -96,6 +106,7 @@ interface MetadataDescriptionProps {
   label: string;
   metadata: FormMetadataValue | undefined;
   ownership: Ownership | null;
+  ownerChoices: OwnerChoices;
   changes: MetadataChanges;
   disabledReason?: string;
 }
@@ -105,6 +116,7 @@ export function MetadataDescription({
   label,
   metadata,
   ownership,
+  ownerChoices,
   changes,
   disabledReason,
 }: MetadataDescriptionProps) {
@@ -114,7 +126,7 @@ export function MetadataDescription({
 
   return (
     <span id={id} className="sr-only">
-      {[describe({ label, owners, sourceCount, isChanged }), disabledReason]
+      {[describe({ label, owners, ownerChoices, sourceCount, isChanged }), disabledReason]
         .filter(Boolean)
         .join(". ")}
     </span>
@@ -175,21 +187,27 @@ function OwnersCount({ owners, iconClassName }: OwnersCountProps) {
 interface DescribeParams {
   label: string;
   owners: OwnersSummary;
+  ownerChoices: OwnerChoices;
   sourceCount: number;
   isChanged: boolean;
 }
 
-function describe({ label, owners, sourceCount, isChanged }: DescribeParams) {
-  const parts = [ownersDescription(owners)];
+function describe({ label, owners, ownerChoices, sourceCount, isChanged }: DescribeParams) {
+  const parts = [ownersDescription({ owners, ownerChoices })];
   if (sourceCount > 0) parts.push(pluralize(sourceCount, "source"));
   if (isChanged) parts.push("changed");
   return `${label}: ${parts.join(", ")}`;
 }
 
-function ownersDescription(owners: OwnersSummary) {
+interface OwnersDescriptionParams {
+  owners: OwnersSummary;
+  ownerChoices: OwnerChoices;
+}
+
+function ownersDescription({ owners, ownerChoices }: OwnersDescriptionParams) {
   switch (owners.status) {
     case "none":
-      return "inherited owners";
+      return ownerChoices.notSetDescription;
     case "own":
       return pluralize(owners.count, "owner");
     case "own-no-owner":
@@ -204,13 +222,18 @@ function ownersDescription(owners: OwnersSummary) {
 interface MetadataTooltipProps {
   metadata: FormMetadataValue | undefined;
   ownership: Ownership | null;
+  ownerChoices: OwnerChoices;
 }
 
-function MetadataTooltip({ metadata, ownership }: MetadataTooltipProps) {
+function MetadataTooltip({ metadata, ownership, ownerChoices }: MetadataTooltipProps) {
   return (
     <dl className="flex max-w-64 flex-col gap-1 py-0.5">
       <TooltipRow label="Owners">
-        <OwnersTooltipValue owners={metadata?.owners} ownership={ownership} />
+        <OwnersTooltipValue
+          owners={metadata?.owners}
+          ownership={ownership}
+          ownerChoices={ownerChoices}
+        />
       </TooltipRow>
       <TooltipRow label="Sources">
         <NodesValue nodes={metadata?.sources} />
@@ -231,12 +254,13 @@ function TooltipRow({ label, children }: { label: string; children: React.ReactN
 interface OwnersTooltipValueProps {
   owners: FormOwnersValue | undefined;
   ownership: Ownership | null;
+  ownerChoices: OwnerChoices;
 }
 
-function OwnersTooltipValue({ owners, ownership }: OwnersTooltipValueProps) {
+function OwnersTooltipValue({ owners, ownership, ownerChoices }: OwnersTooltipValueProps) {
   if (owners?.status === "has-owners") return <NodesValue nodes={owners.owners} />;
   if (owners?.status === "no-owner") return "None";
-  if (!isInherited(ownership)) return <Muted>Inherited</Muted>;
+  if (!isInherited(ownership)) return <Muted>{ownerChoices.labels["not-set"]}</Muted>;
 
   return (
     <>

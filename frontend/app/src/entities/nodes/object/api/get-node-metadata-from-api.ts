@@ -19,6 +19,13 @@ export interface DataLineageResponse {
   sources: MetadataNodeResponse[];
 }
 
+export interface TargetLineageResponse {
+  target_ownership?: OwnershipResponse | null;
+  target_sources?: MetadataNodeResponse[];
+  target_field_ownership?: Array<{ field: string; ownership: OwnershipResponse }> | null;
+  target_field_sources?: Array<{ field: string; sources: MetadataNodeResponse[] }> | null;
+}
+
 export interface NodeMetadataResponse extends NodeMetadataDates, DataLineageResponse {}
 
 type GetNodeMetadataResponse = Record<

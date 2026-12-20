@@ -1,3 +1,5 @@
+import * as R from "remeda";
+
 import { OwnerOrigin } from "@/shared/api/graphql/generated/types";
 
 import type {
@@ -5,6 +7,7 @@ import type {
   MetadataNodeResponse,
   NodeMetadataResponse,
   OwnershipResponse,
+  TargetLineageResponse,
 } from "@/entities/nodes/object/api/get-node-metadata-from-api";
 import type {
   DataLineage,
@@ -12,6 +15,7 @@ import type {
   NodeMetadata,
   Ownership,
   OwnershipOrigin,
+  TargetLineage,
 } from "@/entities/nodes/object/domain/model/node-metadata";
 
 function toNodeCore({ id, kind, display_label, hfid, is_deleted }: MetadataNodeResponse) {
@@ -56,6 +60,30 @@ function toOwnership(ownership: OwnershipResponse): Ownership {
 
 export function toDataLineage({ ownership, sources }: DataLineageResponse): DataLineage {
   return { ownership: ownership && toOwnership(ownership), sources: toMetadataNodes(sources) };
+}
+
+export function toTargetLineage({
+  target_ownership,
+  target_sources,
+  target_field_ownership,
+  target_field_sources,
+}: TargetLineageResponse): TargetLineage {
+  const fieldOwnerships = target_field_ownership ?? [];
+  const fieldSources = target_field_sources ?? [];
+  const fieldNames = R.unique([...fieldOwnerships, ...fieldSources].map(({ field }) => field));
+
+  return {
+    object: toDataLineage({ ownership: target_ownership ?? null, sources: target_sources ?? [] }),
+    fields: Object.fromEntries(
+      fieldNames.map((fieldName) => [
+        fieldName,
+        toDataLineage({
+          ownership: fieldOwnerships.find(({ field }) => field === fieldName)?.ownership ?? null,
+          sources: fieldSources.find(({ field }) => field === fieldName)?.sources ?? [],
+        }),
+      ])
+    ),
+  };
 }
 
 export function mapToNodeMetadata({

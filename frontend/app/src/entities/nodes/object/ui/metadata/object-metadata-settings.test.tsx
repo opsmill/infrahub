@@ -237,22 +237,12 @@ describe("ObjectMetadataSettings in the object form", () => {
       );
   });
 
-  test("a profile form and a bulk edit form show no object metadata", async () => {
-    // GIVEN
-    const profileSchema = generateNodeSchema({
-      kind: "ProfileTestDevice",
-      name: "TestDevice",
-      namespace: "Profile",
-      attributes: [generateAttributeSchema({ name: "profile_name", label: "Profile Name" })],
-    });
-
+  test("a bulk edit form shows no object metadata", async () => {
     // WHEN
-    const profileForm = await render(<NodeForm schema={profileSchema} />);
-    const bulkForm = await render(<NodeForm schema={deviceSchema} isBulkUpdate />);
+    const component = await render(<NodeForm schema={deviceSchema} isBulkUpdate />);
 
     // THEN
-    await expect.element(profileForm.getByLabelText("Profile Name")).toBeVisible();
-    await expect.element(bulkForm.getByLabelText("Description")).toBeVisible();
+    await expect.element(component.getByLabelText("Description")).toBeVisible();
     expect(document.querySelector('[data-testid="object-metadata"]')).toBeNull();
   });
 

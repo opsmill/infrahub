@@ -25,7 +25,9 @@ import type { NodeSchema } from "@/entities/schema/domain/model/schema";
 import {
   generateAttributeSchema,
   generateNodeSchema,
+  generateProfileSchema,
   generateRelationshipSchema,
+  generateTemplateSchema,
 } from "../../../../../../tests/fake/schema";
 
 const schemaWith = ({
@@ -2425,5 +2427,155 @@ describe("object metadata", () => {
     });
 
     expect(mutationData).toStrictEqual({ node_metadata: { owners: null } });
+  });
+});
+
+describe("profile and template metadata", () => {
+  const group = (id: string): NodeCore => ({
+    id,
+    display_label: id,
+    __typename: "CoreAccountGroup",
+  });
+
+  const NOT_SET: FormMetadataValue = {
+    owners: { status: "not-set" },
+    sources: { nodes: [], deletedIds: [] },
+  };
+
+  const NO_OWNER: FormMetadataValue = { ...NOT_SET, owners: { status: "no-owner" } };
+
+  const OWNED: FormMetadataValue = {
+    owners: { status: "has-owners", owners: { nodes: [group("group-netops")], deletedIds: [] } },
+    sources: { nodes: [group("repo-1")], deletedIds: [] },
+  };
+
+  const PROFILE_SCHEMA = generateProfileSchema({
+    attributes: [
+      generateAttributeSchema({ name: "profile_name", kind: "Text" }),
+      generateAttributeSchema({ name: "description", kind: "Text" }),
+    ],
+    relationships: [],
+  });
+
+  const TEMPLATE_SCHEMA = generateTemplateSchema({
+    attributes: [
+      generateAttributeSchema({ name: "template_name", kind: "Text" }),
+      generateAttributeSchema({ name: "description", kind: "Text" }),
+    ],
+    relationships: [],
+  });
+
+  const description = (metadata: FormMetadataValue): FormAttributeValue => ({
+    source: { type: "user" },
+    value: "edge",
+    metadata,
+  });
+
+  it("creates a profile that gives owners and sources to its objects and to their fields", () => {
+    // WHEN
+    const mutationData = getCreateObjectPayload({
+      objectSchema: PROFILE_SCHEMA,
+      initialValues: undefined,
+      submittedValues: {
+        profile_name: { source: { type: "user" }, value: "edge-profile" },
+        description: description(OWNED),
+      },
+      objectMetadata: { initial: NOT_SET, submitted: NO_OWNER },
+      targetMetadata: { initial: NOT_SET, submitted: OWNED },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      profile_name: { value: "edge-profile" },
+      description: { value: "edge" },
+      node_metadata: {
+        owners: [],
+        target_owners: [{ id: "group-netops" }],
+        target_sources: [{ id: "repo-1" }],
+        target_field_owners: [{ field: "description", owners: [{ id: "group-netops" }] }],
+        target_field_sources: [{ field: "description", sources: [{ id: "repo-1" }] }],
+      },
+    });
+  });
+
+  it("creates a template that gives no owner to its objects without giving owners to its fields", () => {
+    // WHEN
+    const mutationData = getCreateObjectPayload({
+      objectSchema: TEMPLATE_SCHEMA,
+      initialValues: undefined,
+      submittedValues: { description: description(NOT_SET) },
+      objectMetadata: { initial: NOT_SET, submitted: NOT_SET },
+      targetMetadata: { initial: NOT_SET, submitted: NO_OWNER },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      description: { value: "edge" },
+      node_metadata: { target_owners: [] },
+    });
+  });
+
+  it("creates a profile that gives nothing without node metadata", () => {
+    // WHEN
+    const mutationData = getCreateObjectPayload({
+      objectSchema: PROFILE_SCHEMA,
+      initialValues: undefined,
+      submittedValues: { description: description(NOT_SET) },
+      objectMetadata: { initial: NOT_SET, submitted: NOT_SET },
+      targetMetadata: { initial: NOT_SET, submitted: NOT_SET },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({ description: { value: "edge" } });
+  });
+
+  it("updates only what a profile gives that changed, with null once it gives no owners again", () => {
+    // WHEN
+    const mutationData = getUpdateObjectPayload({
+      objectSchema: PROFILE_SCHEMA,
+      initialValues: { description: description(OWNED) },
+      submittedValues: { description: description({ ...OWNED, owners: { status: "not-set" } }) },
+      objectMetadata: { initial: NOT_SET, submitted: NOT_SET },
+      targetMetadata: {
+        initial: OWNED,
+        submitted: { ...OWNED, sources: { nodes: [], deletedIds: [] } },
+      },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      node_metadata: {
+        target_sources: [],
+        target_field_owners: [{ field: "description", owners: null }],
+      },
+    });
+  });
+
+  it("updates nothing when nothing a template gives changed", () => {
+    // WHEN
+    const mutationData = getUpdateObjectPayload({
+      objectSchema: TEMPLATE_SCHEMA,
+      initialValues: { description: description(OWNED) },
+      submittedValues: { description: description(OWNED) },
+      objectMetadata: { initial: OWNED, submitted: OWNED },
+      targetMetadata: { initial: NO_OWNER, submitted: NO_OWNER },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({});
+  });
+
+  it("updates a profile's own field metadata on the field when the caller edits nothing the profile gives", () => {
+    // WHEN
+    const mutationData = getUpdateObjectPayload({
+      objectSchema: PROFILE_SCHEMA,
+      initialValues: { description: description(NOT_SET) },
+      submittedValues: { description: description(OWNED) },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      description: { owners: [{ id: "group-netops" }], sources: [{ id: "repo-1" }] },
+    });
   });
 });

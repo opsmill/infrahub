@@ -13,13 +13,22 @@ const metadataNodeFragment = {
   is_deleted: true,
 } as const;
 
+const ownershipFragment = {
+  origin: true,
+  origin_node: metadataNodeFragment,
+  owners: metadataNodeFragment,
+} as const;
+
 export const dataLineageFragment = {
-  ownership: {
-    origin: true,
-    origin_node: metadataNodeFragment,
-    owners: metadataNodeFragment,
-  },
+  ownership: ownershipFragment,
   sources: metadataNodeFragment,
+} as const;
+
+export const targetLineageFragment = {
+  target_ownership: ownershipFragment,
+  target_sources: metadataNodeFragment,
+  target_field_ownership: { field: true, ownership: ownershipFragment },
+  target_field_sources: { field: true, sources: metadataNodeFragment },
 } as const;
 
 export const nodeMetadataFragment = {
