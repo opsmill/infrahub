@@ -2361,6 +2361,50 @@ describe("object metadata", () => {
     expect(mutationData).toStrictEqual({ node_metadata: { sources: [{ id: "repo-1" }] } });
   });
 
+  it("creates an object with its own metadata and each field's metadata apart", () => {
+    const mutationData = getCreateObjectPayload({
+      objectSchema: DESCRIPTION_SCHEMA,
+      initialValues: undefined,
+      submittedValues: {
+        description: { source: { type: "user" }, value: "uplink", metadata: OWNED },
+      },
+      objectMetadata: {
+        initial: INHERITED,
+        submitted: { ...INHERITED, owners: { status: "no-owner" } },
+      },
+    });
+
+    expect(mutationData).toStrictEqual({
+      node_metadata: { owners: [] },
+      description: {
+        value: "uplink",
+        owners: [{ id: "group-netops" }],
+        sources: [{ id: "repo-1" }],
+      },
+    });
+  });
+
+  it("updates an object's own metadata and a field's metadata apart", () => {
+    const mutationData = getUpdateObjectPayload({
+      objectSchema: DESCRIPTION_SCHEMA,
+      initialValues: {
+        description: { source: { type: "user" }, value: "uplink", metadata: INHERITED },
+      },
+      submittedValues: {
+        description: { source: { type: "user" }, value: "uplink", metadata: OWNED },
+      },
+      objectMetadata: {
+        initial: INHERITED,
+        submitted: { ...INHERITED, owners: { status: "no-owner" } },
+      },
+    });
+
+    expect(mutationData).toStrictEqual({
+      node_metadata: { owners: [] },
+      description: { owners: [{ id: "group-netops" }], sources: [{ id: "repo-1" }] },
+    });
+  });
+
   it("sends no object metadata when it did not change", () => {
     const mutationData = getUpdateObjectPayload({
       objectSchema: DESCRIPTION_SCHEMA,

@@ -46,6 +46,7 @@ export function MetadataDisclosure({
     setIsExpanded(nextIsExpanded);
     if (nextIsExpanded) setHasExpanded(true);
   };
+  if (disabledReason && isExpanded) setIsExpanded(false);
   const isOpen = isExpanded && !disabledReason;
 
   return (

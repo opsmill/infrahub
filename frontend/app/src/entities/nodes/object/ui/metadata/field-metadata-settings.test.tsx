@@ -744,6 +744,29 @@ describe("FieldMetadataSettings in the object form", () => {
       .toHaveAttribute("aria-expanded", "false");
   });
 
+  test("a field closed by its disabled chip stays closed once the chip is enabled again", async () => {
+    // GIVEN
+    const component = await render(
+      <NodeForm
+        schema={deviceSchema}
+        metadataDisabledReason={(values) =>
+          values.description?.value === "from a pool" ? "Taken from a pool" : undefined
+        }
+      />
+    );
+    await chipOf(component, "description").click();
+    await component.getByRole("textbox", { name: "Description" }).fill("from a pool");
+    await expect.element(chipOf(component, "description")).toHaveAttribute("aria-disabled", "true");
+
+    // WHEN
+    await component.getByRole("textbox", { name: "Description" }).fill("Edge router");
+
+    // THEN
+    await expect
+      .element(chipOf(component, "description"))
+      .toHaveAttribute("aria-expanded", "false");
+  });
+
   test("a form opened from a field shows none of that field's metadata", async () => {
     // GIVEN
     store.set(namespacesAtom, [{ name: "Test", user_editable: true }]);
