@@ -1,0 +1,162 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
+import { cleanup } from "vitest-browser-react";
+
+import { store } from "@/shared/stores";
+
+import {
+  getObjectForEditing,
+  type ObjectForEditing,
+} from "@/entities/nodes/object/domain/use-cases/get-object-for-editing";
+import { updateObject } from "@/entities/nodes/object/domain/use-cases/update-object";
+import ObjectEdit from "@/entities/nodes/object/ui/object-edit/object-item-edit-paginated";
+import { getRelationships } from "@/entities/nodes/relationships/domain/use-cases/get-relationships";
+import { getNumberPools } from "@/entities/resource-manager/domain/use-cases/get-number-pools";
+import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
+
+import { render } from "../../../../../../tests/components/render";
+import {
+  generateNodeAttributeWithMetadata,
+  generateRelationshipNode,
+} from "../../../../../../tests/fake/node";
+import { generateAttributeSchema, generateNodeSchema } from "../../../../../../tests/fake/schema";
+
+vi.mock("@/entities/nodes/object/domain/use-cases/get-object-for-editing");
+vi.mock("@/entities/nodes/object/domain/use-cases/update-object");
+vi.mock("@/entities/nodes/relationships/domain/use-cases/get-relationships");
+vi.mock("@/entities/resource-manager/domain/use-cases/get-number-pools");
+
+const NETOPS = generateRelationshipNode({
+  id: "group-netops",
+  display_label: "NetOps",
+  __typename: "CoreAccountGroup",
+});
+const CRM = generateRelationshipNode({
+  id: "account-crm",
+  display_label: "CRM Synchronization",
+  __typename: "CoreAccount",
+});
+const NETBOX = generateRelationshipNode({
+  id: "account-netbox",
+  display_label: "NetBox Synchronization",
+  __typename: "CoreAccount",
+});
+
+const deviceSchema = generateNodeSchema({
+  kind: "TestDevice",
+  name: "Device",
+  label: "Device",
+  namespace: "Test",
+  generate_profile: false,
+  attributes: [
+    generateAttributeSchema({ name: "description", label: "Description", optional: true }),
+  ],
+  relationships: [],
+});
+
+const lineageSchemas = [
+  generateNodeSchema({ kind: "CoreAccountGroup", name: "AccountGroup", namespace: "Core" }),
+  generateNodeSchema({ kind: "CoreAccount", name: "Account", namespace: "Core" }),
+];
+
+const deviceOwnedByNetopsWithCrmSource: ObjectForEditing = {
+  objectDetails: {
+    id: "device-1",
+    display_label: "atl1-core1",
+    __typename: "TestDevice",
+    description: generateNodeAttributeWithMetadata({ value: "Core router" }),
+  },
+  objectLineage: {
+    ownership: {
+      status: "has-owners",
+      origin: { from: "self" },
+      owners: { nodes: [NETOPS], deletedIds: [] },
+    },
+    sources: { nodes: [CRM], deletedIds: [] },
+  },
+  profiles: [],
+};
+
+const renderDeviceEditForm = () =>
+  render(<ObjectEdit objectKind="TestDevice" objectId="device-1" closeDrawer={vi.fn()} />);
+
+const objectChipOf = (component: Awaited<ReturnType<typeof renderDeviceEditForm>>) =>
+  component.getByTestId("object-metadata");
+
+describe("ObjectEdit", () => {
+  beforeEach(() => {
+    store.set(nodeSchemasAtom, [...lineageSchemas, deviceSchema]);
+    store.set(genericSchemasAtom, []);
+    vi.mocked(updateObject).mockResolvedValue({ id: "device-1", __typename: "TestDevice" });
+    vi.mocked(getNumberPools).mockResolvedValue([]);
+    vi.mocked(getRelationships).mockImplementation(async ({ peer }) =>
+      peer === "LineageSource" ? [CRM, NETBOX] : [NETOPS]
+    );
+  });
+
+  afterEach(async () => {
+    // The form throws when its schema is missing, so it must be unmounted before the schemas are cleared.
+    await cleanup();
+    store.set(nodeSchemasAtom, []);
+    vi.resetAllMocks();
+  });
+
+  test("the form starts from the owners and sources the object already has", async () => {
+    // GIVEN
+    vi.mocked(getObjectForEditing).mockResolvedValue(deviceOwnedByNetopsWithCrmSource);
+
+    // WHEN
+    const component = await renderDeviceEditForm();
+
+    // THEN
+    await expect
+      .element(objectChipOf(component))
+      .toHaveAccessibleDescription("Device metadata: 1 owner, 1 source");
+  });
+
+  test("saving a changed field sends none of the object's unchanged owners and sources", async () => {
+    // GIVEN
+    vi.mocked(getObjectForEditing).mockResolvedValue(deviceOwnedByNetopsWithCrmSource);
+    const component = await renderDeviceEditForm();
+    await component.getByRole("textbox", { name: "Description" }).fill("Edge router");
+
+    // WHEN
+    await component.getByRole("button", { name: "Save" }).click();
+
+    // THEN
+    await expect
+      .poll(() => updateObject)
+      .toHaveBeenCalledWith(
+        expect.objectContaining({
+          objectKind: "TestDevice",
+          data: { id: "device-1", description: { value: "Edge router" } },
+        })
+      );
+  });
+
+  test("saving an added source sends it with the sources the object already has", async () => {
+    // GIVEN
+    vi.mocked(getObjectForEditing).mockResolvedValue(deviceOwnedByNetopsWithCrmSource);
+    const component = await renderDeviceEditForm();
+    await objectChipOf(component).click();
+    await component.getByRole("button", { name: "Sources", exact: true }).click();
+    await component.getByRole("option", { name: "NetBox Synchronization" }).click();
+    await userEvent.keyboard("{Escape}");
+
+    // WHEN
+    await component.getByRole("button", { name: "Save" }).click();
+
+    // THEN
+    await expect
+      .poll(() => updateObject)
+      .toHaveBeenCalledWith(
+        expect.objectContaining({
+          objectKind: "TestDevice",
+          data: {
+            id: "device-1",
+            node_metadata: { sources: [{ id: "account-crm" }, { id: "account-netbox" }] },
+          },
+        })
+      );
+  });
+});
