@@ -12,6 +12,7 @@ import {
 } from "@/shared/components/form/constants";
 import type {
   FormFieldValue,
+  FormMetadataChange,
   FormMetadataValue,
   FormOwnersValue,
   RelationshipValueFromPool,
@@ -64,7 +65,7 @@ interface ObjectPayloadParams {
 
 interface GetCreateObjectPayloadParams extends ObjectPayloadParams {
   objectTemplateId?: string;
-  submittedObjectMetadata?: FormMetadataValue;
+  objectMetadata?: FormMetadataChange;
 }
 
 export function getCreateObjectPayload({
@@ -72,13 +73,13 @@ export function getCreateObjectPayload({
   initialValues,
   submittedValues,
   objectTemplateId,
-  submittedObjectMetadata,
+  objectMetadata,
 }: GetCreateObjectPayloadParams): ObjectPayload {
   const initialPayload = {
     ...(objectTemplateId && {
       [OBJECT_TEMPLATE_RELATIONSHIP]: getRelationshipOnePayload({ id: objectTemplateId }),
     }),
-    ...objectMetadataPayload(getCreatedMetadataPayload(submittedObjectMetadata)),
+    ...objectMetadataPayload(getCreatedMetadataPayload(objectMetadata?.submitted)),
   };
 
   return Object.entries(submittedValues).reduce<ObjectPayload>((payload, [name, fieldData]) => {
@@ -173,7 +174,7 @@ function withMetadataPayload({
 
 // A pool creates its node from this data without reading relationship objects, so each relationship gives its peers alone.
 export function getPoolAllocationPayload(
-  params: Omit<GetCreateObjectPayloadParams, "submittedObjectMetadata">
+  params: Omit<GetCreateObjectPayloadParams, "objectMetadata">
 ): ObjectPayload {
   const cardinalityByRelationship = new Map<string, RelationshipSchema["cardinality"]>([
     [OBJECT_TEMPLATE_RELATIONSHIP, "one"],
@@ -198,23 +199,23 @@ export function getPoolAllocationPayload(
 }
 
 interface GetUpdateObjectPayloadParams extends ObjectPayloadParams {
-  initialObjectMetadata?: FormMetadataValue;
-  submittedObjectMetadata?: FormMetadataValue;
+  objectMetadata?: FormMetadataChange;
 }
 
 export function getUpdateObjectPayload({
   objectSchema,
   initialValues,
   submittedValues,
-  initialObjectMetadata,
-  submittedObjectMetadata,
+  objectMetadata,
 }: GetUpdateObjectPayloadParams): ObjectPayload {
-  const initialPayload = objectMetadataPayload(
-    getUpdatedMetadataPayload({
-      metadata: submittedObjectMetadata,
-      defaultMetadata: initialObjectMetadata,
-    })
-  );
+  const initialPayload = objectMetadata
+    ? objectMetadataPayload(
+        getUpdatedMetadataPayload({
+          metadata: objectMetadata.submitted,
+          defaultMetadata: objectMetadata.initial,
+        })
+      )
+    : {};
 
   return Object.entries(submittedValues).reduce<ObjectPayload>((payload, [name, fieldData]) => {
     const field = getPayloadField({ objectSchema, initialValues, name });

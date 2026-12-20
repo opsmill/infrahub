@@ -203,7 +203,7 @@ describe("ObjectMetadataSettings in the object form", () => {
       );
   });
 
-  test("saving an edited object gives its starting and changed metadata to the caller", async () => {
+  test("saving an edited object gives the caller its starting and changed metadata apart from the field values", async () => {
     // GIVEN
     const onSubmit = vi.fn();
     const component = await render(
@@ -228,13 +228,10 @@ describe("ObjectMetadataSettings in the object form", () => {
       .poll(() => onSubmit)
       .toHaveBeenCalledWith(
         expect.objectContaining({
-          initialObjectMetadata: {
-            owners: { status: "not-set" },
-            sources: { nodes: [], deletedIds: [] },
-          },
-          submittedObjectMetadata: {
-            owners: { status: "no-owner" },
-            sources: { nodes: [], deletedIds: [] },
+          initialValues: { description: expect.anything() },
+          objectMetadata: {
+            initial: { owners: { status: "not-set" }, sources: { nodes: [], deletedIds: [] } },
+            submitted: { owners: { status: "no-owner" }, sources: { nodes: [], deletedIds: [] } },
           },
         })
       );

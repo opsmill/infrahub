@@ -5,7 +5,7 @@ import type { ControllerRenderProps } from "react-hook-form";
 import { Link } from "react-router";
 
 import { Icon } from "@/shared/components/display/icon";
-import { FormFieldLabelLine } from "@/shared/components/form/form-field-label-end";
+import { FormFieldLabelLine } from "@/shared/components/form/form-field-label-line";
 import type {
   FormAttributeValue,
   FormFieldValue,

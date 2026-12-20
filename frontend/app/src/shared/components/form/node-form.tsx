@@ -102,13 +102,13 @@ export const NodeForm = ({
 
   async function onSubmitCreate(
     submittedValues: Record<string, FormFieldValue>,
-    { initialValues, submittedObjectMetadata }: DynamicFormSubmitContext
+    { initialValues, objectMetadata }: DynamicFormSubmitContext
   ) {
     const newObject = getCreateObjectPayload({
       objectSchema: schema,
       initialValues,
       submittedValues,
-      submittedObjectMetadata,
+      objectMetadata,
       objectTemplateId: objectTemplate?.id,
     });
     const isObjectEmpty = Object.keys(newObject).length === 0;
@@ -145,7 +145,6 @@ export const NodeForm = ({
   return (
     <DynamicForm
       isBulkUpdate={isBulkUpdate}
-      hasMetadata={hasMetadata}
       objectMetadata={objectMetadata}
       fields={fields}
       onSubmit={(submittedValues, context) =>

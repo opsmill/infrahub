@@ -2317,7 +2317,7 @@ describe("object metadata", () => {
       objectSchema: DESCRIPTION_SCHEMA,
       initialValues: undefined,
       submittedValues: {},
-      submittedObjectMetadata: OWNED,
+      objectMetadata: { initial: INHERITED, submitted: OWNED },
     });
 
     expect(mutationData).toStrictEqual({
@@ -2330,7 +2330,7 @@ describe("object metadata", () => {
       objectSchema: DESCRIPTION_SCHEMA,
       initialValues: undefined,
       submittedValues: {},
-      submittedObjectMetadata: INHERITED,
+      objectMetadata: { initial: INHERITED, submitted: INHERITED },
     });
 
     expect(mutationData).toStrictEqual({});
@@ -2341,8 +2341,7 @@ describe("object metadata", () => {
       objectSchema: DESCRIPTION_SCHEMA,
       initialValues: {},
       submittedValues: {},
-      initialObjectMetadata: { ...OWNED, owners: { status: "not-set" } },
-      submittedObjectMetadata: OWNED,
+      objectMetadata: { initial: { ...OWNED, owners: { status: "not-set" } }, submitted: OWNED },
     });
 
     expect(mutationData).toStrictEqual({ node_metadata: { owners: [{ id: "group-netops" }] } });
@@ -2353,8 +2352,10 @@ describe("object metadata", () => {
       objectSchema: DESCRIPTION_SCHEMA,
       initialValues: {},
       submittedValues: {},
-      initialObjectMetadata: { ...OWNED, sources: { nodes: [], deletedIds: [] } },
-      submittedObjectMetadata: OWNED,
+      objectMetadata: {
+        initial: { ...OWNED, sources: { nodes: [], deletedIds: [] } },
+        submitted: OWNED,
+      },
     });
 
     expect(mutationData).toStrictEqual({ node_metadata: { sources: [{ id: "repo-1" }] } });
@@ -2365,8 +2366,7 @@ describe("object metadata", () => {
       objectSchema: DESCRIPTION_SCHEMA,
       initialValues: {},
       submittedValues: {},
-      initialObjectMetadata: OWNED,
-      submittedObjectMetadata: OWNED,
+      objectMetadata: { initial: OWNED, submitted: OWNED },
     });
 
     expect(mutationData).toStrictEqual({});
@@ -2377,8 +2377,7 @@ describe("object metadata", () => {
       objectSchema: DESCRIPTION_SCHEMA,
       initialValues: {},
       submittedValues: {},
-      initialObjectMetadata: OWNED,
-      submittedObjectMetadata: { ...OWNED, owners: { status: "not-set" } },
+      objectMetadata: { initial: OWNED, submitted: { ...OWNED, owners: { status: "not-set" } } },
     });
 
     expect(mutationData).toStrictEqual({ node_metadata: { owners: null } });

@@ -23,7 +23,7 @@ import { FormFieldLabelEndProvider } from "@/shared/components/form/form-field-l
 import type {
   DynamicFieldProps,
   FormFieldValue,
-  FormMetadataValue,
+  FormMetadataChange,
   FormObjectMetadata,
 } from "@/shared/components/form/type";
 import {
@@ -43,13 +43,11 @@ import { isHierarchicalSchema } from "@/entities/schema/domain/rules/is-hierarch
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 
 export interface DynamicFormSubmitContext extends FormSubmitContext {
-  initialObjectMetadata?: FormMetadataValue;
-  submittedObjectMetadata?: FormMetadataValue;
+  objectMetadata?: FormMetadataChange;
 }
 
 export interface DynamicFormProps extends Omit<FormProps, "onSubmit"> {
   isBulkUpdate?: boolean;
-  hasMetadata?: boolean;
   objectMetadata?: FormObjectMetadata;
   metadataDisabledReason?: (values: Record<string, FormFieldValue>) => string | undefined;
   fields: Array<DynamicFieldProps>;
@@ -66,7 +64,6 @@ const DynamicForm = ({
   onCancel,
   submitLabel,
   isBulkUpdate,
-  hasMetadata = false,
   objectMetadata,
   metadataDisabledReason,
   onSubmit,
@@ -77,6 +74,7 @@ const DynamicForm = ({
     (acc, field) => ({ ...acc, [field.name]: field.defaultValue }),
     {}
   );
+  const hasMetadata = objectMetadata !== undefined;
   const formDefaultValues: FieldValues = objectMetadata
     ? { [OBJECT_METADATA_FIELD]: objectMetadata.startingValue, ...fieldDefaultValues }
     : fieldDefaultValues;
@@ -88,13 +86,12 @@ const DynamicForm = ({
       className={classNames(hasMetadata && "space-y-8", props.className)}
       onCancel={onCancel}
       defaultValues={formDefaultValues}
-      onSubmit={(values, context) => {
-        const { [OBJECT_METADATA_FIELD]: submittedObjectMetadata, ...submittedValues } = values;
-        const initialObjectMetadata = context.initialValues?.[OBJECT_METADATA_FIELD];
+      onSubmit={(values, { initialValues }) => {
+        const { [OBJECT_METADATA_FIELD]: submitted, ...submittedValues } = values;
+        const { [OBJECT_METADATA_FIELD]: initial, ...initialFieldValues } = initialValues ?? {};
         return onSubmit?.(submittedValues, {
-          ...context,
-          initialObjectMetadata,
-          submittedObjectMetadata,
+          initialValues: initialFieldValues,
+          ...(initial && submitted && { objectMetadata: { initial, submitted } }),
         });
       }}
     >

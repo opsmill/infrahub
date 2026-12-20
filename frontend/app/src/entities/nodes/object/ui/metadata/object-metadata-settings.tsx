@@ -1,4 +1,4 @@
-import { FormFieldLabelLine } from "@/shared/components/form/form-field-label-end";
+import { FormFieldLabelLine } from "@/shared/components/form/form-field-label-line";
 
 import type { Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
 import { MetadataDisclosure } from "@/entities/nodes/object/ui/metadata/metadata-disclosure";
