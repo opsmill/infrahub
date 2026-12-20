@@ -12,6 +12,7 @@ from infrahub_sdk import Config, InfrahubClient
 from infrahub_sdk.exceptions import Error as SdkError
 from prefect import Flow
 from prefect import settings as prefect_settings
+from prefect.client.orchestration import PrefectClient
 from prefect.client.schemas.objects import Flow as FlowSchema
 from prefect.client.schemas.objects import FlowRun
 from prefect.client.schemas.responses import DeploymentResponse
@@ -103,6 +104,26 @@ def build_worker_client_config(log: Any | None = None) -> Config:
     return client_config
 
 
+def cache_definition_reads(client: PrefectClient) -> None:
+    """Serve the deployment and flow reads of `client` from memory for as long as the client lives."""
+    # Prefect 3.9 reads every claimed run's deployment and flow through this client, without a hook to supply them.
+    # A deployment saved by another version can still be on the server when the worker starts during an upgrade.
+    deployments = ModelReadCache(
+        read=client.read_deployment, keep=lambda deployment: deployment.version == infrahub_version
+    )
+    # Infrahub never changes a flow once it exists.
+    flows = ModelReadCache(read=client.read_flow, keep=lambda _flow: True)
+
+    async def read_deployment(deployment_id: UUID | str) -> DeploymentResponse:
+        return await deployments.read(key=deployment_id)
+
+    async def read_flow(flow_id: UUID) -> FlowSchema:
+        return await flows.read(key=flow_id)
+
+    client.read_deployment = read_deployment  # type: ignore[method-assign]  # ty: ignore[invalid-assignment]
+    client.read_flow = read_flow  # type: ignore[method-assign]  # ty: ignore[invalid-assignment]
+
+
 class InfrahubWorkerAsyncConfiguration(BaseJobConfiguration):
     env: dict[str, str | None] = {
         "PREFECT_WORKER_QUERY_SECONDS": WORKER_QUERY_SECONDS,
@@ -190,7 +211,7 @@ class InfrahubWorkerAsync(BaseWorker):
             )
         )
         await super().setup(**kwargs)
-        self._cache_definition_reads()
+        cache_definition_reads(client=self.client)
 
         set_component_type(component_type=self.component_type)
         await self.set_git_global_config()
@@ -267,25 +288,6 @@ class InfrahubWorkerAsync(BaseWorker):
                 await run_flow_async(flow=flow_func, flow_run=flow_run, parameters=params, return_type="state")
 
         return InfrahubWorkerAsyncResult(status_code=0, identifier=str(flow_run.id))
-
-    def _cache_definition_reads(self) -> None:
-        # Prefect 3.9 reads every claimed run's deployment and flow through this client, without a hook to supply them.
-        client = self.client
-        # A deployment saved by another version can still be on the server when the worker starts during an upgrade.
-        deployments = ModelReadCache(
-            read=client.read_deployment, keep=lambda deployment: deployment.version == infrahub_version
-        )
-        # Infrahub never changes a flow once it exists.
-        flows = ModelReadCache(read=client.read_flow, keep=lambda _flow: True)
-
-        async def read_deployment(deployment_id: UUID | str) -> DeploymentResponse:
-            return await deployments.read(key=deployment_id)
-
-        async def read_flow(flow_id: UUID) -> FlowSchema:
-            return await flows.read(key=flow_id)
-
-        client.read_deployment = read_deployment  # type: ignore[method-assign]  # ty: ignore[invalid-assignment]
-        client.read_flow = read_flow  # type: ignore[method-assign]  # ty: ignore[invalid-assignment]
 
     async def _submit_scheduled_flow_runs(self, flow_run_response: list["WorkerFlowRunResponse"]) -> list[FlowRun]:
         # Runs left out of the window stay scheduled on the server, where the next poll orders them by priority again.

@@ -1,5 +1,6 @@
 import ast
 import inspect
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -7,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from infrahub_sdk import InfrahubClient
 from prefect import flow
+from prefect.client.orchestration import PrefectClient
 from prefect.workers.server import build_healthcheck_server
 
 from infrahub.exceptions import InitializationError
@@ -15,6 +17,7 @@ from infrahub.workers import infrahub_async
 from infrahub.workers.infrahub_async import (
     PREFECT_WORKER_HEALTHCHECK_PATH,
     InfrahubWorkerAsync,
+    cache_definition_reads,
     inject_service_parameter,
 )
 
@@ -109,3 +112,20 @@ def test_worker_excludes_the_health_check_path_when_it_configures_tracing() -> N
         "frozenset",
         "PREFECT_WORKER_HEALTHCHECK_PATH",
     }
+
+
+def call_parameters(method: Callable[..., object]) -> list[inspect.Parameter]:
+    # Prefect writes its annotations as strings, so only the names, kinds and defaults can be compared.
+    return [
+        parameter.replace(annotation=inspect.Parameter.empty)
+        for parameter in inspect.signature(method).parameters.values()
+    ]
+
+
+def test_cached_definition_reads_take_the_parameters_of_the_prefect_client_reads_they_replace() -> None:
+    client = PrefectClient(api="http://127.0.0.1:4200/api")
+    prefect_reads = [call_parameters(client.read_deployment), call_parameters(client.read_flow)]
+
+    cache_definition_reads(client=client)
+
+    assert [call_parameters(client.read_deployment), call_parameters(client.read_flow)] == prefect_reads
