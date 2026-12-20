@@ -325,7 +325,7 @@ describe("metadata in the profile and template forms", () => {
     expect(document.querySelector('[data-testid="field-metadata-template_name"]')).toBeNull();
   });
 
-  test("a component template's own owners offer only no owner, since a template takes no owners from its parent", async () => {
+  test("a component template's own owners do not offer an inherited choice, since a template takes no owners from its parent", async () => {
     // GIVEN
     store.set(templateSchemasAtom, [componentTemplateSchema]);
     const component = await render(<ObjectForm kind="TemplateTestInterface" />);
