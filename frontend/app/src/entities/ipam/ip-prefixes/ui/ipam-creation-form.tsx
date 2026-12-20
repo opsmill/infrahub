@@ -1,4 +1,5 @@
 import { toast } from "react-toastify";
+import * as R from "remeda";
 
 import { NodeForm, type NodeFormProps } from "@/shared/components/form/node-form";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
@@ -99,10 +100,8 @@ function IpamCreationForm(props: IpamCreationFormProps) {
             }
           : props.currentObject
       }
-      onSubmit={async ({ fields, formData }) => {
-        // Remove the IP field if it's being allocated from a pool
-        const formFieldsWithoutIpField = fields.filter(({ name }) => name !== ipFieldName);
-        const fieldDataForIpField = formData[ipFieldName];
+      onSubmit={async ({ submittedValues, initialValues }) => {
+        const fieldDataForIpField = submittedValues[ipFieldName];
         const allocateMutationName = getAllocateMutationNameFromSchema(props.schema);
 
         if (fieldDataForIpField?.source?.type === "pool" && allocateMutationName) {
@@ -114,7 +113,11 @@ function IpamCreationForm(props: IpamCreationFormProps) {
                 poolId: fieldDataForIpField.source.id,
                 poolKind: fieldDataForIpField.source.kind,
                 poolFieldValue: fieldDataForIpField.value,
-                nodeData: getPoolAllocationPayload({ fields: formFieldsWithoutIpField, formData }),
+                nodeData: getPoolAllocationPayload({
+                  objectSchema: props.schema,
+                  initialValues,
+                  submittedValues: R.omit(submittedValues, [ipFieldName]),
+                }),
               }),
             },
             {
@@ -126,7 +129,11 @@ function IpamCreationForm(props: IpamCreationFormProps) {
           await createObject.mutateAsync(
             {
               objectKind: props.schema.kind as string,
-              data: getCreateObjectPayload({ fields, formData }),
+              data: getCreateObjectPayload({
+                objectSchema: props.schema,
+                initialValues,
+                submittedValues,
+              }),
             },
             {
               onSuccess,

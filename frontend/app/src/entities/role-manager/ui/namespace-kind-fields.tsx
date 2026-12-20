@@ -6,7 +6,7 @@ import * as R from "remeda";
 import { Col, Row } from "@/shared/components/container";
 import { LabelFormField } from "@/shared/components/form/fields/common";
 import type { FormAttributeValue } from "@/shared/components/form/type";
-import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 import { isRequired } from "@/shared/components/form/utils/validation";
 import { Badge } from "@/shared/components/ui/badge";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
@@ -40,11 +40,19 @@ export function NamespaceKindFields({
   };
 
   const clearKind = () => {
-    setValue("name", updateFormFieldValue(null, kindDefaultValue), { shouldDirty: true });
+    const kindValue = formFieldValueFactory({
+      currentValue: getValues("name"),
+      defaultValue: kindDefaultValue,
+    });
+    setValue("name", kindValue.fromUser(null), { shouldDirty: true });
   };
 
   const setNamespace = (namespace: string) => {
-    setValue("namespace", updateFormFieldValue(namespace, namespaceDefaultValue), {
+    const namespaceValue = formFieldValueFactory({
+      currentValue: getValues("namespace"),
+      defaultValue: namespaceDefaultValue,
+    });
+    setValue("namespace", namespaceValue.fromUser(namespace), {
       shouldDirty: true,
       shouldValidate: true,
     });
@@ -82,6 +90,7 @@ function NamespaceField({ defaultValue, onNamespacePicked }: NamespaceFieldProps
       rules={REQUIRED_RULES}
       defaultValue={defaultValue}
       render={({ field }) => {
+        const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
         const { value: namespace } = field.value;
         const isListed = namespace === null || items.some(({ id }) => id === namespace);
 
@@ -94,7 +103,7 @@ function NamespaceField({ defaultValue, onNamespacePicked }: NamespaceFieldProps
               placeholder=""
               value={namespace}
               onChange={(id) => {
-                field.onChange(updateFormFieldValue(String(id), defaultValue));
+                field.onChange(fieldValue.fromUser(String(id)));
                 onNamespacePicked(String(id));
               }}
             >
@@ -149,6 +158,7 @@ function KindField({ defaultValue, onNamespaceChange }: KindFieldProps) {
       rules={REQUIRED_RULES}
       defaultValue={defaultValue}
       render={({ field }) => {
+        const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
         const { value: name } = field.value;
         const isListed = name === null || items.some(({ id }) => id === name);
 
@@ -163,7 +173,7 @@ function KindField({ defaultValue, onNamespaceChange }: KindFieldProps) {
               onChange={(id) => {
                 const schema =
                   namespace === null ? schemas.find(({ kind }) => kind === id) : undefined;
-                field.onChange(updateFormFieldValue(schema?.name ?? String(id), defaultValue));
+                field.onChange(fieldValue.fromUser(schema?.name ?? String(id)));
                 if (schema) onNamespaceChange(schema.namespace);
               }}
             >

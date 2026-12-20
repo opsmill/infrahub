@@ -1,4 +1,3 @@
-import { FROM_RESOURCE_POOL_SUFFIX } from "@/shared/components/form/constants";
 import { sortByOrderWeight } from "@/shared/utils/common";
 
 import type {
@@ -11,6 +10,7 @@ import { isRelationshipVisibleInSummary } from "@/entities/nodes/object/domain/r
 import { resolveRelationshipData } from "@/entities/nodes/object/domain/rules/resolve-relationship-data";
 import { ObjectAttributeRow } from "@/entities/nodes/object/ui/object-details/object-data-display/object-attribute-row";
 import { ObjectRelationshipRow } from "@/entities/nodes/object/ui/object-details/object-data-display/object-relationship-row";
+import { FROM_RESOURCE_POOL_SUFFIX } from "@/entities/resource-manager/domain/model/pool";
 import type { ModelSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
 import { isRelationshipSchema } from "@/entities/schema/domain/rules/is-relationship-schema";
 

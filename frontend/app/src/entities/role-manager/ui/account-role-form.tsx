@@ -7,14 +7,13 @@ import InputField from "@/shared/components/form/fields/input.field";
 import RelationshipManyField from "@/shared/components/form/fields/relationships/relationship-many.field";
 import type { NodeFormProps } from "@/shared/components/form/node-form";
 import type { FormFieldValue } from "@/shared/components/form/type";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 import { getAttributeDefaultValue } from "@/shared/components/form/utils/getAttributeDefaultValue";
 import { getRelationshipDefaultValue } from "@/shared/components/form/utils/getRelationshipDefaultValue";
 import {
   getCreateObjectPayload,
-  getFieldsFromSchema,
   getUpdateObjectPayload,
 } from "@/shared/components/form/utils/mutations/object-payload";
-import { updateRelationshipFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
 import { isRequired } from "@/shared/components/form/utils/validation";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Form, FormActions, FormField, FormInput, FormSubmit } from "@/shared/components/ui/form";
@@ -58,10 +57,14 @@ export const AccountRoleForm = ({ currentObject, onCancel, onSuccess }: AccountR
   const form = useForm({ defaultValues });
 
   async function handleSubmit(data: Record<string, FormFieldValue>) {
-    const fields = getFieldsFromSchema({ schema, defaultValues });
+    const payloadParams = {
+      objectSchema: schema,
+      initialValues: defaultValues,
+      submittedValues: data,
+    };
     const newObject = currentObject
-      ? getUpdateObjectPayload({ fields, formData: data })
-      : getCreateObjectPayload({ fields, formData: data });
+      ? getUpdateObjectPayload(payloadParams)
+      : getCreateObjectPayload(payloadParams);
 
     if (!Object.keys(newObject).length) {
       return;
@@ -137,6 +140,10 @@ export const AccountRoleForm = ({ currentObject, onCancel, onSuccess }: AccountR
       <FormField
         name="permissions"
         render={({ field }) => {
+          const permissionsValue = formFieldValueFactory({
+            currentValue: field.value,
+            defaultValue: defaultValues.permissions,
+          });
           const fieldData = field.value;
           return (
             <div className="flex flex-col gap-2">
@@ -148,10 +155,7 @@ export const AccountRoleForm = ({ currentObject, onCancel, onSuccess }: AccountR
                   value={fieldData.value}
                   onChange={(newValue) => {
                     field.onChange(
-                      updateRelationshipFieldValue(
-                        newValue.length > 0 ? newValue : null,
-                        defaultValues.permissions
-                      )
+                      permissionsValue.fromUser(newValue.length > 0 ? newValue : null)
                     );
                   }}
                 />

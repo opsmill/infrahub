@@ -2,11 +2,8 @@ import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import { usePreventScrollOnNumberInput } from "@/shared/components/form/fields/usePreventScrollOnNumber";
 import { PoolBackedField } from "@/shared/components/form/pool-backed-field";
 import type { DynamicNumberFieldProps, FormAttributeValue } from "@/shared/components/form/type";
-import {
-  getPoolNumber,
-  updateFormFieldValue,
-  updateNumberPoolFieldValue,
-} from "@/shared/components/form/utils/updateFormFieldValue";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
+import { getPoolNumber } from "@/shared/components/form/utils/pool-value";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 import { Input, type InputProps } from "@/shared/components/ui/input";
 
@@ -42,6 +39,7 @@ const NumberField = ({
       defaultValue={defaultValue}
       shouldUnregister={shouldUnregister}
       render={({ field }) => {
+        const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
         const fieldData: FormAttributeValue = field.value ?? DEFAULT_FORM_FIELD_VALUE;
         const holdsTrackedNumber =
           trackedPoolId !== null &&
@@ -62,9 +60,7 @@ const NumberField = ({
             valueTabLabel="Value"
             initialTab={trackedPoolId === null ? "value" : "from-pool"}
             disabled={props.disabled}
-            onPoolChange={(value) =>
-              field.onChange(updateNumberPoolFieldValue(value, fieldData, defaultValue))
-            }
+            onPoolChange={(pool) => field.onChange(fieldValue.fromPool(pool))}
           >
             <FormInput>
               <Input
@@ -77,7 +73,7 @@ const NumberField = ({
                 }
                 onChange={(event) => {
                   const value = event.target.valueAsNumber;
-                  field.onChange(updateFormFieldValue(isNaN(value) ? null : value, defaultValue));
+                  field.onChange(fieldValue.fromUser(isNaN(value) ? null : value));
                 }}
                 {...props}
               />

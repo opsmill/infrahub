@@ -4,7 +4,7 @@ import { useState } from "react";
 import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import type { FormAttributeValue, FormFieldProps } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 import { Badge } from "@/shared/components/ui/badge";
 import {
   Combobox,
@@ -33,6 +33,7 @@ export function NodeKindField({
   return (
     <FormField
       render={({ field }) => {
+        const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
         const [open, setOpen] = useState(false);
 
         const fieldData: FormAttributeValue = field.value;
@@ -67,7 +68,7 @@ export function NodeKindField({
                         keywords={[node.label as string]}
                         onSelect={() => {
                           const newValue = node.kind === currentValue ? null : node.kind;
-                          field.onChange(updateFormFieldValue(newValue ?? null, defaultValue));
+                          field.onChange(fieldValue.fromUser(newValue ?? null));
 
                           setOpen(false);
                         }}

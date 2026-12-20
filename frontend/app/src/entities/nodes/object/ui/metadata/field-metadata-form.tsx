@@ -5,10 +5,7 @@ import { toast } from "react-toastify";
 
 import { Row } from "@/shared/components/container";
 import type { FormMetadataValue, FormOwnersValue } from "@/shared/components/form/type";
-import {
-  getFieldsFromSchema,
-  getUpdateObjectPayload,
-} from "@/shared/components/form/utils/mutations/object-payload";
+import { getUpdateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Form, FormField, FormSubmit } from "@/shared/components/ui/form";
 
@@ -79,11 +76,9 @@ export function FieldMetadataForm({
 
   const onSubmit = async (metadata: FormMetadataValue) => {
     const payload = getUpdateObjectPayload({
-      fields: getFieldsFromSchema({
-        schema,
-        defaultValues: { [fieldName]: { ...UNCHANGED_VALUE, metadata: initialValues } },
-      }),
-      formData: { [fieldName]: { ...UNCHANGED_VALUE, metadata } },
+      objectSchema: schema,
+      initialValues: { [fieldName]: { ...UNCHANGED_VALUE, metadata: initialValues } },
+      submittedValues: { [fieldName]: { ...UNCHANGED_VALUE, metadata } },
     });
 
     await updateObject({
