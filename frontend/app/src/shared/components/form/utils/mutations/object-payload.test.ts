@@ -295,6 +295,79 @@ describe("getCreateObjectPayload", () => {
     });
   });
 
+  it("sends the owners and sources of a relationship next to the pool it is allocated from", () => {
+    const submittedValues: Record<string, FormRelationshipValue> = {
+      primary_address: {
+        source: {
+          type: "pool",
+          label: "Loopbacks pool",
+          id: "pool-id",
+          kind: "CoreIPAddressPool",
+        },
+        value: { from_pool: { id: "pool-id" } },
+        metadata: {
+          owners: {
+            status: "has-owners",
+            owners: {
+              nodes: [{ id: "group-1", display_label: "NetOps", __typename: "CoreAccountGroup" }],
+              deletedIds: [],
+            },
+          },
+          sources: {
+            nodes: [{ id: "repo-1", display_label: "CRM", __typename: "CoreRepository" }],
+            deletedIds: [],
+          },
+        },
+      },
+    };
+
+    const mutationData = getCreateObjectPayload({
+      objectSchema: POOL_RELATIONSHIPS_SCHEMA,
+      initialValues: undefined,
+      submittedValues,
+    });
+
+    expect(mutationData).to.deep.equal({
+      primary_address: {
+        peer: { from_pool: { id: "pool-id" } },
+        owners: [{ id: "group-1" }],
+        sources: [{ id: "repo-1" }],
+      },
+    });
+  });
+
+  it("sends the owners of a number next to the pool it is allocated from", () => {
+    const objectSchema = schemaWith({
+      attributes: [generateAttributeSchema({ name: "vlan_id", kind: "Number" })],
+    });
+    const submittedValues: Record<string, FormFieldValue> = {
+      vlan_id: {
+        source: { type: "pool", label: "VLAN ids pool", id: "pool-id", kind: "CoreNumberPool" },
+        value: { from_pool: { id: "pool-id" } },
+        metadata: {
+          owners: {
+            status: "has-owners",
+            owners: {
+              nodes: [{ id: "group-1", display_label: "NetOps", __typename: "CoreAccountGroup" }],
+              deletedIds: [],
+            },
+          },
+          sources: { nodes: [], deletedIds: [] },
+        },
+      },
+    };
+
+    const mutationData = getCreateObjectPayload({
+      objectSchema,
+      initialValues: undefined,
+      submittedValues,
+    });
+
+    expect(mutationData).to.deep.equal({
+      vlan_id: { value: null, from_pool: { id: "pool-id" }, owners: [{ id: "group-1" }] },
+    });
+  });
+
   it("includes the chosen allocated kind as address_type on a direct from-pool relationship", () => {
     const submittedValues: Record<string, FormRelationshipValue> = {
       primary_address: {
