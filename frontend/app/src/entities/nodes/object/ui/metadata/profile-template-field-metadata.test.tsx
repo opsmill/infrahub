@@ -200,20 +200,41 @@ const otherSchemas = [
   generateNodeSchema({ kind: "TestTag", name: "Tag", namespace: "Test" }),
 ];
 
-interface EditedProfileParams {
+interface EditedNode {
+  id: string;
+  kind: string;
+  nameAttribute: string;
+  name: string;
+}
+
+const EDITED_PROFILE: EditedNode = {
+  id: "profile-1",
+  kind: "ProfileTestDevice",
+  nameAttribute: "profile_name",
+  name: "edge-profile",
+};
+
+const EDITED_TEMPLATE: EditedNode = {
+  id: "template-1",
+  kind: "TemplateTestDevice",
+  nameAttribute: "template_name",
+  name: "edge-template",
+};
+
+interface EditedNodeParams {
   descriptionLineage?: Partial<DataLineage>;
   targetFields?: TargetLineage["fields"];
 }
 
-const editedProfile = ({
-  descriptionLineage,
-  targetFields = {},
-}: EditedProfileParams): ObjectForEditing => ({
+const editedNode = (
+  { id, kind, nameAttribute, name }: EditedNode,
+  { descriptionLineage, targetFields = {} }: EditedNodeParams
+): ObjectForEditing => ({
   objectDetails: {
-    id: "profile-1",
-    display_label: "edge-profile",
-    __typename: "ProfileTestDevice",
-    profile_name: generateNodeAttributeWithMetadata({ value: "edge-profile" }),
+    id,
+    display_label: name,
+    __typename: kind,
+    [nameAttribute]: generateNodeAttributeWithMetadata({ value: name }),
     description: generateNodeAttributeWithMetadata({
       value: "Edge router",
       ...descriptionLineage,
@@ -227,8 +248,14 @@ const editedProfile = ({
   profiles: [],
 });
 
-const renderProfileEditForm = () =>
-  render(<ObjectEdit objectKind="ProfileTestDevice" objectId="profile-1" closeDrawer={vi.fn()} />);
+const editedProfile = (params: EditedNodeParams) => editedNode(EDITED_PROFILE, params);
+const editedTemplate = (params: EditedNodeParams) => editedNode(EDITED_TEMPLATE, params);
+
+const renderEditForm = ({ id, kind }: EditedNode) =>
+  render(<ObjectEdit objectKind={kind} objectId={id} closeDrawer={vi.fn()} />);
+
+const renderProfileEditForm = () => renderEditForm(EDITED_PROFILE);
+const renderTemplateEditForm = () => renderEditForm(EDITED_TEMPLATE);
 
 type Component = Awaited<ReturnType<typeof render>>;
 
@@ -993,6 +1020,93 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       await expect
         .poll(sentUpdate)
         .toEqual({ id: "profile-1", description: { value: "Core router" } });
+    });
+  });
+
+  describe("editing a template", () => {
+    test("a field starts from its own owners and sources and from the ones it gives", async () => {
+      // GIVEN
+      vi.mocked(getObjectForEditing).mockResolvedValue(
+        editedTemplate({
+          descriptionLineage: {
+            ownership: ownOwners(NETOPS),
+            sources: { nodes: [CRM], deletedIds: [] },
+          },
+          targetFields: {
+            description: {
+              ownership: { status: "no-owner", origin: { from: "self" } },
+              sources: NO_SOURCE,
+            },
+          },
+        })
+      );
+
+      // WHEN
+      const component = await renderTemplateEditForm();
+
+      // THEN
+      await expect
+        .element(chipOf(component, "description"))
+        .toHaveAccessibleDescription("Description. Template: 1 owner, 1 source. Target: no owner");
+      expect(shownGroupsOf(component, "description")).toEqual(["own", "target"]);
+    });
+
+    test("a field that takes the template's owners counts them as inherited", async () => {
+      // GIVEN
+      vi.mocked(getObjectForEditing).mockResolvedValue(
+        editedTemplate({
+          descriptionLineage: {
+            ownership: {
+              status: "has-owners",
+              origin: { from: "object" },
+              owners: { nodes: [NETOPS, ARCHITECTURE], deletedIds: [] },
+            },
+          },
+        })
+      );
+      const component = await renderTemplateEditForm();
+
+      // WHEN
+      await chipOf(component, "description").click();
+
+      // THEN
+      await expect
+        .element(chipOf(component, "description"))
+        .toHaveAccessibleDescription(
+          "Description. Template: 2 inherited owners. Target: same owner as object"
+        );
+      await expect
+        .element(pickerOf(component, "Template owners"))
+        .toHaveAccessibleDescription("Same owner as template");
+    });
+
+    test("changing both groups of a field sends the own owners on the field and the given ones in the node metadata", async () => {
+      // GIVEN
+      vi.mocked(getObjectForEditing).mockResolvedValue(
+        editedTemplate({
+          descriptionLineage: { ownership: ownOwners(NETOPS) },
+          targetFields: {
+            description: {
+              ownership: ownOwners(ARCHITECTURE),
+              sources: { nodes: [CRM], deletedIds: [] },
+            },
+          },
+        })
+      );
+      const component = await renderTemplateEditForm();
+      await chipOf(component, "description").click();
+      await pick(component, "Template owners", "No owner");
+      await pick(component, "Target sources", "CRM Synchronization");
+
+      // WHEN
+      await component.getByRole("button", { name: "Save" }).click();
+
+      // THEN
+      await expect.poll(sentUpdate).toEqual({
+        id: "template-1",
+        description: { owners: [] },
+        node_metadata: { target_field_sources: [{ field: "description", sources: [] }] },
+      });
     });
   });
 });
