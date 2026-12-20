@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 
 class PrefectBranchMergeTaskFinder(BranchMergeTaskFinder):
-    """Look up a running merge by its source branch tag."""
+    """Look up a merge in progress by its source branch tag."""
 
     def __init__(self, *, client: FlowRunQuerying, filter_builder: FlowRunFilterBuilder) -> None:
         self.client = client
@@ -25,7 +25,7 @@ class PrefectBranchMergeTaskFinder(BranchMergeTaskFinder):
         runs = await self.client.read_flow_runs(
             flow_filter=self.filter_builder.build_flow_filter(workflows=[BRANCH_MERGE.name]),
             flow_run_filter=self.filter_builder.build_flow_run_filter(
-                criteria=FlowRunQueryCriteria(branch=branch_name, statuses=[StateType.RUNNING])
+                criteria=FlowRunQueryCriteria(branch=branch_name, statuses=[StateType.RUNNING, StateType.CANCELLING])
             ),
             sort=FlowRunSort.START_TIME_DESC,
             limit=1,
