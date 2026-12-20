@@ -1,5 +1,6 @@
+from infrahub import __version__
 from infrahub.workflows.catalogue import BRANCH_REBASE
-from infrahub.workflows.constants import WorkflowPriority
+from infrahub.workflows.constants import WorkflowPriority, WorkflowType
 from infrahub.workflows.models import WorkflowDefinition, WorkflowParameter
 
 
@@ -43,3 +44,14 @@ def test_to_deployment_cron_carries_schedules_and_work_queue_name() -> None:
     assert len(payload["schedules"]) == 1
     assert payload["schedules"][0].schedule.cron == "0 3 * * *"
     assert payload["work_queue_name"] == "low"
+
+
+def test_to_deployment_carries_the_infrahub_version_for_every_workflow_type() -> None:
+    versions = {
+        workflow_type: WorkflowDefinition(
+            name="example-workflow", type=workflow_type, module="example.module", function="example_flow"
+        ).to_deployment()["version"]
+        for workflow_type in WorkflowType
+    }
+
+    assert versions == dict.fromkeys(WorkflowType, __version__)
