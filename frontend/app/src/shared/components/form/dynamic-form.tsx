@@ -101,13 +101,12 @@ function DynamicFormFields({ fields, hasMetadata, canSaveMetadata }: DynamicForm
       compute: (values) => canSaveMetadata?.(values) ?? true,
     }
   );
-  const showsMetadata = hasMetadata && canSave;
-
   return fields.map((field) => (
     <DynamicFormField
       key={`${field.type}_${field.name}`}
       field={field}
-      hasMetadata={showsMetadata}
+      hasMetadata={hasMetadata}
+      canSaveMetadata={canSave}
     />
   ));
 }
@@ -115,9 +114,10 @@ function DynamicFormFields({ fields, hasMetadata, canSaveMetadata }: DynamicForm
 interface DynamicFormFieldProps {
   field: DynamicFieldProps;
   hasMetadata: boolean;
+  canSaveMetadata: boolean;
 }
 
-function DynamicFormField({ field, hasMetadata }: DynamicFormFieldProps) {
+function DynamicFormField({ field, hasMetadata, canSaveMetadata }: DynamicFormFieldProps) {
   const { ownership = null, ...fieldProps } = field;
 
   if (!hasMetadata || field.disabled) return <DynamicField {...fieldProps} />;
@@ -127,6 +127,7 @@ function DynamicFormField({ field, hasMetadata }: DynamicFormFieldProps) {
       fieldName={field.name}
       fieldLabel={field.label ?? field.name}
       ownership={ownership}
+      canSaveMetadata={canSaveMetadata}
     >
       <DynamicField {...fieldProps} />
     </FieldMetadataSettings>

@@ -721,6 +721,24 @@ describe("FieldMetadataSettings in the object form", () => {
     expect(component.getByTestId("field-metadata-status").elements()).toHaveLength(1);
   });
 
+  test("a field keeps its state when the form stops saving the metadata", async () => {
+    // GIVEN
+    const component = await render(
+      <NodeForm
+        schema={deviceSchema}
+        canSaveMetadata={(values) => values.description?.value !== "pooled"}
+      />
+    );
+    await component.getByRole("textbox", { name: "Description" }).click();
+
+    // WHEN
+    await userEvent.keyboard("pooled");
+
+    // THEN
+    await expect.element(chipOf(component, "description")).not.toBeInTheDocument();
+    await expect.element(component.getByRole("textbox", { name: "Description" })).toHaveFocus();
+  });
+
   test("a field the user cannot edit has no chip", async () => {
     // GIVEN
     const currentObject: NodeFieldsWithMetadata = {

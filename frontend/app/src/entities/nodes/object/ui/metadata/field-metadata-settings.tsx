@@ -19,6 +19,7 @@ interface FieldMetadataSettingsProps {
   fieldName: string;
   fieldLabel: string;
   ownership: Ownership | null;
+  canSaveMetadata: boolean;
   children: React.ReactNode;
 }
 
@@ -26,6 +27,7 @@ export function FieldMetadataSettings({
   fieldName,
   fieldLabel,
   ownership,
+  canSaveMetadata,
   children,
 }: FieldMetadataSettingsProps) {
   const { metadata, setMetadata, changes } = useFieldMetadata(fieldName);
@@ -37,37 +39,42 @@ export function FieldMetadataSettings({
     setIsExpanded(nextIsExpanded);
     if (nextIsExpanded) setHasExpanded(true);
   };
+  const isOpen = isExpanded && canSaveMetadata;
 
   return (
     <div className="flow-root">
       <AriaDisclosure
-        isExpanded={isExpanded}
+        isExpanded={isOpen}
         onExpandedChange={onExpandedChange}
         className={classNames(
           "-mx-2 -my-2.5 rounded-xl px-2 py-2.5 transition duration-150 ease-out motion-reduce:transition-none",
-          isExpanded && "bg-content shadow-card ring-1 ring-border"
+          isOpen && "bg-content shadow-card ring-1 ring-border"
         )}
       >
         <FormFieldLabelEndProvider
           end={
-            <FieldMetadataChip
-              fieldName={fieldName}
-              descriptionId={descriptionId}
-              metadata={metadata}
-              ownership={ownership}
-              changes={changes}
-            />
+            canSaveMetadata && (
+              <FieldMetadataChip
+                fieldName={fieldName}
+                descriptionId={descriptionId}
+                metadata={metadata}
+                ownership={ownership}
+                changes={changes}
+              />
+            )
           }
         >
           {children}
         </FormFieldLabelEndProvider>
-        <FieldMetadataDescription
-          id={descriptionId}
-          fieldLabel={fieldLabel}
-          metadata={metadata}
-          ownership={ownership}
-          changes={changes}
-        />
+        {canSaveMetadata && (
+          <FieldMetadataDescription
+            id={descriptionId}
+            fieldLabel={fieldLabel}
+            metadata={metadata}
+            ownership={ownership}
+            changes={changes}
+          />
+        )}
         <AriaDisclosurePanel className="disclosure-panel-motion -mx-2 -mb-1 px-2 pb-1">
           {hasExpanded && metadata && (
             <div className="mt-2 border-border border-t pt-1.5">
