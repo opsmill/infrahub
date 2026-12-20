@@ -30,6 +30,7 @@ import type {
   FormFieldValue,
   FormMetadataChange,
   FormMetadataValue,
+  MetadataChoices,
 } from "@/shared/components/form/type";
 import {
   Form,
@@ -42,7 +43,6 @@ import {
 import { classNames, warnUnexpectedType } from "@/shared/utils/common";
 
 import { FieldMetadataSettings } from "@/entities/nodes/object/ui/metadata/field-metadata-settings";
-import type { MetadataChoices } from "@/entities/nodes/object/ui/metadata/metadata-choices";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import { isHierarchicalSchema } from "@/entities/schema/domain/rules/is-hierarchical-schema";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";

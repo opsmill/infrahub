@@ -7,7 +7,6 @@ import type { DistributiveOmit } from "@/shared/utils/types";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 import type { MetadataNodes, Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
-import type { MetadataChoices } from "@/entities/nodes/object/ui/metadata/metadata-choices";
 import type { IpPoolKind, NumberPoolKind } from "@/entities/resource-manager/domain/model/pool";
 import type {
   AttributeKind,
@@ -120,6 +119,19 @@ export type FormOwnersValue = DistributiveOmit<Ownership, "origin">;
 export interface FormMetadataValue {
   owners: FormOwnersValue;
   sources: MetadataNodes;
+}
+
+type OwnerChoiceId = Exclude<FormOwnersValue["status"], "has-owners">;
+
+export interface OwnerChoices {
+  labels: Record<OwnerChoiceId, string>;
+  offered: OwnerChoiceId[];
+  notSetDescription: string;
+}
+
+export interface MetadataChoices {
+  owners: OwnerChoices;
+  acceptsProfileSources: boolean;
 }
 
 export interface FormMetadataChange {

@@ -1,17 +1,4 @@
-import type { FormOwnersValue } from "@/shared/components/form/type";
-
-type OwnerChoiceId = Exclude<FormOwnersValue["status"], "has-owners">;
-
-export interface OwnerChoices {
-  labels: Record<OwnerChoiceId, string>;
-  offered: OwnerChoiceId[];
-  notSetDescription: string;
-}
-
-export interface MetadataChoices {
-  owners: OwnerChoices;
-  acceptsProfileSources: boolean;
-}
+import type { MetadataChoices } from "@/shared/components/form/type";
 
 export const INHERITED_METADATA_CHOICES: MetadataChoices = {
   owners: {
@@ -40,4 +27,10 @@ export const NOTHING_TO_INHERIT_METADATA_CHOICES: MetadataChoices = {
     notSetDescription: "no owner",
   },
   acceptsProfileSources: true,
+};
+
+// A profile has no profile of its own to give it a list of sources, and the backend refuses any other list that holds a profile.
+export const PROFILE_METADATA_CHOICES: MetadataChoices = {
+  ...NOTHING_TO_INHERIT_METADATA_CHOICES,
+  acceptsProfileSources: false,
 };

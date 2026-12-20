@@ -28,6 +28,7 @@ import {
   GIVEN_METADATA_CHOICES,
   INHERITED_METADATA_CHOICES,
   NOTHING_TO_INHERIT_METADATA_CHOICES,
+  PROFILE_METADATA_CHOICES,
 } from "@/entities/nodes/object/ui/metadata/metadata-choices";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { useGetNumberPools } from "@/entities/resource-manager/ui/queries/get-number-pools.query";
@@ -217,9 +218,13 @@ function getObjectMetadata({ schema, lineage }: GetObjectMetadataParams): FormOb
     };
   }
 
+  if (isProfileSchema(schema)) {
+    return { ...common, label: "Profile metadata", metadataChoices: PROFILE_METADATA_CHOICES };
+  }
+
   return {
     ...common,
-    label: isProfileSchema(schema) ? "Profile metadata" : "Template metadata",
+    label: "Template metadata",
     metadataChoices: NOTHING_TO_INHERIT_METADATA_CHOICES,
   };
 }

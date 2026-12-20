@@ -365,14 +365,24 @@ describe("metadata in the profile and template forms", () => {
     expect(document.querySelector('[data-testid="field-metadata-member_of_groups"]')).toBeNull();
   });
 
-  test("the sources a profile gives leave out profiles, which the profile's own sources offer", async () => {
+  test("a profile's own sources leave out profiles, because no profile gives a profile its sources", async () => {
     // GIVEN
     const component = await render(<ObjectForm kind="ProfileTestDevice" />);
     await ownChipOf(component).click();
+
+    // WHEN
     await component.getByRole("button", { name: "Sources", exact: true }).click();
-    await expect.element(component.getByRole("option", { name: "Edge profile" })).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    await ownChipOf(component).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("option", { name: "CRM Synchronization" }))
+      .toBeVisible();
+    expect(component.getByRole("option", { name: "Edge profile" }).query()).toBeNull();
+  });
+
+  test("the sources a profile gives leave out profiles", async () => {
+    // GIVEN
+    const component = await render(<ObjectForm kind="ProfileTestDevice" />);
     await targetChipOf(component).click();
 
     // WHEN
@@ -383,6 +393,18 @@ describe("metadata in the profile and template forms", () => {
       .element(component.getByRole("option", { name: "CRM Synchronization" }))
       .toBeVisible();
     expect(component.getByRole("option", { name: "Edge profile" }).query()).toBeNull();
+  });
+
+  test("a template's own sources offer profiles, because a template can use profiles", async () => {
+    // GIVEN
+    const component = await render(<ObjectForm kind="TemplateTestDevice" />);
+    await ownChipOf(component).click();
+
+    // WHEN
+    await component.getByRole("button", { name: "Sources", exact: true }).click();
+
+    // THEN
+    await expect.element(component.getByRole("option", { name: "Edge profile" })).toBeVisible();
   });
 
   test("an edited profile starts from its own metadata and from what it gives", async () => {

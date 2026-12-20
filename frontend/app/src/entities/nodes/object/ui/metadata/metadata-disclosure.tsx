@@ -5,7 +5,7 @@ import {
 } from "react-aria-components";
 
 import { FormFieldLabelEndProvider } from "@/shared/components/form/form-field-label-end";
-import type { FormMetadataValue } from "@/shared/components/form/type";
+import type { FormMetadataValue, MetadataChoices } from "@/shared/components/form/type";
 import { classNames } from "@/shared/utils/common";
 
 import type { Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
@@ -13,7 +13,6 @@ import {
   MetadataChip,
   MetadataDescription,
 } from "@/entities/nodes/object/ui/metadata/metadata-chip";
-import type { MetadataChoices } from "@/entities/nodes/object/ui/metadata/metadata-choices";
 import { MetadataFields } from "@/entities/nodes/object/ui/metadata/metadata-fields";
 import type { MetadataChanges } from "@/entities/nodes/object/ui/metadata/use-metadata";
 

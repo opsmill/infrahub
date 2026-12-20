@@ -1,17 +1,18 @@
 import { useAtomValue } from "jotai";
 
-import type { FormMetadataValue, FormOwnersValue } from "@/shared/components/form/type";
+import type {
+  FormMetadataValue,
+  FormOwnersValue,
+  MetadataChoices,
+  OwnerChoices,
+} from "@/shared/components/form/type";
 
 import type { MetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
 import {
   LineageTagSelect,
   type LineageTagSelectVariant,
 } from "@/entities/nodes/object/ui/metadata/lineage-tag-select";
-import {
-  INHERITED_METADATA_CHOICES,
-  type MetadataChoices,
-  type OwnerChoices,
-} from "@/entities/nodes/object/ui/metadata/metadata-choices";
+import { INHERITED_METADATA_CHOICES } from "@/entities/nodes/object/ui/metadata/metadata-choices";
 import {
   MetadataList,
   MetadataRow,

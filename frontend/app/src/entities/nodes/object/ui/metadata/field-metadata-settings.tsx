@@ -1,7 +1,8 @@
 import type React from "react";
 
+import type { MetadataChoices } from "@/shared/components/form/type";
+
 import type { Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
-import type { MetadataChoices } from "@/entities/nodes/object/ui/metadata/metadata-choices";
 import { MetadataDisclosure } from "@/entities/nodes/object/ui/metadata/metadata-disclosure";
 import { useFieldMetadata } from "@/entities/nodes/object/ui/metadata/use-metadata";
 
