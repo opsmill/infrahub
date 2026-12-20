@@ -36,6 +36,7 @@ interface MetadataChipProps {
   metadata: FormMetadataValue | undefined;
   ownership: Ownership | null;
   changes: MetadataChanges;
+  disabledReason?: string;
 }
 
 export function MetadataChip({
@@ -44,6 +45,7 @@ export function MetadataChip({
   metadata,
   ownership,
   changes,
+  disabledReason,
 }: MetadataChipProps) {
   const owners = ownersSummaryOf(metadata?.owners, ownership);
   const sourceCount = metadata ? countOf(metadata.sources) : 0;
@@ -53,15 +55,21 @@ export function MetadataChip({
 
   return (
     <Tooltip
-      message={<MetadataTooltip metadata={metadata} ownership={ownership} />}
+      message={disabledReason ?? <MetadataTooltip metadata={metadata} ownership={ownership} />}
       delay={TOOLTIP_DELAY_MS}
     >
       <AriaButton
         slot="trigger"
         aria-label={CHIP_LABEL}
         aria-describedby={descriptionId}
+        aria-disabled={disabledReason ? true : undefined}
         data-testid={testId}
-        className="group/chip relative flex h-5 shrink-0 cursor-pointer items-center gap-1.5 rounded-md pr-1 pl-1.5 text-foreground-muted text-xs leading-5 outline-hidden transition-colors duration-150 ease-out before:absolute before:inset-x-0 before:-inset-y-2.5 aria-expanded:bg-border data-hovered:bg-content-strong data-hovered:text-foreground data-focus-visible:ring-2 data-focus-visible:ring-ring-halo motion-reduce:transition-none"
+        className={classNames(
+          "group/chip relative flex h-5 shrink-0 items-center gap-1.5 rounded-md pr-1 pl-1.5 text-foreground-muted text-xs leading-5 outline-hidden transition-colors duration-150 ease-out before:absolute before:inset-x-0 before:-inset-y-2.5 aria-expanded:bg-border data-focus-visible:ring-2 data-focus-visible:ring-ring-halo motion-reduce:transition-none",
+          disabledReason
+            ? "cursor-not-allowed opacity-50"
+            : "cursor-pointer data-hovered:bg-content-strong data-hovered:text-foreground"
+        )}
       >
         <OwnersCount owners={owners} iconClassName={ownersIconClassName} />
         {sourceCount > 0 && (
@@ -89,6 +97,7 @@ interface MetadataDescriptionProps {
   metadata: FormMetadataValue | undefined;
   ownership: Ownership | null;
   changes: MetadataChanges;
+  disabledReason?: string;
 }
 
 export function MetadataDescription({
@@ -97,6 +106,7 @@ export function MetadataDescription({
   metadata,
   ownership,
   changes,
+  disabledReason,
 }: MetadataDescriptionProps) {
   const owners = ownersSummaryOf(metadata?.owners, ownership);
   const sourceCount = metadata ? countOf(metadata.sources) : 0;
@@ -104,7 +114,9 @@ export function MetadataDescription({
 
   return (
     <span id={id} className="sr-only">
-      {describe({ label, owners, sourceCount, isChanged })}
+      {[describe({ label, owners, sourceCount, isChanged }), disabledReason]
+        .filter(Boolean)
+        .join(". ")}
     </span>
   );
 }

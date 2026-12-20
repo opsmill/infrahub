@@ -259,12 +259,14 @@ describe("ObjectMetadataSettings in the object form", () => {
     expect(document.querySelector('[data-testid="object-metadata"]')).toBeNull();
   });
 
-  test("a form shows no object metadata while it cannot save the metadata", async () => {
+  test("a form disables the object metadata and says why while it cannot save it", async () => {
     // GIVEN
     const component = await render(
       <NodeForm
         schema={deviceSchema}
-        canSaveMetadata={(values) => values.description?.value !== "pooled"}
+        metadataDisabledReason={(values) =>
+          values.description?.value === "pooled" ? "Taken from a pool" : undefined
+        }
       />
     );
     await expect.element(objectChipOf(component)).toBeVisible();
@@ -273,7 +275,10 @@ describe("ObjectMetadataSettings in the object form", () => {
     await component.getByRole("textbox", { name: "Description" }).fill("pooled");
 
     // THEN
-    await expect.element(objectChipOf(component)).not.toBeInTheDocument();
-    await expect.element(component.getByText("Device metadata")).not.toBeInTheDocument();
+    await expect.element(objectChipOf(component)).toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(objectChipOf(component))
+      .toHaveAccessibleDescription("Device metadata: inherited owners. Taken from a pool");
+    await expect.element(component.getByText("Device metadata", { exact: true })).toBeVisible();
   });
 });

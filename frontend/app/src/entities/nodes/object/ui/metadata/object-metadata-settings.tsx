@@ -7,9 +7,14 @@ import { useObjectMetadata } from "@/entities/nodes/object/ui/metadata/use-metad
 interface ObjectMetadataSettingsProps {
   label: string;
   ownership: Ownership | null;
+  disabledReason?: string;
 }
 
-export function ObjectMetadataSettings({ label, ownership }: ObjectMetadataSettingsProps) {
+export function ObjectMetadataSettings({
+  label,
+  ownership,
+  disabledReason,
+}: ObjectMetadataSettingsProps) {
   const { metadata, setMetadata, changes } = useObjectMetadata();
 
   return (
@@ -20,7 +25,7 @@ export function ObjectMetadataSettings({ label, ownership }: ObjectMetadataSetti
       onMetadataChange={setMetadata}
       changes={changes}
       ownership={ownership}
-      canSaveMetadata
+      disabledReason={disabledReason}
     >
       <FormFieldLabelLine
         title={

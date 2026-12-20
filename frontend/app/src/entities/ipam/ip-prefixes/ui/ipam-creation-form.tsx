@@ -23,6 +23,9 @@ import { getAllocateMutationNameFromSchema } from "@/entities/resource-manager/d
 import { useAllocateResourceMutation } from "@/entities/resource-manager/ui/queries/allocate-resource.mutation";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 
+const METADATA_FROM_POOL_REASON =
+  "Owners and sources can't be set when the value comes from a pool";
+
 export interface IpamCreationFormProps extends NodeFormProps {}
 
 function IpamCreationForm(props: IpamCreationFormProps) {
@@ -57,8 +60,8 @@ function IpamCreationForm(props: IpamCreationFormProps) {
   }
 
   const nextIpValue = isIpPrefixSchema ? nextIpPrefix : nextIpAddress;
-  const canSaveMetadata = (values: Record<string, FormFieldValue>) =>
-    values[ipFieldName]?.source?.type !== "pool";
+  const metadataDisabledReason = (values: Record<string, FormFieldValue>) =>
+    values[ipFieldName]?.source?.type === "pool" ? METADATA_FROM_POOL_REASON : undefined;
 
   const onSuccess: NodeFormProps["onSuccess"] = (newNode) => {
     const nodeLabel = getNodeLabel(newNode);
@@ -83,7 +86,7 @@ function IpamCreationForm(props: IpamCreationFormProps) {
   return (
     <NodeForm
       {...props}
-      canSaveMetadata={canSaveMetadata}
+      metadataDisabledReason={metadataDisabledReason}
       currentObject={
         nextIpValue
           ? {

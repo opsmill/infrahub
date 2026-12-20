@@ -39,7 +39,7 @@ export type NodeFormProps = {
   isFilterForm?: boolean;
   isUpdate?: boolean;
   isBulkUpdate?: boolean;
-  canSaveMetadata?: (values: Record<string, FormFieldValue>) => boolean;
+  metadataDisabledReason?: (values: Record<string, FormFieldValue>) => string | undefined;
   onSubmit?: (data: NodeFormSubmitParams) => void;
   onSuccess?: (newObject: NodeCore) => void;
   onCancel?: () => void;

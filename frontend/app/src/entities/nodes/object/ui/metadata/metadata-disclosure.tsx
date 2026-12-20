@@ -23,7 +23,7 @@ interface MetadataDisclosureProps {
   onMetadataChange: (metadata: FormMetadataValue) => void;
   changes: MetadataChanges;
   ownership: Ownership | null;
-  canSaveMetadata: boolean;
+  disabledReason?: string;
   children: React.ReactNode;
 }
 
@@ -34,7 +34,7 @@ export function MetadataDisclosure({
   onMetadataChange,
   changes,
   ownership,
-  canSaveMetadata,
+  disabledReason,
   children,
 }: MetadataDisclosureProps) {
   const descriptionId = React.useId();
@@ -42,10 +42,11 @@ export function MetadataDisclosure({
   const [hasExpanded, setHasExpanded] = React.useState(false);
 
   const onExpandedChange = (nextIsExpanded: boolean) => {
+    if (disabledReason) return;
     setIsExpanded(nextIsExpanded);
     if (nextIsExpanded) setHasExpanded(true);
   };
-  const isOpen = isExpanded && canSaveMetadata;
+  const isOpen = isExpanded && !disabledReason;
 
   return (
     <div className="flow-root">
@@ -59,28 +60,26 @@ export function MetadataDisclosure({
       >
         <FormFieldLabelEndProvider
           end={
-            canSaveMetadata && (
-              <MetadataChip
-                testId={testId}
-                descriptionId={descriptionId}
-                metadata={metadata}
-                ownership={ownership}
-                changes={changes}
-              />
-            )
+            <MetadataChip
+              testId={testId}
+              descriptionId={descriptionId}
+              metadata={metadata}
+              ownership={ownership}
+              changes={changes}
+              disabledReason={disabledReason}
+            />
           }
         >
           {children}
         </FormFieldLabelEndProvider>
-        {canSaveMetadata && (
-          <MetadataDescription
-            id={descriptionId}
-            label={label}
-            metadata={metadata}
-            ownership={ownership}
-            changes={changes}
-          />
-        )}
+        <MetadataDescription
+          id={descriptionId}
+          label={label}
+          metadata={metadata}
+          ownership={ownership}
+          changes={changes}
+          disabledReason={disabledReason}
+        />
         <AriaDisclosurePanel className="disclosure-panel-motion -mx-2 -mb-1 px-2 pb-1">
           {hasExpanded && metadata && (
             <div className="mt-2 border-border border-t pt-1.5">

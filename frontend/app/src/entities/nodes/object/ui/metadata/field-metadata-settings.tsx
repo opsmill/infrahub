@@ -8,7 +8,7 @@ interface FieldMetadataSettingsProps {
   fieldName: string;
   fieldLabel: string;
   ownership: Ownership | null;
-  canSaveMetadata: boolean;
+  disabledReason?: string;
   children: React.ReactNode;
 }
 
@@ -16,7 +16,7 @@ export function FieldMetadataSettings({
   fieldName,
   fieldLabel,
   ownership,
-  canSaveMetadata,
+  disabledReason,
   children,
 }: FieldMetadataSettingsProps) {
   const { metadata, setMetadata, changes } = useFieldMetadata(fieldName);
@@ -29,7 +29,7 @@ export function FieldMetadataSettings({
       onMetadataChange={setMetadata}
       changes={changes}
       ownership={ownership}
-      canSaveMetadata={canSaveMetadata}
+      disabledReason={disabledReason}
     >
       {children}
     </MetadataDisclosure>
