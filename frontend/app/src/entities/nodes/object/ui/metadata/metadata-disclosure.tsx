@@ -47,16 +47,15 @@ export function MetadataDisclosure({
     if (nextIsExpanded) setHasExpanded(true);
   };
   if (disabledReason && isExpanded) setIsExpanded(false);
-  const isOpen = isExpanded && !disabledReason;
 
   return (
     <div className="flow-root">
       <AriaDisclosure
-        isExpanded={isOpen}
+        isExpanded={isExpanded}
         onExpandedChange={onExpandedChange}
         className={classNames(
           "-mx-2 -my-2.5 rounded-xl px-2 py-2.5 transition duration-150 ease-out motion-reduce:transition-none",
-          isOpen && "bg-content shadow-card ring-1 ring-border"
+          isExpanded && "bg-content shadow-card ring-1 ring-border"
         )}
       >
         <FormFieldLabelEndProvider
