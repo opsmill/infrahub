@@ -1,1 +1,1 @@
-Added owners and sources to the object create and edit forms: a button after the object's metadata title and after the title of each field you can edit shows their counts and opens them, and field titles now wrap next to their source badges, which stay on the first line.
+Added owners and sources to the create and edit forms of objects: a button after the title of the first row, for example **Device metadata**, and after the title of each field you can edit shows how many owners and sources are set and opens their inputs.

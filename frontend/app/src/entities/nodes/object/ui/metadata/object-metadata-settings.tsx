@@ -1,5 +1,4 @@
-import { Row } from "@/shared/components/container";
-import { useFormFieldLabelEnd } from "@/shared/components/form/form-field-label-end";
+import { FormFieldLabelLine } from "@/shared/components/form/form-field-label-end";
 
 import type { Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
 import { MetadataDisclosure } from "@/entities/nodes/object/ui/metadata/metadata-disclosure";
@@ -8,14 +7,9 @@ import { useObjectMetadata } from "@/entities/nodes/object/ui/metadata/use-metad
 interface ObjectMetadataSettingsProps {
   label: string;
   ownership: Ownership | null;
-  canSaveMetadata: boolean;
 }
 
-export function ObjectMetadataSettings({
-  label,
-  ownership,
-  canSaveMetadata,
-}: ObjectMetadataSettingsProps) {
+export function ObjectMetadataSettings({ label, ownership }: ObjectMetadataSettingsProps) {
   const { metadata, setMetadata, changes } = useObjectMetadata();
 
   return (
@@ -26,20 +20,13 @@ export function ObjectMetadataSettings({
       onMetadataChange={setMetadata}
       changes={changes}
       ownership={ownership}
-      canSaveMetadata={canSaveMetadata}
+      canSaveMetadata
     >
-      <ObjectMetadataTitle label={label} />
+      <FormFieldLabelLine
+        title={
+          <span className="min-w-0 text-pretty font-medium text-foreground text-sm">{label}</span>
+        }
+      />
     </MetadataDisclosure>
-  );
-}
-
-function ObjectMetadataTitle({ label }: { label: string }) {
-  const labelEnd = useFormFieldLabelEnd();
-
-  return (
-    <Row className="min-h-4 items-start gap-1">
-      <span className="min-w-0 text-pretty font-medium text-foreground text-sm">{label}</span>
-      {labelEnd}
-    </Row>
   );
 }

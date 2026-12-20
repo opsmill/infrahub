@@ -274,5 +274,6 @@ describe("ObjectMetadataSettings in the object form", () => {
 
     // THEN
     await expect.element(objectChipOf(component)).not.toBeInTheDocument();
+    await expect.element(component.getByText("Device metadata")).not.toBeInTheDocument();
   });
 });

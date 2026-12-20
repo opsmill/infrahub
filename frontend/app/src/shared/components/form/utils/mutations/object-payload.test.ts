@@ -2348,6 +2348,18 @@ describe("object metadata", () => {
     expect(mutationData).toStrictEqual({ node_metadata: { owners: [{ id: "group-netops" }] } });
   });
 
+  it("updates the object's sources when they changed", () => {
+    const mutationData = getUpdateObjectPayload({
+      objectSchema: DESCRIPTION_SCHEMA,
+      initialValues: {},
+      submittedValues: {},
+      initialObjectMetadata: { ...OWNED, sources: { nodes: [], deletedIds: [] } },
+      submittedObjectMetadata: OWNED,
+    });
+
+    expect(mutationData).toStrictEqual({ node_metadata: { sources: [{ id: "repo-1" }] } });
+  });
+
   it("sends no object metadata when it did not change", () => {
     const mutationData = getUpdateObjectPayload({
       objectSchema: DESCRIPTION_SCHEMA,

@@ -5,8 +5,7 @@ import type { ControllerRenderProps } from "react-hook-form";
 import { Link } from "react-router";
 
 import { Icon } from "@/shared/components/display/icon";
-import { QuestionMark } from "@/shared/components/display/question-mark";
-import { useFormFieldLabelEnd } from "@/shared/components/form/form-field-label-end";
+import { FormFieldLabelLine } from "@/shared/components/form/form-field-label-end";
 import type {
   FormAttributeValue,
   FormFieldValue,
@@ -48,25 +47,24 @@ export const LabelFormField = ({
   fieldData,
   ...props
 }: LabelFormFieldProps) => {
-  const labelEnd = useFormFieldLabelEnd();
-
   return (
     <div className={classNames("flex flex-col gap-0.5", className)}>
       {/* Badges are capped to the default label's line box so gaining or losing a source cannot shift this row's height. */}
-      <div className="flex min-h-4 items-start gap-1">
-        <FormLabel className="min-w-0 text-pretty" {...props}>
-          {label}
-          {required && "\u00a0*"}
-        </FormLabel>
-        {description && <QuestionMark message={description} className="mt-0.5 ml-1 shrink-0" />}
-        {labelEnd}
-
+      <FormFieldLabelLine
+        title={
+          <FormLabel className="min-w-0 text-pretty" {...props}>
+            {label}
+            {required && "\u00a0*"}
+          </FormLabel>
+        }
+        description={description}
+      >
         {fieldData?.source?.type === "profile" && <ProfileSourceBadge source={fieldData.source} />}
         {fieldData?.source?.type === "pool" && <PoolSourceBadge source={fieldData.source} />}
         {fieldData?.source?.type === "template" && (
           <TemplateSourceBadge source={fieldData.source} />
         )}
-      </div>
+      </FormFieldLabelLine>
       {unique && <InputUniqueTips />}
     </div>
   );

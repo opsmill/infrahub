@@ -140,12 +140,8 @@ function DynamicFormFields({
   );
   return (
     <>
-      {objectMetadata && (
-        <ObjectMetadataSettings
-          label={objectMetadata.label}
-          ownership={objectMetadata.ownership}
-          canSaveMetadata={canSave}
-        />
+      {objectMetadata && canSave && (
+        <ObjectMetadataSettings label={objectMetadata.label} ownership={objectMetadata.ownership} />
       )}
       {fields.map((field) => (
         <DynamicFormField

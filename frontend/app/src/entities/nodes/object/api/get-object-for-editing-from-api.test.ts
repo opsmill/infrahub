@@ -32,6 +32,7 @@ const getSentVariables = () =>
 
 describe("getObjectForEditingFromApi", () => {
   beforeEach(() => {
+    vi.mocked(graphqlClient.query).mockClear();
     vi.mocked(graphqlClient.query).mockResolvedValue({ data: {} } as any);
   });
 
