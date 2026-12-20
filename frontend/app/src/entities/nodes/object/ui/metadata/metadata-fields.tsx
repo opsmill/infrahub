@@ -16,7 +16,7 @@ import {
 } from "@/entities/repository/domain/model/repository";
 
 const OWNER_CHOICES: Array<{ id: "not-set" | "no-owner"; label: string }> = [
-  { id: "not-set", label: "Inherited from the object" },
+  { id: "not-set", label: "Inherited" },
   { id: "no-owner", label: "No owner" },
 ];
 

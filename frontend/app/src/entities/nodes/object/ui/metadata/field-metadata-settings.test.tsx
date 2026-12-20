@@ -349,7 +349,7 @@ describe("FieldMetadataSettings in the object form", () => {
     // THEN
     await expect
       .element(component.getByRole("button", { name: "Owners", exact: true }))
-      .toHaveTextContent("OwnersInherited from the object");
+      .toHaveTextContent("OwnersInherited");
   });
 
   test("opening a field shows its owners and sources under the control", async () => {
@@ -423,7 +423,7 @@ describe("FieldMetadataSettings in the object form", () => {
     await component.getByRole("option", { name: "NetOps" }).click();
 
     // WHEN
-    await component.getByRole("option", { name: "Inherited from the object" }).click();
+    await component.getByRole("option", { name: "Inherited", exact: true }).click();
     await userEvent.keyboard("{Escape}");
 
     // THEN
@@ -442,7 +442,7 @@ describe("FieldMetadataSettings in the object form", () => {
     await component.getByRole("button", { name: "Owners", exact: true }).click();
 
     // WHEN
-    await component.getByRole("option", { name: "Inherited from the object" }).click();
+    await component.getByRole("option", { name: "Inherited", exact: true }).click();
     await userEvent.keyboard("{Escape}");
     await hoverChipOf(component, "description");
 

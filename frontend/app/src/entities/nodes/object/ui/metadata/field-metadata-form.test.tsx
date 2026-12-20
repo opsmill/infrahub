@@ -116,7 +116,7 @@ describe("FieldMetadataForm", () => {
     // THEN
     await expect
       .element(component.getByRole("button", { name: /Owners/ }))
-      .toMatchTextContent(/^Inherited from the object$/);
+      .toMatchTextContent(/^Inherited$/);
   });
 
   it.each<{ case: string; ownership: Ownership | null }>([
@@ -222,7 +222,7 @@ describe("FieldMetadataForm", () => {
     // THEN
     await expect
       .element(component.getByRole("button", { name: /Owners/ }))
-      .toMatchTextContent(/Inherited from the object/);
+      .toMatchTextContent(/^Inherited$/);
     await component.getByRole("button", { name: "Save" }).click();
     await expect.poll(sentUpdate).toEqual({ owners: null });
   });
