@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 import pytest
-from neo4j.exceptions import SessionExpired
+from neo4j.exceptions import ConnectionAcquisitionTimeoutError, ServiceUnavailable, SessionExpired
 from structlog.testing import capture_logs
 
 from infrahub.auth.session import AccountSession
@@ -192,9 +192,23 @@ async def test_lost_reservation_returns_the_winning_task_without_submitting(task
     assert workflow.submit_calls == []
 
 
-async def test_returns_the_submitted_task_when_recording_its_id_fails() -> None:
+@dataclass(frozen=True)
+class TaskWriteErrorCase:
+    name: str
+    error: Exception
+
+
+TASK_WRITE_ERRORS: list[TaskWriteErrorCase] = [
+    TaskWriteErrorCase(name="session_expired", error=SessionExpired("Session expired")),
+    TaskWriteErrorCase(name="pool_timeout", error=ConnectionAcquisitionTimeoutError("Pool exhausted")),
+    TaskWriteErrorCase(name="service_unavailable", error=ServiceUnavailable("Service unavailable")),
+]
+
+
+@pytest.mark.parametrize("case", TASK_WRITE_ERRORS, ids=lambda case: case.name)
+async def test_returns_the_submitted_task_when_recording_its_id_fails(case: TaskWriteErrorCase) -> None:
     recorder = RequestRecorder()
-    recorder.set_task_error = SessionExpired("Session expired")
+    recorder.set_task_error = case.error
     workflow = ContextRecordingWorkflow()
     requester = build_requester(branch=Branch(name="feature"), recorder=recorder, workflow=workflow)
 
@@ -226,6 +240,27 @@ async def test_submission_error_fails_the_new_record_without_exposing_internal_d
     assert recorder.writes == [
         ("start", "feature", REQUEST_TIME.to_string(), "reviewer"),
         ("fail", "new-impact", "The calculation could not be started."),
+    ]
+
+
+async def test_preserves_the_submission_error_when_recording_the_failure_times_out() -> None:
+    recorder = RequestRecorder()
+    recorder.fail_error = ConnectionAcquisitionTimeoutError("Pool exhausted")
+    workflow = ContextRecordingWorkflow()
+    failure = RuntimeError("Internal submission details")
+    workflow.failures.append(failure)
+    requester = build_requester(branch=Branch(name="feature"), recorder=recorder, workflow=workflow)
+
+    with (
+        capture_logs() as logs,
+        pytest.raises(WorkflowOrchestrationError, match=r"^The calculation could not be started\.$") as raised,
+    ):
+        await requester.request(branch_name="feature", user_id="reviewer")
+
+    assert raised.value.__cause__ is failure
+    assert [(entry["event"], entry["impact_id"], entry["exc_info"]) for entry in logs] == [
+        ("schema_change_before_merge_not_submitted", "new-impact", True),
+        ("schema_change_before_merge_not_failed", "new-impact", True),
     ]
 
 

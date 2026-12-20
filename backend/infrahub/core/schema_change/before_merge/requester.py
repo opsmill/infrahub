@@ -10,7 +10,7 @@ from infrahub.core.schema_change.constants import (
     BEFORE_MERGE_CALCULATION_BRANCH_STATUSES,
     SCHEMA_CHANGE_BEFORE_MERGE_RESULT_SUBMIT_ERROR,
 )
-from infrahub.core.schema_change.record_errors import RECORD_WRITE_ERRORS
+from infrahub.core.schema_change.record_errors import MERGE_RECORD_ERRORS
 from infrahub.exceptions import BranchNotFoundError, ValidationError, WorkflowOrchestrationError
 from infrahub.log import get_logger
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE
@@ -113,14 +113,14 @@ class BeforeMergeResultRequester:
             log.exception("schema_change_before_merge_not_submitted", branch=branch_name, impact_id=impact_id)
             try:
                 await self.repository.fail(impact_id=impact_id, error=SCHEMA_CHANGE_BEFORE_MERGE_RESULT_SUBMIT_ERROR)
-            except RECORD_WRITE_ERRORS:
+            except MERGE_RECORD_ERRORS:
                 log.exception("schema_change_before_merge_not_failed", branch=branch_name, impact_id=impact_id)
             raise WorkflowOrchestrationError(message=SCHEMA_CHANGE_BEFORE_MERGE_RESULT_SUBMIT_ERROR) from error
 
         task_id = str(task.id)
         try:
             await self.repository.set_task(impact_id=impact_id, task_id=task_id)
-        except RECORD_WRITE_ERRORS:
+        except MERGE_RECORD_ERRORS:
             log.exception(
                 "schema_change_before_merge_task_not_recorded", branch=branch_name, impact_id=impact_id, task_id=task_id
             )
