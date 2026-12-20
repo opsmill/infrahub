@@ -71,12 +71,7 @@ export function FieldMetadataSettings({
         <AriaDisclosurePanel className="disclosure-panel-motion -mx-2 -mb-1 px-2 pb-1">
           {hasExpanded && metadata && (
             <div className="mt-2 border-border border-t pt-1.5">
-              <MetadataFields
-                variant="row"
-                value={metadata}
-                onChange={setMetadata}
-                ownership={ownership}
-              />
+              <MetadataFields variant="row" value={metadata} onChange={setMetadata} />
             </div>
           )}
         </AriaDisclosurePanel>

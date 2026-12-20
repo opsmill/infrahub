@@ -83,7 +83,6 @@ export function FieldMetadataForm({
       <MetadataFields
         value={metadata}
         onChange={(nextMetadata) => form.setValue("metadata", nextMetadata, { shouldDirty: true })}
-        ownership={fieldData.ownership}
         autoFocus
       />
 

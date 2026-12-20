@@ -1,10 +1,6 @@
 import type { FormMetadataValue, FormOwnersValue } from "@/shared/components/form/type";
-import { classNames } from "@/shared/utils/common";
-import { pluralize } from "@/shared/utils/string";
 
-import type { MetadataNodes, Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
-import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
-import { InheritedFrom } from "@/entities/nodes/object/ui/metadata/inherited-from";
+import type { MetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
 import {
   LineageTagSelect,
   type LineageTagSelectVariant,
@@ -14,14 +10,13 @@ import {
   MetadataRow,
   MetadataRowInput,
 } from "@/entities/nodes/object/ui/metadata/metadata-list";
-import { NodeKindIcon } from "@/entities/nodes/object/ui/metadata/metadata-node-link";
 import {
   READONLY_REPOSITORY_KIND,
   REPOSITORY_KIND,
 } from "@/entities/repository/domain/model/repository";
 
 const OWNER_CHOICES: Array<{ id: "not-set" | "no-owner"; label: string }> = [
-  { id: "not-set", label: "Inherited owners" },
+  { id: "not-set", label: "Inherited from the object" },
   { id: "no-owner", label: "No owner" },
 ];
 
@@ -33,7 +28,6 @@ interface MetadataFieldsProps {
   variant?: LineageTagSelectVariant;
   value: FormMetadataValue;
   onChange: (value: FormMetadataValue) => void;
-  ownership: Ownership | null;
   autoFocus?: boolean;
 }
 
@@ -41,7 +35,6 @@ export function MetadataFields({
   variant = "tags",
   value,
   onChange,
-  ownership,
   autoFocus,
 }: MetadataFieldsProps) {
   const ownersInput = (
@@ -49,7 +42,6 @@ export function MetadataFields({
       variant={variant}
       value={value.owners}
       onChange={(owners) => onChange({ ...value, owners })}
-      ownership={ownership}
       autoFocus={autoFocus}
     />
   );
@@ -87,11 +79,10 @@ interface OwnersInputProps {
   variant: LineageTagSelectVariant;
   value: FormOwnersValue;
   onChange: (value: FormOwnersValue) => void;
-  ownership: Ownership | null;
   autoFocus?: boolean;
 }
 
-function OwnersInput({ variant, value, onChange, ownership, autoFocus }: OwnersInputProps) {
+function OwnersInput({ variant, value, onChange, autoFocus }: OwnersInputProps) {
   return (
     <LineageTagSelect
       variant={variant}
@@ -112,7 +103,7 @@ function OwnersInput({ variant, value, onChange, ownership, autoFocus }: OwnersI
         selected: value.status === "has-owners" ? null : value.status,
         onSelect: (status) => onChange({ status }),
       }}
-      placeholder={<OwnersStatus variant={variant} owners={value} ownership={ownership} />}
+      placeholder={OWNER_CHOICES.find(({ id }) => id === value.status)?.label}
       autoFocus={autoFocus}
     />
   );
@@ -135,50 +126,5 @@ function SourcesInput({ variant, value, onChange }: SourcesInputProps) {
       onChange={onChange}
       placeholder={<span className="text-foreground-muted">No source</span>}
     />
-  );
-}
-
-interface OwnersStatusProps {
-  variant: LineageTagSelectVariant;
-  owners: FormOwnersValue;
-  ownership: Ownership | null;
-}
-
-function OwnersStatus({ variant, owners, ownership }: OwnersStatusProps) {
-  if (owners.status === "no-owner") return "No owner";
-
-  if (!ownership || ownership.status === "not-set" || ownership.origin.from === "self") {
-    return "Inherited owners";
-  }
-
-  return (
-    <span
-      className={classNames("flex flex-col gap-1", variant === "row" ? "items-start" : "items-end")}
-    >
-      <span>Inherited owners</span>
-      <span className="text-foreground-muted">
-        <InheritedFrom origin={ownership.origin} />
-      </span>
-      {ownership.status === "has-owners" ? (
-        <span
-          className={classNames(
-            "flex flex-wrap gap-x-3 gap-y-1 text-foreground-muted",
-            variant === "row" ? "justify-start" : "justify-end"
-          )}
-        >
-          {ownership.owners.nodes.map((node) => (
-            <span key={node.id} className="inline-flex items-center gap-1.5">
-              <NodeKindIcon node={node} />
-              {getNodeLabel(node)}
-            </span>
-          ))}
-          {ownership.owners.deletedIds.length > 0 && (
-            <span>{pluralize(ownership.owners.deletedIds.length, "deleted owner")}</span>
-          )}
-        </span>
-      ) : (
-        <span className="text-foreground-muted">No owner</span>
-      )}
-    </span>
   );
 }
