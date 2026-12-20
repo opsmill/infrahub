@@ -25,7 +25,7 @@ import type {
   ModelSchema,
   RelationshipSchema,
 } from "@/entities/schema/domain/model/schema";
-import { isProfileOrTemplateOwnAttribute } from "@/entities/schema/domain/rules/is-profile-or-template-own-attribute";
+import { isFieldSetOnObjects } from "@/entities/schema/domain/rules/is-field-set-on-objects";
 import { isProfileOrTemplateSchema } from "@/entities/schema/domain/rules/is-profile-or-template-schema";
 import { isRelationshipSchema } from "@/entities/schema/domain/rules/is-relationship-schema";
 
@@ -40,7 +40,12 @@ interface GetFormFieldsFromSchema extends FormContextType {
   isUpdate?: boolean;
   isBulkUpdate?: boolean;
   withMetadata?: boolean;
-  targetLineage?: TargetLineage | null;
+  target?: FormTarget;
+}
+
+interface FormTarget {
+  schema: ModelSchema | null;
+  lineage: TargetLineage | null | undefined;
 }
 
 export const getFormFieldsFromSchema = ({
@@ -54,7 +59,7 @@ export const getFormFieldsFromSchema = ({
   isUpdate,
   isBulkUpdate,
   withMetadata = false,
-  targetLineage,
+  target,
   parentSchema,
   parentData,
 }: GetFormFieldsFromSchema): Array<DynamicFieldProps> => {
@@ -143,12 +148,19 @@ export const getFormFieldsFromSchema = ({
   if (!withMetadata) return fields;
 
   return fields.map((field) => {
-    if (isProfileOrTemplateOwnAttribute({ schema, fieldName: field.name })) return field;
+    if (!isProfileOrTemplateSchema(schema)) {
+      return withFieldMetadata({
+        field,
+        lineage: getFieldLineage({ initialObject, fieldName: field.name }),
+      });
+    }
 
-    const lineage = isProfileOrTemplateSchema(schema)
-      ? targetLineage?.fields[field.name]
-      : getFieldLineage({ initialObject, fieldName: field.name });
-    return withFieldMetadata({ field, lineage });
+    const objectSchema = target?.schema;
+    if (!objectSchema || !isFieldSetOnObjects({ schema, objectSchema, fieldName: field.name })) {
+      return field;
+    }
+
+    return withFieldMetadata({ field, lineage: target?.lineage?.fields[field.name] });
   });
 };
 
@@ -174,7 +186,7 @@ function withFieldMetadata({ field, lineage }: WithFieldMetadataParams): Dynamic
       ...(field.defaultValue ?? DEFAULT_FORM_FIELD_VALUE),
       metadata: getMetadataDefaultValue(lineage),
     },
-    ownership: lineage?.ownership ?? null,
+    metadataSettings: { ownership: lineage?.ownership ?? null },
   } as DynamicFieldProps;
 }
 

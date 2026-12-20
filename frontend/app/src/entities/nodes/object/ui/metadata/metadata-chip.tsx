@@ -10,7 +10,7 @@ import { pluralize } from "@/shared/utils/string";
 import type { MetadataNodes, Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { InheritedFrom } from "@/entities/nodes/object/ui/metadata/inherited-from";
-import type { OwnerChoices } from "@/entities/nodes/object/ui/metadata/owner-choices";
+import type { OwnerChoices } from "@/entities/nodes/object/ui/metadata/metadata-choices";
 import {
   isMetadataSet,
   type MetadataChanges,

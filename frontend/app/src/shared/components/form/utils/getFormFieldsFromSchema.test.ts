@@ -15,6 +15,7 @@ import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { generateNodeAttributeWithMetadata } from "../../../../../tests/fake/node";
 import {
   generateAttributeSchema,
+  generateNodeSchema,
   generateProfileSchema,
   generateRelationshipSchema,
 } from "../../../../../tests/fake/schema";
@@ -756,7 +757,7 @@ describe("getFormFieldsFromSchema - metadata", () => {
     });
 
     // THEN
-    expect(field?.ownership).toStrictEqual(ownership);
+    expect(field?.metadataSettings).toStrictEqual({ ownership });
   });
 
   it("keeps the field's value next to its owners", () => {
@@ -801,7 +802,13 @@ describe("getFormFieldsFromSchema - metadata", () => {
       schema: profileSchema,
       isDefaultBranch: true,
       withMetadata: true,
-      targetLineage,
+      target: {
+        schema: generateNodeSchema({
+          attributes: [generateAttributeSchema({ name: "description" })],
+          relationships: [],
+        }),
+        lineage: targetLineage,
+      },
     });
 
     // THEN

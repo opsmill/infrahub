@@ -25,14 +25,13 @@ import type {
   TargetLineage,
 } from "@/entities/nodes/object/domain/model/node-metadata";
 import {
-  GIVEN_OWNER_CHOICES,
-  INHERITED_OWNER_CHOICES,
-  NOTHING_TO_INHERIT_OWNER_CHOICES,
-} from "@/entities/nodes/object/ui/metadata/owner-choices";
+  GIVEN_METADATA_CHOICES,
+  INHERITED_METADATA_CHOICES,
+  NOTHING_TO_INHERIT_METADATA_CHOICES,
+} from "@/entities/nodes/object/ui/metadata/metadata-choices";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { useGetNumberPools } from "@/entities/resource-manager/ui/queries/get-number-pools.query";
-import type { NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
-import { canInheritOwnersFromParent } from "@/entities/schema/domain/rules/can-inherit-owners-from-parent";
+import type { ModelSchema, NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
 import { isProfileOrTemplateOwnAttribute } from "@/entities/schema/domain/rules/is-profile-or-template-own-attribute";
 import { isProfileOrTemplateSchema } from "@/entities/schema/domain/rules/is-profile-or-template-schema";
 import { isProfileSchema } from "@/entities/schema/domain/rules/is-profile-schema";
@@ -91,6 +90,8 @@ export const NodeForm = ({
   if (isPending) return <LoadingIndicator className="my-4" />;
 
   const hasMetadata = !isFilterForm && !isBulkUpdate;
+  const givesMetadata = hasMetadata && isProfileOrTemplateSchema(schema);
+  const objectSchema = givesMetadata ? getSchema(schema.name).schema : null;
 
   const fields = getFormFieldsFromSchema({
     schema,
@@ -103,7 +104,7 @@ export const NodeForm = ({
     isUpdate,
     isBulkUpdate,
     withMetadata: hasMetadata,
-    targetLineage: currentTargetLineage,
+    target: givesMetadata ? { schema: objectSchema, lineage: currentTargetLineage } : undefined,
     parentSchema,
     parentData,
   });
@@ -111,10 +112,9 @@ export const NodeForm = ({
   const objectMetadata: FormObjectMetadata | undefined = hasMetadata
     ? getObjectMetadata({ schema, lineage: currentObjectLineage })
     : undefined;
-  const targetMetadata: FormObjectMetadata | undefined =
-    hasMetadata && isProfileOrTemplateSchema(schema)
-      ? getTargetMetadata({ schema, lineage: currentTargetLineage })
-      : undefined;
+  const targetMetadata: FormObjectMetadata | undefined = givesMetadata
+    ? getTargetMetadata({ schema, objectSchema, lineage: currentTargetLineage })
+    : undefined;
   const [ownFields, givenFields] = R.partition(fields, (field) =>
     isProfileOrTemplateOwnAttribute({ schema, fieldName: field.name })
   );
@@ -169,7 +169,9 @@ export const NodeForm = ({
         objectMetadata && {
           startingObjectMetadata: objectMetadata.startingValue,
           startingTargetMetadata: targetMetadata?.startingValue,
-          fieldOwnerChoices: targetMetadata ? GIVEN_OWNER_CHOICES : INHERITED_OWNER_CHOICES,
+          fieldMetadataChoices: targetMetadata
+            ? GIVEN_METADATA_CHOICES
+            : INHERITED_METADATA_CHOICES,
         }
       }
       header={
@@ -211,31 +213,32 @@ function getObjectMetadata({ schema, lineage }: GetObjectMetadataParams): FormOb
     return {
       ...common,
       label: `${schema.label ?? schema.name} metadata`,
-      ownerChoices: INHERITED_OWNER_CHOICES,
+      metadataChoices: INHERITED_METADATA_CHOICES,
     };
   }
 
   return {
     ...common,
     label: isProfileSchema(schema) ? "Profile metadata" : "Template metadata",
-    ownerChoices: canInheritOwnersFromParent(schema)
-      ? INHERITED_OWNER_CHOICES
-      : NOTHING_TO_INHERIT_OWNER_CHOICES,
+    metadataChoices: NOTHING_TO_INHERIT_METADATA_CHOICES,
   };
 }
 
 interface GetTargetMetadataParams {
   schema: NodeSchema | ProfileSchema;
+  objectSchema: ModelSchema | null;
   lineage: TargetLineage | null | undefined;
 }
 
-function getTargetMetadata({ schema, lineage }: GetTargetMetadataParams): FormObjectMetadata {
-  const { schema: targetSchema } = getSchema(schema.name);
-
+function getTargetMetadata({
+  schema,
+  objectSchema,
+  lineage,
+}: GetTargetMetadataParams): FormObjectMetadata {
   return {
-    label: `${targetSchema?.label ?? schema.name} metadata`,
+    label: `${objectSchema?.label ?? schema.name} metadata`,
     ownership: null,
-    ownerChoices: GIVEN_OWNER_CHOICES,
+    metadataChoices: GIVEN_METADATA_CHOICES,
     startingValue: getMetadataDefaultValue(lineage?.object),
   };
 }

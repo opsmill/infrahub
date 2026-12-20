@@ -37,7 +37,6 @@ import { getTemplatePoolRelationshipName } from "@/entities/nodes/object/domain/
 import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import type { ModelSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
-import { isProfileOrTemplateSchema } from "@/entities/schema/domain/rules/is-profile-or-template-schema";
 
 type FormValues = Record<string, FormFieldValue>;
 
@@ -107,29 +106,26 @@ export function getCreateObjectPayload({
       [OBJECT_TEMPLATE_RELATIONSHIP]: getRelationshipOnePayload({ id: objectTemplateId }),
     }),
     ...composeObjectPayload({
-      objectSchema,
       objectMetadataPayload: getCreatedMetadataPayload(objectMetadata?.submitted),
-      targetMetadataPayload: getCreatedMetadataPayload(targetMetadata?.submitted),
+      targetMetadataPayload: targetMetadata && getCreatedMetadataPayload(targetMetadata.submitted),
       fieldPayloads,
     }),
   };
 }
 
 interface ComposeObjectPayloadParams {
-  objectSchema: ModelSchema;
   objectMetadataPayload: MetadataPayload;
-  targetMetadataPayload: MetadataPayload;
+  targetMetadataPayload: MetadataPayload | undefined;
   fieldPayloads: Array<FieldPayload>;
 }
 
-// A profile or an object template gives its metadata to its objects, so it goes in node_metadata and not in each field.
+// Field metadata is what a profile or template gives only in a form that also sets what it gives to its objects.
 function composeObjectPayload({
-  objectSchema,
   objectMetadataPayload,
   targetMetadataPayload,
   fieldPayloads,
 }: ComposeObjectPayloadParams): ObjectPayload {
-  if (!isProfileOrTemplateSchema(objectSchema)) {
+  if (!targetMetadataPayload) {
     return mergePayloads([
       nodeMetadataPayload(objectMetadataPayload),
       ...fieldPayloads.map(withMetadataPayload),
@@ -295,15 +291,16 @@ export function getUpdateObjectPayload({
   });
 
   return composeObjectPayload({
-    objectSchema,
     objectMetadataPayload: getUpdatedMetadataPayload({
       metadata: objectMetadata?.submitted,
       defaultMetadata: objectMetadata?.initial,
     }),
-    targetMetadataPayload: getUpdatedMetadataPayload({
-      metadata: targetMetadata?.submitted,
-      defaultMetadata: targetMetadata?.initial,
-    }),
+    targetMetadataPayload:
+      targetMetadata &&
+      getUpdatedMetadataPayload({
+        metadata: targetMetadata.submitted,
+        defaultMetadata: targetMetadata.initial,
+      }),
     fieldPayloads,
   });
 }

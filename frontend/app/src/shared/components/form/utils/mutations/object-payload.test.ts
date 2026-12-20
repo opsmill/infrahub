@@ -2564,4 +2564,18 @@ describe("profile and template metadata", () => {
     // THEN
     expect(mutationData).toStrictEqual({});
   });
+
+  it("updates a profile's own field metadata on the field when the caller edits nothing the profile gives", () => {
+    // WHEN
+    const mutationData = getUpdateObjectPayload({
+      objectSchema: PROFILE_SCHEMA,
+      initialValues: { description: description(NOT_SET) },
+      submittedValues: { description: description(OWNED) },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      description: { owners: [{ id: "group-netops" }], sources: [{ id: "repo-1" }] },
+    });
+  });
 });

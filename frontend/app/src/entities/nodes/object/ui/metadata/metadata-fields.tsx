@@ -1,3 +1,5 @@
+import { useAtomValue } from "jotai";
+
 import type { FormMetadataValue, FormOwnersValue } from "@/shared/components/form/type";
 
 import type { MetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
@@ -6,18 +8,20 @@ import {
   type LineageTagSelectVariant,
 } from "@/entities/nodes/object/ui/metadata/lineage-tag-select";
 import {
+  INHERITED_METADATA_CHOICES,
+  type MetadataChoices,
+  type OwnerChoices,
+} from "@/entities/nodes/object/ui/metadata/metadata-choices";
+import {
   MetadataList,
   MetadataRow,
   MetadataRowInput,
 } from "@/entities/nodes/object/ui/metadata/metadata-list";
 import {
-  INHERITED_OWNER_CHOICES,
-  type OwnerChoices,
-} from "@/entities/nodes/object/ui/metadata/owner-choices";
-import {
   READONLY_REPOSITORY_KIND,
   REPOSITORY_KIND,
 } from "@/entities/repository/domain/model/repository";
+import { profileSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 const NO_NODES = { nodes: [], deletedIds: [] };
 
@@ -27,7 +31,7 @@ interface MetadataFieldsProps {
   variant?: LineageTagSelectVariant;
   value: FormMetadataValue;
   onChange: (value: FormMetadataValue) => void;
-  ownerChoices?: OwnerChoices;
+  metadataChoices?: MetadataChoices;
   autoFocus?: boolean;
 }
 
@@ -35,14 +39,14 @@ export function MetadataFields({
   variant = "tags",
   value,
   onChange,
-  ownerChoices = INHERITED_OWNER_CHOICES,
+  metadataChoices = INHERITED_METADATA_CHOICES,
   autoFocus,
 }: MetadataFieldsProps) {
   const ownersInput = (
     <OwnersInput
       variant={variant}
       value={value.owners}
-      choices={ownerChoices}
+      choices={metadataChoices.owners}
       onChange={(owners) => onChange({ ...value, owners })}
       autoFocus={autoFocus}
     />
@@ -51,6 +55,7 @@ export function MetadataFields({
     <SourcesInput
       variant={variant}
       value={value.sources}
+      acceptsProfiles={metadataChoices.acceptsProfileSources}
       onChange={(sources) => onChange({ ...value, sources })}
     />
   );
@@ -117,16 +122,20 @@ function OwnersInput({ variant, value, choices, onChange, autoFocus }: OwnersInp
 interface SourcesInputProps {
   variant: LineageTagSelectVariant;
   value: MetadataNodes;
+  acceptsProfiles: boolean;
   onChange: (value: MetadataNodes) => void;
 }
 
-function SourcesInput({ variant, value, onChange }: SourcesInputProps) {
+function SourcesInput({ variant, value, acceptsProfiles, onChange }: SourcesInputProps) {
+  const profileKinds = useAtomValue(profileSchemasAtom).map(({ kind }) => kind);
+
   return (
     <LineageTagSelect
       variant={variant}
       label="Sources"
       peer="LineageSource"
       itemName="source"
+      excludeKinds={acceptsProfiles ? [] : profileKinds}
       value={value}
       onChange={onChange}
       placeholder={<span className="text-foreground-muted">No source</span>}

@@ -100,7 +100,7 @@ function ObjectMetadataRow({ name, testId, metadata }: ObjectMetadataRowProps) {
       testId={testId}
       label={metadata.label}
       ownership={metadata.ownership}
-      ownerChoices={metadata.ownerChoices}
+      metadataChoices={metadata.metadataChoices}
       disabledReason={disabledReason}
     />
   );

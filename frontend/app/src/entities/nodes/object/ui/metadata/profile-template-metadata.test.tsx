@@ -2,17 +2,26 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
 
-import { NodeForm } from "@/shared/components/form/node-form";
+import ObjectForm from "@/shared/components/form/object-form";
 import { store } from "@/shared/stores";
 
-import type {
-  DataLineage,
-  TargetLineage,
-} from "@/entities/nodes/object/domain/model/node-metadata";
+import type { TargetLineage } from "@/entities/nodes/object/domain/model/node-metadata";
 import { createObject } from "@/entities/nodes/object/domain/use-cases/create-object";
+import {
+  getObjectForEditing,
+  type ObjectForEditing,
+} from "@/entities/nodes/object/domain/use-cases/get-object-for-editing";
+import { updateObject } from "@/entities/nodes/object/domain/use-cases/update-object";
+import ObjectEdit from "@/entities/nodes/object/ui/object-edit/object-item-edit-paginated";
+import { getProfiles } from "@/entities/nodes/profiles/domain/use-cases/get-profiles";
 import { getRelationships } from "@/entities/nodes/relationships/domain/use-cases/get-relationships";
 import { getNumberPools } from "@/entities/resource-manager/domain/use-cases/get-number-pools";
-import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
+import {
+  genericSchemasAtom,
+  nodeSchemasAtom,
+  profileSchemasAtom,
+  templateSchemasAtom,
+} from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../tests/components/render";
 import {
@@ -22,10 +31,15 @@ import {
 import {
   generateAttributeSchema,
   generateNodeSchema,
+  generateProfileSchema,
   generateRelationshipSchema,
+  generateTemplateSchema,
 } from "../../../../../../tests/fake/schema";
 
 vi.mock("@/entities/nodes/object/domain/use-cases/create-object");
+vi.mock("@/entities/nodes/object/domain/use-cases/get-object-for-editing");
+vi.mock("@/entities/nodes/object/domain/use-cases/update-object");
+vi.mock("@/entities/nodes/profiles/domain/use-cases/get-profiles");
 vi.mock("@/entities/nodes/relationships/domain/use-cases/get-relationships");
 vi.mock("@/entities/resource-manager/domain/use-cases/get-number-pools");
 
@@ -40,6 +54,12 @@ const CRM = generateRelationshipNode({
   __typename: "CoreAccount",
 });
 
+const EDGE_PROFILE = generateRelationshipNode({
+  id: "profile-edge",
+  display_label: "Edge profile",
+  __typename: "ProfileTestDevice",
+});
+
 const NO_SOURCE = { nodes: [], deletedIds: [] };
 
 const descriptionAttribute = generateAttributeSchema({
@@ -49,16 +69,24 @@ const descriptionAttribute = generateAttributeSchema({
   order_weight: 3000,
 });
 
+const groupsRelationship = generateRelationshipSchema({
+  name: "member_of_groups",
+  label: "Member of groups",
+  peer: "CoreGroup",
+  kind: "Group",
+  cardinality: "many",
+});
+
 const deviceSchema = generateNodeSchema({
   kind: "TestDevice",
   name: "Device",
   label: "Device",
   namespace: "Test",
   attributes: [descriptionAttribute],
-  relationships: [],
+  relationships: [groupsRelationship],
 });
 
-const profileSchema = generateNodeSchema({
+const profileSchema = generateProfileSchema({
   kind: "ProfileTestDevice",
   name: "TestDevice",
   label: "Profile Device",
@@ -79,10 +107,10 @@ const profileSchema = generateNodeSchema({
     }),
     descriptionAttribute,
   ],
-  relationships: [],
+  relationships: [groupsRelationship],
 });
 
-const templateSchema = generateNodeSchema({
+const templateSchema = generateTemplateSchema({
   kind: "TemplateTestDevice",
   name: "TestDevice",
   label: "Object template Device",
@@ -104,6 +132,56 @@ const lineageSchemas = [
   generateNodeSchema({ kind: "CoreAccount", name: "Account", namespace: "Core" }),
 ];
 
+const interfaceSchema = generateNodeSchema({
+  kind: "TestInterface",
+  name: "Interface",
+  label: "Interface",
+  namespace: "Test",
+  attributes: [descriptionAttribute],
+  relationships: [
+    generateRelationshipSchema({
+      name: "device",
+      label: "Device",
+      peer: "TestDevice",
+      kind: "Parent",
+      cardinality: "one",
+    }),
+  ],
+});
+
+const componentTemplateSchema = generateTemplateSchema({
+  ...templateSchema,
+  kind: "TemplateTestInterface",
+  name: "TestInterface",
+  label: "Object template Interface",
+  relationships: [
+    generateRelationshipSchema({
+      name: "device",
+      label: "Device",
+      peer: "TemplateTestDevice",
+      kind: "Parent",
+      cardinality: "one",
+    }),
+  ],
+});
+
+const editedProfile = (lineage: Partial<ObjectForEditing>): ObjectForEditing => ({
+  objectDetails: {
+    id: "profile-1",
+    display_label: "edge-profile",
+    __typename: "ProfileTestDevice",
+    profile_name: generateNodeAttributeWithMetadata({ value: "edge-profile" }),
+    description: generateNodeAttributeWithMetadata({ value: "Edge router" }),
+  },
+  objectLineage: { ownership: null, sources: NO_SOURCE },
+  targetLineage: { object: { ownership: { status: "not-set" }, sources: NO_SOURCE }, fields: {} },
+  profiles: [],
+  ...lineage,
+});
+
+const renderProfileEditForm = () =>
+  render(<ObjectEdit objectKind="ProfileTestDevice" objectId="profile-1" closeDrawer={vi.fn()} />);
+
 type Component = Awaited<ReturnType<typeof render>>;
 
 const ownChipOf = (component: Component) => component.getByTestId("object-metadata");
@@ -122,6 +200,12 @@ const pickOwner = async (component: Component, option: string) => {
   await userEvent.keyboard("{Escape}");
 };
 
+const pickSource = async (component: Component, option: string) => {
+  await component.getByRole("button", { name: "Sources", exact: true }).click();
+  await component.getByRole("option", { name: option }).click();
+  await userEvent.keyboard("{Escape}");
+};
+
 const optionNamesOf = (component: Component) =>
   component
     .getByRole("option")
@@ -130,12 +214,16 @@ const optionNamesOf = (component: Component) =>
 
 describe("metadata in the profile and template forms", () => {
   beforeEach(() => {
-    store.set(nodeSchemasAtom, [...lineageSchemas, deviceSchema, profileSchema, templateSchema]);
+    store.set(nodeSchemasAtom, [...lineageSchemas, deviceSchema, interfaceSchema]);
+    store.set(profileSchemasAtom, [profileSchema]);
+    store.set(templateSchemasAtom, [templateSchema]);
     store.set(genericSchemasAtom, []);
     vi.mocked(createObject).mockResolvedValue({ id: "profile-1", __typename: "ProfileTestDevice" });
+    vi.mocked(updateObject).mockResolvedValue({ id: "profile-1", __typename: "ProfileTestDevice" });
     vi.mocked(getNumberPools).mockResolvedValue([]);
+    vi.mocked(getProfiles).mockResolvedValue([]);
     vi.mocked(getRelationships).mockImplementation(async ({ peer }) =>
-      peer === "LineageSource" ? [CRM] : [NETOPS, ARCHITECTURE]
+      peer === "LineageSource" ? [CRM, EDGE_PROFILE] : [NETOPS, ARCHITECTURE]
     );
   });
 
@@ -143,12 +231,14 @@ describe("metadata in the profile and template forms", () => {
     // The form throws when its schema is missing, so it must be unmounted before the schemas are cleared.
     await cleanup();
     store.set(nodeSchemasAtom, []);
+    store.set(profileSchemasAtom, []);
+    store.set(templateSchemasAtom, []);
     vi.resetAllMocks();
   });
 
   test("a profile form shows its own metadata with its name, then what it gives to its objects, then to each field", async () => {
     // WHEN
-    const component = await render(<NodeForm schema={profileSchema} />);
+    const component = await render(<ObjectForm kind="ProfileTestDevice" />);
 
     // THEN
     await expect
@@ -176,17 +266,19 @@ describe("metadata in the profile and template forms", () => {
   test("the profile card shows the name first and the priority under a short label, whatever the schema order", async () => {
     // GIVEN
     const [nameAttribute, priorityAttribute, ...otherAttributes] = profileSchema.attributes ?? [];
-    const schema = generateNodeSchema({
-      ...profileSchema,
-      attributes: [
-        { ...priorityAttribute!, order_weight: 1000 },
-        { ...nameAttribute!, order_weight: 2000 },
-        ...otherAttributes,
-      ],
-    });
+    store.set(profileSchemasAtom, [
+      generateProfileSchema({
+        ...profileSchema,
+        attributes: [
+          { ...priorityAttribute!, order_weight: 1000 },
+          { ...nameAttribute!, order_weight: 2000 },
+          ...otherAttributes,
+        ],
+      }),
+    ]);
 
     // WHEN
-    const component = await render(<NodeForm schema={schema} />);
+    const component = await render(<ObjectForm kind="ProfileTestDevice" />);
 
     // THEN
     await expect.element(component.getByLabelText("Priority", { exact: true })).toBeVisible();
@@ -202,8 +294,8 @@ describe("metadata in the profile and template forms", () => {
   test("a profile form greys out its own and given metadata while it cannot save them", async () => {
     // GIVEN
     const component = await render(
-      <NodeForm
-        schema={profileSchema}
+      <ObjectForm
+        kind="ProfileTestDevice"
         metadataDisabledReason={(values) =>
           values.description?.value === "pooled" ? "Taken from a pool" : undefined
         }
@@ -221,7 +313,7 @@ describe("metadata in the profile and template forms", () => {
 
   test("a template form names its own metadata after the template", async () => {
     // WHEN
-    const component = await render(<NodeForm schema={templateSchema} />);
+    const component = await render(<ObjectForm kind="TemplateTestDevice" />);
 
     // THEN
     await expect
@@ -233,42 +325,68 @@ describe("metadata in the profile and template forms", () => {
     expect(document.querySelector('[data-testid="field-metadata-template_name"]')).toBeNull();
   });
 
-  test("a template with a parent template inherits its own owners from it", async () => {
+  test("a component template's own owners offer only no owner, since a template takes no owners from its parent", async () => {
     // GIVEN
-    const componentTemplateSchema = generateNodeSchema({
-      ...templateSchema,
-      kind: "TemplateTestInterface",
-      name: "TestInterface",
-      relationships: [
-        generateRelationshipSchema({
-          name: "device",
-          label: "Device",
-          peer: "TemplateTestDevice",
-          kind: "Parent",
-          cardinality: "one",
-        }),
-      ],
-    });
+    store.set(templateSchemasAtom, [componentTemplateSchema]);
+    const component = await render(<ObjectForm kind="TemplateTestInterface" />);
+    await ownChipOf(component).click();
 
     // WHEN
-    const component = await render(<NodeForm schema={componentTemplateSchema} />);
+    await component.getByRole("button", { name: "Owners", exact: true }).click();
+
+    // THEN
+    await expect.element(component.getByRole("option", { name: "NetOps" })).toBeVisible();
+    expect(optionNamesOf(component)).toEqual(["No owner", "NetOps", "Architecture"]);
+    await expect
+      .element(ownChipOf(component))
+      .toHaveAccessibleDescription("Template metadata: no owner");
+  });
+
+  test("a template gives metadata only to the fields it copies to its objects", async () => {
+    // GIVEN
+    store.set(templateSchemasAtom, [componentTemplateSchema]);
+
+    // WHEN
+    const component = await render(<ObjectForm kind="TemplateTestInterface" />);
+
+    // THEN
+    await expect.element(descriptionChipOf(component)).toBeVisible();
+    await expect.element(component.getByText("Device", { exact: true })).toBeVisible();
+    expect(document.querySelector('[data-testid="field-metadata-device"]')).toBeNull();
+  });
+
+  test("a profile gives metadata only to the fields it sets on its objects", async () => {
+    // WHEN
+    const component = await render(<ObjectForm kind="ProfileTestDevice" />);
+
+    // THEN
+    await expect.element(descriptionChipOf(component)).toBeVisible();
+    await expect.element(component.getByText("Member of groups", { exact: true })).toBeVisible();
+    expect(document.querySelector('[data-testid="field-metadata-member_of_groups"]')).toBeNull();
+  });
+
+  test("the sources a profile gives leave out profiles, which the profile's own sources offer", async () => {
+    // GIVEN
+    const component = await render(<ObjectForm kind="ProfileTestDevice" />);
+    await ownChipOf(component).click();
+    await component.getByRole("button", { name: "Sources", exact: true }).click();
+    await expect.element(component.getByRole("option", { name: "Edge profile" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await ownChipOf(component).click();
+    await targetChipOf(component).click();
+
+    // WHEN
+    await component.getByRole("button", { name: "Sources", exact: true }).click();
 
     // THEN
     await expect
-      .element(ownChipOf(component))
-      .toHaveAccessibleDescription("Template metadata: inherited owners");
+      .element(component.getByRole("option", { name: "CRM Synchronization" }))
+      .toBeVisible();
+    expect(component.getByRole("option", { name: "Edge profile" }).query()).toBeNull();
   });
 
   test("an edited profile starts from its own metadata and from what it gives", async () => {
     // GIVEN
-    const objectLineage: DataLineage = {
-      ownership: {
-        status: "has-owners",
-        origin: { from: "self" },
-        owners: { nodes: [ARCHITECTURE], deletedIds: [] },
-      },
-      sources: NO_SOURCE,
-    };
     const targetLineage: TargetLineage = {
       object: {
         ownership: {
@@ -285,18 +403,22 @@ describe("metadata in the profile and template forms", () => {
         },
       },
     };
+    vi.mocked(getObjectForEditing).mockResolvedValue(
+      editedProfile({
+        objectLineage: {
+          ownership: {
+            status: "has-owners",
+            origin: { from: "self" },
+            owners: { nodes: [ARCHITECTURE], deletedIds: [] },
+          },
+          sources: NO_SOURCE,
+        },
+        targetLineage,
+      })
+    );
 
     // WHEN
-    const component = await render(
-      <NodeForm
-        schema={profileSchema}
-        currentObject={{}}
-        currentObjectLineage={objectLineage}
-        currentTargetLineage={targetLineage}
-        isUpdate
-        onSubmit={vi.fn()}
-      />
-    );
+    const component = await renderProfileEditForm();
 
     // THEN
     await expect
@@ -312,7 +434,7 @@ describe("metadata in the profile and template forms", () => {
 
   test("the owners a profile gives to its objects are the same as the object's, no owner, or picked owners", async () => {
     // GIVEN
-    const component = await render(<NodeForm schema={profileSchema} />);
+    const component = await render(<ObjectForm kind="ProfileTestDevice" />);
     await targetChipOf(component).click();
 
     // WHEN
@@ -330,7 +452,7 @@ describe("metadata in the profile and template forms", () => {
 
   test("a profile's own owners offer only no owner, since nothing is above a profile", async () => {
     // GIVEN
-    const component = await render(<NodeForm schema={profileSchema} />);
+    const component = await render(<ObjectForm kind="ProfileTestDevice" />);
     await ownChipOf(component).click();
 
     // WHEN
@@ -343,7 +465,7 @@ describe("metadata in the profile and template forms", () => {
 
   test("saving a new profile sends its own metadata and what it gives in its node metadata", async () => {
     // GIVEN
-    const component = await render(<NodeForm schema={profileSchema} />);
+    const component = await render(<ObjectForm kind="ProfileTestDevice" />);
     await component.getByLabelText("Profile Name").fill("edge-profile");
     await ownChipOf(component).click();
     await pickOwner(component, "Architecture");
@@ -382,7 +504,7 @@ describe("metadata in the profile and template forms", () => {
 
   test("saving a new profile that gives nothing sends no node metadata", async () => {
     // GIVEN
-    const component = await render(<NodeForm schema={profileSchema} />);
+    const component = await render(<ObjectForm kind="ProfileTestDevice" />);
     await component.getByLabelText("Profile Name").fill("edge-profile");
 
     // WHEN
@@ -396,55 +518,49 @@ describe("metadata in the profile and template forms", () => {
       );
   });
 
-  test("saving an edited template gives the starting and changed metadata it gives to the caller", async () => {
+  test("saving an edited profile sends only what it gives that changed, in its node metadata", async () => {
     // GIVEN
-    const onSubmit = vi.fn();
-    const component = await render(
-      <NodeForm
-        schema={templateSchema}
-        currentObject={{
-          template_name: generateNodeAttributeWithMetadata({ value: "edge-template" }),
-        }}
-        currentObjectLineage={{ ownership: null, sources: NO_SOURCE }}
-        currentTargetLineage={{
-          object: { ownership: { status: "not-set" }, sources: NO_SOURCE },
-          fields: {},
-        }}
-        isUpdate
-        onSubmit={onSubmit}
-      />
-    );
+    vi.mocked(getObjectForEditing).mockResolvedValue(editedProfile({}));
+    const component = await renderProfileEditForm();
     await targetChipOf(component).click();
     await pickOwner(component, "No owner");
+    await targetChipOf(component).click();
+    await descriptionChipOf(component).click();
+    await pickSource(component, "CRM Synchronization");
 
     // WHEN
     await component.getByRole("button", { name: "Save" }).click();
 
     // THEN
     await expect
-      .poll(() => onSubmit)
+      .poll(() => updateObject)
       .toHaveBeenCalledWith(
         expect.objectContaining({
-          targetMetadata: {
-            initial: { owners: { status: "not-set" }, sources: NO_SOURCE },
-            submitted: { owners: { status: "no-owner" }, sources: NO_SOURCE },
+          objectKind: "ProfileTestDevice",
+          data: {
+            id: "profile-1",
+            node_metadata: {
+              target_owners: [],
+              target_field_sources: [{ field: "description", sources: [{ id: "account-crm" }] }],
+            },
           },
         })
       );
   });
 
-  test("saving an edited template gives the caller the name it started from, so an unchanged name is not sent", async () => {
+  test("saving an edited template does not send its unchanged name", async () => {
     // GIVEN
-    const onSubmit = vi.fn();
+    vi.mocked(getObjectForEditing).mockResolvedValue({
+      ...editedProfile({}),
+      objectDetails: {
+        id: "template-1",
+        display_label: "edge-template",
+        __typename: "TemplateTestDevice",
+        template_name: generateNodeAttributeWithMetadata({ value: "edge-template" }),
+      },
+    });
     const component = await render(
-      <NodeForm
-        schema={templateSchema}
-        currentObject={{
-          template_name: generateNodeAttributeWithMetadata({ value: "edge-template" }),
-        }}
-        isUpdate
-        onSubmit={onSubmit}
-      />
+      <ObjectEdit objectKind="TemplateTestDevice" objectId="template-1" closeDrawer={vi.fn()} />
     );
     await component.getByRole("textbox", { name: "Description" }).fill("Edge router");
 
@@ -453,12 +569,11 @@ describe("metadata in the profile and template forms", () => {
 
     // THEN
     await expect
-      .poll(() => onSubmit)
+      .poll(() => updateObject)
       .toHaveBeenCalledWith(
         expect.objectContaining({
-          initialValues: expect.objectContaining({
-            template_name: expect.objectContaining({ value: "edge-template" }),
-          }),
+          objectKind: "TemplateTestDevice",
+          data: { id: "template-1", description: { value: "Edge router" } },
         })
       );
   });
