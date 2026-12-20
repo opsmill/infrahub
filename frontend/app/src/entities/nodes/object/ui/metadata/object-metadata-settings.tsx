@@ -1,30 +1,38 @@
 import { FormFieldLabelLine } from "@/shared/components/form/form-field-label-line";
+import type { MetadataChoices } from "@/shared/components/form/type";
 
 import type { Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
 import { MetadataDisclosure } from "@/entities/nodes/object/ui/metadata/metadata-disclosure";
 import { useObjectMetadata } from "@/entities/nodes/object/ui/metadata/use-metadata";
 
 interface ObjectMetadataSettingsProps {
+  name: string;
+  testId: string;
   label: string;
   ownership: Ownership | null;
+  metadataChoices: MetadataChoices;
   disabledReason?: string;
 }
 
 export function ObjectMetadataSettings({
+  name,
+  testId,
   label,
   ownership,
+  metadataChoices,
   disabledReason,
 }: ObjectMetadataSettingsProps) {
-  const { metadata, setMetadata, changes } = useObjectMetadata();
+  const { metadata, setMetadata, changes } = useObjectMetadata(name);
 
   return (
     <MetadataDisclosure
-      testId="object-metadata"
+      testId={testId}
       label={label}
       metadata={metadata}
       onMetadataChange={setMetadata}
       changes={changes}
       ownership={ownership}
+      metadataChoices={metadataChoices}
       disabledReason={disabledReason}
     >
       <FormFieldLabelLine

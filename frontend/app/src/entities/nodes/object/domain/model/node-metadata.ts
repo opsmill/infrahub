@@ -33,3 +33,8 @@ export interface DataLineage {
 }
 
 export interface NodeMetadata extends NodeMetadataDates, DataLineage {}
+
+export interface TargetLineage {
+  object: DataLineage;
+  fields: Record<string, DataLineage>;
+}

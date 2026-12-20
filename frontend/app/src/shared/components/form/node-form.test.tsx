@@ -133,17 +133,6 @@ describe("NodeForm - metadata of each field", () => {
       .toHaveAccessibleDescription("Description: 1 owner");
   });
 
-  it("offers no owners and sources in a profile form", async () => {
-    // WHEN
-    const component = await render(
-      <NodeForm schema={deviceSchema({ kind: "ProfileTestDevice", namespace: "Profile" })} />
-    );
-
-    // THEN
-    await expect.element(component.getByRole("textbox", { name: "Description" })).toBeVisible();
-    await expect.element(component.getByTestId(METADATA_CHIP)).not.toBeInTheDocument();
-  });
-
   it("offers no owners and sources in a bulk edit form", async () => {
     // WHEN
     const component = await render(<NodeForm schema={deviceSchema()} isBulkUpdate />);

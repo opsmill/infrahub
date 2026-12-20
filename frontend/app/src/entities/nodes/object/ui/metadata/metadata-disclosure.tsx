@@ -5,7 +5,7 @@ import {
 } from "react-aria-components";
 
 import { FormFieldLabelEndProvider } from "@/shared/components/form/form-field-label-end";
-import type { FormMetadataValue } from "@/shared/components/form/type";
+import type { FormMetadataValue, MetadataChoices } from "@/shared/components/form/type";
 import { classNames } from "@/shared/utils/common";
 
 import type { Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
@@ -23,6 +23,7 @@ interface MetadataDisclosureProps {
   onMetadataChange: (metadata: FormMetadataValue) => void;
   changes: MetadataChanges;
   ownership: Ownership | null;
+  metadataChoices: MetadataChoices;
   disabledReason?: string;
   children: React.ReactNode;
 }
@@ -34,6 +35,7 @@ export function MetadataDisclosure({
   onMetadataChange,
   changes,
   ownership,
+  metadataChoices,
   disabledReason,
   children,
 }: MetadataDisclosureProps) {
@@ -65,6 +67,7 @@ export function MetadataDisclosure({
               descriptionId={descriptionId}
               metadata={metadata}
               ownership={ownership}
+              ownerChoices={metadataChoices.owners}
               changes={changes}
               disabledReason={disabledReason}
             />
@@ -77,13 +80,19 @@ export function MetadataDisclosure({
           label={label}
           metadata={metadata}
           ownership={ownership}
+          ownerChoices={metadataChoices.owners}
           changes={changes}
           disabledReason={disabledReason}
         />
         <AriaDisclosurePanel className="disclosure-panel-motion -mx-2 -mb-1 px-2 pb-1">
           {hasExpanded && metadata && (
             <div className="mt-2 border-border border-t pt-1.5">
-              <MetadataFields variant="row" value={metadata} onChange={onMetadataChange} />
+              <MetadataFields
+                variant="row"
+                value={metadata}
+                onChange={onMetadataChange}
+                metadataChoices={metadataChoices}
+              />
             </div>
           )}
         </AriaDisclosurePanel>

@@ -14,7 +14,10 @@ import { sortByOrderWeight } from "@/shared/utils/common";
 
 import type { AttributeType } from "@/entities/nodes/getObjectItemDisplayValue";
 import type { NodeFieldsWithMetadata, NodeObject } from "@/entities/nodes/object/domain/model/node";
-import type { DataLineage } from "@/entities/nodes/object/domain/model/node-metadata";
+import type {
+  DataLineage,
+  TargetLineage,
+} from "@/entities/nodes/object/domain/model/node-metadata";
 import type { NumberPool } from "@/entities/resource-manager/domain/model/number-pool";
 import { FROM_RESOURCE_POOL_SUFFIX } from "@/entities/resource-manager/domain/model/pool";
 import type {
@@ -22,6 +25,8 @@ import type {
   ModelSchema,
   RelationshipSchema,
 } from "@/entities/schema/domain/model/schema";
+import { isFieldSetOnObjects } from "@/entities/schema/domain/rules/is-field-set-on-objects";
+import { isProfileOrTemplateSchema } from "@/entities/schema/domain/rules/is-profile-or-template-schema";
 import { isRelationshipSchema } from "@/entities/schema/domain/rules/is-relationship-schema";
 
 interface GetFormFieldsFromSchema extends FormContextType {
@@ -35,6 +40,12 @@ interface GetFormFieldsFromSchema extends FormContextType {
   isUpdate?: boolean;
   isBulkUpdate?: boolean;
   withMetadata?: boolean;
+  target?: FormTarget;
+}
+
+interface FormTarget {
+  schema: ModelSchema | null;
+  lineage: TargetLineage | null | undefined;
 }
 
 export const getFormFieldsFromSchema = ({
@@ -48,6 +59,7 @@ export const getFormFieldsFromSchema = ({
   isUpdate,
   isBulkUpdate,
   withMetadata = false,
+  target,
   parentSchema,
   parentData,
 }: GetFormFieldsFromSchema): Array<DynamicFieldProps> => {
@@ -135,25 +147,46 @@ export const getFormFieldsFromSchema = ({
 
   if (!withMetadata) return fields;
 
-  return fields.map((field) => withFieldMetadata({ field, initialObject }));
+  return fields.map((field) => {
+    if (!isProfileOrTemplateSchema(schema)) {
+      return withFieldMetadata({
+        field,
+        lineage: getFieldLineage({ initialObject, fieldName: field.name }),
+      });
+    }
+
+    const objectSchema = target?.schema;
+    if (!objectSchema || !isFieldSetOnObjects({ schema, objectSchema, fieldName: field.name })) {
+      return field;
+    }
+
+    return withFieldMetadata({ field, lineage: target?.lineage?.fields[field.name] });
+  });
 };
+
+interface GetFieldLineageParams {
+  initialObject?: NodeFieldsWithMetadata;
+  fieldName: string;
+}
+
+function getFieldLineage({ initialObject, fieldName }: GetFieldLineageParams) {
+  const fieldData = initialObject?.[fieldName];
+  return isDataLineage(fieldData) ? fieldData : undefined;
+}
 
 interface WithFieldMetadataParams {
   field: DynamicFieldProps;
-  initialObject?: NodeFieldsWithMetadata;
+  lineage: DataLineage | undefined;
 }
 
-function withFieldMetadata({ field, initialObject }: WithFieldMetadataParams): DynamicFieldProps {
-  const fieldData = initialObject?.[field.name];
-  const lineage = isDataLineage(fieldData) ? fieldData : undefined;
-
+function withFieldMetadata({ field, lineage }: WithFieldMetadataParams): DynamicFieldProps {
   return {
     ...field,
     defaultValue: {
       ...(field.defaultValue ?? DEFAULT_FORM_FIELD_VALUE),
       metadata: getMetadataDefaultValue(lineage),
     },
-    ownership: lineage?.ownership ?? null,
+    metadataSettings: { ownership: lineage?.ownership ?? null },
   } as DynamicFieldProps;
 }
 

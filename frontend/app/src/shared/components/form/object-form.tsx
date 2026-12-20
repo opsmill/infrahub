@@ -62,6 +62,7 @@ export interface ObjectFormProps extends Omit<DynamicFormProps, "fields" | "onSu
   onSuccess?: NodeFormProps["onSuccess"];
   currentObject?: NodeFieldsWithMetadata;
   currentObjectLineage?: NodeFormProps["currentObjectLineage"];
+  currentTargetLineage?: NodeFormProps["currentTargetLineage"];
   objectTemplate?: NodeObject | null;
   currentProfiles?: ProfileData[];
   isUpdate?: boolean;

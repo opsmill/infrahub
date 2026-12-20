@@ -121,6 +121,19 @@ export interface FormMetadataValue {
   sources: MetadataNodes;
 }
 
+type OwnerChoiceId = Exclude<FormOwnersValue["status"], "has-owners">;
+
+export interface OwnerChoices {
+  labels: Record<OwnerChoiceId, string>;
+  offered: OwnerChoiceId[];
+  notSetDescription: string;
+}
+
+export interface MetadataChoices {
+  owners: OwnerChoices;
+  acceptsProfileSources: boolean;
+}
+
 export interface FormMetadataChange {
   initial: FormMetadataValue;
   submitted: FormMetadataValue;
@@ -129,6 +142,7 @@ export interface FormMetadataChange {
 export interface FormObjectMetadata {
   label: string;
   ownership: Ownership | null;
+  metadataChoices: MetadataChoices;
   startingValue: FormMetadataValue;
 }
 
@@ -286,12 +300,12 @@ export interface DynamicRelationshipFieldProps
   filterQuery?: Record<string, string | number | boolean | string[]>;
 }
 
-interface FieldOwnership {
-  ownership?: Ownership | null;
+interface FieldMetadataSettingsProps {
+  metadataSettings?: { ownership: Ownership | null };
 }
 
 export type DynamicFieldProps = (DynamicAttributeFieldProps | DynamicRelationshipFieldProps) &
-  FieldOwnership;
+  FieldMetadataSettingsProps;
 
 export const isFormFieldValueFromPool = (
   fieldData: FormFieldValue

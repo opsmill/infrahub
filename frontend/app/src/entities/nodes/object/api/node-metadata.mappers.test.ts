@@ -8,7 +8,7 @@ import type {
   NodeMetadataResponse,
   OwnershipResponse,
 } from "./get-node-metadata-from-api";
-import { mapToNodeMetadata } from "./node-metadata.mappers";
+import { mapToNodeMetadata, toTargetLineage } from "./node-metadata.mappers";
 
 const response = (
   ownership: OwnershipResponse | null,
@@ -29,6 +29,11 @@ const DEVICE = generateMetadataNode({
 });
 const NETOPS = generateMetadataNode({ id: "group-netops", display_label: "NetOps" });
 const SECURITY = generateMetadataNode({ id: "group-security", display_label: "Security" });
+const PROFILE = generateMetadataNode({
+  id: "profile-1",
+  display_label: "edge-profile",
+  kind: "ProfileInfraDevice",
+});
 
 describe("mapToNodeMetadata", () => {
   it("tells a node that nothing gives owners to", () => {
@@ -258,6 +263,82 @@ describe("mapToNodeMetadata", () => {
       updated_by: null,
       ownership: null,
       sources: { nodes: [], deletedIds: [] },
+    });
+  });
+});
+
+describe("toTargetLineage", () => {
+  it("joins the owners and the sources that a profile gives to each field", () => {
+    // GIVEN
+    const nodeMetadata = {
+      target_ownership: { origin: OwnerOrigin.SELF, origin_node: PROFILE, owners: [NETOPS] },
+      target_sources: [SECURITY],
+      target_field_ownership: [
+        { field: "description", ownership: { origin: null, origin_node: null, owners: [] } },
+        {
+          field: "status",
+          ownership: { origin: OwnerOrigin.SELF, origin_node: PROFILE, owners: [] },
+        },
+      ],
+      target_field_sources: [
+        { field: "description", sources: [SECURITY] },
+        { field: "status", sources: [] },
+      ],
+    };
+
+    // WHEN
+    const lineage = toTargetLineage(nodeMetadata);
+
+    // THEN
+    expect(lineage).toEqual({
+      object: {
+        ownership: {
+          status: "has-owners",
+          origin: { from: "self" },
+          owners: {
+            nodes: [
+              {
+                id: "group-netops",
+                display_label: "NetOps",
+                hfid: null,
+                __typename: "CoreAccountGroup",
+              },
+            ],
+            deletedIds: [],
+          },
+        },
+        sources: {
+          nodes: [
+            {
+              id: "group-security",
+              display_label: "Security",
+              hfid: null,
+              __typename: "CoreAccountGroup",
+            },
+          ],
+          deletedIds: [],
+        },
+      },
+      fields: {
+        description: {
+          ownership: { status: "not-set" },
+          sources: {
+            nodes: [
+              {
+                id: "group-security",
+                display_label: "Security",
+                hfid: null,
+                __typename: "CoreAccountGroup",
+              },
+            ],
+            deletedIds: [],
+          },
+        },
+        status: {
+          ownership: { status: "no-owner", origin: { from: "self" } },
+          sources: { nodes: [], deletedIds: [] },
+        },
+      },
     });
   });
 });

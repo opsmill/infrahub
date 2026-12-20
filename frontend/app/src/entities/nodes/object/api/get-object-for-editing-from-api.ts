@@ -1,12 +1,17 @@
 import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 
 import { graphql, graphqlClient } from "@/shared/api/graphql/client";
-import { dataLineageFragment, nodeCoreFragment } from "@/shared/api/graphql/fragments";
+import {
+  dataLineageFragment,
+  nodeCoreFragment,
+  targetLineageFragment,
+} from "@/shared/api/graphql/fragments";
 import { addAttributesToRequest, addRelationshipsToRequest } from "@/shared/api/graphql/utils";
 import type { ContextParams } from "@/shared/api/types";
 import { getRelationshipsForForm } from "@/shared/components/form/utils/getRelationshipsForForm";
 
 import type { NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
+import { isProfileOrTemplateSchema } from "@/entities/schema/domain/rules/is-profile-or-template-schema";
 import { isTemplateSchema } from "@/entities/schema/domain/rules/is-template-schema";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 
@@ -73,6 +78,7 @@ export async function getObjectForEditingFromApi({
           node_metadata: {
             permissions: { fields: { field: true, update: true } },
             ...dataLineageFragment,
+            ...(isProfileOrTemplateSchema(schema) && targetLineageFragment),
           },
         },
       },

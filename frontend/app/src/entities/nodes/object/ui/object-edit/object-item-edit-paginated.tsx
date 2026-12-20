@@ -73,6 +73,7 @@ function ObjectEditForm({
     submittedValues,
     initialValues,
     objectMetadata,
+    targetMetadata,
     profiles,
   }) => {
     const updatedObject = getUpdateObjectPayload({
@@ -80,6 +81,7 @@ function ObjectEditForm({
       initialValues,
       submittedValues,
       objectMetadata,
+      targetMetadata,
     });
     const isObjectUpdated = Object.keys(updatedObject).length > 0;
 
@@ -121,6 +123,7 @@ function ObjectEditForm({
       kind={objectKind}
       currentObject={objectDetailsData}
       currentObjectLineage={data.objectLineage}
+      currentTargetLineage={data.targetLineage}
       currentProfiles={objectProfiles}
       isUpdate
     />
