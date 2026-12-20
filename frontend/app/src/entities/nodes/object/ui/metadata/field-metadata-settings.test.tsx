@@ -272,7 +272,7 @@ describe("FieldMetadataSettings in the object form", () => {
     // THEN
     await expect
       .element(component.getByRole("tooltip"))
-      .toHaveTextContent("OwnersOperationsFrom core-router-profileSourcesNone");
+      .toHaveTextContent("OwnersFrom core-router-profileOperationsSourcesNone");
   });
 
   test("the tooltip shows None for a field set to no owner", async () => {

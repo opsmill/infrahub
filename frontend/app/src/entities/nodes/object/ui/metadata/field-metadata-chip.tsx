@@ -228,10 +228,10 @@ function OwnersTooltipValue({ owners, ownership }: OwnersTooltipValueProps) {
 
   return (
     <>
-      {ownership.status === "has-owners" ? <NodesValue nodes={ownership.owners} /> : "None"}
       <Muted>
         <InheritedFrom origin={ownership.origin} />
       </Muted>
+      {ownership.status === "has-owners" ? <NodesValue nodes={ownership.owners} /> : "None"}
     </>
   );
 }
