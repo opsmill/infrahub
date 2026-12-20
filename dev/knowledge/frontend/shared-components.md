@@ -116,8 +116,11 @@ The `tab` argument on each helper is a string-literal union (e.g. `BranchDetails
 ### Diff rows
 
 Use `DiffFieldRow` in `entities/diff/ui/node-diff/` for attributes and single-peer relationships.
-Use `MetadataRows` in the same folder for owner and source changes on objects, fields and peers.
-It renders both sides of each change, its discussions and any conflict.
+Use `MetadataRows` in the same folder for owner and source changes on fields and peers.
+Use `MetadataGroupRow` for the object's own changes and for a field whose only change is its owners
+or sources: it shows them under a titled row.
+Each change shows the columns that exist for the object, its conflict and, in a proposed change,
+its discussions.
 
 ### Object field metadata
 
