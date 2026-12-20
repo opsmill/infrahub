@@ -209,6 +209,7 @@ async def _tag_description(db: InfrahubDatabase, branch: Branch, tag: Node) -> s
     return stored.description.value
 
 
+@pytest.mark.usefixtures("community_change_check")
 async def test_community_refuses_to_save_a_permission_with_an_enterprise_value(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -241,6 +242,7 @@ async def test_community_refuses_to_save_a_permission_with_an_enterprise_value(
     assert await NodeManager.count(db=db, schema=InfrahubKind.GLOBALPERMISSION, branch=default_branch) == 0
 
 
+@pytest.mark.usefixtures("community_change_check")
 async def test_save_check_reads_the_values_that_the_node_holds(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -289,6 +291,7 @@ async def test_save_check_reads_the_values_that_the_node_holds(
     assert sorted(permission.name.value for permission in object_permissions) == ["Device", "Tag"]
 
 
+@pytest.mark.usefixtures("community_change_check")
 async def test_stored_enterprise_value_gives_no_right(
     db: InfrahubDatabase,
     client: TestClient,

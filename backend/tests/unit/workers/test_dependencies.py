@@ -97,10 +97,10 @@ def test_client_requires_the_internal_address(internal_address: str | None, monk
 def test_process_has_one_community_change_check(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("infrahub.workers.dependencies._singletons", {})
 
-    change_check = get_change_check()
+    change_check = build_change_check()
 
     assert type(change_check) is ChangeCheckCommunity
-    assert get_change_check() is change_check
+    assert build_change_check() is change_check
 
 
 def test_change_check_comes_from_the_override_of_its_builder(

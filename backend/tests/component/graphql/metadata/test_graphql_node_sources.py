@@ -755,6 +755,7 @@ class TestNodeSourcesPermissions:
             group_owner(group_id=group.id, name="dc-emea")
         ]
 
+    @pytest.mark.usefixtures("community_change_check")
     async def test_user_with_update_permission_changes_owners_and_sources_and_the_event_records_old_and_new_sources(
         self,
         db: InfrahubDatabase,

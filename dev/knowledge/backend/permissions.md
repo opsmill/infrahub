@@ -228,6 +228,8 @@ refusals = await ChangeCheckCommunity().check(db=db, branch=branch, permissions=
 - A test replaces the check with `override_dependency(build_change_check, ...)`
   (`backend/tests/helpers/dependency_override.py`). `RecordingChangeCheck`
   (`backend/tests/component/permissions/change_check/conftest.py`) records the calls and refuses chosen items.
+- A test that asserts the rules of the Community check uses the `community_change_check` fixture
+  (`backend/tests/conftest.py`), so that it also passes in a process that replaces the check.
 
 ### Community Implementation
 
