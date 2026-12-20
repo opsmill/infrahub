@@ -38,7 +38,7 @@ class CurrentSchemaReader(Protocol):
 
 
 class MergeRegistrySchemaReader:
-    """The merge refreshes the registry before taking the diff lock."""
+    """Return the schema that the registry holds for a branch, without reloading it."""
 
     def __init__(self, schema_source: MergeSchemaSource) -> None:
         self.schema_source = schema_source

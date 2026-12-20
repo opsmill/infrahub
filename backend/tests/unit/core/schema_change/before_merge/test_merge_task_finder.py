@@ -12,7 +12,7 @@ from .helpers import RecordingFlowRuns
 
 
 @pytest.mark.parametrize("found", [True, False])
-async def test_finds_only_running_merges_tagged_with_the_source_branch(found: bool) -> None:
+async def test_finds_running_or_cancelling_merges_tagged_with_the_source_branch(found: bool) -> None:
     run = FlowRun(flow_id=uuid4(), name="merge")
     client = RecordingFlowRuns(runs=[run] if found else [])
     finder = PrefectBranchMergeTaskFinder(client=client, filter_builder=FlowRunFilterBuilder())
@@ -27,6 +27,6 @@ async def test_finds_only_running_merges_tagged_with_the_source_branch(found: bo
     assert runs is not None
     assert runs.state is not None
     assert runs.state.type is not None
-    assert runs.state.type.any_ == [StateType.RUNNING]
+    assert runs.state.type.any_ == [StateType.RUNNING, StateType.CANCELLING]
     assert runs.tags is not None
     assert runs.tags.all_ == ["infrahub.app", "infrahub.app/branch/feature"]

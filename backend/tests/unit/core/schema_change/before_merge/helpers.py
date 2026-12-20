@@ -199,6 +199,7 @@ class RequestRecorder:
         self.merge_task_id = merge_task_id
         self.concurrent_result = concurrent_result
         self.set_task_error: Exception | None = None
+        self.fail_error: Exception | None = None
         self.writes: list[tuple[str, ...]] = []
         self.merge_branches: list[str] = []
 
@@ -231,6 +232,8 @@ class RequestRecorder:
 
     async def fail(self, *, impact_id: str, error: str) -> bool:
         self.writes.append(("fail", impact_id, error))
+        if self.fail_error is not None:
+            raise self.fail_error
         return True
 
 

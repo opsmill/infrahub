@@ -313,6 +313,8 @@ class SchemaChangeImpact:
         holds_calculation = (
             self.branched_from is not None
             or self.schema_hash is not None
+            or self.default_branch_schema_hash is not None
+            or self.staged_schema_change_id is not None
             or bool(self.invalid_operations)
             or self.schema_error is not None
         )
@@ -320,7 +322,8 @@ class SchemaChangeImpact:
             case SchemaChangeImpactStatus.RUNNING:
                 if holds_calculation or self.error is not None:
                     raise ValueError(
-                        "A running impact holds no branched_from, schema hash, invalid operations, schema error or error"
+                        "A running impact holds no branched_from, schema hash, default branch schema hash, "
+                        "staged schema change ID, invalid operations, schema error or error"
                     )
             case SchemaChangeImpactStatus.DONE:
                 if self.branched_from is None or self.schema_hash is None:
@@ -332,7 +335,8 @@ class SchemaChangeImpact:
                     raise ValueError("A failed impact holds an error")
                 if holds_calculation:
                     raise ValueError(
-                        "A failed impact holds no branched_from, schema hash, invalid operations or schema error"
+                        "A failed impact holds no branched_from, schema hash, default branch schema hash, "
+                        "staged schema change ID, invalid operations or schema error"
                     )
             case _:
                 assert_never(self.status)
