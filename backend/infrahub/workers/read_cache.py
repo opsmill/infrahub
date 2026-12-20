@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Hashable
 from typing import TYPE_CHECKING
 
 from cachetools.keys import hashkey
@@ -8,7 +9,7 @@ from pydantic import BaseModel
 
 if TYPE_CHECKING:
     from asyncio import Future
-    from collections.abc import Awaitable, Callable, Hashable
+    from collections.abc import Awaitable, Callable
 
 
 class ModelReadCache[KeyT: Hashable, ModelT: BaseModel]:
