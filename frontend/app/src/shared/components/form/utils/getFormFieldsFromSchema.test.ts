@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  FROM_RESOURCE_POOL_SUFFIX,
   RELATIONSHIP_BULK_ADD_PREFIX,
   RELATIONSHIP_BULK_REMOVE_PREFIX,
 } from "@/shared/components/form/constants";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
 
 import type { NodeCore, NodeFieldsWithMetadata } from "@/entities/nodes/object/domain/model/node";
+import { FROM_RESOURCE_POOL_SUFFIX } from "@/entities/resource-manager/domain/model/pool";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 

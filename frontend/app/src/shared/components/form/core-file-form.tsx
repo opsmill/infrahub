@@ -16,7 +16,7 @@ import {
 import { isRequired } from "@/shared/components/form/utils/validation";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
-import { Form, FormActions, FormSubmit } from "@/shared/components/ui/form";
+import { Form, FormActions, FormSubmit, type FormSubmitContext } from "@/shared/components/ui/form";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import type {
@@ -102,7 +102,7 @@ export function CoreFileForm({
     fields.map((field) => [field.name, field.defaultValue])
   );
 
-  async function onSubmit(formData: CoreFileFormData) {
+  async function onSubmit(submittedValues: CoreFileFormData, { initialValues }: FormSubmitContext) {
     if (!isUpdate && !selectedFile) return;
 
     const mutationParams = {
@@ -113,9 +113,12 @@ export function CoreFileForm({
 
     try {
       if (isUpdate) {
-        const updatedData: Record<string, unknown> = getUpdateObjectPayload({ fields, formData });
+        const updatedData: Record<string, unknown> = getUpdateObjectPayload({
+          objectSchema: schema,
+          initialValues,
+          submittedValues,
+        });
 
-        // Check if there are actual changes to submit
         const hasDataChanges = Object.keys(updatedData).length > 0;
         const hasFileChange = selectedFile !== null;
 
@@ -144,8 +147,9 @@ export function CoreFileForm({
         );
       } else {
         const newObject = getCreateObjectPayload({
-          fields,
-          formData,
+          objectSchema: schema,
+          initialValues,
+          submittedValues,
           objectTemplateId: objectTemplate?.id,
         });
 
@@ -162,7 +166,6 @@ export function CoreFileForm({
         );
       }
     } catch (error) {
-      console.error("An error occurred during file operation: ", error);
       toast(
         <Alert
           type={ALERT_TYPES.ERROR}
@@ -170,11 +173,16 @@ export function CoreFileForm({
         />,
         { toastId: "alert-error-file-operation" }
       );
+      throw error;
     }
   }
 
   return (
-    <Form onSubmit={onSubmit} defaultValues={formDefaultValues} className={className}>
+    <Form<CoreFileFormData>
+      onSubmit={onSubmit}
+      defaultValues={formDefaultValues}
+      className={className}
+    >
       <FileField
         name="file"
         label="File"

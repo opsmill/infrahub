@@ -44,18 +44,23 @@ const RepositoryForm = ({
 
   const tagsFieldProps = fields.find(({ name }) => name === "tags");
 
+  const initialValues = Object.fromEntries(
+    fields.map(({ name, defaultValue }) => [name, defaultValue])
+  );
+
   return (
     <Form
       className="bg-background p-2"
-      onSubmit={async (formData) => {
-        if (onSubmit) return onSubmit({ formData, fields });
+      onSubmit={async (submittedValues) => {
+        if (onSubmit) return onSubmit({ submittedValues, initialValues });
 
         await createObject.mutateAsync(
           {
             objectKind: schema.kind as string,
             data: getCreateObjectPayload({
-              fields,
-              formData,
+              objectSchema: schema,
+              initialValues,
+              submittedValues,
               objectTemplateId: props.objectTemplate?.id,
             }),
           },

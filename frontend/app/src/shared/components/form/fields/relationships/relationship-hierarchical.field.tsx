@@ -7,7 +7,7 @@ import type {
   PoolValue,
 } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { updateRelationshipFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
@@ -70,9 +70,10 @@ export default function RelationshipHierarchicalField({
 
         const { peer } = relationship;
 
-        const onChange = (newValue: NodeCore | NodeCore[] | PoolValue | null) => {
-          field.onChange(updateRelationshipFieldValue(newValue, defaultValue));
-        };
+        const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
+        const onChange = (nodes: NodeCore | NodeCore[] | null) =>
+          field.onChange(fieldValue.fromUser(nodes));
+        const onPoolChange = (pool: PoolValue) => field.onChange(fieldValue.fromPool(pool));
 
         return (
           <PoolBackedField
@@ -87,7 +88,7 @@ export default function RelationshipHierarchicalField({
             pool={poolForCardinality}
             valueTabLabel="Object"
             disabled={disabled}
-            onPoolChange={onChange}
+            onPoolChange={onPoolChange}
           >
             <FormInput>
               {relationship.cardinality === "many" ? (

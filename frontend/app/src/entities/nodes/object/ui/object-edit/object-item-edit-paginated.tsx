@@ -69,8 +69,16 @@ function ObjectEditForm({
   const objectDetailsData = data.objectDetails;
   const objectProfiles = data.profiles;
 
-  const onSubmit: ObjectFormProps["onSubmit"] = async ({ fields, formData, profiles }) => {
-    const updatedObject = getUpdateObjectPayload({ fields, formData });
+  const onSubmit: ObjectFormProps["onSubmit"] = async ({
+    submittedValues,
+    initialValues,
+    profiles,
+  }) => {
+    const updatedObject = getUpdateObjectPayload({
+      objectSchema: schema,
+      initialValues,
+      submittedValues,
+    });
     const isObjectUpdated = Object.keys(updatedObject).length > 0;
 
     const areProfilesUpdated = !!profiles && !areObjectArraysEqualById(profiles, objectProfiles);

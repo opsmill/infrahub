@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { FROM_RESOURCE_POOL_SUFFIX } from "@/shared/components/form/constants";
-
+import { FROM_RESOURCE_POOL_SUFFIX } from "@/entities/resource-manager/domain/model/pool";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 
 import {

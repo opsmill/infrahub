@@ -3,7 +3,7 @@ import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import { LabelFormField, ResetAction } from "@/shared/components/form/fields/common";
 import type { FormAttributeValue, FormFieldProps } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 
 const JsonField = ({
@@ -26,6 +26,7 @@ const JsonField = ({
       defaultValue={defaultValue}
       shouldUnregister={shouldUnregister}
       render={({ field }) => {
+        const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
         const fieldData: FormAttributeValue = field.value;
 
         return (
@@ -44,16 +45,16 @@ const JsonField = ({
                 value={fieldData?.value as string | undefined}
                 onChange={(value) => {
                   if (!value || value === "") {
-                    field.onChange(updateFormFieldValue(null, defaultValue));
+                    field.onChange(fieldValue.fromUser(null));
                   }
 
                   try {
                     // Store the value as JSON
                     const newValue = JSON.parse(value);
-                    field.onChange(updateFormFieldValue(newValue, defaultValue));
+                    field.onChange(fieldValue.fromUser(newValue));
                   } catch (error) {
                     console.error(error);
-                    field.onChange(updateFormFieldValue(value, defaultValue));
+                    field.onChange(fieldValue.fromUser(value));
                   }
                 }}
                 {...props}

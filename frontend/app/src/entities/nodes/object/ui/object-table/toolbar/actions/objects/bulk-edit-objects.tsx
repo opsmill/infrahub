@@ -52,8 +52,12 @@ export function BulkEditObjects({ selectedRows }: BulkEditObjectsProps) {
             isBulkUpdate
             className="p-4"
             schema={selectedSchema}
-            onSubmit={({ fields, formData }) => {
-              const updatedObject = getUpdateObjectPayload({ fields, formData });
+            onSubmit={({ submittedValues, initialValues }) => {
+              const updatedObject = getUpdateObjectPayload({
+                objectSchema: selectedSchema,
+                initialValues,
+                submittedValues,
+              });
               const isObjectUpdated = Object.keys(updatedObject).length > 0;
               if (isObjectUpdated) {
                 setPayload(updatedObject);

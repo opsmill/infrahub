@@ -2,7 +2,7 @@ import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import { LabelFormField, ResetAction } from "@/shared/components/form/fields/common";
 import type { DynamicDropdownFieldProps, FormAttributeValue } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 import { Dropdown, type DropdownProps } from "@/shared/components/inputs/dropdown";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 
@@ -31,6 +31,7 @@ const DropdownField = ({
       defaultValue={defaultValue}
       shouldUnregister={shouldUnregister}
       render={({ field }) => {
+        const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
         const fieldData: FormAttributeValue = field.value;
 
         return (
@@ -51,7 +52,7 @@ const DropdownField = ({
                 items={items}
                 value={fieldData?.value as string | null}
                 onChange={(newValue) => {
-                  field.onChange(updateFormFieldValue(newValue, defaultValue));
+                  field.onChange(fieldValue.fromUser(newValue));
                 }}
               />
             </FormInput>

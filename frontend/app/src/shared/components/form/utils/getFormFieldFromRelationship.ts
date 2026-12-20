@@ -1,4 +1,3 @@
-import { FROM_RESOURCE_POOL_SUFFIX } from "@/shared/components/form/constants";
 import type { ProfileData } from "@/shared/components/form/object-form";
 import type {
   DynamicRelationshipFieldProps,
@@ -15,6 +14,7 @@ import type {
   NodeRelationship,
   NodeRelationshipWithMetadata,
 } from "@/entities/nodes/object/domain/model/node";
+import { getTemplatePoolRelationshipName } from "@/entities/nodes/object/domain/rules/get-template-pool-relationship-name";
 import { canEditField } from "@/entities/permission/domain/rules/can-edit-field";
 import { getPoolKindFromSchema } from "@/entities/resource-manager/domain/rules/get-pool-kind-from-schema";
 import type { ModelSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
@@ -83,8 +83,10 @@ export const getFormFieldFromRelationship = ({
 
   const poolKind = peerSchema ? getPoolKindFromSchema(peerSchema) : null;
 
-  const fromPoolName = `${relationshipSchema.name}${FROM_RESOURCE_POOL_SUFFIX}`;
-  const hasFromPoolRelationship = schema.relationships?.some((r) => r.name === fromPoolName);
+  const fromPoolRelationshipName = getTemplatePoolRelationshipName({
+    schema,
+    fieldName: relationshipSchema.name,
+  });
 
   return {
     type: type ?? "relationship",
@@ -95,7 +97,7 @@ export const getFormFieldFromRelationship = ({
         ? {
             kind: poolKind,
             defaultAllocatedObjectKind: peerSchema.kind as string,
-            fromPoolRelationshipName: hasFromPoolRelationship ? fromPoolName : undefined,
+            fromPoolRelationshipName,
           }
         : undefined,
     defaultValue: getRelationshipDefaultValue({

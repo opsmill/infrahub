@@ -9,8 +9,8 @@ import type {
   PoolValue,
 } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 import { getParentRelationship } from "@/shared/components/form/utils/getParentRelationship";
-import { updateRelationshipFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
 import { RelationshipInput } from "@/shared/components/inputs/relationship-one";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 
@@ -134,9 +134,9 @@ export const NodeRelationshipField = ({
 
           const { peer } = relationship;
 
-          const onChange = (newValue: Node | PoolValue | null) => {
-            field.onChange(updateRelationshipFieldValue(newValue, defaultValue));
-          };
+          const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
+          const onChange = (node: Node | null) => field.onChange(fieldValue.fromUser(node));
+          const onPoolChange = (pool: PoolValue) => field.onChange(fieldValue.fromPool(pool));
 
           return (
             <PoolBackedField
@@ -153,7 +153,7 @@ export const NodeRelationshipField = ({
               valueTabLabel="Object"
               disabled={props.disabled}
               untabbedClassName="relative"
-              onPoolChange={onChange}
+              onPoolChange={onPoolChange}
               onTabSwitch={() => setSelectedParent(null)}
             >
               <FormInput>

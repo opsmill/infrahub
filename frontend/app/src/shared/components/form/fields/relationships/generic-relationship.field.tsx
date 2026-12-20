@@ -11,8 +11,8 @@ import type {
   FormRelationshipValue,
   PoolValue,
 } from "@/shared/components/form/type";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 import { getParentRelationship } from "@/shared/components/form/utils/getParentRelationship";
-import { updateRelationshipFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
 import { RelationshipManyInput } from "@/shared/components/inputs/relationship-many";
 import { RelationshipInput } from "@/shared/components/inputs/relationship-one";
 import { Badge } from "@/shared/components/ui/badge";
@@ -206,7 +206,8 @@ export const GenericRelationshipField = ({
   const handleKindChange = (value: GenericOption | null) => {
     setSelectedGeneric(value);
     setSelectedParent(null);
-    form.setValue(name, DEFAULT_FORM_FIELD_VALUE, { shouldDirty: true });
+    const fieldValue = formFieldValueFactory({ currentValue: form.getValues(name) });
+    form.setValue(name, fieldValue.empty(), { shouldDirty: true });
   };
 
   return (
@@ -221,15 +222,11 @@ export const GenericRelationshipField = ({
           // empty value the pool controls expect rather than letting it reach them raw.
           const fieldData: FormRelationshipValue = field.value ?? DEFAULT_FORM_FIELD_VALUE;
 
-          const onChange = (newValue: Node | PoolValue | null) => {
-            field.onChange(updateRelationshipFieldValue(newValue, defaultValue));
-          };
-
-          const onNodesChange = (nodes: Array<NodeCore>) => {
-            field.onChange(
-              updateRelationshipFieldValue(nodes.length > 0 ? nodes : null, defaultValue)
-            );
-          };
+          const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
+          const onChange = (node: Node | null) => field.onChange(fieldValue.fromUser(node));
+          const onPoolChange = (pool: PoolValue) => field.onChange(fieldValue.fromPool(pool));
+          const onNodesChange = (nodes: Array<NodeCore>) =>
+            field.onChange(fieldValue.fromUser(nodes.length > 0 ? nodes : null));
 
           const renderObjectValue = () => {
             if (!selectedGeneric?.id) {
@@ -316,7 +313,7 @@ export const GenericRelationshipField = ({
               valueTabLabel="Object"
               disabled={props.disabled}
               untabbedClassName="rounded-md border border-border p-3"
-              onPoolChange={onChange}
+              onPoolChange={onPoolChange}
               onTabSwitch={() => setSelectedParent(null)}
             >
               {/* The kind picker is object-tab only: the pool list spans the generic's whole `used_by`, so a picked kind would contradict the chosen pool. */}

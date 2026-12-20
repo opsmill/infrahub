@@ -7,6 +7,7 @@ import { useCurrentFormContext } from "@/shared/components/form/utils/form-conte
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
 import { getCreateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
+import type { FormSubmitContext } from "@/shared/components/ui/form";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { IP_ADDRESS_GENERIC } from "@/entities/ipam/ip-addresses/domain/model/ip-address";
@@ -117,10 +118,14 @@ export function IpPoolForm({
     });
   })();
 
-  async function handleSubmit(data: Record<string, FormFieldValue>) {
+  async function handleSubmit(
+    submittedValues: Record<string, FormFieldValue>,
+    { initialValues }: FormSubmitContext
+  ) {
     const newObject = getCreateObjectPayload({
-      fields,
-      formData: data,
+      objectSchema: props.schema,
+      initialValues,
+      submittedValues,
       objectTemplateId: props.objectTemplate?.id,
     });
 
@@ -175,8 +180,10 @@ export function IpPoolForm({
   return (
     <DynamicForm
       fields={fields}
-      onSubmit={(formData: Record<string, FormFieldValue>) =>
-        onSubmit ? onSubmit({ formData, fields }) : handleSubmit(formData)
+      onSubmit={(submittedValues, { initialValues }) =>
+        onSubmit
+          ? onSubmit({ submittedValues, initialValues })
+          : handleSubmit(submittedValues, { initialValues })
       }
     />
   );

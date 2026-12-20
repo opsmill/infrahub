@@ -1,9 +1,6 @@
 import * as R from "remeda";
 
-import {
-  DEFAULT_FORM_FIELD_VALUE,
-  FROM_RESOURCE_POOL_SUFFIX,
-} from "@/shared/components/form/constants";
+import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import type { ProfileData } from "@/shared/components/form/object-form";
 import type {
   FormRelationshipValue,
@@ -24,7 +21,10 @@ import type {
 } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { isNodeRelationshipMany } from "@/entities/nodes/object/domain/rules/is-node-relationship-many";
-import { RESOURCE_GENERIC_KIND } from "@/entities/resource-manager/domain/model/pool";
+import {
+  FROM_RESOURCE_POOL_SUFFIX,
+  RESOURCE_GENERIC_KIND,
+} from "@/entities/resource-manager/domain/model/pool";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";

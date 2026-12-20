@@ -1,5 +1,4 @@
 import {
-  FROM_RESOURCE_POOL_SUFFIX,
   RELATIONSHIP_BULK_ADD_PREFIX,
   RELATIONSHIP_BULK_REMOVE_PREFIX,
 } from "@/shared/components/form/constants";
@@ -14,6 +13,7 @@ import { sortByOrderWeight } from "@/shared/utils/common";
 import type { AttributeType } from "@/entities/nodes/getObjectItemDisplayValue";
 import type { NodeFieldsWithMetadata, NodeObject } from "@/entities/nodes/object/domain/model/node";
 import type { NumberPool } from "@/entities/resource-manager/domain/model/number-pool";
+import { FROM_RESOURCE_POOL_SUFFIX } from "@/entities/resource-manager/domain/model/pool";
 import type {
   AttributeSchema,
   ModelSchema,

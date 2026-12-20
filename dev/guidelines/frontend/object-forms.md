@@ -58,6 +58,7 @@ Form fields wrap react-hook-form's Controller via the `FormField` component.
 ```tsx
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 import { LabelFormField } from "@/shared/components/form/fields/common";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 
 const MyField = ({ name, rules, defaultValue = DEFAULT_FORM_FIELD_VALUE, label, ...props }) => {
   return (
@@ -67,6 +68,7 @@ const MyField = ({ name, rules, defaultValue = DEFAULT_FORM_FIELD_VALUE, label, 
       defaultValue={defaultValue}
       render={({ field }) => {
         const fieldData: FormAttributeValue = field.value;
+        const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
 
         return (
           <div className="space-y-2">
@@ -80,7 +82,7 @@ const MyField = ({ name, rules, defaultValue = DEFAULT_FORM_FIELD_VALUE, label, 
               <Input
                 {...field}
                 value={fieldData?.value ?? ""}
-                onChange={(e) => field.onChange(updateFormFieldValue(e.target.value, defaultValue))}
+                onChange={(e) => field.onChange(fieldValue.fromUser(e.target.value))}
               />
             </FormInput>
 
@@ -99,42 +101,31 @@ const MyField = ({ name, rules, defaultValue = DEFAULT_FORM_FIELD_VALUE, label, 
 2. **LabelFormField** - Renders label with source indicators
 3. **FormInput** - Wrapper for input styling and error states
 4. **FormMessage** - Displays validation errors
-5. **updateFormFieldValue** - Wraps raw values in source structure
+5. **formFieldValueFactory** - Gives the next field value for each kind of change
 
 ## Updating Values
 
-Use the utility functions from `@/shared/components/form/utils/updateFormFieldValue`:
-
-### updateFormFieldValue
-
-For basic attribute values:
+Build every new field value with `formFieldValueFactory` from
+`@/shared/components/form/utils/formFieldValueFactory`. Give it the field once, then call the method
+that names the change:
 
 ```tsx
-onChange={(e) => field.onChange(updateFormFieldValue(e.target.value, defaultValue))}
+const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
+
+field.onChange(fieldValue.fromUser(input));   // the user typed or picked a value, a node or nodes
+field.onChange(fieldValue.fromPool(pool));    // the user picked a pool
+field.onChange(fieldValue.fromDefault());     // back to the default value
+field.onChange(fieldValue.empty());           // nothing set, which is not the user's own choice
 ```
 
-This:
-- Compares new value to default
-- Returns default if unchanged (preserves source)
-- Returns `{ source: { type: "user" }, value: newValue }` if changed
-
-### updateAttributeFieldValue
-
-For values that may come from pools:
-
-```tsx
-onChange={(poolValue) => field.onChange(updateAttributeFieldValue(poolValue, defaultValue))}
-```
-
-Handles pool allocation responses with `{ from_pool: { id } }` structure.
-
-### updateRelationshipFieldValue
-
-For relationship fields:
-
-```tsx
-onChange={(node) => field.onChange(updateRelationshipFieldValue(node, defaultValue))}
-```
+- `currentValue` is the field value as it is now, and `defaultValue` the one the form started from.
+- `fromUser` gives back a copy of the default when the input equals it, so the value keeps its
+  origin, such as a profile. Otherwise the value becomes the user's own.
+- `fromPool` gives back a copy of the default when the pool that allocated the field's value is
+  picked again with the same kind. Otherwise it asks for an allocation from that pool, and a number
+  pool keeps the number staged in the field or held by the node.
+- Every method keeps the owners and sources of `currentValue` (`metadata`), so changing the value
+  never drops them. Write a field value only through these methods, including from `setValue`.
 
 ## Validation Rules
 

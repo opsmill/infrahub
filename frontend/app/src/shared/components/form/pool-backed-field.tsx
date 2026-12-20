@@ -2,7 +2,6 @@ import { type ReactNode, useState } from "react";
 import { useFormContext } from "react-hook-form";
 
 import { Col } from "@/shared/components/container";
-import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import {
   FieldTabs,
   FieldTabsContent,
@@ -13,6 +12,7 @@ import { LabelFormField } from "@/shared/components/form/fields/common";
 import { PoolAllocationPanel } from "@/shared/components/form/pool-allocation-panel";
 import type { PoolKindOption } from "@/shared/components/form/pool-kind-select";
 import type { FormFieldPool, FormFieldValue, PoolValue } from "@/shared/components/form/type";
+import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
 import type { LabelProps } from "@/shared/components/ui/label";
 
 const VALUE_TAB = "value";
@@ -36,7 +36,7 @@ export interface PoolBackedFieldProps {
   initialTab?: FieldTab;
   disabled?: boolean;
   untabbedClassName?: string;
-  onPoolChange: (value: PoolValue | null) => void;
+  onPoolChange: (pool: PoolValue) => void;
   onTabSwitch?: () => void;
   children: ReactNode;
 }
@@ -72,7 +72,8 @@ export const PoolBackedField = ({
   // visiting the other tab is a no-op.
   const handleTabChange = (tab: string) => {
     setActiveTab(tab === POOL_TAB ? POOL_TAB : VALUE_TAB);
-    form.setValue(name, defaultValue ?? DEFAULT_FORM_FIELD_VALUE, { shouldDirty: true });
+    const fieldValue = formFieldValueFactory({ currentValue: form.getValues(name), defaultValue });
+    form.setValue(name, fieldValue.fromDefault(), { shouldDirty: true });
     onTabSwitch?.();
   };
 
