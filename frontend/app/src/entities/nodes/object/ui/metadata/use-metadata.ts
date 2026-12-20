@@ -1,6 +1,7 @@
 import { useFormContext, useWatch } from "react-hook-form";
 import * as R from "remeda";
 
+import { OBJECT_METADATA_FIELD } from "@/shared/components/form/constants";
 import type { FormMetadataValue, FormOwnersValue } from "@/shared/components/form/type";
 
 import type { MetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
@@ -21,6 +22,23 @@ export function useFieldMetadata(fieldName: string) {
 
   const setMetadata = (nextMetadata: FormMetadataValue) => {
     setValue(fieldName, { ...getValues(fieldName), metadata: nextMetadata }, { shouldDirty: true });
+  };
+
+  return {
+    metadata,
+    setMetadata,
+    changes: changesOf(startingMetadata, metadata),
+  };
+}
+
+export function useObjectMetadata() {
+  const { setValue, formState } = useFormContext();
+  const metadata: FormMetadataValue | undefined = useWatch({ name: OBJECT_METADATA_FIELD });
+  const startingMetadata: FormMetadataValue | undefined =
+    formState.defaultValues?.[OBJECT_METADATA_FIELD];
+
+  const setMetadata = (nextMetadata: FormMetadataValue) => {
+    setValue(OBJECT_METADATA_FIELD, nextMetadata, { shouldDirty: true });
   };
 
   return {

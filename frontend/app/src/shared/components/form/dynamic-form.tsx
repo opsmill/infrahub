@@ -1,7 +1,8 @@
 import { Button } from "@infrahub/ui";
 import type React from "react";
-import { useWatch } from "react-hook-form";
+import { type FieldValues, useWatch } from "react-hook-form";
 
+import { OBJECT_METADATA_FIELD } from "@/shared/components/form/constants";
 import BooleanField from "@/shared/components/form/fields/boolean.field";
 import ColorField from "@/shared/components/form/fields/color.field";
 import DatetimeField from "@/shared/components/form/fields/datetime.field";
@@ -19,7 +20,12 @@ import RelationshipManyField from "@/shared/components/form/fields/relationships
 import { SelectField } from "@/shared/components/form/fields/select.field";
 import TextareaField from "@/shared/components/form/fields/textarea.field";
 import { FormFieldLabelEndProvider } from "@/shared/components/form/form-field-label-end";
-import type { DynamicFieldProps, FormFieldValue } from "@/shared/components/form/type";
+import type {
+  DynamicFieldProps,
+  FormFieldValue,
+  FormMetadataChange,
+  FormObjectMetadata,
+} from "@/shared/components/form/type";
 import {
   Form,
   FormActions,
@@ -31,17 +37,25 @@ import {
 import { classNames, warnUnexpectedType } from "@/shared/utils/common";
 
 import { FieldMetadataSettings } from "@/entities/nodes/object/ui/metadata/field-metadata-settings";
+import { ObjectMetadataSettings } from "@/entities/nodes/object/ui/metadata/object-metadata-settings";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import { isHierarchicalSchema } from "@/entities/schema/domain/rules/is-hierarchical-schema";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 
+export interface DynamicFormSubmitContext extends FormSubmitContext {
+  objectMetadata?: FormMetadataChange;
+}
+
 export interface DynamicFormProps extends Omit<FormProps, "onSubmit"> {
   isBulkUpdate?: boolean;
-  hasMetadata?: boolean;
-  canSaveMetadata?: (values: Record<string, FormFieldValue>) => boolean;
+  objectMetadata?: FormObjectMetadata;
+  metadataDisabledReason?: (values: Record<string, FormFieldValue>) => string | undefined;
   fields: Array<DynamicFieldProps>;
   submitLabel?: string;
-  onSubmit?: (submittedValues: Record<string, FormFieldValue>, context: FormSubmitContext) => void;
+  onSubmit?: (
+    submittedValues: Record<string, FormFieldValue>,
+    context: DynamicFormSubmitContext
+  ) => void;
   ref?: React.Ref<FormRef>;
 }
 
@@ -50,15 +64,20 @@ const DynamicForm = ({
   onCancel,
   submitLabel,
   isBulkUpdate,
-  hasMetadata = false,
-  canSaveMetadata,
+  objectMetadata,
+  metadataDisabledReason,
+  onSubmit,
   ref,
   ...props
 }: DynamicFormProps) => {
-  const formDefaultValues = fields.reduce(
+  const fieldDefaultValues = fields.reduce<FieldValues>(
     (acc, field) => ({ ...acc, [field.name]: field.defaultValue }),
     {}
   );
+  const hasMetadata = objectMetadata !== undefined;
+  const formDefaultValues: FieldValues = objectMetadata
+    ? { [OBJECT_METADATA_FIELD]: objectMetadata.startingValue, ...fieldDefaultValues }
+    : fieldDefaultValues;
 
   return (
     <Form
@@ -67,12 +86,21 @@ const DynamicForm = ({
       className={classNames(hasMetadata && "space-y-8", props.className)}
       onCancel={onCancel}
       defaultValues={formDefaultValues}
+      onSubmit={(values, { initialValues }) => {
+        const { [OBJECT_METADATA_FIELD]: submitted, ...submittedValues } = values;
+        const { [OBJECT_METADATA_FIELD]: initial, ...initialFieldValues } = initialValues ?? {};
+        return onSubmit?.(submittedValues, {
+          initialValues: initialFieldValues,
+          ...(initial && submitted && { objectMetadata: { initial, submitted } }),
+        });
+      }}
     >
       <FormFieldLabelEndProvider end={null}>
         <DynamicFormFields
           fields={fields}
           hasMetadata={hasMetadata}
-          canSaveMetadata={canSaveMetadata}
+          objectMetadata={objectMetadata}
+          metadataDisabledReason={metadataDisabledReason}
         />
       </FormFieldLabelEndProvider>
 
@@ -92,32 +120,52 @@ const DynamicForm = ({
 interface DynamicFormFieldsProps {
   fields: Array<DynamicFieldProps>;
   hasMetadata: boolean;
-  canSaveMetadata?: (values: Record<string, FormFieldValue>) => boolean;
+  objectMetadata?: FormObjectMetadata;
+  metadataDisabledReason?: (values: Record<string, FormFieldValue>) => string | undefined;
 }
 
-function DynamicFormFields({ fields, hasMetadata, canSaveMetadata }: DynamicFormFieldsProps) {
-  const canSave = useWatch<Record<string, FormFieldValue>, Record<string, FormFieldValue>, boolean>(
-    {
-      compute: (values) => canSaveMetadata?.(values) ?? true,
-    }
+function DynamicFormFields({
+  fields,
+  hasMetadata,
+  objectMetadata,
+  metadataDisabledReason,
+}: DynamicFormFieldsProps) {
+  const disabledReason = useWatch<
+    Record<string, FormFieldValue>,
+    Record<string, FormFieldValue>,
+    string | undefined
+  >({
+    compute: (values) => metadataDisabledReason?.(values),
+  });
+
+  return (
+    <>
+      {objectMetadata && (
+        <ObjectMetadataSettings
+          label={objectMetadata.label}
+          ownership={objectMetadata.ownership}
+          disabledReason={disabledReason}
+        />
+      )}
+      {fields.map((field) => (
+        <DynamicFormField
+          key={`${field.type}_${field.name}`}
+          field={field}
+          hasMetadata={hasMetadata}
+          disabledReason={disabledReason}
+        />
+      ))}
+    </>
   );
-  return fields.map((field) => (
-    <DynamicFormField
-      key={`${field.type}_${field.name}`}
-      field={field}
-      hasMetadata={hasMetadata}
-      canSaveMetadata={canSave}
-    />
-  ));
 }
 
 interface DynamicFormFieldProps {
   field: DynamicFieldProps;
   hasMetadata: boolean;
-  canSaveMetadata: boolean;
+  disabledReason?: string;
 }
 
-function DynamicFormField({ field, hasMetadata, canSaveMetadata }: DynamicFormFieldProps) {
+function DynamicFormField({ field, hasMetadata, disabledReason }: DynamicFormFieldProps) {
   const { ownership = null, ...fieldProps } = field;
 
   if (!hasMetadata || field.disabled) return <DynamicField {...fieldProps} />;
@@ -127,7 +175,7 @@ function DynamicFormField({ field, hasMetadata, canSaveMetadata }: DynamicFormFi
       fieldName={field.name}
       fieldLabel={field.label ?? field.name}
       ownership={ownership}
-      canSaveMetadata={canSaveMetadata}
+      disabledReason={disabledReason}
     >
       <DynamicField {...fieldProps} />
     </FieldMetadataSettings>

@@ -5,10 +5,11 @@ edit its owners in the popover (add an owner), and verify the change persists; t
 (computed) attribute has no metadata edit button; and that the lock of a field
 tells a read-only user why they cannot edit it; that an owner set on a
 field in the edit form is saved and counted on the field when the form is
-opened again; and that an owner set on a field in the create form is saved
-with the new tag. Operates on the demo device atl1-core2, hence the data_sites
+opened again; that an owner set on a field in the create form is saved
+with the new tag; and that an owner set on the object in the edit form is
+saved with the object. Operates on the demo device atl1-core2, hence the data_sites
 dependency (the Architecture Team owner option comes via the transitive rbac
-slice). The edit and create form tests run on a throwaway branch, the others
+slice). The form tests run on a throwaway branch, the others
 on main.
 """
 
@@ -152,3 +153,25 @@ class TestObjectMetadata:
         description_row = admin_page.get_by_text("DescriptionOwned by architecture")
         await description_row.get_by_role("button", name="View metadata").click()
         await expect(admin_page.get_by_test_id("metadata-tooltip")).to_contain_text("Architecture Team")
+
+    async def test_owner_set_on_the_object_in_the_edit_form_is_saved(self, admin_page: Page, branch: str) -> None:
+        await admin_page.goto(f"/objects/InfraDevice?branch={branch}")
+        await admin_page.get_by_role("link", name="atl1-core2").click()
+        await admin_page.get_by_test_id("edit-button").click()
+
+        sheet = admin_page.get_by_label("sheet")
+        await sheet.get_by_test_id("object-metadata").click()
+        object_owners = sheet.get_by_role("button", name="Owners", exact=True)
+        await object_owners.click()
+        owner_search = admin_page.get_by_placeholder("Search...")
+        await owner_search.fill("Architecture Team")
+        await admin_page.get_by_role("option", name="Architecture Team").click()
+        await owner_search.press("Escape")
+        await owner_search.press("Escape")
+        await expect(object_owners).to_contain_text("Architecture Team")
+
+        await sheet.get_by_role("button", name="Save").click()
+        await expect(sheet).to_be_hidden()
+
+        await admin_page.get_by_role("button", name="View node metadata").click()
+        await expect(admin_page.get_by_role("dialog")).to_contain_text("Architecture Team")

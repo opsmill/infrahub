@@ -676,12 +676,14 @@ describe("FieldMetadataSettings in the object form", () => {
     expect(labelLine?.textContent).toBe("Description?");
   });
 
-  test("a form shows no chip while it cannot save the metadata", async () => {
+  test("a form disables its chips and says why while it cannot save the metadata", async () => {
     // GIVEN
     const component = await render(
       <NodeForm
         schema={deviceSchema}
-        canSaveMetadata={(values) => values.description?.value !== "from a pool"}
+        metadataDisabledReason={(values) =>
+          values.description?.value === "from a pool" ? "Taken from a pool" : undefined
+        }
       />
     );
     await expect.element(chipOf(component, "description")).toBeVisible();
@@ -690,7 +692,79 @@ describe("FieldMetadataSettings in the object form", () => {
     await component.getByRole("textbox", { name: "Description" }).fill("from a pool");
 
     // THEN
-    await expect.element(chipOf(component, "description")).not.toBeInTheDocument();
+    await expect.element(chipOf(component, "description")).toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(chipOf(component, "description"))
+      .toHaveAccessibleDescription("Description: inherited owners. Taken from a pool");
+  });
+
+  test("a click on a disabled chip does not open the field once the chip is enabled again", async () => {
+    // GIVEN
+    const component = await render(
+      <NodeForm
+        schema={deviceSchema}
+        metadataDisabledReason={(values) =>
+          values.description?.value === "from a pool" ? "Taken from a pool" : undefined
+        }
+      />
+    );
+    await component.getByRole("textbox", { name: "Description" }).fill("from a pool");
+    await chipOf(component, "description").click({ force: true });
+
+    // WHEN
+    await component.getByRole("textbox", { name: "Description" }).fill("Edge router");
+
+    // THEN
+    await expect
+      .element(chipOf(component, "description"))
+      .toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("an open field closes when its chip is disabled", async () => {
+    // GIVEN
+    const component = await render(
+      <NodeForm
+        schema={deviceSchema}
+        metadataDisabledReason={(values) =>
+          values.description?.value === "from a pool" ? "Taken from a pool" : undefined
+        }
+      />
+    );
+    await chipOf(component, "description").click();
+    await expect
+      .element(component.getByRole("button", { name: "Owners", exact: true }))
+      .toBeVisible();
+
+    // WHEN
+    await component.getByRole("textbox", { name: "Description" }).fill("from a pool");
+
+    // THEN
+    await expect
+      .element(chipOf(component, "description"))
+      .toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("a field closed by its disabled chip stays closed once the chip is enabled again", async () => {
+    // GIVEN
+    const component = await render(
+      <NodeForm
+        schema={deviceSchema}
+        metadataDisabledReason={(values) =>
+          values.description?.value === "from a pool" ? "Taken from a pool" : undefined
+        }
+      />
+    );
+    await chipOf(component, "description").click();
+    await component.getByRole("textbox", { name: "Description" }).fill("from a pool");
+    await expect.element(chipOf(component, "description")).toHaveAttribute("aria-disabled", "true");
+
+    // WHEN
+    await component.getByRole("textbox", { name: "Description" }).fill("Edge router");
+
+    // THEN
+    await expect
+      .element(chipOf(component, "description"))
+      .toHaveAttribute("aria-expanded", "false");
   });
 
   test("a form opened from a field shows none of that field's metadata", async () => {
@@ -726,7 +800,9 @@ describe("FieldMetadataSettings in the object form", () => {
     const component = await render(
       <NodeForm
         schema={deviceSchema}
-        canSaveMetadata={(values) => values.description?.value !== "pooled"}
+        metadataDisabledReason={(values) =>
+          values.description?.value === "pooled" ? "Taken from a pool" : undefined
+        }
       />
     );
     await component.getByRole("textbox", { name: "Description" }).click();
@@ -735,7 +811,7 @@ describe("FieldMetadataSettings in the object form", () => {
     await userEvent.keyboard("pooled");
 
     // THEN
-    await expect.element(chipOf(component, "description")).not.toBeInTheDocument();
+    await expect.element(chipOf(component, "description")).toHaveAttribute("aria-disabled", "true");
     await expect.element(component.getByRole("textbox", { name: "Description" })).toHaveFocus();
   });
 
