@@ -1,12 +1,9 @@
 import type { FormMetadataValue, FormOwnersValue } from "@/shared/components/form/type";
 import { classNames } from "@/shared/utils/common";
 
-import type {
-  MetadataNodes,
-  Ownership,
-  OwnershipOrigin,
-} from "@/entities/nodes/object/domain/model/node-metadata";
+import type { MetadataNodes, Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
+import { InheritedFrom } from "@/entities/nodes/object/ui/metadata/inherited-from";
 import {
   LineageTagSelect,
   type LineageTagSelectVariant,
@@ -180,17 +177,4 @@ function OwnersStatus({ variant, owners, ownership }: OwnersStatusProps) {
       )}
     </span>
   );
-}
-
-function InheritedFrom({ origin }: { origin: OwnershipOrigin }) {
-  switch (origin.from) {
-    case "self":
-      return null;
-    case "object":
-      return "From the object";
-    default:
-      if (!origin.node) return `From a deleted ${origin.from}`;
-      if (origin.from === "parent") return `From parent ${getNodeLabel(origin.node)}`;
-      return `From ${getNodeLabel(origin.node)}`;
-  }
 }

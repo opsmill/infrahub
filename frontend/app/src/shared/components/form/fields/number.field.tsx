@@ -22,7 +22,6 @@ const NumberField = ({
   unique,
   pool,
   shouldUnregister,
-  endSlot,
   ...props
 }: NumberFieldProps) => {
   const numRef = usePreventScrollOnNumberInput();
@@ -61,7 +60,6 @@ const NumberField = ({
             valueTabLabel="Value"
             initialTab={trackedPoolId === null ? "value" : "from-pool"}
             disabled={props.disabled}
-            endSlot={endSlot}
             onPoolChange={(pool) => field.onChange(fieldValue.fromPool(pool))}
           >
             <FormInput>

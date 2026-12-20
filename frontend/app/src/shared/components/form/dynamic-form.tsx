@@ -26,13 +26,9 @@ import {
   FormSubmit,
   type FormSubmitContext,
 } from "@/shared/components/ui/form";
-import { warnUnexpectedType } from "@/shared/utils/common";
+import { classNames, warnUnexpectedType } from "@/shared/utils/common";
 
-import {
-  FieldMetadataSettings,
-  FieldMetadataTrigger,
-  type TriggerPlacement,
-} from "@/entities/nodes/object/ui/metadata/field-metadata-settings";
+import { FieldMetadataSettings } from "@/entities/nodes/object/ui/metadata/field-metadata-settings";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import { isHierarchicalSchema } from "@/entities/schema/domain/rules/is-hierarchical-schema";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
@@ -61,7 +57,13 @@ const DynamicForm = ({
   );
 
   return (
-    <Form ref={ref} {...props} onCancel={onCancel} defaultValues={formDefaultValues}>
+    <Form
+      ref={ref}
+      {...props}
+      className={classNames(hasMetadata && "space-y-8", props.className)}
+      onCancel={onCancel}
+      defaultValues={formDefaultValues}
+    >
       {fields.map((field) => (
         <DynamicFormField
           key={`${field.type}_${field.name}`}
@@ -93,33 +95,15 @@ function DynamicFormField({ field, hasMetadata }: DynamicFormFieldProps) {
 
   if (!hasMetadata || field.disabled) return <DynamicField {...fieldProps} />;
 
-  const placement: TriggerPlacement = field.pool ? "inPoolTabs" : "besideField";
-  const trigger = (
-    <FieldMetadataTrigger
-      placement={placement}
+  return (
+    <FieldMetadataSettings
       fieldName={field.name}
       fieldLabel={field.label ?? field.name}
-    />
+      ownership={ownership}
+    >
+      <DynamicField {...fieldProps} />
+    </FieldMetadataSettings>
   );
-
-  switch (placement) {
-    case "besideField":
-      return (
-        <FieldMetadataSettings
-          fieldName={field.name}
-          ownership={ownership}
-          triggerBesideField={trigger}
-        >
-          <DynamicField {...fieldProps} />
-        </FieldMetadataSettings>
-      );
-    case "inPoolTabs":
-      return (
-        <FieldMetadataSettings fieldName={field.name} ownership={ownership}>
-          <DynamicField {...fieldProps} endSlot={trigger} />
-        </FieldMetadataSettings>
-      );
-  }
 }
 
 export const DynamicField = (props: DynamicFieldProps) => {

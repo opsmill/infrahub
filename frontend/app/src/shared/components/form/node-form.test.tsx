@@ -42,9 +42,7 @@ const deviceSchema = (overrides: Partial<NodeSchema> = {}) =>
     ...overrides,
   });
 
-const ownersButtonOf = (fieldLabel: string) => ({
-  name: `Advanced settings for ${fieldLabel}`,
-});
+const METADATA_CHIP = "field-metadata-description";
 
 describe("NodeForm - metadata of each field", () => {
   const initialNodeSchemas = store.get(nodeSchemasAtom);
@@ -72,11 +70,8 @@ describe("NodeForm - metadata of each field", () => {
   it("creates the object with the owners set on a field, even after the value changes", async () => {
     // GIVEN
     const component = await render(<NodeForm schema={deviceSchema()} />);
-    await component.getByRole("button", ownersButtonOf("Description")).click();
-    await component
-      .getByRole("button", { name: /Owners/ })
-      .last()
-      .click();
+    await component.getByTestId(METADATA_CHIP).click();
+    await component.getByRole("button", { name: "Owners", exact: true }).click();
     await component.getByRole("option", { name: "NetOps" }).click();
     await userEvent.keyboard("{Escape}");
 
@@ -90,27 +85,27 @@ describe("NodeForm - metadata of each field", () => {
       .toStrictEqual({ value: "Edge router", owners: [{ id: "group-netops" }] });
   });
 
-  it("keeps the owners and sources open while an owner is set", async () => {
+  it("closes the owners and sources of a field even while an owner is set", async () => {
     // GIVEN
     const component = await render(<NodeForm schema={deviceSchema()} />);
-    await component.getByRole("button", ownersButtonOf("Description")).click();
-    await component
-      .getByRole("button", { name: /Owners/ })
-      .last()
-      .click();
+    await component.getByTestId(METADATA_CHIP).click();
+    await component.getByRole("button", { name: "Owners", exact: true }).click();
     await component.getByRole("option", { name: "NetOps" }).click();
     await userEvent.keyboard("{Escape}");
 
     // WHEN
-    await component.getByRole("button", ownersButtonOf("Description")).click({ force: true });
+    await component.getByTestId(METADATA_CHIP).click();
 
     // THEN
     await expect
-      .element(component.getByRole("button", { name: /^Owners/ }).last())
-      .toHaveAccessibleDescription(/NetOps/);
+      .element(component.getByTestId(METADATA_CHIP))
+      .toHaveAttribute("aria-expanded", "false");
+    await expect
+      .element(component.getByTestId(METADATA_CHIP))
+      .toHaveAccessibleDescription("Description: 1 owner, changed");
   });
 
-  it("opens the owners and sources of an edited field that holds its own owners", async () => {
+  it("shows the owners an edited field holds itself without opening it", async () => {
     // GIVEN
     const currentObject = {
       description: generateNodeAttributeWithMetadata({
@@ -131,8 +126,11 @@ describe("NodeForm - metadata of each field", () => {
 
     // THEN
     await expect
-      .element(component.getByRole("button", { name: /^Owners/ }).last())
-      .toHaveAccessibleDescription(/NetOps/);
+      .element(component.getByTestId(METADATA_CHIP))
+      .toHaveAttribute("aria-expanded", "false");
+    await expect
+      .element(component.getByTestId(METADATA_CHIP))
+      .toHaveAccessibleDescription("Description: 1 owner");
   });
 
   it("offers no owners and sources in a profile form", async () => {
@@ -143,9 +141,7 @@ describe("NodeForm - metadata of each field", () => {
 
     // THEN
     await expect.element(component.getByRole("textbox", { name: "Description" })).toBeVisible();
-    await expect
-      .element(component.getByRole("button", ownersButtonOf("Description")))
-      .not.toBeInTheDocument();
+    await expect.element(component.getByTestId(METADATA_CHIP)).not.toBeInTheDocument();
   });
 
   it("offers no owners and sources in a bulk edit form", async () => {
@@ -154,8 +150,6 @@ describe("NodeForm - metadata of each field", () => {
 
     // THEN
     await expect.element(component.getByRole("textbox", { name: "Description" })).toBeVisible();
-    await expect
-      .element(component.getByRole("button", ownersButtonOf("Description")))
-      .not.toBeInTheDocument();
+    await expect.element(component.getByTestId(METADATA_CHIP)).not.toBeInTheDocument();
   });
 });

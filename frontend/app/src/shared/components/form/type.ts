@@ -1,4 +1,3 @@
-import type React from "react";
 import type { ComponentProps } from "react";
 
 import type { DropdownOption } from "@/shared/components/inputs/dropdown";
@@ -223,7 +222,6 @@ export type FormFieldProps = {
   isBulkUpdate?: boolean;
   pool?: FormFieldPool;
   shouldUnregister?: boolean;
-  endSlot?: React.ReactNode;
 };
 
 export type DynamicInputFieldProps = FormFieldProps & {

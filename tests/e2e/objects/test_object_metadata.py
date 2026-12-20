@@ -4,7 +4,7 @@ Object attribute metadata: open the metadata tooltip on a device attribute,
 edit its owners in the popover (add an owner), and verify the change persists; that a read-only
 (computed) attribute has no metadata edit button; and that the lock of a field
 tells a read-only user why they cannot edit it; and that an owner set on a
-field in the edit form is saved and opens with the field when the form is
+field in the edit form is saved and counted on the field when the form is
 opened again. Operates on the demo device atl1-core2, hence the data_sites
 dependency (the Architecture Team owner option comes via the transitive rbac
 slice). The edit form test runs on a throwaway branch, the others on main.
@@ -110,9 +110,9 @@ class TestObjectMetadata:
         await admin_page.get_by_test_id("edit-button").click()
 
         sheet = admin_page.get_by_label("sheet")
-        description_metadata = sheet.get_by_role("group", name="Advanced settings for Description")
-        description_owners = description_metadata.get_by_role("button", name="Owners", exact=True)
-        await sheet.get_by_role("button", name="Advanced settings for Description").click()
+        description_metadata = sheet.get_by_test_id("field-metadata-description")
+        await description_metadata.click()
+        description_owners = sheet.get_by_role("button", name="Owners", exact=True)
         await description_owners.click()
         await admin_page.get_by_role("searchbox", name="Search").fill("Architecture Team")
         await admin_page.get_by_role("option", name="Architecture Team").click()
@@ -124,7 +124,4 @@ class TestObjectMetadata:
         await expect(sheet).to_be_hidden()
 
         await admin_page.get_by_test_id("edit-button").click()
-        await expect(sheet.get_by_role("button", name="Advanced settings for Description")).to_have_attribute(
-            "aria-expanded", "true"
-        )
-        await expect(description_owners).to_contain_text("Architecture Team")
+        await expect(description_metadata).to_have_accessible_description("Description: 1 owner")

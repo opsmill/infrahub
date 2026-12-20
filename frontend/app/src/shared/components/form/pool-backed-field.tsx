@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { useFormContext } from "react-hook-form";
 
-import { Col, Row } from "@/shared/components/container";
+import { Col } from "@/shared/components/container";
 import {
   FieldTabs,
   FieldTabsContent,
@@ -9,6 +9,7 @@ import {
   FieldTabsTrigger,
 } from "@/shared/components/form/field-tabs";
 import { LabelFormField } from "@/shared/components/form/fields/common";
+import { FormFieldLabelEndProvider } from "@/shared/components/form/form-field-label-end";
 import { PoolAllocationPanel } from "@/shared/components/form/pool-allocation-panel";
 import type { PoolKindOption } from "@/shared/components/form/pool-kind-select";
 import type { FormFieldPool, FormFieldValue, PoolValue } from "@/shared/components/form/type";
@@ -38,7 +39,6 @@ export interface PoolBackedFieldProps {
   untabbedClassName?: string;
   onPoolChange: (pool: PoolValue) => void;
   onTabSwitch?: () => void;
-  endSlot?: ReactNode;
   children: ReactNode;
 }
 
@@ -64,7 +64,6 @@ export const PoolBackedField = ({
   initialTab = VALUE_TAB,
   onPoolChange,
   onTabSwitch,
-  endSlot,
   children,
 }: PoolBackedFieldProps) => {
   const form = useFormContext();
@@ -94,7 +93,9 @@ export const PoolBackedField = ({
     return (
       <Col>
         {fieldLabel}
-        <Col className={untabbedClassName}>{children}</Col>
+        <Col className={untabbedClassName}>
+          <FormFieldLabelEndProvider end={null}>{children}</FormFieldLabelEndProvider>
+        </Col>
       </Col>
     );
   }
@@ -110,49 +111,33 @@ export const PoolBackedField = ({
     >
       {fieldLabel}
 
-      <FieldTabsHeader endSlot={endSlot}>
-        <FieldTabsList>
-          <FieldTabsTrigger value={VALUE_TAB} disabled={disabled}>
-            {valueTabLabel}
-          </FieldTabsTrigger>
-          <FieldTabsTrigger value={POOL_TAB} disabled={disabled}>
-            From pool
-          </FieldTabsTrigger>
-        </FieldTabsList>
-      </FieldTabsHeader>
+      <FieldTabsList>
+        <FieldTabsTrigger value={VALUE_TAB} disabled={disabled}>
+          {valueTabLabel}
+        </FieldTabsTrigger>
+        <FieldTabsTrigger value={POOL_TAB} disabled={disabled}>
+          From pool
+        </FieldTabsTrigger>
+      </FieldTabsList>
 
-      <FieldTabsContent value={VALUE_TAB}>{children}</FieldTabsContent>
+      <FormFieldLabelEndProvider end={null}>
+        <FieldTabsContent value={VALUE_TAB}>{children}</FieldTabsContent>
 
-      <FieldTabsContent value={POOL_TAB}>
-        <PoolAllocationPanel
-          name={name}
-          poolKind={pool.kind}
-          poolDefaultAllocatedObjectKind={pool.defaultAllocatedObjectKind}
-          allocatableKinds={allocatableKinds}
-          options={pool.options}
-          fromPoolRelationshipName={pool.fromPoolRelationshipName}
-          selectedPoolId={selectedPoolId}
-          value={fieldData}
-          disabled={disabled}
-          onChange={onPoolChange}
-        />
-      </FieldTabsContent>
+        <FieldTabsContent value={POOL_TAB}>
+          <PoolAllocationPanel
+            name={name}
+            poolKind={pool.kind}
+            poolDefaultAllocatedObjectKind={pool.defaultAllocatedObjectKind}
+            allocatableKinds={allocatableKinds}
+            options={pool.options}
+            fromPoolRelationshipName={pool.fromPoolRelationshipName}
+            selectedPoolId={selectedPoolId}
+            value={fieldData}
+            disabled={disabled}
+            onChange={onPoolChange}
+          />
+        </FieldTabsContent>
+      </FormFieldLabelEndProvider>
     </FieldTabs>
   );
 };
-
-interface FieldTabsHeaderProps {
-  endSlot?: ReactNode;
-  children: ReactNode;
-}
-
-function FieldTabsHeader({ endSlot, children }: FieldTabsHeaderProps) {
-  if (!endSlot) return children;
-
-  return (
-    <Row className="items-stretch gap-0">
-      {children}
-      <Row className="mt-2 border-border border-b px-1">{endSlot}</Row>
-    </Row>
-  );
-}
