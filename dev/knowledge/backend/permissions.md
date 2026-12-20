@@ -202,9 +202,12 @@ one mutation changes, after the pipeline allowed the mutation. The code is in `p
   it from the changelog of the node and the names of the input. So the values that a write derives (profile values,
   computed attributes) and the nodes that it creates on its own (template components) are not in the set.
 - `check` reads the owners after the write, so each `OwnerChange` holds the owners that the item stored before the
-  write, in `previous_owner_ids`, from the changelog of the node. It is None when the item stored no owner list, for
-  example when it inherited its owners or took them from a profile. It is empty when the item stored that it has no
-  owner.
+  write, in `previous_owner_ids`, from the changelog of the node. These are not always the owners that applied:
+  - A copy from an object template counts as stored, also when a profile gives other owners that apply. The
+    changelog does not record that the owners are a copy.
+  - It is None when the item stored no owner list, for example when it inherited its owners, or took them from a
+    profile and has no template copy.
+  - It is empty when the item stored that it has no owner.
 - When `check` returns refusals, the mutation raises `ChangeRefusedError` (`exceptions.py`), and its transaction
   rolls back. `format_graphql_errors` (`graphql/error_formatter.py`) gives one `PERMISSION_DENIED` error for each
   refusal, with the refused item under `extensions.refusal`.
