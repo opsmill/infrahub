@@ -275,7 +275,12 @@ export interface DynamicRelationshipFieldProps
   filterQuery?: Record<string, string | number | boolean | string[]>;
 }
 
-export type DynamicFieldProps = DynamicAttributeFieldProps | DynamicRelationshipFieldProps;
+interface FieldOwnership {
+  ownership?: Ownership | null;
+}
+
+export type DynamicFieldProps = (DynamicAttributeFieldProps | DynamicRelationshipFieldProps) &
+  FieldOwnership;
 
 export const isFormFieldValueFromPool = (
   fieldData: FormFieldValue

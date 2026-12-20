@@ -20,6 +20,7 @@ import type {
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { useGetNumberPools } from "@/entities/resource-manager/ui/queries/get-number-pools.query";
 import type { NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
+import { isProfileSchema } from "@/entities/schema/domain/rules/is-profile-schema";
 import { isTemplateSchema } from "@/entities/schema/domain/rules/is-template-schema";
 
 export interface NodeFormSubmitParams extends FormSubmitContext {
@@ -36,6 +37,7 @@ export type NodeFormProps = {
   isFilterForm?: boolean;
   isUpdate?: boolean;
   isBulkUpdate?: boolean;
+  canSaveMetadata?: (values: Record<string, FormFieldValue>) => boolean;
   onSubmit?: (data: NodeFormSubmitParams) => void;
   onSuccess?: (newObject: NodeCore) => void;
   onCancel?: () => void;
@@ -68,6 +70,9 @@ export const NodeForm = ({
 
   if (isPending) return <LoadingIndicator className="my-4" />;
 
+  const hasMetadata =
+    !isFilterForm && !isBulkUpdate && !isProfileSchema(schema) && !isTemplateSchema(schema);
+
   const fields = getFormFieldsFromSchema({
     schema,
     profiles,
@@ -78,6 +83,7 @@ export const NodeForm = ({
     pools: numberPools,
     isUpdate,
     isBulkUpdate,
+    withMetadata: hasMetadata,
     parentSchema,
     parentData,
   });
@@ -126,6 +132,7 @@ export const NodeForm = ({
   return (
     <DynamicForm
       isBulkUpdate={isBulkUpdate}
+      hasMetadata={hasMetadata}
       fields={fields}
       onSubmit={(submittedValues, { initialValues }) =>
         onSubmit

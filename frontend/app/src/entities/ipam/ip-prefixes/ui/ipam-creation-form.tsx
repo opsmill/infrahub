@@ -2,6 +2,7 @@ import { toast } from "react-toastify";
 import * as R from "remeda";
 
 import { NodeForm, type NodeFormProps } from "@/shared/components/form/node-form";
+import type { FormFieldValue } from "@/shared/components/form/type";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
 import {
   getCreateObjectPayload,
@@ -56,6 +57,8 @@ function IpamCreationForm(props: IpamCreationFormProps) {
   }
 
   const nextIpValue = isIpPrefixSchema ? nextIpPrefix : nextIpAddress;
+  const canSaveMetadata = (values: Record<string, FormFieldValue>) =>
+    values[ipFieldName]?.source?.type !== "pool";
 
   const onSuccess: NodeFormProps["onSuccess"] = (newNode) => {
     const nodeLabel = getNodeLabel(newNode);
@@ -80,6 +83,7 @@ function IpamCreationForm(props: IpamCreationFormProps) {
   return (
     <NodeForm
       {...props}
+      canSaveMetadata={canSaveMetadata}
       currentObject={
         nextIpValue
           ? {

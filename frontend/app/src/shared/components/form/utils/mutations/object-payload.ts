@@ -77,40 +77,87 @@ export function getCreateObjectPayload({
 
   return Object.entries(submittedValues).reduce<ObjectPayload>((payload, [name, fieldData]) => {
     const field = getPayloadField({ objectSchema, initialValues, name });
+    if (!field || !fieldData) return payload;
 
-    if (!field || !fieldData || isFormFieldValueFromTemplate(fieldData)) {
-      return payload;
-    }
-
-    if (isFormFieldValueFromPool(fieldData)) {
-      if (fieldData.source.fromTemplate) {
-        return payload;
-      }
-      return { ...payload, ...getPoolPayload({ field, fieldData }) };
-    }
-
-    if (fieldData.source?.type !== "user") {
-      return payload;
-    }
-
-    // A relationship left out of a create gets the peers of the template or profile that filled it.
-    if (
-      isRelationshipField(field) &&
-      isEmptyRelationshipValue(fieldData.value) &&
-      isEmptyRelationshipValue(field.initialValue?.value ?? null)
-    ) {
-      return payload;
-    }
-
-    if (isRelationshipField(field)) {
-      return {
-        ...payload,
-        [field.name]: getRelationshipPayload({ field, value: fieldData.value as Peers }),
-      };
-    }
-
-    return { ...payload, [field.name]: getAttributePayload(fieldData.value) };
+    return {
+      ...payload,
+      ...withMetadataPayload({
+        fieldName: field.name,
+        valuePayload: getCreatedValuePayload({ field, fieldData }),
+        metadataPayload: getCreatedMetadataPayload(fieldData.metadata),
+      }),
+    };
   }, initialPayload);
+}
+
+interface GetCreatedValuePayloadParams {
+  field: PayloadField;
+  fieldData: FormFieldValue;
+}
+
+function getCreatedValuePayload({ field, fieldData }: GetCreatedValuePayloadParams): ObjectPayload {
+  if (isFormFieldValueFromTemplate(fieldData)) return {};
+
+  if (isFormFieldValueFromPool(fieldData)) {
+    if (fieldData.source.fromTemplate) return {};
+    return getPoolPayload({ field, fieldData });
+  }
+
+  if (fieldData.source?.type !== "user") return {};
+
+  if (leavesPeersToTemplateOrProfile({ field, fieldData })) return {};
+
+  if (isRelationshipField(field)) {
+    return { [field.name]: getRelationshipPayload({ field, value: fieldData.value as Peers }) };
+  }
+
+  return { [field.name]: getAttributePayload(fieldData.value) };
+}
+
+interface LeavesPeersToTemplateOrProfileParams {
+  field: PayloadField;
+  fieldData: FormFieldValue;
+}
+
+function leavesPeersToTemplateOrProfile({
+  field,
+  fieldData,
+}: LeavesPeersToTemplateOrProfileParams) {
+  return (
+    isRelationshipField(field) &&
+    isEmptyRelationshipValue(fieldData.value) &&
+    isEmptyRelationshipValue(field.initialValue?.value ?? null)
+  );
+}
+
+function getCreatedMetadataPayload(metadata: FormMetadataValue | undefined): ObjectPayload {
+  if (!metadata) return {};
+
+  const hasSources = metadata.sources.nodes.length + metadata.sources.deletedIds.length > 0;
+  return {
+    ...(metadata.owners.status !== "not-set" && { owners: getOwnersPayload(metadata.owners) }),
+    ...(hasSources && { sources: getMetadataNodesPayload(metadata.sources) }),
+  };
+}
+
+interface WithMetadataPayloadParams {
+  fieldName: string;
+  valuePayload: ObjectPayload;
+  metadataPayload: ObjectPayload;
+}
+
+function withMetadataPayload({
+  fieldName,
+  valuePayload,
+  metadataPayload,
+}: WithMetadataPayloadParams): ObjectPayload {
+  if (R.isEmpty(metadataPayload)) return valuePayload;
+
+  const fieldPayload = valuePayload[fieldName];
+  return {
+    ...valuePayload,
+    [fieldName]: { ...(R.isPlainObject(fieldPayload) && fieldPayload), ...metadataPayload },
+  };
 }
 
 // A pool creates its node from this data without reading relationship objects, so each relationship gives its peers alone.
@@ -122,7 +169,12 @@ export function getPoolAllocationPayload(params: GetCreateObjectPayloadParams): 
     ),
   ]);
 
-  return R.mapValues(getCreateObjectPayload(params), (value, name) => {
+  // The pool request saves no owners or sources, so it is sent the values alone.
+  const submittedValues = R.mapValues(params.submittedValues, (fieldData) =>
+    fieldData ? withoutMetadata(fieldData) : fieldData
+  );
+
+  return R.mapValues(getCreateObjectPayload({ ...params, submittedValues }), (value, name) => {
     const cardinality = cardinalityByRelationship.get(name);
     if (!cardinality) {
       return value;
@@ -141,18 +193,16 @@ export function getUpdateObjectPayload({
     const field = getPayloadField({ objectSchema, initialValues, name });
     if (!field || !fieldData) return payload;
 
-    const valuePayload = getUpdatedValuePayload({ field, fieldData });
-    const metadataPayload = getUpdatedMetadataPayload({
-      metadata: fieldData.metadata,
-      defaultMetadata: field.initialValue?.metadata,
-    });
-    if (R.isEmpty(metadataPayload)) return { ...payload, ...valuePayload };
-
-    const fieldPayload = valuePayload[field.name];
     return {
       ...payload,
-      ...valuePayload,
-      [field.name]: { ...(R.isPlainObject(fieldPayload) && fieldPayload), ...metadataPayload },
+      ...withMetadataPayload({
+        fieldName: field.name,
+        valuePayload: getUpdatedValuePayload({ field, fieldData }),
+        metadataPayload: getUpdatedMetadataPayload({
+          metadata: fieldData.metadata,
+          defaultMetadata: field.initialValue?.metadata,
+        }),
+      }),
     };
   }, {});
 }
