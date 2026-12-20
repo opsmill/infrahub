@@ -33,11 +33,11 @@ function appInfo(license: LicenseInfo) {
   };
 }
 
-async function renderStatus(license: LicenseInfo) {
+async function renderStatus(license: LicenseInfo, preferences = UTC_PREFS) {
   vi.mocked(getAppInfo).mockResolvedValue(appInfo(license));
   const component = await render(
     <ConfigContext value={config}>
-      <DatePreferencesContext value={UTC_PREFS}>
+      <DatePreferencesContext value={preferences}>
         <LicenseStatus />
       </DatePreferencesContext>
     </ConfigContext>
@@ -79,6 +79,37 @@ describe("LicenseStatus", () => {
     expect(status.getByText(/evaluation period/).query()).toBeNull();
     expect(status.getByRole("region", { name: "License notice" }).query()).toBeNull();
   });
+
+  test.each([
+    {
+      license: generateEvaluation(),
+      before: "2026-12-04T22:59:00Z",
+      initial: "27 days left",
+      next: "26 days left",
+    },
+    {
+      license: generateEndedEvaluation(),
+      before: "2027-01-04T22:59:00Z",
+      initial: "expired 4 days ago",
+      next: "expired 5 days ago",
+    },
+  ])(
+    "updates $initial at midnight in the viewer's time zone without a refetch",
+    async ({ license, before, initial, next }) => {
+      // GIVEN
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+      vi.setSystemTime(new Date(before));
+      const status = await renderStatus(license, { ...UTC_PREFS, timezone: "Europe/Paris" });
+      await expect.element(status.getByText(`2026-12-31 (${initial})`)).toBeVisible();
+
+      // WHEN
+      await vi.advanceTimersByTimeAsync(2 * 60 * 1000);
+
+      // THEN
+      await expect.element(status.getByText(`2026-12-31 (${next})`)).toBeVisible();
+      expect(getAppInfo).toHaveBeenCalledTimes(1);
+    }
+  );
 
   test("shows the days since the end and points to OpsMill once the evaluation has ended", async () => {
     // GIVEN

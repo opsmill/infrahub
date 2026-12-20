@@ -13,7 +13,7 @@ import {
 import { ContactOpsMill } from "@/entities/license/ui/contact-opsmill";
 import { EnterpriseFeatures } from "@/entities/license/ui/enterprise-features";
 import { ExternalLink } from "@/entities/license/ui/external-link";
-import { useLicense } from "@/entities/license/ui/hooks/use-license";
+import { useLicenseWithClock } from "@/entities/license/ui/hooks/use-license";
 import { LicenseEditionCard } from "@/entities/license/ui/license-edition-card";
 
 const LICENSE_AGREEMENT_URL = "https://opsmill.com/legal";
@@ -26,7 +26,7 @@ const TONE_VARIANT = {
 
 /** The license of a deployment that needs one: its status, its dates, the deployment ID and what Infrahub Enterprise adds. */
 export function LicenseStatus() {
-  const { license, deploymentId, formatDay, timezone } = useLicense();
+  const { license, deploymentId, formatDay, clock } = useLicenseWithClock();
   const config = useConfig();
 
   if (license === null || deploymentId === null) {
@@ -34,7 +34,7 @@ export function LicenseStatus() {
   }
 
   const tag = licenseStateTag(license);
-  const period = licensePeriod(license, formatDay, { now: new Date(), timezone });
+  const period = licensePeriod(license, formatDay, clock);
 
   return (
     <Col className="gap-6">

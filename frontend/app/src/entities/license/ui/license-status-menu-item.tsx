@@ -8,13 +8,12 @@ import {
   LICENSE_STATUS_TEXT,
   licenseStatusBadge,
 } from "@/entities/license/domain/rules/license-status";
-import { useLicense } from "@/entities/license/ui/hooks/use-license";
+import { useLicenseWithClock } from "@/entities/license/ui/hooks/use-license";
 
 /** The account menu entry that opens the license page, in a group of its own. */
 export function LicenseStatusMenuItem() {
-  const { license, timezone } = useLicense();
-  const badge =
-    license === null ? null : licenseStatusBadge(license, { now: new Date(), timezone });
+  const { license, clock } = useLicenseWithClock();
+  const badge = license === null ? null : licenseStatusBadge(license, clock);
 
   return (
     <>
