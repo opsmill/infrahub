@@ -1,0 +1,21 @@
+backend/tests/component/message_bus/operations/requests/test_proposed_change.py
+  s_a304fc459f08c8::t_b7a844fe2eb1fc 10,107-127
+backend/infrahub/proposed_change/tasks.py
+  s_a304fc459f08c8::t_72b6e61840d01c 1453-1456
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "30f34fc42500d50a6c0b9818bb675c756d00441f",
+  "prompts": {},
+  "sessions": {
+    "s_a304fc459f08c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29145-9eb3-7631-b8ac-cb2fe1665267",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
