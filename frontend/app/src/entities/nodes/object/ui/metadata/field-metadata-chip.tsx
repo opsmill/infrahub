@@ -1,6 +1,6 @@
 import { Tooltip } from "@infrahub/ui";
 import { ChevronDownIcon, ImportIcon, UserRoundXIcon, UsersRoundIcon } from "lucide-react";
-import React from "react";
+import type React from "react";
 import { Button as AriaButton } from "react-aria-components";
 
 import type { FormMetadataValue, FormOwnersValue } from "@/shared/components/form/type";
@@ -30,7 +30,7 @@ type OwnersSummary =
 
 interface FieldMetadataChipProps {
   fieldName: string;
-  fieldLabel: string;
+  descriptionId: string;
   metadata: FormMetadataValue | undefined;
   ownership: Ownership | null;
   changes: MetadataChanges;
@@ -38,52 +38,71 @@ interface FieldMetadataChipProps {
 
 export function FieldMetadataChip({
   fieldName,
-  fieldLabel,
+  descriptionId,
   metadata,
   ownership,
   changes,
 }: FieldMetadataChipProps) {
-  const descriptionId = React.useId();
   const owners = ownersSummaryOf(metadata?.owners, ownership);
   const sourceCount = metadata ? countOf(metadata.sources) : 0;
   const isEmpty = !isMetadataSet(metadata) && owners.status === "none";
   const ownersIconClassName = classNames(ICON_STYLE, changes.owners && CHANGED_ICON_COLOR);
   const sourcesIconClassName = classNames(ICON_STYLE, changes.sources && CHANGED_ICON_COLOR);
+
+  return (
+    <Tooltip
+      message={<MetadataTooltip metadata={metadata} ownership={ownership} />}
+      delay={TOOLTIP_DELAY_MS}
+    >
+      <AriaButton
+        slot="trigger"
+        aria-label={CHIP_LABEL}
+        aria-describedby={descriptionId}
+        data-testid={`field-metadata-${fieldName}`}
+        className="group/chip relative flex h-5 shrink-0 cursor-pointer items-center gap-1.5 rounded-md pr-1 pl-1.5 text-foreground-muted text-xs leading-5 outline-hidden transition-colors duration-150 ease-out before:absolute before:inset-x-0 before:-inset-y-2.5 aria-expanded:bg-border data-hovered:bg-content-strong data-hovered:text-foreground data-focus-visible:ring-2 data-focus-visible:ring-ring-halo motion-reduce:transition-none"
+      >
+        <OwnersCount owners={owners} iconClassName={ownersIconClassName} />
+        {sourceCount > 0 && (
+          <span className="flex items-center gap-0.5">
+            <ImportIcon aria-hidden className={sourcesIconClassName} />
+            <span className="font-medium tabular-nums">{sourceCount}</span>
+          </span>
+        )}
+        <ChevronDownIcon
+          aria-hidden
+          className={classNames(
+            "-ml-0.5 size-3.5 shrink-0 transition duration-150 ease-out group-aria-expanded/chip:rotate-180 motion-reduce:transition-none",
+            isEmpty &&
+              "opacity-0 group-aria-expanded/chip:opacity-100 group-data-focus-visible/chip:opacity-100 group-data-hovered/chip:opacity-100"
+          )}
+        />
+      </AriaButton>
+    </Tooltip>
+  );
+}
+
+interface FieldMetadataDescriptionProps {
+  id: string;
+  fieldLabel: string;
+  metadata: FormMetadataValue | undefined;
+  ownership: Ownership | null;
+  changes: MetadataChanges;
+}
+
+export function FieldMetadataDescription({
+  id,
+  fieldLabel,
+  metadata,
+  ownership,
+  changes,
+}: FieldMetadataDescriptionProps) {
+  const owners = ownersSummaryOf(metadata?.owners, ownership);
+  const sourceCount = metadata ? countOf(metadata.sources) : 0;
   const isChanged = changes.owners || changes.sources;
 
   return (
-    <span className="relative flex shrink-0">
-      <Tooltip
-        message={<MetadataTooltip metadata={metadata} ownership={ownership} />}
-        delay={TOOLTIP_DELAY_MS}
-      >
-        <AriaButton
-          slot="trigger"
-          aria-label={CHIP_LABEL}
-          aria-describedby={descriptionId}
-          data-testid={`field-metadata-${fieldName}`}
-          className="group/chip relative flex h-5 shrink-0 cursor-pointer items-center gap-1.5 rounded-md pr-1 pl-1.5 text-foreground-muted text-xs leading-5 outline-hidden transition-colors duration-150 ease-out before:absolute before:inset-x-0 before:-inset-y-2.5 aria-expanded:bg-border data-hovered:bg-content-strong data-hovered:text-foreground data-focus-visible:ring-2 data-focus-visible:ring-ring-halo motion-reduce:transition-none"
-        >
-          <OwnersCount owners={owners} iconClassName={ownersIconClassName} />
-          {sourceCount > 0 && (
-            <span className="flex items-center gap-0.5">
-              <ImportIcon aria-hidden className={sourcesIconClassName} />
-              <span className="font-medium tabular-nums">{sourceCount}</span>
-            </span>
-          )}
-          <ChevronDownIcon
-            aria-hidden
-            className={classNames(
-              "-ml-0.5 size-3.5 shrink-0 transition duration-150 ease-out group-aria-expanded/chip:rotate-180 motion-reduce:transition-none",
-              isEmpty &&
-                "opacity-0 group-aria-expanded/chip:opacity-100 group-data-focus-visible/chip:opacity-100 group-data-hovered/chip:opacity-100"
-            )}
-          />
-        </AriaButton>
-      </Tooltip>
-      <span id={descriptionId} className="sr-only">
-        {describe({ fieldLabel, owners, sourceCount, isChanged })}
-      </span>
+    <span id={id} className="sr-only">
+      {describe({ fieldLabel, owners, sourceCount, isChanged })}
     </span>
   );
 }

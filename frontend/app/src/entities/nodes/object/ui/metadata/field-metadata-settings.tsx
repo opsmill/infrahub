@@ -8,7 +8,10 @@ import { FormFieldLabelEndProvider } from "@/shared/components/form/form-field-l
 import { classNames } from "@/shared/utils/common";
 
 import type { Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
-import { FieldMetadataChip } from "@/entities/nodes/object/ui/metadata/field-metadata-chip";
+import {
+  FieldMetadataChip,
+  FieldMetadataDescription,
+} from "@/entities/nodes/object/ui/metadata/field-metadata-chip";
 import { MetadataFields } from "@/entities/nodes/object/ui/metadata/metadata-fields";
 import { useFieldMetadata } from "@/entities/nodes/object/ui/metadata/use-field-metadata";
 
@@ -26,6 +29,7 @@ export function FieldMetadataSettings({
   children,
 }: FieldMetadataSettingsProps) {
   const { metadata, setMetadata, changes } = useFieldMetadata(fieldName);
+  const descriptionId = React.useId();
   const [isExpanded, setIsExpanded] = React.useState(false);
   const [hasExpanded, setHasExpanded] = React.useState(false);
 
@@ -48,7 +52,7 @@ export function FieldMetadataSettings({
           end={
             <FieldMetadataChip
               fieldName={fieldName}
-              fieldLabel={fieldLabel}
+              descriptionId={descriptionId}
               metadata={metadata}
               ownership={ownership}
               changes={changes}
@@ -57,6 +61,13 @@ export function FieldMetadataSettings({
         >
           {children}
         </FormFieldLabelEndProvider>
+        <FieldMetadataDescription
+          id={descriptionId}
+          fieldLabel={fieldLabel}
+          metadata={metadata}
+          ownership={ownership}
+          changes={changes}
+        />
         <AriaDisclosurePanel className="disclosure-panel-motion -mx-2 -mb-1 px-2 pb-1">
           {hasExpanded && metadata && (
             <div className="mt-2 border-border border-t pt-1.5">

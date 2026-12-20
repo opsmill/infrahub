@@ -613,6 +613,19 @@ describe("FieldMetadataSettings in the object form", () => {
     ]);
   });
 
+  test("a field's label line holds only its title and description mark", async () => {
+    // GIVEN
+    const schema = deviceSchema;
+
+    // WHEN
+    const component = await render(<NodeForm schema={schema} />);
+
+    // THEN
+    await expect.element(chipOf(component, "description")).toBeVisible();
+    const labelLine = chipOf(component, "description").element().closest("div");
+    expect(labelLine?.textContent).toBe("Description?");
+  });
+
   test("a field the user cannot edit has no chip", async () => {
     // GIVEN
     const currentObject: NodeFieldsWithMetadata = {
