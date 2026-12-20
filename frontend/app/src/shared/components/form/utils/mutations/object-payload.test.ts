@@ -2011,6 +2011,44 @@ describe("getPoolAllocationPayload", () => {
       tags: [{ id: "tag-1" }],
     });
   });
+  it("sends no owners or sources, since the pool request does not save them", () => {
+    // GIVEN
+    const objectSchema = schemaWith({
+      attributes: [generateAttributeSchema({ name: "description", kind: "Text" })],
+      relationships: [generateRelationshipSchema({ name: "site", cardinality: "one" })],
+    });
+    const metadata: FormMetadataValue = {
+      owners: {
+        status: "has-owners",
+        owners: {
+          nodes: [{ id: "group-1", display_label: "NetOps", __typename: "CoreAccountGroup" }],
+          deletedIds: [],
+        },
+      },
+      sources: {
+        nodes: [{ id: "repo-1", display_label: "CRM", __typename: "CoreRepository" }],
+        deletedIds: [],
+      },
+    };
+    const submittedValues: Record<string, FormFieldValue> = {
+      description: { source: { type: "user" }, value: "uplink", metadata },
+      site: {
+        source: { type: "user" },
+        value: { id: "site-1", display_label: "atl1", __typename: "LocationSite" },
+        metadata,
+      },
+    };
+
+    // WHEN
+    const data = getPoolAllocationPayload({
+      objectSchema,
+      initialValues: undefined,
+      submittedValues,
+    });
+
+    // THEN
+    expect(data).toStrictEqual({ description: { value: "uplink" }, site: { id: "site-1" } });
+  });
 });
 
 describe("getPoolAllocationPayload - pool relationships", () => {

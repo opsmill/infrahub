@@ -169,7 +169,12 @@ export function getPoolAllocationPayload(params: GetCreateObjectPayloadParams): 
     ),
   ]);
 
-  return R.mapValues(getCreateObjectPayload(params), (value, name) => {
+  // The pool request saves no owners or sources, so it is sent the values alone.
+  const submittedValues = R.mapValues(params.submittedValues, (fieldData) =>
+    fieldData ? R.omit(fieldData, ["metadata"]) : fieldData
+  );
+
+  return R.mapValues(getCreateObjectPayload({ ...params, submittedValues }), (value, name) => {
     const cardinality = cardinalityByRelationship.get(name);
     if (!cardinality) {
       return value;

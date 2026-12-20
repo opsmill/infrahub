@@ -1,5 +1,6 @@
 import { Button } from "@infrahub/ui";
 import type React from "react";
+import { useWatch } from "react-hook-form";
 
 import BooleanField from "@/shared/components/form/fields/boolean.field";
 import ColorField from "@/shared/components/form/fields/color.field";
@@ -36,6 +37,7 @@ import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 export interface DynamicFormProps extends Omit<FormProps, "onSubmit"> {
   isBulkUpdate?: boolean;
   hasMetadata?: boolean;
+  canSaveMetadata?: (values: Record<string, FormFieldValue>) => boolean;
   fields: Array<DynamicFieldProps>;
   submitLabel?: string;
   onSubmit?: (submittedValues: Record<string, FormFieldValue>, context: FormSubmitContext) => void;
@@ -48,6 +50,7 @@ const DynamicForm = ({
   submitLabel,
   isBulkUpdate,
   hasMetadata = false,
+  canSaveMetadata,
   ref,
   ...props
 }: DynamicFormProps) => {
@@ -64,13 +67,11 @@ const DynamicForm = ({
       onCancel={onCancel}
       defaultValues={formDefaultValues}
     >
-      {fields.map((field) => (
-        <DynamicFormField
-          key={`${field.type}_${field.name}`}
-          field={field}
-          hasMetadata={hasMetadata}
-        />
-      ))}
+      <DynamicFormFields
+        fields={fields}
+        hasMetadata={hasMetadata}
+        canSaveMetadata={canSaveMetadata}
+      />
 
       <FormActions>
         {onCancel && (
@@ -84,6 +85,29 @@ const DynamicForm = ({
     </Form>
   );
 };
+
+interface DynamicFormFieldsProps {
+  fields: Array<DynamicFieldProps>;
+  hasMetadata: boolean;
+  canSaveMetadata?: (values: Record<string, FormFieldValue>) => boolean;
+}
+
+function DynamicFormFields({ fields, hasMetadata, canSaveMetadata }: DynamicFormFieldsProps) {
+  const canSave = useWatch<Record<string, FormFieldValue>, Record<string, FormFieldValue>, boolean>(
+    {
+      compute: (values) => canSaveMetadata?.(values) ?? true,
+    }
+  );
+  const showsMetadata = hasMetadata && canSave;
+
+  return fields.map((field) => (
+    <DynamicFormField
+      key={`${field.type}_${field.name}`}
+      field={field}
+      hasMetadata={showsMetadata}
+    />
+  ));
+}
 
 interface DynamicFormFieldProps {
   field: DynamicFieldProps;

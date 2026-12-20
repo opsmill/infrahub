@@ -649,6 +649,23 @@ describe("FieldMetadataSettings in the object form", () => {
     expect(labelLine?.textContent).toBe("Description?");
   });
 
+  test("a form shows no chip while it cannot save the metadata", async () => {
+    // GIVEN
+    const component = await render(
+      <NodeForm
+        schema={deviceSchema}
+        canSaveMetadata={(values) => values.description?.value !== "from a pool"}
+      />
+    );
+    await expect.element(chipOf(component, "description")).toBeVisible();
+
+    // WHEN
+    await component.getByRole("textbox", { name: "Description" }).fill("from a pool");
+
+    // THEN
+    await expect.element(chipOf(component, "description")).not.toBeInTheDocument();
+  });
+
   test("a field the user cannot edit has no chip", async () => {
     // GIVEN
     const currentObject: NodeFieldsWithMetadata = {
