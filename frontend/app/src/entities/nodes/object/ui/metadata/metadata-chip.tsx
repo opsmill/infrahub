@@ -13,7 +13,7 @@ import { InheritedFrom } from "@/entities/nodes/object/ui/metadata/inherited-fro
 import {
   isMetadataSet,
   type MetadataChanges,
-} from "@/entities/nodes/object/ui/metadata/use-field-metadata";
+} from "@/entities/nodes/object/ui/metadata/use-metadata";
 
 const CHIP_LABEL = "Metadata";
 const TOOLTIP_DELAY_MS = 500;
@@ -30,21 +30,23 @@ type OwnersSummary =
 
 type InheritedOwnership = Exclude<Ownership, { status: "not-set" }>;
 
-interface FieldMetadataChipProps {
-  fieldName: string;
+interface MetadataChipProps {
+  testId: string;
   descriptionId: string;
   metadata: FormMetadataValue | undefined;
   ownership: Ownership | null;
   changes: MetadataChanges;
+  disabledReason?: string;
 }
 
-export function FieldMetadataChip({
-  fieldName,
+export function MetadataChip({
+  testId,
   descriptionId,
   metadata,
   ownership,
   changes,
-}: FieldMetadataChipProps) {
+  disabledReason,
+}: MetadataChipProps) {
   const owners = ownersSummaryOf(metadata?.owners, ownership);
   const sourceCount = metadata ? countOf(metadata.sources) : 0;
   const isEmpty = !isMetadataSet(metadata) && owners.status === "none";
@@ -53,15 +55,21 @@ export function FieldMetadataChip({
 
   return (
     <Tooltip
-      message={<MetadataTooltip metadata={metadata} ownership={ownership} />}
+      message={disabledReason ?? <MetadataTooltip metadata={metadata} ownership={ownership} />}
       delay={TOOLTIP_DELAY_MS}
     >
       <AriaButton
         slot="trigger"
         aria-label={CHIP_LABEL}
         aria-describedby={descriptionId}
-        data-testid={`field-metadata-${fieldName}`}
-        className="group/chip relative flex h-5 shrink-0 cursor-pointer items-center gap-1.5 rounded-md pr-1 pl-1.5 text-foreground-muted text-xs leading-5 outline-hidden transition-colors duration-150 ease-out before:absolute before:inset-x-0 before:-inset-y-2.5 aria-expanded:bg-border data-hovered:bg-content-strong data-hovered:text-foreground data-focus-visible:ring-2 data-focus-visible:ring-ring-halo motion-reduce:transition-none"
+        aria-disabled={disabledReason ? true : undefined}
+        data-testid={testId}
+        className={classNames(
+          "group/chip relative flex h-5 shrink-0 items-center gap-1.5 rounded-md pr-1 pl-1.5 text-foreground-muted text-xs leading-5 outline-hidden transition-colors duration-150 ease-out before:absolute before:inset-x-0 before:-inset-y-2.5 aria-expanded:bg-border data-focus-visible:ring-2 data-focus-visible:ring-ring-halo motion-reduce:transition-none",
+          disabledReason
+            ? "cursor-not-allowed opacity-50"
+            : "cursor-pointer data-hovered:bg-content-strong data-hovered:text-foreground"
+        )}
       >
         <OwnersCount owners={owners} iconClassName={ownersIconClassName} />
         {sourceCount > 0 && (
@@ -83,28 +91,32 @@ export function FieldMetadataChip({
   );
 }
 
-interface FieldMetadataDescriptionProps {
+interface MetadataDescriptionProps {
   id: string;
-  fieldLabel: string;
+  label: string;
   metadata: FormMetadataValue | undefined;
   ownership: Ownership | null;
   changes: MetadataChanges;
+  disabledReason?: string;
 }
 
-export function FieldMetadataDescription({
+export function MetadataDescription({
   id,
-  fieldLabel,
+  label,
   metadata,
   ownership,
   changes,
-}: FieldMetadataDescriptionProps) {
+  disabledReason,
+}: MetadataDescriptionProps) {
   const owners = ownersSummaryOf(metadata?.owners, ownership);
   const sourceCount = metadata ? countOf(metadata.sources) : 0;
   const isChanged = changes.owners || changes.sources;
 
   return (
     <span id={id} className="sr-only">
-      {describe({ fieldLabel, owners, sourceCount, isChanged })}
+      {[describe({ label, owners, sourceCount, isChanged }), disabledReason]
+        .filter(Boolean)
+        .join(". ")}
     </span>
   );
 }
@@ -161,17 +173,17 @@ function OwnersCount({ owners, iconClassName }: OwnersCountProps) {
 }
 
 interface DescribeParams {
-  fieldLabel: string;
+  label: string;
   owners: OwnersSummary;
   sourceCount: number;
   isChanged: boolean;
 }
 
-function describe({ fieldLabel, owners, sourceCount, isChanged }: DescribeParams) {
+function describe({ label, owners, sourceCount, isChanged }: DescribeParams) {
   const parts = [ownersDescription(owners)];
   if (sourceCount > 0) parts.push(pluralize(sourceCount, "source"));
   if (isChanged) parts.push("changed");
-  return `${fieldLabel}: ${parts.join(", ")}`;
+  return `${label}: ${parts.join(", ")}`;
 }
 
 function ownersDescription(owners: OwnersSummary) {

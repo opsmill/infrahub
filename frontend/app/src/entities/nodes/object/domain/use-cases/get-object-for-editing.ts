@@ -1,12 +1,15 @@
 import type { ContextParams } from "@/shared/api/types";
 
+import type { DataLineageResponse } from "@/entities/nodes/object/api/get-node-metadata-from-api";
 import { getObjectForEditingFromApi } from "@/entities/nodes/object/api/get-object-for-editing-from-api";
 import type {
   NodeMetadataPermissionsResponse,
   NodeObjectWithMetadataResponse,
 } from "@/entities/nodes/object/api/get-object-from-api";
 import { mapToNodeObjectWithMetadata } from "@/entities/nodes/object/api/node.mappers";
+import { toDataLineage } from "@/entities/nodes/object/api/node-metadata.mappers";
 import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
+import type { DataLineage } from "@/entities/nodes/object/domain/model/node-metadata";
 import type { ProfileData } from "@/entities/nodes/profiles/domain/model/profile";
 import type { NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
 
@@ -25,13 +28,14 @@ interface ObjectForEditingResponse {
   [kind: string]: {
     edges: Array<{
       node: ObjectForEditingNodeResponse;
-      node_metadata: NodeMetadataPermissionsResponse | null;
+      node_metadata: (NodeMetadataPermissionsResponse & DataLineageResponse) | null;
     }>;
   };
 }
 
 export interface ObjectForEditing {
   objectDetails: NodeObjectWithMetadata;
+  objectLineage: DataLineage | null;
   profiles: ProfileData[];
 }
 
@@ -59,5 +63,7 @@ export async function getObjectForEditing(
       ?.map((edge) => edge?.node)
       .filter((node): node is ProfileData => node != null) ?? [];
 
-  return { objectDetails, profiles };
+  const objectLineage = edge?.node_metadata ? toDataLineage(edge.node_metadata) : null;
+
+  return { objectDetails, objectLineage, profiles };
 }
