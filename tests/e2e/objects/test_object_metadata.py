@@ -3,11 +3,13 @@
 Object attribute metadata: open the metadata tooltip on a device attribute,
 edit its owners in the popover (add an owner), and verify the change persists; that a read-only
 (computed) attribute has no metadata edit button; and that the lock of a field
-tells a read-only user why they cannot edit it; and that an owner set on a
+tells a read-only user why they cannot edit it; that an owner set on a
 field in the edit form is saved and counted on the field when the form is
-opened again. Operates on the demo device atl1-core2, hence the data_sites
+opened again; and that an owner set on a field in the create form is saved
+with the new tag. Operates on the demo device atl1-core2, hence the data_sites
 dependency (the Architecture Team owner option comes via the transitive rbac
-slice). The edit form test runs on a throwaway branch, the others on main.
+slice). The edit and create form tests run on a throwaway branch, the others
+on main.
 """
 
 from __future__ import annotations
@@ -125,3 +127,28 @@ class TestObjectMetadata:
 
         await admin_page.get_by_test_id("edit-button").click()
         await expect(description_metadata).to_have_accessible_description("Description: 1 owner")
+
+    async def test_owner_set_in_the_create_form_is_saved_with_the_field(self, admin_page: Page, branch: str) -> None:
+        await admin_page.goto(f"/objects/BuiltinTag?branch={branch}")
+        await admin_page.get_by_test_id("create-object-button").click()
+
+        sheet = admin_page.get_by_label("sheet")
+        await sheet.get_by_label("Name *").fill("owned-tag")
+        await sheet.get_by_label("Description", exact=True).fill("Owned by architecture")
+        await sheet.get_by_test_id("field-metadata-description").click()
+        description_owners = sheet.get_by_role("button", name="Owners", exact=True)
+        await description_owners.click()
+        owner_search = admin_page.get_by_placeholder("Search...")
+        await owner_search.fill("Architecture Team")
+        await admin_page.get_by_role("option", name="Architecture Team").click()
+        await owner_search.press("Escape")
+        await owner_search.press("Escape")
+        await expect(description_owners).to_contain_text("Architecture Team")
+
+        await sheet.get_by_role("button", name="Save").click()
+        await expect(admin_page.get_by_text("Tag created")).to_be_visible()
+
+        await admin_page.get_by_role("link", name="owned-tag").click()
+        description_row = admin_page.get_by_text("DescriptionOwned by architecture")
+        await description_row.get_by_role("button", name="View metadata").click()
+        await expect(admin_page.get_by_test_id("metadata-tooltip")).to_contain_text("Architecture Team")
