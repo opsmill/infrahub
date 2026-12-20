@@ -16,11 +16,19 @@ import { SchemaViewerModal } from "@/entities/schema/ui/schema-viewer-modal";
 interface ObjectDataRowProps {
   fieldSchema: AttributeSchema | RelationshipSchema;
   value: React.ReactNode;
+  /** Shown under the value, at the full width of the value column. */
+  details?: React.ReactNode;
   objectKind: string;
   className?: string;
 }
 
-export function ObjectDataRow({ value, className, objectKind, fieldSchema }: ObjectDataRowProps) {
+export function ObjectDataRow({
+  value,
+  details,
+  className,
+  objectKind,
+  fieldSchema,
+}: ObjectDataRowProps) {
   const { schema } = useSchema(objectKind);
   const isRelationship = isRelationshipSchema(fieldSchema);
   const { labelRef, tooltipProps } = useTruncationTooltip();
@@ -55,7 +63,10 @@ export function ObjectDataRow({ value, className, objectKind, fieldSchema }: Obj
           </Row>
         )}
       </dt>
-      <dd className="flex items-center gap-2 text-foreground">{value}</dd>
+      <dd className="min-w-0 text-foreground">
+        <Row className="min-h-8">{value}</Row>
+        {details}
+      </dd>
     </div>
   );
 }

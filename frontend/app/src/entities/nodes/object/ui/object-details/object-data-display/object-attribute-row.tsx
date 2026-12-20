@@ -1,3 +1,5 @@
+import type React from "react";
+
 import { HOVER_REVEAL_AREA } from "@/shared/components/display/hover-reveal";
 
 import { ObjectAttributeValue } from "@/entities/nodes/getObjectItemDisplayValue";
@@ -15,18 +17,21 @@ interface ObjectAttributeRowProps {
   objectData: NodeObjectWithMetadata;
   attributeSchema: AttributeSchema;
   attributeData: NodeAttributeWithMetadata;
+  details?: React.ReactNode;
 }
 
 export function ObjectAttributeRow({
   objectData,
   attributeSchema,
   attributeData,
+  details,
 }: ObjectAttributeRowProps) {
   return (
     <ObjectDataRow
       className={HOVER_REVEAL_AREA}
       fieldSchema={attributeSchema}
       objectKind={objectData.__typename}
+      details={details}
       value={
         <>
           <ObjectAttributeValue attributeSchema={attributeSchema} attributeData={attributeData} />

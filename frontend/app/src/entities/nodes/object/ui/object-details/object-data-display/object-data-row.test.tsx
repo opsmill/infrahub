@@ -79,4 +79,45 @@ describe("ObjectDataRow", () => {
     // THEN
     expect(page.getByRole("tooltip").query()).toBeNull();
   });
+
+  it("shows its details in the cell of the value, under the value", async () => {
+    // GIVEN
+    const details = <p>Owners given to devices</p>;
+
+    // WHEN
+    const component = await render(
+      <ObjectDataRow
+        fieldSchema={generateAttributeSchema({ name: "mtu", label: "MTU" })}
+        objectKind="TestDevice"
+        value={<span>1500</span>}
+        details={details}
+      />
+    );
+
+    // THEN
+    const valueCell = component.getByRole("definition");
+    await expect.element(valueCell.getByText("Owners given to devices")).toBeVisible();
+    const value = valueCell.getByText("1500").element().getBoundingClientRect();
+    const shownDetails = valueCell
+      .getByText("Owners given to devices")
+      .element()
+      .getBoundingClientRect();
+    expect(shownDetails.top).toBeGreaterThanOrEqual(value.bottom);
+  });
+
+  it("keeps the height of a row that has no details", async () => {
+    // GIVEN
+    const fieldSchema = generateAttributeSchema({ name: "mtu", label: "MTU" });
+
+    // WHEN
+    const component = await render(
+      <ObjectDataRow fieldSchema={fieldSchema} objectKind="TestDevice" value="1500" />
+    );
+
+    // THEN
+    await expect.element(component.getByRole("definition")).toHaveTextContent("1500");
+    const label = component.getByRole("term").element().getBoundingClientRect();
+    const valueCell = component.getByRole("definition").element().getBoundingClientRect();
+    expect(valueCell.height).toBe(label.height);
+  });
 });
