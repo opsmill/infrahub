@@ -11,14 +11,13 @@ import {
   MetadataRowInput,
 } from "@/entities/nodes/object/ui/metadata/metadata-list";
 import {
+  INHERITED_OWNER_CHOICES,
+  type OwnerChoices,
+} from "@/entities/nodes/object/ui/metadata/owner-choices";
+import {
   READONLY_REPOSITORY_KIND,
   REPOSITORY_KIND,
 } from "@/entities/repository/domain/model/repository";
-
-const OWNER_CHOICES: Array<{ id: "not-set" | "no-owner"; label: string }> = [
-  { id: "not-set", label: "Inherited" },
-  { id: "no-owner", label: "No owner" },
-];
 
 const NO_NODES = { nodes: [], deletedIds: [] };
 
@@ -28,6 +27,7 @@ interface MetadataFieldsProps {
   variant?: LineageTagSelectVariant;
   value: FormMetadataValue;
   onChange: (value: FormMetadataValue) => void;
+  ownerChoices?: OwnerChoices;
   autoFocus?: boolean;
 }
 
@@ -35,12 +35,14 @@ export function MetadataFields({
   variant = "tags",
   value,
   onChange,
+  ownerChoices = INHERITED_OWNER_CHOICES,
   autoFocus,
 }: MetadataFieldsProps) {
   const ownersInput = (
     <OwnersInput
       variant={variant}
       value={value.owners}
+      choices={ownerChoices}
       onChange={(owners) => onChange({ ...value, owners })}
       autoFocus={autoFocus}
     />
@@ -78,11 +80,14 @@ export function MetadataFields({
 interface OwnersInputProps {
   variant: LineageTagSelectVariant;
   value: FormOwnersValue;
+  choices: OwnerChoices;
   onChange: (value: FormOwnersValue) => void;
   autoFocus?: boolean;
 }
 
-function OwnersInput({ variant, value, onChange, autoFocus }: OwnersInputProps) {
+function OwnersInput({ variant, value, choices, onChange, autoFocus }: OwnersInputProps) {
+  const choiceStatus = value.status === "has-owners" ? null : value.status;
+
   return (
     <LineageTagSelect
       variant={variant}
@@ -99,11 +104,11 @@ function OwnersInput({ variant, value, onChange, autoFocus }: OwnersInputProps) 
         )
       }
       choices={{
-        items: OWNER_CHOICES,
-        selected: value.status === "has-owners" ? null : value.status,
+        items: choices.offered.map((id) => ({ id, label: choices.labels[id] })),
+        selected: choiceStatus && choices.offered.includes(choiceStatus) ? choiceStatus : null,
         onSelect: (status) => onChange({ status }),
       }}
-      placeholder={OWNER_CHOICES.find(({ id }) => id === value.status)?.label}
+      placeholder={choiceStatus && choices.labels[choiceStatus]}
       autoFocus={autoFocus}
     />
   );

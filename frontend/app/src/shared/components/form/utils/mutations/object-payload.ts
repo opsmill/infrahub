@@ -37,6 +37,7 @@ import { getTemplatePoolRelationshipName } from "@/entities/nodes/object/domain/
 import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import type { ModelSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
+import { isProfileOrTemplateSchema } from "@/entities/schema/domain/rules/is-profile-or-template-schema";
 
 type FormValues = Record<string, FormFieldValue>;
 
@@ -55,6 +56,17 @@ interface RelationshipPayloadField extends PayloadField {
 
 type ObjectPayload = Record<string, unknown>;
 
+interface MetadataPayload {
+  owners?: Array<MetadataNodeInput> | null;
+  sources?: Array<MetadataNodeInput>;
+}
+
+interface FieldPayload {
+  fieldName: string;
+  valuePayload: ObjectPayload;
+  metadataPayload: MetadataPayload;
+}
+
 const OBJECT_TEMPLATE_RELATIONSHIP = "object_template";
 
 interface ObjectPayloadParams {
@@ -66,6 +78,7 @@ interface ObjectPayloadParams {
 interface GetCreateObjectPayloadParams extends ObjectPayloadParams {
   objectTemplateId?: string;
   objectMetadata?: FormMetadataChange;
+  targetMetadata?: FormMetadataChange;
 }
 
 export function getCreateObjectPayload({
@@ -74,27 +87,88 @@ export function getCreateObjectPayload({
   submittedValues,
   objectTemplateId,
   objectMetadata,
+  targetMetadata,
 }: GetCreateObjectPayloadParams): ObjectPayload {
-  const initialPayload = {
-    ...(objectTemplateId && {
-      [OBJECT_TEMPLATE_RELATIONSHIP]: getRelationshipOnePayload({ id: objectTemplateId }),
-    }),
-    ...objectMetadataPayload(getCreatedMetadataPayload(objectMetadata?.submitted)),
-  };
-
-  return Object.entries(submittedValues).reduce<ObjectPayload>((payload, [name, fieldData]) => {
+  const fieldPayloads = Object.entries(submittedValues).flatMap(([name, fieldData]) => {
     const field = getPayloadField({ objectSchema, initialValues, name });
-    if (!field || !fieldData) return payload;
+    if (!field || !fieldData) return [];
 
-    return {
-      ...payload,
-      ...withMetadataPayload({
+    return [
+      {
         fieldName: field.name,
         valuePayload: getCreatedValuePayload({ field, fieldData }),
         metadataPayload: getCreatedMetadataPayload(fieldData.metadata),
-      }),
-    };
-  }, initialPayload);
+      },
+    ];
+  });
+
+  return {
+    ...(objectTemplateId && {
+      [OBJECT_TEMPLATE_RELATIONSHIP]: getRelationshipOnePayload({ id: objectTemplateId }),
+    }),
+    ...composeObjectPayload({
+      objectSchema,
+      objectMetadataPayload: getCreatedMetadataPayload(objectMetadata?.submitted),
+      targetMetadataPayload: getCreatedMetadataPayload(targetMetadata?.submitted),
+      fieldPayloads,
+    }),
+  };
+}
+
+interface ComposeObjectPayloadParams {
+  objectSchema: ModelSchema;
+  objectMetadataPayload: MetadataPayload;
+  targetMetadataPayload: MetadataPayload;
+  fieldPayloads: Array<FieldPayload>;
+}
+
+// A profile or an object template gives its metadata to its objects, so it goes in node_metadata and not in each field.
+function composeObjectPayload({
+  objectSchema,
+  objectMetadataPayload,
+  targetMetadataPayload,
+  fieldPayloads,
+}: ComposeObjectPayloadParams): ObjectPayload {
+  if (!isProfileOrTemplateSchema(objectSchema)) {
+    return mergePayloads([
+      nodeMetadataPayload(objectMetadataPayload),
+      ...fieldPayloads.map(withMetadataPayload),
+    ]);
+  }
+
+  return mergePayloads([
+    nodeMetadataPayload({
+      ...objectMetadataPayload,
+      ...targetPayload(targetMetadataPayload),
+      ...targetFieldsPayload(fieldPayloads),
+    }),
+    ...fieldPayloads.map(({ valuePayload }) => valuePayload),
+  ]);
+}
+
+function mergePayloads(payloads: Array<ObjectPayload>): ObjectPayload {
+  return payloads.reduce<ObjectPayload>((merged, payload) => ({ ...merged, ...payload }), {});
+}
+
+function targetPayload({ owners, sources }: MetadataPayload): ObjectPayload {
+  return {
+    ...(owners !== undefined && { target_owners: owners }),
+    ...(sources !== undefined && { target_sources: sources }),
+  };
+}
+
+function targetFieldsPayload(fieldPayloads: Array<FieldPayload>): ObjectPayload {
+  const fieldOwners = fieldPayloads.flatMap(({ fieldName, metadataPayload: { owners } }) =>
+    owners === undefined ? [] : [{ field: fieldName, owners }]
+  );
+  const fieldSources = fieldPayloads.flatMap(({ fieldName, metadataPayload: { sources } }) =>
+    sources === undefined ? [] : [{ field: fieldName, sources }]
+  );
+
+  return {
+    ...(fieldOwners.length > 0 && { target_field_owners: fieldOwners }),
+    ...(fieldSources.length > 0 && { target_field_sources: fieldSources }),
+  };
 }
 
 interface GetCreatedValuePayloadParams {
@@ -137,7 +211,7 @@ function leavesPeersToTemplateOrProfile({
   );
 }
 
-function getCreatedMetadataPayload(metadata: FormMetadataValue | undefined): ObjectPayload {
+function getCreatedMetadataPayload(metadata: FormMetadataValue | undefined): MetadataPayload {
   if (!metadata) return {};
 
   const hasSources = metadata.sources.nodes.length + metadata.sources.deletedIds.length > 0;
@@ -147,22 +221,16 @@ function getCreatedMetadataPayload(metadata: FormMetadataValue | undefined): Obj
   };
 }
 
-function objectMetadataPayload(metadataPayload: ObjectPayload): ObjectPayload {
+function nodeMetadataPayload(metadataPayload: MetadataPayload | ObjectPayload): ObjectPayload {
   if (R.isEmpty(metadataPayload)) return {};
   return { [OBJECT_METADATA_FIELD]: metadataPayload };
-}
-
-interface WithMetadataPayloadParams {
-  fieldName: string;
-  valuePayload: ObjectPayload;
-  metadataPayload: ObjectPayload;
 }
 
 function withMetadataPayload({
   fieldName,
   valuePayload,
   metadataPayload,
-}: WithMetadataPayloadParams): ObjectPayload {
+}: FieldPayload): ObjectPayload {
   if (R.isEmpty(metadataPayload)) return valuePayload;
 
   const fieldPayload = valuePayload[fieldName];
@@ -174,7 +242,7 @@ function withMetadataPayload({
 
 // A pool creates its node from this data without reading relationship objects, so each relationship gives its peers alone.
 export function getPoolAllocationPayload(
-  params: Omit<GetCreateObjectPayloadParams, "objectMetadata">
+  params: Omit<GetCreateObjectPayloadParams, "objectMetadata" | "targetMetadata">
 ): ObjectPayload {
   const cardinalityByRelationship = new Map<string, RelationshipSchema["cardinality"]>([
     [OBJECT_TEMPLATE_RELATIONSHIP, "one"],
@@ -200,6 +268,7 @@ export function getPoolAllocationPayload(
 
 interface GetUpdateObjectPayloadParams extends ObjectPayloadParams {
   objectMetadata?: FormMetadataChange;
+  targetMetadata?: FormMetadataChange;
 }
 
 export function getUpdateObjectPayload({
@@ -207,32 +276,36 @@ export function getUpdateObjectPayload({
   initialValues,
   submittedValues,
   objectMetadata,
+  targetMetadata,
 }: GetUpdateObjectPayloadParams): ObjectPayload {
-  const initialPayload = objectMetadata
-    ? objectMetadataPayload(
-        getUpdatedMetadataPayload({
-          metadata: objectMetadata.submitted,
-          defaultMetadata: objectMetadata.initial,
-        })
-      )
-    : {};
-
-  return Object.entries(submittedValues).reduce<ObjectPayload>((payload, [name, fieldData]) => {
+  const fieldPayloads = Object.entries(submittedValues).flatMap(([name, fieldData]) => {
     const field = getPayloadField({ objectSchema, initialValues, name });
-    if (!field || !fieldData) return payload;
+    if (!field || !fieldData) return [];
 
-    return {
-      ...payload,
-      ...withMetadataPayload({
+    return [
+      {
         fieldName: field.name,
         valuePayload: getUpdatedValuePayload({ field, fieldData }),
         metadataPayload: getUpdatedMetadataPayload({
           metadata: fieldData.metadata,
           defaultMetadata: field.initialValue?.metadata,
         }),
-      }),
-    };
-  }, initialPayload);
+      },
+    ];
+  });
+
+  return composeObjectPayload({
+    objectSchema,
+    objectMetadataPayload: getUpdatedMetadataPayload({
+      metadata: objectMetadata?.submitted,
+      defaultMetadata: objectMetadata?.initial,
+    }),
+    targetMetadataPayload: getUpdatedMetadataPayload({
+      metadata: targetMetadata?.submitted,
+      defaultMetadata: targetMetadata?.initial,
+    }),
+    fieldPayloads,
+  });
 }
 
 interface GetUpdatedValuePayloadParams {
@@ -316,7 +389,7 @@ interface GetUpdatedMetadataPayloadParams {
 function getUpdatedMetadataPayload({
   metadata,
   defaultMetadata,
-}: GetUpdatedMetadataPayloadParams): ObjectPayload {
+}: GetUpdatedMetadataPayloadParams): MetadataPayload {
   if (!metadata) return {};
 
   const owners = getOwnersPayload(metadata.owners);

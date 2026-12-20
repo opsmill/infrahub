@@ -7,6 +7,7 @@ import type { DistributiveOmit } from "@/shared/utils/types";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 import type { MetadataNodes, Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
+import type { OwnerChoices } from "@/entities/nodes/object/ui/metadata/owner-choices";
 import type { IpPoolKind, NumberPoolKind } from "@/entities/resource-manager/domain/model/pool";
 import type {
   AttributeKind,
@@ -129,6 +130,7 @@ export interface FormMetadataChange {
 export interface FormObjectMetadata {
   label: string;
   ownership: Ownership | null;
+  ownerChoices: OwnerChoices;
   startingValue: FormMetadataValue;
 }
 

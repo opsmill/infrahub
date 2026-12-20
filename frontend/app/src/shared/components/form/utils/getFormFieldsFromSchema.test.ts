@@ -7,6 +7,7 @@ import {
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
 
 import type { NodeCore, NodeFieldsWithMetadata } from "@/entities/nodes/object/domain/model/node";
+import type { TargetLineage } from "@/entities/nodes/object/domain/model/node-metadata";
 import { FROM_RESOURCE_POOL_SUFFIX } from "@/entities/resource-manager/domain/model/pool";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
@@ -14,6 +15,7 @@ import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { generateNodeAttributeWithMetadata } from "../../../../../tests/fake/node";
 import {
   generateAttributeSchema,
+  generateProfileSchema,
   generateRelationshipSchema,
 } from "../../../../../tests/fake/schema";
 
@@ -773,5 +775,40 @@ describe("getFormFieldsFromSchema - metadata", () => {
 
     // THEN
     expect(field?.defaultValue).toMatchObject({ value: "Edge router" });
+  });
+
+  it("gives a profile's field what the profile gives to that field, and none to the profile's own name", () => {
+    // GIVEN
+    const profileSchema = generateProfileSchema({
+      attributes: [
+        generateAttributeSchema({ name: "profile_name", order_weight: 1000 }),
+        generateAttributeSchema({ name: "description", order_weight: 2000 }),
+      ],
+      relationships: [],
+    });
+    const targetLineage = {
+      object: { ownership: null, sources: { nodes: [], deletedIds: [] } },
+      fields: {
+        description: {
+          ownership: { status: "no-owner", origin: { from: "self" } },
+          sources: { nodes: [], deletedIds: [] },
+        },
+      },
+    } satisfies TargetLineage;
+
+    // WHEN
+    const [nameField, descriptionField] = getFormFieldsFromSchema({
+      schema: profileSchema,
+      isDefaultBranch: true,
+      withMetadata: true,
+      targetLineage,
+    });
+
+    // THEN
+    expect(nameField?.defaultValue).not.toHaveProperty("metadata");
+    expect(descriptionField?.defaultValue?.metadata).toStrictEqual({
+      owners: { status: "no-owner" },
+      sources: { nodes: [], deletedIds: [] },
+    });
   });
 });
