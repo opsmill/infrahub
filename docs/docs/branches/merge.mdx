@@ -180,7 +180,7 @@ The `status` of the merge application is `RUNNING`, `REFUSED`, `FAILED`, `ROLLED
 
 `final_validations` lists the validations of the check after the last schema change, with the objects that fail each one. It is empty for a merge that did not reach that check, such as a refused merge. `failing_nodes` lists only the objects of the kinds that you can view on the default branch. An object that only the merged branch holds, such as an object that the branch created when the merge was rolled back, is listed only when you can also view its kind on the merged branch. `hidden_count` counts the others, including the objects that neither branch holds.
 
-When a data conflict or a data constraint violation blocks a merge, the application reports `REFUSED` and gives the reason in `error`. If neither branch changed the schema, `steps.count` is zero. The next merge deletes the previous refused application when it starts checking the merge plan. If a query reports that the result is no longer available, retry the query.
+When a data conflict or a data constraint violation blocks a merge, the application reports `REFUSED` and gives the reason in `error`. If neither branch changed the schema, `steps.count` is zero. When the next merge starts checking the merge plan, it deletes each earlier application of the branch that is not `APPLIED`, including `REFUSED`, `FAILED`, and `ROLLED_BACK` applications. If a query reports that the result is no longer available, retry the query.
 
 The query returns `null` when the branch has no stored application. For example, a successful merge without schema steps creates no application.
 

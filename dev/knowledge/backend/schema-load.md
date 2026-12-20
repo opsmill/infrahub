@@ -3,8 +3,8 @@
 > Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md), [merge-schema-checks.md](merge-schema-checks.md), [git-sync.md](git-sync.md)
 
 How a schema load combines the files with the stored schema when a file sets a field to `null`,
-leaves out a key, or leaves out `optional`, and how a merge, a rebase and the proposed-change check keep
-a value that the source branch cleared.
+leaves out a key, or leaves out `optional`, and how a merge and a rebase keep a value that the source
+branch cleared.
 
 ## Where a `null` is lost
 

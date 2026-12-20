@@ -45,7 +45,7 @@ A [staged schema change](../schema/stage-a-schema-change.mdx#merges-of-the-branc
 ### Built-in checks
 
 - **Data Integrity** records conflicts between the source and default branches. It stays failed while it lists conflicts, including ones you have resolved.
-- **Pre-merge schema checks** validate the planned schema changes and check constraints such as uniqueness on the data that changed.
+- **Pre-merge schema checks** are stored on the source branch and no validator reports them. See [Pre-merge schema checks](#pre-merge-schema-checks).
 - **Git repository integration**: Displays merge conflicts for connected Git repositories, ensuring alignment between infrastructure code and configuration.
 - **Repository Import Check**: Fails when the last object import for a connected Git repository failed on the source branch, when no completed import is recorded there because the import is still running or did not complete, or when a read-only repository has its own `ref` on the source branch and that Git branch or tag was missing from the remote at the last check. The merge stays blocked until the import succeeds and the checks are run again. The **Merge** button is also disabled while an import blocks the merge, and its tooltip names the repository (see [Merge a branch](../branches/merge.mdx#before-the-merge-starts-repository-imports)).
 
