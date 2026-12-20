@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import pytest
+from neo4j.exceptions import ConnectionAcquisitionTimeoutError, ServiceUnavailable
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from infrahub.core.schema_change.before_merge.runner import BeforeMergeCalculationRunner
@@ -136,6 +137,23 @@ async def test_only_the_requested_running_record_can_be_processed(recorder: Calc
         recorder.record = None
     await run_calculation(recorder=recorder)
     assert recorder.calls == [*START, RELEASE]
+
+
+@pytest.mark.parametrize("error_type", [ConnectionAcquisitionTimeoutError, ServiceUnavailable])
+async def test_a_connection_error_reading_the_reserved_result_fails_the_calculation(
+    recorder: CalculationRecorder, error_type: type[Exception]
+) -> None:
+    recorder.get_error = error_type("Internal connection details")
+
+    await run_calculation(recorder=recorder)
+
+    assert recorder.calls == [*START, "fail", RELEASE]
+    assert recorder.errors == [
+        (
+            "impact",
+            "The calculation failed while reading the branch and its schema. The log of its task holds the details.",
+        )
+    ]
 
 
 async def test_a_worker_that_starts_too_late_fails_the_waiting_calculation(recorder: CalculationRecorder) -> None:

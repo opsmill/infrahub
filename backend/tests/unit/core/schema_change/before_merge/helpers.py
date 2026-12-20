@@ -255,6 +255,7 @@ class CalculationRecorder:
         self.timeline = LockTimeline()
         self.replace_at: str | None = None
         self.raise_at: str | None = None
+        self.get_error: Exception | None = None
         self.errors: list[tuple[str, str]] = []
         self.completed: list[tuple[str, BeforeMergeRecords]] = []
 
@@ -275,6 +276,8 @@ class CalculationRecorder:
 
     async def get(self, *, branch: str) -> SchemaChangeImpact | None:
         self.record_call(f"get {branch}")
+        if self.get_error is not None:
+            raise self.get_error
         return self.record
 
     async def set_stage(self, *, impact_id: str, stage: str) -> bool:

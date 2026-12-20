@@ -22,7 +22,7 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_IMPACT_STAGE_WAITING,
 )
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
-from infrahub.core.schema_change.record_errors import RECORD_WRITE_ERRORS
+from infrahub.core.schema_change.record_errors import MERGE_RECORD_ERRORS
 from infrahub.exceptions import LockError
 from infrahub.log import get_run_logger
 
@@ -114,7 +114,7 @@ class BeforeMergeCalculationRunner:
     async def _running_request(self, *, impact_id: str) -> SchemaChangeImpact | None:
         try:
             record = await self.repository.get(branch=self.source_branch.name)
-        except (*RECORD_WRITE_ERRORS, ValueError):
+        except (*MERGE_RECORD_ERRORS, ValueError):
             await self._fail(impact_id=impact_id, error=SCHEMA_CHANGE_BEFORE_MERGE_RESULT_READ_ERROR)
             return None
         if record is None or record.uuid != impact_id or record.status is not SchemaChangeImpactStatus.RUNNING:
