@@ -150,6 +150,10 @@ export const addFiltersToRequest = (filters: Array<Filter>) => {
           acc[filter.name] = filter.value.map(({ id }: { id: string }) => id);
           break;
         }
+        case "id": {
+          if (typeof filter.value?.id === "string") acc[filter.name] = filter.value.id;
+          break;
+        }
         case "before":
         case "after": {
           acc[filter.name] = filter.value;

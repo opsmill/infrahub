@@ -1,5 +1,9 @@
 import { Select, SelectItem, SelectList, SelectTrigger } from "@infrahub/ui";
 
+import {
+  LINEAGE_FILTER_KEYS,
+  type LineageFilterKey,
+} from "@/entities/nodes/filters/domain/model/lineage-filter";
 import type { FilterDefinition } from "@/entities/nodes/object/domain/model/filter-definition";
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -12,6 +16,8 @@ export const FILTER_CONDITION = {
   BEFORE: "before",
   AFTER: "after",
   BETWEEN: "between",
+  OWNER_IS: "owner is",
+  SOURCE_IS: "source is",
 } as const;
 
 export type FilterCondition = (typeof FILTER_CONDITION)[keyof typeof FILTER_CONDITION];
@@ -54,9 +60,32 @@ export const METADATA_USER_FILTER_CONDITION_OPTIONS: FilterConditionOption[] = [
   { key: FILTER_CONDITION.IS_ANY_OF, label: "is any of" },
 ];
 
+export const LINEAGE_FILTER_CONDITIONS: Record<LineageFilterKey, FilterCondition> = {
+  owner: FILTER_CONDITION.OWNER_IS,
+  source: FILTER_CONDITION.SOURCE_IS,
+};
+
+const FIELD_LINEAGE_FILTER_CONDITION_OPTIONS: FilterConditionOption[] = LINEAGE_FILTER_KEYS.map(
+  (lineageKey) => ({
+    key: LINEAGE_FILTER_CONDITIONS[lineageKey],
+    label: LINEAGE_FILTER_CONDITIONS[lineageKey],
+  })
+);
+
+export function getConditionLineageKey(condition: FilterCondition): LineageFilterKey | null {
+  return (
+    LINEAGE_FILTER_KEYS.find((lineageKey) => LINEAGE_FILTER_CONDITIONS[lineageKey] === condition) ??
+    null
+  );
+}
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
-export type FilterConditionType = FilterDefinition["type"] | "datetime" | "exact-attribute";
+export type FilterConditionType =
+  | Exclude<FilterDefinition["type"], "metadata-lineage">
+  | "datetime"
+  | "exact-attribute"
+  | "field-lineage";
 
 function getFilterConditionOptions(filterType: FilterConditionType) {
   switch (filterType) {
@@ -72,6 +101,8 @@ function getFilterConditionOptions(filterType: FilterConditionType) {
       return METADATA_DATE_FILTER_CONDITION_OPTIONS;
     case "metadata-user":
       return METADATA_USER_FILTER_CONDITION_OPTIONS;
+    case "field-lineage":
+      return FIELD_LINEAGE_FILTER_CONDITION_OPTIONS;
     default:
       return ATTRIBUTE_FILTER_CONDITION_OPTIONS;
   }

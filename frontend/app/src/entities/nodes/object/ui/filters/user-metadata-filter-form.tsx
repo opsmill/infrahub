@@ -2,6 +2,7 @@ import { FormField } from "@/shared/components/ui/form";
 
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
 import { isFieldFiltered } from "@/entities/nodes/filters/domain/rules/is-field-filtered";
+import { upsertFilter } from "@/entities/nodes/filters/domain/rules/upsert-filter";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import type { MetadataUserFilterDefinition } from "@/entities/nodes/object/domain/model/filter-definition";
 import {
@@ -38,10 +39,7 @@ export function UserMetadataFilterForm({ definition, onSuccess }: UserMetadataFi
       value: relationships,
     };
 
-    if (currentFilter) {
-      return setFilters(filters.map((f) => (isFieldFiltered(f, definition.name) ? newFilter : f)));
-    }
-    return setFilters([...filters, newFilter]);
+    return setFilters(upsertFilter(filters, newFilter, (f) => isFieldFiltered(f, definition.name)));
   };
 
   return (

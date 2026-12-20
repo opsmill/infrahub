@@ -3,7 +3,8 @@ import { useState } from "react";
 import { FormField } from "@/shared/components/ui/form";
 
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
-import { isFieldFiltered } from "@/entities/nodes/filters/domain/rules/is-field-filtered";
+import { isFieldValueFilter } from "@/entities/nodes/filters/domain/rules/is-field-filtered";
+import { upsertFilter } from "@/entities/nodes/filters/domain/rules/upsert-filter";
 import { getCurrentFilterCondition } from "@/entities/nodes/filters/ui/get-current-filter-condition";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import {
@@ -37,7 +38,9 @@ export function RelationshipFilterForm({
 }: RelationshipFilterFormProps) {
   const [filters, setFilters] = useFilters();
   const { schema: peerSchema } = useSchema(relationshipSchema.peer);
-  const currentFilter = filters.find((filter) => isFieldFiltered(filter, relationshipSchema.name));
+  const currentFilter = filters.find((filter) =>
+    isFieldValueFilter(filter, relationshipSchema.name)
+  );
   const [condition, setCondition] = useState<FilterCondition>(
     getCurrentFilterCondition(currentFilter) ?? FILTER_CONDITION.IS_ANY_OF
   );
@@ -67,7 +70,7 @@ export function RelationshipFilterForm({
       const { relationships } = data;
 
       if (!relationships?.length) {
-        return setFilters(filters.filter((f) => !isFieldFiltered(f, relationshipSchema.name)));
+        return setFilters(filters.filter((f) => !isFieldValueFilter(f, relationshipSchema.name)));
       }
 
       const newFilter: Filter = {
@@ -75,13 +78,9 @@ export function RelationshipFilterForm({
         value: relationships,
       };
 
-      if (currentFilter) {
-        return setFilters(
-          filters.map((f) => (isFieldFiltered(f, relationshipSchema.name) ? newFilter : f))
-        );
-      } else {
-        return setFilters([...filters, newFilter]);
-      }
+      return setFilters(
+        upsertFilter(filters, newFilter, (f) => isFieldValueFilter(f, relationshipSchema.name))
+      );
     }
   };
 
