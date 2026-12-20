@@ -13,6 +13,7 @@ import {
   generateNodeSchema,
   generateRelationshipSchema,
 } from "../../../../../../../tests/fake/schema";
+import { AddRelationshipForm } from "./add-relationship-form";
 import { SelectPeerForm } from "./select-peer-form";
 
 vi.mock("@/entities/nodes/relationships/domain/use-cases/get-relationships");
@@ -133,5 +134,68 @@ describe("SelectPeerForm", () => {
       relationshipName: "primary_address",
       relationshipIds: [{ from_pool: { id: "pool-loopbacks" } }],
     });
+  });
+
+  test("offers only the peers sharing the viewed object's parent for a common_parent relationship", async () => {
+    // GIVEN
+    const siteRelationship = generateRelationshipSchema({
+      name: "site",
+      label: "Site",
+      peer: "TestSite",
+      kind: "Parent",
+      cardinality: "one",
+    });
+    const vlansRelationship = generateRelationshipSchema({
+      name: "vlans",
+      label: "Vlans",
+      peer: "TestVlan",
+      kind: "Generic",
+      cardinality: "many",
+      common_parent: "site",
+    });
+    const siteSchema = generateNodeSchema({ kind: "TestSite", name: "Site", relationships: [] });
+    const vlanSchema = generateNodeSchema({
+      kind: "TestVlan",
+      name: "Vlan",
+      relationships: [siteRelationship],
+    });
+    const deviceSchema = generateNodeSchema({
+      kind: "TestDevice",
+      name: "Device",
+      relationships: [siteRelationship, vlansRelationship],
+    });
+    store.set(nodeSchemasAtom, [siteSchema, vlanSchema, deviceSchema]);
+    const vlans = ["a", "b"].map((id) => ({
+      id: `vlan-${id}`,
+      display_label: `vlan-${id}`,
+      __typename: "TestVlan",
+      siteId: `site-${id}`,
+    }));
+    vi.mocked(getRelationships).mockImplementation(async ({ peer, filterQuery }) => {
+      if (peer !== "TestVlan") return [];
+      const siteIds = filterQuery?.site__ids as string[] | undefined;
+      return vlans.filter((vlan) => !siteIds || siteIds.includes(vlan.siteId));
+    });
+
+    const component = await render(
+      <AddRelationshipForm
+        objectData={{
+          id: "device-1",
+          __typename: "TestDevice",
+          site: { node: { id: "site-a", display_label: "site-a", __typename: "TestSite" } },
+        }}
+        objectSchema={deviceSchema}
+        relationshipSchema={vlansRelationship}
+        onSuccess={() => {}}
+        onCancel={() => {}}
+      />
+    );
+
+    // WHEN
+    await component.getByRole("combobox", { name: "Vlans" }).click();
+
+    // THEN
+    await expect.element(component.getByRole("option", { name: "vlan-a" })).toBeVisible();
+    await expect.poll(() => component.getByRole("option", { name: "vlan-b" }).query()).toBeNull();
   });
 });

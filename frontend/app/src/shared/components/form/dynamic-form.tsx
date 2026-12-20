@@ -38,13 +38,14 @@ const DynamicForm = ({
   fields,
   onCancel,
   submitLabel,
+  defaultValues,
   isBulkUpdate,
   ref,
   ...props
 }: DynamicFormProps) => {
   const formDefaultValues = fields.reduce(
     (acc, field) => ({ ...acc, [field.name]: field.defaultValue }),
-    {}
+    { ...defaultValues }
   );
 
   return (
