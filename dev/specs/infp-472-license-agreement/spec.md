@@ -280,12 +280,13 @@ database can already be migrated when the processes of the new release stop.
 - The texts of the startup error and the upgrade lines are working texts; their legal review is INFP-750.
 - `INFRAHUB_LICENSE_AGREEMENT` is the final name of the variable (design doc Q6, closed); it is defined in
   one place.
-- The License page keeps texts of its own for stage 1 (design doc D6, decided on 10 Dec 2026): the
-  note for an expired evaluation and the name "Evaluation expired", which it shows for the kinds `evaluation` and
-  `evaluation_ended`, and the OpsMill contact address. The frontend and the backend ship in the same image,
-  so moving the contact address would not let it change without a release. Moving the evaluation texts to
-  the license service is a follow-up; until then, a new or renamed evaluation kind needs a Community change.
-  The page names an evaluation "Evaluation expired" whenever its status is `invalid`, also before its start
-  date, which is accepted. The page does not repeat the banner's notice, because the banner shows above it.
+- Choose "License" in the account menu or the Admin menu to open `/license`. On both editions, the
+  frontend links "Contact us" to the [OpsMill pricing page](https://opsmill.com/pricing/). The banner
+  uses the optional link that `GET /api/info` returns in `banner.link`.
+- In stage 1 the License page supplies the expiry note and the label "Evaluation expired" when the kind is
+  `evaluation` or `evaluation_ended` and the status is `invalid`. This includes the case where the start date
+  is still in the future. The page does not repeat the banner's notice because the banner appears above it.
+  Moving these texts to the license service is a follow-up. Until then, a new or renamed evaluation kind
+  needs a Community change.
 - The `/api/info` field and the setting are agreed; no database migration, no GraphQL schema change, no
   new dependency, no CI workflow change.

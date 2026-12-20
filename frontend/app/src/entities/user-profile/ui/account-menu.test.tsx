@@ -266,7 +266,7 @@ describe("AccountMenu license status", () => {
       .toHaveAttribute("href", expect.stringContaining("/license"));
   });
 
-  test("offers the license status to a visitor who is not signed in", async () => {
+  test("shows the expired evaluation badge to a visitor who is not signed in", async () => {
     // GIVEN
     const license = generateEndedEvaluation();
 
@@ -274,6 +274,6 @@ describe("AccountMenu license status", () => {
     const component = await openMenu(license, anonymous);
 
     // THEN
-    await expect.element(component.getByRole("menuitem", { name: /^License/ })).toBeVisible();
+    expect(await entryText(component)).toBe("LicenseEvaluation expired");
   });
 });

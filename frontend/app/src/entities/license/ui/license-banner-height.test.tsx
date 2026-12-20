@@ -63,12 +63,13 @@ describe("LicenseBanner height", () => {
 
   test("adds the gap that follows the banner in its layout", async () => {
     // GIVEN
+    const rowGap = 7;
     mockLicense(generateEndedEvaluation());
 
     // WHEN
     const component = await render(
       <AuthContext value={SIGNED_IN}>
-        <div className="flex flex-col gap-0.5">
+        <div className="flex flex-col" style={{ rowGap }}>
           <LicenseBanner />
         </div>
       </AuthContext>
@@ -78,7 +79,9 @@ describe("LicenseBanner height", () => {
     const banner = component.getByRole("region", { name: "License notice" });
     await expect.element(banner).toBeVisible();
     await vi.waitFor(() =>
-      expect(bannerHeightVariable()).toBe(`${(banner.element() as HTMLElement).offsetHeight + 2}px`)
+      expect(bannerHeightVariable()).toBe(
+        `${(banner.element() as HTMLElement).offsetHeight + rowGap}px`
+      )
     );
   });
 
