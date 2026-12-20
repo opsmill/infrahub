@@ -1,19 +1,42 @@
 import { describe, expect, test } from "vitest";
 
-import type { OwnerListType } from "@/entities/diff/domain/model/owner-list";
+import { decodeMetadataValue } from "@/entities/diff/api/diff-metadata.mappers";
+import type { MetadataListKind } from "@/entities/diff/domain/model/diff-metadata";
 
-import { type ListColumn, listColumn, listColumns } from "./list-columns";
+import { buildMetadataColumn, buildMetadataColumns, type MetadataColumn } from "./metadata-columns";
 
-const UNSET_COLUMNS: Array<[OwnerListType, ListColumn]> = [
+type Input = { value: string | null; label?: string | null };
+function listColumn({ list, value, label }: Input & { list: MetadataListKind }) {
+  return buildMetadataColumn(list, decodeMetadataValue(list, value, label));
+}
+function listColumns({
+  list,
+  previous,
+  next,
+}: {
+  list: MetadataListKind;
+  previous: Input;
+  next: Input;
+}) {
+  return buildMetadataColumns({
+    kind: list,
+    previous: decodeMetadataValue(list, previous.value, previous.label),
+    next: decodeMetadataValue(list, next.value, next.label),
+  });
+}
+
+const UNSET_COLUMNS: Array<[MetadataListKind, MetadataColumn]> = [
   ["owners", { state: "inherited" }],
   ["sources", { state: "no-sources" }],
-  ["given_owners", { state: "not-given" }],
+  ["target_owners", { state: "not-given" }],
+  ["target_sources", { state: "not-given" }],
 ];
 
-const EMPTY_COLUMNS: Array<[OwnerListType, ListColumn]> = [
+const EMPTY_COLUMNS: Array<[MetadataListKind, MetadataColumn]> = [
   ["owners", { state: "no-owner" }],
   ["sources", { state: "no-sources" }],
-  ["given_owners", { state: "no-owner" }],
+  ["target_owners", { state: "no-owner" }],
+  ["target_sources", { state: "no-sources" }],
 ];
 
 describe("listColumn", () => {
@@ -97,7 +120,11 @@ describe("listColumn", () => {
     const result = listColumn({ list: "owners", value, label });
 
     // THEN
-    expect(result).toEqual({ state: "unmatched-labels", labels: "Martin, Alice, NOC" });
+    expect(result).toEqual({
+      state: "unmatched-labels",
+      ids: ["id-1", "id-2"],
+      labels: "Martin, Alice, NOC",
+    });
   });
 
   test("shows a source without a label as deleted", () => {
@@ -154,7 +181,7 @@ describe("listColumns", () => {
     const result = listColumns({ list: "owners", previous: end, next: end });
 
     // THEN
-    expect(result.next).toEqual({ state: "no-longer-copied", list: "owners" });
+    expect(result.next).toEqual({ state: "no-longer-copied" });
   });
 
   test("marks nothing when one end is not a list", () => {
@@ -175,3 +202,31 @@ describe("listColumns", () => {
     });
   });
 });
+
+test.each(["owners", "sources", "target_owners", "target_sources"] as const)(
+  "marks first additions and last removals for %s",
+  (list) => {
+    const empty = { value: "[]" };
+    const item = { value: '["id"]', label: "Alice" };
+    const state = list.endsWith("sources") ? "no-sources" : "no-owner";
+    expect(listColumns({ list, previous: empty, next: item })).toMatchObject({
+      previous: { state },
+      next: { items: [{ change: "added", label: "Alice" }] },
+    });
+    expect(listColumns({ list, previous: item, next: empty }).next).toMatchObject({
+      emptyState: state,
+      items: [{ change: "removed", label: "Alice" }],
+    });
+  }
+);
+
+test.each(["sources", "target_sources", "target_owners"] as const)(
+  "does not infer a template change for %s",
+  (list) => {
+    const end = { value: "id", label: "Alice" };
+    expect(listColumns({ list, previous: end, next: end }).next).toMatchObject({
+      state: "items",
+      items: [{ change: null }],
+    });
+  }
+);

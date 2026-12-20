@@ -2,17 +2,17 @@ import { useParams } from "react-router";
 
 import { Row } from "@/shared/components/container";
 
+import type { DiffPeer } from "@/entities/diff/domain/model/diff-metadata";
+import type { DiffStatus } from "@/entities/diff/domain/model/diff-node";
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
-import { attributeListsOf, isOwnerListProperty } from "@/entities/diff/ui/node-diff/card-rows";
-import { OwnerListRow } from "@/entities/diff/ui/node-diff/owner-list-row";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
-import type { DiffRelationshipElement, DiffStatus } from "@/entities/diff/ui/node-diff/types";
 import { DiffBadge, DiffRow } from "@/entities/diff/ui/node-diff/utils";
 
+import { hasMetadataConflict, MetadataRows } from "./metadata-rows";
 import { DiffNodeProperty } from "./node-property";
 
 interface DiffNodeRelationshipElementProps {
-  element: DiffRelationshipElement;
+  element: DiffPeer;
   status: DiffStatus;
 }
 
@@ -22,6 +22,7 @@ export function DiffNodeRelationshipElement({ element, status }: DiffNodeRelatio
   return (
     <DiffRow
       status={status}
+      hasConflicts={element.contains_conflict || hasMetadataConflict(element.metadata)}
       iconClassName="left-4"
       title={
         <Row className="justify-between pr-2 pl-4">
@@ -38,18 +39,11 @@ export function DiffNodeRelationshipElement({ element, status }: DiffNodeRelatio
     >
       <div className="divide-y border-t">
         {element.properties
-          .filter((property) => property.status !== "UNCHANGED" && !isOwnerListProperty(property))
+          .filter((property) => property.status !== "UNCHANGED")
           .map((property, index) => (
             <DiffNodeProperty key={index} property={property} status={status} className="pl-8" />
           ))}
-        {attributeListsOf(element).map((ownerList) => (
-          <OwnerListRow
-            key={ownerList.list}
-            {...ownerList}
-            status={element.status}
-            className="pl-8"
-          />
-        ))}
+        <MetadataRows metadata={element.metadata} status={element.status} className="pl-8" />
       </div>
     </DiffRow>
   );

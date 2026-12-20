@@ -27,7 +27,7 @@ The **Data Integrity** check keeps listing a conflict after you choose a branch 
 
 The branch picker is on the **Data** tab of a proposed change, not on the diff of a branch outside a proposed change. You resolve two kinds of conflict another way:
 
-- **A relationship to several peers**: there is no picker. Resolve the conflict with the `ResolveDiffConflict` GraphQL mutation, passing the conflict ID that the `DiffTree` query returns and the branch to keep.
+- **Which peers are linked in a relationship to several peers**: there is no picker for changes to the links themselves. You can still use the picker for conflicts on the relationship's owners or sources. Resolve the conflict over links with the `ResolveDiffConflict` GraphQL mutation, passing the conflict ID that the `DiffTree` query returns and the branch to keep.
 - **Delete versus modify**: an object deleted on one branch and changed on the other. Choosing a side does not clear this conflict. Change the data so that both branches agree.
 
 ## Related

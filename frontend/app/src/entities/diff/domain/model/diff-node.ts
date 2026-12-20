@@ -10,37 +10,35 @@ export const DIFF_STATUS = {
 
 export type DiffStatus = (typeof DIFF_STATUS)[keyof typeof DIFF_STATUS];
 
-export type PropertyType = "HAS_VALUE" | "HAS_OWNER" | "HAS_SOURCE" | "IS_PROTECTED" | "IS_RELATED";
-
 export type DiffConflict = {
   base_branch_action: DiffStatus;
-  base_branch_changed_at: string;
-  base_branch_value: any;
+  base_branch_changed_at: unknown;
+  base_branch_value: string | null;
   base_branch_label?: string | null;
   diff_branch_action: DiffStatus;
-  diff_branch_changed_at: string;
-  diff_branch_value: any;
+  diff_branch_changed_at: unknown;
+  diff_branch_value: string | null;
   diff_branch_label?: string | null;
   uuid: string;
   selected_branch?: ConflictSelection | null;
 };
 
 export type DiffProperty = {
-  last_changed_at: string;
+  last_changed_at: unknown;
   conflict: DiffConflict | null;
-  new_value: any;
+  new_value: string | null;
   new_label?: string | null;
-  previous_value: any;
+  previous_value: string | null;
   previous_label?: string | null;
-  property_type: PropertyType;
+  property_type: string;
   path_identifier: string | null;
   status: DiffStatus;
 };
 
 export type DiffAttribute = {
-  uuid: string;
+  uuid?: string;
   name: string;
-  properties: Array<DiffProperty>;
+  properties: Array<DiffProperty> | null;
   path_identifier: string | null;
   contains_conflict: boolean;
   conflict: DiffConflict | null;
@@ -48,8 +46,8 @@ export type DiffAttribute = {
 
 export type DiffRelationshipElement = {
   peer_id: string;
-  peer_label: string;
-  properties: Array<DiffProperty>;
+  peer_label: string | null;
+  properties: Array<DiffProperty> | null;
   status: DiffStatus;
   path_identifier: string;
   conflict: DiffConflict | null;
@@ -57,9 +55,9 @@ export type DiffRelationshipElement = {
 };
 
 export type DiffRelationship = {
-  uuid: string;
+  uuid?: string;
   name: string;
-  label: string;
+  label: string | null;
   cardinality: "ONE" | "MANY";
   elements: Array<DiffRelationshipElement>;
   path_identifier: string | null;
@@ -72,14 +70,14 @@ export type DiffNode = {
   contains_conflict: boolean;
   kind: string;
   label: string;
-  last_changed_at?: string;
+  last_changed_at?: unknown;
   num_added?: number;
   num_conflicts?: number;
   num_removed?: number;
   num_updated?: number;
   parent?: {
-    kind?: string;
-    relationship_name?: string;
+    kind?: string | null;
+    relationship_name?: string | null;
     uuid: string;
   } | null;
   path_identifier: string;

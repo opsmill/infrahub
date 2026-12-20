@@ -2,20 +2,15 @@ import { Row } from "@/shared/components/container";
 import { Badge } from "@/shared/components/ui/badge";
 import { classNames } from "@/shared/utils/common";
 
-import type { OwnerItem } from "@/entities/diff/domain/model/owner-list";
-import type { ListColumn } from "@/entities/diff/ui/node-diff/list-columns";
+import type { ComparedMetadataItem } from "@/entities/diff/domain/rules/compare-metadata-items";
 
-const NO_LONGER_COPIED_TEXTS = {
-  owners: "Same owners, no longer copied from the template",
-  sources: "Same sources, no longer copied from the template",
-  given_owners: "Same owners, no longer copied from the template",
-};
+import type { MetadataColumn } from "./metadata-columns";
 
-interface OwnerListColumnProps {
-  column: ListColumn;
+interface MetadataListColumnProps {
+  column: MetadataColumn;
 }
 
-export function OwnerListColumn({ column }: OwnerListColumnProps) {
+export function MetadataListColumn({ column }: MetadataListColumnProps) {
   switch (column.state) {
     case "inherited":
       return <span className="text-foreground-muted">Inherited</span>;
@@ -25,26 +20,29 @@ export function OwnerListColumn({ column }: OwnerListColumnProps) {
       return <span className="text-foreground-muted">No sources</span>;
     case "not-given":
       return <span>-</span>;
+    case "unavailable":
+      return <span>{column.label || "Metadata unavailable. Refresh the diff."}</span>;
     case "unmatched-labels":
       return <span>{column.labels}</span>;
     case "no-longer-copied":
-      return <span>{NO_LONGER_COPIED_TEXTS[column.list]}</span>;
+      return <span>Same owners, no longer copied from the template</span>;
     case "items":
       return (
         <Row className="min-w-0 flex-wrap gap-1 py-0.5">
+          {column.emptyState && <MetadataListColumn column={{ state: column.emptyState }} />}
           {column.items.map((item) => (
-            <OwnerTag key={item.id} item={item} />
+            <MetadataTag key={item.id} item={item} />
           ))}
         </Row>
       );
   }
 }
 
-interface OwnerTagProps {
-  item: OwnerItem;
+interface MetadataTagProps {
+  item: ComparedMetadataItem;
 }
 
-function OwnerTag({ item }: OwnerTagProps) {
+function MetadataTag({ item }: MetadataTagProps) {
   switch (item.change) {
     case "added":
       return (

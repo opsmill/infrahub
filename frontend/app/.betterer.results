@@ -17,9 +17,9 @@ exports[`fix ts error`] = {
     "src/entities/branches/ui/branch-create-form.tsx:4075623856": [
       [34, 33, 13, "tsc: Argument of type \'BranchListItem\' is not assignable to parameter of type \'Branch\'.\\n  Type \'BranchListItem\' is missing 4 properties from type \'Branch\'", "2717214769"]
     ],
-    "src/entities/diff/ui/node-diff/index.tsx:3540906801": [
-      [87, 8, 15, "tsc: Type \'unknown\' is not assignable to type \'Date\'.", "140489382"],
-      [133, 31, 4, "tsc: Type \'unknown\' is not assignable to type \'Date | null | number | string | undefined\'.", "2087377937"]
+    "src/entities/diff/ui/node-diff/index.tsx:1762889407": [
+      [90, 8, 15, "tsc: Type \'unknown\' is not assignable to type \'Date\'.", "140489382"],
+      [135, 31, 4, "tsc: Type \'unknown\' is not assignable to type \'Date | null | number | string | undefined\'.", "2087377937"]
     ],
     "src/entities/ipam/ip-addresses/ui/ip-address-table.tsx:799162721": [
       [51, 8, 7, "tsc: No overload matches this call.\\n  Overload 1 of 2, \'(props: NodeDataTableProps<NodeObject | IpAddressAvailableNode>): ReactNode\', gave the following error.\\n    Type \'ColumnDef<NodeObject>[]\' is not assignable to type \'ColumnDef<NodeObject | IpAddressAvailableNode>[]\'.\\n      Type \'ColumnDef<NodeObject>\' is not assignable to type \'ColumnDef<NodeObject | IpAddressAvailableNode>\'.\\n        Type \'ColumnDefBase<NodeObject, unknown> & StringHeaderIdentifier\' is not assignable to type \'ColumnDef<NodeObject | IpAddressAvailableNode>\'.\\n          Type \'ColumnDefBase<NodeObject, unknown> & StringHeaderIdentifier\' is not assignable to type \'AccessorFnColumnDefBase<NodeObject | IpAddressAvailableNode, unknown> | IpAddressAvailableNode, unknown> & IdIdentifier<NodeObject\'.\\n            Property \'accessorFn\' is missing in type \'ColumnDefBase<NodeObject, unknown> & StringHeaderIdentifier\' but required in type \'AccessorFnColumnDefBase<NodeObject | IpAddressAvailableNode, unknown>\'.", "3718923584"]

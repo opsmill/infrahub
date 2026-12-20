@@ -4,25 +4,28 @@ import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 
-import { hasListConflict, type OwnerList } from "@/entities/diff/ui/node-diff/card-rows";
-import { OwnerListRow } from "@/entities/diff/ui/node-diff/owner-list-row";
+import type {
+  DiffTreeRelationship,
+  MetadataListChange,
+} from "@/entities/diff/domain/model/diff-metadata";
+import type { DiffStatus } from "@/entities/diff/domain/model/diff-node";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
-import type { DiffRelationship, DiffStatus } from "@/entities/diff/ui/node-diff/types";
 import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
 
+import { hasMetadataConflict, MetadataRows } from "./metadata-rows";
 import { DiffNodeRelationshipElement } from "./node-relationship-element";
 
 interface DiffNodeRelationshipProps {
-  relationship: DiffRelationship;
+  relationship: DiffTreeRelationship;
   status: DiffStatus;
   // The lists of the relationship, which the diff sends as fields of their own.
-  fieldLists?: OwnerList[];
+  metadata: MetadataListChange[];
 }
 
 export function DiffNodeRelationship({
   status,
   relationship,
-  fieldLists = [],
+  metadata,
 }: DiffNodeRelationshipProps) {
   const { "*": branchName } = useParams();
 
@@ -32,10 +35,10 @@ export function DiffNodeRelationship({
   return (
     <DiffRow
       status={status}
-      hasConflicts={relationship.contains_conflict || hasListConflict(fieldLists)}
+      hasConflicts={relationship.contains_conflict || hasMetadataConflict(metadata)}
       title={
         <Row className="justify-between pr-2">
-          <div className="py-2 font-semibold">{relationship.label}</div>
+          <div className="py-2 font-semibold">{relationship.label || relationship.name}</div>
 
           {!branchName && relationship.path_identifier && (
             <DiffThread path={relationship.path_identifier} />
@@ -66,9 +69,7 @@ export function DiffNodeRelationship({
       }
     >
       <div className="divide-y border-t">
-        {fieldLists.map((ownerList, index) => (
-          <OwnerListRow key={`${ownerList.list}-${index}`} {...ownerList} status={status} />
-        ))}
+        <MetadataRows metadata={metadata} status={status} />
         {relationship.elements.map((element, index: number) => (
           <DiffNodeRelationshipElement key={index} element={element} status={status} />
         ))}
