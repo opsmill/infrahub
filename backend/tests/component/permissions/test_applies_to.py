@@ -361,6 +361,48 @@ async def test_permission_stored_without_applies_to_applies_to_all_nodes(
     assert permissions.has_permission(permission=update_tags)
 
 
+async def test_permission_that_does_not_count_stays_in_the_loaded_permissions(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    default_permission_backend: None,
+) -> None:
+    account = await Node.init(db=db, schema=InfrahubKind.ACCOUNT)
+    await account.new(db=db, name="owned-tag-editor", password="a-password")
+    await account.save(db=db)
+    await define_permissions(
+        account=account,
+        db=db,
+        object_permissions=[
+            ObjectPermission(
+                namespace="Builtin",
+                name="Tag",
+                action=PermissionAction.UPDATE.value,
+                decision=ALLOW_ALL,
+                applies_to=PermissionAppliesTo.OWNED_OBJECTS.value,
+            ),
+            ObjectPermission(namespace="Builtin", name="Tag", action=PermissionAction.VIEW.value, decision=ALLOW_ALL),
+        ],
+    )
+
+    permissions = await PermissionManager.load_for_account(
+        db=db,
+        branch=default_branch,
+        default_branch_name=registry.default_branch,
+        account_session=AccountSession(authenticated=True, auth_type=AuthType.API, account_id=account.id),
+        change_check=ChangeCheckCommunity(),
+    )
+
+    assert sorted(
+        (permission.action, permission.applies_to)
+        for permission in permissions.loaded_permissions["object_permissions"]
+    ) == [("update", "owned_objects"), ("view", "all_objects")]
+    assert [
+        (permission.action, permission.applies_to)
+        for permission in permissions.resolver.permissions["object_permissions"]
+    ] == [("view", "all_objects")]
+
+
 async def test_each_branch_reads_its_own_value_of_applies_to(
     db: InfrahubDatabase,
     default_branch: Branch,

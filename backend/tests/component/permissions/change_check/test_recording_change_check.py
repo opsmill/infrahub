@@ -35,6 +35,7 @@ async def test_recording_change_check_is_the_change_check_of_the_process(
         resolver=PermissionResolver(
             permissions=AssignedPermissions(global_permissions=[], object_permissions=[]), default_branch_name="main"
         ),
+        loaded_permissions=AssignedPermissions(global_permissions=[], object_permissions=[]),
     )
 
     refusals = await get_change_check().check(

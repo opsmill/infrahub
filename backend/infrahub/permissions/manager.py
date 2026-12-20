@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
     from infrahub.permissions.change_check.interface import ChangeCheck
+    from infrahub.permissions.types import AssignedPermissions
 
 __all__ = ["PermissionManager"]
 
@@ -28,9 +29,16 @@ class PermissionManager:
     `account_id` stays the account that the permissions were loaded for, also when the session changes account later.
     """
 
-    def __init__(self, account_session: AccountSession, resolver: PermissionResolver) -> None:
+    def __init__(
+        self, account_session: AccountSession, resolver: PermissionResolver, loaded_permissions: AssignedPermissions
+    ) -> None:
+        """Take the permissions that count in the resolver, and all the permissions of the account as loaded.
+
+        A change check can read a loaded permission that does not count, which the resolver does not hold.
+        """
         self.account_session = account_session
         self.resolver = resolver
+        self.loaded_permissions = loaded_permissions
         self.account_id = account_session.account_id
         self._group_ids: frozenset[str] | None = None
 
@@ -47,12 +55,10 @@ class PermissionManager:
 
         Without `change_check`, the rules of Infrahub Community apply.
         """
-        loader = PermissionLoader(account_session=account_session)
-        permissions = (change_check or ChangeCheckCommunity()).counted_permissions(
-            permissions=await loader.load(db=db, branch=branch)
-        )
+        loaded = await PermissionLoader(account_session=account_session).load(db=db, branch=branch)
+        permissions = (change_check or ChangeCheckCommunity()).counted_permissions(permissions=loaded)
         resolver = PermissionResolver(permissions=permissions, default_branch_name=default_branch_name)
-        return cls(account_session=account_session, resolver=resolver)
+        return cls(account_session=account_session, resolver=resolver, loaded_permissions=loaded)
 
     async def get_group_ids(self, db: InfrahubDatabase) -> frozenset[str]:
         """Return the IDs of the groups that give their roles to the account, read at the first call only.
