@@ -1,6 +1,9 @@
 import { toast } from "react-toastify";
+import * as R from "remeda";
 
 import DynamicForm, { type DynamicFormSubmitContext } from "@/shared/components/form/dynamic-form";
+import type { MetadataDisabledReasonOf } from "@/shared/components/form/metadata-disabled-reason";
+import { NodeFormHeader } from "@/shared/components/form/node-form-header";
 import type { ProfileData } from "@/shared/components/form/object-form";
 import type { FormFieldValue, FormObjectMetadata } from "@/shared/components/form/type";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
@@ -17,12 +20,24 @@ import type {
   NodeFieldsWithMetadata,
   NodeObject,
 } from "@/entities/nodes/object/domain/model/node";
-import type { DataLineage } from "@/entities/nodes/object/domain/model/node-metadata";
+import type {
+  DataLineage,
+  TargetLineage,
+} from "@/entities/nodes/object/domain/model/node-metadata";
+import {
+  GIVEN_OWNER_CHOICES,
+  INHERITED_OWNER_CHOICES,
+  NOTHING_TO_INHERIT_OWNER_CHOICES,
+} from "@/entities/nodes/object/ui/metadata/owner-choices";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { useGetNumberPools } from "@/entities/resource-manager/ui/queries/get-number-pools.query";
 import type { NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
+import { canInheritOwnersFromParent } from "@/entities/schema/domain/rules/can-inherit-owners-from-parent";
+import { isProfileOrTemplateOwnAttribute } from "@/entities/schema/domain/rules/is-profile-or-template-own-attribute";
+import { isProfileOrTemplateSchema } from "@/entities/schema/domain/rules/is-profile-or-template-schema";
 import { isProfileSchema } from "@/entities/schema/domain/rules/is-profile-schema";
 import { isTemplateSchema } from "@/entities/schema/domain/rules/is-template-schema";
+import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 
 export interface NodeFormSubmitParams extends DynamicFormSubmitContext {
   submittedValues: Record<string, FormFieldValue>;
@@ -35,11 +50,12 @@ export type NodeFormProps = {
   profiles?: ProfileData[];
   currentObject?: NodeFieldsWithMetadata;
   currentObjectLineage?: DataLineage | null;
+  currentTargetLineage?: TargetLineage | null;
   objectTemplate?: NodeObject | null;
   isFilterForm?: boolean;
   isUpdate?: boolean;
   isBulkUpdate?: boolean;
-  metadataDisabledReason?: (values: Record<string, FormFieldValue>) => string | undefined;
+  metadataDisabledReason?: MetadataDisabledReasonOf;
   onSubmit?: (data: NodeFormSubmitParams) => void;
   onSuccess?: (newObject: NodeCore) => void;
   onCancel?: () => void;
@@ -49,6 +65,7 @@ export const NodeForm = ({
   className,
   currentObject,
   currentObjectLineage,
+  currentTargetLineage,
   objectTemplate,
   schema,
   profiles,
@@ -73,9 +90,7 @@ export const NodeForm = ({
 
   if (isPending) return <LoadingIndicator className="my-4" />;
 
-  const objectMetadataLabel = `${schema.label ?? schema.name} metadata`;
-  const hasMetadata =
-    !isFilterForm && !isBulkUpdate && !isProfileSchema(schema) && !isTemplateSchema(schema);
+  const hasMetadata = !isFilterForm && !isBulkUpdate;
 
   const fields = getFormFieldsFromSchema({
     schema,
@@ -88,27 +103,32 @@ export const NodeForm = ({
     isUpdate,
     isBulkUpdate,
     withMetadata: hasMetadata,
+    targetLineage: currentTargetLineage,
     parentSchema,
     parentData,
   });
 
   const objectMetadata: FormObjectMetadata | undefined = hasMetadata
-    ? {
-        label: objectMetadataLabel,
-        ownership: currentObjectLineage?.ownership ?? null,
-        startingValue: getMetadataDefaultValue(currentObjectLineage ?? undefined),
-      }
+    ? getObjectMetadata({ schema, lineage: currentObjectLineage })
     : undefined;
+  const targetMetadata: FormObjectMetadata | undefined =
+    hasMetadata && isProfileOrTemplateSchema(schema)
+      ? getTargetMetadata({ schema, lineage: currentTargetLineage })
+      : undefined;
+  const [ownFields, givenFields] = R.partition(fields, (field) =>
+    isProfileOrTemplateOwnAttribute({ schema, fieldName: field.name })
+  );
 
   async function onSubmitCreate(
     submittedValues: Record<string, FormFieldValue>,
-    { initialValues, objectMetadata }: DynamicFormSubmitContext
+    { initialValues, objectMetadata, targetMetadata }: DynamicFormSubmitContext
   ) {
     const newObject = getCreateObjectPayload({
       objectSchema: schema,
       initialValues,
       submittedValues,
       objectMetadata,
+      targetMetadata,
       objectTemplateId: objectTemplate?.id,
     });
     const isObjectEmpty = Object.keys(newObject).length === 0;
@@ -145,8 +165,26 @@ export const NodeForm = ({
   return (
     <DynamicForm
       isBulkUpdate={isBulkUpdate}
-      objectMetadata={objectMetadata}
-      fields={fields}
+      metadata={
+        objectMetadata && {
+          startingObjectMetadata: objectMetadata.startingValue,
+          startingTargetMetadata: targetMetadata?.startingValue,
+          fieldOwnerChoices: targetMetadata ? GIVEN_OWNER_CHOICES : INHERITED_OWNER_CHOICES,
+        }
+      }
+      header={
+        objectMetadata && {
+          fields: ownFields,
+          content: (
+            <NodeFormHeader
+              ownFields={ownFields}
+              objectMetadata={objectMetadata}
+              targetMetadata={targetMetadata}
+            />
+          ),
+        }
+      }
+      fields={targetMetadata ? givenFields : fields}
       onSubmit={(submittedValues, context) =>
         onSubmit
           ? onSubmit({ submittedValues, ...context, profiles })
@@ -157,3 +195,47 @@ export const NodeForm = ({
     />
   );
 };
+
+interface GetObjectMetadataParams {
+  schema: NodeSchema | ProfileSchema;
+  lineage: DataLineage | null | undefined;
+}
+
+function getObjectMetadata({ schema, lineage }: GetObjectMetadataParams): FormObjectMetadata {
+  const common = {
+    ownership: lineage?.ownership ?? null,
+    startingValue: getMetadataDefaultValue(lineage ?? undefined),
+  };
+
+  if (!isProfileOrTemplateSchema(schema)) {
+    return {
+      ...common,
+      label: `${schema.label ?? schema.name} metadata`,
+      ownerChoices: INHERITED_OWNER_CHOICES,
+    };
+  }
+
+  return {
+    ...common,
+    label: isProfileSchema(schema) ? "Profile metadata" : "Template metadata",
+    ownerChoices: canInheritOwnersFromParent(schema)
+      ? INHERITED_OWNER_CHOICES
+      : NOTHING_TO_INHERIT_OWNER_CHOICES,
+  };
+}
+
+interface GetTargetMetadataParams {
+  schema: NodeSchema | ProfileSchema;
+  lineage: TargetLineage | null | undefined;
+}
+
+function getTargetMetadata({ schema, lineage }: GetTargetMetadataParams): FormObjectMetadata {
+  const { schema: targetSchema } = getSchema(schema.name);
+
+  return {
+    label: `${targetSchema?.label ?? schema.name} metadata`,
+    ownership: null,
+    ownerChoices: GIVEN_OWNER_CHOICES,
+    startingValue: getMetadataDefaultValue(lineage?.object),
+  };
+}

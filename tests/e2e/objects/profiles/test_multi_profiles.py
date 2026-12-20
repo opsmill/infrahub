@@ -68,7 +68,7 @@ class TestMultiProfiles:
         await admin_page.get_by_role("option", name="Interface L2 Infra", exact=True).click()
         await admin_page.get_by_label("Profile Name *").fill("L2 profile v2")
         await admin_page.get_by_label("Description").fill("Desc from L2 profile v2")
-        await admin_page.get_by_label("Profile Priority").fill("10")
+        await admin_page.get_by_label("Priority", exact=True).fill("10")
         await admin_page.get_by_role("button", name="Save").click()
         await expect(admin_page.get_by_text("InfraInterfaceL2 created")).to_be_visible()
 

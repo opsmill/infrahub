@@ -74,6 +74,7 @@ const deviceOwnedByNetopsWithCrmSource: ObjectForEditing = {
     },
     sources: { nodes: [CRM], deletedIds: [] },
   },
+  targetLineage: null,
   profiles: [],
 };
 

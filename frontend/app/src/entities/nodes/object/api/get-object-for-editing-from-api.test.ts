@@ -7,6 +7,7 @@ import type { NodeSchema } from "@/entities/schema/domain/model/schema";
 import {
   generateGenericSchema,
   generateNodeSchema,
+  generateProfileSchema,
   generateRelationshipSchema,
 } from "../../../../../tests/fake/schema";
 import { getObjectForEditingFromApi } from "./get-object-for-editing-from-api";
@@ -71,6 +72,40 @@ describe("getObjectForEditingFromApi", () => {
     expect(getGeneratedQuery()).toMatch(
       /node_metadata\s*{\s*permissions\s*{[^}]*}\s*}\s*ownership\s*{\s*origin\s+origin_node\s*{[^}]*}\s*owners\s*{[^}]*}\s*}\s*sources\s*{/
     );
+  });
+
+  it("requests what a profile gives to its objects and to their fields", async () => {
+    // GIVEN
+    const schema = generateProfileSchema();
+
+    // WHEN
+    await getObjectForEditingFromApi({
+      schema,
+      objectId: "profile-id",
+      branchName: "main",
+      atDate: null,
+    });
+
+    // THEN
+    expect(getGeneratedQuery()).toMatch(
+      /node_metadata\s*{[\s\S]*target_ownership\s*{\s*origin\s+origin_node\s*{[^}]*}\s*owners\s*{[^}]*}\s*}\s*target_sources\s*{[^}]*}\s*target_field_ownership\s*{\s*field\s+ownership\s*{[\s\S]*}\s*target_field_sources\s*{\s*field\s+sources\s*{/
+    );
+  });
+
+  it("requests nothing an object gives, since only profiles and templates give metadata", async () => {
+    // GIVEN
+    const schema = generateNodeSchema();
+
+    // WHEN
+    await getObjectForEditingFromApi({
+      schema,
+      objectId: "object-id",
+      branchName: "main",
+      atDate: null,
+    });
+
+    // THEN
+    expect(getGeneratedQuery()).not.toContain("target_");
   });
 
   it("requests the profiles field for a node exposing a profiles relationship", async () => {

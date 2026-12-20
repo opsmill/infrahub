@@ -14,6 +14,7 @@ import {
   MetadataDescription,
 } from "@/entities/nodes/object/ui/metadata/metadata-chip";
 import { MetadataFields } from "@/entities/nodes/object/ui/metadata/metadata-fields";
+import type { OwnerChoices } from "@/entities/nodes/object/ui/metadata/owner-choices";
 import type { MetadataChanges } from "@/entities/nodes/object/ui/metadata/use-metadata";
 
 interface MetadataDisclosureProps {
@@ -23,6 +24,7 @@ interface MetadataDisclosureProps {
   onMetadataChange: (metadata: FormMetadataValue) => void;
   changes: MetadataChanges;
   ownership: Ownership | null;
+  ownerChoices: OwnerChoices;
   disabledReason?: string;
   children: React.ReactNode;
 }
@@ -34,6 +36,7 @@ export function MetadataDisclosure({
   onMetadataChange,
   changes,
   ownership,
+  ownerChoices,
   disabledReason,
   children,
 }: MetadataDisclosureProps) {
@@ -65,6 +68,7 @@ export function MetadataDisclosure({
               descriptionId={descriptionId}
               metadata={metadata}
               ownership={ownership}
+              ownerChoices={ownerChoices}
               changes={changes}
               disabledReason={disabledReason}
             />
@@ -77,13 +81,19 @@ export function MetadataDisclosure({
           label={label}
           metadata={metadata}
           ownership={ownership}
+          ownerChoices={ownerChoices}
           changes={changes}
           disabledReason={disabledReason}
         />
         <AriaDisclosurePanel className="disclosure-panel-motion -mx-2 -mb-1 px-2 pb-1">
           {hasExpanded && metadata && (
             <div className="mt-2 border-border border-t pt-1.5">
-              <MetadataFields variant="row" value={metadata} onChange={onMetadataChange} />
+              <MetadataFields
+                variant="row"
+                value={metadata}
+                onChange={onMetadataChange}
+                ownerChoices={ownerChoices}
+              />
             </div>
           )}
         </AriaDisclosurePanel>
