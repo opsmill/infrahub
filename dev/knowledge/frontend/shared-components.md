@@ -147,7 +147,7 @@ fills two slots of `ObjectDetailsCard`:
 | Slot | Content | Shown |
 | --- | --- | --- |
 | `summary`, between the card title and the fields | `TargetObjectLineage`: what each target object gets | Always, also when nothing is given; hidden only where owners do not apply |
-| `renderFieldDetails`, under the value of a field | `TargetFieldLineage`: what that field of each target object gets | Only when the field gives owners, "no owner", or sources |
+| `renderFieldDetails`, under the value of a field | `TargetFieldLineage`: what that field of each target object gets | Under each field that the profile or the template sets on its target objects (`isFieldSetOnObjects`, the rule of the form's target group), also when nothing is given |
 
 Both render `GivenLineageDisclosure` (`entities/nodes/object/ui/metadata/`): the counts in the
 trigger, and the owners and the sources in two columns when open. Given owners have three states

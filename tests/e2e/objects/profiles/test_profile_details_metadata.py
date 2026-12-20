@@ -32,8 +32,6 @@ OPERATIONS_TEAM = {"kind": "CoreAccountGroup", "hfid": ["Operations Team"]}
 ARCHITECTURE_TEAM = {"kind": "CoreAccountGroup", "hfid": ["Architecture Team"]}
 CRM_SYNCHRONIZATION = {"kind": "CoreAccount", "hfid": ["crm-sync"]}
 
-GIVEN_TO_A_FIELD = re.compile(r"given to target objects")
-
 CREATE_TAG_PROFILE = """
 mutation($name: String!, $metadata: NodeMetadataInput) {
   ProfileBuiltinTagCreate(
@@ -105,7 +103,7 @@ class TestProfileDetailsMetadata:
         await description.click()
         await expect(details.get_by_role("link", name="Architecture Team", exact=True)).to_be_visible()
 
-    async def test_profile_that_gives_nothing_shows_inherited_owners_and_no_field_details(
+    async def test_profile_that_gives_nothing_shows_inherited_owners_and_no_source(
         self, admin_page: Page, infrahub_client: InfrahubClient, branch: str
     ) -> None:
         profile_id = await self.create_tag_profile(
@@ -118,7 +116,12 @@ class TestProfileDetailsMetadata:
         target_object = details.get_by_role("button", name="Target object Owner inherited Source 0", exact=True)
         await target_object.click()
         await expect(details.get_by_text("Inherited: each target object keeps its own", exact=True)).to_be_visible()
-        await expect(details.get_by_role("button", name=GIVEN_TO_A_FIELD)).to_have_count(0)
+        await expect(
+            details.get_by_role(
+                "button", name="Description, given to target objects: Owner inherited Source 0", exact=True
+            )
+        ).to_be_visible()
+        await expect(details.get_by_role("button", name=re.compile(r"^Profile Name, given"))).to_have_count(0)
 
     async def test_profile_field_that_gives_no_owner_shows_zero_owner(
         self, admin_page: Page, infrahub_client: InfrahubClient, branch: str
@@ -138,7 +141,9 @@ class TestProfileDetailsMetadata:
         )
         await description.click()
         await expect(description).to_have_attribute("aria-expanded", "true")
-        await expect(details.get_by_role("definition").filter(has_text=re.compile(r"^None$"))).to_have_count(2)
+        await expect(
+            details.get_by_role("definition").filter(has_text=re.compile(r"^None$"), visible=True)
+        ).to_have_count(2)
 
     async def test_template_shows_the_owners_and_sources_it_gives(
         self, admin_page: Page, infrahub_client: InfrahubClient, branch: str
@@ -167,5 +172,7 @@ class TestProfileDetailsMetadata:
             "button", name="Description, given to target objects: Owner inherited Source 1", exact=True
         )
         await description.click()
-        await expect(details.get_by_text("Inherited: same as target object", exact=True)).to_be_visible()
+        await expect(
+            details.get_by_text("Inherited: same as target object", exact=True).filter(visible=True)
+        ).to_have_count(1)
         await expect(details.get_by_role("link", name="CRM Synchronization", exact=True)).to_be_visible()

@@ -56,6 +56,34 @@ const profileSchema = generateProfileSchema({
       cardinality: "many",
       order_weight: 6000,
     }),
+    generateRelationshipSchema({
+      name: "primary_address",
+      label: "Primary address",
+      peer: "IpamIPAddress",
+      cardinality: "one",
+      order_weight: 7000,
+    }),
+  ],
+});
+
+const deviceSchema = generateNodeSchema({
+  kind: "InfraDevice",
+  name: "Device",
+  namespace: "Infra",
+  attributes: [
+    generateAttributeSchema({ name: "description" }),
+    generateAttributeSchema({ name: "role" }),
+    generateAttributeSchema({ name: "serial" }),
+  ],
+  relationships: [
+    generateRelationshipSchema({ name: "site", peer: "LocationSite", cardinality: "one" }),
+    generateRelationshipSchema({ name: "tags", peer: "BuiltinTag", cardinality: "many" }),
+    generateRelationshipSchema({
+      name: "primary_address",
+      peer: "IpamIPAddress",
+      cardinality: "one",
+      read_only: true,
+    }),
   ],
 });
 
@@ -79,6 +107,9 @@ const profileData: NodeObjectWithMetadata = {
     ],
     ...generateFieldMetadata(),
   },
+  primary_address: generateRelationshipNodeWithMetadata({
+    node: { id: "address-1", display_label: "10.0.0.1/32", __typename: "IpamIPAddress" },
+  }),
 };
 
 const netops = generateNodeCore();
@@ -99,12 +130,15 @@ const generateTargetLineage = (overrides?: Partial<TargetLineage>): TargetLineag
     serial: NOTHING_GIVEN,
     site: NOTHING_GIVEN,
     tags: NOTHING_GIVEN,
+    primary_address: NOTHING_GIVEN,
   },
   ...overrides,
 });
 
 const renderCard = () =>
   render(<TargetLineageDetailsCard objectSchema={profileSchema} objectData={profileData} />);
+
+const GIVEN_TO_A_FIELD = /given to target objects/;
 
 const givenToTargetObjects = (fieldLabel: string) =>
   new RegExp(`^${fieldLabel}, given to target objects:`);
@@ -118,6 +152,8 @@ describe("TargetLineageDetailsCard", () => {
       generateNodeSchema({ kind: "CoreRepository", name: "Repository", namespace: "Core" }),
       generateNodeSchema({ kind: "LocationSite", name: "Site", namespace: "Location" }),
       generateNodeSchema({ kind: "BuiltinTag", name: "Tag", namespace: "Builtin" }),
+      generateNodeSchema({ kind: "IpamIPAddress", name: "IPAddress", namespace: "Ipam" }),
+      deviceSchema,
     ]);
   });
 
@@ -251,22 +287,58 @@ describe("TargetLineageDetailsCard", () => {
     await expect.element(component.getByRole("link", { name: "NetOps" })).toBeVisible();
   });
 
-  it("shows nothing under a field that gives neither owners nor sources", async () => {
+  it("shows a field that gives neither owners nor sources, with inherited owners and no source", async () => {
     // GIVEN
-    vi.mocked(getTargetLineage).mockResolvedValue(
-      generateTargetLineage({ fields: { description: generateOwnersLineage([netops]) } })
-    );
+    vi.mocked(getTargetLineage).mockResolvedValue(generateTargetLineage());
 
     // WHEN
     const component = await renderCard();
 
     // THEN
     await expect
-      .element(component.getByRole("button", { name: givenToTargetObjects("Description") }))
+      .element(
+        component.getByRole("button", {
+          name: "Role, given to target objects: Owner inherited Source 0",
+          exact: true,
+        })
+      )
       .toBeVisible();
+  });
+
+  it("shows nothing under a relationship that the profile does not set on its target objects", async () => {
+    // GIVEN
+    vi.mocked(getTargetLineage).mockResolvedValue(generateTargetLineage());
+
+    // WHEN
+    const component = await renderCard();
+
+    // THEN
     await expect
       .element(component.getByRole("button", { name: givenToTargetObjects("Role") }))
+      .toBeVisible();
+    await expect.element(component.getByText("10.0.0.1/32")).toBeVisible();
+    await expect
+      .element(component.getByRole("button", { name: givenToTargetObjects("Primary address") }))
       .not.toBeInTheDocument();
+  });
+
+  it("shows only what each target object gets when the schema of the target objects is not loaded", async () => {
+    // GIVEN
+    store.set(
+      nodeSchemasAtom,
+      store.get(nodeSchemasAtom).filter(({ kind }) => kind !== "InfraDevice")
+    );
+    vi.mocked(getTargetLineage).mockResolvedValue(generateTargetLineage());
+
+    // WHEN
+    const component = await renderCard();
+
+    // THEN
+    await expect.element(component.getByRole("button", { name: /^Target object/ })).toBeVisible();
+    await expect
+      .element(component.getByRole("button", { name: GIVEN_TO_A_FIELD }))
+      .not.toBeInTheDocument();
+    store.set(nodeSchemasAtom, [...store.get(nodeSchemasAtom), deviceSchema]);
   });
 
   it("shows nothing under a field that only the profile has", async () => {
@@ -340,7 +412,7 @@ describe("TargetLineageDetailsCard", () => {
       );
     await expect.element(component.getByText("Defaults for edge devices")).toBeVisible();
     await expect
-      .element(component.getByRole("button", { name: /given to target objects/ }))
+      .element(component.getByRole("button", { name: GIVEN_TO_A_FIELD }))
       .not.toBeInTheDocument();
   });
 
@@ -371,7 +443,7 @@ describe("TargetLineageDetailsCard", () => {
         "Cannot load the owners and sources given to target objects: Permission denied"
       );
     await expect
-      .element(component.getByRole("button", { name: /given to target objects/ }))
+      .element(component.getByRole("button", { name: GIVEN_TO_A_FIELD }))
       .not.toBeInTheDocument();
     await expect
       .element(component.getByRole("button", { name: /^Target object/ }))

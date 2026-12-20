@@ -120,7 +120,7 @@ describe("TargetFieldLineage", () => {
       .toBeVisible();
   });
 
-  it("shows nothing for a field that gives neither owners nor sources", async () => {
+  it("shows a field that gives neither owners nor sources, with inherited owners and no source", async () => {
     // GIVEN
     const lineage = generateDataLineage({ ownership: { status: "not-set" } });
 
@@ -128,8 +128,14 @@ describe("TargetFieldLineage", () => {
     const component = await renderFieldLineage(lineage);
 
     // THEN
-    await expect.element(component.getByText("Value of the field")).toBeVisible();
-    await expect.element(component.getByRole("button")).not.toBeInTheDocument();
+    await expect
+      .element(
+        component.getByRole("button", {
+          name: "Description, given to target objects: Owner inherited Source 0",
+          exact: true,
+        })
+      )
+      .toBeVisible();
   });
 
   it("shows nothing for a field that the target objects do not have", async () => {
