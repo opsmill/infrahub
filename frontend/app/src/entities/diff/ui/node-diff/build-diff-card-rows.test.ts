@@ -1,227 +1,222 @@
 import { describe, expect, test } from "vitest";
 
-import { mapDiffMetadata } from "@/entities/diff/api/diff-metadata.mappers";
 import type {
-  DiffAttribute,
-  DiffProperty,
-  DiffRelationship,
-} from "@/entities/diff/domain/model/diff-node";
+  DiffPeer,
+  DiffTreeFields,
+  DiffTreeRelationship,
+  MetadataListChange,
+  MetadataListKind,
+} from "@/entities/diff/domain/model/diff-metadata";
 
 import { generateRelationshipSchema } from "../../../../../tests/fake/schema";
 import { buildDiffCardRows } from "./build-diff-card-rows";
 
-function diffCardRows({
-  node,
-  relationshipSchemas,
-}: {
-  node: Parameters<typeof mapDiffMetadata>[0];
-  relationshipSchemas: Parameters<typeof buildDiffCardRows>[0]["relationshipSchemas"];
-}) {
-  return buildDiffCardRows({ node: mapDiffMetadata(node), relationshipSchemas });
+function change(kind: MetadataListKind): MetadataListChange {
+  return {
+    kind,
+    previous: { state: "unset" },
+    next: {
+      state: "items",
+      items: [{ id: "id-1", label: "Network Engineering", isDeleted: false }],
+    },
+    attributePath: null,
+    propertyPath: null,
+    conflict: null,
+  };
 }
 
-const ownersProperty: DiffProperty = {
-  property_type: "HAS_OWNER",
-  previous_value: null,
-  new_value: '["id-1"]',
-  new_label: "Network Engineering",
-  status: "ADDED",
-  conflict: null,
-  path_identifier: "",
-  last_changed_at: "2026-12-18T00:00:00Z",
+const empty: DiffTreeFields = {
+  attributes: [],
+  relationships: [],
+  metadata: [],
+  fieldMetadata: [],
 };
-
-const attribute = (name: string, properties: DiffProperty[] = [ownersProperty]): DiffAttribute => ({
-  uuid: `${name}-uuid`,
-  name,
-  properties,
+const description = {
+  name: "description",
+  properties: [],
+  metadata: [change("owners")],
   contains_conflict: false,
   conflict: null,
-  path_identifier: "",
-});
-
-const interfaces: DiffRelationship = {
-  uuid: "interfaces-uuid",
+  path_identifier: null,
+};
+const interfaces: DiffTreeRelationship = {
   name: "interfaces",
   label: "Interfaces",
   cardinality: "MANY",
   elements: [],
-  path_identifier: "",
+  path_identifier: null,
   contains_conflict: false,
 };
+const peer: DiffPeer = {
+  peer_id: "peer",
+  peer_label: "Ethernet",
+  properties: [],
+  metadata: [change("owners")],
+  status: "ADDED",
+  path_identifier: "peer",
+  conflict: null,
+  contains_conflict: false,
+};
+const targetSources = { name: "interfaces", metadata: [change("target_sources")] };
 
-describe("diffCardRows", () => {
+describe("buildDiffCardRows", () => {
   test("groups the lists of the object in one row before the fields", () => {
     // GIVEN
-    const attributes = [
-      attribute("description"),
-      attribute("node_metadata__sources", [{ ...ownersProperty, property_type: "HAS_SOURCE" }]),
-      attribute("node_metadata__owners"),
-    ];
+    const node = {
+      ...empty,
+      attributes: [description],
+      metadata: [change("sources"), change("owners")],
+    };
 
     // WHEN
-    const rows = diffCardRows({ node: { attributes, relationships: [] }, relationshipSchemas: [] });
-
-    // THEN
-    expect(rows.map(({ kind }) => kind)).toEqual(["metadata", "field"]);
-    expect(rows[0]).toMatchObject({
-      kind: "metadata",
-      metadata: [{ kind: "owners" }, { kind: "sources" }],
-    });
-  });
-
-  test("puts the owners given to an attribute in the row of that attribute", () => {
-    // GIVEN
-    const attributes = [attribute("description"), attribute("description__target_owners")];
-
-    // WHEN
-    const rows = diffCardRows({ node: { attributes, relationships: [] }, relationshipSchemas: [] });
+    const rows = buildDiffCardRows({ node, relationshipSchemas: [] });
 
     // THEN
     expect(rows).toMatchObject([
-      {
-        kind: "field",
-        name: "description",
-        metadata: [
-          { kind: "owners" },
-          { kind: "target_owners", next: { items: [{ id: "id-1" }] } },
-        ],
-      },
+      { kind: "metadata", metadata: [{ kind: "owners" }, { kind: "sources" }] },
+      { kind: "field", name: "description" },
     ]);
   });
 
-  test("puts the owners of a relationship in the row of that relationship", () => {
+  test("groups direct and target owners on the attribute row", () => {
     // GIVEN
-    const attributes = [attribute("interfaces__owners")];
+    const node = {
+      ...empty,
+      attributes: [description],
+      fieldMetadata: [{ name: "description", metadata: [change("target_owners")] }],
+    };
 
     // WHEN
-    const rows = diffCardRows({
-      node: { attributes, relationships: [interfaces] },
-      relationshipSchemas: [],
-    });
+    const rows = buildDiffCardRows({ node, relationshipSchemas: [] });
 
     // THEN
     expect(rows).toMatchObject([
-      {
-        kind: "relationship",
-        relationship: interfaces,
-        metadata: [{ kind: "owners", next: { items: [{ id: "id-1" }] } }],
-      },
+      { kind: "field", name: "description", metadata: [change("owners"), change("target_owners")] },
     ]);
   });
 
-  test("titles the lists of a relationship without other changes with the relationship label", () => {
+  test("puts the owners of a relationship in its row", () => {
     // GIVEN
-    const attributes = [
-      attribute("interfaces__sources", [{ ...ownersProperty, property_type: "HAS_SOURCE" }]),
-    ];
+    const node = {
+      ...empty,
+      relationships: [interfaces],
+      fieldMetadata: [{ name: "interfaces", metadata: [change("owners")] }],
+    };
+
+    // WHEN
+    const rows = buildDiffCardRows({ node, relationshipSchemas: [] });
+
+    // THEN
+    expect(rows).toMatchObject([
+      { kind: "relationship", relationship: interfaces, metadata: [change("owners")] },
+    ]);
+  });
+
+  test("uses the relationship label when only its sources changed", () => {
+    // GIVEN
+    const node = {
+      ...empty,
+      fieldMetadata: [{ name: "interfaces", metadata: [change("sources")] }],
+    };
     const relationshipSchemas = [
       generateRelationshipSchema({ name: "interfaces", label: "Interfaces" }),
     ];
 
     // WHEN
-    const rows = diffCardRows({ node: { attributes, relationships: [] }, relationshipSchemas });
+    const rows = buildDiffCardRows({ node, relationshipSchemas });
+
+    // THEN
+    expect(rows).toMatchObject([
+      { kind: "metadata", name: "interfaces", title: "Interfaces", metadata: [change("sources")] },
+    ]);
+  });
+
+  test("keeps both discussion paths when grouping metadata", () => {
+    // GIVEN
+    const sources = {
+      ...change("target_sources"),
+      attributePath: "attribute",
+      propertyPath: "property",
+    };
+    const node = { ...empty, fieldMetadata: [{ name: "description", metadata: [sources] }] };
+
+    // WHEN
+    const rows = buildDiffCardRows({ node, relationshipSchemas: [] });
+
+    // THEN
+    expect(rows).toMatchObject([{ kind: "metadata", name: "description", metadata: [sources] }]);
+  });
+
+  test("combines peer and field metadata for a single peer", () => {
+    // GIVEN
+    const relationship: DiffTreeRelationship = {
+      ...interfaces,
+      cardinality: "ONE",
+      elements: [peer],
+    };
+    const node = { ...empty, relationships: [relationship], fieldMetadata: [targetSources] };
+
+    // WHEN
+    const rows = buildDiffCardRows({ node, relationshipSchemas: [] });
 
     // THEN
     expect(rows).toMatchObject([
       {
-        kind: "metadata",
-        name: "interfaces",
+        kind: "field",
         title: "Interfaces",
-        metadata: [{ kind: "sources" }],
+        properties: [],
+        metadata: [change("owners"), change("target_sources")],
       },
     ]);
   });
 
-  test("leaves out a list that did not change", () => {
+  test("keeps peer metadata separate from field metadata for multiple peers", () => {
     // GIVEN
-    const attributes = [
-      attribute("node_metadata__owners", [{ ...ownersProperty, status: "UNCHANGED" }]),
-    ];
+    const node = {
+      ...empty,
+      relationships: [{ ...interfaces, elements: [peer] }],
+      fieldMetadata: [targetSources],
+    };
 
     // WHEN
-    const rows = diffCardRows({ node: { attributes, relationships: [] }, relationshipSchemas: [] });
+    const rows = buildDiffCardRows({ node, relationshipSchemas: [] });
 
     // THEN
-    expect(rows).toEqual([]);
-  });
-});
-
-test("keeps the original paths for both discussions on a grouped list", () => {
-  const attributes = [
-    {
-      ...attribute("description__target_sources", [
-        { ...ownersProperty, property_type: "HAS_SOURCE", path_identifier: "property" },
-      ]),
-      path_identifier: "attribute",
-    },
-  ];
-  expect(
-    diffCardRows({ node: { attributes, relationships: [] }, relationshipSchemas: [] })
-  ).toMatchObject([
-    {
-      kind: "metadata",
-      name: "description",
-      metadata: [{ kind: "target_sources", attributePath: "attribute", propertyPath: "property" }],
-    },
-  ]);
-});
-
-test.each(["ONE", "MANY"] as const)(
-  "groups field changes and separates peer metadata with cardinality %s",
-  (cardinality) => {
-    const element = {
-      peer_id: "peer",
-      peer_label: "Ethernet",
-      properties: [ownersProperty],
-      status: "ADDED" as const,
-      path_identifier: "peer",
-      conflict: null,
-      contains_conflict: false,
-    };
-    const relationship = { ...interfaces, cardinality, elements: [element] };
-    const rows = diffCardRows({
-      node: {
-        attributes: [
-          attribute("interfaces__target_sources", [
-            { ...ownersProperty, property_type: "HAS_SOURCE" },
-          ]),
-        ],
-        relationships: [relationship],
+    expect(rows).toMatchObject([
+      {
+        kind: "relationship",
+        metadata: [change("target_sources")],
+        relationship: { elements: [peer] },
       },
-      relationshipSchemas: [],
-    });
-    if (cardinality === "ONE") {
-      expect(rows).toMatchObject([
-        {
-          kind: "field",
-          title: "Interfaces",
-          properties: [],
-          metadata: [{ kind: "owners" }, { kind: "target_sources" }],
-        },
-      ]);
-    } else {
-      expect(rows).toMatchObject([
-        {
-          kind: "relationship",
-          metadata: [{ kind: "target_sources" }],
-          relationship: { elements: [{ properties: [], metadata: [{ kind: "owners" }] }] },
-        },
-      ]);
-    }
-  }
-);
-
-test("handles a single relationship without a peer and unknown field metadata", () => {
-  const rows = diffCardRows({
-    node: {
-      attributes: [attribute("unknown__sources"), attribute("interfaces__owners")],
-      relationships: [{ ...interfaces, cardinality: "ONE" }],
-    },
-    relationshipSchemas: [],
+    ]);
   });
-  expect(rows).toMatchObject([
-    { kind: "metadata", title: "unknown" },
-    { kind: "relationship", metadata: [{ kind: "owners" }] },
-  ]);
+
+  test("keeps relationship metadata when the single peer is absent", () => {
+    // GIVEN
+    const relationship: DiffTreeRelationship = { ...interfaces, cardinality: "ONE" };
+    const node = {
+      ...empty,
+      relationships: [relationship],
+      fieldMetadata: [{ name: "interfaces", metadata: [change("owners")] }],
+    };
+
+    // WHEN
+    const rows = buildDiffCardRows({ node, relationshipSchemas: [] });
+
+    // THEN
+    expect(rows).toMatchObject([{ kind: "relationship", metadata: [change("owners")] }]);
+  });
+
+  test("falls back to the field name when the schema is missing", () => {
+    // GIVEN
+    const node = { ...empty, fieldMetadata: [{ name: "unknown", metadata: [change("sources")] }] };
+
+    // WHEN
+    const rows = buildDiffCardRows({ node, relationshipSchemas: [] });
+
+    // THEN
+    expect(rows).toMatchObject([
+      { kind: "metadata", title: "unknown", metadata: [change("sources")] },
+    ]);
+  });
 });

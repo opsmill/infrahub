@@ -28,7 +28,7 @@ import { MERGE_STATE } from "@/entities/proposed-changes/domain/model/proposed-c
 import { proposedChangedState } from "@/entities/proposed-changes/stores/proposedChanges.atom";
 import { DiffFilter } from "@/entities/proposed-changes/ui/diff-filter";
 
-import { DiffReviewContext } from "./conflict";
+import { ShowConflictPickerContext } from "./conflict";
 
 type NodeDiffProps = GetDiffSummaryParams;
 
@@ -149,7 +149,7 @@ export const NodeDiff = ({ branch, filters }: NodeDiffProps) => {
         </nav>
 
         <main className="col-start-2 col-end-5 space-y-4 overflow-auto bg-background p-4">
-          <DiffReviewContext value={!branch}>
+          <ShowConflictPickerContext value={!branch}>
             {changedNodes.length ? (
               changedNodes.map((node) => (
                 <DiffNode
@@ -162,7 +162,7 @@ export const NodeDiff = ({ branch, filters }: NodeDiffProps) => {
             ) : (
               <DiffNoFound diffStatus={qspStatus as string} />
             )}
-          </DiffReviewContext>
+          </ShowConflictPickerContext>
         </main>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { useContext } from "react";
 import { useParams } from "react-router";
 
 import { Row } from "@/shared/components/container";
@@ -7,7 +8,7 @@ import { classNames } from "@/shared/utils/common";
 
 import type { DiffProperty, DiffStatus } from "@/entities/diff/domain/model/diff-node";
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
-import { useConflictPicker } from "@/entities/diff/ui/node-diff/conflict";
+import { ConflictPicker, ShowConflictPickerContext } from "@/entities/diff/ui/node-diff/conflict";
 import { DiffRow, formatPropertyName, formatValue } from "@/entities/diff/ui/node-diff/utils";
 
 import { DiffThread } from "./thread";
@@ -60,7 +61,7 @@ export const getNewValue = (property: Pick<DiffProperty, "new_value" | "conflict
 
 export function DiffNodeProperty({ status, property, className }: DiffNodePropertyProps) {
   const { "*": branchName } = useParams();
-  const picker = useConflictPicker(property.conflict);
+  const showPicker = useContext(ShowConflictPickerContext);
 
   return (
     <DiffRow
@@ -84,7 +85,7 @@ export function DiffNodeProperty({ status, property, className }: DiffNodeProper
       rightClassName="font-normal"
       right={getNewValue(property)}
     >
-      {picker}
+      {showPicker && property.conflict && <ConflictPicker conflict={property.conflict} />}
     </DiffRow>
   );
 }

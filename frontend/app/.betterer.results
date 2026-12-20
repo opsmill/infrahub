@@ -17,7 +17,7 @@ exports[`fix ts error`] = {
     "src/entities/branches/ui/branch-create-form.tsx:4075623856": [
       [34, 33, 13, "tsc: Argument of type \'BranchListItem\' is not assignable to parameter of type \'Branch\'.\\n  Type \'BranchListItem\' is missing 4 properties from type \'Branch\'", "2717214769"]
     ],
-    "src/entities/diff/ui/node-diff/index.tsx:1762889407": [
+    "src/entities/diff/ui/node-diff/index.tsx:1804424059": [
       [90, 8, 15, "tsc: Type \'unknown\' is not assignable to type \'Date\'.", "140489382"],
       [135, 31, 4, "tsc: Type \'unknown\' is not assignable to type \'Date | null | number | string | undefined\'.", "2087377937"]
     ],

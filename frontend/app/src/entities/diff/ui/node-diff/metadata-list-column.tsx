@@ -21,7 +21,7 @@ export function MetadataListColumn({ column }: MetadataListColumnProps) {
     case "not-given":
       return <span>-</span>;
     case "unavailable":
-      return <span>{column.label || "Metadata unavailable. Refresh the diff."}</span>;
+      return <span>{column.label || "This metadata could not be displayed."}</span>;
     case "unmatched-labels":
       return <span>{column.labels}</span>;
     case "no-longer-copied":

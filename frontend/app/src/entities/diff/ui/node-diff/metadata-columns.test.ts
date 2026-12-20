@@ -1,155 +1,70 @@
 import { describe, expect, test } from "vitest";
 
-import { decodeMetadataValue } from "@/entities/diff/api/diff-metadata.mappers";
-import type { MetadataListKind } from "@/entities/diff/domain/model/diff-metadata";
+import type { MetadataItem, MetadataValue } from "@/entities/diff/domain/model/diff-metadata";
 
-import { buildMetadataColumn, buildMetadataColumns, type MetadataColumn } from "./metadata-columns";
+import { buildMetadataColumn, buildMetadataColumns } from "./metadata-columns";
 
-type Input = { value: string | null; label?: string | null };
-function listColumn({ list, value, label }: Input & { list: MetadataListKind }) {
-  return buildMetadataColumn(list, decodeMetadataValue(list, value, label));
-}
-function listColumns({
-  list,
-  previous,
-  next,
-}: {
-  list: MetadataListKind;
-  previous: Input;
-  next: Input;
-}) {
-  return buildMetadataColumns({
-    kind: list,
-    previous: decodeMetadataValue(list, previous.value, previous.label),
-    next: decodeMetadataValue(list, next.value, next.label),
-  });
+const network = { id: "id-1", label: "Network Engineering", isDeleted: false };
+const noc = { id: "id-2", label: "NOC on-call", isDeleted: false };
+const alice = { id: "id-3", label: "Alice Martin", isDeleted: false };
+function items(...items: MetadataItem[]): MetadataValue {
+  return { state: "items", items };
 }
 
-const UNSET_COLUMNS: Array<[MetadataListKind, MetadataColumn]> = [
-  ["owners", { state: "inherited" }],
-  ["sources", { state: "no-sources" }],
-  ["target_owners", { state: "not-given" }],
-  ["target_sources", { state: "not-given" }],
-];
+const cases = [
+  { kind: "owners", unset: "inherited", empty: "no-owner" },
+  { kind: "sources", unset: "no-sources", empty: "no-sources" },
+  { kind: "target_owners", unset: "not-given", empty: "no-owner" },
+  { kind: "target_sources", unset: "not-given", empty: "no-sources" },
+] as const;
 
-const EMPTY_COLUMNS: Array<[MetadataListKind, MetadataColumn]> = [
-  ["owners", { state: "no-owner" }],
-  ["sources", { state: "no-sources" }],
-  ["target_owners", { state: "no-owner" }],
-  ["target_sources", { state: "no-sources" }],
-];
-
-describe("listColumn", () => {
-  test.each(UNSET_COLUMNS)("names a list of %s that is not set", (list, column) => {
+describe("buildMetadataColumn", () => {
+  test.each(cases)("names unset $kind", ({ kind, unset }) => {
     // GIVEN
-    const value = null;
+    const value: MetadataValue = { state: "unset" };
 
     // WHEN
-    const result = listColumn({ list, value });
+    const result = buildMetadataColumn(kind, value);
 
     // THEN
-    expect(result).toEqual(column);
+    expect(result).toEqual({ state: unset });
   });
 
-  test.each(EMPTY_COLUMNS)("names an empty list of %s", (list, column) => {
+  test.each(cases)("names empty $kind", ({ kind, empty }) => {
     // GIVEN
-    const value = "[]";
+    const value = items();
 
     // WHEN
-    const result = listColumn({ list, value });
+    const result = buildMetadataColumn(kind, value);
 
     // THEN
-    expect(result).toEqual(column);
+    expect(result).toEqual({ state: empty });
   });
 
-  test("gives each owner the label at its position, deleted owners last", () => {
+  test("sorts by label with deleted owners last", () => {
     // GIVEN
-    const value = '["id-1", "id-2", "id-3"]';
-    const label = "deleted owner, Network Engineering, Alice Martin";
+    const deleted = { id: "deleted", label: "deleted owner", isDeleted: true };
+    const value = items(deleted, network, alice);
 
     // WHEN
-    const result = listColumn({ list: "owners", value, label });
+    const result = buildMetadataColumn("owners", value);
 
     // THEN
     expect(result).toEqual({
       state: "items",
-      items: [
-        { id: "id-3", label: "Alice Martin", isDeleted: false, change: null },
-        { id: "id-2", label: "Network Engineering", isDeleted: false, change: null },
-        { id: "id-1", label: "deleted owner", isDeleted: true, change: null },
-      ],
-    });
-  });
-
-  test("keeps the separator in the label of a single owner", () => {
-    // GIVEN
-    const value = '["id-1"]';
-    const label = "Martin, Alice";
-
-    // WHEN
-    const result = listColumn({ list: "owners", value, label });
-
-    // THEN
-    expect(result).toEqual({
-      state: "items",
-      items: [{ id: "id-1", label: "Martin, Alice", isDeleted: false, change: null }],
-    });
-  });
-
-  test("reads a single ID as a list of one source", () => {
-    // GIVEN
-    const value = "id-1";
-    const label = "infrahub-demo-edge";
-
-    // WHEN
-    const result = listColumn({ list: "sources", value, label });
-
-    // THEN
-    expect(result).toEqual({
-      state: "items",
-      items: [{ id: "id-1", label: "infrahub-demo-edge", isDeleted: false, change: null }],
-    });
-  });
-
-  test("does not guess labels that cannot be matched to the owners", () => {
-    // GIVEN
-    const value = '["id-1", "id-2"]';
-    const label = "Martin, Alice, NOC";
-
-    // WHEN
-    const result = listColumn({ list: "owners", value, label });
-
-    // THEN
-    expect(result).toEqual({
-      state: "unmatched-labels",
-      ids: ["id-1", "id-2"],
-      labels: "Martin, Alice, NOC",
-    });
-  });
-
-  test("shows a source without a label as deleted", () => {
-    // GIVEN
-    const value = "id-1";
-
-    // WHEN
-    const result = listColumn({ list: "sources", value, label: null });
-
-    // THEN
-    expect(result).toEqual({
-      state: "items",
-      items: [{ id: "id-1", label: "deleted source", isDeleted: true, change: null }],
+      items: [alice, network, deleted].map((item) => ({ ...item, change: null })),
     });
   });
 });
 
-describe("listColumns", () => {
-  test("marks in the branch column the owners that the branch added and removed", () => {
+describe("buildMetadataColumns", () => {
+  test("marks additions and removals only on the branch", () => {
     // GIVEN
-    const previous = { value: '["id-1", "id-2"]', label: "Network Engineering, NOC on-call" };
-    const next = { value: '["id-2", "id-3"]', label: "NOC on-call, Alice Martin" };
+    const previous = items(network, noc);
+    const next = items(noc, alice);
 
     // WHEN
-    const result = listColumns({ list: "owners", previous, next });
+    const result = buildMetadataColumns({ kind: "owners", previous, next });
 
     // THEN
     expect(result.previous).toEqual({
@@ -170,63 +85,78 @@ describe("listColumns", () => {
   });
 
   test.each([
-    ["owners", '["id-1"]', "Network Engineering"],
-    ["no owner", "[]", null],
-    ["labels that cannot be matched", '["id-1", "id-2"]', "Martin, Alice, NOC"],
-  ])("tells that a list kept its %s but is no longer a copy of the template", (_, value, label) => {
+    { name: "named owners", value: items(network) },
+    { name: "no owner", value: items() },
+    {
+      name: "ambiguous labels",
+      value: { state: "unmatched-labels" as const, ids: ["a", "b"], labels: "Martin, Alice, NOC" },
+    },
+  ])("recognizes a template change for $name", ({ value }) => {
     // GIVEN
-    const end = { value, label };
+    const kind = "owners";
 
     // WHEN
-    const result = listColumns({ list: "owners", previous: end, next: end });
+    const result = buildMetadataColumns({ kind, previous: value, next: value });
 
     // THEN
     expect(result.next).toEqual({ state: "no-longer-copied" });
   });
 
-  test("marks nothing when one end is not a list", () => {
+  test("leaves inherited owners unmarked", () => {
     // GIVEN
-    const previous = { value: null };
-    const next = { value: '["id-1"]', label: "Network Engineering" };
+    const next = items(network);
 
     // WHEN
-    const result = listColumns({ list: "owners", previous, next });
+    const result = buildMetadataColumns({ kind: "owners", previous: { state: "unset" }, next });
 
     // THEN
     expect(result).toEqual({
       previous: { state: "inherited" },
-      next: {
-        state: "items",
-        items: [{ id: "id-1", label: "Network Engineering", isDeleted: false, change: null }],
-      },
+      next: { state: "items", items: [{ ...network, change: null }] },
     });
   });
+
+  test.each(cases)("marks the first addition to $kind", ({ kind, empty }) => {
+    // GIVEN
+    const previous = items();
+    const next = items(alice);
+
+    // WHEN
+    const result = buildMetadataColumns({ kind, previous, next });
+
+    // THEN
+    expect(result).toMatchObject({
+      previous: { state: empty },
+      next: { items: [{ ...alice, change: "added" }] },
+    });
+  });
+
+  test.each(cases)("marks the last removal from $kind", ({ kind, empty }) => {
+    // GIVEN
+    const previous = items(alice);
+    const next = items();
+
+    // WHEN
+    const result = buildMetadataColumns({ kind, previous, next });
+
+    // THEN
+    expect(result.next).toMatchObject({
+      emptyState: empty,
+      items: [{ ...alice, change: "removed" }],
+    });
+  });
+
+  test.each(["sources", "target_sources", "target_owners"] as const)(
+    "does not infer a template change for %s",
+    (kind) => {
+      // GIVEN
+      const value = items(alice);
+
+      // WHEN
+      const result = buildMetadataColumns({ kind, previous: value, next: value });
+
+      // THEN
+      expect(result.next).toEqual({ state: "items", items: [{ ...alice, change: null }] });
+    }
+  );
 });
-
-test.each(["owners", "sources", "target_owners", "target_sources"] as const)(
-  "marks first additions and last removals for %s",
-  (list) => {
-    const empty = { value: "[]" };
-    const item = { value: '["id"]', label: "Alice" };
-    const state = list.endsWith("sources") ? "no-sources" : "no-owner";
-    expect(listColumns({ list, previous: empty, next: item })).toMatchObject({
-      previous: { state },
-      next: { items: [{ change: "added", label: "Alice" }] },
-    });
-    expect(listColumns({ list, previous: item, next: empty }).next).toMatchObject({
-      emptyState: state,
-      items: [{ change: "removed", label: "Alice" }],
-    });
-  }
-);
-
-test.each(["sources", "target_sources", "target_owners"] as const)(
-  "does not infer a template change for %s",
-  (list) => {
-    const end = { value: "id", label: "Alice" };
-    expect(listColumns({ list, previous: end, next: end }).next).toMatchObject({
-      state: "items",
-      items: [{ change: null }],
-    });
-  }
-);

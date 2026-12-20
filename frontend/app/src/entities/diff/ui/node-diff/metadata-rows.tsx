@@ -1,3 +1,4 @@
+import { useContext } from "react";
 import { useParams } from "react-router";
 
 import { Row } from "@/shared/components/container";
@@ -9,7 +10,7 @@ import type {
 } from "@/entities/diff/domain/model/diff-metadata";
 import type { DiffStatus } from "@/entities/diff/domain/model/diff-node";
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
-import { useConflictPicker } from "@/entities/diff/ui/node-diff/conflict";
+import { ConflictPicker, ShowConflictPickerContext } from "@/entities/diff/ui/node-diff/conflict";
 import {
   buildMetadataColumn,
   buildMetadataColumns,
@@ -55,7 +56,7 @@ interface MetadataListRowProps {
 function MetadataListRow({ change, status, className }: MetadataListRowProps) {
   const { "*": branchName } = useParams();
   const { kind, conflict, attributePath, propertyPath } = change;
-  const picker = useConflictPicker(conflict);
+  const showPicker = useContext(ShowConflictPickerContext);
   const columns = buildMetadataColumns(change);
   return (
     <DiffRow
@@ -71,6 +72,7 @@ function MetadataListRow({ change, status, className }: MetadataListRowProps) {
 
           {!branchName && (
             <Row>
+              {/* Keep existing field discussions readable while new comments go on the property. */}
               {attributePath && attributePath !== propertyPath && (
                 <DiffThread path={attributePath} existingOnly />
               )}
@@ -95,7 +97,7 @@ function MetadataListRow({ change, status, className }: MetadataListRowProps) {
             </Row>
           </div>
 
-          {picker}
+          {showPicker && <ConflictPicker conflict={conflict} />}
         </div>
       )}
     </DiffRow>

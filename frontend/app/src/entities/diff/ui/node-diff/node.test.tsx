@@ -15,7 +15,7 @@ import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 import { render } from "../../../../../tests/components/render";
 import { generateProposedChange } from "../../../../../tests/fake/proposed-change";
 import { generateNodeSchema, generateRelationshipSchema } from "../../../../../tests/fake/schema";
-import { DiffReviewContext } from "./conflict";
+import { ShowConflictPickerContext } from "./conflict";
 
 const NET_ENG = { id: "id-1", label: "Network Engineering" };
 const NOC = { id: "id-2", label: "NOC on-call" };
@@ -100,26 +100,39 @@ describe("DiffNode owners and sources", () => {
   });
 
   test.each([
-    ["node_metadata__target_sources", "Object metadata"],
-    ["description__target_sources", "description"],
-    ["interfaces__target_sources", "Interfaces"],
-  ])("groups %s and distinguishes assigned sources from direct sources", async (name, title) => {
-    const node = diffNode({
-      attributes: [attribute(name, [listProperty("HAS_SOURCE", [], [ALICE])])],
-    });
-    const component = await renderDiffNode(node);
-    await component.getByText(title, { exact: true }).click();
-    await expect.element(component.getByText(name)).not.toBeInTheDocument();
-    await expect.element(component.getByText("sources given to object")).toBeVisible();
-    await expect.element(component.getByText("Alice Martin(added)")).toBeVisible();
-  });
+    { name: "node_metadata__target_sources", title: "Object metadata" },
+    { name: "description__target_sources", title: "description" },
+    { name: "interfaces__target_sources", title: "Interfaces" },
+  ])(
+    "groups $name and distinguishes assigned sources from direct sources",
+    async ({ name, title }) => {
+      // GIVEN
+      const node = diffNode({
+        attributes: [attribute(name, [listProperty("HAS_SOURCE", [], [ALICE])])],
+      });
+
+      // WHEN
+      const component = await renderDiffNode(node);
+      await component.getByText(title, { exact: true }).click();
+
+      // THEN
+      await expect.element(component.getByText(name)).not.toBeInTheDocument();
+      await expect.element(component.getByText("sources given to object")).toBeVisible();
+      await expect.element(component.getByText("Alice Martin(added)")).toBeVisible();
+    }
+  );
 
   test("shows the explicit empty state alongside the last removed owner", async () => {
+    // GIVEN
     const node = diffNode({
       attributes: [attribute("node_metadata__owners", [listProperty("HAS_OWNER", [ALICE], [])])],
     });
+
+    // WHEN
     const component = await renderDiffNode(node);
     await component.getByText("Object metadata").click();
+
+    // THEN
     await expect.element(component.getByText("No owner")).toBeVisible();
     await expect.element(component.getByText("Alice Martin(removed)")).toBeVisible();
   });
@@ -127,6 +140,7 @@ describe("DiffNode owners and sources", () => {
   test.each(["ADDED", "REMOVED"] as const)(
     "hides the absent column of a %s object",
     async (status) => {
+      // GIVEN
       const node = diffNode({
         status,
         attributes: [
@@ -139,8 +153,12 @@ describe("DiffNode owners and sources", () => {
           ]),
         ],
       });
+
+      // WHEN
       const component = await renderDiffNode(node);
       await component.getByText("Object metadata").click();
+
+      // THEN
       await expect.element(component.getByText("Alice Martin")).toBeVisible();
       await expect.element(component.getByText("Inherited")).not.toBeInTheDocument();
     }
@@ -394,50 +412,65 @@ describe("DiffNode conflicts", () => {
     ],
   });
 
-  test.each([true, false])(
-    "shows a target source conflict with proposed change mode %s",
-    async (isProposedChange) => {
-      const node = diffNode({
-        contains_conflict: true,
-        attributes: [
-          attribute("interfaces__target_sources", [
-            listProperty("HAS_SOURCE", [ALICE], [NOC], {
-              conflict: {
-                uuid: "conflict-source",
-                base_branch_action: "UPDATED",
-                base_branch_changed_at: "2026-12-18T00:00:00Z",
-                base_branch_value: JSON.stringify([NET_ENG.id]),
-                base_branch_label: NET_ENG.label,
-                diff_branch_action: "UPDATED",
-                diff_branch_changed_at: "2026-12-18T00:00:00Z",
-                diff_branch_value: JSON.stringify([NOC.id]),
-                diff_branch_label: NOC.label,
-                selected_branch: "BASE_BRANCH",
-              },
-            }),
-          ]),
-        ],
-      });
-      window.history.replaceState(null, "", "#" + node.uuid);
-      const component = await render(
-        <DiffReviewContext value={isProposedChange}>
-          <DiffNode node={node} sourceBranch="main" destinationBranch="test-branch" />
-        </DiffReviewContext>
-      );
-      await expect.element(component.getByText("sources given to object")).toBeVisible();
-      await expect.element(component.getByText(NET_ENG.label, { exact: true })).toBeVisible();
-      await expect.element(component.getByText("NOC on-call(added)")).toBeVisible();
-      await expect.element(component.getByText("Alice Martin(removed)")).toBeVisible();
-      const picker = component.getByTestId("conflict-resolution");
-      if (isProposedChange) {
-        await expect.element(picker).toBeVisible();
-        await expect.element(picker.getByRole("checkbox").first()).toBeChecked();
-        await expect.element(picker.getByRole("checkbox").last()).not.toBeChecked();
-      } else {
-        await expect.element(picker).not.toBeInTheDocument();
-      }
-    }
-  );
+  const targetSourceConflict = diffNode({
+    contains_conflict: true,
+    attributes: [
+      attribute("interfaces__target_sources", [
+        listProperty("HAS_SOURCE", [ALICE], [NOC], {
+          conflict: {
+            uuid: "conflict-source",
+            base_branch_action: "UPDATED",
+            base_branch_changed_at: "2026-12-18T00:00:00Z",
+            base_branch_value: JSON.stringify([NET_ENG.id]),
+            base_branch_label: NET_ENG.label,
+            diff_branch_action: "UPDATED",
+            diff_branch_changed_at: "2026-12-18T00:00:00Z",
+            diff_branch_value: JSON.stringify([NOC.id]),
+            diff_branch_label: NOC.label,
+            selected_branch: "BASE_BRANCH",
+          },
+        }),
+      ]),
+    ],
+  });
+
+  test("shows the selected branch for a target source conflict in a proposed change", async () => {
+    // GIVEN
+    window.history.replaceState(null, "", "#" + targetSourceConflict.uuid);
+
+    // WHEN
+    const component = await render(
+      <ShowConflictPickerContext value={true}>
+        <DiffNode node={targetSourceConflict} sourceBranch="main" destinationBranch="test-branch" />
+      </ShowConflictPickerContext>
+    );
+
+    // THEN
+    await expect.element(component.getByText("sources given to object")).toBeVisible();
+    await expect.element(component.getByText(NET_ENG.label, { exact: true })).toBeVisible();
+    await expect.element(component.getByText("NOC on-call(added)")).toBeVisible();
+    await expect.element(component.getByText("Alice Martin(removed)")).toBeVisible();
+    const picker = component.getByTestId("conflict-resolution");
+    await expect.element(picker).toBeVisible();
+    await expect.element(picker.getByRole("checkbox").first()).toBeChecked();
+    await expect.element(picker.getByRole("checkbox").last()).not.toBeChecked();
+  });
+
+  test("shows the conflicting target sources without a picker on a branch", async () => {
+    // GIVEN
+    const node = targetSourceConflict;
+
+    // WHEN
+    const component = await renderDiffNode(node);
+
+    // THEN
+    await expect.element(component.getByText("sources given to object")).toBeVisible();
+    await expect.element(component.getByText(NET_ENG.label, { exact: true })).toBeVisible();
+    await expect.element(component.getByText("NOC on-call(added)")).toBeVisible();
+    await expect.element(component.getByText("Alice Martin(removed)")).toBeVisible();
+    const picker = component.getByTestId("conflict-resolution");
+    await expect.element(picker).not.toBeInTheDocument();
+  });
 
   test("offers to resolve a conflict on a value in a proposed change", async () => {
     // GIVEN
@@ -449,13 +482,13 @@ describe("DiffNode conflicts", () => {
 
     // WHEN
     const component = await render(
-      <DiffReviewContext value={true}>
+      <ShowConflictPickerContext value={true}>
         <DiffNode
           node={nodeWithValueConflict}
           sourceBranch="main"
           destinationBranch="test-branch"
         />
-      </DiffReviewContext>
+      </ShowConflictPickerContext>
     );
 
     // THEN

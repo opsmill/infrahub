@@ -19,6 +19,7 @@ function parseMetadataFieldName(name: string) {
 }
 
 function readIds(value: string): string[] | null {
+  // Diffs saved before owners became lists store a single ID without brackets.
   if (!value.startsWith("[")) return [value];
   try {
     const ids: unknown = JSON.parse(value);

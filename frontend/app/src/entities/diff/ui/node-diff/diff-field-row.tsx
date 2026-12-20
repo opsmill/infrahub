@@ -1,10 +1,11 @@
+import { useContext } from "react";
 import { useParams } from "react-router";
 
 import { Row } from "@/shared/components/container";
 
 import type { DiffStatus } from "@/entities/diff/domain/model/diff-node";
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
-import { useConflictPicker } from "@/entities/diff/ui/node-diff/conflict";
+import { ConflictPicker, ShowConflictPickerContext } from "@/entities/diff/ui/node-diff/conflict";
 import {
   DiffNodeProperty,
   getNewValue,
@@ -24,7 +25,7 @@ interface DiffFieldRowProps {
 export function DiffFieldRow({ field, status }: DiffFieldRowProps) {
   const { "*": branchName } = useParams();
   const { value, metadata, properties, conflict, path } = field;
-  const picker = useConflictPicker(conflict);
+  const showPicker = useContext(ShowConflictPickerContext);
   const hasConflicts = field.containsConflict || hasMetadataConflict(metadata);
   return (
     <DiffRow
@@ -44,7 +45,7 @@ export function DiffFieldRow({ field, status }: DiffFieldRowProps) {
       right={value && getNewValue(value)}
     >
       <div className="divide-y border-t">
-        {picker}
+        {showPicker && conflict && <ConflictPicker conflict={conflict} />}
 
         {properties.map((property, index: number) => (
           <DiffNodeProperty key={index} property={property} status={status} />
