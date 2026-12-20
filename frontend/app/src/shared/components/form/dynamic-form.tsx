@@ -18,6 +18,7 @@ import RelationshipHierarchicalField from "@/shared/components/form/fields/relat
 import RelationshipManyField from "@/shared/components/form/fields/relationships/relationship-many.field";
 import { SelectField } from "@/shared/components/form/fields/select.field";
 import TextareaField from "@/shared/components/form/fields/textarea.field";
+import { FormFieldLabelEndProvider } from "@/shared/components/form/form-field-label-end";
 import type { DynamicFieldProps, FormFieldValue } from "@/shared/components/form/type";
 import {
   Form,
@@ -67,11 +68,13 @@ const DynamicForm = ({
       onCancel={onCancel}
       defaultValues={formDefaultValues}
     >
-      <DynamicFormFields
-        fields={fields}
-        hasMetadata={hasMetadata}
-        canSaveMetadata={canSaveMetadata}
-      />
+      <FormFieldLabelEndProvider end={null}>
+        <DynamicFormFields
+          fields={fields}
+          hasMetadata={hasMetadata}
+          canSaveMetadata={canSaveMetadata}
+        />
+      </FormFieldLabelEndProvider>
 
       <FormActions>
         {onCancel && (

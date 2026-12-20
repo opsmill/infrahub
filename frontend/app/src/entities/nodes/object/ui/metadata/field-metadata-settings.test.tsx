@@ -11,7 +11,11 @@ import { createObject } from "@/entities/nodes/object/domain/use-cases/create-ob
 import type { ProfileData } from "@/entities/nodes/profiles/domain/model/profile";
 import { getRelationships } from "@/entities/nodes/relationships/domain/use-cases/get-relationships";
 import { getNumberPools } from "@/entities/resource-manager/domain/use-cases/get-number-pools";
-import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
+import {
+  genericSchemasAtom,
+  namespacesAtom,
+  nodeSchemasAtom,
+} from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../tests/components/render";
 import { initPointerTracking } from "../../../../../../tests/components/utils";
@@ -120,6 +124,7 @@ describe("FieldMetadataSettings in the object form", () => {
     // The form throws when its schema is missing, so it must be unmounted before the schemas are cleared.
     await cleanup();
     store.set(nodeSchemasAtom, []);
+    store.set(namespacesAtom, []);
     vi.resetAllMocks();
   });
 
@@ -686,6 +691,34 @@ describe("FieldMetadataSettings in the object form", () => {
 
     // THEN
     await expect.element(chipOf(component, "description")).not.toBeInTheDocument();
+  });
+
+  test("a form opened from a field shows none of that field's metadata", async () => {
+    // GIVEN
+    store.set(namespacesAtom, [{ name: "Test", user_editable: true }]);
+    const schema = generateNodeSchema({
+      kind: "TestDevice",
+      name: "Device",
+      namespace: "Test",
+      attributes: [
+        generateAttributeSchema({
+          name: "status",
+          label: "Status",
+          kind: "Dropdown",
+          optional: true,
+          choices: [{ id: "active", name: "active", label: "Active", color: "", description: "" }],
+        }),
+      ],
+    });
+    const component = await render(<NodeForm schema={schema} />);
+    await component.getByRole("combobox", { name: "Status" }).click();
+
+    // WHEN
+    await component.getByTestId("add-option-button").click();
+
+    // THEN
+    await expect.element(component.getByRole("textbox", { name: "Value" })).toBeVisible();
+    expect(component.getByTestId("field-metadata-status").elements()).toHaveLength(1);
   });
 
   test("a field the user cannot edit has no chip", async () => {
