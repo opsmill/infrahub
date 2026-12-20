@@ -78,11 +78,11 @@ class WorkflowDefinition(BaseModel):
             "tags": self.get_tags(),
             "concurrency_limit": self.concurrency_limit,
             "work_queue_name": self.default_priority.queue_name,
+            # A task worker reuses only the deployments saved by its own version.
+            "version": __version__,
         }
         if self.concurrency_limit_strategy:
             payload["concurrency_options"] = {"collision_strategy": self.concurrency_limit_strategy}
-        if self.type == WorkflowType.CORE:
-            payload["version"] = __version__
         if self.cron:
             payload["schedules"] = [DeploymentScheduleCreate(schedule=CronSchedule(cron=self.cron))]
 

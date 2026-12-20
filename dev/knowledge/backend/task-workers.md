@@ -44,23 +44,28 @@ precedence orders runs only while they are still `SCHEDULED` on the server.
 
 ## Deployment and flow reads
 
-Serve the deployment and flow reads of a claim from memory: the worker keeps each deployment and
-flow it reads until it restarts (`InfrahubWorkerAsync._cache_definition_reads`,
-`infrahub/workers/read_cache.py::ModelReadCache`). Prefect issues those three reads for every
-claimed run, through the worker's client and with no way to hand them in; under a backlog they made
-up about a sixth of all Prefect API requests. Each read returns a copy, concurrent reads of a
-missing entry share one request and its result or error, and the next read after a failed one asks
+Serve the deployment and flow reads of a claim from memory: the worker keeps each flow it reads,
+and each deployment saved by its own Infrahub version, until it restarts
+(`InfrahubWorkerAsync._cache_definition_reads`, `infrahub/workers/read_cache.py::ModelReadCache`).
+Prefect issues those three reads for every claimed run, through the worker's client and with no way
+to hand them in; under a backlog they made up about a sixth of all Prefect API requests. Each read
+returns a copy, concurrent reads of a missing entry share one request and its result or error, and
+the next read after a failed one, or after one that returned a deployment of another version, asks
 the server again.
 
-Infrahub saves its deployments when the task manager is set up and when `infrahub upgrade` runs,
-never changes a flow, and deletes neither. A deployment's content comes from the code, so it changes
-only with an upgrade:
+Infrahub saves each deployment with the Infrahub version that saved it, when the task manager is set
+up and when `infrahub upgrade` runs; it never changes a flow, and deletes neither. A deployment's
+content comes from the code, so it changes only with an upgrade:
 
-- both documented upgrade procedures start or restart the task workers after `infrahub upgrade`
-  (see the [upgrade guide](../../../docs/docs/deploy-manage/maintain-upgrade/upgrade/community.mdx)).
-  A worker that started before the upgrade and is not restarted keeps the old deployments, and
-  fails every run of a workflow whose module or function changed, because it loads the flow
-  function from the old entrypoint;
+- a worker of the new version can start before `infrahub upgrade` saves the new deployments: the
+  documented Helm procedure runs `helm upgrade`, which starts the new task worker pods, before
+  `infrahub upgrade` (see the
+  [upgrade guide](../../../docs/docs/deploy-manage/maintain-upgrade/upgrade/community.mdx)). Such a
+  worker keeps none of the old deployments, so it uses the new ones as soon as `infrahub upgrade`
+  has saved them. Until then it fails every run of a workflow whose module or function changed,
+  because it loads the flow function from the old entrypoint;
+- a worker compares the version string only, so a deployment saved again with other content under
+  the same version, such as from a rebuilt image, stays in its memory until it restarts;
 - when an operator deletes a deployment, its scheduled runs go with it, so a worker still holding
   one of them from a poll fails to claim it. A run the deletion leaves scheduled, such as one
   awaiting a retry, still starts on a worker that read the deployment before, instead of being

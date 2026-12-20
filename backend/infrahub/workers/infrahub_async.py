@@ -271,9 +271,12 @@ class InfrahubWorkerAsync(BaseWorker):
     def _cache_definition_reads(self) -> None:
         # Prefect 3.9 reads every claimed run's deployment and flow through this client, without a hook to supply them.
         client = self.client
-        # Kept for the worker's lifetime: deployments and flows change only with an upgrade, which restarts workers.
-        deployments = ModelReadCache(read=client.read_deployment)
-        flows = ModelReadCache(read=client.read_flow)
+        # A deployment saved by another version can still be on the server when the worker starts during an upgrade.
+        deployments = ModelReadCache(
+            read=client.read_deployment, keep=lambda deployment: deployment.version == infrahub_version
+        )
+        # Infrahub never changes a flow once it exists.
+        flows = ModelReadCache(read=client.read_flow, keep=lambda _flow: True)
 
         async def read_deployment(deployment_id: UUID | str) -> DeploymentResponse:
             return await deployments.read(key=deployment_id)
