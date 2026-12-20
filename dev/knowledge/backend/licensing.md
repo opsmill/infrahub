@@ -44,8 +44,10 @@ that requires a license, the account menu and page use `status`, `kind`, `label`
 On Infrahub Community, the page shows the Community license.
 
 On both editions, "Contact us" opens the [OpsMill pricing page](https://opsmill.com/pricing/). The
-frontend defines this link and the page text in `frontend/app/src/entities/license/`. The UI builds the
-banner, including its optional link, from the `banner` field of `GET /api/info` alone.
+frontend defines this link and the page text in `frontend/app/src/entities/license/`. `GET /api/info`
+supplies the banner message and optional link in `license.banner`. The UI replaces each `{ends_at}` in
+the message with `license.ends_at` in the viewer's date format and time zone. If the message contains
+that placeholder but the end date is missing, the UI hides the banner.
 
 ## The license service contract
 
