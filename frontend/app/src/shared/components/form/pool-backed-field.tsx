@@ -9,6 +9,7 @@ import {
   FieldTabsTrigger,
 } from "@/shared/components/form/field-tabs";
 import { LabelFormField } from "@/shared/components/form/fields/common";
+import { FormFieldLabelEndProvider } from "@/shared/components/form/form-field-label-end";
 import { PoolAllocationPanel } from "@/shared/components/form/pool-allocation-panel";
 import type { PoolKindOption } from "@/shared/components/form/pool-kind-select";
 import type { FormFieldPool, FormFieldValue, PoolValue } from "@/shared/components/form/type";
@@ -92,7 +93,9 @@ export const PoolBackedField = ({
     return (
       <Col>
         {fieldLabel}
-        <Col className={untabbedClassName}>{children}</Col>
+        <Col className={untabbedClassName}>
+          <FormFieldLabelEndProvider end={null}>{children}</FormFieldLabelEndProvider>
+        </Col>
       </Col>
     );
   }
@@ -117,22 +120,24 @@ export const PoolBackedField = ({
         </FieldTabsTrigger>
       </FieldTabsList>
 
-      <FieldTabsContent value={VALUE_TAB}>{children}</FieldTabsContent>
+      <FormFieldLabelEndProvider end={null}>
+        <FieldTabsContent value={VALUE_TAB}>{children}</FieldTabsContent>
 
-      <FieldTabsContent value={POOL_TAB}>
-        <PoolAllocationPanel
-          name={name}
-          poolKind={pool.kind}
-          poolDefaultAllocatedObjectKind={pool.defaultAllocatedObjectKind}
-          allocatableKinds={allocatableKinds}
-          options={pool.options}
-          fromPoolRelationshipName={pool.fromPoolRelationshipName}
-          selectedPoolId={selectedPoolId}
-          value={fieldData}
-          disabled={disabled}
-          onChange={onPoolChange}
-        />
-      </FieldTabsContent>
+        <FieldTabsContent value={POOL_TAB}>
+          <PoolAllocationPanel
+            name={name}
+            poolKind={pool.kind}
+            poolDefaultAllocatedObjectKind={pool.defaultAllocatedObjectKind}
+            allocatableKinds={allocatableKinds}
+            options={pool.options}
+            fromPoolRelationshipName={pool.fromPoolRelationshipName}
+            selectedPoolId={selectedPoolId}
+            value={fieldData}
+            disabled={disabled}
+            onChange={onPoolChange}
+          />
+        </FieldTabsContent>
+      </FormFieldLabelEndProvider>
     </FieldTabs>
   );
 };

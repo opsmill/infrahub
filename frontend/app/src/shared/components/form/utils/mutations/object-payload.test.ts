@@ -295,6 +295,79 @@ describe("getCreateObjectPayload", () => {
     });
   });
 
+  it("sends the owners and sources of a relationship next to the pool it is allocated from", () => {
+    const submittedValues: Record<string, FormRelationshipValue> = {
+      primary_address: {
+        source: {
+          type: "pool",
+          label: "Loopbacks pool",
+          id: "pool-id",
+          kind: "CoreIPAddressPool",
+        },
+        value: { from_pool: { id: "pool-id" } },
+        metadata: {
+          owners: {
+            status: "has-owners",
+            owners: {
+              nodes: [{ id: "group-1", display_label: "NetOps", __typename: "CoreAccountGroup" }],
+              deletedIds: [],
+            },
+          },
+          sources: {
+            nodes: [{ id: "repo-1", display_label: "CRM", __typename: "CoreRepository" }],
+            deletedIds: [],
+          },
+        },
+      },
+    };
+
+    const mutationData = getCreateObjectPayload({
+      objectSchema: POOL_RELATIONSHIPS_SCHEMA,
+      initialValues: undefined,
+      submittedValues,
+    });
+
+    expect(mutationData).to.deep.equal({
+      primary_address: {
+        peer: { from_pool: { id: "pool-id" } },
+        owners: [{ id: "group-1" }],
+        sources: [{ id: "repo-1" }],
+      },
+    });
+  });
+
+  it("sends the owners of a number next to the pool it is allocated from", () => {
+    const objectSchema = schemaWith({
+      attributes: [generateAttributeSchema({ name: "vlan_id", kind: "Number" })],
+    });
+    const submittedValues: Record<string, FormFieldValue> = {
+      vlan_id: {
+        source: { type: "pool", label: "VLAN ids pool", id: "pool-id", kind: "CoreNumberPool" },
+        value: { from_pool: { id: "pool-id" } },
+        metadata: {
+          owners: {
+            status: "has-owners",
+            owners: {
+              nodes: [{ id: "group-1", display_label: "NetOps", __typename: "CoreAccountGroup" }],
+              deletedIds: [],
+            },
+          },
+          sources: { nodes: [], deletedIds: [] },
+        },
+      },
+    };
+
+    const mutationData = getCreateObjectPayload({
+      objectSchema,
+      initialValues: undefined,
+      submittedValues,
+    });
+
+    expect(mutationData).to.deep.equal({
+      vlan_id: { value: null, from_pool: { id: "pool-id" }, owners: [{ id: "group-1" }] },
+    });
+  });
+
   it("includes the chosen allocated kind as address_type on a direct from-pool relationship", () => {
     const submittedValues: Record<string, FormRelationshipValue> = {
       primary_address: {
@@ -2011,6 +2084,44 @@ describe("getPoolAllocationPayload", () => {
       tags: [{ id: "tag-1" }],
     });
   });
+  it("sends no owners or sources, since the pool request does not save them", () => {
+    // GIVEN
+    const objectSchema = schemaWith({
+      attributes: [generateAttributeSchema({ name: "description", kind: "Text" })],
+      relationships: [generateRelationshipSchema({ name: "site", cardinality: "one" })],
+    });
+    const metadata: FormMetadataValue = {
+      owners: {
+        status: "has-owners",
+        owners: {
+          nodes: [{ id: "group-1", display_label: "NetOps", __typename: "CoreAccountGroup" }],
+          deletedIds: [],
+        },
+      },
+      sources: {
+        nodes: [{ id: "repo-1", display_label: "CRM", __typename: "CoreRepository" }],
+        deletedIds: [],
+      },
+    };
+    const submittedValues: Record<string, FormFieldValue> = {
+      description: { source: { type: "user" }, value: "uplink", metadata },
+      site: {
+        source: { type: "user" },
+        value: { id: "site-1", display_label: "atl1", __typename: "LocationSite" },
+        metadata,
+      },
+    };
+
+    // WHEN
+    const data = getPoolAllocationPayload({
+      objectSchema,
+      initialValues: undefined,
+      submittedValues,
+    });
+
+    // THEN
+    expect(data).toStrictEqual({ description: { value: "uplink" }, site: { id: "site-1" } });
+  });
 });
 
 describe("getPoolAllocationPayload - pool relationships", () => {
@@ -2038,5 +2149,144 @@ describe("getPoolAllocationPayload - pool relationships", () => {
 
     // THEN
     expect(data).toStrictEqual({ vlan_id_from_resource_pool: { id: "pool-1" } });
+  });
+});
+
+describe("getCreateObjectPayload - field metadata", () => {
+  const group = (id: string): NodeCore => ({
+    id,
+    display_label: id,
+    __typename: "CoreAccountGroup",
+  });
+
+  const INHERITED: FormMetadataValue = {
+    owners: { status: "not-set" },
+    sources: { nodes: [], deletedIds: [] },
+  };
+
+  const OWNED: FormMetadataValue = {
+    owners: {
+      status: "has-owners",
+      owners: { nodes: [group("group-netops")], deletedIds: ["group-old"] },
+    },
+    sources: { nodes: [group("repo-1")], deletedIds: ["repo-old"] },
+  };
+
+  const DESCRIPTION_SCHEMA = schemaWith({
+    attributes: [generateAttributeSchema({ name: "description", kind: "Text" })],
+  });
+
+  const createPayloadFor = (description: FormAttributeValue) =>
+    getCreateObjectPayload({
+      objectSchema: DESCRIPTION_SCHEMA,
+      initialValues: undefined,
+      submittedValues: { description },
+    });
+
+  it("sends the owners and sources the user set with the value, deleted ones included", () => {
+    // GIVEN
+    const description: FormAttributeValue = {
+      source: { type: "user" },
+      value: "edge",
+      metadata: OWNED,
+    };
+
+    // WHEN
+    const mutationData = createPayloadFor(description);
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      description: {
+        value: "edge",
+        owners: [{ id: "group-netops" }, { id: "group-old" }],
+        sources: [{ id: "repo-1" }, { id: "repo-old" }],
+      },
+    });
+  });
+
+  it("sends neither owners nor sources when the field inherits its owners and has no source", () => {
+    // GIVEN
+    const description: FormAttributeValue = {
+      source: { type: "user" },
+      value: "edge",
+      metadata: INHERITED,
+    };
+
+    // WHEN
+    const mutationData = createPayloadFor(description);
+
+    // THEN
+    expect(mutationData).toStrictEqual({ description: { value: "edge" } });
+  });
+
+  it("sends an empty owner list when the user chose no owner", () => {
+    // GIVEN
+    const description: FormAttributeValue = {
+      source: { type: "user" },
+      value: "edge",
+      metadata: { ...INHERITED, owners: { status: "no-owner" } },
+    };
+
+    // WHEN
+    const mutationData = createPayloadFor(description);
+
+    // THEN
+    expect(mutationData).toStrictEqual({ description: { value: "edge", owners: [] } });
+  });
+
+  it("sends the owners alone when the value comes from a profile, leaving the value to it", () => {
+    // GIVEN
+    const description: FormAttributeValue = {
+      source: { type: "profile", id: "edge-profile", kind: "ProfileInfraDevice", label: "Edge" },
+      value: "Edge router",
+      metadata: OWNED,
+    };
+
+    // WHEN
+    const mutationData = createPayloadFor(description);
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      description: {
+        owners: [{ id: "group-netops" }, { id: "group-old" }],
+        sources: [{ id: "repo-1" }, { id: "repo-old" }],
+      },
+    });
+  });
+
+  it("sends the owners alone when the value comes from a template, leaving the value to it", () => {
+    // GIVEN
+    const description: FormAttributeValue = {
+      source: { type: "template", id: "edge-template", kind: "TemplateInfraDevice", label: "Edge" },
+      value: "Edge router",
+      metadata: { ...INHERITED, owners: { status: "no-owner" } },
+    };
+
+    // WHEN
+    const mutationData = createPayloadFor(description);
+
+    // THEN
+    expect(mutationData).toStrictEqual({ description: { owners: [] } });
+  });
+
+  it("sends the owners of a relationship together with its peer", () => {
+    // GIVEN
+    const primaryAddress: FormRelationshipValue = {
+      source: { type: "user" },
+      value: { id: "address-1", display_label: "10.0.0.1/32", __typename: "IpamIPAddress" },
+      metadata: { ...INHERITED, owners: { status: "no-owner" } },
+    };
+
+    // WHEN
+    const mutationData = getCreateObjectPayload({
+      objectSchema: POOL_RELATIONSHIPS_SCHEMA,
+      initialValues: undefined,
+      submittedValues: { primary_address: primaryAddress },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      primary_address: { peer: { id: "address-1" }, owners: [] },
+    });
   });
 });

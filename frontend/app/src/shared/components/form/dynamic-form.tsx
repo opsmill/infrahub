@@ -1,5 +1,6 @@
 import { Button } from "@infrahub/ui";
 import type React from "react";
+import { useWatch } from "react-hook-form";
 
 import BooleanField from "@/shared/components/form/fields/boolean.field";
 import ColorField from "@/shared/components/form/fields/color.field";
@@ -17,6 +18,7 @@ import RelationshipHierarchicalField from "@/shared/components/form/fields/relat
 import RelationshipManyField from "@/shared/components/form/fields/relationships/relationship-many.field";
 import { SelectField } from "@/shared/components/form/fields/select.field";
 import TextareaField from "@/shared/components/form/fields/textarea.field";
+import { FormFieldLabelEndProvider } from "@/shared/components/form/form-field-label-end";
 import type { DynamicFieldProps, FormFieldValue } from "@/shared/components/form/type";
 import {
   Form,
@@ -26,14 +28,17 @@ import {
   FormSubmit,
   type FormSubmitContext,
 } from "@/shared/components/ui/form";
-import { warnUnexpectedType } from "@/shared/utils/common";
+import { classNames, warnUnexpectedType } from "@/shared/utils/common";
 
+import { FieldMetadataSettings } from "@/entities/nodes/object/ui/metadata/field-metadata-settings";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import { isHierarchicalSchema } from "@/entities/schema/domain/rules/is-hierarchical-schema";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 
 export interface DynamicFormProps extends Omit<FormProps, "onSubmit"> {
   isBulkUpdate?: boolean;
+  hasMetadata?: boolean;
+  canSaveMetadata?: (values: Record<string, FormFieldValue>) => boolean;
   fields: Array<DynamicFieldProps>;
   submitLabel?: string;
   onSubmit?: (submittedValues: Record<string, FormFieldValue>, context: FormSubmitContext) => void;
@@ -45,6 +50,8 @@ const DynamicForm = ({
   onCancel,
   submitLabel,
   isBulkUpdate,
+  hasMetadata = false,
+  canSaveMetadata,
   ref,
   ...props
 }: DynamicFormProps) => {
@@ -54,10 +61,20 @@ const DynamicForm = ({
   );
 
   return (
-    <Form ref={ref} {...props} onCancel={onCancel} defaultValues={formDefaultValues}>
-      {fields.map((field) => (
-        <DynamicField key={`${field.type}_${field.name}`} {...field} />
-      ))}
+    <Form
+      ref={ref}
+      {...props}
+      className={classNames(hasMetadata && "space-y-8", props.className)}
+      onCancel={onCancel}
+      defaultValues={formDefaultValues}
+    >
+      <FormFieldLabelEndProvider end={null}>
+        <DynamicFormFields
+          fields={fields}
+          hasMetadata={hasMetadata}
+          canSaveMetadata={canSaveMetadata}
+        />
+      </FormFieldLabelEndProvider>
 
       <FormActions>
         {onCancel && (
@@ -71,6 +88,51 @@ const DynamicForm = ({
     </Form>
   );
 };
+
+interface DynamicFormFieldsProps {
+  fields: Array<DynamicFieldProps>;
+  hasMetadata: boolean;
+  canSaveMetadata?: (values: Record<string, FormFieldValue>) => boolean;
+}
+
+function DynamicFormFields({ fields, hasMetadata, canSaveMetadata }: DynamicFormFieldsProps) {
+  const canSave = useWatch<Record<string, FormFieldValue>, Record<string, FormFieldValue>, boolean>(
+    {
+      compute: (values) => canSaveMetadata?.(values) ?? true,
+    }
+  );
+  return fields.map((field) => (
+    <DynamicFormField
+      key={`${field.type}_${field.name}`}
+      field={field}
+      hasMetadata={hasMetadata}
+      canSaveMetadata={canSave}
+    />
+  ));
+}
+
+interface DynamicFormFieldProps {
+  field: DynamicFieldProps;
+  hasMetadata: boolean;
+  canSaveMetadata: boolean;
+}
+
+function DynamicFormField({ field, hasMetadata, canSaveMetadata }: DynamicFormFieldProps) {
+  const { ownership = null, ...fieldProps } = field;
+
+  if (!hasMetadata || field.disabled) return <DynamicField {...fieldProps} />;
+
+  return (
+    <FieldMetadataSettings
+      fieldName={field.name}
+      fieldLabel={field.label ?? field.name}
+      ownership={ownership}
+      canSaveMetadata={canSaveMetadata}
+    >
+      <DynamicField {...fieldProps} />
+    </FieldMetadataSettings>
+  );
+}
 
 export const DynamicField = (props: DynamicFieldProps) => {
   switch (props.type) {

@@ -102,7 +102,7 @@ describe("FieldMetadataForm", () => {
     expect(tagNames(component, "Sources")).toEqual(["infrahub-demo"]);
   });
 
-  it("shows the owners the field inherits while it has none of its own", async () => {
+  it("shows only the picked choice while the field inherits its owners", async () => {
     // WHEN
     const component = await renderForm({
       ownership: {
@@ -114,9 +114,9 @@ describe("FieldMetadataForm", () => {
     });
 
     // THEN
-    const owners = component.getByRole("button", { name: /Owners/ });
-    await expect.element(owners).toMatchTextContent(/Inherited owners\s*From the object/);
-    await expect.element(owners).toMatchTextContent(/NetOps/);
+    await expect
+      .element(component.getByRole("button", { name: /Owners/ }))
+      .toMatchTextContent(/^Inherited$/);
   });
 
   it.each<{ case: string; ownership: Ownership | null }>([
@@ -222,7 +222,7 @@ describe("FieldMetadataForm", () => {
     // THEN
     await expect
       .element(component.getByRole("button", { name: /Owners/ }))
-      .toMatchTextContent(/Inherited owners/);
+      .toMatchTextContent(/^Inherited$/);
     await component.getByRole("button", { name: "Save" }).click();
     await expect.poll(sentUpdate).toEqual({ owners: null });
   });
