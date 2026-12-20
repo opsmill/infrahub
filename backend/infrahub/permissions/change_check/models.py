@@ -53,6 +53,10 @@ class OwnerChange:
     `node_metadata__target_owners`, and the owners that it gives to a field of its nodes under
     `<field>__target_owners`."""
 
+    previous_owner_ids: tuple[str, ...] | None = None
+    """The owners that the item stored before the write, because the check reads the owners after it. None when the
+    item stored no owner list, for example when it inherited its owners. Empty when it stored that it has no owner."""
+
 
 @dataclass(frozen=True)
 class MoveChange:

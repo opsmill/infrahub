@@ -10,6 +10,7 @@ from infrahub.core.ownership.fields import (
     ATTRIBUTE_OWNERS_PROPERTY,
     FIELD_OWNERS_SUFFIX,
     stored_holder_field_name,
+    stored_owner_ids,
 )
 from infrahub.core.ownership.models import (
     NODE_HOLDER,
@@ -84,8 +85,10 @@ class ChangeSetCollector:
             items=tuple(items),
             links=tuple(links),
             owner_changes=tuple(
-                OwnerChange(node_id=node_id, kind=kind, field=field)
-                for field in self._owner_change_fields(changelog=changelog, owner_holders=owner_holders)
+                OwnerChange(node_id=node_id, kind=kind, field=field, previous_owner_ids=previous_owner_ids)
+                for field, previous_owner_ids in self._owner_change_fields(
+                    changelog=changelog, owner_holders=owner_holders
+                ).items()
             ),
             moves=tuple(moves),
             created_node_ids=(node_id,) if created else (),
@@ -127,27 +130,33 @@ class ChangeSetCollector:
             cascade_node_ids=tuple(node_id for node_id in kinds_by_id if node_id not in requested_ids),
         )
 
-    def _owner_change_fields(self, changelog: NodeChangelog, owner_holders: Iterable[HolderKey]) -> list[str | None]:
-        """Return the item of each owner change that the user sent and that the write stored. None is the node."""
+    def _owner_change_fields(
+        self, changelog: NodeChangelog, owner_holders: Iterable[HolderKey]
+    ) -> dict[str | None, tuple[str, ...] | None]:
+        """Return the owners before the write of each item whose owners the user sent and the write stored.
+
+        None is the node as an item.
+        """
         schema = self.schema_branch.get(name=changelog.node_kind, duplicate=False)
-        changed: dict[str | None, None] = {}
+        changed: dict[str | None, tuple[str, ...] | None] = {}
         for holder in owner_holders:
             if holder.holds == HolderList.SOURCES:
                 continue
             if holder.vertex == HolderVertex.ATTRIBUTE:
                 attribute = changelog.attributes.get(str(holder.attribute))
-                if attribute and OWNER_PROPERTIES & attribute.properties.keys():
-                    changed[holder.attribute] = None
+                properties = attribute.properties if attribute else {}
+                owner_property = properties.get(ATTRIBUTE_OWNERS_PROPERTY) or properties.get(NodeProperty.OWNER.value)
+                if owner_property:
+                    changed[holder.attribute] = _owner_ids(value=owner_property.value_previous)
                 continue
             name = stored_holder_field_name(holder=holder, schema=schema, schema_branch=self.schema_branch)
             if name is None or name not in changelog.attributes:
                 continue
-            if holder == NODE_HOLDER:
-                changed[None] = None
-            else:
-                item = name.removesuffix(FIELD_OWNERS_SUFFIX) if holder.vertex == HolderVertex.FIELD_SET else name
-                changed[item] = None
-        return list(changed)
+            item = name.removesuffix(FIELD_OWNERS_SUFFIX) if holder.vertex == HolderVertex.FIELD_SET else name
+            changed[None if holder == NODE_HOLDER else item] = _owner_ids(
+                value=changelog.attributes[name].value_previous
+            )
+        return changed
 
     def _links_and_moves(
         self, changelog: NodeChangelog, fields: Collection[str], created: bool, peer_kinds: Mapping[str, str]
@@ -211,6 +220,11 @@ def sent_owner_holders(data: Mapping[str, Any], owner_holders: Iterable[HolderKe
         if isinstance(value, Mapping) and NodeProperty.OWNER.value in value
     )
     return list(dict.fromkeys([*owner_holders, *deprecated]))
+
+
+def _owner_ids(value: object) -> tuple[str, ...] | None:
+    """Return the owner IDs of a changelog value: one owner ID, or a list of owner IDs."""
+    return stored_owner_ids(value=value) if isinstance(value, str) else None
 
 
 def _changes_owners_only(attribute: AttributeChangelog | None) -> bool:

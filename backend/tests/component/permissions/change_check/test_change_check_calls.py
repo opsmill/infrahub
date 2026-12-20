@@ -9,7 +9,7 @@ from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.core.constants import InfrahubKind, PermissionAction, PermissionDecision
 from infrahub.core.manager import NodeManager
-from infrahub.core.ownership.models import NODE_TARGET_HOLDER, HolderKey, HolderVertex
+from infrahub.core.ownership.models import NODE_HOLDER, NODE_TARGET_HOLDER, HolderKey, HolderVertex
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
 from infrahub.graphql.error_formatter import format_graphql_errors
@@ -25,6 +25,7 @@ from infrahub.permissions.change_check.models import (
 from infrahub.pools.number_pool_repository import NumberPoolRepository
 from infrahub.services import InfrahubServices
 from tests.adapters.event import MemoryInfrahubEvent
+from tests.adapters.workflow import WorkflowRecorder
 from tests.component.graphql.resource_manager.number_pools.helpers import (
     CREATE_NUMBER_POOL,
     CREATE_NUMBER_POOL_WITH_BOUNDS,
@@ -84,6 +85,35 @@ mutation($id: String!, $group_id: String!, $group_name: String!) {
             id: $id
             name: {owner: $group_id}
             node_metadata: {owners: [{kind: "CoreAccountGroup", hfid: [$group_name]}]}
+        }
+    ) { ok }
+}
+"""
+
+REPLACE_OWNERS = """
+mutation($id: String!, $group_id: String!) {
+    TestingDeviceUpdate(
+        data: {
+            id: $id
+            manufacturer: {owners: [{id: $group_id}]}
+            node_metadata: {
+                owners: [{id: $group_id}]
+                field_owners: [{field: "interfaces", owners: [{id: $group_id}]}]
+            }
+        }
+    ) { ok }
+}
+"""
+
+REPLACE_GIVEN_OWNERS = """
+mutation($id: String!, $group_id: String!) {
+    ProfileTestingDeviceUpdate(
+        data: {
+            id: $id
+            node_metadata: {
+                target_owners: [{id: $group_id}]
+                target_field_owners: [{field: "manufacturer", owners: [{id: $group_id}]}]
+            }
         }
     ) { ok }
 }
@@ -780,6 +810,64 @@ class TestChangeCheckCalls:
             OwnerChange(node_id=device.id, kind=DEVICE),
             OwnerChange(node_id=device.id, kind=DEVICE, field="name"),
         }
+
+    async def test_owner_change_gives_the_owners_that_the_item_stored_before_the_write(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        """A device stores owners on the node, on an attribute and on a relationship, and a profile on what it gives."""
+        device, _ = await _device(db=db, name="previous-owners")
+        profile = await add_node(
+            db=db, kind=f"Profile{DEVICE}", profile_name="previous-owners-profile", profile_priority=10
+        )
+        previous = (dataset.groups["network-na"],)
+        for node, holder in (
+            (device, NODE_HOLDER),
+            (device, HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="manufacturer")),
+            (
+                device,
+                HolderKey(
+                    vertex=HolderVertex.FIELD_SET, identifier="interfaceholder__interfaces", direction="bidirectional"
+                ),
+            ),
+            (profile, NODE_TARGET_HOLDER),
+            (profile, HolderKey(vertex=HolderVertex.TARGET_SET, attribute="manufacturer")),
+        ):
+            await set_owners(db=db, branch=dataset.branch, node_id=node.id, owner_ids=previous, holder=holder)
+        group_id = dataset.groups["network-emea"]
+
+        results = [
+            await _run(db, dataset, REPLACE_OWNERS, {"id": device.id, "group_id": group_id}),
+            await _run(
+                db,
+                dataset,
+                REPLACE_GIVEN_OWNERS,
+                {"id": profile.id, "group_id": group_id},
+                service=await InfrahubServices.new(workflow=WorkflowRecorder()),
+            ),
+        ]
+
+        assert [result.errors for result in results] == [None, None]
+        assert [set(change_set.owner_changes) for change_set in recording_change_check.change_sets] == [
+            {
+                OwnerChange(node_id=device.id, kind=DEVICE, previous_owner_ids=previous),
+                OwnerChange(node_id=device.id, kind=DEVICE, field="manufacturer", previous_owner_ids=previous),
+                OwnerChange(node_id=device.id, kind=DEVICE, field="interfaces", previous_owner_ids=previous),
+            },
+            {
+                OwnerChange(
+                    node_id=profile.id,
+                    kind=f"Profile{DEVICE}",
+                    field="node_metadata__target_owners",
+                    previous_owner_ids=previous,
+                ),
+                OwnerChange(
+                    node_id=profile.id,
+                    kind=f"Profile{DEVICE}",
+                    field="manufacturer__target_owners",
+                    previous_owner_ids=previous,
+                ),
+            },
+        ]
 
     async def test_null_in_the_owner_input_of_an_attribute_gives_no_owner_change(
         self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
