@@ -372,14 +372,12 @@ that the other holds. A staging and a discard match the schema change again by i
 lock, because a status read before the wait is not read again: a statement that waited behind one
 that set the schema change to `applied` then deletes nothing.
 
-`SchemaChangeImpact.__post_init__` raises `ValueError` for the field combinations that no write
-produces, with one rule for each status and one for every impact:
+`SchemaChangeImpact.__post_init__` raises `ValueError` when the fields violate any of these rules.
 
-- A `running` impact holds no `branched_from`, `schema_hash`, `invalid_operations`, `schema_error`
-  or `error`.
-- A `done` impact holds `branched_from` and `schema_hash`, and no `error`.
-- A `failed` impact holds `error`, and no `branched_from`, `schema_hash`, `invalid_operations` or
-  `schema_error`.
+- A `running` or `failed` impact holds no `branched_from`, `schema_hash`, `default_branch_schema_hash`,
+  `staged_schema_change_id`, `invalid_operations`, or `schema_error`.
+- A `done` impact holds `branched_from` and `schema_hash`.
+- A `failed` impact requires `error`. No other status allows it.
 - No impact holds `schema_error` together with `invalid_operations`.
 
 The serializer builds the impact that it reads through these rules, so a stored impact that breaks
