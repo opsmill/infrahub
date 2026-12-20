@@ -104,7 +104,7 @@ function IpamCreationForm(props: IpamCreationFormProps) {
             }
           : props.currentObject
       }
-      onSubmit={async ({ submittedValues, initialValues }) => {
+      onSubmit={async ({ submittedValues, initialValues, submittedObjectMetadata }) => {
         const fieldDataForIpField = submittedValues[ipFieldName];
         const allocateMutationName = getAllocateMutationNameFromSchema(props.schema);
 
@@ -137,6 +137,7 @@ function IpamCreationForm(props: IpamCreationFormProps) {
                 objectSchema: props.schema,
                 initialValues,
                 submittedValues,
+                submittedObjectMetadata,
               }),
             },
             {

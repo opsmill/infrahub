@@ -2290,3 +2290,85 @@ describe("getCreateObjectPayload - field metadata", () => {
     });
   });
 });
+
+describe("object metadata", () => {
+  const group = (id: string): NodeCore => ({
+    id,
+    display_label: id,
+    __typename: "CoreAccountGroup",
+  });
+
+  const INHERITED: FormMetadataValue = {
+    owners: { status: "not-set" },
+    sources: { nodes: [], deletedIds: [] },
+  };
+
+  const OWNED: FormMetadataValue = {
+    owners: { status: "has-owners", owners: { nodes: [group("group-netops")], deletedIds: [] } },
+    sources: { nodes: [group("repo-1")], deletedIds: [] },
+  };
+
+  const DESCRIPTION_SCHEMA = schemaWith({
+    attributes: [generateAttributeSchema({ name: "description", kind: "Text" })],
+  });
+
+  it("creates an object with the owners and sources the user set on it", () => {
+    const mutationData = getCreateObjectPayload({
+      objectSchema: DESCRIPTION_SCHEMA,
+      initialValues: undefined,
+      submittedValues: {},
+      submittedObjectMetadata: OWNED,
+    });
+
+    expect(mutationData).toStrictEqual({
+      node_metadata: { owners: [{ id: "group-netops" }], sources: [{ id: "repo-1" }] },
+    });
+  });
+
+  it("creates an object that inherits its owners without object metadata", () => {
+    const mutationData = getCreateObjectPayload({
+      objectSchema: DESCRIPTION_SCHEMA,
+      initialValues: undefined,
+      submittedValues: {},
+      submittedObjectMetadata: INHERITED,
+    });
+
+    expect(mutationData).toStrictEqual({});
+  });
+
+  it("updates only the object metadata that changed", () => {
+    const mutationData = getUpdateObjectPayload({
+      objectSchema: DESCRIPTION_SCHEMA,
+      initialValues: {},
+      submittedValues: {},
+      initialObjectMetadata: { ...OWNED, owners: { status: "not-set" } },
+      submittedObjectMetadata: OWNED,
+    });
+
+    expect(mutationData).toStrictEqual({ node_metadata: { owners: [{ id: "group-netops" }] } });
+  });
+
+  it("sends no object metadata when it did not change", () => {
+    const mutationData = getUpdateObjectPayload({
+      objectSchema: DESCRIPTION_SCHEMA,
+      initialValues: {},
+      submittedValues: {},
+      initialObjectMetadata: OWNED,
+      submittedObjectMetadata: OWNED,
+    });
+
+    expect(mutationData).toStrictEqual({});
+  });
+
+  it("sends null owners when the object goes back to inheriting them", () => {
+    const mutationData = getUpdateObjectPayload({
+      objectSchema: DESCRIPTION_SCHEMA,
+      initialValues: {},
+      submittedValues: {},
+      initialObjectMetadata: OWNED,
+      submittedObjectMetadata: { ...OWNED, owners: { status: "not-set" } },
+    });
+
+    expect(mutationData).toStrictEqual({ node_metadata: { owners: null } });
+  });
+});

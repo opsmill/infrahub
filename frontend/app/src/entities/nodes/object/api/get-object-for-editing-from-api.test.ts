@@ -54,6 +54,24 @@ describe("getObjectForEditingFromApi", () => {
     expect(getGeneratedQuery()).not.toContain("update_value");
   });
 
+  it("requests the owners and sources of the object from the node metadata", async () => {
+    // GIVEN
+    const schema = generateNodeSchema();
+
+    // WHEN
+    await getObjectForEditingFromApi({
+      schema,
+      objectId: "object-id",
+      branchName: "main",
+      atDate: null,
+    });
+
+    // THEN
+    expect(getGeneratedQuery()).toMatch(
+      /node_metadata\s*{\s*permissions\s*{[^}]*}\s*}\s*ownership\s*{\s*origin\s+origin_node\s*{[^}]*}\s*owners\s*{[^}]*}\s*}\s*sources\s*{/
+    );
+  });
+
   it("requests the profiles field for a node exposing a profiles relationship", async () => {
     // GIVEN
     const schema = generateNodeSchema({

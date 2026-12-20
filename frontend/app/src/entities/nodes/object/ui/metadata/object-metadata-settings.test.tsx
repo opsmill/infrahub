@@ -1,0 +1,278 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
+import { cleanup } from "vitest-browser-react";
+
+import { NodeForm } from "@/shared/components/form/node-form";
+import { store } from "@/shared/stores";
+
+import type { DataLineage } from "@/entities/nodes/object/domain/model/node-metadata";
+import { createObject } from "@/entities/nodes/object/domain/use-cases/create-object";
+import { getRelationships } from "@/entities/nodes/relationships/domain/use-cases/get-relationships";
+import { getNumberPools } from "@/entities/resource-manager/domain/use-cases/get-number-pools";
+import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
+
+import { render } from "../../../../../../tests/components/render";
+import { initPointerTracking } from "../../../../../../tests/components/utils";
+import { generateRelationshipNode } from "../../../../../../tests/fake/node";
+import { generateAttributeSchema, generateNodeSchema } from "../../../../../../tests/fake/schema";
+
+vi.mock("@/entities/nodes/object/domain/use-cases/create-object");
+vi.mock("@/entities/nodes/relationships/domain/use-cases/get-relationships");
+vi.mock("@/entities/resource-manager/domain/use-cases/get-number-pools");
+
+const owner = (id: string, display_label: string) =>
+  generateRelationshipNode({ id, display_label, __typename: "CoreAccountGroup" });
+
+const NETOPS = owner("group-netops", "NetOps");
+const ARCHITECTURE = owner("group-architecture", "Architecture");
+const CRM = generateRelationshipNode({
+  id: "account-crm",
+  display_label: "CRM Synchronization",
+  __typename: "CoreAccount",
+});
+const PROFILE_NODE = generateRelationshipNode({
+  id: "profile-core",
+  display_label: "core-router-profile",
+  __typename: "ProfileTestDevice",
+});
+
+const deviceSchema = generateNodeSchema({
+  kind: "TestDevice",
+  name: "Device",
+  label: "Device",
+  namespace: "Test",
+  attributes: [
+    generateAttributeSchema({ name: "description", label: "Description", optional: true }),
+  ],
+  relationships: [],
+});
+
+const lineageSchemas = [
+  generateNodeSchema({ kind: "CoreAccountGroup", name: "AccountGroup", namespace: "Core" }),
+  generateNodeSchema({ kind: "CoreAccount", name: "Account", namespace: "Core" }),
+  generateNodeSchema({ kind: "ProfileTestDevice", name: "TestDevice", namespace: "Profile" }),
+];
+
+const objectChipOf = (component: Awaited<ReturnType<typeof render>>) =>
+  component.getByTestId("object-metadata");
+
+const isBefore = (first: Element, second: Element) => {
+  const elementsInOrder = [...document.querySelectorAll("*")];
+  return elementsInOrder.indexOf(first) < elementsInOrder.indexOf(second);
+};
+
+describe("ObjectMetadataSettings in the object form", () => {
+  beforeEach(() => {
+    store.set(nodeSchemasAtom, [...lineageSchemas, deviceSchema]);
+    store.set(genericSchemasAtom, []);
+    vi.mocked(createObject).mockResolvedValue({ id: "device-1", __typename: "TestDevice" });
+    vi.mocked(getNumberPools).mockResolvedValue([]);
+    vi.mocked(getRelationships).mockImplementation(async ({ peer }) =>
+      peer === "LineageSource" ? [CRM] : [NETOPS, ARCHITECTURE]
+    );
+  });
+
+  afterEach(async () => {
+    // The form throws when its schema is missing, so it must be unmounted before the schemas are cleared.
+    await cleanup();
+    store.set(nodeSchemasAtom, []);
+    vi.resetAllMocks();
+  });
+
+  test("a new object's form starts with its metadata, which says owners are inherited", async () => {
+    // WHEN
+    const component = await render(<NodeForm schema={deviceSchema} />);
+
+    // THEN
+    await expect
+      .element(objectChipOf(component))
+      .toHaveAccessibleDescription("Device metadata: inherited owners");
+    expect(
+      isBefore(
+        objectChipOf(component).element(),
+        component.getByTestId("field-metadata-description").element()
+      )
+    ).toBe(true);
+  });
+
+  test("an edited object counts its own owners and sources", async () => {
+    // GIVEN
+    const objectLineage: DataLineage = {
+      ownership: {
+        status: "has-owners",
+        origin: { from: "self" },
+        owners: { nodes: [NETOPS, ARCHITECTURE], deletedIds: [] },
+      },
+      sources: { nodes: [CRM], deletedIds: [] },
+    };
+
+    // WHEN
+    const component = await render(
+      <NodeForm
+        schema={deviceSchema}
+        currentObject={{}}
+        currentObjectLineage={objectLineage}
+        isUpdate
+        onSubmit={vi.fn()}
+      />
+    );
+
+    // THEN
+    await expect
+      .element(objectChipOf(component))
+      .toHaveAccessibleDescription("Device metadata: 2 owners, 1 source");
+  });
+
+  test("an edited object says where its inherited owners come from", async () => {
+    // GIVEN
+    const objectLineage: DataLineage = {
+      ownership: {
+        status: "has-owners",
+        origin: { from: "profile", node: PROFILE_NODE },
+        owners: { nodes: [NETOPS], deletedIds: [] },
+      },
+      sources: { nodes: [], deletedIds: [] },
+    };
+    const component = await render(
+      <NodeForm
+        schema={deviceSchema}
+        currentObject={{}}
+        currentObjectLineage={objectLineage}
+        isUpdate
+        onSubmit={vi.fn()}
+      />
+    );
+
+    // WHEN
+    await initPointerTracking(component.locator);
+    await objectChipOf(component).hover();
+
+    // THEN
+    await expect
+      .element(objectChipOf(component))
+      .toHaveAccessibleDescription("Device metadata: 1 inherited owner");
+    await expect
+      .element(component.getByRole("tooltip"))
+      .toHaveTextContent("OwnersFrom core-router-profileNetOpsSourcesNone");
+  });
+
+  test("saving a new object sends its owners and sources", async () => {
+    // GIVEN
+    const component = await render(<NodeForm schema={deviceSchema} />);
+    await objectChipOf(component).click();
+    await component.getByRole("button", { name: "Owners", exact: true }).click();
+    await component.getByRole("option", { name: "NetOps" }).click();
+    await userEvent.keyboard("{Escape}");
+    await component.getByRole("button", { name: "Sources", exact: true }).click();
+    await component.getByRole("option", { name: "CRM Synchronization" }).click();
+    await userEvent.keyboard("{Escape}");
+    await component.getByRole("textbox", { name: "Description" }).fill("Edge router");
+
+    // WHEN
+    await component.getByRole("button", { name: "Save" }).click();
+
+    // THEN
+    await expect
+      .poll(() => createObject)
+      .toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            node_metadata: {
+              owners: [{ id: "group-netops" }],
+              sources: [{ id: "account-crm" }],
+            },
+            description: { value: "Edge router" },
+          },
+        })
+      );
+  });
+
+  test("saving a new object without its own metadata sends none", async () => {
+    // GIVEN
+    const component = await render(<NodeForm schema={deviceSchema} />);
+    await component.getByRole("textbox", { name: "Description" }).fill("Edge router");
+
+    // WHEN
+    await component.getByRole("button", { name: "Save" }).click();
+
+    // THEN
+    await expect
+      .poll(() => createObject)
+      .toHaveBeenCalledWith(
+        expect.objectContaining({ data: { description: { value: "Edge router" } } })
+      );
+  });
+
+  test("saving an edited object gives its starting and changed metadata to the caller", async () => {
+    // GIVEN
+    const onSubmit = vi.fn();
+    const component = await render(
+      <NodeForm
+        schema={deviceSchema}
+        currentObject={{}}
+        currentObjectLineage={{ ownership: null, sources: { nodes: [], deletedIds: [] } }}
+        isUpdate
+        onSubmit={onSubmit}
+      />
+    );
+    await objectChipOf(component).click();
+    await component.getByRole("button", { name: "Owners", exact: true }).click();
+    await component.getByRole("option", { name: "No owner" }).click();
+    await userEvent.keyboard("{Escape}");
+
+    // WHEN
+    await component.getByRole("button", { name: "Save" }).click();
+
+    // THEN
+    await expect
+      .poll(() => onSubmit)
+      .toHaveBeenCalledWith(
+        expect.objectContaining({
+          initialObjectMetadata: {
+            owners: { status: "not-set" },
+            sources: { nodes: [], deletedIds: [] },
+          },
+          submittedObjectMetadata: {
+            owners: { status: "no-owner" },
+            sources: { nodes: [], deletedIds: [] },
+          },
+        })
+      );
+  });
+
+  test("a profile form and a bulk edit form show no object metadata", async () => {
+    // GIVEN
+    const profileSchema = generateNodeSchema({
+      kind: "ProfileTestDevice",
+      name: "TestDevice",
+      namespace: "Profile",
+      attributes: [generateAttributeSchema({ name: "profile_name", label: "Profile Name" })],
+    });
+
+    // WHEN
+    const profileForm = await render(<NodeForm schema={profileSchema} />);
+    const bulkForm = await render(<NodeForm schema={deviceSchema} isBulkUpdate />);
+
+    // THEN
+    await expect.element(profileForm.getByLabelText("Profile Name")).toBeVisible();
+    await expect.element(bulkForm.getByLabelText("Description")).toBeVisible();
+    expect(document.querySelector('[data-testid="object-metadata"]')).toBeNull();
+  });
+
+  test("a form shows no object metadata while it cannot save the metadata", async () => {
+    // GIVEN
+    const component = await render(
+      <NodeForm
+        schema={deviceSchema}
+        canSaveMetadata={(values) => values.description?.value !== "pooled"}
+      />
+    );
+    await expect.element(objectChipOf(component)).toBeVisible();
+
+    // WHEN
+    await component.getByRole("textbox", { name: "Description" }).fill("pooled");
+
+    // THEN
+    await expect.element(objectChipOf(component)).not.toBeInTheDocument();
+  });
+});

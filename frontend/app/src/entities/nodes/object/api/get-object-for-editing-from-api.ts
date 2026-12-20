@@ -1,7 +1,7 @@
 import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 
 import { graphql, graphqlClient } from "@/shared/api/graphql/client";
-import { nodeCoreFragment } from "@/shared/api/graphql/fragments";
+import { dataLineageFragment, nodeCoreFragment } from "@/shared/api/graphql/fragments";
 import { addAttributesToRequest, addRelationshipsToRequest } from "@/shared/api/graphql/utils";
 import type { ContextParams } from "@/shared/api/types";
 import { getRelationshipsForForm } from "@/shared/components/form/utils/getRelationshipsForForm";
@@ -72,6 +72,7 @@ export async function getObjectForEditingFromApi({
           },
           node_metadata: {
             permissions: { fields: { field: true, update: true } },
+            ...dataLineageFragment,
           },
         },
       },

@@ -72,12 +72,16 @@ function ObjectEditForm({
   const onSubmit: ObjectFormProps["onSubmit"] = async ({
     submittedValues,
     initialValues,
+    initialObjectMetadata,
+    submittedObjectMetadata,
     profiles,
   }) => {
     const updatedObject = getUpdateObjectPayload({
       objectSchema: schema,
       initialValues,
       submittedValues,
+      initialObjectMetadata,
+      submittedObjectMetadata,
     });
     const isObjectUpdated = Object.keys(updatedObject).length > 0;
 
@@ -118,6 +122,7 @@ function ObjectEditForm({
       onSuccess={onUpdateComplete}
       kind={objectKind}
       currentObject={objectDetailsData}
+      currentObjectLineage={data.objectLineage}
       currentProfiles={objectProfiles}
       isUpdate
     />

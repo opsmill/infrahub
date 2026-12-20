@@ -1,0 +1,1 @@
+Added owners and sources to the object create and edit forms: a button after the object's metadata title and after the title of each field you can edit shows their counts and opens them, and field titles now wrap next to their source badges, which stay on the first line.

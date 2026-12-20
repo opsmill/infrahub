@@ -1,15 +1,15 @@
 import { toast } from "react-toastify";
 
-import DynamicForm from "@/shared/components/form/dynamic-form";
+import DynamicForm, { type DynamicFormSubmitContext } from "@/shared/components/form/dynamic-form";
 import type { ProfileData } from "@/shared/components/form/object-form";
-import type { FormFieldValue } from "@/shared/components/form/type";
+import type { FormFieldValue, FormObjectMetadata } from "@/shared/components/form/type";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
+import { getMetadataDefaultValue } from "@/shared/components/form/utils/getMetadataDefaultValue";
 import { getCreateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
 import { shouldAllowEmptySubmission } from "@/shared/components/form/utils/shouldAllowEmptySubmission";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
-import type { FormSubmitContext } from "@/shared/components/ui/form";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import type {
@@ -17,13 +17,14 @@ import type {
   NodeFieldsWithMetadata,
   NodeObject,
 } from "@/entities/nodes/object/domain/model/node";
+import type { DataLineage } from "@/entities/nodes/object/domain/model/node-metadata";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { useGetNumberPools } from "@/entities/resource-manager/ui/queries/get-number-pools.query";
 import type { NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
 import { isProfileSchema } from "@/entities/schema/domain/rules/is-profile-schema";
 import { isTemplateSchema } from "@/entities/schema/domain/rules/is-template-schema";
 
-export interface NodeFormSubmitParams extends FormSubmitContext {
+export interface NodeFormSubmitParams extends DynamicFormSubmitContext {
   submittedValues: Record<string, FormFieldValue>;
   profiles?: Array<ProfileData>;
 }
@@ -33,6 +34,7 @@ export type NodeFormProps = {
   schema: NodeSchema | ProfileSchema;
   profiles?: ProfileData[];
   currentObject?: NodeFieldsWithMetadata;
+  currentObjectLineage?: DataLineage | null;
   objectTemplate?: NodeObject | null;
   isFilterForm?: boolean;
   isUpdate?: boolean;
@@ -46,6 +48,7 @@ export type NodeFormProps = {
 export const NodeForm = ({
   className,
   currentObject,
+  currentObjectLineage,
   objectTemplate,
   schema,
   profiles,
@@ -70,6 +73,7 @@ export const NodeForm = ({
 
   if (isPending) return <LoadingIndicator className="my-4" />;
 
+  const objectMetadataLabel = `${schema.label ?? schema.name} metadata`;
   const hasMetadata =
     !isFilterForm && !isBulkUpdate && !isProfileSchema(schema) && !isTemplateSchema(schema);
 
@@ -88,14 +92,23 @@ export const NodeForm = ({
     parentData,
   });
 
+  const objectMetadata: FormObjectMetadata | undefined = hasMetadata
+    ? {
+        label: objectMetadataLabel,
+        ownership: currentObjectLineage?.ownership ?? null,
+        startingValue: getMetadataDefaultValue(currentObjectLineage ?? undefined),
+      }
+    : undefined;
+
   async function onSubmitCreate(
     submittedValues: Record<string, FormFieldValue>,
-    { initialValues }: FormSubmitContext
+    { initialValues, submittedObjectMetadata }: DynamicFormSubmitContext
   ) {
     const newObject = getCreateObjectPayload({
       objectSchema: schema,
       initialValues,
       submittedValues,
+      submittedObjectMetadata,
       objectTemplateId: objectTemplate?.id,
     });
     const isObjectEmpty = Object.keys(newObject).length === 0;
@@ -133,11 +146,12 @@ export const NodeForm = ({
     <DynamicForm
       isBulkUpdate={isBulkUpdate}
       hasMetadata={hasMetadata}
+      objectMetadata={objectMetadata}
       fields={fields}
-      onSubmit={(submittedValues, { initialValues }) =>
+      onSubmit={(submittedValues, context) =>
         onSubmit
-          ? onSubmit({ submittedValues, initialValues, profiles })
-          : onSubmitCreate(submittedValues, { initialValues })
+          ? onSubmit({ submittedValues, ...context, profiles })
+          : onSubmitCreate(submittedValues, context)
       }
       className={className}
       {...props}

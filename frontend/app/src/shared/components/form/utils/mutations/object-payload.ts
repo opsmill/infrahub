@@ -6,6 +6,7 @@ import {
   getRelationshipOnePayload,
 } from "@/shared/api/graphql/relationship-payload";
 import {
+  OBJECT_METADATA_FIELD,
   RELATIONSHIP_BULK_ADD_PREFIX,
   RELATIONSHIP_BULK_REMOVE_PREFIX,
 } from "@/shared/components/form/constants";
@@ -63,6 +64,7 @@ interface ObjectPayloadParams {
 
 interface GetCreateObjectPayloadParams extends ObjectPayloadParams {
   objectTemplateId?: string;
+  submittedObjectMetadata?: FormMetadataValue;
 }
 
 export function getCreateObjectPayload({
@@ -70,10 +72,14 @@ export function getCreateObjectPayload({
   initialValues,
   submittedValues,
   objectTemplateId,
+  submittedObjectMetadata,
 }: GetCreateObjectPayloadParams): ObjectPayload {
-  const initialPayload = objectTemplateId
-    ? { [OBJECT_TEMPLATE_RELATIONSHIP]: getRelationshipOnePayload({ id: objectTemplateId }) }
-    : {};
+  const initialPayload = {
+    ...(objectTemplateId && {
+      [OBJECT_TEMPLATE_RELATIONSHIP]: getRelationshipOnePayload({ id: objectTemplateId }),
+    }),
+    ...objectMetadataPayload(getCreatedMetadataPayload(submittedObjectMetadata)),
+  };
 
   return Object.entries(submittedValues).reduce<ObjectPayload>((payload, [name, fieldData]) => {
     const field = getPayloadField({ objectSchema, initialValues, name });
@@ -140,6 +146,11 @@ function getCreatedMetadataPayload(metadata: FormMetadataValue | undefined): Obj
   };
 }
 
+function objectMetadataPayload(metadataPayload: ObjectPayload): ObjectPayload {
+  if (R.isEmpty(metadataPayload)) return {};
+  return { [OBJECT_METADATA_FIELD]: metadataPayload };
+}
+
 interface WithMetadataPayloadParams {
   fieldName: string;
   valuePayload: ObjectPayload;
@@ -161,7 +172,9 @@ function withMetadataPayload({
 }
 
 // A pool creates its node from this data without reading relationship objects, so each relationship gives its peers alone.
-export function getPoolAllocationPayload(params: GetCreateObjectPayloadParams): ObjectPayload {
+export function getPoolAllocationPayload(
+  params: Omit<GetCreateObjectPayloadParams, "submittedObjectMetadata">
+): ObjectPayload {
   const cardinalityByRelationship = new Map<string, RelationshipSchema["cardinality"]>([
     [OBJECT_TEMPLATE_RELATIONSHIP, "one"],
     ...(params.objectSchema.relationships ?? []).map(
@@ -184,11 +197,25 @@ export function getPoolAllocationPayload(params: GetCreateObjectPayloadParams): 
   });
 }
 
+interface GetUpdateObjectPayloadParams extends ObjectPayloadParams {
+  initialObjectMetadata?: FormMetadataValue;
+  submittedObjectMetadata?: FormMetadataValue;
+}
+
 export function getUpdateObjectPayload({
   objectSchema,
   initialValues,
   submittedValues,
-}: ObjectPayloadParams): ObjectPayload {
+  initialObjectMetadata,
+  submittedObjectMetadata,
+}: GetUpdateObjectPayloadParams): ObjectPayload {
+  const initialPayload = objectMetadataPayload(
+    getUpdatedMetadataPayload({
+      metadata: submittedObjectMetadata,
+      defaultMetadata: initialObjectMetadata,
+    })
+  );
+
   return Object.entries(submittedValues).reduce<ObjectPayload>((payload, [name, fieldData]) => {
     const field = getPayloadField({ objectSchema, initialValues, name });
     if (!field || !fieldData) return payload;
@@ -204,7 +231,7 @@ export function getUpdateObjectPayload({
         }),
       }),
     };
-  }, {});
+  }, initialPayload);
 }
 
 interface GetUpdatedValuePayloadParams {

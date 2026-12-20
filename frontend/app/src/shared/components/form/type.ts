@@ -121,6 +121,12 @@ export interface FormMetadataValue {
   sources: MetadataNodes;
 }
 
+export interface FormObjectMetadata {
+  label: string;
+  ownership: Ownership | null;
+  startingValue: FormMetadataValue;
+}
+
 type FormFieldMetadata = {
   metadata?: FormMetadataValue;
 };
