@@ -246,6 +246,12 @@ class TestObjectFileOwners(TestInfrahubApp):
         router = await NodeManager.get_one(db=db, branch=default_branch, id=dataset.ids["router-fields"])
         assert router is not None
         assert router.description.value == "Spare server"
+
+    async def test_relationship_owners_alone_add_no_peers(
+        self, db: InfrahubDatabase, default_branch: Branch, dataset: OwnersDataset
+    ) -> None:
+        router = await NodeManager.get_one(db=db, branch=default_branch, id=dataset.ids["router-fields"])
+        assert router is not None
         assert await router.tags.get_peers(db=db) == {}
 
     async def test_plain_name_of_an_account_refuses_the_node(
