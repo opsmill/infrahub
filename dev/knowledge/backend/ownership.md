@@ -187,7 +187,9 @@ relationship.
 `OwnershipWriter` (`core/ownership/writer.py`) wraps the write of one holder of a saved node:
 
 - It writes nothing when the holder already stores the state.
-- It adds the old and the new owner IDs to the changelog of the node. The reserved field names are in
+- It adds the old and the new owner IDs to the changelog of the node, also when they stay the same, because a
+  write that sets the owners that a template copied clears the template mark. The event and the activity log then
+  show the write, with the action `unchanged`. The reserved field names are in
   [Diff Conflicts](diff-conflicts.md). For the owners of an attribute, the write and the merge use the same rule
   (`attribute_owners_change`): a change between one owner and none gives the `owner` property with the owner IDs, as
   the save of the `owner` property does. Any other change gives the `owners` property with the owner lists. The

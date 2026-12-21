@@ -9,6 +9,8 @@ from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.node.create import create_node
+from infrahub.core.ownership.models import NODE_TARGET_HOLDER, HolderKey
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
@@ -16,7 +18,8 @@ from tests.adapters.event import MemoryInfrahubEvent
 from tests.helpers.events import send_events
 from tests.helpers.graphql import graphql
 from tests.helpers.ownership import add_node
-from tests.helpers.schema.ownership import OWNERSHIP_SCHEMA
+from tests.helpers.ownership import set_owners as write_owners
+from tests.helpers.schema.ownership import OWNERSHIP_SCHEMA, ROUTER_SCHEMA
 
 if TYPE_CHECKING:
     from prefect.client.orchestration import PrefectClient
@@ -70,6 +73,14 @@ mutation($id: String!, $sources: [MetadataNodeInput!]) {
 SET_TARGET_SOURCES = """
 mutation($id: String!, $sources: [MetadataNodeInput!]) {
     ProfileTestTenantUpdate(data: {id: $id, node_metadata: {target_sources: $sources}}) { ok }
+}
+"""
+
+SET_ROUTER_OWNERS = """
+mutation($id: String!, $owners: [MetadataNodeInput!]) {
+    TestRouterUpdate(
+        data: {id: $id, node_metadata: {owners: $owners, field_owners: [{field: "tags", owners: $owners}]}}
+    ) { ok }
 }
 """
 
@@ -131,6 +142,7 @@ class TestActivityLogOfOwnersAndSources:
         self, default_branch_scope_class: Branch, register_core_models_schema_scope_class: SchemaBranch
     ) -> Branch:
         registry.schema.register_schema(schema=OWNERSHIP_SCHEMA, branch=default_branch_scope_class.name)
+        registry.schema.register_schema(schema=ROUTER_SCHEMA, branch=default_branch_scope_class.name)
         default_branch_scope_class.update_schema_hash()
         return default_branch_scope_class
 
@@ -259,6 +271,50 @@ class TestActivityLogOfOwnersAndSources:
         ]
         stored = listed["payload"]["data"]["changelog"]["attributes"]["name"]["properties"]["owners"]
         assert (stored["value"], stored["value_previous"]) == (f'["{first.id}","{second.id}"]', f'["{network.id}"]')
+
+    async def test_activity_log_shows_the_owners_that_a_user_sets_in_place_of_the_same_copy_from_a_template(
+        self,
+        db: InfrahubDatabase,
+        main_branch: Branch,
+        session_admin_scope_class: AccountSession,
+        prefect_client: PrefectClient,
+    ) -> None:
+        group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="dc-template")
+        template = await add_node(db=db, kind="TemplateTestRouter", template_name="router-template")
+        router_schema = registry.schema.get_node_schema(name="TestRouter", branch=main_branch)
+        for holder in (NODE_TARGET_HOLDER, HolderKey.for_field(schema=router_schema, field_name="tags", given=True)):
+            assert holder
+            await write_owners(db=db, branch=main_branch, node_id=template.id, owner_ids=(group.id,), holder=holder)
+        router = await create_node(
+            data={"name": "router-from-template", "object_template": {"id": template.id}},
+            db=db,
+            branch=main_branch,
+            schema=router_schema,
+        )
+
+        events = await set_owners(
+            db=db,
+            branch=main_branch,
+            session=session_admin_scope_class,
+            node_id=router.id,
+            owner_ids=[group.id],
+            mutation=SET_ROUTER_OWNERS,
+        )
+        await send_events(client=prefect_client, events=events)
+
+        changes = await read_changes(db=db, branch=main_branch, session=session_admin_scope_class, node_id=router.id)
+
+        [event] = events
+        assert changes[str(event.meta.id)]["attributes"] == [
+            {
+                "action": "UNCHANGED",
+                "kind": "List",
+                "name": name,
+                "value": "dc-template",
+                "value_previous": "dc-template",
+            }
+            for name in ("node_metadata__owners", "tags__owners")
+        ]
 
     async def test_activity_log_shows_the_display_labels_of_the_sources_of_an_attribute(
         self,

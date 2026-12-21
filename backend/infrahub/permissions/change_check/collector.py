@@ -45,7 +45,6 @@ class ChangeSetCollector:
         action: PermissionAction,
         owner_holders: Iterable[HolderKey] = (),
         peer_kinds: Mapping[str, str] | None = None,
-        changed_owner_holders: Collection[HolderKey] = (),
         previous_ownership: Mapping[HolderKey, ResolvedOwnership] | None = None,
     ) -> ChangeSet:
         """Return the change of a create or an update of one node.
@@ -61,8 +60,6 @@ class ChangeSetCollector:
                 or of the sources that a profile or an object template gives, is an update of the node.
             peer_kinds: The kind of each peer that the caller read, by node ID. The changelog gives the peer kind of
                 the relationship, which can be a generic, for a peer that the write did not read.
-            changed_owner_holders: The holders whose stored state the write changed. The changelog of the node has no
-                entry for a list whose owner IDs stay the same, for example when only the template mark changes.
             previous_ownership: The owners that applied to each holder in `owner_holders` before the write.
 
         """
@@ -93,9 +90,7 @@ class ChangeSetCollector:
                 OwnerChange(
                     node_id=node_id, kind=kind, field=field, previous_ownership=(previous_ownership or {}).get(holder)
                 )
-                for field, holder in self._owner_change_fields(
-                    changelog=changelog, owner_holders=owner_holders, changed_owner_holders=changed_owner_holders
-                ).items()
+                for field, holder in self._owner_change_fields(changelog=changelog, owner_holders=owner_holders).items()
             ),
             moves=tuple(moves),
             created_node_ids=(node_id,) if created else (),
@@ -138,7 +133,7 @@ class ChangeSetCollector:
         )
 
     def _owner_change_fields(
-        self, changelog: NodeChangelog, owner_holders: Iterable[HolderKey], changed_owner_holders: Collection[HolderKey]
+        self, changelog: NodeChangelog, owner_holders: Iterable[HolderKey]
     ) -> dict[str | None, HolderKey]:
         """Return the holder of each item whose owners the user sent and the write stored. None is the node."""
         schema = self.schema_branch.get(name=changelog.node_kind, duplicate=False)
@@ -148,11 +143,11 @@ class ChangeSetCollector:
                 continue
             if holder.vertex == HolderVertex.ATTRIBUTE:
                 attribute = changelog.attributes.get(str(holder.attribute))
-                if holder in changed_owner_holders or (attribute and OWNER_PROPERTIES & attribute.properties.keys()):
+                if attribute and OWNER_PROPERTIES & attribute.properties.keys():
                     changed[holder.attribute] = holder
                 continue
             name = stored_holder_field_name(holder=holder, schema=schema, schema_branch=self.schema_branch)
-            if name is None or (name not in changelog.attributes and holder not in changed_owner_holders):
+            if name is None or name not in changelog.attributes:
                 continue
             item = name.removesuffix(FIELD_OWNERS_SUFFIX) if holder.vertex == HolderVertex.FIELD_SET else name
             changed[None if holder == NODE_HOLDER else item] = holder

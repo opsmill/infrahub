@@ -1480,15 +1480,22 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         if parent := await relationship_manager.get_parent(db=db):
             node_changelog.add_parent_from_relationship(parent=parent)
 
-    async def add_changelog_attribute(self, db: InfrahubDatabase, attribute: AttributeChangelog) -> None:
+    async def add_changelog_attribute(
+        self, db: InfrahubDatabase, attribute: AttributeChangelog, keep_unchanged: bool = False
+    ) -> None:
         """Add a change that the last save did not write to the changelog of that save.
+
+        Args:
+            db: The database handle that reads the parent of the node.
+            attribute: The change to add.
+            keep_unchanged: True to add the change also when its value stays the same.
 
         Raises:
             InitializationError: When the node has not been saved.
 
         """
         node_changelog = self.node_changelog
-        node_changelog.add_attribute(attribute=attribute)
+        node_changelog.add_attribute(attribute=attribute, keep_unchanged=keep_unchanged)
         if node_changelog.has_changes and not node_changelog.parent:
             await self._add_parent_to_changelog(db=db, node_changelog=node_changelog, processed_relationships=[])
 

@@ -158,7 +158,8 @@ class OwnershipWriter:
             previous_owner_ids=previous.owner_ids,
         )
         if change:
-            await node.add_changelog_attribute(db=self.repository.db, attribute=change)
+            # A write that clears the template mark keeps the owner IDs, and the event must still show it.
+            await node.add_changelog_attribute(db=self.repository.db, attribute=change, keep_unchanged=True)
 
 
 def owner_list_change(
@@ -191,18 +192,15 @@ async def store_owner_states(
     user_id: str,
     at: Timestamp | None = None,
     stored: Mapping[str, StoredNodeOwnership] | None = None,
-) -> list[HolderKey]:
+) -> None:
     """Store owner states on a saved node. Give the transaction and the time of the save.
 
     Args:
         stored: The states that the node stores, with the states of its attributes. Without it, the call reads them.
 
-    Returns:
-        The holders whose stored state changed, also when only the template mark changed.
-
     """
     if not owner_states:
-        return []
+        return
     repository = OwnershipRepository(db=db, branch=branch, at=at)
     writer = OwnershipWriter(repository=repository)
     at = Timestamp(at)
@@ -218,9 +216,8 @@ async def store_owner_states(
     ]
     labels = await repository.read_labels(node_ids=list(dict.fromkeys(source_ids)))
     profile_ids = frozenset(node_id for node_id, node_labels in labels.items() if InfrahubKind.PROFILE in node_labels)
-    changed: list[HolderKey] = []
     for holder, state in owner_states.items():
-        if await writer.apply(
+        await writer.apply(
             node=node,
             holder=holder,
             state=state,
@@ -228,9 +225,7 @@ async def store_owner_states(
             user_id=user_id,
             stored=stored,
             profile_ids=profile_ids,
-        ):
-            changed.append(holder)
-    return changed
+        )
 
 
 async def copy_owner_changes(db: InfrahubDatabase, changelog: NodeChangelog, node: Node) -> None:
