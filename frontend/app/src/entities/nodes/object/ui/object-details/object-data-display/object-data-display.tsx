@@ -3,7 +3,6 @@ import { useState } from "react";
 
 import { Icon } from "@/shared/components/display/icon";
 import { FROM_RESOURCE_POOL_SUFFIX } from "@/shared/components/form/constants";
-import { sortByOrderWeight } from "@/shared/utils/common";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import type {
@@ -11,8 +10,7 @@ import type {
   NodeObjectWithMetadata,
   NodeRelationshipOneWithMetadata,
 } from "@/entities/nodes/object/domain/model/node";
-import { getAttributesVisibleInDetailedView } from "@/entities/nodes/object/domain/rules/get-attributes-visible-in-detailed-view";
-import { isRelationshipVisibleInSummary } from "@/entities/nodes/object/domain/rules/is-relationship-visible-in-summary";
+import { getDataDisplayFields } from "@/entities/nodes/object/domain/rules/get-data-display-fields";
 import { resolveRelationshipData } from "@/entities/nodes/object/domain/rules/resolve-relationship-data";
 import FieldMetadataForm from "@/entities/nodes/object/ui/metadata/field-metadata-form";
 import { ObjectAttributeRow } from "@/entities/nodes/object/ui/object-details/object-data-display/object-attribute-row";
@@ -160,31 +158,5 @@ export function ObjectDataDisplay({
         />
       </Sheet>
     </div>
-  );
-}
-
-export function getDataDisplayFields({
-  objectSchema,
-  excludeRelationships,
-  fieldNames,
-}: Pick<ObjectDataDisplayProps, "objectSchema" | "excludeRelationships" | "fieldNames">): Array<
-  AttributeSchema | RelationshipSchema
-> {
-  const fields = sortByOrderWeight([
-    ...getAttributesVisibleInDetailedView(objectSchema.attributes ?? []),
-    ...getRelationshipsVisibleInDataDisplay(objectSchema.relationships ?? [], excludeRelationships),
-  ]);
-
-  return fieldNames ? fields.filter((field) => fieldNames.includes(field.name)) : fields;
-}
-
-export function getRelationshipsVisibleInDataDisplay(
-  relationships: RelationshipSchema[],
-  excludeRelationships?: string[]
-): RelationshipSchema[] {
-  return relationships.filter(
-    (rel) =>
-      isRelationshipVisibleInSummary(rel) &&
-      (!excludeRelationships || !excludeRelationships.includes(rel.name))
   );
 }

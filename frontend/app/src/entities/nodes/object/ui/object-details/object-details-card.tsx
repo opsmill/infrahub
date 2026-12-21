@@ -7,10 +7,9 @@ import { TitleWithDescription } from "@/shared/components/display/title-with-des
 import { classNames } from "@/shared/utils/common";
 
 import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
-import {
-  getDataDisplayFields,
-  ObjectDataDisplay,
-} from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-display";
+import { getDataDisplayFields } from "@/entities/nodes/object/domain/rules/get-data-display-fields";
+import { hasExtraFields } from "@/entities/nodes/object/domain/rules/has-extra-fields";
+import { ObjectDataDisplay } from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-display";
 import type { Permission } from "@/entities/permission/domain/model/permission";
 import type { ModelSchema, SectionSchema } from "@/entities/schema/domain/model/schema";
 import { DETAILS_SECTION_NAME } from "@/entities/schema/domain/model/section";
@@ -40,11 +39,10 @@ export function ObjectDetailsCard({
   const titleId = `${id}-title`;
   const descriptionId = `${id}-description`;
   const [showExtra, setShowExtra] = React.useState(false);
-  const fields = getDataDisplayFields({ objectSchema, excludeRelationships, fieldNames });
-  const hasExtraFields = fields.some((field) => field.display === "extra");
   const description = section?.description;
+  const fields = getDataDisplayFields({ objectSchema, excludeRelationships, fieldNames });
 
-  const extraButton = hasExtraFields && (
+  const extraButton = hasExtraFields(fields) && (
     <Button
       variant="ghost"
       size="sm"

@@ -1,6 +1,6 @@
 import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
+import { getDataDisplayFields } from "@/entities/nodes/object/domain/rules/get-data-display-fields";
 import { groupFieldsBySection } from "@/entities/nodes/object/domain/rules/group-fields-by-section";
-import { getDataDisplayFields } from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-display";
 import { ObjectDetailsCard } from "@/entities/nodes/object/ui/object-details/object-details-card";
 import type { Permission } from "@/entities/permission/domain/model/permission";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
