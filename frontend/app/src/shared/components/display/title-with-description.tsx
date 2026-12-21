@@ -1,13 +1,18 @@
 import type React from "react";
 
-interface SectionTitleProps {
+interface TitleWithDescriptionProps {
   label: React.ReactNode;
   description?: string | null;
   titleId: string;
   descriptionId: string;
 }
 
-export function SectionTitle({ label, description, titleId, descriptionId }: SectionTitleProps) {
+export function TitleWithDescription({
+  label,
+  description,
+  titleId,
+  descriptionId,
+}: TitleWithDescriptionProps) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <h2 id={titleId} className="flex min-w-0 items-center gap-2 whitespace-nowrap">

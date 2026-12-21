@@ -1,7 +1,7 @@
 import { Card, CardContent, CardHeader } from "@infrahub/ui";
 import React from "react";
 
-import { SectionTitle } from "@/entities/nodes/object/ui/object-details/section-title";
+import { TitleWithDescription } from "@/shared/components/display/title-with-description";
 
 interface FormSectionPanelProps {
   label: React.ReactNode;
@@ -17,7 +17,7 @@ export function FormSectionPanel({ label, description, children }: FormSectionPa
   return (
     <Card variant="panel" role="region" aria-labelledby={titleId}>
       <CardHeader>
-        <SectionTitle
+        <TitleWithDescription
           label={label}
           description={description}
           titleId={titleId}

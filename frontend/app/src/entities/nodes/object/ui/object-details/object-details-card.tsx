@@ -3,6 +3,7 @@ import { ChevronRightIcon, EyeIcon, EyeOffIcon } from "lucide-react";
 import React from "react";
 import { Disclosure, DisclosurePanel, Button as DisclosureTrigger } from "react-aria-components";
 
+import { TitleWithDescription } from "@/shared/components/display/title-with-description";
 import { classNames } from "@/shared/utils/common";
 
 import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
@@ -10,7 +11,6 @@ import {
   getDataDisplayFields,
   ObjectDataDisplay,
 } from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-display";
-import { SectionTitle } from "@/entities/nodes/object/ui/object-details/section-title";
 import type { Permission } from "@/entities/permission/domain/model/permission";
 import type { ModelSchema, SectionSchema } from "@/entities/schema/domain/model/schema";
 import { DETAILS_SECTION_NAME } from "@/entities/schema/domain/model/section";
@@ -75,7 +75,7 @@ export function ObjectDetailsCard({
         !isExpanded && "rounded-[inherit] border-b-0"
       )}
     >
-      <SectionTitle
+      <TitleWithDescription
         label={
           section?.collapsible ? (
             <DisclosureTrigger
