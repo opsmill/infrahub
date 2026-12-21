@@ -45,7 +45,10 @@ ROUTER_PROFILE = "ProfileTestRouter"
 ROUTER_TEMPLATE = "TemplateTestRouter"
 GROUPS = ("dc-emea", "network-emea", "platform-team", "server-emea", "cmdb-sync")
 ACCOUNT = "jdoe"
-TAGS_HOLDER = HolderKey(vertex=HolderVertex.FIELD_SET, identifier="router__tags", direction="bidirectional")
+
+
+def _tags(vertex: HolderVertex = HolderVertex.FIELD_SET, holds: HolderList = HolderList.OWNERS) -> HolderKey:
+    return HolderKey(vertex=vertex, holds=holds, identifier="router__tags", direction="bidirectional")
 
 
 def _description(vertex: HolderVertex = HolderVertex.ATTRIBUTE, holds: HolderList = HolderList.OWNERS) -> HolderKey:
@@ -126,7 +129,7 @@ OBJECT_FILE_FORM_TEST_CASES = [
     ObjectFileFormTestCase(
         name="field_owners_next_to_a_value_and_without_peers",
         node="router-fields",
-        expected={_description(): (), TAGS_HOLDER: ("network-emea",)},
+        expected={_description(): (), _tags(): ("network-emea",)},
     ),
     ObjectFileFormTestCase(
         name="attribute_owners_without_a_value",
@@ -142,6 +145,8 @@ OBJECT_FILE_FORM_TEST_CASES = [
             NODE_TARGET_SOURCES_HOLDER: ("cmdb-sync",),
             _description(vertex=HolderVertex.TARGET_SET): ("network-emea",),
             _description(vertex=HolderVertex.TARGET_SET, holds=HolderList.SOURCES): ("cmdb-sync",),
+            _tags(vertex=HolderVertex.TARGET_SET): ("dc-emea",),
+            _tags(vertex=HolderVertex.TARGET_SET, holds=HolderList.SOURCES): ("cmdb-sync",),
         },
     ),
     ObjectFileFormTestCase(
@@ -152,6 +157,8 @@ OBJECT_FILE_FORM_TEST_CASES = [
             NODE_TARGET_SOURCES_HOLDER: ("jdoe",),
             _description(vertex=HolderVertex.TARGET_SET): ("network-emea",),
             _description(vertex=HolderVertex.TARGET_SET, holds=HolderList.SOURCES): ("jdoe",),
+            _tags(vertex=HolderVertex.TARGET_SET): ("dc-emea",),
+            _tags(vertex=HolderVertex.TARGET_SET, holds=HolderList.SOURCES): ("jdoe",),
         },
     ),
 ]
@@ -213,6 +220,7 @@ class TestObjectFileOwners(TestInfrahubApp):
                         "target_sources": ["cmdb-sync"],
                     },
                     "description": {"value": "Managed by EMEA", "owners": ["network-emea"], "sources": ["cmdb-sync"]},
+                    "tags": {"owners": ["dc-emea"], "sources": ["cmdb-sync"]},
                 }
             ],
         )
@@ -224,6 +232,7 @@ class TestObjectFileOwners(TestInfrahubApp):
                     "template_name": "edge-router",
                     "node_metadata": {"target_owners": ["server-emea"], "target_sources": [account]},
                     "description": {"value": "Edge router", "owners": ["network-emea"], "sources": [account]},
+                    "tags": {"owners": ["dc-emea"], "sources": [account]},
                 }
             ],
         )
