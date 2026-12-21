@@ -1,0 +1,20 @@
+backend/tests/component/display_labels/test_gather.py
+  s_ae03038a2f95ca::t_944be56b0f02e4 32-34
+  s_ae03038a2f95ca::t_c3a52567077df9 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1e0af6ae56556d8e493557b440fdef6adc51d8f5",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
