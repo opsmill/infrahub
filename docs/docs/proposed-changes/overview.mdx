@@ -53,7 +53,7 @@ A [staged schema change](../schema/stage-a-schema-change.mdx#merges-of-the-branc
 
 A full pipeline run requests the pre-merge schema checks even when the branch has no changes. The checks continue after finding a reason to refuse the merge so that you can review all available results. If a source branch syncs with Git and a repository has merge conflicts, the pipeline runs only repository checks. Resolve the Git conflicts and run the pipeline again.
 
-Infrahub keeps one result per source branch. No proposed change validator reports it. Sign in and send the following query to the [GraphQL endpoint](../development-resources/graphql/overview) of the source branch, for example `/graphql/add-locations`.
+Infrahub keeps one result per source branch. No proposed change validator reports it. The **Tasks** tab of each proposed change that is open on the source branch when the checks start lists the task that runs them. Sign in and send the following query to the [GraphQL endpoint](../development-resources/graphql/overview) of the source branch, for example `/graphql/add-locations`.
 
 Before selecting **Run all**, note the result's `id` and `status`. If the result was `DONE` or `FAILED`, wait for a different `id`. The pipeline can reuse a calculation that was already `WAITING` or `RUNNING`. A calculation is `WAITING` until a worker starts it. Repeat the query until the `status` is `DONE` or `FAILED`. If no new result appears, check the pipeline for errors or Git conflicts.
 

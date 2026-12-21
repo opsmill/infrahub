@@ -196,6 +196,21 @@ class UnexpectedLockRegistry(InfrahubLockRegistry):
         raise AssertionError("The record alone determines the state")
 
 
+class FixedProposedChangeSource:
+    """Return the same open proposed changes for every source branch, or raise, and record each lookup."""
+
+    def __init__(self, *, ids: list[str], error: Exception | None = None) -> None:
+        self.ids = ids
+        self.error = error
+        self.lookups: list[str] = []
+
+    async def find_open_ids(self, *, source_branch: str) -> list[str]:
+        self.lookups.append(source_branch)
+        if self.error is not None:
+            raise self.error
+        return self.ids
+
+
 class RequestRecorder:
     """Supply the state of a branch's tasks and record the writes made by a request."""
 

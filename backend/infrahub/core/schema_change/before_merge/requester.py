@@ -24,6 +24,7 @@ if TYPE_CHECKING:
         BeforeMergeCalculationStateSource,
         BeforeMergeRequestStore,
         BranchMergeTaskFinder,
+        OpenProposedChangeSource,
     )
     from infrahub.core.schema_change.protocols import BranchStateReader
     from infrahub.core.timestamp import Timestamp
@@ -45,6 +46,7 @@ class BeforeMergeResultRequester:
         merge_task_finder: BranchMergeTaskFinder,
         state_reader: BeforeMergeCalculationStateSource,
         repository: BeforeMergeRequestStore,
+        proposed_change_source: OpenProposedChangeSource,
         workflow: InfrahubWorkflow,
         context: InfrahubContext,
         clock: Callable[[], Timestamp],
@@ -53,6 +55,7 @@ class BeforeMergeResultRequester:
         self.merge_task_finder = merge_task_finder
         self.state_reader = state_reader
         self.repository = repository
+        self.proposed_change_source = proposed_change_source
         self.workflow = workflow
         self.context = context
         self.clock = clock
@@ -95,6 +98,8 @@ class BeforeMergeResultRequester:
         return None
 
     async def _start(self, *, branch_name: str, user_id: str, expected_impact_id: str | None) -> RequestedCalculation:
+        # An error of this read must come before the reservation, which would otherwise wait with no task.
+        proposed_change_ids = await self.proposed_change_source.find_open_ids(source_branch=branch_name)
         impact_id = await self.repository.start(
             branch=branch_name, at=self.clock(), user_id=user_id, expected_impact_id=expected_impact_id
         )
@@ -109,7 +114,11 @@ class BeforeMergeResultRequester:
                 workflow=SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE,
                 context=self.context,
                 parameters={"branch_name": branch_name, "impact_id": impact_id},
-                tags=[WorkflowTag.BRANCH.render(identifier=branch_name)],
+                # Tags set while the run executes can be dropped by a later tag update, so they are set here.
+                tags=[
+                    WorkflowTag.BRANCH.render(identifier=branch_name),
+                    *(WorkflowTag.RELATED_NODE.render(identifier=node_id) for node_id in proposed_change_ids),
+                ],
             )
         # Local and remote submissions raise different errors, each leaving a running record without a task.
         except Exception as error:

@@ -6,6 +6,7 @@ from infrahub import config, lock
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.diff_locker import DiffLocker
 from infrahub.core.diff.repository.repository import DiffRepository
+from infrahub.core.manager import NodeManager
 from infrahub.core.merge.before_merge_check import UnstoredBeforeMergeCheck
 from infrahub.core.merge.constraints import MergeConstraintValidator
 from infrahub.core.merge.schema_plan_builder import MergeSchemaPlanBuilder
@@ -100,6 +101,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
 from infrahub.locks.cleaner import StaleLockCleaner
+from infrahub.proposed_change.open_reader import OpenProposedChangeReader
 from infrahub.task_manager.flow_run.filters import FlowRunFilterBuilder
 from infrahub.task_manager.flow_run.prefect_client import PrefectClientAdapter
 
@@ -375,6 +377,7 @@ def build_before_merge_result_requester(
         ),
         state_reader=build_before_merge_calculation_state_reader(),
         repository=build_before_merge_result_repository(db=db),
+        proposed_change_source=OpenProposedChangeReader(db=db, node_manager=NodeManager),
         workflow=workflow,
         context=context,
         clock=Timestamp,

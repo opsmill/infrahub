@@ -144,6 +144,7 @@ class TestBeforeMergeResultCalculate:
             (submission,) = workflow.submit_calls
             assert submission["workflow"] == SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE
             assert submission["parameters"] == {"branch_name": branch.name, "impact_id": record.uuid}
+            assert submission["tags"] == [f"infrahub.app/branch/{branch.name}"]
             second = await self._calculate(
                 db=db,
                 service=service,

@@ -362,6 +362,13 @@ it read, including the case where no result exists. Only the request that reserv
 stored with the status `waiting`, submits `calculate_before_merge_result`. A concurrent request that
 loses the reservation reads the winning record. Its task ID can still be null during submission.
 
+The request submits the run with the tag of the branch and the node tag of each proposed change that
+is open on the branch (`proposed_change/open_reader.py::OpenProposedChangeReader`), so
+`InfrahubTask(related_node__ids: ...)` returns the run for those proposed changes. Both are creation
+tags, and the calculation never updates the tags of its run. The request reads the proposed changes
+before it reserves the record. A calculation that a request reuses keeps the tags of its
+submission, so a proposed change opened after the submission is not related to it.
+
 `BeforeMergeCalculationRunner` holds a renewable lock named for the branch in
 `schema-change-before-merge-result`. It starts only a record that is still `waiting`. It writes
 `stage` before updating the diff, reading the branch and its schema, validating, counting

@@ -22,7 +22,7 @@ from infrahub.workflows.catalogue import SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCU
 from tests.adapters.workflow import ContextRecordingWorkflow, HeldSubmissionWorkflow
 from tests.unit.core.schema_change.staging.helpers import HELD_CALL_WAIT_SECONDS, FixedBranchReader
 
-from .helpers import RequestRecorder, waiting_calculation
+from .helpers import FixedProposedChangeSource, RequestRecorder, waiting_calculation
 
 REQUEST_TIME = Timestamp("2026-03-02T09:10:00Z")
 WAITING = replace(waiting_calculation(at=REQUEST_TIME), task_id="calculation-task")
@@ -32,7 +32,11 @@ CONTEXT = InfrahubContext.init(
 
 
 def build_requester(
-    *, branch: Branch | None, recorder: RequestRecorder, workflow: ContextRecordingWorkflow
+    *,
+    branch: Branch | None,
+    recorder: RequestRecorder,
+    workflow: ContextRecordingWorkflow,
+    proposed_changes: FixedProposedChangeSource | None = None,
 ) -> BeforeMergeResultRequester:
     return BeforeMergeResultRequester(
         branch_reader=FixedBranchReader(
@@ -43,6 +47,7 @@ def build_requester(
         merge_task_finder=recorder,
         state_reader=recorder,
         repository=recorder,
+        proposed_change_source=proposed_changes or FixedProposedChangeSource(ids=[]),
         workflow=workflow,
         context=CONTEXT,
         clock=lambda: REQUEST_TIME,
@@ -173,6 +178,42 @@ async def test_starts_a_calculation_when_none_runs(state: BeforeMergeCalculation
             "tags": ["infrahub.app/branch/feature"],
         }
     ]
+
+
+async def test_calculation_is_related_to_each_open_proposed_change_of_the_branch_when_it_is_submitted() -> None:
+    recorder = RequestRecorder()
+    workflow = ContextRecordingWorkflow()
+    proposed_changes = FixedProposedChangeSource(ids=["proposed-change-1", "proposed-change-2"])
+    requester = build_requester(
+        branch=Branch(name="feature"), recorder=recorder, workflow=workflow, proposed_changes=proposed_changes
+    )
+
+    await requester.request(branch_name="feature", user_id="reviewer")
+
+    assert proposed_changes.lookups == ["feature"]
+    (submission,) = workflow.submit_calls
+    assert submission["tags"] == [
+        "infrahub.app/branch/feature",
+        "infrahub.app/node/proposed-change-1",
+        "infrahub.app/node/proposed-change-2",
+    ]
+
+
+async def test_proposed_changes_that_cannot_be_read_leave_no_calculation_reserved() -> None:
+    recorder = RequestRecorder()
+    workflow = ContextRecordingWorkflow()
+    requester = build_requester(
+        branch=Branch(name="feature"),
+        recorder=recorder,
+        workflow=workflow,
+        proposed_changes=FixedProposedChangeSource(ids=[], error=ServiceUnavailable("database unavailable")),
+    )
+
+    with pytest.raises(ServiceUnavailable, match=r"^database unavailable$"):
+        await requester.request(branch_name="feature", user_id="reviewer")
+
+    assert recorder.writes == []
+    assert workflow.submit_calls == []
 
 
 @pytest.mark.parametrize("task_id", ["winning-task", None])

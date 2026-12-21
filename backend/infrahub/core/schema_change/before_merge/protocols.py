@@ -65,6 +65,10 @@ class BranchMergeTaskFinder(Protocol):
     async def find_running(self, *, branch_name: str) -> str | None: ...
 
 
+class OpenProposedChangeSource(Protocol):
+    async def find_open_ids(self, *, source_branch: str) -> list[str]: ...
+
+
 class BeforeMergeCalculationStateSource(Protocol):
     async def read(self, *, record: SchemaChangeImpact) -> BeforeMergeCalculationState: ...
 

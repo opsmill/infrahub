@@ -122,6 +122,7 @@ class TestProposedChangePipeline(TestInfrahubApp):
         assert record.status is SchemaChangeImpactStatus.WAITING
         (request,) = recorder.get_submit_calls_for(SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE)
         assert request["parameters"] == {"branch_name": branch.name, "impact_id": record.uuid}
+        assert request["tags"] == [f"infrahub.app/branch/{branch.name}", f"infrahub.app/node/{model.proposed_change}"]
 
     async def test_merge_failed_branch_still_requests_user_tests(
         self,
