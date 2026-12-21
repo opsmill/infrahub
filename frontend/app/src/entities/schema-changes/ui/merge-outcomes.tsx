@@ -76,15 +76,18 @@ export function MergeOutcomes({ loadingSteps, result, branchName, mainBranchName
     setSelectedId(schemaChangeId);
   };
 
-  const migrationCount = result.steps.items
-    .filter((step) => getStepSide(step) === "BRANCH" && isStepChecked(step))
+  const branchSteps = result.steps.items.filter((step) => getStepSide(step) === "BRANCH");
+  const migrationCount = branchSteps
+    .filter(isStepChecked)
     .reduce((total, step) => total + step.migrations.count, 0);
 
   return (
     <div className="flex flex-col gap-1.5">
       <p className="text-foreground-muted text-sm">
+        <Count count={branchSteps.length} word="schema change" />
+        {" → "}
         <Count count={outcomes.total} word="operation" />
-        {" · "}
+        {" → "}
         <Count count={migrationCount} word="migration" />
       </p>
       <MergeOutcomeBar counts={outcomes.counts} mainBranchName={mainBranchName} onSelect={select} />

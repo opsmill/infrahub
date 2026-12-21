@@ -29,9 +29,7 @@ export function MergeOverview({
       {verdict}
       {notices}
       <section className="flex min-w-0 flex-col gap-1">
-        <h3 className="font-medium text-sm">
-          Branch schema operations by outcome on {steps.mainBranchName}
-        </h3>
+        <h3 className="font-medium text-sm">Operations by impact on {steps.mainBranchName}</h3>
         {outcomes}
       </section>
       <MergeSteps {...steps} />

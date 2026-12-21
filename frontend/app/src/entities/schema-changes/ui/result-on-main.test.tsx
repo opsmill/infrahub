@@ -640,7 +640,7 @@ describe("the result of the merge into the default branch", () => {
     const component = await renderProposedChangeTab();
     const band = component.getByRole("region", { name: "Merge into main" });
     await expect
-      .element(band.getByRole("heading", { name: "Branch schema operations by outcome on main" }))
+      .element(band.getByRole("heading", { name: "Operations by impact on main" }))
       .toBeVisible();
     const cards = band.getByRole("list", { name: "The merge runs in two steps" });
     await expect.element(cards.getByText("From main", { exact: true })).toBeVisible();
@@ -1203,7 +1203,7 @@ describe("the result of the merge into the default branch", () => {
       .element(band.getByText("Reading the remaining merge check results…"))
       .toBeVisible();
     await expect
-      .element(band.getByRole("heading", { name: "Branch schema operations by outcome on main" }))
+      .element(band.getByRole("heading", { name: "Operations by impact on main" }))
       .toBeVisible();
     await expect.element(band.getByText("From main", { exact: true })).toBeVisible();
     await expect.element(band.getByText("From the branch", { exact: true })).toBeVisible();
@@ -1274,7 +1274,9 @@ describe("the result of the merge into the default branch", () => {
 
     // THEN
     const band = component.getByRole("region", { name: "Merge into trunk" });
-    await expect.element(band.getByText("2 operations · 1 migration")).toBeVisible();
+    await expect
+      .element(band.getByText("1 schema change → 2 operations → 1 migration"))
+      .toBeVisible();
     await expect
       .element(band.getByRole("list", { name: "Operations of the merge by outcome on trunk" }))
       .toBeVisible();
