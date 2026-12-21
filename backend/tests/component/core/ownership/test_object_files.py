@@ -164,6 +164,30 @@ OBJECT_FILE_FORM_TEST_CASES = [
 ]
 
 
+@dataclass
+class RefuseNamedRouters(ChangeCheckCommunity):
+    """Refuse the creation of the routers that have one of the given names."""
+
+    names: set[str] = field(default_factory=set)
+
+    async def check(
+        self, db: InfrahubDatabase, branch: Branch, permissions: PermissionManager, change_set: ChangeSet
+    ) -> list[Refusal]:
+        created = await NodeManager.get_many(db=db, branch=branch, ids=list(change_set.created_node_ids))
+        return [
+            Refusal(
+                node_id=node.id,
+                kind=node.get_kind(),
+                node_label=node.name.value,
+                field=None,
+                action=PermissionAction.CREATE,
+                message=f"Only the owners can create {node.name.value}",
+            )
+            for node in created.values()
+            if node.get_kind() == ROUTER and node.name.value in self.names
+        ]
+
+
 class TestObjectFileOwners(TestInfrahubApp):
     @pytest.fixture(scope="class")
     async def dataset(
@@ -280,36 +304,6 @@ class TestObjectFileOwners(TestInfrahubApp):
 
         assert await _node_ids(db=db, branch=default_branch, kind=ROUTER, names=["router-account"]) == {}
 
-
-@dataclass
-class RefuseNamedRouters(ChangeCheckCommunity):
-    """Refuse the creation of the routers that have one of the given names."""
-
-    names: set[str] = field(default_factory=set)
-
-    async def check(
-        self, db: InfrahubDatabase, branch: Branch, permissions: PermissionManager, change_set: ChangeSet
-    ) -> list[Refusal]:
-        created = await NodeManager.get_many(db=db, branch=branch, ids=list(change_set.created_node_ids))
-        return [
-            Refusal(
-                node_id=node.id,
-                kind=node.get_kind(),
-                node_label=node.name.value,
-                field=None,
-                action=PermissionAction.CREATE,
-                message=f"Only the owners can create {node.name.value}",
-            )
-            for node in created.values()
-            if node.get_kind() == ROUTER and node.name.value in self.names
-        ]
-
-
-class TestObjectFileRefusedNode(TestInfrahubApp):
-    @pytest.fixture(scope="class")
-    async def router_schema(self, db: InfrahubDatabase, initialize_registry: None) -> None:
-        await load_schema(db=db, schema=ROUTER_SCHEMA, update_db=True)
-
     @pytest.fixture
     def refuse_second_router(self, dependency_provider: Provider) -> Generator[RefuseNamedRouters]:
         change_check = RefuseNamedRouters(names={"router-2"})
@@ -321,7 +315,7 @@ class TestObjectFileRefusedNode(TestInfrahubApp):
         db: InfrahubDatabase,
         default_branch: Branch,
         client: InfrahubClient,
-        router_schema: None,
+        dataset: OwnersDataset,
         refuse_second_router: RefuseNamedRouters,
     ) -> None:
         names = ["router-1", "router-2", "router-3"]
