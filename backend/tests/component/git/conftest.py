@@ -650,6 +650,14 @@ async def mock_check_create(helper: TestHelper, httpx_mock: HTTPXMock) -> HTTPXM
         }
     }
 
+    relationship_input = {
+        "data": {"relationship_input": {"inputFields": [{"name": "members", "type": {"kind": "LIST"}}]}}
+    }
+    httpx_mock.add_response(
+        method="POST",
+        json=relationship_input,
+        match_headers={"X-Infrahub-Tracker": "query-relationship-input"},
+    )
     httpx_mock.add_response(method="POST", url=re.compile(r"http(.*){3}mock\/graphql\/.*"), json=response)
     return httpx_mock
 
