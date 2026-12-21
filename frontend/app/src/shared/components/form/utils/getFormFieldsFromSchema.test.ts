@@ -926,3 +926,85 @@ describe("getFormFieldsFromSchema - metadata", () => {
     });
   });
 });
+
+describe("getFormFieldsFromSchema - metadata of a bulk edit", () => {
+  it("offers each field's metadata without a starting value, since the selected objects can differ", () => {
+    // GIVEN
+    const schema = generateNodeSchema({
+      attributes: [generateAttributeSchema({ name: "description", optional: true })],
+      relationships: [],
+    });
+
+    // WHEN
+    const [field] = getFormFieldsFromSchema({
+      schema,
+      isDefaultBranch: true,
+      isBulkUpdate: true,
+      withMetadata: true,
+    });
+
+    // THEN
+    expect(field?.defaultValue).not.toHaveProperty("metadata");
+    expect(field?.metadataSettings).toStrictEqual({
+      own: { ownership: null, metadataChoices: INHERITED_METADATA_CHOICES },
+    });
+  });
+
+  it("gives the metadata of a relationship of many peers to the field that adds peers only", () => {
+    // GIVEN
+    const schema = generateNodeSchema({
+      attributes: [],
+      relationships: [
+        generateRelationshipSchema({ name: "tags", cardinality: "many", optional: true }),
+      ],
+    });
+
+    // WHEN
+    const [addField, removeField] = getFormFieldsFromSchema({
+      schema,
+      isDefaultBranch: true,
+      isBulkUpdate: true,
+      withMetadata: true,
+    });
+
+    // THEN
+    expect(addField?.name).toBe(`${RELATIONSHIP_BULK_ADD_PREFIX}tags`);
+    expect(addField?.metadataSettings).toStrictEqual({
+      own: { ownership: null, metadataChoices: INHERITED_METADATA_CHOICES },
+    });
+    expect(removeField?.name).toBe(`${RELATIONSHIP_BULK_REMOVE_PREFIX}tags`);
+    expect(removeField).not.toHaveProperty("metadataSettings");
+  });
+
+  it("offers what a profile gives only for the fields its objects have", () => {
+    // GIVEN
+    const descriptionAttribute = generateAttributeSchema({
+      name: "description",
+      order_weight: 1000,
+    });
+    const profileSchema = generateProfileSchema({
+      attributes: [
+        descriptionAttribute,
+        generateAttributeSchema({ name: "notes", order_weight: 2000 }),
+      ],
+      relationships: [],
+    });
+
+    // WHEN
+    const [descriptionField, notesField] = getFormFieldsFromSchema({
+      schema: profileSchema,
+      isDefaultBranch: true,
+      isBulkUpdate: true,
+      withMetadata: true,
+      target: {
+        schema: generateNodeSchema({ attributes: [descriptionAttribute], relationships: [] }),
+        lineage: undefined,
+      },
+    });
+
+    // THEN
+    expect(Object.keys(descriptionField?.metadataSettings ?? {})).toEqual(["own", "target"]);
+    expect(Object.keys(notesField?.metadataSettings ?? {})).toEqual(["own"]);
+    expect(descriptionField?.defaultValue).not.toHaveProperty("metadata");
+  });
+});
