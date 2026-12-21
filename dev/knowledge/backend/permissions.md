@@ -200,7 +200,9 @@ one mutation changes, after the pipeline allowed the mutation. The code is in `p
 - `ChangeSet` (`models.py`) holds only what the user sent and what the write changed: `items`, `links`,
   `owner_changes`, `moves`, `created_node_ids` and `cascade_node_ids`. `ChangeSetCollector` (`collector.py`) builds
   it from the changelog of the node and the names of the input. So the values that a write derives (profile values,
-  computed attributes) and the nodes that it creates on its own (template components) are not in the set.
+  the computed attributes that a save of the node computes) and the nodes that it creates on its own (template
+  components) are not in the set. The `InfrahubUpdateComputedAttribute` mutation is the exception: the caller sends
+  the value of the computed attribute, so the set holds an update of that attribute.
 - An `OwnerChange` comes for each holder that the user sends owners to and whose stored state the write changes,
   also when the owner IDs stay the same, for example when the user sets the owners that a copy from an object
   template gave. The collector reads these holders from the changelog of the node, which has an entry for each

@@ -264,8 +264,9 @@ The owners that apply to a node come from the first level that has a state:
 4. Its parent, with the same order on the parent (`PARENT`). The parent is the peer of the relationship of kind
    `Parent`, otherwise the peer of the hierarchy relationship `parent`.
 
-`OwnershipResolver.resolve_holders` gives the owners that apply to a list of holders of nodes, with one read. For
-the node holder, it gives the owners of the node. For a field, it gives its own state, its profiles by priority, its
+`OwnershipResolver.resolve_holders` gives the owners that apply to a list of holders of nodes. Its first read walks
+to the parents in the query for `MAX_NODES_FOR_LINEAGE_WALK` (10) nodes or fewer, and reads the nodes alone above that.
+Each level of parents or profiles that the reads before did not return takes one more read. For the node holder, it gives the owners of the node. For a field, it gives its own state, its profiles by priority, its
 copy from an object template, then the owners of its node (`OBJECT`, with the node as origin node). The owners that
 a profile or an object template gives come from `resolve_target_ownership`, as the profile or the template stores
 them.

@@ -49,7 +49,7 @@ class OwnershipResolver:
     async def resolve_holders(
         self, holders: Iterable[tuple[str, HolderKey]]
     ) -> dict[tuple[str, HolderKey], ResolvedOwnership]:
-        """Return the owners that apply to each holder, for the nodes that are active at the read time, with one read.
+        """Return the owners that apply to each holder, for the nodes that are active at the read time.
 
         A holder is the node itself, one of its fields, or a list that a profile or an object template gives, which
         resolves to what the profile or the template stores.
