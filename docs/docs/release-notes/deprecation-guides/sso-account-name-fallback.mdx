@@ -9,9 +9,11 @@ account-takeover vulnerability.
 The fallback is **removed in Infrahub 1.13**. The migration below needs the fallback, so you can
 run it only on Infrahub 1.12 or earlier. If some SSO users still have local accounts that are not
 linked to their SSO identity, complete the migration on 1.12 or earlier before you upgrade to
-1.13. From 1.13, the first SSO login of such a user creates a separate account named after the
-user's email, or fails as described in [How linking works](#how-linking-works). The existing
-account stays unlinked.
+1.13. From 1.13, the first SSO login of such a user creates a separate account and the existing
+account stays unlinked. The new account is named after the user's SSO display name, or after
+their email when an account with the display name already exists. The login fails when the
+identity provider sends no email or the email name is also taken, as described in
+[How linking works](#how-linking-works).
 
 :::warning
 On Infrahub 1.12.x the fallback defaults to disabled (`false`). On 1.8.7+, 1.9.7+, 1.10.x and
