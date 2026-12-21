@@ -1,0 +1,21 @@
+AGENTS.md
+  s_53bcaed4edb3bf::t_19f81ff17b49cd 150
+backend/AGENTS.md
+  s_53bcaed4edb3bf::t_7a88b42d8b5227 117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e7f23c76e2379ac70c1066120613f6dc330cd0f5",
+  "prompts": {},
+  "sessions": {
+    "s_53bcaed4edb3bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c999d88-0234-4020-84fc-70b7de619d61",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

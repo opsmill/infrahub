@@ -1,0 +1,40 @@
+backend/infrahub/trigger/configurator.py
+  s_ae03038a2f95ca::t_1f95ac996fd2af 1-72
+backend/tests/unit/trigger/test_configurator.py
+  s_ae03038a2f95ca::t_58167fd503786b 1-129,138
+  s_ae03038a2f95ca::t_71645d38699e81 130-137
+backend/infrahub/services/adapters/workflow/initializer.py
+  s_ae03038a2f95ca::t_efa8b20a964631 1-36
+backend/tests/unit/services/adapters/workflow/test_initializer.py
+  s_ae03038a2f95ca::t_62e9df0f67c66f 1-95
+backend/infrahub/services/adapters/workflow/worker.py
+  s_ae03038a2f95ca::t_97d0cddadf74e8 4,27,66-72
+backend/infrahub/trigger/schema_loader.py
+  s_ae03038a2f95ca::t_d4510e85237be9 24-25,27-28,32
+backend/infrahub/trigger/tasks.py
+  s_ae03038a2f95ca::t_84bc431361c20e 1-2,21,42-50,52-55,58-63,65
+backend/infrahub/workflows/initialization.py
+  s_ae03038a2f95ca::t_e51035036f2f45 124-127
+dev/specs/ifc-2167-placeholder-automations/contracts/fingerprint-store.md
+  s_ae03038a2f95ca::t_1ca7216402dc78 47,52
+dev/specs/ifc-2167-placeholder-automations/plan.md
+  s_ae03038a2f95ca::t_12cdcf63fced94 98-99,101-102
+dev/specs/ifc-2167-placeholder-automations/tasks.md
+  s_ae03038a2f95ca::t_d18f2629bce8e4 131-132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "92811d677c9fb0af7f4781e96e57ed71b2010d6c",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

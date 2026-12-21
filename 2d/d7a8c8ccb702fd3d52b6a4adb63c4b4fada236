@@ -1,0 +1,39 @@
+backend/tests/unit/trigger/test_tasks.py
+  s_d2c7f2debccd8a::t_1eca0f87c5cbe3 4-6,17-22
+  s_d2c7f2debccd8a::t_659c7cd40344b2 8
+  s_d2c7f2debccd8a::t_9d5244239d29e1 1-3,7,9-16
+backend/tests/helpers/ast_calls.py
+  s_d2c7f2debccd8a::t_2f73ee975dbf5a 1-53
+backend/infrahub/trigger/tasks.py
+  s_d2c7f2debccd8a::t_a63afc8b609740 10
+  s_d2c7f2debccd8a::t_ca1124ccbf80c2 43
+  s_d2c7f2debccd8a::t_5623b2ea4955b6 61
+  s_d2c7f2debccd8a::t_e3ba5f8f0f1ba0 3,11,19-20,25,28-30,40-42,44-60,62-63
+backend/tests/helpers/template_fingerprint.py
+  s_d2c7f2debccd8a::t_f5445c1a17ffc5 20
+  s_d2c7f2debccd8a::t_b51663f488edd4 13
+  s_d2c7f2debccd8a::t_2233afeaf388b7 81
+  s_d2c7f2debccd8a::t_7a3fce2af66bbd 10-12
+  s_d2c7f2debccd8a::t_4cddb7ccd751ad 14-19
+  s_d2c7f2debccd8a::t_6aa22df3d243cd 21-23,78-80
+  s_d2c7f2debccd8a::t_850380c1082b91 82-84
+  s_d2c7f2debccd8a::t_a8af9a0f5cf91b 1-9,24-77,85-90
+backend/tests/component/trigger/test_placeholder_fingerprint_recorder.py
+  s_d2c7f2debccd8a::t_ad43c2d9827105 3,7-9,19,21,23,26,31-34,37-38,41-42,130-297
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2dd7a8c8ccb702fd3d52b6a4adb63c4b4fada236",
+  "prompts": {},
+  "sessions": {
+    "s_d2c7f2debccd8a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06351a64-8d8f-4b8e-8988-ab6058c44b8f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

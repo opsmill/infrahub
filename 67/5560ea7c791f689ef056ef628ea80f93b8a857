@@ -1,0 +1,19 @@
+dev/knowledge/frontend/react.md
+  s_53bcaed4edb3bf::t_9a33dc5708a127 81-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "675560ea7c791f689ef056ef628ea80f93b8a857",
+  "prompts": {},
+  "sessions": {
+    "s_53bcaed4edb3bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c999d88-0234-4020-84fc-70b7de619d61",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

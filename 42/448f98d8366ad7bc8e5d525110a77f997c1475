@@ -1,0 +1,19 @@
+dev/guides/backend/writing-benchmarks.md
+  s_53bcaed4edb3bf::t_d2afb1d35501d5 66-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "42448f98d8366ad7bc8e5d525110a77f997c1475",
+  "prompts": {},
+  "sessions": {
+    "s_53bcaed4edb3bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c999d88-0234-4020-84fc-70b7de619d61",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

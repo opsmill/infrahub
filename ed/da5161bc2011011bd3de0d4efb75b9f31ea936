@@ -1,0 +1,49 @@
+dev/specs/ifc-2167-placeholder-automations/opsmill-implement-report.md
+  s_ae03038a2f95ca::t_c9293c9c5202f3 253-344
+backend/infrahub/schema/storage/loader.py
+  s_ae03038a2f95ca::t_04a7196cd7fed1 8,23,29
+  s_ae03038a2f95ca::t_05260f0b9e7be5 14,18
+  s_ae03038a2f95ca::t_ad455076c45bb7 9,26-27,32-35
+dev/specs/ifc-2167-placeholder-automations/plan.md
+  s_ae03038a2f95ca::t_09ca30bb6cb543 99-100
+  s_ae03038a2f95ca::t_d8094cb59a9374 102
+backend/tests/component/schema/storage/test_loader.py
+  s_ae03038a2f95ca::t_f2ed6c157f202a 9
+  s_ae03038a2f95ca::t_bcfa231f56aac9 44,46,61,63-64
+dev/specs/ifc-2167-placeholder-automations/tasks.md
+  s_ae03038a2f95ca::t_d1df747088ae48 131
+  s_ae03038a2f95ca::t_278f4cc78fc45d 93,132
+backend/infrahub/trigger/tasks.py
+  s_ae03038a2f95ca::t_2c4cc7e8b70d7f 31-33
+  s_ae03038a2f95ca::t_e4bc8de6d9b105 10
+backend/infrahub/core/template_fingerprint/collector.py
+  s_ae03038a2f95ca::t_4c04eeeec35f29 8,14,16-17,24-25
+backend/tests/unit/core/template_fingerprint/test_collector.py
+  s_ae03038a2f95ca::t_e5721e6b260db3 61-63,129
+backend/infrahub/trigger/configurator.py
+  s_ae03038a2f95ca::t_fefe547380bcca 13,19,60,65
+backend/tests/helpers/template_fingerprint.py
+  s_ae03038a2f95ca::t_a346f5f31b6aff 82-85
+backend/tests/unit/trigger/test_configurator.py
+  s_ae03038a2f95ca::t_ff1d19f329c853 31,36,42,44,81,99,112
+backend/infrahub/workflows/initialization.py
+  s_ae03038a2f95ca::t_b4d69785742b82 120-123
+dev/specs/ifc-2167-placeholder-automations/contracts/fingerprint-store.md
+  s_ae03038a2f95ca::t_d7162f692551de 23,47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "edda5161bc2011011bd3de0d4efb75b9f31ea936",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
