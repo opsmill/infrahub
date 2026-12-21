@@ -1,20 +1,32 @@
 import { useParams } from "react-router";
 
+import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 
+import type {
+  DiffTreeRelationship,
+  MetadataListChange,
+} from "@/entities/diff/domain/model/diff-metadata";
+import type { DiffStatus } from "@/entities/diff/domain/model/diff-node";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
-import type { DiffRelationship, DiffStatus } from "@/entities/diff/ui/node-diff/types";
 import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
 
+import { hasMetadataConflict, MetadataRows } from "./metadata-rows";
 import { DiffNodeRelationshipElement } from "./node-relationship-element";
 
-type DiffNodeRelationshipProps = {
-  relationship: DiffRelationship;
+interface DiffNodeRelationshipProps {
+  relationship: DiffTreeRelationship;
   status: DiffStatus;
-};
+  // The lists of the relationship, which the diff sends as fields of their own.
+  metadata: MetadataListChange[];
+}
 
-export const DiffNodeRelationship = ({ status, relationship }: DiffNodeRelationshipProps) => {
+export function DiffNodeRelationship({
+  status,
+  relationship,
+  metadata,
+}: DiffNodeRelationshipProps) {
   const { "*": branchName } = useParams();
 
   const AddedCount = relationship.elements.filter(({ status }) => status === "ADDED").length;
@@ -23,15 +35,15 @@ export const DiffNodeRelationship = ({ status, relationship }: DiffNodeRelations
   return (
     <DiffRow
       status={status}
-      hasConflicts={relationship.contains_conflict}
+      hasConflicts={relationship.contains_conflict || hasMetadataConflict(metadata)}
       title={
-        <div className="flex items-center justify-between pr-2">
-          <div className="py-2 font-semibold">{relationship.label}</div>
+        <Row className="justify-between pr-2">
+          <div className="py-2 font-semibold">{relationship.label || relationship.name}</div>
 
           {!branchName && relationship.path_identifier && (
             <DiffThread path={relationship.path_identifier} />
           )}
-        </div>
+        </Row>
       }
       right={
         <div className="space-x-1">
@@ -57,10 +69,11 @@ export const DiffNodeRelationship = ({ status, relationship }: DiffNodeRelations
       }
     >
       <div className="divide-y border-t">
+        <MetadataRows metadata={metadata} status={status} />
         {relationship.elements.map((element, index: number) => (
           <DiffNodeRelationshipElement key={index} element={element} status={status} />
         ))}
       </div>
     </DiffRow>
   );
-};
+}

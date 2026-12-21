@@ -3,8 +3,8 @@ import { parseAsString, useQueryState } from "nuqs";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { QSP } from "@/shared/config/qsp";
 
+import { DIFF_STATUS, type DiffStatus } from "@/entities/diff/domain/model/diff-node";
 import type { GetDiffSummaryParams } from "@/entities/diff/domain/use-cases/get-diff-summary";
-import { DIFF_STATUS, type DiffStatus } from "@/entities/diff/ui/node-diff/types";
 import { useGetDiffSummary } from "@/entities/diff/ui/queries/get-diff-summary.query";
 import { DiffSummarySkeleton } from "@/entities/proposed-changes/ui/diff-summary/diff-summary-skeleton";
 import {

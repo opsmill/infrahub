@@ -113,6 +113,15 @@ Each hook throws if used outside its parent route's `<Outlet>`, so misuse fails 
 
 The `tab` argument on each helper is a string-literal union (e.g. `BranchDetailsTab = "data" | "files" | …`) so callers can't pass an unknown tab.
 
+### Diff rows
+
+Use `DiffFieldRow` in `entities/diff/ui/node-diff/` for attributes and single-peer relationships.
+Use `MetadataRows` in the same folder for owner and source changes on fields and peers.
+Use `MetadataGroupRow` for the object's own changes and for a field whose only change is its owners
+or sources: it shows them under a titled row.
+Each change shows the columns that exist for the object, its conflict and, in a proposed change,
+its discussions.
+
 ### Object field metadata
 
 `FieldMetadata` in `entities/nodes/object/ui/metadata/` is the whole metadata control of one attribute

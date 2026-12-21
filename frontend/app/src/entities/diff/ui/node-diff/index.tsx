@@ -8,6 +8,8 @@ import { LoadingIndicator } from "@/shared/components/loading/loading-indicator"
 import { QSP } from "@/shared/config/qsp";
 
 import { useBranchExists } from "@/entities/branches/ui/hooks/use-branch-exists";
+import type { DiffTreeNode } from "@/entities/diff/domain/model/diff-metadata";
+import { DIFF_STATUS } from "@/entities/diff/domain/model/diff-node";
 import type { GetDiffSummaryParams } from "@/entities/diff/domain/use-cases/get-diff-summary";
 import {
   DiffBranchNotFound,
@@ -20,12 +22,13 @@ import { DiffRebaseButton } from "@/entities/diff/ui/diff-rebase-button";
 import { DiffRefreshButton } from "@/entities/diff/ui/diff-refresh-button";
 import DiffTree from "@/entities/diff/ui/diff-tree";
 import { DiffNode } from "@/entities/diff/ui/node-diff/node";
-import { DIFF_STATUS, type DiffNode as DiffNodeType } from "@/entities/diff/ui/node-diff/types";
 import { buildFilters } from "@/entities/diff/ui/node-diff/utils";
 import { useDiffTreeInfiniteQuery } from "@/entities/diff/ui/queries/get-diff-tree.query";
 import { MERGE_STATE } from "@/entities/proposed-changes/domain/model/proposed-change-state";
 import { proposedChangedState } from "@/entities/proposed-changes/stores/proposedChanges.atom";
 import { DiffFilter } from "@/entities/proposed-changes/ui/diff-filter";
+
+import { ShowConflictPickerContext } from "./conflict";
 
 type NodeDiffProps = GetDiffSummaryParams;
 
@@ -96,10 +99,9 @@ export const NodeDiff = ({ branch, filters }: NodeDiffProps) => {
   // can nest changed nodes under their unchanged parents as hierarchy context.
   // Pages re-ship ancestors, so dedupe by uuid (duplicates crash the tree
   // collection), preferring a node's changed entry over an UNCHANGED placeholder.
-  const nodesByUuid = new Map<string, DiffNodeType>();
-  for (const node of data.pages.flatMap((page) => page?.nodes ?? [])) {
-    if (!node) continue;
-    const diffNode = node as unknown as DiffNodeType;
+  const nodesByUuid = new Map<string, DiffTreeNode>();
+  for (const diffNode of data.pages.flatMap((page) => page?.nodes ?? [])) {
+    if (!diffNode) continue;
     const existing = nodesByUuid.get(diffNode.uuid);
     if (
       !existing ||
@@ -147,29 +149,31 @@ export const NodeDiff = ({ branch, filters }: NodeDiffProps) => {
         </nav>
 
         <main className="col-start-2 col-end-5 space-y-4 overflow-auto bg-background p-4">
-          {changedNodes.length ? (
-            changedNodes.map((node) => (
-              <DiffNode
-                key={node.uuid}
-                node={node}
-                sourceBranch={firstPageNodes?.base_branch}
-                destinationBranch={firstPageNodes?.diff_branch}
-              />
-            ))
-          ) : (
-            <DiffNoFound diffStatus={qspStatus as string} />
-          )}
+          <ShowConflictPickerContext value={!branch}>
+            {changedNodes.length ? (
+              changedNodes.map((node) => (
+                <DiffNode
+                  key={node.uuid}
+                  node={node}
+                  sourceBranch={firstPageNodes?.base_branch}
+                  destinationBranch={firstPageNodes?.diff_branch}
+                />
+              ))
+            ) : (
+              <DiffNoFound diffStatus={qspStatus as string} />
+            )}
+          </ShowConflictPickerContext>
         </main>
       </div>
     </div>
   );
 };
 
-function keepConflictNodesWithAncestors(nodes: Array<DiffNodeType>): Array<DiffNodeType> {
+function keepConflictNodesWithAncestors(nodes: Array<DiffTreeNode>): Array<DiffTreeNode> {
   const nodesByUuid = new Map(nodes.map((node) => [node.uuid, node]));
   const keptUuids = new Set<string>();
 
-  const markNodeAndAncestors = (node?: DiffNodeType) => {
+  const markNodeAndAncestors = (node?: DiffTreeNode) => {
     if (!node || keptUuids.has(node.uuid)) return;
     keptUuids.add(node.uuid);
     if (node.parent) markNodeAndAncestors(nodesByUuid.get(node.parent.uuid));
