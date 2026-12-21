@@ -79,7 +79,9 @@ class OwnersDataset:
 
     def names(self, owner_ids: tuple[str, ...] | None) -> tuple[str, ...] | None:
         names_by_id = {node_id: name for name, node_id in self.ids.items()}
-        return None if owner_ids is None else tuple(sorted(names_by_id[owner_id] for owner_id in owner_ids))
+        return (
+            None if owner_ids is None else tuple(sorted(names_by_id.get(owner_id, owner_id) for owner_id in owner_ids))
+        )
 
     async def stored(self, db: InfrahubDatabase, branch: Branch, name: str) -> dict[HolderKey, tuple[str, ...] | None]:
         """Return the owner and source lists that the graph stores for a node, by holder, with names in place of IDs."""
