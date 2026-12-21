@@ -96,7 +96,8 @@ export function MetadataDescription({
 }
 
 function isEmpty({ owners, sources, changes }: MetadataGroup) {
-  const isOwnersDefault = owners.status === "none" || owners.status === "unchanged";
+  const isOwnersDefault =
+    (owners.status === "none" || owners.status === "unchanged") && !changes.owners;
   return isOwnersDefault && !isSourcesShown({ sources, changes });
 }
 

@@ -901,6 +901,26 @@ describe("a field's own metadata and the metadata it gives in the profile and te
         .toHaveAccessibleDescription("Same owner as profile");
     });
 
+    test("a field's own owners set back to the profile's owners stay shown in its chip as a change", async () => {
+      // GIVEN
+      vi.mocked(getObjectForEditing).mockResolvedValue(
+        editedProfile({
+          descriptionLineage: { ownership: ownOwners(NETOPS) },
+          targetFields: {
+            description: { ownership: ownOwners(ARCHITECTURE), sources: NO_SOURCE },
+          },
+        })
+      );
+      const component = await renderProfileEditForm();
+      await chipOf(component, "description").click();
+
+      // WHEN
+      await pick(component, "Profile owners", "Same owner as profile");
+
+      // THEN
+      expect(shownGroupsOf(component, "description")).toEqual(["own", "target"]);
+    });
+
     test("changing a field's own owners does not send what the profile gives to that field", async () => {
       // GIVEN
       vi.mocked(getObjectForEditing).mockResolvedValue(

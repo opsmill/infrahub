@@ -573,6 +573,24 @@ describe("bulk edit of the owners and sources of profiles", () => {
     ]);
   });
 
+  test("a field's chip keeps showing what the profile gives once it is set back to the same owner as object", async () => {
+    // GIVEN
+    const component = await renderBulkEdit(profileSchema, PROFILES);
+    await component.getByTestId("field-metadata-description").click();
+
+    // WHEN
+    await pick(component, "Target owners", "Same owner as object");
+
+    // THEN
+    const shownGroups = [
+      ...component
+        .getByTestId("field-metadata-description")
+        .element()
+        .querySelectorAll("[data-metadata-group]"),
+    ].map((group) => group.getAttribute("data-metadata-group"));
+    expect(shownGroups).toEqual(["target"]);
+  });
+
   test("warns that a field of the selected profiles stops taking the profile's owners", async () => {
     // GIVEN
     const component = await renderBulkEdit(profileSchema, PROFILES);
