@@ -1,0 +1,19 @@
+backend/infrahub/core/migrations/graph/m087_delete_schema_validators.py
+  s_f9dec4370d3d02::t_47f99a5fa51fb5 106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8bd6b46fa343e1995311da66dffc8501a2f09f20",
+  "prompts": {},
+  "sessions": {
+    "s_f9dec4370d3d02": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e7d6c9a-6819-474d-8dc3-fb60fa8f368f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
