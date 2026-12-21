@@ -81,9 +81,9 @@ export function MergeVerdict({ tone, icon, isBusy, title, reason, aside }: Verdi
             VERDICT_SURFACE[tone]
           )}
         >
-          {isBusy ? <Spinner className="size-4" /> : <Icon icon={icon} className="size-5" />}
+          {isBusy ? <Spinner className="size-4" /> : <Icon icon={icon} className="text-xl" />}
         </span>
-        <div className={classNames("flex min-w-0 flex-col gap-0.5", !reason && "pt-1")}>
+        <div className="flex min-w-0 flex-col gap-0.5 pt-1">
           <p
             className={classNames(
               "text-balance font-semibold text-base leading-6",
