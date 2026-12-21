@@ -1,0 +1,21 @@
+dev/specs/ifc-3714-pre-merge-checks/contracts/graphql.md
+  s_d15fddd8e5060b::t_bd62f57bf36530 3
+dev/specs/ifc-3714-pre-merge-checks/tasks.md
+  s_d15fddd8e5060b::t_54db9d6bfe5b60 295
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ea7693675ca85c0287d5c32681ba8316a8d0c152",
+  "prompts": {},
+  "sessions": {
+    "s_d15fddd8e5060b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8901827b-6ccb-46f3-91d0-c1505dd089a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
