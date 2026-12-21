@@ -99,7 +99,7 @@ describe("ObjectDetailsMenu", () => {
       .not.toHaveAttribute("aria-disabled");
   });
 
-  it("refuses converting a node the user can update but not delete", async () => {
+  it("refuses converting a node the user cannot delete", async () => {
     // GIVEN
     const component = await openMenu(permissionForNode({ delete: "DENY" }));
 
@@ -113,15 +113,17 @@ describe("ObjectDetailsMenu", () => {
     await expect.element(component.getByRole("tooltip", { name: DELETE_DENIED })).toBeVisible();
   });
 
-  it("explains the update refusal on Convert when the user can neither update nor delete the node", async () => {
-    // GIVEN
-    const component = await openMenu(permissionForNode({ update: "DENY", delete: "DENY" }));
-
+  it("lets the user convert a node they can delete but not update", async () => {
     // WHEN
-    await component.getByRole("menuitem", { name: "Convert object type" }).hover();
+    const component = await openMenu(permissionForNode({ update: "DENY" }));
 
     // THEN
-    await expect.element(component.getByRole("tooltip", { name: UPDATE_DENIED })).toBeVisible();
+    await expect
+      .element(component.getByRole("menuitem", { name: "Convert object type" }))
+      .not.toHaveAttribute("aria-disabled");
+    await expect
+      .element(component.getByRole("menuitem", { name: "Edit" }))
+      .toHaveAttribute("aria-disabled", "true");
   });
 
   it("follows the groups of the node, not its update decision, for Groups", async () => {

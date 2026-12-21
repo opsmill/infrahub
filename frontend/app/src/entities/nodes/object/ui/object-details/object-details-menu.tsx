@@ -69,7 +69,6 @@ export function ObjectDetailsMenu({
   const updateDecision = getNodeDecision({ permission, action: "update" });
   const deleteDecision = getNodeDecision({ permission, action: "delete" });
   const groupsDecision = getFieldDecision({ permission, fieldName: "member_of_groups" });
-  const convertDecision = updateDecision.isAllowed ? deleteDecision : updateDecision;
 
   const isRepository = isOfKind(GENERIC_REPOSITORY_KIND, objectSchema);
 
@@ -156,8 +155,8 @@ export function ObjectDetailsMenu({
               </MenuItem>
 
               <MenuItem
-                isDisabled={!convertDecision.isAllowed}
-                tooltip={convertDecision.message}
+                isDisabled={!deleteDecision.isAllowed}
+                tooltip={deleteDecision.message}
                 href={constructPath(`/objects/${objectData.__typename}/${objectData.id}/convert`)}
               >
                 <Icon icon="mdi:swap-horizontal" className="size-3" />
