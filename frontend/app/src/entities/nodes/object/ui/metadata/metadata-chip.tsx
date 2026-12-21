@@ -33,11 +33,20 @@ const CHANGED_ICON_COLOR = "text-accent/75";
 interface MetadataTriggerProps {
   testId: string;
   label: string;
+  countedGroups: Array<MetadataGroup>;
   className: string;
-  children: React.ReactNode;
+  chevronClassName?: string;
+  children?: React.ReactNode;
 }
 
-function MetadataTrigger({ testId, label, className, children }: MetadataTriggerProps) {
+function MetadataTrigger({
+  testId,
+  label,
+  countedGroups,
+  className,
+  chevronClassName,
+  children,
+}: MetadataTriggerProps) {
   const { descriptionId, groups, disabledReason } = useMetadataDisclosure();
 
   return (
@@ -52,12 +61,22 @@ function MetadataTrigger({ testId, label, className, children }: MetadataTrigger
         aria-disabled={disabledReason ? true : undefined}
         data-testid={testId}
         className={classNames(
-          "text-foreground-muted text-xs outline-hidden transition-colors duration-150 ease-out data-focus-visible:ring-2 data-focus-visible:ring-ring-halo motion-reduce:transition-none",
+          "group/trigger flex items-center gap-1.5 rounded-md text-foreground-muted text-xs outline-hidden transition-colors duration-150 ease-out aria-expanded:bg-border data-focus-visible:ring-2 data-focus-visible:ring-ring-halo motion-reduce:transition-none",
           disabledReason ? "cursor-not-allowed opacity-50" : "cursor-pointer",
           className
         )}
       >
+        {countedGroups.map((group) => (
+          <GroupCounts key={group.id} group={group} />
+        ))}
         {children}
+        <ChevronDownIcon
+          aria-hidden
+          className={classNames(
+            "size-3.5 shrink-0 transition duration-150 ease-out group-aria-expanded/trigger:rotate-180 motion-reduce:transition-none",
+            chevronClassName
+          )}
+        />
       </AriaButton>
     </Tooltip>
   );
@@ -91,29 +110,22 @@ export function MetadataChip({ testId }: MetadataTriggerTestIdProps) {
   const { groups, disabledReason } = useMetadataDisclosure();
   const setGroups = groups.filter((group) => !isEmpty(group));
   const isChipEmpty = setGroups.length === 0;
-  const shownGroups = isChipEmpty ? groups.slice(0, 1) : setGroups;
 
   return (
     <MetadataTrigger
       testId={testId}
       label={CHIP_LABEL}
+      countedGroups={isChipEmpty ? groups.slice(0, 1) : setGroups}
       className={classNames(
-        "group/chip relative flex h-5 shrink-0 items-center gap-1.5 rounded-md pr-1 pl-1.5 leading-5 before:absolute before:inset-x-0 before:-inset-y-2.5 aria-expanded:bg-border",
+        "relative h-5 shrink-0 pr-1 pl-1.5 leading-5 before:absolute before:inset-x-0 before:-inset-y-2.5",
         !disabledReason && "data-hovered:bg-content-strong data-hovered:text-foreground"
       )}
-    >
-      {shownGroups.map((group) => (
-        <GroupCounts key={group.id} group={group} />
-      ))}
-      <ChevronDownIcon
-        aria-hidden
-        className={classNames(
-          "-ml-0.5 size-3.5 shrink-0 transition duration-150 ease-out group-aria-expanded/chip:rotate-180 motion-reduce:transition-none",
-          isChipEmpty &&
-            "opacity-0 group-aria-expanded/chip:opacity-100 group-data-focus-visible/chip:opacity-100 group-data-hovered/chip:opacity-100"
-        )}
-      />
-    </MetadataTrigger>
+      chevronClassName={classNames(
+        "-ml-0.5",
+        isChipEmpty &&
+          "opacity-0 group-aria-expanded/trigger:opacity-100 group-data-focus-visible/trigger:opacity-100 group-data-hovered/trigger:opacity-100"
+      )}
+    />
   );
 }
 
@@ -124,19 +136,13 @@ export function ObjectMetadataButton({ testId }: MetadataTriggerTestIdProps) {
     <MetadataTrigger
       testId={testId}
       label={label}
+      countedGroups={groups}
       className={classNames(
-        "group/button -ml-1.5 flex h-7 w-fit items-center gap-1.5 rounded-md px-1.5 font-medium aria-expanded:bg-border aria-expanded:text-foreground",
+        "-ml-1.5 h-7 w-fit px-1.5 font-medium aria-expanded:text-foreground",
         !disabledReason && "data-hovered:bg-border data-hovered:text-foreground"
       )}
     >
-      {groups.map((group) => (
-        <GroupCounts key={group.id} group={group} />
-      ))}
       {label}
-      <ChevronDownIcon
-        aria-hidden
-        className="size-3.5 shrink-0 transition duration-150 ease-out group-aria-expanded/button:rotate-180 motion-reduce:transition-none"
-      />
     </MetadataTrigger>
   );
 }
