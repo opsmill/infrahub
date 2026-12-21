@@ -107,7 +107,7 @@ export const bannerText = ({
   if (!hasValidators) {
     return {
       tone: isStarting ? "running" : "none",
-      headline: "No checks have run yet",
+      headline: "No validators have run yet",
       details: details([isStarting ? STARTING : (blocked ?? "Run all to start the checks")]),
     };
   }
@@ -139,7 +139,9 @@ export const bannerText = ({
   return {
     tone: "passed",
     headline:
-      checkCount > 0 ? `All ${plural(checkCount, "check", "checks")} passed` : "All checks passed",
+      checkCount > 0
+        ? `${plural(checkCount, "validator check", "validator checks")} passed`
+        : "All validators passed",
     details: details([blocked ?? ""]),
   };
 };

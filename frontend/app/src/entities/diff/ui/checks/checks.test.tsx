@@ -3,15 +3,23 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import { getAllBranchesQueryOptions } from "@/entities/branches/ui/queries/get-branches.query";
 import { getValidatorDetailsFromApi } from "@/entities/diff/api/get-validator-details-from-api";
 import { getValidatorsFromApi } from "@/entities/diff/api/get-validators-from-api";
 import { runCheckFromApi } from "@/entities/diff/api/run-check-from-api";
 import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-details";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 import { proposedChangeValidatorsKeys } from "@/entities/diff/ui/queries/diff.query-keys";
+import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
 
 import { render } from "../../../../../tests/components/render";
 import { initPointerTracking } from "../../../../../tests/components/utils";
+import {
+  generateBeforeMergeResultApiResult,
+  generateBeforeMergeResultWire,
+  generateWouldFailStepWire,
+} from "../../../../../tests/fake/before-merge-result";
+import { generateBranch } from "../../../../../tests/fake/branch";
 import {
   generateArtifactCheck,
   generateArtifactValidator,
@@ -19,7 +27,10 @@ import {
   generateOtherValidator,
   generateValidatorDetails,
 } from "../../../../../tests/fake/check";
+import { useWatchPreMergeRun } from "../queries/pre-merge-run";
 import { Checks } from "./checks";
+
+vi.mock("@/entities/schema-changes/api/get-before-merge-result-from-api");
 
 vi.mock("@/entities/diff/api/get-validators-from-api");
 vi.mock("@/entities/diff/api/get-validator-details-from-api");
@@ -574,7 +585,7 @@ describe("CI Pipeline tab", () => {
     const component = await renderChecks();
 
     // THEN
-    await expect.element(component.getByText("All 14 checks passed")).toBeVisible();
+    await expect.element(component.getByText("14 validator checks passed")).toBeVisible();
   });
 
   test("shows the definition as starting while the retry of one of its artifacts is still being sent", async () => {
@@ -1042,6 +1053,114 @@ describe("CI Pipeline tab", () => {
       .toBeVisible();
     await expect
       .element(component.getByRole("button", { name: /^broken_definition\s?Failed to run$/ }))
+      .toBeVisible();
+  });
+});
+
+function Pipeline({ failed = false }: { failed?: boolean }) {
+  const client = useQueryClient();
+  React.useEffect(() => {
+    client.setQueryData(getAllBranchesQueryOptions().queryKey, [
+      generateBranch({
+        name: "feature",
+        sync_with_git: true,
+        status: failed ? "MERGE_FAILED" : "OPEN",
+      }),
+    ]);
+  }, [client, failed]);
+  useWatchPreMergeRun("feature", PROPOSED_CHANGE_ID);
+  return (
+    <Checks
+      proposedChangeId={PROPOSED_CHANGE_ID}
+      isProposedChangeOpen
+      sourceBranch="feature"
+      destinationBranch="production"
+    />
+  );
+}
+
+const resultApi = vi.mocked(getBeforeMergeResultFromApi);
+const setResult = (result: ReturnType<typeof generateBeforeMergeResultWire> | null) =>
+  resultApi.mockResolvedValue(generateBeforeMergeResultApiResult(result));
+
+describe("pre-merge checks", () => {
+  test.each([
+    [null, "Not checked against production"],
+    [generateBeforeMergeResultWire({ out_of_date: true }), "Pre-merge checks are out of date"],
+    [
+      generateBeforeMergeResultWire({ status: "FAILED", error: "Calculation stopped" }, []),
+      "Calculation stopped",
+    ],
+    [
+      generateBeforeMergeResultWire({ refusals: ["A schema is staged."] }, []),
+      "A schema is staged.",
+    ],
+    [
+      generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]),
+      "Merging into production would fail",
+    ],
+  ] as const)("shows the source branch result: %s", async (result, title) => {
+    givenValidators([]);
+    setResult(result);
+    const component = await render(<Pipeline />);
+    const summary = component.getByRole("region", { name: "Pre-merge checks" });
+    await expect.element(summary).toMatchTextContent(title);
+    await expect
+      .element(summary.getByRole("link", { name: "Schema migrations" }))
+      .toHaveAttribute(
+        "href",
+        expect.stringContaining("/proposed-changes/proposed-change-1/schema-migrations")
+      );
+    expect(resultApi).toHaveBeenCalledWith(expect.objectContaining({ branchName: "feature" }));
+  });
+  test("does not wait for a new check when the source branch has a failed merge", async () => {
+    givenValidators([]);
+    setResult(generateBeforeMergeResultWire());
+    const component = await render(<Pipeline failed />);
+    await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+    await component.getByRole("button", { name: "Run all checks again" }).click();
+    await expect.element(component.getByText("Pre-merge checks unavailable")).toBeVisible();
+    expect(sentRequests()).toHaveLength(1);
+  });
+
+  test("follows a calculation that the pipeline reuses until the same ID finishes", async () => {
+    givenValidators([]);
+    setResult(
+      generateBeforeMergeResultWire({ status: "RUNNING", stage: "Checking constraints" }, [])
+    );
+    const component = await render(<Pipeline />);
+    await expect.element(component.getByText("Checking constraints")).toBeVisible();
+    await component.getByRole("button", { name: "Run all checks again" }).click();
+    await vi.waitFor(() => expect(sentRequests()).toHaveLength(1));
+    setResult(generateBeforeMergeResultWire());
+    await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+  });
+
+  test("keeps waiting through the previous completed result and accepts a replacement between polls", async () => {
+    givenValidators([]);
+    setResult(generateBeforeMergeResultWire());
+    const component = await render(<Pipeline />);
+    await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+    await component.getByRole("button", { name: "Run all checks again" }).click();
+    await expect.element(component.getByText("Waiting for pre-merge checks…")).toBeVisible();
+    setResult(generateBeforeMergeResultWire({ id: "next" }, [generateWouldFailStepWire()]));
+    await expect.element(component.getByText(/Merging into production would fail/)).toBeVisible();
+    expect(sentRequests()).toEqual([{ proposedChangeId: PROPOSED_CHANGE_ID, checkType: "ALL" }]);
+  });
+  test("only a newly completed Git conflict stops the wait on a synchronized branch", async () => {
+    const repo = {
+      ...generateOtherValidator("CoreRepositoryValidator"),
+      git_conflicts: { count: 1 },
+    };
+    givenValidators([repo]);
+    setResult(generateBeforeMergeResultWire());
+    const component = await render(<Pipeline />);
+    await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+    await component.getByRole("button", { name: "Run all checks again" }).click();
+    await expect.element(component.getByText("Waiting for pre-merge checks…")).toBeVisible();
+    givenValidators([{ ...repo, completed_at: { value: "2026-12-19T10:00:00Z" } }]);
+    await expect
+      .element(component.getByText("Git conflicts blocked pre-merge checks"))
       .toBeVisible();
   });
 });

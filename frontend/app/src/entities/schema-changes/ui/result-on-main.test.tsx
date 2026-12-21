@@ -795,6 +795,47 @@ describe("the result of the merge into the default branch", () => {
     await vi.waitFor(() => expect(resultApiMock).toHaveBeenCalledTimes(2));
   });
 
+  test.each(["MERGE_FAILED", "MERGING", "DELETING"] as const)(
+    "keeps the saved result without offering another check while the branch is %s",
+    async (status) => {
+      vi.mocked(useBranchStatus).mockReturnValue(status);
+      mockResult(generateBeforeMergeResultWire());
+      const component = await renderProposedChangeTab();
+      const band = component.getByRole("region", { name: "Merge into main" });
+      await expect.element(band.getByText("Merging into main passes")).toBeVisible();
+      expect(band.getByRole("button", { name: "Check again" }).elements()).toHaveLength(0);
+    }
+  );
+
+  test.each(["NEED_REBASE", "NEED_UPGRADE_REBASE"] as const)(
+    "offers a merge check while the branch is %s",
+    async (status) => {
+      vi.mocked(useBranchStatus).mockReturnValue(status);
+      mockResult(null);
+      const component = await renderProposedChangeTab();
+      await expect
+        .element(component.getByRole("button", { name: "Check the merge" }))
+        .toBeEnabled();
+    }
+  );
+
+  test("recognizes a replacement check that finishes between polls with the same timestamp", async () => {
+    const previous = generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]);
+    mockResult(previous);
+    const component = await renderBranchTab();
+    const band = component.getByRole("region", { name: "Merge into main" });
+    const checkAgain = band.getByRole("button", { name: "Check again" });
+    await expect.element(checkAgain).toBeEnabled();
+
+    mockResult(
+      generateBeforeMergeResultWire({ id: "replacement", calculated_at: previous.calculated_at })
+    );
+    await checkAgain.click();
+
+    await expect.element(band.getByText("Merging into main passes")).toBeVisible();
+    await expect.element(checkAgain).not.toHaveAttribute("aria-disabled", "true");
+  });
+
   test("sends one check when Check again is pressed again before the check shows", async () => {
     // GIVEN
     mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));

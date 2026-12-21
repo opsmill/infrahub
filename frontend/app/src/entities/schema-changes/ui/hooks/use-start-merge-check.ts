@@ -16,7 +16,7 @@ export function useStartMergeCheck(
   result: BeforeMergeResult | null | undefined
 ) {
   const calculate = useCalculateBeforeMergeResult();
-  const mark = `${result?.status ?? ""} ${result?.calculated_at ?? ""}`;
+  const mark = `${result?.id ?? ""} ${result?.status ?? ""}`;
   const [isNotStarted, setIsNotStarted] = React.useState(false);
   const [lastMark, setLastMark] = React.useState(mark);
   // The check that was already waiting or running has ended once the result changes to another state.

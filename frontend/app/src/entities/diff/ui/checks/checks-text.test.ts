@@ -60,7 +60,7 @@ describe("bannerText", () => {
     const banner = bannerText(state);
 
     // THEN
-    expect(banner).toEqual({ tone: "passed", headline: "All 8 checks passed", details: "" });
+    expect(banner).toEqual({ tone: "passed", headline: "8 validator checks passed", details: "" });
   });
 
   test("tells a visitor who is not signed in why nothing can run", () => {
@@ -78,7 +78,7 @@ describe("bannerText", () => {
     // THEN
     expect(banner).toEqual({
       tone: "none",
-      headline: "No checks have run yet",
+      headline: "No validators have run yet",
       details: "Sign in to run checks",
     });
   });
@@ -93,7 +93,7 @@ describe("bannerText", () => {
     // THEN
     expect(banner).toEqual({
       tone: "running",
-      headline: "No checks have run yet",
+      headline: "No validators have run yet",
       details: "Starting the requested checks…",
     });
   });

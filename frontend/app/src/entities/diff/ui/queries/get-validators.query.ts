@@ -30,7 +30,7 @@ export const validatorsPollInterval = ({
   return false;
 };
 
-const getValidatorsQueryOptions = (params: GetValidatorsParams) =>
+export const getValidatorsQueryOptions = (params: GetValidatorsParams) =>
   queryOptions({
     queryKey: proposedChangeValidatorsKeys.allWithinProposedChange(params.proposedChangeId),
     queryFn: () => getValidators(params),

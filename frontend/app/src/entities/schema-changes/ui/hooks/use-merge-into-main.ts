@@ -2,11 +2,12 @@ import { BranchStatus } from "@/shared/api/graphql/generated/types";
 
 import { useBranchStatus } from "@/entities/branches/ui/hooks/use-branch-status";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
+import { canStartMergeCheck } from "@/entities/schema-changes/domain/rules/can-start-merge-check";
 
 export type MergeIntoMain =
   /** The branch is the default branch, which merges into no other branch, or the default branch is loading. */
   | { state: "NONE" }
-  | { state: "OPEN"; mainBranchName: string }
+  | { state: "OPEN"; mainBranchName: string; canStartCheck: boolean }
   /** The branch can no longer be merged, and `reason` says why. */
   | { state: "CLOSED"; mainBranchName: string; reason: string };
 
@@ -32,5 +33,6 @@ export function useMergeIntoMain(branchName: string): MergeIntoMain {
       reason: `${branchName} no longer exists, so its merge into ${mainBranchName} cannot be checked.`,
     };
   }
-  return { state: "OPEN", mainBranchName };
+  const canStartCheck = canStartMergeCheck(status);
+  return { state: "OPEN", mainBranchName, canStartCheck };
 }

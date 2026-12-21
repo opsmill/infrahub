@@ -1,10 +1,18 @@
+import { usePreMergeRun } from "@/entities/diff/ui/queries/pre-merge-run";
 import { useProposedChangeOutlet } from "@/entities/proposed-changes/ui/routing/use-proposed-change-outlet";
 import { SchemaMigrationsTabContent } from "@/entities/schema-changes/ui/schema-migrations-tab-content";
 
 export function Component() {
-  const { sourceBranch } = useProposedChangeOutlet();
+  const { sourceBranch, proposedChangeData } = useProposedChangeOutlet();
+  const run = usePreMergeRun(proposedChangeData.id);
   return (
-    // A staged schema applies to its branch, not to the merge that the proposed change makes.
-    <SchemaMigrationsTabContent branchName={sourceBranch} scope="MERGE" />
+    <>
+      {run && !run.stopped && !run.wasRunning && (
+        <p role="status" className="bg-info-surface px-4 py-2 text-sm">
+          Waiting for pre-merge checks. Any result below is from the previous check.
+        </p>
+      )}
+      <SchemaMigrationsTabContent branchName={sourceBranch} scope="MERGE" />
+    </>
   );
 }

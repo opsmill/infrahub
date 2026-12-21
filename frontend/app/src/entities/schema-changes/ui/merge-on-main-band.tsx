@@ -131,6 +131,7 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
   const firstMainChangeId = mainSteps.find((step) => step.schema_change)?.schema_change?.id;
   const areStepsShown = isDone && mainSteps.length > 0;
 
+  const showCheckButton = merge.canStartCheck && !isStagedSelected;
   const reason = isChecking ? (
     result?.stage
   ) : stops.length > 0 ? (
@@ -147,7 +148,7 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
       <CalculationTaskLink calculation={result} />
     </span>
   ) : state === "NOT_CHECKED" ? (
-    !isStagedSelected &&
+    showCheckButton &&
     `Check it to view what the merge would run and validate on the data of ${main}.`
   ) : (
     state === "PASSES" &&
@@ -247,7 +248,7 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
                   />
                 </span>
               )}
-              {!isStagedSelected && (
+              {showCheckButton && (
                 <CheckMergeButton
                   result={result}
                   isPending={check.isPending}
@@ -282,7 +283,9 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
                 ? "Operation counts appear when the check finishes."
                 : result
                   ? "The check failed. A completed check shows the operations grouped by outcome."
-                  : "Check the merge to see how the branch’s schema operations would affect data."
+                  : !merge.canStartCheck
+                    ? "This branch cannot start a merge check in its current state."
+                    : "Check the merge to see how the branch’s schema operations would affect data."
             }
           />
         )

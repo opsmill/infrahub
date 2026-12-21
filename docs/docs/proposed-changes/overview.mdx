@@ -55,9 +55,11 @@ A full pipeline run requests the pre-merge schema checks even when the branch ha
 
 Infrahub keeps one result per source branch. To read it through the API, sign in and send the following query to the [GraphQL endpoint](../development-resources/graphql/overview) of the source branch, for example `/graphql/add-locations`.
 
-No proposed change validator reports the result. To view it in the web interface, sign in and open the **Schema migrations** tab of the proposed change, as described in [Schema migration](../schema/migration.mdx). **Check again** in that tab requests the checks without running the rest of the pipeline.
+Sign in and open **CI Pipeline** on an open proposed change. **Pre-merge checks** shows the result separately from the validator counts. A calculation can finish even when the merge would fail. Select **Schema migrations** to review the [operations, migrations and failing validations](../schema/migration.mdx). **Check again** in that tab requests the checks without running the rest of the pipeline.
 
-Before selecting **Run all**, note the result's `id` and `status`. If the result was `DONE` or `FAILED`, wait for a different `id`. The pipeline can reuse a calculation that was already `RUNNING`. Repeat the query until the calculation finishes. If no new result appears, check the pipeline for errors or Git conflicts.
+After you select **Run all**, the tab waits for a new result or follows a calculation already in progress. If no new result appears, check **Tasks** and the repository checks. After a failed merge, the pipeline can run other checks while the source branch cannot start a pre-merge check.
+
+When polling through the API, before selecting **Run all**, note the result's `id` and `status`. If the result was `DONE` or `FAILED`, wait for a different `id`. The pipeline can reuse a calculation that was already `RUNNING`. Repeat the query until the calculation finishes. If no new result appears, check the pipeline for errors or Git conflicts.
 
 ```graphql
 query PreMergeChecks {

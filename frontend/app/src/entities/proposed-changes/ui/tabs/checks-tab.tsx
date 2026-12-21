@@ -1,14 +1,17 @@
 import { useGetValidatorsQuery } from "@/entities/diff/ui/queries/get-validators.query";
+import { useWatchPreMergeRun } from "@/entities/diff/ui/queries/pre-merge-run";
 import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { ProposedChangeTab } from "@/entities/proposed-changes/ui/tabs/proposed-change-tab";
 
 export interface ChecksTabProps {
+  sourceBranch: string;
   proposedChangeId: string;
 }
 
-export function ChecksTab({ proposedChangeId }: ChecksTabProps) {
+export function ChecksTab({ proposedChangeId, sourceBranch }: ChecksTabProps) {
   const { isPending, data: validators, error } = useGetValidatorsQuery({ proposedChangeId });
 
+  useWatchPreMergeRun(sourceBranch, proposedChangeId);
   const count = !error && validators ? validators.length : undefined;
 
   return (

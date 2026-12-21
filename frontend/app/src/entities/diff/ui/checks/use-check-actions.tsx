@@ -81,6 +81,7 @@ function toastStarted(message: string, proposedChangeId: string) {
 }
 
 export function useCheckActions({
+  sourceBranch,
   proposedChangeId,
   validators: loaded,
   isAuthenticated,
@@ -88,6 +89,7 @@ export function useCheckActions({
   isOutOfDate,
   onRunRequested,
 }: {
+  sourceBranch?: string;
   proposedChangeId: string;
   /** Undefined until the validators load. */
   validators: ValidatorItem[] | undefined;
@@ -100,7 +102,7 @@ export function useCheckActions({
 }) {
   const tracker = useRunTracker(proposedChangeId, loaded);
   const validators = loaded ?? NO_VALIDATORS;
-  const { mutateAsync } = useRunCheckMutation();
+  const { mutateAsync } = useRunCheckMutation(sourceBranch);
   const [pendingKeys, setPendingKeys] = React.useState<string[]>([]);
   const [confirmRunAll, setConfirmRunAll] = React.useState<ValidatorItem>();
   const blocked = isAuthenticated ? (isProposedChangeOpen ? undefined : NOT_OPEN) : SIGNED_OUT;

@@ -19,6 +19,7 @@ import { useLastRunAcceptedAt } from "@/entities/diff/ui/queries/run-check.mutat
 import { ChecksCategory } from "./checks-category";
 import { ChecksPies, ChecksSummary } from "./checks-summary";
 import { nameOf } from "./checks-text";
+import { PreMergeSummary } from "./pre-merge-summary";
 import { useCheckActions } from "./use-check-actions";
 import { ValidatorListItem } from "./validator";
 import { ValidatorDetails } from "./validator-details";
@@ -26,11 +27,18 @@ import { ValidatorDetails } from "./validator-details";
 const NO_VALIDATORS: ValidatorItem[] = [];
 
 interface ChecksProps {
+  sourceBranch?: string;
+  destinationBranch?: string;
   proposedChangeId: string;
   isProposedChangeOpen: boolean;
 }
 
-export const Checks = ({ proposedChangeId, isProposedChangeOpen }: ChecksProps) => {
+export const Checks = ({
+  proposedChangeId,
+  sourceBranch,
+  destinationBranch,
+  isProposedChangeOpen,
+}: ChecksProps) => {
   const { isAuthenticated } = useAuth();
   const [selectedId, setSelectedId] = useQueryState(QSP.VALIDATOR);
   const lastRequestAt = useLastRunAcceptedAt(proposedChangeId);
@@ -39,6 +47,7 @@ export const Checks = ({ proposedChangeId, isProposedChangeOpen }: ChecksProps) 
   const query = useGetLiveValidatorsQuery({ proposedChangeId }, lastRequestAt);
   const validators = query.data ?? NO_VALIDATORS;
   const actions = useCheckActions({
+    sourceBranch,
     proposedChangeId,
     validators: query.data,
     isAuthenticated,
@@ -95,6 +104,14 @@ export const Checks = ({ proposedChangeId, isProposedChangeOpen }: ChecksProps) 
         <ChecksPies validators={validators} />
         <ChecksSummary validators={validators} actions={actions} />
       </div>
+
+      {isAuthenticated && isProposedChangeOpen && sourceBranch && destinationBranch && (
+        <PreMergeSummary
+          proposedChangeId={proposedChangeId}
+          sourceBranch={sourceBranch}
+          destinationBranch={destinationBranch}
+        />
+      )}
 
       {/* Below 1024 px, or at a large zoom, the list sits above the detail so a card keeps room for its Retry. */}
       <Col className="gap-3 p-4 pt-0 lg:flex-row lg:items-start">

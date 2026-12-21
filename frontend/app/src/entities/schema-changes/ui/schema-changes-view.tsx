@@ -46,7 +46,13 @@ interface SchemaChangesViewProps {
   scope?: SchemaChangeHistoryScope;
 }
 
-function getMainHistoryMessage({ mainBranchName, result }: ResultOnMain, loadingSteps: boolean) {
+function getMainHistoryMessage(
+  { mainBranchName, result }: ResultOnMain,
+  loadingSteps: boolean,
+  canStartCheck: boolean
+) {
+  if (!canStartCheck && (!result || result.out_of_date))
+    return `No current check confirms which changes from ${mainBranchName} apply.`;
   if (!result) return `Check the merge to see which changes from ${mainBranchName} apply.`;
   if (result.status === SchemaChangeImpactStatus.RUNNING)
     return `Checking for changes from ${mainBranchName}…`;
@@ -71,7 +77,7 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
   const { data, error, isPending, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = query;
   const changes = data ? getLoadedSchemaChanges(data.pages) : [];
   const resultOnMain = useResultOnMain();
-  const { query: mergeQuery } = useMergeCheck();
+  const { merge, query: mergeQuery } = useMergeCheck();
   const here = useBranchReference();
   const mainSteps =
     resultOnMain?.result?.status === SchemaChangeImpactStatus.DONE
@@ -147,7 +153,11 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
             )}
             {isMergeScope && resultOnMain && mainSteps.length === 0 && (
               <p className="px-4 py-2 text-foreground-muted text-sm">
-                {getMainHistoryMessage(resultOnMain, mergeQuery.isLoadingSteps)}
+                {getMainHistoryMessage(
+                  resultOnMain,
+                  mergeQuery.isLoadingSteps,
+                  merge.state === "OPEN" && merge.canStartCheck
+                )}
               </p>
             )}
             {schemaChangeId && (

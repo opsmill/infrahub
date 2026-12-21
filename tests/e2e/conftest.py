@@ -91,6 +91,9 @@ DEMO_EDGE_REPO_FIXTURE = REPO_ROOT / "backend/tests/fixtures/repos/infrahub-demo
 # How long the demo-data generator (models/infrastructure_edge.py) may run.
 INFRASTRUCTURE_DATA_TIMEOUT = 30 * 60
 
+# The one-second grace period for dead merges can expire while a pre-merge calculation is still queued.
+WORKER_START_GRACE_PERIOD_SECONDS = 180
+
 # Module-level env signals: used to define fixtures conditionally, because the
 # lazy `request.getfixturevalue` alternative does not work with async fixtures.
 _RESPONSE_DELAY = int(os.environ.get("INFRAHUB_TESTING_RESPONSE_DELAY") or "0")
@@ -217,7 +220,11 @@ def infrahub_app(
     """
     compose = InfrahubDockerCompose.init(directory=infrahub_compose_dir, version=infrahub_version)
     try:
-        compose.start()
+        with pytest.MonkeyPatch.context() as env:
+            grace_period = "INFRAHUB_TESTING_MERGE_FAILURE_GRACE_PERIOD_SECONDS"
+            if grace_period not in os.environ:
+                env.setenv(grace_period, str(WORKER_START_GRACE_PERIOD_SECONDS))
+            compose.start()
     except Exception as exc:  # pragma: no cover - surfaced with logs for debugging
         try:
             stdout, stderr = compose.get_logs()
