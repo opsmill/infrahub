@@ -17,7 +17,7 @@ class BranchRefresher(Protocol):
 
 
 class StoredSchemaLoader:
-    """Bring the schema of the default branch and of every branch that owns its schema up to the stored schema.
+    """Bring the schema of every migrated branch that owns its schema up to the stored schema.
 
     A process that loaded only the default branch's schema, or loaded it before another process stored a newer one,
     would otherwise work from that older or missing schema.
@@ -39,7 +39,7 @@ class StoredSchemaLoader:
         """Return the stored schema of the default branch, then of each branch that owns its schema, by branch name."""
         await self._refresher.refresh()
         async with lock.registry.local_schema_lock():
-            for name in self._registry.get_altered_schema_branches():
+            for name in self._schema_branches.altered_names():
                 await self._load_if_outdated(name=name)
         return self._schema_branches.in_scope()
 

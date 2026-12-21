@@ -274,7 +274,7 @@ Decisions:
   - reads the display label and HFID trigger definitions (`TemplateTriggerGatherer`) and the live automations (`PrefectAutomationStore`);
   - records the missing fingerprints of both families in one `record_missing` call, which commits;
   - configures the triggers, the display label and HFID ones first.
-- `StoredSchemaLoader` (`schema/storage/loader.py`) refreshes the branches of the registry, reloads with `DatabaseStoredSchemaReader` each branch that owns its schema when the registry holds another schema, and returns the schema branches that `RegistrySchemaBranches.in_scope()` reads: the default branch, then each branch that owns its schema. `TemplateFingerprintCollector` takes these schema branches instead of the schema manager.
+- `StoredSchemaLoader` (`schema/storage/loader.py`) refreshes the branches of the registry, reloads with `DatabaseStoredSchemaReader` each migrated branch that owns its schema when the registry holds another schema, and returns the schema branches that `RegistrySchemaBranches.in_scope()` reads: the default branch, then each branch that owns its schema and whose `graph_version` equals `GRAPH_VERSION`. A branch waiting for its upgrade rebase is left out: `infrahub upgrade --rebase-branches` from 1.8.0 failed with `CoreIPPrefixPool Unable to find the generic CoreIPPool` when its stored schema was cached before the rebase. `TemplateFingerprintCollector` takes these schema branches instead of the schema manager.
 - The first-start seed is `TemplateFingerprintSeeder` in `core/template_fingerprint/seeder.py`. `WorkflowWorkerExecution.initialize` builds `TaskManagerInitializer` with `PrefectTaskManagerSetup` and the seeder; on initial setup, the initializer sets up the task manager, then runs the identifier setup and the seed under both locks. The seed runs at API server startup, outside a flow, with the database of the startup.
 - The interruption test removes the `display-label-process-jinja2` deployment, so `setup_triggers` raises a `KeyError` after the records commit and before any automation is deleted. No mock is used.
 - Assertions that hold only once PR F stops creating the self placeholders and switches the setup flows are moved to PR F and listed in tasks.md Phase 5:
@@ -293,13 +293,13 @@ Environment: local Linux, Python 3.14, Neo4j and the Prefect test server through
 
 | Test id | Type | Run command | Passed at (UTC) | Verbatim pass line |
 |---------|------|-------------|-----------------|--------------------|
-| `tests/component/trigger/test_placeholder_fingerprint_recorder.py::TestGlobalUpgrade::test_interrupted_upgrade_keeps_copied_fingerprints_and_retry_finishes` | component | `uv run pytest tests/component/trigger/test_placeholder_fingerprint_recorder.py tests/component/core/test_initialization.py -v` | 2026-12-17T14:54:50Z | `PASSED` |
-| `tests/component/trigger/test_placeholder_fingerprint_recorder.py::TestGlobalUpgrade::test_upgrade_records_each_live_placeholder` | component | same | 2026-12-17T14:54:50Z | `PASSED` |
-| `tests/component/trigger/test_placeholder_fingerprint_recorder.py::TestGlobalUpgrade::test_repeated_upgrade_keeps_existing_records` | component | same | 2026-12-17T14:54:50Z | `PASSED` |
+| `tests/functional/trigger/test_global_upgrade.py::TestGlobalUpgrade::test_interrupted_upgrade_records_each_live_placeholder_and_retry_finishes` | functional | `uv run pytest tests/functional/trigger/test_global_upgrade.py tests/component/trigger/test_placeholder_fingerprint_recorder.py tests/unit/trigger -q` | 2026-12-22T11:34:52Z | `50 passed` |
+| `tests/unit/trigger/test_placeholder_fingerprint_recorder.py::test_parse_automation_built_from_trigger_definition` (4 cases) | unit | same run | 2026-12-22T11:34:52Z | `50 passed` |
 | `tests/component/schema/storage/test_loader.py::test_loader_loads_the_stored_schemas_that_the_process_holds_older_or_not_at_all` | component | `uv run pytest tests/component/schema/storage/test_loader.py -v` | 2026-12-21T16:37:27Z | `PASSED` |
 | `tests/unit/schema/storage/test_loader.py::test_load_refreshes_then_reads_only_the_outdated_branch_under_the_local_schema_lock` | unit | `uv run pytest tests/unit/schema/storage -q` | 2026-12-21T16:37:27Z | `3 passed` |
 | `tests/unit/schema/storage/test_loader.py::test_load_keeps_a_branch_cached_while_its_stored_schema_is_read` | unit | same | 2026-12-21T16:37:27Z | `3 passed` |
-| `tests/unit/schema/storage/test_branches.py::test_in_scope_returns_the_default_branch_first_then_the_branches_that_own_their_schema` | unit | `uv run pytest tests/unit/schema/storage -q` | 2026-12-21T16:37:27Z | `3 passed` |
+| `tests/unit/schema/storage/test_branches.py::test_in_scope_returns_the_default_branch_first_then_the_migrated_branches_that_own_their_schema` | unit | `uv run pytest tests/unit/schema/storage -q` | 2026-12-21T20:15:19Z | `4 passed` |
+| `tests/unit/schema/storage/test_loader.py::test_load_leaves_a_branch_waiting_for_its_upgrade_rebase_out_of_the_registry` | unit | `uv run pytest tests/unit/schema/storage -q` | 2026-12-21T20:15:19Z | `4 passed` |
 | `tests/component/core/template_fingerprint/test_seeder.py::test_seed_records_every_template_so_the_next_update_changes_nothing` | component | `uv run pytest tests/component/core/template_fingerprint/test_seeder.py` | 2026-12-21T15:13:10Z | `1 passed` |
 | `tests/unit/trigger/test_configurator.py::test_reloads_reads_records_and_configures_in_order_under_both_family_locks` | unit | `uv run pytest tests/unit/trigger/test_configurator.py tests/unit/services/adapters/workflow/test_initializer.py -v` | 2026-12-18T21:58:25Z | `PASSED` |
 | `tests/unit/trigger/test_configurator.py::test_records_the_branches_that_the_reload_brings_in_scope` | unit | same | 2026-12-18T21:58:25Z | `PASSED` |
@@ -338,6 +338,8 @@ Review mode: command (/code-review), at the xhigh level.
 - The branch `ifc-2167-e` starts from `ifc-2167-d`, as the phase base "D" states.
 - The assertions that need PR F are moved to PR F rather than brought here with PR F's changes.
 - The lock TTL finding is deferred because giving these locks a TTL also changes the setup flows that take them.
+- `TestGlobalUpgrade` is a functional test: it starts the application and the Prefect test server. It runs one scenario that removes a placeholder by hand, interrupts the upgrade and retries it. The parser reads automations built from real trigger definitions in a unit test, which fails when the description format that the definitions write changes. With the display label description written as `hash=` instead of `| hash:`, both display label cases fail.
+- `TestGlobalUpgrade` does not repeat the upgrade: `test_record_missing_creates_missing_records_once` already asserts, against the database, that a second copy creates no record and never overwrites an existing one, so a second full upgrade on the application would start the same assertions again.
 
 ## Questions for the maintainers
 

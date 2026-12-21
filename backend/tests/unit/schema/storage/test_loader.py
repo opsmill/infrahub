@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
+from infrahub.core.graph import GRAPH_VERSION
 from infrahub.core.models import SchemaBranchHash
 from infrahub.core.registry import Registry
 from infrahub.core.schema.manager import SchemaManager
@@ -19,10 +20,11 @@ LOCAL_SCHEMA_LOCK = "local.schema"
 DEFAULT_HASH = "default-hash"
 OUTDATED = "outdated"
 CURRENT = "current"
+UNMIGRATED = "unmigrated"
 
 
 def _registry() -> Registry:
-    """A registry whose outdated branch holds a schema older than the stored one, and whose current branch does not."""
+    """A registry with an outdated, a current and an unmigrated branch next to the default branch."""
     registry = Registry()
     registry.default_branch = "main"
     registry.schema = SchemaManager()
@@ -32,6 +34,7 @@ def _registry() -> Registry:
         "main": DEFAULT_HASH,
         OUTDATED: "stored-hash",
         CURRENT: registry.schema.get_schema_branch(name=CURRENT).get_hash(),
+        UNMIGRATED: "unmigrated-hash",
     }
     for name, schema_hash in stored_hash.items():
         registry.branch[name] = Branch(
@@ -40,6 +43,7 @@ def _registry() -> Registry:
             is_default=name == "main",
             sync_with_git=False,
             schema_hash=SchemaBranchHash(main=schema_hash),
+            graph_version=GRAPH_VERSION - 1 if name == UNMIGRATED else GRAPH_VERSION,
         )
     return registry
 
@@ -93,6 +97,19 @@ async def test_load_refreshes_then_reads_only_the_outdated_branch_under_the_loca
     assert list(schema_branches) == ["main", OUTDATED, CURRENT]
     assert schema_branches[OUTDATED] is store.read_schemas[OUTDATED]
     assert recording_lock_timeline.currently_held() == set()
+
+
+async def test_load_leaves_a_branch_waiting_for_its_upgrade_rebase_out_of_the_registry(
+    recording_lock_timeline: LockTimeline,
+) -> None:
+    registry = _registry()
+    store = RecordingStore(registry=registry, timeline=recording_lock_timeline, cache_while_reading=False)
+
+    schema_branches = await _loader(registry=registry, store=store).load()
+
+    assert f"read {UNMIGRATED}" not in [call for call, _ in store.calls]
+    assert UNMIGRATED not in schema_branches
+    assert UNMIGRATED not in registry.schema.get_branches()
 
 
 async def test_load_keeps_a_branch_cached_while_its_stored_schema_is_read(
