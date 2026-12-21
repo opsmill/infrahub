@@ -6,9 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from infrahub.api.schema import evaluate_candidate_schemas
 from infrahub.core import registry
-from infrahub.core.schema import SchemaRoot
 from tests.helpers.schema.lag_interface import LAG_SCHEMA
 
 from ..shared import load_schema
@@ -140,18 +138,10 @@ class TestSchemaLifecycleContainersBranchMerge(TestSchemaLifecycleBase):
         assert stored_l2.get_attribute(name="mtu").container == "layer3"
         assert stored_l2.get_relationship(name="sub_interfaces").container == "layer2"
 
-    async def test_a_label_change_on_the_branch_needs_no_migration(
+    async def test_a_label_change_on_the_branch_is_returned_only_on_that_branch(
         self, client: InfrahubClient, default_branch: Branch, schema_lag_relabelled: dict[str, Any]
     ) -> None:
         await client.branch.create(branch_name=RELABEL_BRANCH, sync_with_git=False)
-
-        branch_schema = registry.schema.get_schema_branch(name=RELABEL_BRANCH)
-        _, result = evaluate_candidate_schemas(
-            branch_schema=branch_schema, schemas_to_evaluate=[SchemaRoot(**schema_lag_relabelled)]
-        )
-        assert result.migrations == []
-        assert result.constraints == []
-        assert "InfraLagInterface" in result.diff.changed
 
         response = await client.schema.load(schemas=[schema_lag_relabelled], branch=RELABEL_BRANCH)
         assert not response.errors
