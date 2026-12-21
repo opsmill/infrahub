@@ -450,7 +450,7 @@ then the `opsmill/infrahub-private` one. The person who cuts the release merges 
   of <https://valkey.io/valkey-helm/>, whose release sets the Valkey version.
 - Valkey and Redis do not read each other's data files once Redis is 7.4 or later: a move between
   them starts with an empty cache, and a server that finds the other's file on its volume stops at
-  startup. Say so in the changelog fragment of such a move.
+  startup.
 - Check the adapters in `backend/infrahub/services/adapters/`, the locks in
   `backend/infrahub/lock.py` and `backend/infrahub/locks/`, and the client packages `redis` and
   `aio-pika`. A new major version of PostgreSQL cannot start on the data of an older

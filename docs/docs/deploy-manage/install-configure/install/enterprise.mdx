@@ -156,7 +156,7 @@ The PostgreSQL database is used by the task manager (Prefect) and stores task ex
 
 #### Enable storage persistence
 
-Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `prefect-server` sections are the minimum; the `redis` section, which sets the volume of the Valkey cache, is optional but recommended, because the cache also holds the messages of the message bus.
+Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `prefect-server` sections are the minimum; the `valkey` section, which sets the volume of the Valkey cache, is optional but recommended, because the cache also holds the messages of the message bus.
 
 ```yaml
 infrahub:
@@ -175,7 +175,7 @@ infrahub:
           enabled: true
           size: 20Gi
 
-  redis:
+  valkey:
     persistence:
       enabled: true
       size: 8Gi

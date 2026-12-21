@@ -195,7 +195,7 @@ prefect-server:
       containerSecurityContext:
         enabled: false
 
-redis:
+valkey:
   podSecurityContext:
     fsGroup: null
     runAsUser: null
@@ -204,9 +204,9 @@ redis:
     runAsUser: null
 ```
 
-The Valkey chart sets user ID, group ID and file system group `1000`, and the `redis` section removes them. `restricted-v2` accepts the other settings of the Valkey chart: no privilege escalation, a read-only root file system and `runAsNonRoot`.
+The Valkey chart sets user ID, group ID and file system group `1000`, and the `valkey` section removes them. `restricted-v2` accepts the other settings of the Valkey chart: no privilege escalation, a read-only root file system and `runAsNonRoot`.
 
-Helm charts earlier than 5.0.0 install Redis from the Bitnami Redis chart, and RabbitMQ, instead of Valkey. These charts ignore the `redis` section above and read the `global.compatibility.openshift` setting, which makes them leave out their fixed user IDs. With the default value, `auto`, they leave them out only when Helm detects OpenShift on the cluster. `force` also leaves them out when Helm renders the chart without a cluster, for example with `helm template`.
+Helm charts earlier than 5.0.0 install Redis from the Bitnami Redis chart, and RabbitMQ, instead of Valkey. These charts ignore the `valkey` section above and read the `global.compatibility.openshift` setting, which makes them leave out their fixed user IDs. With the default value, `auto`, they leave them out only when Helm detects OpenShift on the cluster. `force` also leaves them out when Helm renders the chart without a cluster, for example with `helm template`.
 
 Install the release, or upgrade a release that already uses these values:
 

@@ -75,7 +75,7 @@ infrahub:
                 service: infrahub-task-worker
             topologyKey: kubernetes.io/hostname
   redis:
-    enabled: false
+    enabled: false # the chart of this example reads this key; charts 5.0.0 and later read valkey.enabled and refuse redis
   neo4j:
     enabled: false
   rabbitmq:

@@ -19,7 +19,7 @@ This page explains how to move a running deployment from RabbitMQ to Redis.
 An upgrade to this release moves the message bus of a running deployment from RabbitMQ to Redis, unless the deployment selects RabbitMQ:
 
 - When Redis requires a password or a user, the Infrahub server and the task workers cannot connect to the message bus until you set its connection.
-- With the Helm charts and your own Redis (`redis.enabled: false`), the charts do not set the address of the message bus, so Infrahub connects to its default address, `localhost`, until you set it.
+- With the Helm charts and your own Redis (`valkey.enabled: false`), the charts do not set the address of the message bus, so Infrahub connects to its default address, `localhost`, until you set it.
 - Every deployment that keeps RabbitMQ has to set `INFRAHUB_BROKER_DRIVER=rabbitmq`, `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD`, also when it does not use these Docker Compose files or Helm charts, because these settings no longer default to `rabbitmq`, `infrahub` and `infrahub`. The Docker Compose file and the Helm charts 5.0.0 also no longer run RabbitMQ.
 
 Follow the steps on this page before you upgrade.
@@ -51,7 +51,7 @@ The least-privilege Redis user that the [production deployment guide](../../inst
 
 ## Move a Docker Compose deployment to the Redis message bus
 
-These steps replace the steps of the [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) for this release. They also move the `cache` service from Redis to Valkey, which starts with an empty cache: read [Move the cache from Redis to Valkey](./cache-valkey.mdx) first, and add its steps for Docker Compose as it describes. Run the steps in the directory that holds your `docker-compose.yml` file and your `.env` file.
+These steps replace the steps of the [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) for this release. They also move the `cache` service from Redis to Valkey: add the step that [Move the cache from Redis to Valkey](./cache-valkey.mdx#move-a-docker-compose-deployment-to-valkey) describes. Run the steps in the directory that holds your `docker-compose.yml` file and your `.env` file.
 
 1. Note the name of the Docker volume that holds the RabbitMQ data. `docker compose down` removes the RabbitMQ container but keeps this volume. The volume is the one that this command shows next to `/var/lib/rabbitmq`:
 
@@ -139,7 +139,7 @@ INFRAHUB_BROKER_PASSWORD=infrahub
 
 ### Move with the Helm charts 5.0.0 or later
 
-The `infrahub` and `infrahub-enterprise` charts 5.0.0 no longer install RabbitMQ. They set `INFRAHUB_BROKER_DRIVER=redis` on the API server, the task workers, the upgrade job and the demo data job. When the chart installs its cache (`redis.enabled: true`, the default), they also set `INFRAHUB_BROKER_ADDRESS` to `<release>-cache` and `INFRAHUB_BROKER_PORT` to the port of the cache. The charts 5.0.0 also move the cache from Redis to Valkey: see [Move the cache from Redis to Valkey](./cache-valkey.mdx#move-a-helm-deployment-to-valkey) for the values that change. A variable in the `env` map of a pod replaces the value that the chart sets.
+The `infrahub` and `infrahub-enterprise` charts 5.0.0 no longer install RabbitMQ. They set `INFRAHUB_BROKER_DRIVER=redis` on the API server, the task workers, the upgrade job and the demo data job. When the chart installs its cache (`valkey.enabled: true`, the default), they also set `INFRAHUB_BROKER_ADDRESS` to `<release>-cache` and `INFRAHUB_BROKER_PORT` to the port of the cache. The charts 5.0.0 also move the cache from Redis to Valkey: see [Move the cache from Redis to Valkey](./cache-valkey.mdx#move-a-helm-deployment-to-valkey) for the values that change. A variable in the `env` map of a pod replaces the value that the chart sets.
 
 In the commands below, replace `<release>` with the name of your Helm release and `<namespace>` with its namespace. With the `infrahub-enterprise` chart, the values below sit under the `infrahub:` key of your values file.
 
@@ -151,7 +151,7 @@ In the commands below, replace `<release>` with the name of your Helm release an
    - `infrahubDemoData.env`
    - the Secrets listed in `envFromExistingSecrets`
 
-3. If you run your own Redis (`redis.enabled: false`), set `INFRAHUB_BROKER_URL`, or `INFRAHUB_BROKER_ADDRESS` and `INFRAHUB_BROKER_PORT`, in `infrahubServer.infrahubServer.env` and `infrahubTaskWorker.infrahubTaskWorker.env`, or in a Secret that both read. The Redis must run Redis 7.2 or later. If the Redis requires a password or a user, see [Settings that connect Infrahub to the Redis message bus](#settings-that-connect-infrahub-to-the-redis-message-bus).
+3. If you run your own Redis (`valkey.enabled: false`), set `INFRAHUB_BROKER_URL`, or `INFRAHUB_BROKER_ADDRESS` and `INFRAHUB_BROKER_PORT`, in `infrahubServer.infrahubServer.env` and `infrahubTaskWorker.infrahubTaskWorker.env`, or in a Secret that both read. The Redis must run Redis 7.2 or later. If the Redis requires a password or a user, see [Settings that connect Infrahub to the Redis message bus](#settings-that-connect-infrahub-to-the-redis-message-bus).
 
 4. Upgrade the release to chart 5.0.0 or later, then run the upgrade command and restart the deployments as the [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) show. The Helm upgrade deletes the RabbitMQ StatefulSet and the other objects of the RabbitMQ subchart.
 
