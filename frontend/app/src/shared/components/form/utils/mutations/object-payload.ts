@@ -11,6 +11,8 @@ import {
   RELATIONSHIP_BULK_REMOVE_PREFIX,
 } from "@/shared/components/form/constants";
 import type {
+  FormBulkMetadata,
+  FormBulkMetadataValue,
   FormFieldValue,
   FormMetadataChange,
   FormMetadataValue,
@@ -40,11 +42,16 @@ import type { ModelSchema, RelationshipSchema } from "@/entities/schema/domain/m
 
 type FormValues = Record<string, FormFieldValue>;
 
+interface BulkRelationshipField {
+  relationshipName: string;
+  action: "add" | "remove";
+}
+
 interface PayloadField {
   name: string;
   initialValue?: FormFieldValue;
   relationship?: RelationshipSchema;
-  isBulkRelationship: boolean;
+  bulkRelationship: BulkRelationshipField | null;
   isNumberAttribute: boolean;
   fromPoolRelationshipName?: string;
 }
@@ -137,7 +144,19 @@ function composeObjectPayload({
 }
 
 function mergePayloads(payloads: Array<ObjectPayload>): ObjectPayload {
-  return payloads.reduce<ObjectPayload>((merged, payload) => ({ ...merged, ...payload }), {});
+  return payloads.reduce<ObjectPayload>(
+    (merged, payload) => ({
+      ...merged,
+      ...R.mapValues(payload, (input, name) => {
+        const mergedInput = merged[name];
+        if (R.isPlainObject(mergedInput) && R.isPlainObject(input)) {
+          return { ...mergedInput, ...input };
+        }
+        return input;
+      }),
+    }),
+    {}
+  );
 }
 
 function targetPayload({ owners, sources }: MetadataPayload): ObjectPayload {
@@ -345,11 +364,12 @@ function getUpdatedValuePayload({ field, fieldData }: GetUpdatedValuePayloadPara
         ? { [fromPoolField]: getRelationshipOnePayload(null) }
         : {};
 
-      if (field.isBulkRelationship) {
-        if (Array.isArray(fieldData.value) && !fieldData.value.length) {
-          return {};
-        }
-        return { [field.name]: getBulkRelationshipPayload(fieldData.value as Peers) };
+      if (field.bulkRelationship) {
+        return getBulkRelationshipPayload({
+          name: field.name,
+          bulkRelationship: field.bulkRelationship,
+          value: fieldData.value as Peers,
+        });
       }
 
       if (isRelationshipField(field)) {
@@ -374,6 +394,44 @@ function getUpdatedValuePayload({ field, fieldData }: GetUpdatedValuePayloadPara
     default:
       return {};
   }
+}
+
+interface GetBulkUpdateObjectPayloadParams extends ObjectPayloadParams {
+  bulkMetadata?: FormBulkMetadata;
+}
+
+export function getBulkUpdateObjectPayload({
+  bulkMetadata,
+  ...params
+}: GetBulkUpdateObjectPayloadParams): ObjectPayload {
+  const valuesPayload = getUpdateObjectPayload(params);
+  if (!bulkMetadata) return valuesPayload;
+
+  const fieldPayloads = Object.entries(bulkMetadata.fields).map(([fieldName, metadata]) => ({
+    fieldName,
+    valuePayload: {},
+    ownMetadataPayload: getBulkMetadataPayload(metadata.own),
+    targetMetadataPayload: getBulkMetadataPayload(metadata.target),
+  }));
+
+  return mergePayloads([
+    valuesPayload,
+    composeObjectPayload({
+      objectMetadataPayload: getBulkMetadataPayload(bulkMetadata.object),
+      targetMetadataPayload: bulkMetadata.target && getBulkMetadataPayload(bulkMetadata.target),
+      fieldPayloads,
+    }),
+  ]);
+}
+
+function getBulkMetadataPayload(metadata: FormBulkMetadataValue | undefined): MetadataPayload {
+  if (!metadata) return {};
+
+  const { owners, sources } = metadata;
+  return {
+    ...(owners.operation === "set" && { owners: getOwnersPayload(owners.value) }),
+    ...(sources.operation === "set" && { sources: getMetadataNodesPayload(sources.value) }),
+  };
 }
 
 interface GetUpdatedMetadataPayloadParams {
@@ -432,12 +490,16 @@ function getPayloadField({
 }: GetPayloadFieldParams): PayloadField | null {
   const attribute = objectSchema.attributes?.find((field) => field.name === name);
   const relationship = objectSchema.relationships?.find((field) => field.name === name);
-  const bulkRelationshipName = getBulkRelationshipName(name);
-  const isBulkRelationship =
-    bulkRelationshipName !== null &&
-    !!objectSchema.relationships?.some((field) => field.name === bulkRelationshipName);
+  const parsedBulkRelationship = getBulkRelationship(name);
+  const bulkRelationship =
+    parsedBulkRelationship &&
+    objectSchema.relationships?.some(
+      (field) => field.name === parsedBulkRelationship.relationshipName
+    )
+      ? parsedBulkRelationship
+      : null;
 
-  if (!attribute && !relationship && !isBulkRelationship) return null;
+  if (!attribute && !relationship && !bulkRelationship) return null;
 
   const isNumberAttribute =
     attribute?.kind === ATTRIBUTE_KIND.NUMBER && !Array.isArray(attribute.enum);
@@ -447,7 +509,7 @@ function getPayloadField({
     name,
     initialValue: initialValues?.[name],
     relationship,
-    isBulkRelationship,
+    bulkRelationship,
     isNumberAttribute,
     fromPoolRelationshipName: canUseFromPoolRelationship
       ? getTemplatePoolRelationshipName({ schema: objectSchema, fieldName: name })
@@ -455,9 +517,15 @@ function getPayloadField({
   };
 }
 
-function getBulkRelationshipName(name: string): string | null {
-  for (const prefix of [RELATIONSHIP_BULK_ADD_PREFIX, RELATIONSHIP_BULK_REMOVE_PREFIX]) {
-    if (name.startsWith(prefix)) return name.slice(prefix.length);
+function getBulkRelationship(name: string): BulkRelationshipField | null {
+  if (name.startsWith(RELATIONSHIP_BULK_ADD_PREFIX)) {
+    return { relationshipName: name.slice(RELATIONSHIP_BULK_ADD_PREFIX.length), action: "add" };
+  }
+  if (name.startsWith(RELATIONSHIP_BULK_REMOVE_PREFIX)) {
+    return {
+      relationshipName: name.slice(RELATIONSHIP_BULK_REMOVE_PREFIX.length),
+      action: "remove",
+    };
   }
   return null;
 }
@@ -503,9 +571,26 @@ function getRelationshipPayload({ field, value }: GetRelationshipPayloadParams) 
   return getRelationshipOnePayload(value && !Array.isArray(value) ? { id: value.id } : null);
 }
 
-// The bulk fields go to RelationshipAdd and RelationshipRemove, which take the peers alone; null removes every peer.
-function getBulkRelationshipPayload(value: Peers) {
-  return Array.isArray(value) ? value.map(({ id }) => ({ id })) : null;
+interface GetBulkRelationshipPayloadParams {
+  name: string;
+  bulkRelationship: BulkRelationshipField;
+  value: Peers;
+}
+
+function getBulkRelationshipPayload({
+  name,
+  bulkRelationship,
+  value,
+}: GetBulkRelationshipPayloadParams): ObjectPayload {
+  if (Array.isArray(value)) {
+    return value.length > 0 ? { [name]: value.map(({ id }) => ({ id })) } : {};
+  }
+
+  if (bulkRelationship.action === "remove") {
+    return { [bulkRelationship.relationshipName]: getRelationshipManyPayload([]) };
+  }
+
+  return { [name]: null };
 }
 
 function getAttributePayload(value: FormFieldValue["value"]) {

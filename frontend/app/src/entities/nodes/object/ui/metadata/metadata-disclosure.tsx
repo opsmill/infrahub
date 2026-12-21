@@ -12,7 +12,6 @@ import {
   MetadataChip,
   MetadataDescription,
 } from "@/entities/nodes/object/ui/metadata/metadata-chip";
-import { MetadataFields } from "@/entities/nodes/object/ui/metadata/metadata-fields";
 import type { MetadataGroup } from "@/entities/nodes/object/ui/metadata/metadata-group";
 
 interface MetadataDisclosureProps {
@@ -33,9 +32,7 @@ export function MetadataDisclosure({
   const descriptionId = React.useId();
   const [isExpanded, setIsExpanded] = React.useState(false);
   const [hasExpanded, setHasExpanded] = React.useState(false);
-  const editedGroups = groups.flatMap((group) =>
-    group.metadata ? [{ ...group, metadata: group.metadata }] : []
-  );
+  const editedGroups = groups.filter(({ inputs }) => inputs);
 
   const onExpandedChange = (nextIsExpanded: boolean) => {
     if (disabledReason) return;
@@ -75,20 +72,12 @@ export function MetadataDisclosure({
         <AriaDisclosurePanel className="disclosure-panel-motion -mx-2 -mb-1 px-2 pb-1">
           {hasExpanded && editedGroups.length > 0 && (
             <div className="mt-2 border-border border-t pt-1.5">
-              {editedGroups.map(
-                ({ id, labelPrefix, metadata, onMetadataChange, metadataChoices }, index) => (
-                  <React.Fragment key={id}>
-                    {index > 0 && <Separator className="my-1.5 bg-border" />}
-                    <MetadataFields
-                      variant="row"
-                      value={metadata}
-                      onChange={onMetadataChange}
-                      metadataChoices={metadataChoices}
-                      labelPrefix={labelPrefix}
-                    />
-                  </React.Fragment>
-                )
-              )}
+              {editedGroups.map(({ id, inputs }, index) => (
+                <React.Fragment key={id}>
+                  {index > 0 && <Separator className="my-1.5 bg-border" />}
+                  {inputs}
+                </React.Fragment>
+              ))}
             </div>
           )}
         </AriaDisclosurePanel>

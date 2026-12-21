@@ -1,7 +1,7 @@
 import React from "react";
 
 import { NodeForm } from "@/shared/components/form/node-form";
-import { getUpdateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
+import { getBulkUpdateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
 import { pluralize } from "@/shared/utils/string";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
@@ -52,11 +52,12 @@ export function BulkEditObjects({ selectedRows }: BulkEditObjectsProps) {
             isBulkUpdate
             className="p-4"
             schema={selectedSchema}
-            onSubmit={({ submittedValues, initialValues }) => {
-              const updatedObject = getUpdateObjectPayload({
+            onSubmit={({ submittedValues, initialValues, bulkMetadata }) => {
+              const updatedObject = getBulkUpdateObjectPayload({
                 objectSchema: selectedSchema,
                 initialValues,
                 submittedValues,
+                bulkMetadata,
               });
               const isObjectUpdated = Object.keys(updatedObject).length > 0;
               if (isObjectUpdated) {

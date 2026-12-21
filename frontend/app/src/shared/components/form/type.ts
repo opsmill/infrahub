@@ -121,12 +121,13 @@ export interface FormMetadataValue {
   sources: MetadataNodes;
 }
 
-type OwnerChoiceId = Exclude<FormOwnersValue["status"], "has-owners">;
+export type OwnerChoiceId = Exclude<FormOwnersValue["status"], "has-owners">;
 
 export interface OwnerChoices {
   labels: Record<OwnerChoiceId, string>;
   offered: OwnerChoiceId[];
   notSetDescription: string;
+  inheritsWhenUnset: boolean;
 }
 
 export interface MetadataChoices {
@@ -143,10 +144,26 @@ export interface FormObjectMetadata {
   label: string;
   ownership: Ownership | null;
   metadataChoices: MetadataChoices;
-  startingValue: FormMetadataValue;
+}
+
+export type BulkEdit<TValue> =
+  | { operation: "leave-unchanged" }
+  | { operation: "set"; value: TValue };
+
+export interface FormBulkMetadataValue {
+  owners: BulkEdit<FormOwnersValue>;
+  sources: BulkEdit<MetadataNodes>;
 }
 
 export type FieldMetadataGroupId = "own" | "target";
+
+export type FormFieldBulkMetadata = Partial<Record<FieldMetadataGroupId, FormBulkMetadataValue>>;
+
+export interface FormBulkMetadata {
+  object: FormBulkMetadataValue;
+  target?: FormBulkMetadataValue;
+  fields: Record<string, FormFieldBulkMetadata>;
+}
 
 export type FormFieldMetadata = Partial<Record<FieldMetadataGroupId, FormMetadataValue>>;
 
@@ -314,8 +331,14 @@ export type FormFieldMetadataSettings = Partial<
   Record<FieldMetadataGroupId, FieldMetadataGroupSettings>
 >;
 
+export interface FormMetadataField {
+  name: string;
+  label: string;
+}
+
 interface FieldMetadataSettingsProps {
   metadataSettings?: FormFieldMetadataSettings;
+  metadataField?: FormMetadataField;
 }
 
 export type DynamicFieldProps = (DynamicAttributeFieldProps | DynamicRelationshipFieldProps) &

@@ -1,8 +1,9 @@
-import { FormFieldLabelLine } from "@/shared/components/form/form-field-label-line";
 import type { MetadataChoices } from "@/shared/components/form/type";
 
 import type { Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
-import { MetadataDisclosure } from "@/entities/nodes/object/ui/metadata/metadata-disclosure";
+import { MetadataFields } from "@/entities/nodes/object/ui/metadata/metadata-fields";
+import { metadataSummary } from "@/entities/nodes/object/ui/metadata/metadata-summary";
+import { ObjectMetadataDisclosure } from "@/entities/nodes/object/ui/metadata/object-metadata-disclosure";
 import { useObjectMetadata } from "@/entities/nodes/object/ui/metadata/use-metadata";
 
 interface ObjectMetadataSettingsProps {
@@ -25,19 +26,22 @@ export function ObjectMetadataSettings({
   const { metadata, setMetadata, changes } = useObjectMetadata(name);
 
   return (
-    <MetadataDisclosure
+    <ObjectMetadataDisclosure
+      name={name}
       testId={testId}
       label={label}
-      groups={[
-        { id: name, metadata, onMetadataChange: setMetadata, changes, ownership, metadataChoices },
-      ]}
+      content={{
+        ...metadataSummary({ metadata, ownership, metadataChoices, changes }),
+        inputs: metadata && (
+          <MetadataFields
+            variant="row"
+            value={metadata}
+            onChange={setMetadata}
+            metadataChoices={metadataChoices}
+          />
+        ),
+      }}
       disabledReason={disabledReason}
-    >
-      <FormFieldLabelLine
-        title={
-          <span className="min-w-0 text-pretty font-medium text-foreground text-sm">{label}</span>
-        }
-      />
-    </MetadataDisclosure>
+    />
   );
 }

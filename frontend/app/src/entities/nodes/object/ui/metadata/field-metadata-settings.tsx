@@ -1,15 +1,15 @@
 import type React from "react";
+import * as R from "remeda";
 
 import type {
   FieldMetadataGroupId,
   FormFieldMetadataSettings,
 } from "@/shared/components/form/type";
 
-import { MetadataDisclosure } from "@/entities/nodes/object/ui/metadata/metadata-disclosure";
-import type { MetadataGroup } from "@/entities/nodes/object/ui/metadata/metadata-group";
+import { FieldMetadataDisclosure } from "@/entities/nodes/object/ui/metadata/field-metadata-disclosure";
+import { MetadataFields } from "@/entities/nodes/object/ui/metadata/metadata-fields";
+import { metadataSummary } from "@/entities/nodes/object/ui/metadata/metadata-summary";
 import { useFieldMetadata } from "@/entities/nodes/object/ui/metadata/use-metadata";
-
-const GROUP_ORDER: Array<FieldMetadataGroupId> = ["own", "target"];
 
 interface FieldMetadataSettingsProps {
   fieldName: string;
@@ -28,32 +28,37 @@ export function FieldMetadataSettings({
 }: FieldMetadataSettingsProps) {
   const { metadata, setMetadata, changesOf } = useFieldMetadata(fieldName);
 
-  const groups = GROUP_ORDER.flatMap((id): Array<MetadataGroup> => {
-    const groupSettings = settings[id];
-    if (!groupSettings) return [];
-
-    return [
-      {
-        id,
-        labelPrefix: groupSettings.labelPrefix,
-        isGivenToObjects: id === "target",
-        metadata: metadata?.[id],
-        onMetadataChange: (nextMetadata) => setMetadata(id, nextMetadata),
-        changes: changesOf(id),
+  const contents = R.mapValues(settings, (groupSettings, key) => {
+    const id = key as FieldMetadataGroupId;
+    const groupMetadata = metadata?.[id];
+    return {
+      ...metadataSummary({
+        metadata: groupMetadata,
         ownership: groupSettings.ownership,
         metadataChoices: groupSettings.metadataChoices,
-      },
-    ];
+        changes: changesOf(id),
+      }),
+      inputs: groupMetadata && (
+        <MetadataFields
+          variant="row"
+          value={groupMetadata}
+          onChange={(nextMetadata) => setMetadata(id, nextMetadata)}
+          metadataChoices={groupSettings.metadataChoices}
+          labelPrefix={groupSettings.labelPrefix}
+        />
+      ),
+    };
   });
 
   return (
-    <MetadataDisclosure
-      testId={`field-metadata-${fieldName}`}
-      label={fieldLabel}
-      groups={groups}
+    <FieldMetadataDisclosure
+      fieldName={fieldName}
+      fieldLabel={fieldLabel}
+      settings={settings}
+      contents={contents}
       disabledReason={disabledReason}
     >
       {children}
-    </MetadataDisclosure>
+    </FieldMetadataDisclosure>
   );
 }

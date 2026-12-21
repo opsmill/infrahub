@@ -237,13 +237,14 @@ describe("ObjectMetadataSettings in the object form", () => {
       );
   });
 
-  test("a bulk edit form shows no object metadata", async () => {
+  test("a bulk edit form leaves the object metadata of the selected objects unchanged until it is set", async () => {
     // WHEN
     const component = await render(<NodeForm schema={deviceSchema} isBulkUpdate />);
 
     // THEN
-    await expect.element(component.getByLabelText("Description")).toBeVisible();
-    expect(document.querySelector('[data-testid="object-metadata"]')).toBeNull();
+    await expect
+      .element(component.getByTestId("object-metadata"))
+      .toHaveAccessibleDescription("Device metadata: owners left unchanged");
   });
 
   test("a form disables the object metadata and says why while it cannot save it", async () => {
