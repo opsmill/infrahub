@@ -205,7 +205,7 @@ class QueryResult:
         self._score_relationships()
 
     def _score_relationships(self) -> None:
-        """Score the relationships of the row, which rank the rows that describe the same element.
+        """Score the relationships of the row, which rank the rows that describe the same element, and flag a deleted one.
 
         The branch score adds up the branch levels, so a row from a deeper branch ranks higher. The time score adds 2
         for each relationship on a branch that has no end time and 1 for one that has, so a current row ranks higher.
