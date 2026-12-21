@@ -22,7 +22,7 @@ import { isFieldFiltered } from "@/entities/nodes/filters/domain/rules/is-field-
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import { isFilterableField } from "@/entities/nodes/object/domain/rules/is-filterable-field";
 import { FieldFilterForm } from "@/entities/nodes/object/ui/filters/field-filter-form";
-import type { FilterConditionSelectProps } from "@/entities/nodes/object/ui/filters/filter-condition-select";
+import type { SupportedFilterConditions } from "@/entities/nodes/object/ui/filters/filter-condition-select";
 import { mapFieldToDefinition } from "@/entities/nodes/object/ui/filters/get-filter-definitions";
 import { TableColumnHeaderSimple } from "@/entities/nodes/object/ui/object-table/cells/table-column-header-simple";
 import {
@@ -61,7 +61,7 @@ export interface TableColumnHeaderProps {
   isDisabled?: boolean;
   className?: string;
   role?: React.AriaRole;
-  filterConditions?: FilterConditionSelectProps["filterConditions"];
+  filterConditions?: SupportedFilterConditions;
   /** The request matches the whole value of an attribute, so its filter condition reads "is". */
   isExactMatch?: boolean;
   /** For a table whose columns do not come from `schema`, which then cannot hide them itself. */
@@ -135,7 +135,7 @@ interface SortableAttributeColumnHeaderProps {
   attributeSchema: AttributeSchema;
   className?: string;
   role?: React.AriaRole;
-  filterConditions?: FilterConditionSelectProps["filterConditions"];
+  filterConditions?: SupportedFilterConditions;
   isExactMatch?: boolean;
 }
 
@@ -194,7 +194,7 @@ interface SortableRelationshipColumnHeaderProps {
   relationshipSchema: RelationshipSchema;
   className?: string;
   role?: React.AriaRole;
-  filterConditions?: FilterConditionSelectProps["filterConditions"];
+  filterConditions?: SupportedFilterConditions;
 }
 
 function SortableRelationshipColumnHeader({
@@ -283,7 +283,7 @@ interface ColumnHeaderMenuProps {
   className?: string;
   role?: React.AriaRole;
   /** Narrows the conditions the filter entry offers, for a caller whose request cannot honour them all. */
-  filterConditions?: FilterConditionSelectProps["filterConditions"];
+  filterConditions?: SupportedFilterConditions;
   isExactMatch?: boolean;
   onHideColumn?: () => void;
   activeSort?: Sort | null;

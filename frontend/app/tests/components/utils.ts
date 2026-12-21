@@ -17,3 +17,34 @@ export function visibleOpacity(element: Element | null) {
   }
   return opacity;
 }
+
+type UrlFilter = { name: string; value: unknown };
+
+/** Puts the filters in the URL, as a list page holds them, before the component renders. */
+export function seedFilters(filters: UrlFilter[], filterKey = "filters") {
+  window.history.replaceState(
+    null,
+    "",
+    `/?${filterKey}=${encodeURIComponent(JSON.stringify(filters))}`
+  );
+}
+
+export function getAppliedFilters(filterKey = "filters"): UrlFilter[] {
+  const raw = new URLSearchParams(window.location.search).get(filterKey);
+
+  return raw ? JSON.parse(raw) : [];
+}
+
+export function clearUrlSearch() {
+  window.history.replaceState(null, "", window.location.pathname);
+}
+
+const URL_WRITE_DELAY_MS = 150;
+
+/**
+ * For a test that expects the URL to stay as it is: the filters are written to the URL after the
+ * click that applies them returns, so an assertion made at once passes before the write.
+ */
+export async function waitForUrlWrite() {
+  await new Promise((resolve) => setTimeout(resolve, URL_WRITE_DELAY_MS));
+}

@@ -13,10 +13,17 @@ import {
   SHOW_AVAILABLE_IP,
 } from "@/entities/ipam/ip-availability/domain/model/ip-availability-filter";
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
+import { parseFilterName } from "@/entities/nodes/filters/domain/rules/filter-name";
+import { parseFilterNode } from "@/entities/nodes/filters/domain/rules/parse-filter-node";
+import { getCurrentFilterCondition } from "@/entities/nodes/filters/ui/get-current-filter-condition";
 import type { FilterDefinition } from "@/entities/nodes/object/domain/model/filter-definition";
 import { getFilterDefinitionLabel } from "@/entities/nodes/object/domain/rules/filter-definition";
 import { FieldFilterForm } from "@/entities/nodes/object/ui/filters/field-filter-form";
-import type { FilterConditionSelectProps } from "@/entities/nodes/object/ui/filters/filter-condition-select";
+import {
+  type FilterCondition,
+  LINEAGE_FILTER_CONDITIONS,
+  type SupportedFilterConditions,
+} from "@/entities/nodes/object/ui/filters/filter-condition-select";
 import { FilterResetButton } from "@/entities/nodes/object/ui/filters/filter-reset-button";
 import { FilterTag } from "@/entities/nodes/object/ui/filters/filter-tag";
 import {
@@ -56,8 +63,14 @@ export interface ActiveFilterTagsProps extends Omit<TagGroupProps, "children"> {
   setFilters: (filters: Filter[]) => void;
   filterDefinitions: Record<string, FilterDefinition>;
   /** Narrows the conditions the edit form offers, for a caller whose request cannot honour them all. */
-  filterConditions?: FilterConditionSelectProps["filterConditions"];
+  filterConditions?: SupportedFilterConditions;
   additionalTags?: React.ReactNode;
+}
+
+interface EditingFilter {
+  name: string;
+  definition: FilterDefinition;
+  condition: FilterCondition | undefined;
 }
 
 export function ActiveFilterTags({
@@ -69,7 +82,7 @@ export function ActiveFilterTags({
   className,
   ...props
 }: ActiveFilterTagsProps) {
-  const [editingFilter, setEditingFilter] = useState<FilterDefinition | null>(null);
+  const [editingFilter, setEditingFilter] = useState<EditingFilter | null>(null);
   const tagElements = useRef(new Map<string, Element>());
   const editTriggerRef = useRef<Element | null>(null);
 
@@ -108,9 +121,6 @@ export function ActiveFilterTags({
       return;
     }
 
-    const parts = filterName.split("__");
-    const fieldName = parts.slice(0, -1).join("__");
-
     switch (filterName) {
       case HIDE_INTERNAL_GROUPS_ID: {
         setFilters([HIDE_INTERNAL_GROUPS_FILTER, ...filters]);
@@ -130,11 +140,16 @@ export function ActiveFilterTags({
       }
     }
 
-    const definition = filterDefinitions[fieldName];
+    const fieldName = parseFilterName(filterName)?.fieldName;
+    const definition = fieldName ? filterDefinitions[fieldName] : undefined;
 
     if (definition) {
       editTriggerRef.current = tagElements.current.get(filterName) ?? null;
-      setEditingFilter(definition);
+      setEditingFilter({
+        name: filterName,
+        definition,
+        condition: getCurrentFilterCondition(filters.find((f) => f.name === filterName)),
+      });
       return;
     }
     return;
@@ -164,14 +179,8 @@ export function ActiveFilterTags({
             {additionalTags}
 
             {filters.map((filter) => {
-              const parts = filter.name.split("__");
-              const fieldKey = parts.at(-1);
-              if (!fieldKey || parts.length < 2) {
-                return null;
-              }
-
-              const fieldName = parts.slice(0, -1).join("__");
-              const definition = filterDefinitions[fieldName];
+              const fieldName = parseFilterName(filter.name)?.fieldName;
+              const definition = fieldName ? filterDefinitions[fieldName] : undefined;
 
               if (!definition) {
                 return null;
@@ -181,7 +190,6 @@ export function ActiveFilterTags({
                 <EditableFilterTag
                   key={filter.name}
                   filter={filter}
-                  fieldKey={fieldKey}
                   filterDefinition={definition}
                   ref={(el: HTMLDivElement | null) => {
                     if (el) tagElements.current.set(filter.name, el);
@@ -205,8 +213,10 @@ export function ActiveFilterTags({
           placement="bottom start"
         >
           <FieldFilterForm
-            definition={editingFilter}
+            key={editingFilter.name}
+            definition={editingFilter.definition}
             filterConditions={filterConditions}
+            initialCondition={editingFilter.condition}
             onSuccess={() => setEditingFilter(null)}
           />
         </Popover>
@@ -218,18 +228,12 @@ export function ActiveFilterTags({
 interface EditableFilterTagProps {
   ref?: React.Ref<HTMLDivElement>;
   filter: Filter;
-  fieldKey: string;
   filterDefinition: FilterDefinition;
 }
 
-function EditableFilterTag({ ref, filter, fieldKey, filterDefinition }: EditableFilterTagProps) {
+function EditableFilterTag({ ref, filter, filterDefinition }: EditableFilterTagProps) {
   const { formatDate } = useFormatDate();
-  const display = getFilterTagDisplay({
-    filter,
-    fieldKey,
-    filterDefinition,
-    formatDate,
-  });
+  const display = getFilterTagDisplay({ filter, filterDefinition, formatDate });
 
   if (!display) return null;
 
@@ -242,18 +246,33 @@ type FilterTagDisplay = { label: React.ReactNode; condition: string; value: Reac
 
 export function getFilterTagDisplay({
   filter,
-  fieldKey,
   filterDefinition,
   formatDate,
 }: {
   filter: Filter;
-  fieldKey: string;
   filterDefinition: FilterDefinition;
   formatDate: UseFormatDateResult["formatDate"];
 }): FilterTagDisplay | null {
+  const parsedName = parseFilterName(filter.name);
+  if (!parsedName) return null;
+
+  const { operator: fieldKey, lineageKey } = parsedName;
   const name = getFilterDefinitionLabel(filterDefinition);
   const isRelationship =
     filterDefinition.type === "relationship" || filterDefinition.type === "metadata-user";
+
+  if (lineageKey) {
+    if (filterDefinition.type !== "attribute" || !filterDefinition.hasLineageFilters) return null;
+
+    const node = parseFilterNode(filter.value);
+    if (!node) return null;
+
+    return {
+      label: name,
+      condition: LINEAGE_FILTER_CONDITIONS[lineageKey],
+      value: node.display_label,
+    };
+  }
 
   if (fieldKey === "value" || fieldKey === "values") {
     if (filterDefinition.type === "permission-decision") {
@@ -288,7 +307,8 @@ export function getFilterTagDisplay({
   }
 
   if (fieldKey === "ids") {
-    if (!isRelationship) return null;
+    const isLineage = filterDefinition.type === "metadata-lineage";
+    if (!isRelationship && !isLineage) return null;
     if (!Array.isArray(filter.value)) return null;
 
     const value = filter.value
@@ -305,7 +325,7 @@ export function getFilterTagDisplay({
       })
       .join(", ");
 
-    return { label: name, condition: "is any of", value };
+    return { label: name, condition: isLineage ? "is" : "is any of", value };
   }
 
   if (fieldKey === "isnull") {

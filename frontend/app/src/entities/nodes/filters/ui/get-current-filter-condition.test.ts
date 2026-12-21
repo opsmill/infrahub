@@ -93,4 +93,43 @@ describe("getCurrentFilterCondition", () => {
     // THEN
     expect(result).toBeUndefined();
   });
+
+  it.each([
+    { name: "field__owner__id", expected: FILTER_CONDITION.OWNER_IS },
+    { name: "field__source__id", expected: FILTER_CONDITION.SOURCE_IS },
+  ])("returns '$expected' for $name", ({ name, expected }) => {
+    // GIVEN
+    const filter: Filter = { name, value: { id: "group-1", display_label: "Network team" } };
+
+    // WHEN
+    const result = getCurrentFilterCondition(filter);
+
+    // THEN
+    expect(result).toEqual(expected);
+  });
+
+  it("returns CONTAINS for the value filter of a field named owner", () => {
+    // GIVEN
+    const filter: Filter = { name: "owner__value", value: "network" };
+
+    // WHEN
+    const result = getCurrentFilterCondition(filter);
+
+    // THEN
+    expect(result).toEqual(FILTER_CONDITION.CONTAINS);
+  });
+
+  it("returns IS_ANY_OF for the filter on the owners of a node", () => {
+    // GIVEN
+    const filter: Filter = {
+      name: "node_metadata__owners__ids",
+      value: [{ id: "group-1", display_label: "Network team" }],
+    };
+
+    // WHEN
+    const result = getCurrentFilterCondition(filter);
+
+    // THEN
+    expect(result).toEqual(FILTER_CONDITION.IS_ANY_OF);
+  });
 });

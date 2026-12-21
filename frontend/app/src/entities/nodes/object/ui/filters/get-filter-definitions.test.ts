@@ -9,7 +9,7 @@ import {
   generateNodeSchema,
   generateRelationshipSchema,
 } from "../../../../../../tests/fake/schema";
-import { getFilterDefinitions } from "./get-filter-definitions";
+import { getFilterDefinitions, mapFieldToDefinition } from "./get-filter-definitions";
 
 describe("getFilterDefinitions", () => {
   it("appends metadata filters after table-specific fields", () => {
@@ -42,6 +42,8 @@ describe("getFilterDefinitions", () => {
       "node_metadata__updated_at",
       "node_metadata__created_by",
       "node_metadata__updated_by",
+      "node_metadata__owners",
+      "node_metadata__sources",
     ]);
   });
 
@@ -91,6 +93,8 @@ describe("getFilterDefinitions", () => {
       "node_metadata__updated_at",
       "node_metadata__created_by",
       "node_metadata__updated_by",
+      "node_metadata__owners",
+      "node_metadata__sources",
     ]);
   });
 
@@ -137,6 +141,65 @@ describe("getFilterDefinitions", () => {
       "node_metadata__updated_at",
       "node_metadata__created_by",
       "node_metadata__updated_by",
+      "node_metadata__owners",
+      "node_metadata__sources",
     ]);
+  });
+});
+
+describe("mapFieldToDefinition", () => {
+  it("gives an attribute of a kind the owner and source filters", () => {
+    // GIVEN
+    const attribute = generateAttributeSchema({ name: "name" });
+
+    // WHEN
+    const result = mapFieldToDefinition("TestDevice", attribute);
+
+    // THEN
+    expect(result).toEqual({
+      type: "attribute",
+      schema: attribute,
+      isExactMatch: undefined,
+      hasLineageFilters: true,
+    });
+  });
+
+  it("gives no owner and source filters to a column of a table that has no kind", () => {
+    // GIVEN
+    const column = generateAttributeSchema({ name: "name" });
+
+    // WHEN
+    const result = mapFieldToDefinition(undefined, column, true);
+
+    // THEN
+    expect(result).toEqual({
+      type: "attribute",
+      schema: column,
+      isExactMatch: true,
+      hasLineageFilters: false,
+    });
+  });
+
+  it("gives no owner and source filters to a relationship", () => {
+    // GIVEN
+    const relationship = generateRelationshipSchema({ name: "site" });
+
+    // WHEN
+    const result = mapFieldToDefinition("TestDevice", relationship);
+
+    // THEN
+    expect(result).toEqual({ type: "relationship", schema: relationship });
+  });
+
+  it("gives no owner and source filters to the decision of a permission", () => {
+    // GIVEN
+    const decision = generateAttributeSchema({ name: "decision", kind: "Dropdown" });
+
+    // WHEN
+    const result = mapFieldToDefinition(OBJECT_PERMISSION_OBJECT, decision);
+
+    // THEN
+    expect(result).toMatchObject({ type: "permission-decision", schema: decision });
+    expect(result).not.toHaveProperty("hasLineageFilters");
   });
 });

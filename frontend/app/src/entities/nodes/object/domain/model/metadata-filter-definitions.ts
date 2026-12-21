@@ -1,6 +1,7 @@
 import type {
   FilterDefinition,
   MetadataDateFilterDefinition,
+  MetadataLineageFilterDefinition,
   MetadataUserFilterDefinition,
 } from "@/entities/nodes/object/domain/model/filter-definition";
 
@@ -30,9 +31,25 @@ export const METADATA_UPDATED_BY: MetadataUserFilterDefinition = {
   peer: "CoreAccount",
 };
 
+export const METADATA_OWNERS: MetadataLineageFilterDefinition = {
+  type: "metadata-lineage",
+  name: "node_metadata__owners",
+  label: "Owners",
+  lineageKey: "owner",
+};
+
+export const METADATA_SOURCES: MetadataLineageFilterDefinition = {
+  type: "metadata-lineage",
+  name: "node_metadata__sources",
+  label: "Sources",
+  lineageKey: "source",
+};
+
 export const ALL_METADATA_FILTERS: FilterDefinition[] = [
   METADATA_CREATED_AT,
   METADATA_UPDATED_AT,
   METADATA_CREATED_BY,
   METADATA_UPDATED_BY,
+  METADATA_OWNERS,
+  METADATA_SOURCES,
 ];
