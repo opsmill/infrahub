@@ -21,7 +21,7 @@ from infrahub.core.ownership.models import (
 )
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.permissions.change_check.community import ChangeCheckCommunity
-from infrahub.permissions.change_check.models import ChangeSet, Refusal
+from infrahub.permissions.change_check.models import Refusal
 from infrahub.workers.dependencies import build_change_check
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.ownership import add_node, create_groups
@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
+    from infrahub.permissions.change_check.models import ChangeSet
     from infrahub.permissions.manager import PermissionManager
 
 ROUTER = "TestRouter"
