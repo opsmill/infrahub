@@ -1,0 +1,45 @@
+schema/schema.graphql
+  s_6cc574ce4b090e::t_af880da0ee4818 9406,9529
+backend/infrahub/graphql/loaders/schema_change.py
+  s_64fa10795cde2f::t_badd2c2e16c1e9 90,98,103,186,194,199,307-309,355
+backend/infrahub/graphql/resolvers/schema_change.py
+  s_64fa10795cde2f::t_3589f8b2a1c963 737,789-791,851-854
+backend/infrahub/graphql/types/schema_change.py
+  s_597ea941fee117::t_6e9c55ab071940 732,912-913
+backend/tests/component/graphql/queries/test_schema_change_before_merge_result.py
+  s_597ea941fee117::t_5a42228251dead 505-573
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_64fa10795cde2f::t_a8c737a65ccc78 18285,18309,18316,18377
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cd46d28264df229624136a7cf8da13a9adb7ca91",
+  "prompts": {},
+  "sessions": {
+    "s_597ea941fee117": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28c5b-1fbc-7101-9aa8-0ee3f1e168aa",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_64fa10795cde2f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28c59-c07c-7672-9b84-ab1798c0c1bc",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_6cc574ce4b090e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e925d07-4829-424e-adf5-393dbd868728",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

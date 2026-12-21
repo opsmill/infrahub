@@ -1,0 +1,19 @@
+dev/knowledge/backend/schema-change-staging.md
+  s_a304fc459f08c8::t_9d45c53d4bcba7 160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7f40f66ede47f2253a3be7ebd088def3b5cf1c89",
+  "prompts": {},
+  "sessions": {
+    "s_a304fc459f08c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29145-9eb3-7631-b8ac-cb2fe1665267",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

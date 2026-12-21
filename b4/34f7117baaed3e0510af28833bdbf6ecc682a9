@@ -1,0 +1,53 @@
+backend/tests/component/core/merge/helpers.py
+  s_3faa8049e4532d::t_d8135e6bc63b9b 4-5,33,35,39-43,45-46,51,59-66,68,92-93,95-99,234-241,251-258,264-272,274-277,289-290,292-404,448,468,475-492
+backend/tests/component/core/merge/test_before_merge_result.py
+  s_3faa8049e4532d::t_77c41d4ed6a46c 1-418
+backend/tests/component/core/merge/test_merge_final_check.py
+  s_3faa8049e4532d::t_4466e755fabe53 12,14,19,73-74,127,180-202,246,253
+backend/tests/component/core/merge/test_merge_holds_the_graph_lock.py
+  s_3faa8049e4532d::t_2278f4e0e963a2 7,18,24-30,40-44,53,57-69,158-163,166,180
+backend/tests/component/core/merge/test_merge_migration_scope.py
+  s_3faa8049e4532d::t_4b0da74230a196 12-13,15-16,24,38,67-87,89,104,138-139,153,161-166,174-178,182-186,190-194,205-207,209-211,226,234-250,278,311-312,321,335-409
+backend/tests/component/core/merge/test_merge_of_a_kind_that_inherits_a_human_friendly_id.py
+  s_3faa8049e4532d::t_f0463c38adc328 32,54
+backend/tests/component/core/merge/test_merge_of_a_unique_value_on_a_kind_that_the_default_branch_renamed.py
+  s_3faa8049e4532d::t_e7142b73db4c89 53,75
+backend/tests/component/core/merge/test_merge_of_a_unique_value_on_an_attribute_that_the_default_branch_renamed.py
+  s_3faa8049e4532d::t_beefae856eb522 39,70
+backend/tests/component/core/merge/test_merge_of_attributes_that_the_branch_renamed.py
+  s_3faa8049e4532d::t_f405dc501107a9 64,95,137,173,208,241-246
+backend/tests/component/core/merge/test_merge_of_changes_to_nodes_of_a_renamed_kind.py
+  s_3faa8049e4532d::t_822de1d22e1599 426,441,462,475-480,490,504-509,533,577
+backend/tests/component/core/merge/test_merge_of_fields_that_both_branches_change.py
+  s_3faa8049e4532d::t_c6135612c7587f 155-160,309
+backend/tests/component/core/merge/test_merge_of_relationships_of_renamed_kinds.py
+  s_3faa8049e4532d::t_027145556ae158 89,105-110
+backend/tests/component/core/merge/test_merge_of_renames_that_reuse_a_name.py
+  s_3faa8049e4532d::t_ca7588937cc317 76,137,206,241,262
+backend/tests/component/core/merge/test_merge_of_values_changed_on_a_renamed_attribute.py
+  s_3faa8049e4532d::t_7caf8b43f44043 43,94,129
+backend/tests/component/core/merge/test_multi_migration.py
+  s_3faa8049e4532d::t_ac6256bfefe971 74,157
+backend/tests/component/core/merge/test_orchestrator_step_failure.py
+  s_3faa8049e4532d::t_d83c4aa3200dec 133,263
+backend/tests/component/core/merge/test_source_branch_migration.py
+  s_3faa8049e4532d::t_1cadd6a5ae4f03 86,152
+backend/tests/component/core/schema_change/before_merge/test_out_of_date_reader.py
+  s_3faa8049e4532d::t_c0c1b051017dda 1-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b434f7117baaed3e0510af28833bdbf6ecc682a9",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

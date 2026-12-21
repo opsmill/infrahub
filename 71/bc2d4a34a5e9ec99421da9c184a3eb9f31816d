@@ -1,0 +1,63 @@
+backend/infrahub/core/schema_change/before_merge/protocols.py
+  s_e97884ef344558::t_93397b8a0ed6fb 51-53
+backend/infrahub/core/schema_change/before_merge/repository.py
+  s_3faa8049e4532d::t_73919a36d024b6 64-65,77-81,84,107
+backend/infrahub/core/schema_change/before_merge/requester.py
+  s_53c5a14b9db3cf::t_db7783cc5afa89 62-63,70-72,77,79,82-98
+backend/infrahub/core/schema_change/queries/before_merge.py
+  s_e97884ef344558::t_576463c5abb68a 10-16,84,88,90-91,94,104-109,121,123-134,160,162,165,167,170,172,175,181,187-189,193-202,215-217
+backend/tests/component/core/merge/helpers.py
+  s_e97884ef344558::t_a5a4a719ce0434 335-339
+backend/tests/component/core/schema_change/before_merge/test_repository.py
+  s_e97884ef344558::t_ab6e1ff6e093b4 9,49-60,151,160,164,171-173,177,184-192,211,229,245,247-252,260,274,290-322
+backend/tests/component/core/schema_change/before_merge/test_tasks.py
+  s_e97884ef344558::t_173eff80447259 57-60
+backend/tests/integration/proposed_change/test_proposed_change_conflict.py
+  s_e97884ef344558::t_1d24bb4c819426 480-484
+backend/tests/unit/core/schema_change/before_merge/helpers.py
+  s_e97884ef344558::t_edbbdb73b2f8ae 183,188,205-209
+backend/tests/unit/core/schema_change/before_merge/test_requester.py
+  s_3faa8049e4532d::t_c6cbd06ef546f3 148-164
+dev/knowledge/backend/schema-change-merge.md
+  s_d6336d7ccb21b4::t_b5c61c88ca87b6 352-355
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "71bc2d4a34a5e9ec99421da9c184a3eb9f31816d",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_53c5a14b9db3cf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a284a3-cc40-7192-8311-b526898be2a0",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_d6336d7ccb21b4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3c3b4d5-b3f1-4680-9f19-554664b7f8ea",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_e97884ef344558": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849f-35ec-78c0-aaed-1b513d1ef8d5",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

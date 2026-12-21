@@ -1,0 +1,47 @@
+backend/infrahub/core/merge/schema_gate.py
+  s_3faa8049e4532d::t_b85956627c4a1c 25-31,96-99
+backend/infrahub/core/schema_change/before_merge/repository.py
+  s_3faa8049e4532d::t_1d67c54ec841c2 31-35,138-139
+backend/infrahub/core/schema_change/impact/branch_schema_reader.py
+  s_a9b45310cbd496::t_5cb4751e0aa9af 81-83
+backend/infrahub/core/schema_change/merge_application_repository.py
+  s_3faa8049e4532d::t_ed0410ed851c76 20,798-800
+backend/infrahub/core/schema_change/record_serializer.py
+  s_3faa8049e4532d::t_a066ffea4ef07f 50,75-80,271-283
+backend/tests/component/core/merge/test_merge_holds_the_graph_lock.py
+  s_3faa8049e4532d::t_bfc7a4a3a4ec3d 18,57-58
+backend/tests/unit/core/merge/helpers.py
+  s_e97884ef344558::t_31453c9a47253b 20-24,226,256
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "91525b63b1eab893fe552d036fdda066f4cff273",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_a9b45310cbd496": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849f-5299-7441-bd79-03ae585311ac",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_e97884ef344558": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849f-35ec-78c0-aaed-1b513d1ef8d5",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

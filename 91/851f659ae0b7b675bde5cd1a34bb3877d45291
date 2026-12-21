@@ -1,0 +1,25 @@
+backend/infrahub/proposed_change/pipeline.py
+  s_3faa8049e4532d::t_dbbda5c89ab88a 17,30-32
+backend/infrahub/proposed_change/tasks.py
+  s_3faa8049e4532d::t_eb78aa3b64739d 154,389-400,408,1446-1455,1511-1517,1520,1589-1591
+backend/tests/unit/proposed_change/test_pipeline.py
+  s_3faa8049e4532d::t_138f51dd7a57bc 23,45-52,56
+changelog/+merge-constraint-check-error-text.changed.md
+  s_3faa8049e4532d::t_3a45b162724f6d 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "91851f659ae0b7b675bde5cd1a34bb3877d45291",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

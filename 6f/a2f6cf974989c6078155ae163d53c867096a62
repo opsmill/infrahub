@@ -1,0 +1,29 @@
+backend/infrahub/core/migrations/graph/m087_delete_schema_validators.py
+  s_3faa8049e4532d::t_7a17ba8dc1ced7 7,16,18-50,93,108,111
+backend/tests/component/core/migrations/graph/test_087_delete_schema_validators.py
+  s_53c5a14b9db3cf::t_eba1a1599066a2 5-6,8,11-14,28,34,45-60,106-135,142-147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6fa2f6cf974989c6078155ae163d53c867096a62",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_53c5a14b9db3cf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a284a3-cc40-7192-8311-b526898be2a0",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
