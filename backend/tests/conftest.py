@@ -73,6 +73,7 @@ from tests.helpers.constants import (
     INFRAHUB_USE_TEST_CONTAINERS,
     LOCK_WAIT_TIMEOUT_SECONDS,
     NEO4J_IMAGE,
+    NEO4J_MIN_REPLAN_INTERVAL,
     PORT_BOLT_NEO4J,
     PORT_CLIENT_RABBITMQ,
     PORT_HTTP_NEO4J,
@@ -427,6 +428,7 @@ def neo4j(
             "NEO4J_server_memory_heap_initial__size": neo4j_heap_size,
             "NEO4J_server_memory_heap_max__size": neo4j_heap_size,
             "NEO4J_server_memory_pagecache_size": neo4j_pagecache_size,
+            "NEO4J_dbms_cypher_min__replan__interval": NEO4J_MIN_REPLAN_INTERVAL,
         },
     )
 
