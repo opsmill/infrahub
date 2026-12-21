@@ -11,6 +11,8 @@ import {
   RELATIONSHIP_BULK_REMOVE_PREFIX,
 } from "@/shared/components/form/constants";
 import type {
+  FormBulkMetadata,
+  FormBulkMetadataValue,
   FormFieldValue,
   FormMetadataChange,
   FormMetadataValue,
@@ -392,6 +394,65 @@ function getUpdatedValuePayload({ field, fieldData }: GetUpdatedValuePayloadPara
     default:
       return {};
   }
+}
+
+interface GetBulkUpdateObjectPayloadParams extends ObjectPayloadParams {
+  bulkMetadata?: FormBulkMetadata;
+}
+
+export function getBulkUpdateObjectPayload({
+  bulkMetadata,
+  ...params
+}: GetBulkUpdateObjectPayloadParams): ObjectPayload {
+  const valuesPayload = getUpdateObjectPayload(params);
+  if (!bulkMetadata) return valuesPayload;
+
+  const fieldPayloads = Object.entries(bulkMetadata.fields).flatMap(([name, metadata]) => {
+    const fieldName = getMetadataFieldName({ objectSchema: params.objectSchema, name });
+    if (!fieldName) return [];
+
+    return [
+      {
+        fieldName,
+        valuePayload: {},
+        ownMetadataPayload: getBulkMetadataPayload(metadata.own),
+        targetMetadataPayload: getBulkMetadataPayload(metadata.target),
+      },
+    ];
+  });
+
+  return mergePayloads([
+    valuesPayload,
+    composeObjectPayload({
+      objectMetadataPayload: getBulkMetadataPayload(bulkMetadata.object),
+      targetMetadataPayload: bulkMetadata.target && getBulkMetadataPayload(bulkMetadata.target),
+      fieldPayloads,
+    }),
+  ]);
+}
+
+function getBulkMetadataPayload(metadata: FormBulkMetadataValue | undefined): MetadataPayload {
+  if (!metadata) return {};
+
+  const { owners, sources } = metadata;
+  return {
+    ...(owners.operation === "set" && { owners: getOwnersPayload(owners.value) }),
+    ...(sources.operation === "set" && { sources: getMetadataNodesPayload(sources.value) }),
+  };
+}
+
+interface GetMetadataFieldNameParams {
+  objectSchema: ModelSchema;
+  name: string;
+}
+
+function getMetadataFieldName({ objectSchema, name }: GetMetadataFieldNameParams): string | null {
+  const fieldName = getBulkRelationship(name)?.relationshipName ?? name;
+  const isSchemaField = [
+    ...(objectSchema.attributes ?? []),
+    ...(objectSchema.relationships ?? []),
+  ].some((field) => field.name === fieldName);
+  return isSchemaField ? fieldName : null;
 }
 
 interface GetUpdatedMetadataPayloadParams {

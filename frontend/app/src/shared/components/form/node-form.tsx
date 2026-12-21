@@ -1,11 +1,20 @@
 import { toast } from "react-toastify";
 import * as R from "remeda";
 
-import DynamicForm, { type DynamicFormSubmitContext } from "@/shared/components/form/dynamic-form";
+import { UNCHANGED_BULK_METADATA } from "@/shared/components/form/constants";
+import DynamicForm, {
+  type DynamicFormMetadata,
+  type DynamicFormSubmitContext,
+} from "@/shared/components/form/dynamic-form";
 import type { MetadataDisabledReasonOf } from "@/shared/components/form/metadata-disabled-reason";
 import { NodeFormHeader } from "@/shared/components/form/node-form-header";
 import type { ProfileData } from "@/shared/components/form/object-form";
-import type { FormFieldValue, FormObjectMetadata } from "@/shared/components/form/type";
+import type {
+  DynamicFieldProps,
+  FormBulkMetadata,
+  FormFieldValue,
+  FormObjectMetadata,
+} from "@/shared/components/form/type";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
 import { getMetadataDefaultValue } from "@/shared/components/form/utils/getMetadataDefaultValue";
@@ -24,6 +33,7 @@ import type {
   DataLineage,
   TargetLineage,
 } from "@/entities/nodes/object/domain/model/node-metadata";
+import { BulkOwnersWarning } from "@/entities/nodes/object/ui/metadata/bulk-owners-warning";
 import {
   GIVEN_METADATA_CHOICES,
   INHERITED_METADATA_CHOICES,
@@ -90,7 +100,7 @@ export const NodeForm = ({
 
   if (isPending) return <LoadingIndicator className="my-4" />;
 
-  const hasMetadata = !isFilterForm && !isBulkUpdate;
+  const hasMetadata = !isFilterForm;
   const givesMetadata = hasMetadata && isProfileOrTemplateSchema(schema);
   const objectSchema = givesMetadata ? getSchema(schema.name).schema : null;
 
@@ -114,7 +124,7 @@ export const NodeForm = ({
     ? getObjectMetadata({ schema, lineage: currentObjectLineage })
     : undefined;
   const targetMetadata: FormObjectMetadata | undefined = givesMetadata
-    ? getTargetMetadata({ schema, objectSchema, lineage: currentTargetLineage })
+    ? getTargetMetadata({ schema, objectSchema })
     : undefined;
   const [ownFields, givenFields] = R.partition(fields, (field) =>
     isProfileOrTemplateOwnAttribute({ schema, fieldName: field.name })
@@ -165,12 +175,19 @@ export const NodeForm = ({
 
   return (
     <DynamicForm
-      isBulkUpdate={isBulkUpdate}
       metadata={
-        objectMetadata && {
-          startingObjectMetadata: objectMetadata.startingValue,
-          startingTargetMetadata: targetMetadata?.startingValue,
-        }
+        objectMetadata && !isBulkUpdate
+          ? startingMetadata({
+              objectLineage: currentObjectLineage,
+              targetLineage: currentTargetLineage,
+              hasTarget: !!targetMetadata,
+            })
+          : undefined
+      }
+      bulkMetadata={
+        objectMetadata && isBulkUpdate
+          ? unchangedBulkMetadata({ fields, hasTarget: !!targetMetadata })
+          : undefined
       }
       header={
         objectMetadata && {
@@ -180,11 +197,16 @@ export const NodeForm = ({
               ownFields={ownFields}
               objectMetadata={objectMetadata}
               targetMetadata={targetMetadata}
+              isBulkUpdate={!!isBulkUpdate}
             />
           ),
         }
       }
       fields={targetMetadata ? givenFields : fields}
+      footer={
+        objectMetadata &&
+        isBulkUpdate && <BulkOwnersWarning objectMetadata={objectMetadata} fields={fields} />
+      }
       onSubmit={(submittedValues, context) =>
         onSubmit
           ? onSubmit({ submittedValues, ...context, profiles })
@@ -202,10 +224,7 @@ interface GetObjectMetadataParams {
 }
 
 function getObjectMetadata({ schema, lineage }: GetObjectMetadataParams): FormObjectMetadata {
-  const common = {
-    ownership: lineage?.ownership ?? null,
-    startingValue: getMetadataDefaultValue(lineage ?? undefined),
-  };
+  const common = { ownership: lineage?.ownership ?? null };
 
   if (!isProfileOrTemplateSchema(schema)) {
     return {
@@ -229,18 +248,51 @@ function getObjectMetadata({ schema, lineage }: GetObjectMetadataParams): FormOb
 interface GetTargetMetadataParams {
   schema: NodeSchema | ProfileSchema;
   objectSchema: ModelSchema | null;
-  lineage: TargetLineage | null | undefined;
 }
 
-function getTargetMetadata({
-  schema,
-  objectSchema,
-  lineage,
-}: GetTargetMetadataParams): FormObjectMetadata {
+function getTargetMetadata({ schema, objectSchema }: GetTargetMetadataParams): FormObjectMetadata {
   return {
     label: `${objectSchema?.label ?? schema.name} metadata`,
     ownership: null,
     metadataChoices: GIVEN_METADATA_CHOICES,
-    startingValue: getMetadataDefaultValue(lineage?.object),
+  };
+}
+
+interface StartingMetadataParams {
+  objectLineage: DataLineage | null | undefined;
+  targetLineage: TargetLineage | null | undefined;
+  hasTarget: boolean;
+}
+
+function startingMetadata({
+  objectLineage,
+  targetLineage,
+  hasTarget,
+}: StartingMetadataParams): DynamicFormMetadata {
+  return {
+    startingObjectMetadata: getMetadataDefaultValue(objectLineage ?? undefined),
+    startingTargetMetadata: hasTarget ? getMetadataDefaultValue(targetLineage?.object) : undefined,
+  };
+}
+
+interface UnchangedBulkMetadataParams {
+  fields: Array<DynamicFieldProps>;
+  hasTarget: boolean;
+}
+
+function unchangedBulkMetadata({
+  fields,
+  hasTarget,
+}: UnchangedBulkMetadataParams): FormBulkMetadata {
+  return {
+    object: UNCHANGED_BULK_METADATA,
+    ...(hasTarget && { target: UNCHANGED_BULK_METADATA }),
+    fields: Object.fromEntries(
+      fields.flatMap(({ name, metadataSettings }) =>
+        metadataSettings
+          ? [[name, R.mapValues(metadataSettings, () => UNCHANGED_BULK_METADATA)]]
+          : []
+      )
+    ),
   };
 }

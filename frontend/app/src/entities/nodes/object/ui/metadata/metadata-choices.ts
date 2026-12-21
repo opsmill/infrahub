@@ -1,10 +1,14 @@
 import type { MetadataChoices } from "@/shared/components/form/type";
 
+export const LEAVE_UNCHANGED_LABEL = "Leave unchanged";
+export const NO_SOURCE_LABEL = "No source";
+
 export const INHERITED_METADATA_CHOICES: MetadataChoices = {
   owners: {
     labels: { "not-set": "Inherited", "no-owner": "No owner" },
     offered: ["not-set", "no-owner"],
     notSetDescription: "inherited owners",
+    isNotSetInherited: true,
   },
   acceptsProfileSources: true,
 };
@@ -15,6 +19,7 @@ export const GIVEN_METADATA_CHOICES: MetadataChoices = {
     labels: { "not-set": "Same owner as object", "no-owner": "No owner" },
     offered: ["not-set", "no-owner"],
     notSetDescription: "same owner as object",
+    isNotSetInherited: false,
   },
   acceptsProfileSources: false,
 };
@@ -25,6 +30,7 @@ export const NOTHING_TO_INHERIT_METADATA_CHOICES: MetadataChoices = {
     labels: { "not-set": "No owner", "no-owner": "No owner" },
     offered: ["not-set"],
     notSetDescription: "no owner",
+    isNotSetInherited: false,
   },
   acceptsProfileSources: true,
 };
@@ -41,6 +47,7 @@ export const PROFILE_FIELD_METADATA_CHOICES: MetadataChoices = {
     labels: { "not-set": "Same owner as profile", "no-owner": "No owner" },
     offered: ["not-set", "no-owner"],
     notSetDescription: "same owner as profile",
+    isNotSetInherited: true,
   },
   acceptsProfileSources: false,
 };
@@ -50,6 +57,7 @@ export const TEMPLATE_FIELD_METADATA_CHOICES: MetadataChoices = {
     labels: { "not-set": "Same owner as template", "no-owner": "No owner" },
     offered: ["not-set", "no-owner"],
     notSetDescription: "same owner as template",
+    isNotSetInherited: true,
   },
   acceptsProfileSources: false,
 };

@@ -1,15 +1,10 @@
-import type { FormMetadataValue, MetadataChoices } from "@/shared/components/form/type";
+import type React from "react";
 
-import type { Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
-import type { MetadataChanges } from "@/entities/nodes/object/ui/metadata/use-metadata";
+import type { MetadataSummary } from "@/entities/nodes/object/ui/metadata/metadata-summary";
 
-export interface MetadataGroup {
+export interface MetadataGroup extends MetadataSummary {
   id: string;
   labelPrefix?: string;
   isGivenToObjects?: boolean;
-  metadata: FormMetadataValue | undefined;
-  onMetadataChange: (metadata: FormMetadataValue) => void;
-  changes: MetadataChanges;
-  ownership: Ownership | null;
-  metadataChoices: MetadataChoices;
+  inputs: React.ReactNode;
 }

@@ -2,7 +2,11 @@ import { Button } from "@infrahub/ui";
 import type React from "react";
 import type { FieldValues } from "react-hook-form";
 
-import { OBJECT_METADATA_FIELD, TARGET_METADATA_FIELD } from "@/shared/components/form/constants";
+import {
+  BULK_METADATA_FIELD,
+  OBJECT_METADATA_FIELD,
+  TARGET_METADATA_FIELD,
+} from "@/shared/components/form/constants";
 import BooleanField from "@/shared/components/form/fields/boolean.field";
 import ColorField from "@/shared/components/form/fields/color.field";
 import DatetimeField from "@/shared/components/form/fields/datetime.field";
@@ -27,6 +31,7 @@ import {
 } from "@/shared/components/form/metadata-disabled-reason";
 import type {
   DynamicFieldProps,
+  FormBulkMetadata,
   FormFieldValue,
   FormMetadataChange,
   FormMetadataValue,
@@ -41,6 +46,7 @@ import {
 } from "@/shared/components/ui/form";
 import { classNames, warnUnexpectedType } from "@/shared/utils/common";
 
+import { BulkFieldMetadataSettings } from "@/entities/nodes/object/ui/metadata/bulk-metadata-settings";
 import { FieldMetadataSettings } from "@/entities/nodes/object/ui/metadata/field-metadata-settings";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import { isHierarchicalSchema } from "@/entities/schema/domain/rules/is-hierarchical-schema";
@@ -49,6 +55,7 @@ import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 export interface DynamicFormSubmitContext extends FormSubmitContext {
   objectMetadata?: FormMetadataChange;
   targetMetadata?: FormMetadataChange;
+  bulkMetadata?: FormBulkMetadata;
 }
 
 export interface DynamicFormMetadata {
@@ -62,11 +69,12 @@ export interface DynamicFormHeader {
 }
 
 export interface DynamicFormProps extends Omit<FormProps, "onSubmit"> {
-  isBulkUpdate?: boolean;
   metadata?: DynamicFormMetadata;
+  bulkMetadata?: FormBulkMetadata;
   metadataDisabledReason?: MetadataDisabledReasonOf;
   header?: DynamicFormHeader;
   fields: Array<DynamicFieldProps>;
+  footer?: React.ReactNode;
   submitLabel?: string;
   onSubmit?: (
     submittedValues: Record<string, FormFieldValue>,
@@ -79,10 +87,11 @@ const DynamicForm = ({
   fields,
   onCancel,
   submitLabel,
-  isBulkUpdate,
   metadata,
+  bulkMetadata,
   metadataDisabledReason,
   header,
+  footer,
   onSubmit,
   ref,
   ...props
@@ -96,6 +105,7 @@ const DynamicForm = ({
     ...(metadata?.startingTargetMetadata && {
       [TARGET_METADATA_FIELD]: metadata.startingTargetMetadata,
     }),
+    ...(bulkMetadata && { [BULK_METADATA_FIELD]: bulkMetadata }),
     ...fieldDefaultValues,
   };
 
@@ -103,18 +113,20 @@ const DynamicForm = ({
     <Form
       ref={ref}
       {...props}
-      className={classNames(metadata && "space-y-8", props.className)}
+      className={classNames((metadata || bulkMetadata) && "space-y-8", props.className)}
       onCancel={onCancel}
       defaultValues={formDefaultValues}
       onSubmit={(values, { initialValues }) => {
         const {
           [OBJECT_METADATA_FIELD]: submittedObjectMetadata,
           [TARGET_METADATA_FIELD]: submittedTargetMetadata,
+          [BULK_METADATA_FIELD]: submittedBulkMetadata,
           ...submittedValues
         } = values;
         const {
           [OBJECT_METADATA_FIELD]: initialObjectMetadata,
           [TARGET_METADATA_FIELD]: initialTargetMetadata,
+          [BULK_METADATA_FIELD]: _initialBulkMetadata,
           ...initialFieldValues
         } = initialValues ?? {};
         return onSubmit?.(submittedValues, {
@@ -133,6 +145,7 @@ const DynamicForm = ({
                 submitted: submittedTargetMetadata,
               },
             }),
+          ...(submittedBulkMetadata && { bulkMetadata: submittedBulkMetadata }),
         });
       }}
     >
@@ -140,10 +153,16 @@ const DynamicForm = ({
         <MetadataDisabledReasonProvider reasonOf={metadataDisabledReason}>
           {header?.content}
           {fields.map((field) => (
-            <DynamicFormField key={`${field.type}_${field.name}`} field={field} />
+            <DynamicFormField
+              key={`${field.type}_${field.name}`}
+              field={field}
+              isBulkMetadata={!!bulkMetadata}
+            />
           ))}
         </MetadataDisabledReasonProvider>
       </FormFieldLabelEndProvider>
+
+      {footer}
 
       <FormActions>
         {onCancel && (
@@ -160,14 +179,27 @@ const DynamicForm = ({
 
 interface DynamicFormFieldProps {
   field: DynamicFieldProps;
+  isBulkMetadata: boolean;
 }
 
-function DynamicFormField({ field }: DynamicFormFieldProps) {
+function DynamicFormField({ field, isBulkMetadata }: DynamicFormFieldProps) {
   const disabledReason = useMetadataDisabledReason();
   const { metadataSettings, ...fieldProps } = field;
 
   if (!metadataSettings || field.disabled) {
     return <DynamicField {...fieldProps} />;
+  }
+
+  if (isBulkMetadata) {
+    return (
+      <BulkFieldMetadataSettings
+        fieldName={field.name}
+        fieldLabel={field.label ?? field.name}
+        settings={metadataSettings}
+      >
+        <DynamicField {...fieldProps} />
+      </BulkFieldMetadataSettings>
+    );
   }
 
   return (

@@ -1,9 +1,15 @@
 import { Col, Row } from "@/shared/components/container";
-import { OBJECT_METADATA_FIELD, TARGET_METADATA_FIELD } from "@/shared/components/form/constants";
+import {
+  BULK_OBJECT_METADATA_FIELD,
+  BULK_TARGET_METADATA_FIELD,
+  OBJECT_METADATA_FIELD,
+  TARGET_METADATA_FIELD,
+} from "@/shared/components/form/constants";
 import { DynamicField } from "@/shared/components/form/dynamic-form";
 import { useMetadataDisabledReason } from "@/shared/components/form/metadata-disabled-reason";
 import type { DynamicFieldProps, FormObjectMetadata } from "@/shared/components/form/type";
 
+import { BulkObjectMetadataSettings } from "@/entities/nodes/object/ui/metadata/bulk-metadata-settings";
 import { ObjectMetadataSettings } from "@/entities/nodes/object/ui/metadata/object-metadata-settings";
 import {
   PROFILE_NAME_ATTRIBUTE,
@@ -17,16 +23,18 @@ interface NodeFormHeaderProps {
   ownFields: Array<DynamicFieldProps>;
   objectMetadata: FormObjectMetadata;
   targetMetadata: FormObjectMetadata | undefined;
+  isBulkUpdate: boolean;
 }
 
-export function NodeFormHeader({ ownFields, objectMetadata, targetMetadata }: NodeFormHeaderProps) {
+export function NodeFormHeader({
+  ownFields,
+  objectMetadata,
+  targetMetadata,
+  isBulkUpdate,
+}: NodeFormHeaderProps) {
   if (!targetMetadata) {
     return (
-      <ObjectMetadataRow
-        name={OBJECT_METADATA_FIELD}
-        testId="object-metadata"
-        metadata={objectMetadata}
-      />
+      <ObjectMetadataRow part="object" metadata={objectMetadata} isBulkUpdate={isBulkUpdate} />
     );
   }
 
@@ -35,6 +43,7 @@ export function NodeFormHeader({ ownFields, objectMetadata, targetMetadata }: No
       ownFields={ownFields}
       objectMetadata={objectMetadata}
       targetMetadata={targetMetadata}
+      isBulkUpdate={isBulkUpdate}
     />
   );
 }
@@ -43,12 +52,14 @@ interface ProfileOrTemplateHeaderProps {
   ownFields: Array<DynamicFieldProps>;
   objectMetadata: FormObjectMetadata;
   targetMetadata: FormObjectMetadata;
+  isBulkUpdate: boolean;
 }
 
 function ProfileOrTemplateHeader({
   ownFields,
   objectMetadata,
   targetMetadata,
+  isBulkUpdate,
 }: ProfileOrTemplateHeaderProps) {
   const nameField = ownFields.find(({ name }) =>
     [PROFILE_NAME_ATTRIBUTE, TEMPLATE_NAME_ATTRIBUTE].includes(name)
@@ -70,34 +81,44 @@ function ProfileOrTemplateHeader({
             </div>
           )}
         </Row>
-        <ObjectMetadataRow
-          name={OBJECT_METADATA_FIELD}
-          testId="object-metadata"
-          metadata={objectMetadata}
-        />
+        <ObjectMetadataRow part="object" metadata={objectMetadata} isBulkUpdate={isBulkUpdate} />
       </Col>
-      <ObjectMetadataRow
-        name={TARGET_METADATA_FIELD}
-        testId="target-metadata"
-        metadata={targetMetadata}
-      />
+      <ObjectMetadataRow part="target" metadata={targetMetadata} isBulkUpdate={isBulkUpdate} />
     </>
   );
 }
 
+type ObjectMetadataPart = "object" | "target";
+
+const METADATA_ROW_TEST_IDS: Record<ObjectMetadataPart, string> = {
+  object: "object-metadata",
+  target: "target-metadata",
+};
+
 interface ObjectMetadataRowProps {
-  name: string;
-  testId: string;
+  part: ObjectMetadataPart;
   metadata: FormObjectMetadata;
+  isBulkUpdate: boolean;
 }
 
-function ObjectMetadataRow({ name, testId, metadata }: ObjectMetadataRowProps) {
+function ObjectMetadataRow({ part, metadata, isBulkUpdate }: ObjectMetadataRowProps) {
   const disabledReason = useMetadataDisabledReason();
+
+  if (isBulkUpdate) {
+    return (
+      <BulkObjectMetadataSettings
+        name={part === "object" ? BULK_OBJECT_METADATA_FIELD : BULK_TARGET_METADATA_FIELD}
+        testId={METADATA_ROW_TEST_IDS[part]}
+        label={metadata.label}
+        metadataChoices={metadata.metadataChoices}
+      />
+    );
+  }
 
   return (
     <ObjectMetadataSettings
-      name={name}
-      testId={testId}
+      name={part === "object" ? OBJECT_METADATA_FIELD : TARGET_METADATA_FIELD}
+      testId={METADATA_ROW_TEST_IDS[part]}
       label={metadata.label}
       ownership={metadata.ownership}
       metadataChoices={metadata.metadataChoices}

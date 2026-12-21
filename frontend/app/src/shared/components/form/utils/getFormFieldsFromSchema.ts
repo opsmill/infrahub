@@ -143,21 +143,54 @@ export const getFormFieldsFromSchema = ({
 
   if (!withMetadata) return fields;
 
-  return fields.map((field) =>
-    withFieldMetadata({
+  return fields.map((field) => {
+    const metadataFieldName = metadataFieldNameOf(field);
+    if (!metadataFieldName) return field;
+
+    return withFieldMetadata({
       field,
-      groups: getFieldMetadataGroups({ schema, fieldName: field.name, initialObject, target }),
-    })
-  );
+      groups: getFieldMetadataGroups({
+        schema,
+        fieldName: metadataFieldName,
+        initialObject,
+        target,
+      }),
+      isBulkUpdate: !!isBulkUpdate,
+    });
+  });
 };
+
+function metadataFieldNameOf(field: DynamicFieldProps): string | null {
+  switch (field.type) {
+    case "relationship-add":
+      return field.relationship.name;
+    case "relationship-remove":
+      return null;
+    default:
+      return field.name;
+  }
+}
 
 interface WithFieldMetadataParams {
   field: DynamicFieldProps;
   groups: FieldMetadataGroups;
+  isBulkUpdate: boolean;
 }
 
-function withFieldMetadata({ field, groups }: WithFieldMetadataParams): DynamicFieldProps {
+function withFieldMetadata({
+  field,
+  groups,
+  isBulkUpdate,
+}: WithFieldMetadataParams): DynamicFieldProps {
   if (R.isEmpty(groups)) return field;
+
+  const metadataSettings = R.mapValues(groups, ({ labelPrefix, lineage, metadataChoices }) => ({
+    ...(labelPrefix && { labelPrefix }),
+    ownership: lineage?.ownership ?? null,
+    metadataChoices,
+  }));
+
+  if (isBulkUpdate) return { ...field, metadataSettings };
 
   return {
     ...field,
@@ -165,10 +198,6 @@ function withFieldMetadata({ field, groups }: WithFieldMetadataParams): DynamicF
       ...(field.defaultValue ?? DEFAULT_FORM_FIELD_VALUE),
       metadata: R.mapValues(groups, ({ lineage }) => getMetadataDefaultValue(lineage)),
     },
-    metadataSettings: R.mapValues(groups, ({ labelPrefix, lineage, metadataChoices }) => ({
-      ...(labelPrefix && { labelPrefix }),
-      ownership: lineage?.ownership ?? null,
-      metadataChoices,
-    })),
+    metadataSettings,
   } as DynamicFieldProps;
 }
