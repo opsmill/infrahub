@@ -277,8 +277,9 @@ errors.
   `builtin_template`. Infrahub stores only the
   containers a node declares and rebuilds the inherited ones on load.
 - **FR-013**: The schema load endpoint and the SDK offline validation MUST accept both properties.
-  The SDK formatter MUST place them in a fixed position, and the SDK export MUST leave out
-  inherited containers.
+  The SDK formatter MUST place them in a fixed position, and the schema export (`GET /api/schema/export`,
+  which `infrahubctl schema export` calls) MUST leave out the containers a node inherits and the `state` of
+  each container.
 - **FR-014**: The GraphQL schema and queries MUST NOT change.
 
 ### Detail view

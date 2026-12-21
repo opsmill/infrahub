@@ -12,6 +12,7 @@ from infrahub_sdk.schema.generated.write import (
     ComputedAttributeJinja2Write,
     ComputedAttributeTransformPythonWrite,
     ComputedAttributeUserWrite,
+    ContainerSchemaWrite,
     DropdownChoiceWrite,
     ElementMigrateEntryWrite,
     GenericAttributeWrite,
@@ -35,6 +36,7 @@ from pydantic import BaseModel
 from tests.helpers.schema.export_variations import (
     ATTRIBUTE_SETTINGS,
     BRANCH_OVERRIDE,
+    CONTAINERS,
     DEPRECATED_DISPLAY_FIELDS,
     DEPRECATED_VALIDATION_FIELDS,
     DERIVED_FROM_UNIQUE_ATTRIBUTE,
@@ -90,6 +92,7 @@ TEXT_ATTRIBUTE_COVERAGE: dict[str, Coverage] = {
     "display": CoveredBy(variation=ATTRIBUTE_SETTINGS),
     "parameters": CoveredBy(variation=ATTRIBUTE_SETTINGS),
     "migrate": CoveredBy(variation=MIGRATE_ENTRIES),
+    "container": CoveredBy(variation=CONTAINERS),
 }
 
 
@@ -120,6 +123,7 @@ NODE_AND_GENERIC_COVERAGE: dict[str, Coverage] = {
     "attributes": CoveredBy(variation=ATTRIBUTE_SETTINGS),
     "relationships": CoveredBy(variation=RELATIONSHIP_SETTINGS),
     "migrate": CoveredBy(variation=MIGRATE_ENTRIES),
+    "containers": CoveredBy(variation=CONTAINERS),
 }
 
 FIELD_COVERAGE: dict[type[BaseModel], dict[str, Coverage]] = {
@@ -192,6 +196,7 @@ FIELD_COVERAGE: dict[type[BaseModel], dict[str, Coverage]] = {
         "deprecation": CoveredBy(variation=RELATIONSHIP_SETTINGS),
         "display": CoveredBy(variation=RELATIONSHIP_SETTINGS),
         "migrate": CoveredBy(variation=MIGRATE_ENTRIES),
+        "container": CoveredBy(variation=CONTAINERS),
     },
     AttributeParametersWrite: {},
     TextAttributeParametersWrite: {
@@ -228,6 +233,15 @@ FIELD_COVERAGE: dict[type[BaseModel], dict[str, Coverage]] = {
         "namespace": CoveredBy(variation=MIGRATE_ENTRIES),
     },
     ElementMigrateEntryWrite: {"name": CoveredBy(variation=MIGRATE_ENTRIES)},
+    ContainerSchemaWrite: {
+        "name": CoveredBy(variation=CONTAINERS),
+        "label": CoveredBy(variation=CONTAINERS),
+        "description": CoveredBy(variation=CONTAINERS),
+        "order_weight": CoveredBy(variation=CONTAINERS),
+        "collapsible": CoveredBy(variation=CONTAINERS),
+        "collapsed": CoveredBy(variation=CONTAINERS),
+        "state": CoveredBy(variation=CONTAINERS),
+    },
     ComputedAttributeUserWrite: {"kind": CoveredBy(variation=ATTRIBUTE_SETTINGS)},
     ComputedAttributeJinja2Write: {
         "kind": CoveredBy(variation=ATTRIBUTE_SETTINGS),

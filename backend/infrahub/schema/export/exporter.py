@@ -52,6 +52,7 @@ NUMBER_POOL_END_FIELD = "end_range"
 
 ATTRIBUTES_FIELD = "attributes"
 RELATIONSHIPS_FIELD = "relationships"
+CONTAINERS_FIELD = "containers"
 PARAMETERS_FIELD = "parameters"
 ID_FIELD = "id"
 CHOICES_FIELD = "choices"
@@ -454,6 +455,9 @@ class SchemaExporter:
             (relationship for relationship in dump[RELATIONSHIPS_FIELD] if not (is_node and relationship["inherited"])),
             key=_display_order,
         )
+        dump[CONTAINERS_FIELD] = [
+            container for container in dump[CONTAINERS_FIELD] if not (is_node and container["inherited"])
+        ]
         exported = write_model.model_validate(dump).model_dump(exclude_none=True)
         _remove_instance_fields(exported)
         for collection in ELEMENT_COLLECTIONS:
@@ -462,6 +466,8 @@ class SchemaExporter:
         for attribute in exported[ATTRIBUTES_FIELD]:
             for choice in attribute.get(CHOICES_FIELD) or []:
                 _remove_instance_fields(choice)
+        for container in exported[CONTAINERS_FIELD]:
+            _remove_instance_fields(container)
         return exported
 
     def _add_changed_generated_relationships(

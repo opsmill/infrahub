@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from infrahub_sdk.schema.generated.write import (
     AttributeSchemaWrite,
+    ContainerSchemaWrite,
     GenericSchemaWrite,
     NodeSchemaWrite,
     RelationshipSchemaWrite,
@@ -83,7 +84,21 @@ def _values_missing_from_export(stored_element: NodeSchema | GenericSchema, expo
     is_node = isinstance(stored_element, NodeSchema)
     write_model = NodeSchemaWrite if is_node else GenericSchemaWrite
     stored = stored_element.model_dump()
-    missing = _missing_values(exported, _valued_fields(write_model, stored, skipped=NOT_EXPORTED_FIELDS))
+    missing = _missing_values(
+        exported, _valued_fields(write_model, stored, skipped=NOT_EXPORTED_FIELDS | {"containers"})
+    )
+
+    exported_containers = {container["name"]: container for container in exported.get("containers", [])}
+    for container in stored["containers"]:
+        if is_node and container["inherited"]:
+            continue
+        expected = _valued_fields(ContainerSchemaWrite, container, skipped=NOT_EXPORTED_FIELDS)
+        missing.update(
+            {
+                f"containers.{container['name']}.{name}": value
+                for name, value in _missing_values(exported_containers.get(container["name"], {}), expected).items()
+            }
+        )
 
     exported_attributes = {attribute["name"]: attribute for attribute in exported.get("attributes", [])}
     for attribute in stored["attributes"]:

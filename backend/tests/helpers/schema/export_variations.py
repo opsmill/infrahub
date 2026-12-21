@@ -754,6 +754,61 @@ MIGRATE_ENTRIES_ON_AN_OVERRIDE = VariationSchema(
 )
 """A node attribute that overrides the generic's attribute of the same name, both with previous names in `migrate`."""
 
+CONTAINERS = VariationSchema(
+    name="containers",
+    schema={
+        "version": SCHEMA_FILE_VERSION,
+        "generics": [
+            {
+                "name": "Bundle",
+                "namespace": "Sectioned",
+                "containers": [
+                    {
+                        "name": "lacp",
+                        "label": "LACP",
+                        "description": "Link aggregation settings",
+                        "order_weight": 100,
+                        "state": "present",
+                    },
+                    {"name": "layer2", "label": "Layer 2", "order_weight": 200, "collapsed": True},
+                    {"name": "summary", "label": "Summary", "order_weight": -100, "collapsible": False},
+                ],
+                "attributes": [
+                    {"name": "name", "kind": "Text", "unique": True},
+                    {"name": "lacp_rate", "kind": "Text", "optional": True, "container": "lacp"},
+                ],
+                "relationships": [
+                    {
+                        "name": "members",
+                        "peer": "SectionedPort",
+                        "cardinality": "many",
+                        "optional": True,
+                        "container": "layer2",
+                    }
+                ],
+            }
+        ],
+        "nodes": [
+            {
+                "name": "Port",
+                "namespace": "Sectioned",
+                "attributes": [{"name": "name", "kind": "Text", "unique": True}],
+            },
+            {
+                "name": "Lag",
+                "namespace": "Sectioned",
+                "inherit_from": ["SectionedBundle"],
+                "containers": [
+                    {"name": "layer2", "label": "Switching", "order_weight": 200},
+                    {"name": "layer3", "label": "Layer 3", "order_weight": 300, "collapsed": True},
+                ],
+                "attributes": [{"name": "mtu", "kind": "Number", "optional": True, "container": "layer3"}],
+            },
+        ],
+    },
+)
+"""A generic that declares containers and a node that inherits them, replaces one and declares another."""
+
 VARIATION_SCHEMAS: tuple[VariationSchema, ...] = (
     INHERITED_PROPERTIES,
     INHERITED_HFID_WITH_UNIQUE_ATTRIBUTE,
@@ -773,6 +828,7 @@ VARIATION_SCHEMAS: tuple[VariationSchema, ...] = (
     RELATIONSHIP_SETTINGS,
     MIGRATE_ENTRIES,
     MIGRATE_ENTRIES_ON_AN_OVERRIDE,
+    CONTAINERS,
 )
 
 LOADABLE_VARIATION_SCHEMAS: tuple[VariationSchema, ...] = tuple(

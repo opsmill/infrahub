@@ -157,8 +157,9 @@ Backend tests:
   `backend/tests/fixtures/schemas/not_valid_container_01.json`.
 
 SDK (`python_sdk` submodule, separate PR): `infrahub_sdk/ctl/schema_format.py`,
-`infrahub_sdk/schema/export.py`, `infrahub_sdk/schema/main.py`, the generated
-`infrahub_sdk/schema/generated/`, and their tests.
+`infrahub_sdk/schema/main.py`, the generated `infrahub_sdk/schema/generated/`, and their tests.
+The schema export moved to the server on `develop`, so `backend/infrahub/schema/export/exporter.py`
+leaves out inherited containers and the `state` of each container.
 
 Frontend (`frontend/app/src/`):
 
