@@ -292,7 +292,7 @@ row. `BeforeMergeCalculationRunner`, which the flow builds, calls them and write
 
 ### Retire Schema Integrity and keep both deprecated kinds (FR-016, SC-004, research R13)
 
-The [review follow-up](review-follow-up.md) supersedes the original removal work recorded in
+The review follow-up of 2026-12-19 (not in this repository) supersedes the original removal work recorded in
 T058–T063, T078, T080 and T084. Migration 087 deletes the records. Keep both kinds in the schema,
 both SDK protocols at the original pin and the `CoreSchemaValidator` telemetry key with zero starts
 from the pipeline. Use [the upgrade scenario](quickstart.md#manual-scenario-4-the-upgrade-sc-004)

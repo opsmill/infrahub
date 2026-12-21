@@ -1,6 +1,6 @@
 # GraphQL contract: the pre-merge result
 
-**Feature**: `ifc-3714-pre-merge-checks` | **Spec**: [spec.md](spec.md) | **Data model**: [../data-model.md](../data-model.md)
+**Feature**: `ifc-3714-pre-merge-checks` | **Spec**: [spec.md](../spec.md) | **Data model**: [../data-model.md](../data-model.md)
 
 The base of this contract is the static contract on `ifc-3714-before-merge-static-result` at
 `5c81003379` (`backend/infrahub/graphql/static_before_merge/README.md` on that branch holds an
