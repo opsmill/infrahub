@@ -103,6 +103,19 @@ def test_process_has_one_community_change_check(monkeypatch: pytest.MonkeyPatch)
     assert build_change_check() is change_check
 
 
+def test_change_check_lookup_gives_the_one_check_that_the_default_builder_builds(
+    monkeypatch: pytest.MonkeyPatch, dependency_provider: Provider
+) -> None:
+    monkeypatch.setattr("infrahub.workers.dependencies._singletons", {})
+
+    # A process that replaces the change check overrides its builder, so the lookup is pointed back at the default one.
+    with override_dependency(build_change_check, build_change_check, dependency_provider=dependency_provider):
+        change_check = get_change_check()
+
+        assert type(change_check) is ChangeCheckCommunity
+        assert get_change_check() is change_check
+
+
 def test_change_check_comes_from_the_override_of_its_builder(
     monkeypatch: pytest.MonkeyPatch, dependency_provider: Provider
 ) -> None:
