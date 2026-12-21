@@ -62,6 +62,8 @@ Run the benchmark locally from the repository root:
 INFRAHUB_LOG_LEVEL=CRITICAL uv run pytest -v backend/tests/benchmark/<file>.py --dist=no --codspeed
 ```
 
-Without the CodSpeed runner, `--codspeed` measures wall time. To confirm the benchmark reaches the
-changed code, run it against the code before your change and compare the two times: a result that
-does not move means the input takes a different path.
+Without the CodSpeed runner, `--codspeed` measures wall time. Run the benchmark against the code
+before your change and compare the two times. A time that moves shows that the input reaches the
+changed code. A time that does not move proves nothing: the change can cost the same on this input.
+In that case, confirm that the input reaches the changed code, for example by reading the plan of the
+changed query with `EXPLAIN`.
