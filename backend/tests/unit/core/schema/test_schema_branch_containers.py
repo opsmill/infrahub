@@ -494,6 +494,27 @@ def test_emptying_inherit_from_drops_the_inherited_containers() -> None:
     assert [(container.name, container.inherited) for container in containers] == [("extra", False)]
 
 
+def test_removing_the_generic_keeps_the_containers_its_remaining_fields_reference() -> None:
+    schema_branch = SchemaBranch(cache={}, name="main")
+    schema_branch.load_schema(schema=SchemaRoot(**core_models))
+    schema_branch.load_schema(schema=SchemaRoot(**copy.deepcopy(LAG_SCHEMA)))
+    schema_branch.process()
+
+    l2 = {**copy.deepcopy(LAG_SCHEMA["nodes"][L2_INDEX]), "inherit_from": []}
+    schema_branch.load_schema(schema=SchemaRoot(version="1.0", nodes=[l2]))
+    schema_branch.process()
+
+    node = schema_branch.get(name=L2_KIND, duplicate=False)
+    profile = schema_branch.get(name=f"Profile{L2_KIND}", duplicate=False)
+    assert [(container.name, container.inherited) for container in node.containers] == [
+        ("lacp", True),
+        ("layer2", True),
+        ("layer3", True),
+    ]
+    assert profile.get_attribute(name="lacp_rate").container == "lacp"
+    assert "lacp" in {container.name for container in profile.containers}
+
+
 def test_reload_changing_only_the_container_order_changes_the_hash_and_the_diff() -> None:
     reordered = copy.deepcopy(LAG_SCHEMA)
     reordered["generics"][0]["containers"] = [

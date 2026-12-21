@@ -155,12 +155,20 @@ class NodeInheritanceHandler:
         """Rebuild the node's containers: the generics' containers in `inherit_from` order, then the node's own.
 
         A node container named like a generic container replaces it in place; the first generic declaring a name wins.
+        An inherited container that no generic declares any more stays while an inherited field of the node references
+        it, as the fields of a generic removed from `inherit_from` stay on the node.
         """
         own_containers = node.local_containers
         inherited_containers: dict[str, ContainerSchema] = {}
         for interface in interfaces:
             for container in interface.containers:
                 inherited_containers.setdefault(container.name, container.model_copy(update={"inherited": True}))
+        referenced_by_inherited_fields = {
+            field.container for field in [*node.attributes, *node.relationships] if field.inherited
+        }
+        for container in node.containers:
+            if container.inherited and container.name in referenced_by_inherited_fields:
+                inherited_containers.setdefault(container.name, container)
         for name in inherited_containers:
             # Only the first own declaration moves, so a duplicate stays in the list and is refused on validation.
             own_index = next((index for index, own in enumerate(own_containers) if own.name == name), None)

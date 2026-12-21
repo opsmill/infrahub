@@ -74,7 +74,10 @@ Because the existing `inherited=True` copies are discarded and rebuilt from the 
 - A generic that drops a container removes it from every node that did not redeclare it; a field
   that still references it fails validation.
 - Processing twice yields the same list (FR-010).
-- A node whose `inherit_from` is emptied keeps only its own containers.
+- A node whose `inherit_from` loses a generic keeps the fields inherited from that generic, so it
+  also keeps each inherited container that one of those fields references. A node whose
+  `inherit_from` is emptied and whose inherited fields reference no container keeps only its own
+  containers.
 
 `SchemaManager` stores only the containers with `inherited=False`
 (`SchemaManager._dump_node_properties`), as it stores only a node's own attributes and

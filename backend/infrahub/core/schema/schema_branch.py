@@ -2372,6 +2372,16 @@ class SchemaBranch:
                         continue
         return generic_fields_map
 
+    def _rebuild_containers_without_generics(
+        self, node: NodeSchema, node_inheritance_handler: NodeInheritanceHandler
+    ) -> None:
+        if len(node.local_containers) == len(node.containers):
+            return
+        rebuilt = node.model_copy()
+        node_inheritance_handler.inherit_containers(node=rebuilt, interfaces=[])
+        if rebuilt.containers != node.containers:
+            self.set(name=node.kind, schema=rebuilt)
+
     def process_inheritance(self) -> list[SchemaDerivation]:
         """Extend each node with what it inherits from its generics, and return the records of the values it changed.
 
@@ -2392,8 +2402,7 @@ class SchemaBranch:
                 generics_used_by[InfrahubKind.NODE].append(node.kind)
 
             if not node.inherit_from:
-                if len(node.local_containers) != len(node.containers):
-                    self.set(name=name, schema=node.model_copy(update={"containers": node.local_containers}))
+                self._rebuild_containers_without_generics(node=node, node_inheritance_handler=node_inheritance_handler)
                 continue
 
             up_to_date = self._up_to_date_inheritance.get(name) == (
