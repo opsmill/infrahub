@@ -57,7 +57,7 @@ class TestBulkEditSomeRows:
         await expect(admin_page.get_by_label("Description")).to_be_visible()
         await expect(admin_page.get_by_label("Name")).to_be_hidden()
         await expect(admin_page.get_by_label("Member of groups")).to_be_hidden()
-        await expect(admin_page.get_by_label("Edit").get_by_text("Description")).to_be_visible()
+        await expect(admin_page.get_by_label("Edit").get_by_text("Description", exact=True)).to_be_visible()
 
         # make bulk changes
         await admin_page.get_by_label("Site").click()
