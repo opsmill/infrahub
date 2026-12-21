@@ -1,5 +1,4 @@
-import { FormFieldLabelLine } from "@/shared/components/form/form-field-label-line";
-
+import { ObjectMetadataButton } from "@/entities/nodes/object/ui/metadata/metadata-chip";
 import { MetadataDisclosure } from "@/entities/nodes/object/ui/metadata/metadata-disclosure";
 import type { MetadataGroupContent } from "@/entities/nodes/object/ui/metadata/metadata-group";
 
@@ -20,16 +19,11 @@ export function ObjectMetadataDisclosure({
 }: ObjectMetadataDisclosureProps) {
   return (
     <MetadataDisclosure
-      testId={testId}
       label={label}
       groups={content ? [{ id: name, ...content }] : []}
       disabledReason={disabledReason}
     >
-      <FormFieldLabelLine
-        title={
-          <span className="min-w-0 text-pretty font-medium text-foreground text-sm">{label}</span>
-        }
-      />
+      <ObjectMetadataButton testId={testId} />
     </MetadataDisclosure>
   );
 }

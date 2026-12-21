@@ -1,10 +1,12 @@
 import type React from "react";
 
+import { FormFieldLabelEndProvider } from "@/shared/components/form/form-field-label-end";
 import type {
   FieldMetadataGroupId,
   FormFieldMetadataSettings,
 } from "@/shared/components/form/type";
 
+import { MetadataChip } from "@/entities/nodes/object/ui/metadata/metadata-chip";
 import { MetadataDisclosure } from "@/entities/nodes/object/ui/metadata/metadata-disclosure";
 import type {
   MetadataGroup,
@@ -50,13 +52,10 @@ export function FieldMetadataDisclosure({
   });
 
   return (
-    <MetadataDisclosure
-      testId={`field-metadata-${fieldName}`}
-      label={fieldLabel}
-      groups={groups}
-      disabledReason={disabledReason}
-    >
-      {children}
+    <MetadataDisclosure label={fieldLabel} groups={groups} disabledReason={disabledReason}>
+      <FormFieldLabelEndProvider end={<MetadataChip testId={`field-metadata-${fieldName}`} />}>
+        {children}
+      </FormFieldLabelEndProvider>
     </MetadataDisclosure>
   );
 }

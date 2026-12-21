@@ -101,9 +101,9 @@ const isBefore = (first: Element, second: Element) => {
   return elementsInOrder.indexOf(first) < elementsInOrder.indexOf(second);
 };
 
-const hoverChipOf = async (component: Awaited<ReturnType<typeof render>>, fieldName: string) => {
-  await initPointerTracking(component.locator);
-  await chipOf(component, fieldName).hover();
+const hoverDescriptionChip = async (component: Awaited<ReturnType<typeof render>>) => {
+  await initPointerTracking(component.getByText("Description", { exact: true }));
+  await chipOf(component, "description").hover();
 };
 
 const editForm = (currentObject: NodeFieldsWithMetadata, schema = deviceSchema) =>
@@ -248,7 +248,7 @@ describe("FieldMetadataSettings in the object form", () => {
     const component = await editForm(currentObject);
 
     // WHEN
-    await hoverChipOf(component, "description");
+    await hoverDescriptionChip(component);
 
     // THEN
     await expect
@@ -272,7 +272,7 @@ describe("FieldMetadataSettings in the object form", () => {
     const component = await editForm(currentObject);
 
     // WHEN
-    await hoverChipOf(component, "description");
+    await hoverDescriptionChip(component);
 
     // THEN
     await expect
@@ -291,7 +291,7 @@ describe("FieldMetadataSettings in the object form", () => {
     const component = await editForm(currentObject);
 
     // WHEN
-    await hoverChipOf(component, "description");
+    await hoverDescriptionChip(component);
 
     // THEN
     await expect
@@ -304,7 +304,7 @@ describe("FieldMetadataSettings in the object form", () => {
     const component = await render(<NodeForm schema={deviceSchema} />);
 
     // WHEN
-    await hoverChipOf(component, "description");
+    await hoverDescriptionChip(component);
 
     // THEN
     await expect
@@ -327,7 +327,7 @@ describe("FieldMetadataSettings in the object form", () => {
     const component = await editForm(currentObject);
 
     // WHEN
-    await hoverChipOf(component, "description");
+    await hoverDescriptionChip(component);
 
     // THEN
     await expect
@@ -449,7 +449,7 @@ describe("FieldMetadataSettings in the object form", () => {
     // WHEN
     await component.getByRole("option", { name: "Inherited", exact: true }).click();
     await userEvent.keyboard("{Escape}");
-    await hoverChipOf(component, "description");
+    await hoverDescriptionChip(component);
 
     // THEN
     await expect
