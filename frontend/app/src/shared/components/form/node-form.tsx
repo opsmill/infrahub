@@ -1,24 +1,24 @@
 import { toast } from "react-toastify";
 import * as R from "remeda";
 
-import { UNCHANGED_BULK_METADATA } from "@/shared/components/form/constants";
+import { UNCHANGED_BULK_LINEAGE_METADATA } from "@/shared/components/form/constants";
 import DynamicForm, {
-  type DynamicFormMetadata,
+  type DynamicFormLineageMetadata,
   type DynamicFormSubmitContext,
-  type FormMetadataConfig,
+  type FormLineageMetadataConfig,
 } from "@/shared/components/form/dynamic-form";
 import type { MetadataDisabledReasonOf } from "@/shared/components/form/metadata-disabled-reason";
 import { NodeFormHeader } from "@/shared/components/form/node-form-header";
 import type { ProfileData } from "@/shared/components/form/object-form";
 import type {
   DynamicFieldProps,
-  FormBulkMetadata,
+  FormBulkLineageMetadata,
   FormFieldValue,
-  FormObjectMetadata,
+  FormLineageMetadataSettings,
 } from "@/shared/components/form/type";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
+import { getLineageMetadataDefaultValue } from "@/shared/components/form/utils/get-lineage-metadata-default-value";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
-import { getMetadataDefaultValue } from "@/shared/components/form/utils/getMetadataDefaultValue";
 import { getCreateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
 import { shouldAllowEmptySubmission } from "@/shared/components/form/utils/shouldAllowEmptySubmission";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
@@ -31,16 +31,16 @@ import type {
   NodeObject,
 } from "@/entities/nodes/object/domain/model/node";
 import type {
-  DataLineage,
-  TargetLineage,
+  LineageMetadata,
+  TargetLineageMetadata,
 } from "@/entities/nodes/object/domain/model/node-metadata";
 import { BulkOwnersWarning } from "@/entities/nodes/object/ui/metadata/bulk-owners-warning";
 import {
-  GIVEN_METADATA_CHOICES,
-  INHERITED_METADATA_CHOICES,
-  NOTHING_TO_INHERIT_METADATA_CHOICES,
-  PROFILE_METADATA_CHOICES,
-} from "@/entities/nodes/object/ui/metadata/metadata-choices";
+  INHERITED_LINEAGE_METADATA_CHOICES,
+  NOTHING_TO_INHERIT_LINEAGE_METADATA_CHOICES,
+  PROFILE_LINEAGE_METADATA_CHOICES,
+  TARGET_LINEAGE_METADATA_CHOICES,
+} from "@/entities/nodes/object/ui/metadata/lineage-metadata-choices";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { useGetNumberPools } from "@/entities/resource-manager/ui/queries/get-number-pools.query";
 import type { ModelSchema, NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
@@ -60,8 +60,8 @@ export type NodeFormProps = {
   schema: NodeSchema | ProfileSchema;
   profiles?: ProfileData[];
   currentObject?: NodeFieldsWithMetadata;
-  currentObjectLineage?: DataLineage | null;
-  currentTargetLineage?: TargetLineage | null;
+  currentObjectLineageMetadata?: LineageMetadata | null;
+  currentTargetLineageMetadata?: TargetLineageMetadata | null;
   objectTemplate?: NodeObject | null;
   isFilterForm?: boolean;
   isUpdate?: boolean;
@@ -75,8 +75,8 @@ export type NodeFormProps = {
 export const NodeForm = ({
   className,
   currentObject,
-  currentObjectLineage,
-  currentTargetLineage,
+  currentObjectLineageMetadata,
+  currentTargetLineageMetadata,
   objectTemplate,
   schema,
   profiles,
@@ -101,56 +101,59 @@ export const NodeForm = ({
 
   if (isPending) return <LoadingIndicator className="my-4" />;
 
-  const hasMetadata = !isFilterForm;
-  const givesMetadata = hasMetadata && isProfileOrTemplateSchema(schema);
-  const objectSchema = givesMetadata ? getSchema(schema.name).schema : null;
+  const hasLineageMetadata = !isFilterForm;
+  const hasTargetLineageMetadata = hasLineageMetadata && isProfileOrTemplateSchema(schema);
+  const objectSchema = hasTargetLineageMetadata ? getSchema(schema.name).schema : null;
 
   const fields = getFormFieldsFromSchema({
     schema,
     profiles,
-    initialObject: currentObject,
+    currentObject,
     objectTemplate,
     isDefaultBranch: !!currentBranch.is_default,
     isFilterForm,
     pools: numberPools,
     isUpdate,
     isBulkUpdate,
-    withMetadata: hasMetadata,
-    target: givesMetadata ? { schema: objectSchema, lineage: currentTargetLineage } : undefined,
+    withLineageMetadata: hasLineageMetadata,
+    target: hasTargetLineageMetadata
+      ? { schema: objectSchema, lineage: currentTargetLineageMetadata }
+      : undefined,
     parentSchema,
     parentData,
   });
 
-  const objectMetadata: FormObjectMetadata | undefined = hasMetadata
-    ? getObjectMetadata({ schema, lineage: currentObjectLineage })
+  const objectLineageMetadataSettings: FormLineageMetadataSettings | undefined = hasLineageMetadata
+    ? getObjectLineageMetadataSettings({ schema, lineage: currentObjectLineageMetadata })
     : undefined;
-  const targetMetadata: FormObjectMetadata | undefined = givesMetadata
-    ? getTargetMetadata({ schema, objectSchema })
-    : undefined;
-  const [ownFields, givenFields] = R.partition(fields, (field) =>
+  const targetLineageMetadataSettings: FormLineageMetadataSettings | undefined =
+    hasTargetLineageMetadata
+      ? getTargetLineageMetadataSettings({ schema, objectSchema })
+      : undefined;
+  const [ownFields, targetFields] = R.partition(fields, (field) =>
     isProfileOrTemplateOwnAttribute({ schema, fieldName: field.name })
   );
 
   const metadata =
-    objectMetadata &&
-    formMetadata({
+    objectLineageMetadataSettings &&
+    formLineageMetadata({
       isBulkUpdate: !!isBulkUpdate,
       fields,
-      objectLineage: currentObjectLineage,
-      targetLineage: currentTargetLineage,
-      hasTarget: !!targetMetadata,
+      objectLineageMetadata: currentObjectLineageMetadata,
+      targetLineageMetadata: currentTargetLineageMetadata,
+      hasTarget: !!targetLineageMetadataSettings,
     });
 
   async function onSubmitCreate(
     submittedValues: Record<string, FormFieldValue>,
-    { initialValues, objectMetadata, targetMetadata }: DynamicFormSubmitContext
+    { initialValues, objectLineageMetadata, targetLineageMetadata }: DynamicFormSubmitContext
   ) {
     const newObject = getCreateObjectPayload({
       objectSchema: schema,
       initialValues,
       submittedValues,
-      objectMetadata,
-      targetMetadata,
+      objectLineageMetadata,
+      targetLineageMetadata,
       objectTemplateId: objectTemplate?.id,
     });
     const isObjectEmpty = Object.keys(newObject).length === 0;
@@ -188,22 +191,27 @@ export const NodeForm = ({
     <DynamicForm
       metadata={metadata}
       header={
-        objectMetadata && {
+        objectLineageMetadataSettings && {
           fields: ownFields,
           content: (
             <NodeFormHeader
               ownFields={ownFields}
-              objectMetadata={objectMetadata}
-              targetMetadata={targetMetadata}
+              objectLineageMetadataSettings={objectLineageMetadataSettings}
+              targetLineageMetadataSettings={targetLineageMetadataSettings}
               isBulkUpdate={!!isBulkUpdate}
             />
           ),
         }
       }
-      fields={targetMetadata ? givenFields : fields}
+      fields={targetLineageMetadataSettings ? targetFields : fields}
       footer={
-        objectMetadata &&
-        isBulkUpdate && <BulkOwnersWarning objectMetadata={objectMetadata} fields={fields} />
+        objectLineageMetadataSettings &&
+        isBulkUpdate && (
+          <BulkOwnersWarning
+            objectLineageMetadataSettings={objectLineageMetadataSettings}
+            fields={fields}
+          />
+        )
       }
       onSubmit={(submittedValues, context) =>
         onSubmit
@@ -216,101 +224,127 @@ export const NodeForm = ({
   );
 };
 
-interface GetObjectMetadataParams {
+interface GetObjectLineageMetadataSettingsParams {
   schema: NodeSchema | ProfileSchema;
-  lineage: DataLineage | null | undefined;
+  lineage: LineageMetadata | null | undefined;
 }
 
-function getObjectMetadata({ schema, lineage }: GetObjectMetadataParams): FormObjectMetadata {
+function getObjectLineageMetadataSettings({
+  schema,
+  lineage,
+}: GetObjectLineageMetadataSettingsParams): FormLineageMetadataSettings {
   const common = { ownership: lineage?.ownership ?? null };
 
   if (!isProfileOrTemplateSchema(schema)) {
     return {
       ...common,
-      label: `${schema.label ?? schema.name} metadata`,
-      metadataChoices: INHERITED_METADATA_CHOICES,
+      labelPrefix: schema.label ?? schema.name,
+      lineageMetadataChoices: INHERITED_LINEAGE_METADATA_CHOICES,
     };
   }
 
   if (isProfileSchema(schema)) {
-    return { ...common, label: "Profile metadata", metadataChoices: PROFILE_METADATA_CHOICES };
+    return {
+      ...common,
+      labelPrefix: "Profile",
+      lineageMetadataChoices: PROFILE_LINEAGE_METADATA_CHOICES,
+    };
   }
 
   return {
     ...common,
-    label: "Template metadata",
-    metadataChoices: NOTHING_TO_INHERIT_METADATA_CHOICES,
+    labelPrefix: "Template",
+    lineageMetadataChoices: NOTHING_TO_INHERIT_LINEAGE_METADATA_CHOICES,
   };
 }
 
-interface GetTargetMetadataParams {
+interface GetTargetLineageMetadataSettingsParams {
   schema: NodeSchema | ProfileSchema;
   objectSchema: ModelSchema | null;
 }
 
-function getTargetMetadata({ schema, objectSchema }: GetTargetMetadataParams): FormObjectMetadata {
+function getTargetLineageMetadataSettings({
+  schema,
+  objectSchema,
+}: GetTargetLineageMetadataSettingsParams): FormLineageMetadataSettings {
   return {
-    label: `${objectSchema?.label ?? schema.name} metadata`,
+    labelPrefix: objectSchema?.label ?? schema.name,
     ownership: null,
-    metadataChoices: GIVEN_METADATA_CHOICES,
+    lineageMetadataChoices: TARGET_LINEAGE_METADATA_CHOICES,
   };
 }
 
-interface FormMetadataParams {
+interface FormLineageMetadataParams {
   isBulkUpdate: boolean;
   fields: Array<DynamicFieldProps>;
-  objectLineage: DataLineage | null | undefined;
-  targetLineage: TargetLineage | null | undefined;
+  objectLineageMetadata: LineageMetadata | null | undefined;
+  targetLineageMetadata: TargetLineageMetadata | null | undefined;
   hasTarget: boolean;
 }
 
-function formMetadata({
+function formLineageMetadata({
   isBulkUpdate,
   fields,
-  objectLineage,
-  targetLineage,
+  objectLineageMetadata,
+  targetLineageMetadata,
   hasTarget,
-}: FormMetadataParams): FormMetadataConfig {
+}: FormLineageMetadataParams): FormLineageMetadataConfig {
   if (isBulkUpdate) {
-    return { mode: "bulk", initialValues: initialBulkMetadata({ fields, hasTarget }) };
+    return { mode: "bulk", initialValues: initialBulkLineageMetadata({ fields, hasTarget }) };
   }
 
   return {
     mode: "single",
-    initialValues: startingMetadata({ objectLineage, targetLineage, hasTarget }),
+    initialValues: initialLineageMetadata({
+      objectLineageMetadata,
+      targetLineageMetadata,
+      hasTarget,
+    }),
   };
 }
 
-interface StartingMetadataParams {
-  objectLineage: DataLineage | null | undefined;
-  targetLineage: TargetLineage | null | undefined;
+interface InitialLineageMetadataParams {
+  objectLineageMetadata: LineageMetadata | null | undefined;
+  targetLineageMetadata: TargetLineageMetadata | null | undefined;
   hasTarget: boolean;
 }
 
-function startingMetadata({
-  objectLineage,
-  targetLineage,
+function initialLineageMetadata({
+  objectLineageMetadata,
+  targetLineageMetadata,
   hasTarget,
-}: StartingMetadataParams): DynamicFormMetadata {
+}: InitialLineageMetadataParams): DynamicFormLineageMetadata {
   return {
-    startingObjectMetadata: getMetadataDefaultValue(objectLineage ?? undefined),
-    startingTargetMetadata: hasTarget ? getMetadataDefaultValue(targetLineage?.object) : undefined,
+    initialObjectLineageMetadata: getLineageMetadataDefaultValue(
+      objectLineageMetadata ?? undefined
+    ),
+    initialTargetLineageMetadata: hasTarget
+      ? getLineageMetadataDefaultValue(targetLineageMetadata?.object)
+      : undefined,
   };
 }
 
-interface InitialBulkMetadataParams {
+interface InitialBulkLineageMetadataParams {
   fields: Array<DynamicFieldProps>;
   hasTarget: boolean;
 }
 
-function initialBulkMetadata({ fields, hasTarget }: InitialBulkMetadataParams): FormBulkMetadata {
+function initialBulkLineageMetadata({
+  fields,
+  hasTarget,
+}: InitialBulkLineageMetadataParams): FormBulkLineageMetadata {
   return {
-    object: UNCHANGED_BULK_METADATA,
-    ...(hasTarget && { target: UNCHANGED_BULK_METADATA }),
+    object: UNCHANGED_BULK_LINEAGE_METADATA,
+    ...(hasTarget && { target: UNCHANGED_BULK_LINEAGE_METADATA }),
     fields: Object.fromEntries(
-      fields.flatMap(({ metadataField, metadataSettings }) =>
-        metadataField && metadataSettings
-          ? [[metadataField.name, R.mapValues(metadataSettings, () => UNCHANGED_BULK_METADATA)]]
+      fields.flatMap(({ metadataField, lineageMetadataSettings }) =>
+        metadataField && lineageMetadataSettings
+          ? [
+              [
+                metadataField.name,
+                R.mapValues(lineageMetadataSettings, () => UNCHANGED_BULK_LINEAGE_METADATA),
+              ],
+            ]
           : []
       )
     ),

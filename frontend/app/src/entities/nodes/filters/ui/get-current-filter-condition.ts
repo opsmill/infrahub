@@ -18,7 +18,8 @@ export function getCurrentFilterCondition(filter?: Filter): FilterCondition | un
   const parsedName = parseFilterName(filter.name);
   if (!parsedName) return;
 
-  if (parsedName.lineageKey) return LINEAGE_FILTER_CONDITIONS[parsedName.lineageKey];
+  if (parsedName.lineageMetadataKey)
+    return LINEAGE_FILTER_CONDITIONS[parsedName.lineageMetadataKey];
 
   switch (parsedName.operator) {
     case "value":

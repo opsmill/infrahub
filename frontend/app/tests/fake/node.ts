@@ -1,22 +1,22 @@
 import type { MetadataNodeResponse } from "../../src/entities/nodes/object/api/get-node-metadata-from-api";
 import type { FieldPermissions, NodeCore } from "../../src/entities/nodes/object/domain/model/node";
-import type { DataLineage } from "../../src/entities/nodes/object/domain/model/node-metadata";
+import type { LineageMetadata } from "../../src/entities/nodes/object/domain/model/node-metadata";
 import type { RelationshipNode } from "../../src/entities/nodes/relationships/domain/model/relationships";
 import type {
   NodeAttributeWithMetadata,
   NodeRelationshipOneWithMetadata,
 } from "../../src/entities/nodes/types";
 
-export const generateDataLineage = (overrides?: Partial<DataLineage>): DataLineage => ({
+export const generateLineageMetadata = (overrides?: Partial<LineageMetadata>): LineageMetadata => ({
   ownership: null,
   sources: { nodes: [], deletedIds: [] },
   ...overrides,
 });
 
 export const generateFieldMetadata = (
-  overrides?: Partial<DataLineage & FieldPermissions>
-): DataLineage & FieldPermissions => ({
-  ...generateDataLineage(),
+  overrides?: Partial<LineageMetadata & FieldPermissions>
+): LineageMetadata & FieldPermissions => ({
+  ...generateLineageMetadata(),
   permissions: null,
   ...overrides,
 });
@@ -93,11 +93,11 @@ export const generateNodeCore = (overrides?: Partial<NodeCore>): NodeCore => ({
   ...overrides,
 });
 
-export const generateOwnersLineage = (
+export const generateOwnersLineageMetadata = (
   owners: NodeCore[],
-  overrides?: Partial<DataLineage>
-): DataLineage =>
-  generateDataLineage({
+  overrides?: Partial<LineageMetadata>
+): LineageMetadata =>
+  generateLineageMetadata({
     ownership: {
       status: "has-owners",
       origin: { from: "self" },

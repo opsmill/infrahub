@@ -10,6 +10,7 @@ import {
   IpAddressAvailableIdentifier,
 } from "@/entities/ipam/ip-addresses/ui/ip-address-available-identifier";
 import type { NodeAttributeWithMetadata } from "@/entities/nodes/object/domain/model/node";
+import { EMPTY_LINEAGE_METADATA_NODES } from "@/entities/nodes/object/domain/model/node-metadata";
 import { useObjectTableContext } from "@/entities/nodes/object/ui/object-table/object-table-context";
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
 
@@ -48,7 +49,7 @@ export function IpAddressAvailableCreateFormTrigger(props: IPAddressAvailableIde
               updated_at: new Date().toISOString(),
               updated_by: null,
               ownership: null,
-              sources: { nodes: [], deletedIds: [] },
+              sources: EMPTY_LINEAGE_METADATA_NODES,
               permissions: null,
             } satisfies NodeAttributeWithMetadata,
           }}

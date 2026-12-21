@@ -1,5 +1,5 @@
 import type { NodeAttributeWithMetadata } from "@/entities/nodes/object/domain/model/node";
-import { DataLineageRows } from "@/entities/nodes/object/ui/metadata/data-lineage-rows";
+import { LineageMetadataRows } from "@/entities/nodes/object/ui/metadata/lineage-metadata-rows";
 import { MetadataDateRow } from "@/entities/nodes/object/ui/metadata/metadata-date-row";
 import { MetadataList } from "@/entities/nodes/object/ui/metadata/metadata-list";
 
@@ -7,7 +7,7 @@ export function AttributeMetadataList({ attribute }: { attribute: NodeAttributeW
   return (
     <MetadataList>
       <MetadataDateRow label="Updated" date={attribute.updated_at} account={attribute.updated_by} />
-      <DataLineageRows lineage={attribute} />
+      <LineageMetadataRows lineageMetadata={attribute} />
     </MetadataList>
   );
 }

@@ -8,7 +8,7 @@ import { LoadingIndicator } from "@/shared/components/loading/loading-indicator"
 import { QSP } from "@/shared/config/qsp";
 
 import { useBranchExists } from "@/entities/branches/ui/hooks/use-branch-exists";
-import type { DiffTreeNode } from "@/entities/diff/domain/model/diff-metadata";
+import type { DiffTreeNode } from "@/entities/diff/domain/model/diff-lineage-metadata";
 import { DIFF_STATUS } from "@/entities/diff/domain/model/diff-node";
 import type { GetDiffSummaryParams } from "@/entities/diff/domain/use-cases/get-diff-summary";
 import {

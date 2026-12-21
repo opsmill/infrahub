@@ -1,7 +1,7 @@
 # Data Model: Owners and sources in the relationship metadata popover
 
 The feature only reads data. It changes the frontend types of relationships, and reuses the types of the node and
-the attribute popovers unchanged: `DataLineage`, `Ownership`, `OwnershipOrigin` and `MetadataNodes`
+the attribute popovers unchanged: `LineageMetadata`, `Ownership`, `OwnershipOrigin` and `LineageMetadataNodes`
 (`entities/nodes/object/domain/model/node-metadata.ts`).
 
 ## Domain types
@@ -12,10 +12,10 @@ All are in `entities/nodes/object/domain/model/node.ts`.
 | --- | --- | --- |
 | `NodeRelationshipMetadata` | `is_protected`, `updated_at`, `source`, `owner` | None. The metadata of one link |
 | `NodeRelationshipEdgeWithMetadata` | `node`, `properties: NodeRelationshipMetadata` | New name for today's `NodeRelationshipOneWithMetadata` |
-| `NodeRelationshipOneWithMetadata` | the edge fields, `ownership`, `sources` | Extends `NodeRelationshipEdgeWithMetadata` and `DataLineage` |
-| `NodeRelationshipManyWithMetadata` | `edges: NodeRelationshipEdgeWithMetadata[]`, `ownership`, `sources` | Extends `DataLineage` |
+| `NodeRelationshipOneWithMetadata` | the edge fields, `ownership`, `sources` | Extends `NodeRelationshipEdgeWithMetadata` and `LineageMetadata` |
+| `NodeRelationshipManyWithMetadata` | `edges: NodeRelationshipEdgeWithMetadata[]`, `ownership`, `sources` | Extends `LineageMetadata` |
 
-`ownership` stays nullable, as in `DataLineage`. Every relationship that the request returns has an `ownership`
+`ownership` stays nullable, as in `LineageMetadata`. Every relationship that the request returns has an `ownership`
 (research R1). Null is kept for a response without it, and the popover then shows only the label.
 
 ## Response types
@@ -24,8 +24,8 @@ All are in `entities/nodes/object/api/get-object-from-api.ts`.
 
 | Type | Fields |
 | --- | --- |
-| `NodeRelationshipOneWithMetadataResponse` | `node`, `properties`, and the fields of `DataLineageResponse` |
-| `NodeRelationshipManyWithMetadataResponse` | `edges: NodeRelationshipEdgeWithMetadata[]`, and the fields of `DataLineageResponse` |
+| `NodeRelationshipOneWithMetadataResponse` | `node`, `properties`, and the fields of `LineageMetadataResponse` |
+| `NodeRelationshipManyWithMetadataResponse` | `edges: NodeRelationshipEdgeWithMetadata[]`, and the fields of `LineageMetadataResponse` |
 | `NodeObjectWithMetadataResponse` | Its record takes these 2 types in place of `NodeRelationshipWithMetadata` |
 
 ## Mapping
@@ -34,12 +34,12 @@ All are in `entities/nodes/object/api/get-object-from-api.ts`.
 
 | Field in the response | Domain field |
 | --- | --- |
-| Attribute | `NodeAttributeWithMetadata`: the other fields unchanged, `ownership` and `sources` through `toDataLineage` |
-| Relationship with one peer | `NodeRelationshipOneWithMetadata`: `node` and `properties` unchanged, `ownership` and `sources` through `toDataLineage` |
-| Relationship with several peers | `NodeRelationshipManyWithMetadata`: `edges` unchanged, `ownership` and `sources` through `toDataLineage` |
+| Attribute | `NodeAttributeWithMetadata`: the other fields unchanged, `ownership` and `sources` through `toLineageMetadata` |
+| Relationship with one peer | `NodeRelationshipOneWithMetadata`: `node` and `properties` unchanged, `ownership` and `sources` through `toLineageMetadata` |
+| Relationship with several peers | `NodeRelationshipManyWithMetadata`: `edges` unchanged, `ownership` and `sources` through `toLineageMetadata` |
 | `id`, `hfid`, `display_label`, `__typename` | Unchanged |
 
-`toDataLineage` maps the origins, the owners and the sources as it does for the node and the attributes.
+`toLineageMetadata` maps the origins, the owners and the sources as it does for the node and the attributes.
 
 ## Popover rows
 

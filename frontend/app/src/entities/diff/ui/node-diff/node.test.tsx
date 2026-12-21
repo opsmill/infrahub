@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 
 import { store } from "@/shared/stores";
 
-import { mapDiffMetadata } from "@/entities/diff/api/diff-metadata.mappers";
+import { mapDiffLineageMetadata } from "@/entities/diff/api/diff-lineage-metadata.mappers";
 import type {
   DiffAttribute,
   DiffNode as DiffNodeType,
@@ -69,7 +69,7 @@ const diffNode = (overrides: Partial<DiffNodeType>) => {
     path_identifier: "",
     ...overrides,
   };
-  return { ...raw, ...mapDiffMetadata(raw) };
+  return { ...raw, ...mapDiffLineageMetadata(raw) };
 };
 
 // The card starts open when the URL selects its object.

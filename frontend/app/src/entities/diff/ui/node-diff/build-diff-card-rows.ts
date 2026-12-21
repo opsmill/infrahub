@@ -1,11 +1,11 @@
 import type {
   DiffTreeFields,
   DiffTreeRelationship,
-} from "@/entities/diff/domain/model/diff-metadata";
+} from "@/entities/diff/domain/model/diff-lineage-metadata";
 import {
-  METADATA_KINDS,
-  type MetadataListChange,
-} from "@/entities/diff/domain/model/diff-metadata";
+  type DiffLineageMetadataChange,
+  LINEAGE_METADATA_PROPERTIES,
+} from "@/entities/diff/domain/model/diff-lineage-metadata";
 import type { DiffAttribute, DiffProperty } from "@/entities/diff/domain/model/diff-node";
 import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
 import { getRelationshipLabel } from "@/entities/schema/domain/rules/get-relationship-label";
@@ -14,7 +14,7 @@ type MetadataRow = {
   kind: "metadata";
   name: string;
   title: string;
-  metadata: MetadataListChange[];
+  metadata: DiffLineageMetadataChange[];
 };
 export type DiffCardRow =
   | MetadataRow
@@ -22,7 +22,7 @@ export type DiffCardRow =
       kind: "field";
       name: string;
       title: string;
-      metadata: MetadataListChange[];
+      metadata: DiffLineageMetadataChange[];
       properties: DiffProperty[];
       conflict: DiffAttribute["conflict"];
       containsConflict: boolean;
@@ -33,12 +33,14 @@ export type DiffCardRow =
       kind: "relationship";
       name: string;
       relationship: DiffTreeRelationship;
-      metadata: MetadataListChange[];
+      metadata: DiffLineageMetadataChange[];
     };
 
-function ordered(metadata: MetadataListChange[]) {
+function ordered(metadata: DiffLineageMetadataChange[]) {
   return [...metadata].sort(
-    (a, b) => METADATA_KINDS.indexOf(a.kind) - METADATA_KINDS.indexOf(b.kind)
+    (a, b) =>
+      LINEAGE_METADATA_PROPERTIES.indexOf(a.lineageMetadataProperty) -
+      LINEAGE_METADATA_PROPERTIES.indexOf(b.lineageMetadataProperty)
   );
 }
 

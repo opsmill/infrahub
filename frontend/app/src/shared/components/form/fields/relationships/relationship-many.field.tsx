@@ -5,7 +5,7 @@ import type {
   FormRelationshipValue,
 } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
+import { formFieldValueFactory } from "@/shared/components/form/utils/form-field-value-factory";
 import { RelationshipManyInput } from "@/shared/components/inputs/relationship-many";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 import { classNames } from "@/shared/utils/common";

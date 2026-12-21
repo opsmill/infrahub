@@ -1,9 +1,9 @@
 import { Select, SelectItem, SelectList, SelectTrigger } from "@infrahub/ui";
 
 import {
-  LINEAGE_FILTER_KEYS,
-  type LineageFilterKey,
-} from "@/entities/nodes/filters/domain/model/lineage-filter";
+  LINEAGE_METADATA_FILTER_KEYS,
+  type LineageMetadataFilterKey,
+} from "@/entities/nodes/filters/domain/model/lineage-metadata-filter";
 import type { FilterDefinition } from "@/entities/nodes/object/domain/model/filter-definition";
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -60,29 +60,31 @@ export const METADATA_USER_FILTER_CONDITION_OPTIONS: FilterConditionOption[] = [
   { key: FILTER_CONDITION.IS_ANY_OF, label: "is any of" },
 ];
 
-export const LINEAGE_FILTER_CONDITIONS: Record<LineageFilterKey, FilterCondition> = {
+export const LINEAGE_FILTER_CONDITIONS: Record<LineageMetadataFilterKey, FilterCondition> = {
   owner: FILTER_CONDITION.OWNER_IS,
   source: FILTER_CONDITION.SOURCE_IS,
 };
 
-const FIELD_LINEAGE_FILTER_CONDITION_OPTIONS: FilterConditionOption[] = LINEAGE_FILTER_KEYS.map(
-  (lineageKey) => ({
-    key: LINEAGE_FILTER_CONDITIONS[lineageKey],
-    label: LINEAGE_FILTER_CONDITIONS[lineageKey],
-  })
-);
+const FIELD_LINEAGE_FILTER_CONDITION_OPTIONS: FilterConditionOption[] =
+  LINEAGE_METADATA_FILTER_KEYS.map((lineageMetadataKey) => ({
+    key: LINEAGE_FILTER_CONDITIONS[lineageMetadataKey],
+    label: LINEAGE_FILTER_CONDITIONS[lineageMetadataKey],
+  }));
 
-export function getConditionLineageKey(condition: FilterCondition): LineageFilterKey | null {
+export function getConditionLineageMetadataKey(
+  condition: FilterCondition
+): LineageMetadataFilterKey | null {
   return (
-    LINEAGE_FILTER_KEYS.find((lineageKey) => LINEAGE_FILTER_CONDITIONS[lineageKey] === condition) ??
-    null
+    LINEAGE_METADATA_FILTER_KEYS.find(
+      (lineageMetadataKey) => LINEAGE_FILTER_CONDITIONS[lineageMetadataKey] === condition
+    ) ?? null
   );
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 export type FilterConditionType =
-  | Exclude<FilterDefinition["type"], "metadata-lineage">
+  | Exclude<FilterDefinition["type"], "lineage-metadata">
   | "datetime"
   | "exact-attribute"
   | "field-lineage";

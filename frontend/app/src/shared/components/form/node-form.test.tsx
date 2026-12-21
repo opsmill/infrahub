@@ -42,7 +42,7 @@ const deviceSchema = (overrides: Partial<NodeSchema> = {}) =>
     ...overrides,
   });
 
-const METADATA_CHIP = "field-metadata-description";
+const DESCRIPTION_METADATA_BUTTON = "field-metadata-description";
 
 describe("NodeForm - metadata of each field", () => {
   const initialNodeSchemas = store.get(nodeSchemasAtom);
@@ -70,7 +70,7 @@ describe("NodeForm - metadata of each field", () => {
   it("creates the object with the owners set on a field, even after the value changes", async () => {
     // GIVEN
     const component = await render(<NodeForm schema={deviceSchema()} />);
-    await component.getByTestId(METADATA_CHIP).click();
+    await component.getByTestId(DESCRIPTION_METADATA_BUTTON).click();
     await component.getByRole("button", { name: "Owners", exact: true }).click();
     await component.getByRole("option", { name: "NetOps" }).click();
     await userEvent.keyboard("{Escape}");
@@ -88,20 +88,20 @@ describe("NodeForm - metadata of each field", () => {
   it("closes the owners and sources of a field even while an owner is set", async () => {
     // GIVEN
     const component = await render(<NodeForm schema={deviceSchema()} />);
-    await component.getByTestId(METADATA_CHIP).click();
+    await component.getByTestId(DESCRIPTION_METADATA_BUTTON).click();
     await component.getByRole("button", { name: "Owners", exact: true }).click();
     await component.getByRole("option", { name: "NetOps" }).click();
     await userEvent.keyboard("{Escape}");
 
     // WHEN
-    await component.getByTestId(METADATA_CHIP).click();
+    await component.getByTestId(DESCRIPTION_METADATA_BUTTON).click();
 
     // THEN
     await expect
-      .element(component.getByTestId(METADATA_CHIP))
+      .element(component.getByTestId(DESCRIPTION_METADATA_BUTTON))
       .toHaveAttribute("aria-expanded", "false");
     await expect
-      .element(component.getByTestId(METADATA_CHIP))
+      .element(component.getByTestId(DESCRIPTION_METADATA_BUTTON))
       .toHaveAccessibleDescription("Description: 1 owner, changed");
   });
 
@@ -126,10 +126,10 @@ describe("NodeForm - metadata of each field", () => {
 
     // THEN
     await expect
-      .element(component.getByTestId(METADATA_CHIP))
+      .element(component.getByTestId(DESCRIPTION_METADATA_BUTTON))
       .toHaveAttribute("aria-expanded", "false");
     await expect
-      .element(component.getByTestId(METADATA_CHIP))
+      .element(component.getByTestId(DESCRIPTION_METADATA_BUTTON))
       .toHaveAccessibleDescription("Description: 1 owner");
   });
 
@@ -139,7 +139,7 @@ describe("NodeForm - metadata of each field", () => {
 
     // THEN
     await expect
-      .element(component.getByTestId(METADATA_CHIP))
+      .element(component.getByTestId(DESCRIPTION_METADATA_BUTTON))
       .toHaveAccessibleDescription("Description: owners left unchanged");
   });
 
@@ -149,7 +149,7 @@ describe("NodeForm - metadata of each field", () => {
     const component = await render(
       <NodeForm schema={deviceSchema()} isBulkUpdate onSubmit={onSubmit} />
     );
-    await component.getByTestId(METADATA_CHIP).click();
+    await component.getByTestId(DESCRIPTION_METADATA_BUTTON).click();
     await component.getByRole("button", { name: "Owners", exact: true }).click();
     await component.getByRole("option", { name: "NetOps" }).click();
     await userEvent.keyboard("{Escape}");
@@ -162,7 +162,7 @@ describe("NodeForm - metadata of each field", () => {
       .poll(() => onSubmit.mock.calls[0]?.[0])
       .toMatchObject({
         submittedValues: { description: { value: null } },
-        bulkMetadata: {
+        bulkLineageMetadata: {
           fields: {
             description: {
               own: {

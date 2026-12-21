@@ -84,7 +84,7 @@ const openPopover = async () => {
   const component = await render(
     <NodeMetadataPopover objectKind="InfraDevice" objectId="device-1" />
   );
-  await component.getByRole("button", { name: "View node metadata" }).click();
+  await component.getByRole("button", { name: "View object metadata" }).click();
   return component;
 };
 
@@ -388,7 +388,7 @@ describe("NodeMetadataPopover", () => {
         .not.toBeInTheDocument();
 
       // WHEN
-      await component.getByRole("button", { name: "View node metadata" }).click();
+      await component.getByRole("button", { name: "View object metadata" }).click();
 
       // THEN
       await expect

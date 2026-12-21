@@ -60,7 +60,7 @@ export function mapFieldToDefinition(
     schema: field,
     isExactMatch,
     // A table without a kind lists rows that are not nodes, so its columns have no owner and no source.
-    hasLineageFilters: Boolean(schemaKind),
+    hasLineageMetadataFilters: Boolean(schemaKind),
   };
 }
 

@@ -66,7 +66,7 @@ export function IpPoolForm({
   const fields = (() => {
     const schemaFields = getFormFieldsFromSchema({
       ...props,
-      initialObject: currentObject,
+      currentObject,
       isDefaultBranch: !!currentBranch.is_default,
       isUpdate,
       parentSchema,

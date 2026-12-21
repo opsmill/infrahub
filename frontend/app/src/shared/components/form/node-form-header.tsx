@@ -1,16 +1,21 @@
 import { Col, Row } from "@/shared/components/container";
 import {
-  BULK_OBJECT_METADATA_FIELD,
-  BULK_TARGET_METADATA_FIELD,
-  OBJECT_METADATA_FIELD,
-  TARGET_METADATA_FIELD,
+  BULK_OBJECT_LINEAGE_METADATA_FIELD,
+  BULK_TARGET_LINEAGE_METADATA_FIELD,
+  OBJECT_LINEAGE_METADATA_FIELD,
+  TARGET_LINEAGE_METADATA_FIELD,
 } from "@/shared/components/form/constants";
 import { DynamicField } from "@/shared/components/form/dynamic-form";
 import { useMetadataDisabledReason } from "@/shared/components/form/metadata-disabled-reason";
-import type { DynamicFieldProps, FormObjectMetadata } from "@/shared/components/form/type";
+import type {
+  DynamicFieldProps,
+  FormLineageMetadataSettings,
+  LineageMetadataScope,
+} from "@/shared/components/form/type";
 
-import { BulkObjectMetadataSettings } from "@/entities/nodes/object/ui/metadata/bulk-metadata-settings";
-import { ObjectMetadataSettings } from "@/entities/nodes/object/ui/metadata/object-metadata-settings";
+import { BulkObjectMetadataEditor } from "@/entities/nodes/object/ui/metadata/bulk-metadata-editor";
+import { ObjectMetadataEditor } from "@/entities/nodes/object/ui/metadata/object-metadata-editor";
+import { objectMetadataLabel } from "@/entities/nodes/object/ui/metadata/object-metadata-label";
 import {
   PROFILE_NAME_ATTRIBUTE,
   PROFILE_PRIORITY_ATTRIBUTE,
@@ -21,28 +26,32 @@ const PRIORITY_LABEL = "Priority";
 
 interface NodeFormHeaderProps {
   ownFields: Array<DynamicFieldProps>;
-  objectMetadata: FormObjectMetadata;
-  targetMetadata: FormObjectMetadata | undefined;
+  objectLineageMetadataSettings: FormLineageMetadataSettings;
+  targetLineageMetadataSettings: FormLineageMetadataSettings | undefined;
   isBulkUpdate: boolean;
 }
 
 export function NodeFormHeader({
   ownFields,
-  objectMetadata,
-  targetMetadata,
+  objectLineageMetadataSettings,
+  targetLineageMetadataSettings,
   isBulkUpdate,
 }: NodeFormHeaderProps) {
-  if (!targetMetadata) {
+  if (!targetLineageMetadataSettings) {
     return (
-      <ObjectMetadataRow part="object" metadata={objectMetadata} isBulkUpdate={isBulkUpdate} />
+      <ObjectMetadataRow
+        scope="own"
+        lineageMetadataSettings={objectLineageMetadataSettings}
+        isBulkUpdate={isBulkUpdate}
+      />
     );
   }
 
   return (
     <ProfileOrTemplateHeader
       ownFields={ownFields}
-      objectMetadata={objectMetadata}
-      targetMetadata={targetMetadata}
+      objectLineageMetadataSettings={objectLineageMetadataSettings}
+      targetLineageMetadataSettings={targetLineageMetadataSettings}
       isBulkUpdate={isBulkUpdate}
     />
   );
@@ -50,15 +59,15 @@ export function NodeFormHeader({
 
 interface ProfileOrTemplateHeaderProps {
   ownFields: Array<DynamicFieldProps>;
-  objectMetadata: FormObjectMetadata;
-  targetMetadata: FormObjectMetadata;
+  objectLineageMetadataSettings: FormLineageMetadataSettings;
+  targetLineageMetadataSettings: FormLineageMetadataSettings;
   isBulkUpdate: boolean;
 }
 
 function ProfileOrTemplateHeader({
   ownFields,
-  objectMetadata,
-  targetMetadata,
+  objectLineageMetadataSettings,
+  targetLineageMetadataSettings,
   isBulkUpdate,
 }: ProfileOrTemplateHeaderProps) {
   const nameField = ownFields.find(({ name }) =>
@@ -81,47 +90,59 @@ function ProfileOrTemplateHeader({
             </div>
           )}
         </Row>
-        <ObjectMetadataRow part="object" metadata={objectMetadata} isBulkUpdate={isBulkUpdate} />
+        <ObjectMetadataRow
+          scope="own"
+          lineageMetadataSettings={objectLineageMetadataSettings}
+          isBulkUpdate={isBulkUpdate}
+        />
       </Col>
-      <ObjectMetadataRow part="target" metadata={targetMetadata} isBulkUpdate={isBulkUpdate} />
+      <ObjectMetadataRow
+        scope="target"
+        lineageMetadataSettings={targetLineageMetadataSettings}
+        isBulkUpdate={isBulkUpdate}
+      />
     </>
   );
 }
 
-type ObjectMetadataPart = "object" | "target";
-
-const METADATA_ROW_TEST_IDS: Record<ObjectMetadataPart, string> = {
-  object: "object-metadata",
+const METADATA_ROW_TEST_IDS: Record<LineageMetadataScope, string> = {
+  own: "object-metadata",
   target: "target-metadata",
 };
 
 interface ObjectMetadataRowProps {
-  part: ObjectMetadataPart;
-  metadata: FormObjectMetadata;
+  scope: LineageMetadataScope;
+  lineageMetadataSettings: FormLineageMetadataSettings;
   isBulkUpdate: boolean;
 }
 
-function ObjectMetadataRow({ part, metadata, isBulkUpdate }: ObjectMetadataRowProps) {
+function ObjectMetadataRow({
+  scope,
+  lineageMetadataSettings,
+  isBulkUpdate,
+}: ObjectMetadataRowProps) {
   const disabledReason = useMetadataDisabledReason();
 
   if (isBulkUpdate) {
     return (
-      <BulkObjectMetadataSettings
-        name={part === "object" ? BULK_OBJECT_METADATA_FIELD : BULK_TARGET_METADATA_FIELD}
-        testId={METADATA_ROW_TEST_IDS[part]}
-        label={metadata.label}
-        metadataChoices={metadata.metadataChoices}
+      <BulkObjectMetadataEditor
+        name={
+          scope === "own" ? BULK_OBJECT_LINEAGE_METADATA_FIELD : BULK_TARGET_LINEAGE_METADATA_FIELD
+        }
+        testId={METADATA_ROW_TEST_IDS[scope]}
+        label={objectMetadataLabel(lineageMetadataSettings)}
+        lineageMetadataChoices={lineageMetadataSettings.lineageMetadataChoices}
       />
     );
   }
 
   return (
-    <ObjectMetadataSettings
-      name={part === "object" ? OBJECT_METADATA_FIELD : TARGET_METADATA_FIELD}
-      testId={METADATA_ROW_TEST_IDS[part]}
-      label={metadata.label}
-      ownership={metadata.ownership}
-      metadataChoices={metadata.metadataChoices}
+    <ObjectMetadataEditor
+      name={scope === "own" ? OBJECT_LINEAGE_METADATA_FIELD : TARGET_LINEAGE_METADATA_FIELD}
+      testId={METADATA_ROW_TEST_IDS[scope]}
+      label={objectMetadataLabel(lineageMetadataSettings)}
+      ownership={lineageMetadataSettings.ownership}
+      lineageMetadataChoices={lineageMetadataSettings.lineageMetadataChoices}
       disabledReason={disabledReason}
     />
   );

@@ -78,7 +78,7 @@ dev/specs/ifc-3638-node-metadata-popover/
 ```text
 frontend/app/src/
 ├── shared/api/graphql/
-│   └── fragments.ts                          # changed: nodeMetadataFragment adds owners and sources (dataLineageFragment)
+│   └── fragments.ts                          # changed: nodeMetadataFragment adds owners and sources (lineageMetadataFragment)
 ├── entities/role-manager/domain/model/
 │   └── account.ts                            # changed: SYSTEM_ACCOUNT_ID
 └── entities/nodes/object/
@@ -86,14 +86,14 @@ frontend/app/src/
     │   ├── get-node-metadata-from-api.ts     # changed: types the response
     │   └── node-metadata.mappers.ts          # new: API response → NodeMetadata
     ├── domain/
-    │   ├── model/node-metadata.ts            # new: NodeMetadataDates, MetadataNodes, Ownership, OwnershipOrigin, DataLineage, NodeMetadata
+    │   ├── model/node-metadata.ts            # new: UserTimestampMetadata, LineageMetadataNodes, Ownership, OwnershipOrigin, LineageMetadata, NodeMetadata
     │   ├── model/node.ts                     # changed: NodeMetadata moves to node-metadata.ts
     │   └── use-cases/get-node-metadata.ts    # changed: returns the mapped response
     └── ui/metadata/
         ├── node-metadata-popover.tsx         # changed: button, loading and error, rows in the same file
         ├── metadata-list.tsx                 # new: MetadataList, MetadataRow and its parts, MetadataCardLine
         ├── metadata-date-row.tsx             # new: Created and Updated
-        ├── data-lineage-rows.tsx             # new: the owner and source rows, or nothing when ownership is null
+        ├── lineage-metadata-rows.tsx         # new: the owner and source rows, or nothing when ownership is null
         ├── owners-row.tsx                    # new: one case of Ownership at a time
         ├── sources-row.tsx                   # new
         ├── metadata-node-link.tsx            # new: icon and linked name, or the badge; the lines of a card
@@ -133,7 +133,7 @@ request.
 - `OwnersRow` takes an `Ownership` and returns the row for its `status`, in a `switch`. The heading of the card comes
   from `origin.from`.
 - `SourcesRow` takes the sources and the count of deleted ones.
-- `DataLineageRows` takes a `DataLineage` and renders `OwnersRow` and `SourcesRow`, or nothing when `ownership` is
+- `LineageMetadataRows` takes a `LineageMetadata` and renders `OwnersRow` and `SourcesRow`, or nothing when `ownership` is
   null.
 - `MetadataNodeLink` takes a `NodeCore`. It shows the badge for a profile or a template, else the icon of the kind
   and a link that truncates, with the full name in its `title`.

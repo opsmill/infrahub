@@ -13,7 +13,7 @@ import type {
   PoolValue,
 } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
+import { formFieldValueFactory } from "@/shared/components/form/utils/form-field-value-factory";
 import { getParentRelationship } from "@/shared/components/form/utils/getParentRelationship";
 import { RelationshipInput } from "@/shared/components/inputs/relationship-one";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";

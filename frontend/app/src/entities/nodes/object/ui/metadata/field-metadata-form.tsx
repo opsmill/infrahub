@@ -4,8 +4,8 @@ import { useForm, useWatch } from "react-hook-form";
 import { toast } from "react-toastify";
 
 import { Row } from "@/shared/components/container";
-import type { FormMetadataValue } from "@/shared/components/form/type";
-import { getMetadataDefaultValue } from "@/shared/components/form/utils/getMetadataDefaultValue";
+import type { FormLineageMetadataValue } from "@/shared/components/form/type";
+import { getLineageMetadataDefaultValue } from "@/shared/components/form/utils/get-lineage-metadata-default-value";
 import { getUpdateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Form, FormSubmit } from "@/shared/components/ui/form";
@@ -14,14 +14,14 @@ import type {
   NodeAttributeWithMetadata,
   NodeRelationshipWithMetadata,
 } from "@/entities/nodes/object/domain/model/node";
-import { MetadataFields } from "@/entities/nodes/object/ui/metadata/metadata-fields";
+import { LineageMetadataInputs } from "@/entities/nodes/object/ui/metadata/lineage-metadata-inputs";
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 const UNCHANGED_VALUE = { source: null, value: null };
 
 interface FieldMetadataFormValues {
-  metadata: FormMetadataValue;
+  metadata: FormLineageMetadataValue;
 }
 
 interface FieldMetadataFormProps {
@@ -49,7 +49,7 @@ export function FieldMetadataForm({
   });
 
   const { schema } = useSchema(objectKind, { throwIfNotFound: true });
-  const [initialValues] = React.useState(() => getMetadataDefaultValue(fieldData));
+  const [initialValues] = React.useState(() => getLineageMetadataDefaultValue(fieldData));
   const form = useForm<FieldMetadataFormValues>({ defaultValues: { metadata: initialValues } });
   const metadata = useWatch({ control: form.control, name: "metadata" });
   const serverError = form.formState.errors.root?.server?.message;
@@ -80,7 +80,7 @@ export function FieldMetadataForm({
       }}
       className="space-y-0"
     >
-      <MetadataFields
+      <LineageMetadataInputs
         value={metadata}
         onChange={(nextMetadata) => form.setValue("metadata", nextMetadata, { shouldDirty: true })}
         autoFocus

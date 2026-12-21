@@ -72,7 +72,7 @@ class TestResourceManager:
         for prefix in ("10.0.0.0/8", "10.0.0.0/16", "10.1.0.0/16"):
             await expect(resources.get_by_role("option", name=prefix)).to_be_visible()
 
-        await admin_page.get_by_role("button", name="View node metadata").click()
+        await admin_page.get_by_role("button", name="View object metadata").click()
         await expect(admin_page.get_by_role("dialog").get_by_text("Created", exact=True)).to_be_visible()
         await expect(admin_page.get_by_role("dialog").get_by_text("Updated", exact=True)).to_be_visible()
 

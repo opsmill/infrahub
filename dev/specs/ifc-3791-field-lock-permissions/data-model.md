@@ -19,7 +19,7 @@
   that Infrahub returns for the field. `permissions` is `null` when Infrahub returned no permission for the field: no
   lock (FR-004).
 - `NodeAttributeWithMetadata`, `NodeRelationshipOneWithMetadata` and `NodeRelationshipManyWithMetadata` extend
-  `FieldPermissions`, next to `DataLineage`.
+  `FieldPermissions`, next to `LineageMetadata`.
 - `NodeAttributeMetadata` and `NodeRelationshipMetadata` lose `is_protected`.
 
 `entities/nodes/relationships/domain/model/relationships.ts`

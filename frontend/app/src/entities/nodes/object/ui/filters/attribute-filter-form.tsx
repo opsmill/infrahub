@@ -4,7 +4,7 @@ import type { FormAttributeValue } from "@/shared/components/form/type";
 import { FormField } from "@/shared/components/ui/form";
 
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
-import { getFieldLineageFilterName } from "@/entities/nodes/filters/domain/rules/filter-name";
+import { getFieldLineageMetadataFilterName } from "@/entities/nodes/filters/domain/rules/filter-name";
 import { isFieldValueFilter } from "@/entities/nodes/filters/domain/rules/is-field-filtered";
 import { parseFilterNode } from "@/entities/nodes/filters/domain/rules/parse-filter-node";
 import { upsertFilter } from "@/entities/nodes/filters/domain/rules/upsert-filter";
@@ -16,11 +16,11 @@ import {
   type FilterCondition,
   FilterConditionSelect,
   getAvailableFilterConditions,
-  getConditionLineageKey,
+  getConditionLineageMetadataKey,
   type SupportedFilterConditions,
 } from "@/entities/nodes/object/ui/filters/filter-condition-select";
 import { FilterFormLayout } from "@/entities/nodes/object/ui/filters/filter-form-layout";
-import { LineageFilterField } from "@/entities/nodes/object/ui/filters/lineage-filter-field";
+import { LineageMetadataFilterField } from "@/entities/nodes/object/ui/filters/lineage-metadata-filter-field";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
 
@@ -29,7 +29,7 @@ export type AttributeFilterFormProps = {
   filterConditions?: SupportedFilterConditions;
   isExactMatch?: boolean;
   /** Offers the conditions on the owner and on the source of the attribute. */
-  hasLineageFilters?: boolean;
+  hasLineageMetadataFilters?: boolean;
   /** The condition the form opens on, for a caller that edits one filter of the attribute. */
   initialCondition?: FilterCondition;
   onSuccess?: () => void;
@@ -39,7 +39,7 @@ export function AttributeFilterForm({
   attributeSchema,
   filterConditions,
   isExactMatch,
-  hasLineageFilters,
+  hasLineageMetadataFilters,
   initialCondition,
   onSuccess,
 }: AttributeFilterFormProps) {
@@ -48,19 +48,21 @@ export function AttributeFilterForm({
   const currentFilter = filters.find((filter) => isFieldValueFilter(filter, fieldName));
   const isDatetime = attributeSchema.kind === ATTRIBUTE_KIND.DATETIME;
   const filterType = isDatetime ? "datetime" : isExactMatch ? "exact-attribute" : "attribute";
-  const lineageConditions = hasLineageFilters
+  const lineageMetadataConditions = hasLineageMetadataFilters
     ? getAvailableFilterConditions("field-lineage", filterConditions)
     : [];
   const availableConditions = [
     ...getAvailableFilterConditions(filterType, filterConditions),
-    ...lineageConditions,
+    ...lineageMetadataConditions,
   ];
   const currentCondition = getCurrentFilterCondition(currentFilter);
-  const currentLineageCondition = lineageConditions.find(({ key }) => {
-    const lineageKey = getConditionLineageKey(key);
+  const currentLineageMetadataCondition = lineageMetadataConditions.find(({ key }) => {
+    const lineageMetadataKey = getConditionLineageMetadataKey(key);
     return (
-      lineageKey !== null &&
-      filters.some((filter) => filter.name === getFieldLineageFilterName(fieldName, lineageKey))
+      lineageMetadataKey !== null &&
+      filters.some(
+        (filter) => filter.name === getFieldLineageMetadataFilterName(fieldName, lineageMetadataKey)
+      )
     );
   })?.key;
   const isCurrentFilterShown =
@@ -69,7 +71,7 @@ export function AttributeFilterForm({
     const defaultCondition = isDatetime ? FILTER_CONDITION.IS_EMPTY : FILTER_CONDITION.CONTAINS;
     const preferredConditions = [
       initialCondition,
-      currentLineageCondition,
+      currentLineageMetadataCondition,
       currentCondition,
       defaultCondition,
     ];
@@ -82,22 +84,25 @@ export function AttributeFilterForm({
       defaultCondition
     );
   });
-  const lineageKey = getConditionLineageKey(condition);
+  const lineageMetadataKey = getConditionLineageMetadataKey(condition);
 
   const handleSubmit = (formData: Record<string, unknown>) => {
-    if (lineageKey) {
-      const lineageFilterName = getFieldLineageFilterName(fieldName, lineageKey);
-      const node = parseFilterNode(formData[lineageKey]);
+    if (lineageMetadataKey) {
+      const lineageMetadataFilterName = getFieldLineageMetadataFilterName(
+        fieldName,
+        lineageMetadataKey
+      );
+      const node = parseFilterNode(formData[lineageMetadataKey]);
 
       if (!node) {
-        return setFilters(filters.filter((filter) => filter.name !== lineageFilterName));
+        return setFilters(filters.filter((filter) => filter.name !== lineageMetadataFilterName));
       }
 
       return setFilters(
         upsertFilter(
           filters,
-          { name: lineageFilterName, value: node },
-          (filter) => filter.name === lineageFilterName
+          { name: lineageMetadataFilterName, value: node },
+          (filter) => filter.name === lineageMetadataFilterName
         )
       );
     }
@@ -172,15 +177,16 @@ export function AttributeFilterForm({
         />
       )}
 
-      {lineageKey && (
-        <LineageFilterField
-          key={lineageKey}
+      {lineageMetadataKey && (
+        <LineageMetadataFilterField
+          key={lineageMetadataKey}
           // A field for each condition, so the list of one never opens on the node of the other.
-          name={lineageKey}
-          lineageKey={lineageKey}
+          name={lineageMetadataKey}
+          lineageMetadataKey={lineageMetadataKey}
           defaultValue={parseFilterNode(
             filters.find(
-              (filter) => filter.name === getFieldLineageFilterName(fieldName, lineageKey)
+              (filter) =>
+                filter.name === getFieldLineageMetadataFilterName(fieldName, lineageMetadataKey)
             )?.value
           )}
         />

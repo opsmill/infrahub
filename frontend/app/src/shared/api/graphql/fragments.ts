@@ -19,12 +19,12 @@ const ownershipFragment = {
   owners: metadataNodeFragment,
 } as const;
 
-export const dataLineageFragment = {
+export const lineageMetadataFragment = {
   ownership: ownershipFragment,
   sources: metadataNodeFragment,
 } as const;
 
-export const targetLineageFragment = {
+export const targetLineageMetadataFragment = {
   target_ownership: ownershipFragment,
   target_sources: metadataNodeFragment,
   target_field_ownership: { field: true, ownership: ownershipFragment },
@@ -37,6 +37,6 @@ export const nodeMetadataFragment = {
     created_by: nodeCoreFragment,
     updated_at: true,
     updated_by: nodeCoreFragment,
-    ...dataLineageFragment,
+    ...lineageMetadataFragment,
   },
 } as const;

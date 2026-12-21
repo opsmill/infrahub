@@ -72,7 +72,7 @@ class TestBranchesCreationDeletion:
         await admin_page.get_by_role("link", name=existing_branch).click()
         await expect(admin_page.get_by_text(f"Name{existing_branch}")).to_be_visible()
 
-        await admin_page.get_by_role("button", name="View node metadata").click()
+        await admin_page.get_by_role("button", name="View object metadata").click()
         await expect(admin_page.get_by_role("dialog").get_by_text("Created", exact=True)).to_be_visible()
         await expect(admin_page.get_by_role("dialog").get_by_text("Updated", exact=True)).to_be_visible()
 

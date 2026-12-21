@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
-import { getTargetLineage } from "@/entities/nodes/object/domain/use-cases/get-target-lineage";
+import { getTargetLineageMetadata } from "@/entities/nodes/object/domain/use-cases/get-target-lineage-metadata";
 import { ObjectDetails } from "@/entities/nodes/object/ui/object-details/object-details";
 import { getRepositoryBranchStatus } from "@/entities/repository/domain/use-cases/get-repository-branch-status";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
@@ -16,7 +16,7 @@ import {
   generateTemplateSchema,
 } from "../../../../../../tests/fake/schema";
 
-vi.mock("@/entities/nodes/object/domain/use-cases/get-target-lineage");
+vi.mock("@/entities/nodes/object/domain/use-cases/get-target-lineage-metadata");
 vi.mock("@/entities/repository/domain/use-cases/get-repository-branch-status");
 vi.mock("@/entities/repository/ui/repository-push-to-remote-card", () => ({
   RepositoryPushToRemoteCard: () => <p>Push to remote</p>,
@@ -70,8 +70,8 @@ const objectData: NodeObjectWithMetadata = {
 
 beforeEach(() => {
   branchStatusMock.mockResolvedValue({ rows: [], count: 0 });
-  vi.mocked(getTargetLineage).mockReset();
-  vi.mocked(getTargetLineage).mockResolvedValue({
+  vi.mocked(getTargetLineageMetadata).mockReset();
+  vi.mocked(getTargetLineageMetadata).mockResolvedValue({
     object: { ownership: { status: "not-set" }, sources: { nodes: [], deletedIds: [] } },
     fields: {},
   });
@@ -137,7 +137,7 @@ describe("ObjectDetails target lineage gate", () => {
 
     // THEN
     await expect.element(component.getByText("Commit", { exact: true })).toBeVisible();
-    expect(getTargetLineage).not.toHaveBeenCalled();
+    expect(getTargetLineageMetadata).not.toHaveBeenCalled();
     await expect
       .element(component.getByRole("button", { name: /^Target object/ }))
       .not.toBeInTheDocument();

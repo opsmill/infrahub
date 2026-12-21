@@ -160,7 +160,7 @@ describe("mapFieldToDefinition", () => {
       type: "attribute",
       schema: attribute,
       isExactMatch: undefined,
-      hasLineageFilters: true,
+      hasLineageMetadataFilters: true,
     });
   });
 
@@ -176,7 +176,7 @@ describe("mapFieldToDefinition", () => {
       type: "attribute",
       schema: column,
       isExactMatch: true,
-      hasLineageFilters: false,
+      hasLineageMetadataFilters: false,
     });
   });
 
@@ -200,6 +200,6 @@ describe("mapFieldToDefinition", () => {
 
     // THEN
     expect(result).toMatchObject({ type: "permission-decision", schema: decision });
-    expect(result).not.toHaveProperty("hasLineageFilters");
+    expect(result).not.toHaveProperty("hasLineageMetadataFilters");
   });
 });

@@ -1,6 +1,6 @@
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
-import { LINEAGE_FILTER_KEYS } from "@/entities/nodes/filters/domain/model/lineage-filter";
-import { getFieldLineageFilterName } from "@/entities/nodes/filters/domain/rules/filter-name";
+import { LINEAGE_METADATA_FILTER_KEYS } from "@/entities/nodes/filters/domain/model/lineage-metadata-filter";
+import { getFieldLineageMetadataFilterName } from "@/entities/nodes/filters/domain/rules/filter-name";
 
 export function isFieldFiltered(filter: Filter, fieldName: string): boolean {
   return filter.name === fieldName || filter.name.startsWith(fieldName + "__");
@@ -10,8 +10,9 @@ export function isFieldFiltered(filter: Filter, fieldName: string): boolean {
 export function isFieldValueFilter(filter: Filter, fieldName: string): boolean {
   return (
     isFieldFiltered(filter, fieldName) &&
-    !LINEAGE_FILTER_KEYS.some(
-      (lineageKey) => filter.name === getFieldLineageFilterName(fieldName, lineageKey)
+    !LINEAGE_METADATA_FILTER_KEYS.some(
+      (lineageMetadataKey) =>
+        filter.name === getFieldLineageMetadataFilterName(fieldName, lineageMetadataKey)
     )
   );
 }

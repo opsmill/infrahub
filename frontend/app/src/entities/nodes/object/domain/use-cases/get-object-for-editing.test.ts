@@ -84,10 +84,10 @@ describe("getObjectForEditing", () => {
     mockObjectResponse({ kind: schema.kind as string, nodeMetadata: NODE_METADATA });
 
     // WHEN
-    const { targetLineage } = await getObject(schema);
+    const { targetLineageMetadata } = await getObject(schema);
 
     // THEN
-    expect(targetLineage).toEqual({
+    expect(targetLineageMetadata).toEqual({
       object: {
         ownership: { status: "has-owners", origin: { from: "self" }, owners: NETOPS_NODES },
         sources: NETOPS_NODES,
@@ -107,10 +107,10 @@ describe("getObjectForEditing", () => {
     mockObjectResponse({ kind: "InfraDevice", nodeMetadata: NODE_METADATA });
 
     // WHEN
-    const { targetLineage } = await getObject(schema);
+    const { targetLineageMetadata } = await getObject(schema);
 
     // THEN
-    expect(targetLineage).toBeNull();
+    expect(targetLineageMetadata).toBeNull();
   });
 
   it("returns nothing given to objects when the profile has no node metadata", async () => {
@@ -119,9 +119,9 @@ describe("getObjectForEditing", () => {
     mockObjectResponse({ kind: "ProfileInfraDevice", nodeMetadata: null });
 
     // WHEN
-    const { targetLineage } = await getObject(schema);
+    const { targetLineageMetadata } = await getObject(schema);
 
     // THEN
-    expect(targetLineage).toBeNull();
+    expect(targetLineageMetadata).toBeNull();
   });
 });

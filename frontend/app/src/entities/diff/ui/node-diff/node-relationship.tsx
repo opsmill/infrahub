@@ -5,21 +5,21 @@ import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 
 import type {
+  DiffLineageMetadataChange,
   DiffTreeRelationship,
-  MetadataListChange,
-} from "@/entities/diff/domain/model/diff-metadata";
+} from "@/entities/diff/domain/model/diff-lineage-metadata";
 import type { DiffStatus } from "@/entities/diff/domain/model/diff-node";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
 import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
 
-import { hasMetadataConflict, MetadataRows } from "./metadata-rows";
+import { DiffLineageMetadataRows, hasLineageMetadataConflict } from "./diff-lineage-metadata-rows";
 import { DiffNodeRelationshipElement } from "./node-relationship-element";
 
 interface DiffNodeRelationshipProps {
   relationship: DiffTreeRelationship;
   status: DiffStatus;
   // The lists of the relationship, which the diff sends as fields of their own.
-  metadata: MetadataListChange[];
+  metadata: DiffLineageMetadataChange[];
 }
 
 export function DiffNodeRelationship({
@@ -35,7 +35,7 @@ export function DiffNodeRelationship({
   return (
     <DiffRow
       status={status}
-      hasConflicts={relationship.contains_conflict || hasMetadataConflict(metadata)}
+      hasConflicts={relationship.contains_conflict || hasLineageMetadataConflict(metadata)}
       title={
         <Row className="justify-between pr-2">
           <div className="py-2 font-semibold">{relationship.label || relationship.name}</div>
@@ -69,7 +69,7 @@ export function DiffNodeRelationship({
       }
     >
       <div className="divide-y border-t">
-        <MetadataRows metadata={metadata} status={status} />
+        <DiffLineageMetadataRows metadata={metadata} status={status} />
         {relationship.elements.map((element, index: number) => (
           <DiffNodeRelationshipElement key={index} element={element} status={status} />
         ))}

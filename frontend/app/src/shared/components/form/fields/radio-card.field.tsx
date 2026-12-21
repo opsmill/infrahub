@@ -4,7 +4,7 @@ import { Col } from "@/shared/components/container";
 import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import { LabelFormField } from "@/shared/components/form/fields/common";
 import type { FormAttributeValue, FormFieldProps } from "@/shared/components/form/type";
-import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
+import { formFieldValueFactory } from "@/shared/components/form/utils/form-field-value-factory";
 import { FormField, FormMessage } from "@/shared/components/ui/form";
 
 export interface RadioCardFieldItem {

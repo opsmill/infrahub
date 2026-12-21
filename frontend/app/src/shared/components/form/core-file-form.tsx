@@ -88,7 +88,7 @@ export function CoreFileForm({
   const fields = getFormFieldsFromSchema({
     schema,
     profiles,
-    initialObject: currentObject,
+    currentObject,
     objectTemplate,
     isDefaultBranch: !!currentBranch.is_default,
     isFilterForm,

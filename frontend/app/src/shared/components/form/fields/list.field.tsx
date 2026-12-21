@@ -2,7 +2,7 @@ import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import { LabelFormField, ResetAction } from "@/shared/components/form/fields/common";
 import type { FormAttributeValue, FormFieldProps } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
+import { formFieldValueFactory } from "@/shared/components/form/utils/form-field-value-factory";
 import { List } from "@/shared/components/inputs/list";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 

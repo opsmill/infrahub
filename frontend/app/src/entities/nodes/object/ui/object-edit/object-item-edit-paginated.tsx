@@ -72,16 +72,16 @@ function ObjectEditForm({
   const onSubmit: ObjectFormProps["onSubmit"] = async ({
     submittedValues,
     initialValues,
-    objectMetadata,
-    targetMetadata,
+    objectLineageMetadata,
+    targetLineageMetadata,
     profiles,
   }) => {
     const updatedObject = getUpdateObjectPayload({
       objectSchema: schema,
       initialValues,
       submittedValues,
-      objectMetadata,
-      targetMetadata,
+      objectLineageMetadata,
+      targetLineageMetadata,
     });
     const isObjectUpdated = Object.keys(updatedObject).length > 0;
 
@@ -122,8 +122,8 @@ function ObjectEditForm({
       onSuccess={onUpdateComplete}
       kind={objectKind}
       currentObject={objectDetailsData}
-      currentObjectLineage={data.objectLineage}
-      currentTargetLineage={data.targetLineage}
+      currentObjectLineageMetadata={data.objectLineageMetadata}
+      currentTargetLineageMetadata={data.targetLineageMetadata}
       currentProfiles={objectProfiles}
       isUpdate
     />

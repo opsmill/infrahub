@@ -7,7 +7,7 @@ import type {
   PoolValue,
 } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
+import { formFieldValueFactory } from "@/shared/components/form/utils/form-field-value-factory";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";

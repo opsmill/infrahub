@@ -1,12 +1,12 @@
 import type { PaginationParams } from "@/shared/api/types";
 
-import { mapDiffMetadata } from "@/entities/diff/api/diff-metadata.mappers";
+import { mapDiffLineageMetadata } from "@/entities/diff/api/diff-lineage-metadata.mappers";
 import {
   type DiffTreeFilters,
   getDiffTreeFromApi,
 } from "@/entities/diff/api/get-diff-tree-from-api";
 
-import type { DiffTreeNode } from "../model/diff-metadata";
+import type { DiffTreeNode } from "../model/diff-lineage-metadata";
 
 export const DIFF_TREE_PER_PAGE = 300;
 
@@ -39,6 +39,7 @@ export const getDiffTree = async ({
   if (!tree) return tree;
   return {
     ...tree,
-    nodes: tree.nodes?.map((node): DiffTreeNode => ({ ...node, ...mapDiffMetadata(node) })) ?? [],
+    nodes:
+      tree.nodes?.map((node): DiffTreeNode => ({ ...node, ...mapDiffLineageMetadata(node) })) ?? [],
   };
 };

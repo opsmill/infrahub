@@ -151,7 +151,7 @@ export const RelationshipInput = ({
         {!options && (
           <AddRelationshipAction
             peer={peer}
-            initialObject={addNewInitialObject}
+            currentObject={addNewInitialObject}
             onSuccess={(value) => {
               onChange(value);
               setOpen(false);

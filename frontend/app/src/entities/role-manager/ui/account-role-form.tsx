@@ -7,7 +7,7 @@ import InputField from "@/shared/components/form/fields/input.field";
 import RelationshipManyField from "@/shared/components/form/fields/relationships/relationship-many.field";
 import type { NodeFormProps } from "@/shared/components/form/node-form";
 import type { FormFieldValue } from "@/shared/components/form/type";
-import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
+import { formFieldValueFactory } from "@/shared/components/form/utils/form-field-value-factory";
 import { getAttributeDefaultValue } from "@/shared/components/form/utils/getAttributeDefaultValue";
 import { getRelationshipDefaultValue } from "@/shared/components/form/utils/getRelationshipDefaultValue";
 import {

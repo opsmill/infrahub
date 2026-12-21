@@ -2,16 +2,17 @@ import { TriangleAlertIcon } from "lucide-react";
 import { useWatch } from "react-hook-form";
 
 import { Row } from "@/shared/components/container";
-import { BULK_OBJECT_METADATA_FIELD } from "@/shared/components/form/constants";
+import { BULK_OBJECT_LINEAGE_METADATA_FIELD } from "@/shared/components/form/constants";
 import type {
   BulkEdit,
   DynamicFieldProps,
-  FormObjectMetadata,
+  FormLineageMetadataSettings,
   FormOwnersValue,
   OwnerChoices,
 } from "@/shared/components/form/type";
 
-import { bulkFieldMetadataPathOf } from "@/entities/nodes/object/ui/metadata/use-metadata";
+import { objectMetadataLabel } from "@/entities/nodes/object/ui/metadata/object-metadata-label";
+import { bulkFieldLineageMetadataPathOf } from "@/entities/nodes/object/ui/metadata/use-lineage-metadata";
 
 interface OwnersPart {
   name: string;
@@ -20,25 +21,28 @@ interface OwnersPart {
 }
 
 interface BulkOwnersWarningProps {
-  objectMetadata: FormObjectMetadata;
+  objectLineageMetadataSettings: FormLineageMetadataSettings;
   fields: Array<DynamicFieldProps>;
 }
 
-export function BulkOwnersWarning({ objectMetadata, fields }: BulkOwnersWarningProps) {
+export function BulkOwnersWarning({
+  objectLineageMetadataSettings,
+  fields,
+}: BulkOwnersWarningProps) {
   const parts: Array<OwnersPart> = [
     {
-      name: BULK_OBJECT_METADATA_FIELD,
-      label: objectMetadata.label,
-      choices: objectMetadata.metadataChoices.owners,
+      name: BULK_OBJECT_LINEAGE_METADATA_FIELD,
+      label: objectMetadataLabel(objectLineageMetadataSettings),
+      choices: objectLineageMetadataSettings.lineageMetadataChoices.owners,
     },
     ...fields.flatMap((field) => {
-      const ownSettings = field.metadataSettings?.own;
+      const ownSettings = field.lineageMetadataSettings?.own;
       if (!ownSettings || !field.metadataField || field.disabled) return [];
       return [
         {
-          name: `${bulkFieldMetadataPathOf(field.metadataField.name)}.own`,
+          name: `${bulkFieldLineageMetadataPathOf(field.metadataField.name)}.own`,
           label: field.metadataField.label,
-          choices: ownSettings.metadataChoices.owners,
+          choices: ownSettings.lineageMetadataChoices.owners,
         },
       ];
     }),

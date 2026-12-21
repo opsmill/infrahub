@@ -9,11 +9,11 @@ import type {
   AttributeValueFromProfile,
   BulkEdit,
   FormAttributeValue,
-  FormBulkMetadata,
-  FormBulkMetadataValue,
-  FormFieldMetadata,
+  FormBulkLineageMetadata,
+  FormBulkLineageMetadataValue,
+  FormFieldLineageMetadata,
   FormFieldValue,
-  FormMetadataValue,
+  FormLineageMetadataValue,
   FormOwnersValue,
   FormRelationshipValue,
   RelationshipValueFromPool,
@@ -1946,7 +1946,7 @@ describe("getUpdateObjectPayload - owners and sources", () => {
     __typename: "CoreAccountGroup",
   });
 
-  const METADATA: FormMetadataValue = {
+  const METADATA: FormLineageMetadataValue = {
     owners: {
       status: "has-owners",
       owners: {
@@ -1957,7 +1957,7 @@ describe("getUpdateObjectPayload - owners and sources", () => {
     sources: { nodes: [group("repo-1")], deletedIds: [] },
   };
 
-  const payloadFor = (metadata: FormMetadataValue, value = "edge") =>
+  const payloadFor = (metadata: FormLineageMetadataValue, value = "edge") =>
     getUpdateObjectPayload({
       objectSchema: schemaWith({
         attributes: [generateAttributeSchema({ name: "description", kind: "Text" })],
@@ -2106,7 +2106,7 @@ describe("getPoolAllocationPayload", () => {
       attributes: [generateAttributeSchema({ name: "description", kind: "Text" })],
       relationships: [generateRelationshipSchema({ name: "site", cardinality: "one" })],
     });
-    const metadata: FormMetadataValue = {
+    const metadata: FormLineageMetadataValue = {
       owners: {
         status: "has-owners",
         owners: {
@@ -2175,12 +2175,12 @@ describe("getCreateObjectPayload - field metadata", () => {
     __typename: "CoreAccountGroup",
   });
 
-  const INHERITED: FormMetadataValue = {
+  const INHERITED: FormLineageMetadataValue = {
     owners: { status: "not-set" },
     sources: { nodes: [], deletedIds: [] },
   };
 
-  const OWNED: FormMetadataValue = {
+  const OWNED: FormLineageMetadataValue = {
     owners: {
       status: "has-owners",
       owners: { nodes: [group("group-netops")], deletedIds: ["group-old"] },
@@ -2314,12 +2314,12 @@ describe("object metadata", () => {
     __typename: "CoreAccountGroup",
   });
 
-  const INHERITED: FormMetadataValue = {
+  const INHERITED: FormLineageMetadataValue = {
     owners: { status: "not-set" },
     sources: { nodes: [], deletedIds: [] },
   };
 
-  const OWNED: FormMetadataValue = {
+  const OWNED: FormLineageMetadataValue = {
     owners: { status: "has-owners", owners: { nodes: [group("group-netops")], deletedIds: [] } },
     sources: { nodes: [group("repo-1")], deletedIds: [] },
   };
@@ -2333,7 +2333,7 @@ describe("object metadata", () => {
       objectSchema: DESCRIPTION_SCHEMA,
       initialValues: undefined,
       submittedValues: {},
-      objectMetadata: { initial: INHERITED, submitted: OWNED },
+      objectLineageMetadata: { initial: INHERITED, submitted: OWNED },
     });
 
     expect(mutationData).toStrictEqual({
@@ -2346,7 +2346,7 @@ describe("object metadata", () => {
       objectSchema: DESCRIPTION_SCHEMA,
       initialValues: undefined,
       submittedValues: {},
-      objectMetadata: { initial: INHERITED, submitted: INHERITED },
+      objectLineageMetadata: { initial: INHERITED, submitted: INHERITED },
     });
 
     expect(mutationData).toStrictEqual({});
@@ -2357,7 +2357,10 @@ describe("object metadata", () => {
       objectSchema: DESCRIPTION_SCHEMA,
       initialValues: {},
       submittedValues: {},
-      objectMetadata: { initial: { ...OWNED, owners: { status: "not-set" } }, submitted: OWNED },
+      objectLineageMetadata: {
+        initial: { ...OWNED, owners: { status: "not-set" } },
+        submitted: OWNED,
+      },
     });
 
     expect(mutationData).toStrictEqual({ node_metadata: { owners: [{ id: "group-netops" }] } });
@@ -2368,7 +2371,7 @@ describe("object metadata", () => {
       objectSchema: DESCRIPTION_SCHEMA,
       initialValues: {},
       submittedValues: {},
-      objectMetadata: {
+      objectLineageMetadata: {
         initial: { ...OWNED, sources: { nodes: [], deletedIds: [] } },
         submitted: OWNED,
       },
@@ -2384,7 +2387,7 @@ describe("object metadata", () => {
       submittedValues: {
         description: { source: { type: "user" }, value: "uplink", metadata: { own: OWNED } },
       },
-      objectMetadata: {
+      objectLineageMetadata: {
         initial: INHERITED,
         submitted: { ...INHERITED, owners: { status: "no-owner" } },
       },
@@ -2409,7 +2412,7 @@ describe("object metadata", () => {
       submittedValues: {
         description: { source: { type: "user" }, value: "uplink", metadata: { own: OWNED } },
       },
-      objectMetadata: {
+      objectLineageMetadata: {
         initial: INHERITED,
         submitted: { ...INHERITED, owners: { status: "no-owner" } },
       },
@@ -2426,7 +2429,7 @@ describe("object metadata", () => {
       objectSchema: DESCRIPTION_SCHEMA,
       initialValues: {},
       submittedValues: {},
-      objectMetadata: { initial: OWNED, submitted: OWNED },
+      objectLineageMetadata: { initial: OWNED, submitted: OWNED },
     });
 
     expect(mutationData).toStrictEqual({});
@@ -2437,7 +2440,10 @@ describe("object metadata", () => {
       objectSchema: DESCRIPTION_SCHEMA,
       initialValues: {},
       submittedValues: {},
-      objectMetadata: { initial: OWNED, submitted: { ...OWNED, owners: { status: "not-set" } } },
+      objectLineageMetadata: {
+        initial: OWNED,
+        submitted: { ...OWNED, owners: { status: "not-set" } },
+      },
     });
 
     expect(mutationData).toStrictEqual({ node_metadata: { owners: null } });
@@ -2451,19 +2457,19 @@ describe("profile and template metadata", () => {
     __typename: "CoreAccountGroup",
   });
 
-  const NOT_SET: FormMetadataValue = {
+  const NOT_SET: FormLineageMetadataValue = {
     owners: { status: "not-set" },
     sources: { nodes: [], deletedIds: [] },
   };
 
-  const NO_OWNER: FormMetadataValue = { ...NOT_SET, owners: { status: "no-owner" } };
+  const NO_OWNER: FormLineageMetadataValue = { ...NOT_SET, owners: { status: "no-owner" } };
 
-  const OWNED: FormMetadataValue = {
+  const OWNED: FormLineageMetadataValue = {
     owners: { status: "has-owners", owners: { nodes: [group("group-netops")], deletedIds: [] } },
     sources: { nodes: [group("repo-1")], deletedIds: [] },
   };
 
-  const SECURED: FormMetadataValue = {
+  const SECURED: FormLineageMetadataValue = {
     owners: { status: "has-owners", owners: { nodes: [group("group-security")], deletedIds: [] } },
     sources: { nodes: [group("pool-1")], deletedIds: [] },
   };
@@ -2497,7 +2503,7 @@ describe("profile and template metadata", () => {
     ],
   });
 
-  const description = (metadata: FormFieldMetadata): FormAttributeValue => ({
+  const description = (metadata: FormFieldLineageMetadata): FormAttributeValue => ({
     source: { type: "user" },
     value: "edge",
     metadata,
@@ -2512,8 +2518,8 @@ describe("profile and template metadata", () => {
         profile_name: { source: { type: "user" }, value: "edge-profile" },
         description: description({ own: NOT_SET, target: OWNED }),
       },
-      objectMetadata: { initial: NOT_SET, submitted: NO_OWNER },
-      targetMetadata: { initial: NOT_SET, submitted: OWNED },
+      objectLineageMetadata: { initial: NOT_SET, submitted: NO_OWNER },
+      targetLineageMetadata: { initial: NOT_SET, submitted: OWNED },
     });
 
     // THEN
@@ -2536,8 +2542,8 @@ describe("profile and template metadata", () => {
       objectSchema: PROFILE_SCHEMA,
       initialValues: undefined,
       submittedValues: { description: description({ own: SECURED, target: OWNED }) },
-      objectMetadata: { initial: NOT_SET, submitted: NOT_SET },
-      targetMetadata: { initial: NOT_SET, submitted: NOT_SET },
+      objectLineageMetadata: { initial: NOT_SET, submitted: NOT_SET },
+      targetLineageMetadata: { initial: NOT_SET, submitted: NOT_SET },
     });
 
     // THEN
@@ -2560,8 +2566,8 @@ describe("profile and template metadata", () => {
       objectSchema: PROFILE_SCHEMA,
       initialValues: undefined,
       submittedValues: { description: description({ own: SECURED, target: NOT_SET }) },
-      objectMetadata: { initial: NOT_SET, submitted: NOT_SET },
-      targetMetadata: { initial: NOT_SET, submitted: NOT_SET },
+      objectLineageMetadata: { initial: NOT_SET, submitted: NOT_SET },
+      targetLineageMetadata: { initial: NOT_SET, submitted: NOT_SET },
     });
 
     // THEN
@@ -2730,8 +2736,8 @@ describe("profile and template metadata", () => {
       objectSchema: TEMPLATE_SCHEMA,
       initialValues: undefined,
       submittedValues: { description: description({ own: NOT_SET, target: NOT_SET }) },
-      objectMetadata: { initial: NOT_SET, submitted: NOT_SET },
-      targetMetadata: { initial: NOT_SET, submitted: NO_OWNER },
+      objectLineageMetadata: { initial: NOT_SET, submitted: NOT_SET },
+      targetLineageMetadata: { initial: NOT_SET, submitted: NO_OWNER },
     });
 
     // THEN
@@ -2747,8 +2753,8 @@ describe("profile and template metadata", () => {
       objectSchema: PROFILE_SCHEMA,
       initialValues: undefined,
       submittedValues: { description: description({ own: NOT_SET, target: NOT_SET }) },
-      objectMetadata: { initial: NOT_SET, submitted: NOT_SET },
-      targetMetadata: { initial: NOT_SET, submitted: NOT_SET },
+      objectLineageMetadata: { initial: NOT_SET, submitted: NOT_SET },
+      targetLineageMetadata: { initial: NOT_SET, submitted: NOT_SET },
     });
 
     // THEN
@@ -2766,8 +2772,8 @@ describe("profile and template metadata", () => {
           target: { ...OWNED, owners: { status: "not-set" } },
         }),
       },
-      objectMetadata: { initial: NOT_SET, submitted: NOT_SET },
-      targetMetadata: {
+      objectLineageMetadata: { initial: NOT_SET, submitted: NOT_SET },
+      targetLineageMetadata: {
         initial: OWNED,
         submitted: { ...OWNED, sources: { nodes: [], deletedIds: [] } },
       },
@@ -2793,8 +2799,8 @@ describe("profile and template metadata", () => {
           target: OWNED,
         }),
       },
-      objectMetadata: { initial: NOT_SET, submitted: NOT_SET },
-      targetMetadata: { initial: NOT_SET, submitted: NOT_SET },
+      objectLineageMetadata: { initial: NOT_SET, submitted: NOT_SET },
+      targetLineageMetadata: { initial: NOT_SET, submitted: NOT_SET },
     });
 
     // THEN
@@ -2884,8 +2890,8 @@ describe("profile and template metadata", () => {
       objectSchema: TEMPLATE_SCHEMA,
       initialValues: { description: description({ own: SECURED, target: OWNED }) },
       submittedValues: { description: description({ own: SECURED, target: OWNED }) },
-      objectMetadata: { initial: OWNED, submitted: OWNED },
-      targetMetadata: { initial: NO_OWNER, submitted: NO_OWNER },
+      objectLineageMetadata: { initial: OWNED, submitted: OWNED },
+      targetLineageMetadata: { initial: NO_OWNER, submitted: NO_OWNER },
     });
 
     // THEN
@@ -2920,7 +2926,10 @@ describe("getBulkUpdateObjectPayload", () => {
   const REMOVE_TAGS = `${RELATIONSHIP_BULK_REMOVE_PREFIX}tags`;
 
   const LEAVE_UNCHANGED = { operation: "leave-unchanged" } as const;
-  const UNCHANGED: FormBulkMetadataValue = { owners: LEAVE_UNCHANGED, sources: LEAVE_UNCHANGED };
+  const UNCHANGED: FormBulkLineageMetadataValue = {
+    owners: LEAVE_UNCHANGED,
+    sources: LEAVE_UNCHANGED,
+  };
   const setOwners = (owners: FormOwnersValue): BulkEdit<FormOwnersValue> => ({
     operation: "set",
     value: owners,
@@ -2931,11 +2940,11 @@ describe("getBulkUpdateObjectPayload", () => {
     status: "has-owners",
     owners: { nodes: [NETOPS], deletedIds: [] },
   });
-  const NO_SOURCE: FormBulkMetadataValue["sources"] = {
+  const NO_SOURCE: FormBulkLineageMetadataValue["sources"] = {
     operation: "set",
     value: { nodes: [], deletedIds: [] },
   };
-  const SOURCED_BY_CRM: FormBulkMetadataValue["sources"] = {
+  const SOURCED_BY_CRM: FormBulkLineageMetadataValue["sources"] = {
     operation: "set",
     value: { nodes: [CRM], deletedIds: [] },
   };
@@ -2959,7 +2968,9 @@ describe("getBulkUpdateObjectPayload", () => {
     [REMOVE_TAGS]: { source: null, value: null },
   };
 
-  const bulkMetadata = (metadata: Partial<FormBulkMetadata> = {}): FormBulkMetadata => ({
+  const bulkLineageMetadata = (
+    metadata: Partial<FormBulkLineageMetadata> = {}
+  ): FormBulkLineageMetadata => ({
     object: UNCHANGED,
     fields: {
       description: { own: UNCHANGED },
@@ -2975,19 +2986,19 @@ describe("getBulkUpdateObjectPayload", () => {
     metadata,
   }: {
     submittedValues?: Record<string, FormFieldValue>;
-    metadata: FormBulkMetadata;
+    metadata: FormBulkLineageMetadata;
   }) =>
     getBulkUpdateObjectPayload({
       objectSchema: DEVICE_SCHEMA,
       initialValues: UNCHANGED_FIELDS,
       submittedValues: { ...UNCHANGED_FIELDS, ...submittedValues },
-      bulkMetadata: metadata,
+      bulkLineageMetadata: metadata,
     });
 
   describe("objects", () => {
     it("sends nothing when every value and all metadata are left unchanged", () => {
       // WHEN
-      const mutationData = devicePayload({ metadata: bulkMetadata() });
+      const mutationData = devicePayload({ metadata: bulkLineageMetadata() });
 
       // THEN
       expect(mutationData).toStrictEqual({});
@@ -3014,7 +3025,7 @@ describe("getBulkUpdateObjectPayload", () => {
       ["have the owners set", OWNED_BY_NETOPS, [{ id: "group-netops" }]],
     ])("makes every selected object %s, leaving their sources unchanged", (_, owners, payload) => {
       // GIVEN
-      const metadata = bulkMetadata({ object: { owners, sources: LEAVE_UNCHANGED } });
+      const metadata = bulkLineageMetadata({ object: { owners, sources: LEAVE_UNCHANGED } });
 
       // WHEN
       const mutationData = devicePayload({ metadata });
@@ -3028,7 +3039,7 @@ describe("getBulkUpdateObjectPayload", () => {
       ["the sources set", SOURCED_BY_CRM, [{ id: "account-crm" }]],
     ])("gives every selected object %s, leaving their owners unchanged", (_, sources, payload) => {
       // GIVEN
-      const metadata = bulkMetadata({ object: { owners: LEAVE_UNCHANGED, sources } });
+      const metadata = bulkLineageMetadata({ object: { owners: LEAVE_UNCHANGED, sources } });
 
       // WHEN
       const mutationData = devicePayload({ metadata });
@@ -3045,7 +3056,7 @@ describe("getBulkUpdateObjectPayload", () => {
       ["have the owners set", OWNED_BY_NETOPS, [{ id: "group-netops" }]],
     ])("makes an attribute %s without changing its value", (_, owners, payload) => {
       // GIVEN
-      const metadata = bulkMetadata({
+      const metadata = bulkLineageMetadata({
         fields: { description: { own: { owners, sources: LEAVE_UNCHANGED } } },
       });
 
@@ -3061,7 +3072,7 @@ describe("getBulkUpdateObjectPayload", () => {
       ["the sources set", SOURCED_BY_CRM, [{ id: "account-crm" }]],
     ])("gives an attribute %s without changing its value", (_, sources, payload) => {
       // GIVEN
-      const metadata = bulkMetadata({
+      const metadata = bulkLineageMetadata({
         fields: { description: { own: { owners: LEAVE_UNCHANGED, sources } } },
       });
 
@@ -3074,7 +3085,7 @@ describe("getBulkUpdateObjectPayload", () => {
 
     it("sends a new value and the owners of an attribute in one input", () => {
       // GIVEN
-      const metadata = bulkMetadata({
+      const metadata = bulkLineageMetadata({
         fields: { description: { own: { owners: OWNED_BY_NETOPS, sources: SOURCED_BY_CRM } } },
       });
 
@@ -3096,7 +3107,7 @@ describe("getBulkUpdateObjectPayload", () => {
 
     it("sends the owners of a required attribute without a value", () => {
       // GIVEN
-      const metadata = bulkMetadata({
+      const metadata = bulkLineageMetadata({
         fields: { status: { own: { owners: NO_OWNER, sources: LEAVE_UNCHANGED } } },
       });
 
@@ -3109,7 +3120,7 @@ describe("getBulkUpdateObjectPayload", () => {
 
     it("sends the owners of an attribute emptied on every selected object with the empty value", () => {
       // GIVEN
-      const metadata = bulkMetadata({
+      const metadata = bulkLineageMetadata({
         fields: { description: { own: { owners: INHERIT, sources: NO_SOURCE } } },
       });
 
@@ -3129,7 +3140,7 @@ describe("getBulkUpdateObjectPayload", () => {
   describe("relationships", () => {
     it("sends the owners of a relationship of one peer without its peer", () => {
       // GIVEN
-      const metadata = bulkMetadata({
+      const metadata = bulkLineageMetadata({
         fields: { site: { own: { owners: OWNED_BY_NETOPS, sources: NO_SOURCE } } },
       });
 
@@ -3144,7 +3155,7 @@ describe("getBulkUpdateObjectPayload", () => {
 
     it("sends a new peer and the owners of a relationship of one peer in one input", () => {
       // GIVEN
-      const metadata = bulkMetadata({
+      const metadata = bulkLineageMetadata({
         fields: { site: { own: { owners: INHERIT, sources: LEAVE_UNCHANGED } } },
       });
 
@@ -3160,7 +3171,7 @@ describe("getBulkUpdateObjectPayload", () => {
 
     it("sends the owners of a relationship of many peers without its peers", () => {
       // GIVEN
-      const metadata = bulkMetadata({
+      const metadata = bulkLineageMetadata({
         fields: { tags: { own: { owners: NO_OWNER, sources: SOURCED_BY_CRM } } },
       });
 
@@ -3175,7 +3186,7 @@ describe("getBulkUpdateObjectPayload", () => {
 
     it("adds peers apart from the owners of a relationship of many peers", () => {
       // GIVEN
-      const metadata = bulkMetadata({
+      const metadata = bulkLineageMetadata({
         fields: { tags: { own: { owners: OWNED_BY_NETOPS, sources: LEAVE_UNCHANGED } } },
       });
 
@@ -3194,7 +3205,7 @@ describe("getBulkUpdateObjectPayload", () => {
 
     it("removes every peer and sets the owners of a relationship of many peers in one input", () => {
       // GIVEN
-      const metadata = bulkMetadata({
+      const metadata = bulkLineageMetadata({
         fields: { tags: { own: { owners: OWNED_BY_NETOPS, sources: LEAVE_UNCHANGED } } },
       });
 
@@ -3225,7 +3236,9 @@ describe("getBulkUpdateObjectPayload", () => {
       relationships: [generateRelationshipSchema({ name: "site", cardinality: "one" })],
     });
 
-    const profileMetadata = (metadata: Partial<FormBulkMetadata> = {}): FormBulkMetadata => ({
+    const profileMetadata = (
+      metadata: Partial<FormBulkLineageMetadata> = {}
+    ): FormBulkLineageMetadata => ({
       object: UNCHANGED,
       target: UNCHANGED,
       fields: {
@@ -3235,12 +3248,12 @@ describe("getBulkUpdateObjectPayload", () => {
       ...metadata,
     });
 
-    const profilePayload = (metadata: FormBulkMetadata) =>
+    const profilePayload = (metadata: FormBulkLineageMetadata) =>
       getBulkUpdateObjectPayload({
         objectSchema: PROFILE_SCHEMA,
         initialValues: { description: { source: null, value: null } },
         submittedValues: { description: { source: null, value: null } },
-        bulkMetadata: metadata,
+        bulkLineageMetadata: metadata,
       });
 
     it("sends nothing when a profile's own metadata and what it gives are left unchanged", () => {
@@ -3366,7 +3379,7 @@ describe("getBulkUpdateObjectPayload", () => {
 
     it("sends the template's own metadata of a relationship and what it gives to it apart", () => {
       // GIVEN
-      const metadata: FormBulkMetadata = {
+      const metadata: FormBulkLineageMetadata = {
         object: { owners: NO_OWNER, sources: LEAVE_UNCHANGED },
         target: { owners: LEAVE_UNCHANGED, sources: NO_SOURCE },
         fields: {
@@ -3382,7 +3395,7 @@ describe("getBulkUpdateObjectPayload", () => {
         objectSchema: TEMPLATE_SCHEMA,
         initialValues: { site: { source: null, value: null } },
         submittedValues: { site: { source: { type: "user" }, value: SITE } },
-        bulkMetadata: metadata,
+        bulkLineageMetadata: metadata,
       });
 
       // THEN

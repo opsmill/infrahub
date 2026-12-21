@@ -1,6 +1,6 @@
 import type { components } from "@/shared/api/rest/types.generated";
 
-import type { DataLineage } from "@/entities/nodes/object/domain/model/node-metadata";
+import type { LineageMetadata } from "@/entities/nodes/object/domain/model/node-metadata";
 import type { PermissionDecisionData } from "@/entities/permission/domain/model/permission";
 
 // https://docs.infrahub.app/reference/schema/relationship/#kind
@@ -34,7 +34,7 @@ export interface FieldPermissions {
 export interface NodeAttributeWithMetadata
   extends NodeAttribute,
     NodeAttributeMetadata,
-    DataLineage,
+    LineageMetadata,
     FieldPermissions {}
 
 export interface NodeRelationshipOne {
@@ -59,12 +59,12 @@ export interface NodeRelationshipEdgeWithMetadata extends NodeRelationshipOne {
 
 export interface NodeRelationshipOneWithMetadata
   extends NodeRelationshipEdgeWithMetadata,
-    DataLineage,
+    LineageMetadata,
     FieldPermissions {}
 
 export interface NodeRelationshipManyWithMetadata
   extends NodeRelationshipMany,
-    DataLineage,
+    LineageMetadata,
     FieldPermissions {
   edges: Array<NodeRelationshipEdgeWithMetadata>;
 }

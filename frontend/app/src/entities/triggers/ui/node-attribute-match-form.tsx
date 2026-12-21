@@ -49,7 +49,7 @@ export const NodeAttributeMatchForm = ({
 
   const schemaFields = getFormFieldsFromSchema({
     ...props,
-    initialObject: currentObject,
+    currentObject,
     objectTemplate,
     isDefaultBranch: !!currentBranch.is_default,
     isUpdate,

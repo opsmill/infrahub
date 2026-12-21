@@ -2,9 +2,9 @@ import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 
 import { graphql, graphqlClient } from "@/shared/api/graphql/client";
 import {
-  dataLineageFragment,
+  lineageMetadataFragment,
   nodeCoreFragment,
-  targetLineageFragment,
+  targetLineageMetadataFragment,
 } from "@/shared/api/graphql/fragments";
 import { addAttributesToRequest, addRelationshipsToRequest } from "@/shared/api/graphql/utils";
 import type { ContextParams } from "@/shared/api/types";
@@ -77,8 +77,8 @@ export async function getObjectForEditingFromApi({
           },
           node_metadata: {
             permissions: { fields: { field: true, update: true } },
-            ...dataLineageFragment,
-            ...(isProfileOrTemplateSchema(schema) && targetLineageFragment),
+            ...lineageMetadataFragment,
+            ...(isProfileOrTemplateSchema(schema) && targetLineageMetadataFragment),
           },
         },
       },

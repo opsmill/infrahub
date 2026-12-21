@@ -23,9 +23,9 @@ rows, the domain types and the mapper of the node popover ([node research](../if
 ## R2: Where the selection of owners and sources lives
 
 - **Decision**: The node popover pull request extracts the `ownership` and `sources` selections of
-  `nodeMetadataFragment` into `dataLineageFragment`, in `shared/api/graphql/fragments.ts`. This feature exports it and
+  `nodeMetadataFragment` into `lineageMetadataFragment`, in `shared/api/graphql/fragments.ts`. This feature exports it and
   spreads it in `addAttributesToRequest` too. `metadataNodeFragment` stays private to the file.
-- **Rationale**: One selection for what `DataLineageResponse` types and `toDataLineage` maps (R12), in the file that
+- **Rationale**: One selection for what `LineageMetadataResponse` types and `toLineageMetadata` maps (R12), in the file that
   already holds the shared selections. The node request and the attribute request cannot select different fields
   for owners and sources. `nodeMetadataFragment` stays whole in the same file.
 - **Alternatives considered**:
@@ -50,7 +50,7 @@ rows, the domain types and the mapper of the node popover ([node research](../if
 
 - **Decision**: A new mapper, `api/node.mappers.ts::mapToNodeObjectWithMetadata`, takes the node of the response.
   For each field that holds `ownership`, which only attributes do in these requests, it replaces `ownership` and
-  `sources` with the domain `Ownership` and `MetadataNodes`, and keeps every other field.
+  `sources` with the domain `Ownership` and `LineageMetadataNodes`, and keeps every other field.
   `api/get-object-from-api.ts` types the response with `NodeObjectWithMetadataResponse`. Two use cases call the
   mapper, as `getNodeMetadata` calls its mapper, and return `NodeObjectWithMetadata`:
   - `domain/use-cases/get-object.ts`, for the details page.
@@ -72,7 +72,7 @@ rows, the domain types and the mapper of the node popover ([node research](../if
 
 ## R5: Origins of the owners of an attribute
 
-- **Decision**: The shared `toOrigin` maps `OBJECT` to `{ from: "object" }` and no longer throws. `toDataLineage`
+- **Decision**: The shared `toOrigin` maps `OBJECT` to `{ from: "object" }` and no longer throws. `toLineageMetadata`
   maps `ownership` and `sources` together, and both `mapToNodeMetadata` and `mapToNodeObjectWithMetadata` use it. A null `ownership` on an attribute stays null, as
   on the node, and the attribute popover then hides the owner and source rows, as the node popover does.
 - **Rationale**:
@@ -82,13 +82,13 @@ rows, the domain types and the mapper of the node popover ([node research](../if
     attribute never has the origin `PARENT`, and the mapper drops `origin_node` for `OBJECT` as it does for `SELF`.
   - `ownership` is nullable in the schema. An attribute always holds a reference to its node, so the resolver
     returns a value and null does not reach an attribute in practice.
-  - Keeping null as null gives the node and the attribute one type, `DataLineage` (R12), and one mapping rule.
+  - Keeping null as null gives the node and the attribute one type, `LineageMetadata` (R12), and one mapping rule.
 - **Alternatives considered**: Mapping a null `ownership` on an attribute to `not-set`, which shows "-" instead of
   hiding the rows: it needs a second lineage type, or a second rule, for a case that does not happen.
 
 ## R6: Order of owners and sources
 
-- **Decision**: The attribute reuses `toMetadataNodes`, which keeps the order of the response for the node too.
+- **Decision**: The attribute reuses `toLineageMetadataNodes`, which keeps the order of the response for the node too.
 - **Rationale**: The user chose the order that the backend returns everywhere. For an attribute, a number pool that
   tracks the value comes first, as `schema/schema.graphql` documents on `sources`.
 
@@ -114,7 +114,7 @@ rows, the domain types and the mapper of the node popover ([node research](../if
   header with the label and an optional action. It takes its content as `children`. The rows of today move into
   `RelationshipMetadataList`, in `ui/metadata/relationship-metadata-list.tsx`, which relationship rows and the
   Profiles and Groups card pass to it. A new
-  `AttributeMetadataList` renders `MetadataList` with `MetadataDateRow` and `DataLineageRows`. `DataLineageRows`
+  `AttributeMetadataList` renders `MetadataList` with `MetadataDateRow` and `LineageMetadataRows`. `LineageMetadataRows`
   renders `OwnersRow` and `SourcesRow` when `ownership` is not null, for the node popover and for the attribute.
   `FieldMetadata` takes the content as `children` too, and always passes the label, with the Edit button only when
   the field is not read-only.
@@ -186,7 +186,7 @@ rows, the domain types and the mapper of the node popover ([node research](../if
 
 ## R12: Names of the new types
 
-- **Decision**: The owners and the sources of a node or an attribute are `DataLineage`, in
+- **Decision**: The owners and the sources of a node or an attribute are `LineageMetadata`, in
   `domain/model/node-metadata.ts`, with a nullable `ownership` (R5). `NodeMetadata` and `NodeAttributeWithMetadata`
   extend it, and `NodeAttributeMetadata` gets `updated_by`. No new type for the
   attribute or the object. The wire types are `NodeAttributeWithMetadataResponse` and

@@ -256,20 +256,21 @@ export function getFilterTagDisplay({
   const parsedName = parseFilterName(filter.name);
   if (!parsedName) return null;
 
-  const { operator: fieldKey, lineageKey } = parsedName;
+  const { operator: fieldKey, lineageMetadataKey } = parsedName;
   const name = getFilterDefinitionLabel(filterDefinition);
   const isRelationship =
     filterDefinition.type === "relationship" || filterDefinition.type === "metadata-user";
 
-  if (lineageKey) {
-    if (filterDefinition.type !== "attribute" || !filterDefinition.hasLineageFilters) return null;
+  if (lineageMetadataKey) {
+    if (filterDefinition.type !== "attribute" || !filterDefinition.hasLineageMetadataFilters)
+      return null;
 
     const node = parseFilterNode(filter.value);
     if (!node) return null;
 
     return {
       label: name,
-      condition: LINEAGE_FILTER_CONDITIONS[lineageKey],
+      condition: LINEAGE_FILTER_CONDITIONS[lineageMetadataKey],
       value: node.display_label,
     };
   }
@@ -307,8 +308,8 @@ export function getFilterTagDisplay({
   }
 
   if (fieldKey === "ids") {
-    const isLineage = filterDefinition.type === "metadata-lineage";
-    if (!isRelationship && !isLineage) return null;
+    const isLineageMetadataFilter = filterDefinition.type === "lineage-metadata";
+    if (!isRelationship && !isLineageMetadataFilter) return null;
     if (!Array.isArray(filter.value)) return null;
 
     const value = filter.value
@@ -325,7 +326,7 @@ export function getFilterTagDisplay({
       })
       .join(", ");
 
-    return { label: name, condition: isLineage ? "is" : "is any of", value };
+    return { label: name, condition: isLineageMetadataFilter ? "is" : "is any of", value };
   }
 
   if (fieldKey === "isnull") {

@@ -13,7 +13,7 @@ import { FormFieldLabelEndProvider } from "@/shared/components/form/form-field-l
 import { PoolAllocationPanel } from "@/shared/components/form/pool-allocation-panel";
 import type { PoolKindOption } from "@/shared/components/form/pool-kind-select";
 import type { FormFieldPool, FormFieldValue, PoolValue } from "@/shared/components/form/type";
-import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
+import { formFieldValueFactory } from "@/shared/components/form/utils/form-field-value-factory";
 import type { LabelProps } from "@/shared/components/ui/label";
 
 const VALUE_TAB = "value";

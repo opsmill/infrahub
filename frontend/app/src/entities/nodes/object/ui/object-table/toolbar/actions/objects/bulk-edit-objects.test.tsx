@@ -585,7 +585,7 @@ describe("bulk edit of the owners and sources of profiles", () => {
     ]);
   });
 
-  test("a field's chip keeps showing what the profile gives once it is set back to the same owner as object", async () => {
+  test("a field's metadata button keeps showing what the profile gives once it is set back to the same owner as object", async () => {
     // GIVEN
     const component = await renderBulkEdit(profileSchema, PROFILES);
     await component.getByTestId("field-metadata-description").click();
@@ -598,8 +598,8 @@ describe("bulk edit of the owners and sources of profiles", () => {
       ...component
         .getByTestId("field-metadata-description")
         .element()
-        .querySelectorAll("[data-metadata-group]"),
-    ].map((group) => group.getAttribute("data-metadata-group"));
+        .querySelectorAll("[data-lineage-metadata-scope]"),
+    ].map((scope) => scope.getAttribute("data-lineage-metadata-scope"));
     expect(shownGroups).toEqual(["target"]);
   });
 

@@ -19,7 +19,7 @@ The feature reads data. It stores nothing and changes no schema. The types below
 type Ownership =
   | { status: "not-set" }
   | { status: "no-owner"; origin: OwnershipOrigin }
-  | { status: "owners"; origin: OwnershipOrigin; owners: MetadataNodes };
+  | { status: "owners"; origin: OwnershipOrigin; owners: LineageMetadataNodes };
 
 /** `node` is null when that profile, template or parent was deleted. */
 type OwnershipOrigin =
@@ -27,32 +27,32 @@ type OwnershipOrigin =
   | { from: "profile" | "template" | "parent"; node: NodeCore | null };
 
 /** Owners or sources, without the deleted ones, which come with their ID only. */
-interface MetadataNodes {
+interface LineageMetadataNodes {
   nodes: NodeCore[];
   deletedCount: number;
 }
 
 /** Who created and last changed a node, and when. */
-interface NodeMetadataDates {
+interface UserTimestampMetadata {
   created_at: string | null;
   created_by: NodeCore | null;
   updated_at: string | null;
   updated_by: NodeCore | null;
 }
 
-interface DataLineage {
+interface LineageMetadata {
   // Null where owners do not apply, such as on a branch.
   ownership: Ownership | null;
-  sources: MetadataNodes;
+  sources: LineageMetadataNodes;
 }
 
-interface NodeMetadata extends NodeMetadataDates, DataLineage {}
+interface NodeMetadata extends UserTimestampMetadata, LineageMetadata {}
 ```
 
 | Type | File | Change |
 | --- | --- | --- |
-| `NodeMetadataDates`, `MetadataNodes`, `Ownership`, `OwnershipOrigin`, `DataLineage`, `NodeMetadata` | `node-metadata.ts` | New file. It imports `NodeCore` from `node.ts`, so the import goes one way |
-| `NodeMetadata` (dates only) | `node.ts` | Removed. Its fields are now `NodeMetadataDates`, which proposed changes use: their queries do not read owners. `NodeMetadata` names the full metadata, as `InfrahubNodeMetadata` does in the API |
+| `UserTimestampMetadata`, `LineageMetadataNodes`, `Ownership`, `OwnershipOrigin`, `LineageMetadata`, `NodeMetadata` | `node-metadata.ts` | New file. It imports `NodeCore` from `node.ts`, so the import goes one way |
+| `NodeMetadata` (dates only) | `node.ts` | Removed. Its fields are now `UserTimestampMetadata`, which proposed changes use: their queries do not read owners. `NodeMetadata` names the full metadata, as `InfrahubNodeMetadata` does in the API |
 | `SYSTEM_ACCOUNT_ID` | `entities/role-manager/domain/model/account.ts`, after the account kinds | New constant, `"__system__"`, moved out of the popover |
 
 ## Mapping rules

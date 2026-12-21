@@ -75,7 +75,7 @@ function FieldMetadataList({
   fieldData: NodeAttributeWithMetadata | NodeRelationshipWithMetadata;
 }) {
   if (isNodeRelationshipOne(fieldData) || isNodeRelationshipMany(fieldData)) {
-    return <RelationshipMetadataList lineage={fieldData} />;
+    return <RelationshipMetadataList lineageMetadata={fieldData} />;
   }
 
   return <AttributeMetadataList attribute={fieldData} />;

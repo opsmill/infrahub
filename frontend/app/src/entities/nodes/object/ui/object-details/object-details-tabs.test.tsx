@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
-import { getRelationshipLineage } from "@/entities/nodes/object/domain/use-cases/get-relationship-lineage";
+import { getRelationshipLineageMetadata } from "@/entities/nodes/object/domain/use-cases/get-relationship-lineage-metadata";
 import { getRepositoryCommitsFromApi } from "@/entities/repository/api/get-repository-commits-from-api";
 import {
   GENERIC_REPOSITORY_KIND,
@@ -10,7 +10,7 @@ import {
 } from "@/entities/repository/domain/model/repository";
 
 import { render } from "../../../../../../tests/components/render";
-import { generateDataLineage } from "../../../../../../tests/fake/node";
+import { generateLineageMetadata } from "../../../../../../tests/fake/node";
 import {
   generateCommitsApiResult,
   generateInSyncCommitsResponse,
@@ -22,7 +22,7 @@ import {
 import { ObjectDetailsTabs } from "./object-details-tabs";
 
 vi.mock("@/entities/repository/api/get-repository-commits-from-api");
-vi.mock("@/entities/nodes/object/domain/use-cases/get-relationship-lineage");
+vi.mock("@/entities/nodes/object/domain/use-cases/get-relationship-lineage-metadata");
 vi.mock("@/entities/nodes/relationships/ui/queries/get-relationship-count.query", () => ({
   useGetRelationshipCount: () => ({ isPending: false, data: 0 }),
 }));
@@ -70,8 +70,8 @@ describe("ObjectDetailsTabs", () => {
     vi.mocked(getRepositoryCommitsFromApi).mockResolvedValue(
       generateCommitsApiResult(generateInSyncCommitsResponse())
     );
-    vi.mocked(getRelationshipLineage).mockResolvedValue(
-      generateDataLineage({
+    vi.mocked(getRelationshipLineageMetadata).mockResolvedValue(
+      generateLineageMetadata({
         ownership: {
           status: "has-owners",
           origin: { from: "profile", node: PROFILE },
@@ -116,14 +116,14 @@ describe("ObjectDetailsTabs", () => {
     await component.getByRole("link", { name: "Interfaces 0" }).hover();
     const infoButton = component.getByRole("button", { name: "View Interfaces metadata" });
     await expect.element(infoButton).toBeVisible();
-    expect(getRelationshipLineage).not.toHaveBeenCalled();
+    expect(getRelationshipLineageMetadata).not.toHaveBeenCalled();
 
     // WHEN
     await infoButton.click();
 
     // THEN
     await expect
-      .poll(() => vi.mocked(getRelationshipLineage).mock.calls)
+      .poll(() => vi.mocked(getRelationshipLineageMetadata).mock.calls)
       .toEqual([
         [expect.objectContaining({ objectId: "device-1", relationshipName: "interfaces" })],
       ]);

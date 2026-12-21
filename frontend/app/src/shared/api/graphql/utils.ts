@@ -1,6 +1,6 @@
 import { EnumType } from "json-to-graphql-query";
 
-import { dataLineageFragment, nodeCoreFragment } from "@/shared/api/graphql/fragments";
+import { lineageMetadataFragment, nodeCoreFragment } from "@/shared/api/graphql/fragments";
 
 import { AVAILABLE_IP_FILTER_NAME } from "@/entities/ipam/ip-availability/domain/model/ip-availability-filter";
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
@@ -50,7 +50,7 @@ export const addAttributesToRequest = (
         },
         updated_at: true,
         updated_by: nodeCoreFragment,
-        ...dataLineageFragment,
+        ...lineageMetadataFragment,
       };
     }
 
@@ -114,7 +114,7 @@ export const addRelationshipsToRequest = (
     return {
       ...acc,
       [relationship.name]: withMetadata
-        ? { ...relationshipFragment, ...dataLineageFragment }
+        ? { ...relationshipFragment, ...lineageMetadataFragment }
         : relationshipFragment,
     };
   }, {});

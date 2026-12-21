@@ -11,7 +11,7 @@ import type {
   FormRelationshipValue,
   PoolValue,
 } from "@/shared/components/form/type";
-import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
+import { formFieldValueFactory } from "@/shared/components/form/utils/form-field-value-factory";
 import { getParentRelationship } from "@/shared/components/form/utils/getParentRelationship";
 import { RelationshipManyInput } from "@/shared/components/inputs/relationship-many";
 import { RelationshipInput } from "@/shared/components/inputs/relationship-one";

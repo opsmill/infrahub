@@ -3,7 +3,7 @@ import { ResetAction } from "@/shared/components/form/fields/common";
 import { PoolBackedField } from "@/shared/components/form/pool-backed-field";
 import type { FormAttributeValue, FormFieldProps } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
+import { formFieldValueFactory } from "@/shared/components/form/utils/form-field-value-factory";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 import { Input, type InputProps } from "@/shared/components/ui/input";
 

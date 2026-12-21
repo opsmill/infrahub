@@ -1,11 +1,11 @@
 import * as R from "remeda";
 
-import type { DataLineageResponse } from "@/entities/nodes/object/api/get-node-metadata-from-api";
+import type { LineageMetadataResponse } from "@/entities/nodes/object/api/get-node-metadata-from-api";
 import type {
   NodeMetadataPermissionsResponse,
   NodeObjectWithMetadataResponse,
 } from "@/entities/nodes/object/api/get-object-from-api";
-import { toDataLineage } from "@/entities/nodes/object/api/node-metadata.mappers";
+import { toLineageMetadata } from "@/entities/nodes/object/api/node-metadata.mappers";
 import type {
   FieldPermissions,
   NodeObjectWithMetadata,
@@ -13,18 +13,20 @@ import type {
 
 type NodeFieldResponse = NodeObjectWithMetadataResponse[string];
 
-type NodeFieldWithDataLineageResponse = Extract<NodeFieldResponse, DataLineageResponse>;
+type NodeFieldWithLineageMetadataResponse = Extract<NodeFieldResponse, LineageMetadataResponse>;
 
 // Attributes and relationships carry `ownership` in a request with metadata.
-function hasDataLineage(field: NodeFieldResponse): field is NodeFieldWithDataLineageResponse {
+function hasLineageMetadata(
+  field: NodeFieldResponse
+): field is NodeFieldWithLineageMetadataResponse {
   return typeof field === "object" && field !== null && "ownership" in field;
 }
 
 function toNodeField(field: NodeFieldResponse, { permissions }: FieldPermissions) {
-  if (!hasDataLineage(field)) return field;
+  if (!hasLineageMetadata(field)) return field;
 
   const { ownership, sources, ...rest } = field;
-  return { ...rest, ...toDataLineage({ ownership, sources }), permissions };
+  return { ...rest, ...toLineageMetadata({ ownership, sources }), permissions };
 }
 
 interface MapToNodeObjectWithMetadataParams {

@@ -1,12 +1,12 @@
-import { ObjectMetadataButton } from "@/entities/nodes/object/ui/metadata/metadata-chip";
+import { ObjectMetadataButton } from "@/entities/nodes/object/ui/metadata/metadata-button";
 import { MetadataDisclosure } from "@/entities/nodes/object/ui/metadata/metadata-disclosure";
-import type { MetadataGroupContent } from "@/entities/nodes/object/ui/metadata/metadata-group";
+import type { MetadataDisclosureScopeContent } from "@/entities/nodes/object/ui/metadata/metadata-disclosure-scope";
 
 interface ObjectMetadataDisclosureProps {
   name: string;
   testId: string;
   label: string;
-  content: MetadataGroupContent | undefined;
+  content: MetadataDisclosureScopeContent | undefined;
   disabledReason?: string;
 }
 
@@ -20,7 +20,7 @@ export function ObjectMetadataDisclosure({
   return (
     <MetadataDisclosure
       label={label}
-      groups={content ? [{ id: name, ...content }] : []}
+      scopes={content ? [{ id: name, ...content }] : []}
       disabledReason={disabledReason}
     >
       <ObjectMetadataButton testId={testId} />

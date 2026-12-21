@@ -11,7 +11,7 @@ import type {
   NodeRelationshipManyWithMetadata,
   NodeRelationshipOneWithMetadata,
 } from "@/entities/nodes/object/domain/model/node";
-import type { DataLineage } from "@/entities/nodes/object/domain/model/node-metadata";
+import type { LineageMetadata } from "@/entities/nodes/object/domain/model/node-metadata";
 import type { PermissionDecisionData } from "@/entities/permission/domain/model/permission";
 import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
 import { nodeSchemasAtom, profileSchemasAtom } from "@/entities/schema/stores/schema.atom";
@@ -49,7 +49,7 @@ const objectData: NodeObjectWithMetadata = {
   __typename: "TestDevice",
 };
 
-const ownersFromProfile: DataLineage = {
+const ownersFromProfile: LineageMetadata = {
   ownership: {
     status: "has-owners",
     origin: { from: "profile", node: PROFILE },

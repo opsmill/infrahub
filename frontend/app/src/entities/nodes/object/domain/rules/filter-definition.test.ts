@@ -74,10 +74,10 @@ describe("getFilterDefinitionName", () => {
   it("returns the name of a metadata-lineage definition", () => {
     // GIVEN
     const def: FilterDefinition = {
-      type: "metadata-lineage",
+      type: "lineage-metadata",
       name: "node_metadata__owners",
       label: "Owners",
-      lineageKey: "owner",
+      lineageMetadataKey: "owner",
     };
 
     // WHEN
@@ -151,10 +151,10 @@ describe("getFilterDefinitionLabel", () => {
   it("returns the label of a metadata-lineage definition", () => {
     // GIVEN
     const def: FilterDefinition = {
-      type: "metadata-lineage",
+      type: "lineage-metadata",
       name: "node_metadata__sources",
       label: "Sources",
-      lineageKey: "source",
+      lineageMetadataKey: "source",
     };
 
     // WHEN

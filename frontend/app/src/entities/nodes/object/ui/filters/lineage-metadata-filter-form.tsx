@@ -2,14 +2,14 @@ import { isFieldFiltered } from "@/entities/nodes/filters/domain/rules/is-field-
 import { parseFilterNode } from "@/entities/nodes/filters/domain/rules/parse-filter-node";
 import { upsertFilter } from "@/entities/nodes/filters/domain/rules/upsert-filter";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
-import type { MetadataLineageFilterDefinition } from "@/entities/nodes/object/domain/model/filter-definition";
+import type { LineageMetadataFilterDefinition } from "@/entities/nodes/object/domain/model/filter-definition";
 import { FilterFormLayout } from "@/entities/nodes/object/ui/filters/filter-form-layout";
-import { LineageFilterField } from "@/entities/nodes/object/ui/filters/lineage-filter-field";
+import { LineageMetadataFilterField } from "@/entities/nodes/object/ui/filters/lineage-metadata-filter-field";
 
 const LINEAGE_FIELD_NAME = "lineage";
 
 export interface LineageMetadataFilterFormProps {
-  definition: MetadataLineageFilterDefinition;
+  definition: LineageMetadataFilterDefinition;
   onSuccess?: () => void;
 }
 
@@ -46,9 +46,9 @@ export function LineageMetadataFilterForm({
         onSuccess?.();
       }}
     >
-      <LineageFilterField
+      <LineageMetadataFilterField
         name={LINEAGE_FIELD_NAME}
-        lineageKey={definition.lineageKey}
+        lineageMetadataKey={definition.lineageMetadataKey}
         defaultValue={currentNode}
       />
     </FilterFormLayout>

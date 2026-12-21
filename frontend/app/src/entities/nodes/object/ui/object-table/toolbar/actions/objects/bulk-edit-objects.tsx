@@ -52,12 +52,12 @@ export function BulkEditObjects({ selectedRows }: BulkEditObjectsProps) {
             isBulkUpdate
             className="p-4"
             schema={selectedSchema}
-            onSubmit={({ submittedValues, initialValues, bulkMetadata }) => {
+            onSubmit={({ submittedValues, initialValues, bulkLineageMetadata }) => {
               const updatedObject = getBulkUpdateObjectPayload({
                 objectSchema: selectedSchema,
                 initialValues,
                 submittedValues,
-                bulkMetadata,
+                bulkLineageMetadata,
               });
               const isObjectUpdated = Object.keys(updatedObject).length > 0;
               if (isObjectUpdated) {

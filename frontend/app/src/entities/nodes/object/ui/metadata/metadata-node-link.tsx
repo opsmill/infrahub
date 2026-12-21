@@ -4,7 +4,7 @@ import { Link } from "@/shared/components/ui/link";
 import { pluralize } from "@/shared/utils/string";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
-import type { MetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
+import type { LineageMetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { MetadataCardLine } from "@/entities/nodes/object/ui/metadata/metadata-list";
 import {
@@ -63,7 +63,7 @@ export function NodeKindIcon({ node }: MetadataNodeProps) {
 }
 
 interface MetadataNodeLinksProps {
-  nodes: MetadataNodes;
+  nodes: LineageMetadataNodes;
   /** Singular, such as "deleted owner". */
   deletedLabel: string;
 }

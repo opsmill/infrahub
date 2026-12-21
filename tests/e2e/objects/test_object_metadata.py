@@ -173,5 +173,5 @@ class TestObjectMetadata:
         await sheet.get_by_role("button", name="Save").click()
         await expect(sheet).to_be_hidden()
 
-        await admin_page.get_by_role("button", name="View node metadata").click()
+        await admin_page.get_by_role("button", name="View object metadata").click()
         await expect(admin_page.get_by_role("dialog")).to_contain_text("Architecture Team")

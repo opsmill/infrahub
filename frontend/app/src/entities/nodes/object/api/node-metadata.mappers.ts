@@ -3,19 +3,19 @@ import * as R from "remeda";
 import { OwnerOrigin } from "@/shared/api/graphql/generated/types";
 
 import type {
-  DataLineageResponse,
+  LineageMetadataResponse,
   MetadataNodeResponse,
   NodeMetadataResponse,
   OwnershipResponse,
-  TargetLineageResponse,
+  TargetLineageMetadataResponse,
 } from "@/entities/nodes/object/api/get-node-metadata-from-api";
 import type {
-  DataLineage,
-  MetadataNodes,
+  LineageMetadata,
+  LineageMetadataNodes,
   NodeMetadata,
   Ownership,
   OwnershipOrigin,
-  TargetLineage,
+  TargetLineageMetadata,
 } from "@/entities/nodes/object/domain/model/node-metadata";
 
 function toNodeCore({ id, kind, display_label, hfid, is_deleted }: MetadataNodeResponse) {
@@ -24,7 +24,7 @@ function toNodeCore({ id, kind, display_label, hfid, is_deleted }: MetadataNodeR
   return { id, display_label, hfid, __typename: kind };
 }
 
-function toMetadataNodes(metadataNodes: MetadataNodeResponse[]): MetadataNodes {
+function toLineageMetadataNodes(metadataNodes: MetadataNodeResponse[]): LineageMetadataNodes {
   return {
     nodes: metadataNodes.map(toNodeCore).filter((node) => node !== null),
     deletedIds: metadataNodes.filter((node) => toNodeCore(node) === null).map(({ id }) => id),
@@ -55,29 +55,38 @@ function toOwnership(ownership: OwnershipResponse): Ownership {
   if (!origin) return { status: "not-set" };
   if (ownership.owners.length === 0) return { status: "no-owner", origin };
 
-  return { status: "has-owners", origin, owners: toMetadataNodes(ownership.owners) };
+  return { status: "has-owners", origin, owners: toLineageMetadataNodes(ownership.owners) };
 }
 
-export function toDataLineage({ ownership, sources }: DataLineageResponse): DataLineage {
-  return { ownership: ownership && toOwnership(ownership), sources: toMetadataNodes(sources) };
+export function toLineageMetadata({
+  ownership,
+  sources,
+}: LineageMetadataResponse): LineageMetadata {
+  return {
+    ownership: ownership && toOwnership(ownership),
+    sources: toLineageMetadataNodes(sources),
+  };
 }
 
-export function toTargetLineage({
+export function toTargetLineageMetadata({
   target_ownership,
   target_sources,
   target_field_ownership,
   target_field_sources,
-}: TargetLineageResponse): TargetLineage {
+}: TargetLineageMetadataResponse): TargetLineageMetadata {
   const fieldOwnerships = target_field_ownership ?? [];
   const fieldSources = target_field_sources ?? [];
   const fieldNames = R.unique([...fieldOwnerships, ...fieldSources].map(({ field }) => field));
 
   return {
-    object: toDataLineage({ ownership: target_ownership ?? null, sources: target_sources ?? [] }),
+    object: toLineageMetadata({
+      ownership: target_ownership ?? null,
+      sources: target_sources ?? [],
+    }),
     fields: Object.fromEntries(
       fieldNames.map((fieldName) => [
         fieldName,
-        toDataLineage({
+        toLineageMetadata({
           ownership: fieldOwnerships.find(({ field }) => field === fieldName)?.ownership ?? null,
           sources: fieldSources.find(({ field }) => field === fieldName)?.sources ?? [],
         }),
@@ -91,5 +100,5 @@ export function mapToNodeMetadata({
   sources,
   ...dates
 }: NodeMetadataResponse): NodeMetadata {
-  return { ...dates, ...toDataLineage({ ownership, sources }) };
+  return { ...dates, ...toLineageMetadata({ ownership, sources }) };
 }

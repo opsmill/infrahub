@@ -8,7 +8,7 @@ import type {
   NodeMetadataResponse,
   OwnershipResponse,
 } from "./get-node-metadata-from-api";
-import { mapToNodeMetadata, toTargetLineage } from "./node-metadata.mappers";
+import { mapToNodeMetadata, toTargetLineageMetadata } from "./node-metadata.mappers";
 
 const response = (
   ownership: OwnershipResponse | null,
@@ -267,7 +267,7 @@ describe("mapToNodeMetadata", () => {
   });
 });
 
-describe("toTargetLineage", () => {
+describe("toTargetLineageMetadata", () => {
   it("joins the owners and the sources that a profile gives to each field", () => {
     // GIVEN
     const nodeMetadata = {
@@ -287,7 +287,7 @@ describe("toTargetLineage", () => {
     };
 
     // WHEN
-    const lineage = toTargetLineage(nodeMetadata);
+    const lineage = toTargetLineageMetadata(nodeMetadata);
 
     // THEN
     expect(lineage).toEqual({

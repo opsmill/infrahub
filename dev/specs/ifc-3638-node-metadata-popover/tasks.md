@@ -60,16 +60,16 @@ story builds on it.
   `frontend/app/src/entities/role-manager/domain/model/account.ts`, after the account kinds
 - [X] T004 [P] Create `<object>/domain/model/node-metadata.ts` with these types, verbatim from
   [data-model.md](data-model.md):
-  `interface MetadataNodes { nodes: NodeCore[]; deletedCount: number }`,
-  `Ownership = { status: "not-set" } | { status: "no-owner"; origin: OwnershipOrigin } | { status: "owners"; origin: OwnershipOrigin; owners: MetadataNodes }`,
+  `interface LineageMetadataNodes { nodes: NodeCore[]; deletedCount: number }`,
+  `Ownership = { status: "not-set" } | { status: "no-owner"; origin: OwnershipOrigin } | { status: "owners"; origin: OwnershipOrigin; owners: LineageMetadataNodes }`,
   and `OwnershipOrigin = { from: "self" } | { from: "profile" | "template" | "parent"; node: NodeCore | null }`.
   Doc comments: `Ownership` is "what applies to the node after inheritance"; `node` is "null when that profile,
   template or parent was deleted"
 - [X] T005 Move the dates-only `NodeMetadata` of `node.ts` to `<object>/domain/model/node-metadata.ts` as
-  `NodeMetadataDates`, and add `interface DataLineage { ownership: Ownership | null; sources: MetadataNodes }`, with the
+  `UserTimestampMetadata`, and add `interface LineageMetadata { ownership: Ownership | null; sources: LineageMetadataNodes }`, with the
   comment "Null where owners do not apply, such as on a branch." on `ownership`, and
-  `interface NodeMetadata extends NodeMetadataDates, DataLineage {}`. Proposed
-  changes use `NodeMetadataDates` (depends on T004)
+  `interface NodeMetadata extends UserTimestampMetadata, LineageMetadata {}`. Proposed
+  changes use `UserTimestampMetadata` (depends on T004)
 
 ### Loading
 
@@ -89,7 +89,7 @@ story builds on it.
     `node` null when `origin_node` is deleted
   - `OBJECT` → throw an `Error` that names the unexpected origin
   - A metadata node with `is_deleted` false and a `kind` → `NodeCore` with `__typename: kind`. Any other node counts
-    in the `deletedCount` of its `MetadataNodes`
+    in the `deletedCount` of its `LineageMetadataNodes`
   - Keep `owners` and `sources` in the order of the response
   - Never read `state` (depends on T005, T006)
 - [X] T008 [P] Create `<object>/api/node-metadata.mappers.test.ts` with one test for each mapping rule in T007: the
@@ -185,11 +185,11 @@ and their origin with the ones that are set.
 **Independent Test**: Open the header popover of a node with 2 sources, and compare them with the ones that are set.
 
 - [X] T022 [P] [US2] Create `<object>/ui/metadata/sources-row.tsx`: `SourcesRow` takes `sources`, a
-  `MetadataNodes`. No source → "Source" with "-". One source → "Source" with `MetadataNodeLink` and no card.
+  `LineageMetadataNodes`. No source → "Source" with "-". One source → "Source" with `MetadataNodeLink` and no card.
   Several → "Sources" with `pluralize(count, "source")` and a card that lists one `MetadataNodeLink` per source, with
   no heading
-- [X] T023 [US2] Create `<object>/ui/metadata/data-lineage-rows.tsx`: `DataLineageRows({ lineage })` renders
-  `OwnersRow` then `SourcesRow`, or nothing when `lineage.ownership` is null. In
+- [X] T023 [US2] Create `<object>/ui/metadata/lineage-metadata-rows.tsx`: `LineageMetadataRows({ lineageMetadata })` renders
+  `OwnersRow` then `SourcesRow`, or nothing when `lineageMetadata.ownership` is null. In
   `<object>/ui/metadata/node-metadata-popover.tsx`, render it after the date rows in place of `OwnersRow` (depends on
   T019, T022)
 - [X] T024 [US2] Add tests to `<object>/ui/metadata/node-metadata-popover.test.tsx` for the acceptance scenarios of

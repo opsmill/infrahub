@@ -47,7 +47,7 @@ each tab keeps its accessible name with the count (R7).
 | --- | --- | --- |
 | I. Schema-driven integrity | Pass | The request selects fields that the API already has. No generated file changes |
 | II. Branch-safe by default | Pass | The request sends the branch and the date, and both are in its key (R4) |
-| III. Type safety | Pass | Reuses `DataLineage` and `DataLineageResponse`, no `any`, no `as` |
+| III. Type safety | Pass | Reuses `LineageMetadata` and `LineageMetadataResponse`, no `any`, no `as` |
 | IV. Test discipline | Pass | Request, use case, key, both tabs, and one end-to-end check (R9) |
 | V. Query performance | Pass | The owners load only for the tabs that users hover or focus (R2) |
 | VI. Security | Pass | Read only. The API decides what a user can read |
@@ -81,13 +81,13 @@ dev/specs/ifc-3638-relationship-tab-metadata/
 frontend/app/src/
 └── entities/nodes/object/
     ├── api/
-    │   └── get-relationship-lineage-from-api.ts    # new: ownership and sources of one relationship
+    │   └── get-relationship-lineage-metadata-from-api.ts    # new: ownership and sources of one relationship
     ├── domain/
-    │   └── use-cases/get-relationship-lineage.ts   # new: maps the owners and sources with toDataLineage
+    │   └── use-cases/get-relationship-lineage-metadata.ts   # new: maps the owners and sources with toLineageMetadata
     └── ui/
         ├── queries/
-        │   ├── get-relationship-lineage.query.ts   # new: useGetRelationshipLineage
-        │   └── object.query-keys.ts                # changed: relationshipLineage
+        │   ├── get-relationship-lineage-metadata.query.ts   # new: useGetRelationshipLineageMetadata
+        │   └── object.query-keys.ts                # changed: relationshipLineageMetadata
         ├── metadata/
         │   ├── field-metadata-popover.tsx          # changed: exports FieldMetadataHeader
         │   └── relationship-metadata-tab.tsx       # new: LinkTab, count turns into info, loads the owners on hover
@@ -106,12 +106,12 @@ content and the lineage mapper. `shared/` does not change.
 
 ### Loading
 
-- `getRelationshipLineageFromApi` asks for `dataLineageFragment` on the relationship field of the node
+- `getRelationshipLineageMetadataFromApi` asks for `lineageMetadataFragment` on the relationship field of the node
   ([contracts/relationship-lineage.graphql](contracts/relationship-lineage.graphql)).
-- `getRelationshipLineage` throws when the node is not found, as the count use case does, and returns
-  `toDataLineage(field)`.
-- `useGetRelationshipLineage` reads the branch and the date as `useGetRelationshipCount` does, with the key
-  `objectQueryKeys.relationshipLineage` (R4).
+- `getRelationshipLineageMetadata` throws when the node is not found, as the count use case does, and returns
+  `toLineageMetadata(field)`.
+- `useGetRelationshipLineageMetadata` reads the branch and the date as `useGetRelationshipCount` does, with the key
+  `objectQueryKeys.relationshipLineageMetadata` (R4).
 - The relationship count query, the relationship table and the repository "Objects" tab do not change.
 
 ### Components
@@ -119,7 +119,7 @@ content and the lineage mapper. `shared/` does not change.
 - `RelationshipMetadataTab` takes the object kind, the object ID and the relationship name. It renders a box with
   the unchanged `LinkTab`, which holds the link content and the badge, the info button on top of the badge, and the
   popover, which hangs from the box (R5). It swaps the badge and the button as the prototype does (R6).
-- The box enables `useGetRelationshipLineage` on its first `pointerenter` or `focus`. The popover shows a loading
+- The box enables `useGetRelationshipLineageMetadata` on its first `pointerenter` or `focus`. The popover shows a loading
   indicator, the error, or the rows (R8).
 - `RelationshipTab` and the IPAM `ObjectDetailsTab` keep `useGetRelationshipCount` for their badge (grey, or blue
   with the icon of the peer kind on the IPAM tab), and render `RelationshipMetadataTab`.

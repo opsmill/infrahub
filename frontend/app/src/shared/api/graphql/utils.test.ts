@@ -203,7 +203,7 @@ describe("addRelationshipsToRequest", () => {
       hfid: true,
       is_deleted: true,
     };
-    const dataLineage = {
+    const lineageMetadata = {
       ownership: {
         origin: true,
         origin_node: metadataNode,
@@ -212,8 +212,8 @@ describe("addRelationshipsToRequest", () => {
       sources: metadataNode,
     };
     expect(result).toEqual({
-      site: { ...peerWithLinkMetadata, ...dataLineage },
-      tags: { edges: peerWithLinkMetadata, ...dataLineage },
+      site: { ...peerWithLinkMetadata, ...lineageMetadata },
+      tags: { edges: peerWithLinkMetadata, ...lineageMetadata },
     });
   });
 

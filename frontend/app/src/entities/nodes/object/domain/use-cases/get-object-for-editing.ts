@@ -1,8 +1,8 @@
 import type { ContextParams } from "@/shared/api/types";
 
 import type {
-  DataLineageResponse,
-  TargetLineageResponse,
+  LineageMetadataResponse,
+  TargetLineageMetadataResponse,
 } from "@/entities/nodes/object/api/get-node-metadata-from-api";
 import { getObjectForEditingFromApi } from "@/entities/nodes/object/api/get-object-for-editing-from-api";
 import type {
@@ -10,11 +10,14 @@ import type {
   NodeObjectWithMetadataResponse,
 } from "@/entities/nodes/object/api/get-object-from-api";
 import { mapToNodeObjectWithMetadata } from "@/entities/nodes/object/api/node.mappers";
-import { toDataLineage, toTargetLineage } from "@/entities/nodes/object/api/node-metadata.mappers";
+import {
+  toLineageMetadata,
+  toTargetLineageMetadata,
+} from "@/entities/nodes/object/api/node-metadata.mappers";
 import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import type {
-  DataLineage,
-  TargetLineage,
+  LineageMetadata,
+  TargetLineageMetadata,
 } from "@/entities/nodes/object/domain/model/node-metadata";
 import type { ProfileData } from "@/entities/nodes/profiles/domain/model/profile";
 import type { NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
@@ -36,7 +39,9 @@ interface ObjectForEditingResponse {
     edges: Array<{
       node: ObjectForEditingNodeResponse;
       node_metadata:
-        | (NodeMetadataPermissionsResponse & DataLineageResponse & TargetLineageResponse)
+        | (NodeMetadataPermissionsResponse &
+            LineageMetadataResponse &
+            TargetLineageMetadataResponse)
         | null;
     }>;
   };
@@ -44,8 +49,8 @@ interface ObjectForEditingResponse {
 
 export interface ObjectForEditing {
   objectDetails: NodeObjectWithMetadata;
-  objectLineage: DataLineage | null;
-  targetLineage: TargetLineage | null;
+  objectLineageMetadata: LineageMetadata | null;
+  targetLineageMetadata: TargetLineageMetadata | null;
   profiles: ProfileData[];
 }
 
@@ -74,9 +79,11 @@ export async function getObjectForEditing(
       .filter((node): node is ProfileData => node != null) ?? [];
 
   const nodeMetadata = edge?.node_metadata ?? null;
-  const objectLineage = nodeMetadata ? toDataLineage(nodeMetadata) : null;
-  const targetLineage =
-    nodeMetadata && isProfileOrTemplateSchema(params.schema) ? toTargetLineage(nodeMetadata) : null;
+  const objectLineageMetadata = nodeMetadata ? toLineageMetadata(nodeMetadata) : null;
+  const targetLineageMetadata =
+    nodeMetadata && isProfileOrTemplateSchema(params.schema)
+      ? toTargetLineageMetadata(nodeMetadata)
+      : null;
 
-  return { objectDetails, objectLineage, targetLineage, profiles };
+  return { objectDetails, objectLineageMetadata, targetLineageMetadata, profiles };
 }

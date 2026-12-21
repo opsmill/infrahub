@@ -11,7 +11,7 @@ import { FilePreviewCard } from "@/entities/nodes/object/ui/object-details/file-
 import { ObjectActivitiesCard } from "@/entities/nodes/object/ui/object-details/object-activities-card";
 import { ObjectDetailsCard } from "@/entities/nodes/object/ui/object-details/object-details-card";
 import { ObjectProfilesGroupsCard } from "@/entities/nodes/object/ui/object-details/object-profiles-groups-card";
-import { TargetLineageDetailsCard } from "@/entities/nodes/object/ui/object-details/target-lineage-details-card";
+import { TargetLineageMetadataCard } from "@/entities/nodes/object/ui/object-details/target-lineage-metadata-card";
 import type { Permission } from "@/entities/permission/domain/model/permission";
 import { GENERIC_REPOSITORY_KIND } from "@/entities/repository/domain/model/repository";
 import { RepositoryObjectDetails } from "@/entities/repository/ui/repository-object-details";
@@ -58,7 +58,7 @@ function MainDetails({ objectSchema, objectData }: MainDetailsProps) {
   }
 
   if (isProfileOrTemplateSchema(objectSchema)) {
-    return <TargetLineageDetailsCard objectSchema={objectSchema} objectData={objectData} />;
+    return <TargetLineageMetadataCard objectSchema={objectSchema} objectData={objectData} />;
   }
 
   return <ObjectDetailsCard objectSchema={objectSchema} objectData={objectData} />;

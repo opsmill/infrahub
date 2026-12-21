@@ -125,5 +125,5 @@ class TestBulkEditSomeRows:
 
         await admin_page.goto(f"/objects/InfraDevice?branch={branch}")
         await admin_page.get_by_role("link", name="atl1-core2").click()
-        await admin_page.get_by_role("button", name="View node metadata").click()
+        await admin_page.get_by_role("button", name="View object metadata").click()
         await expect(admin_page.get_by_role("dialog")).to_contain_text("Architecture Team")

@@ -6,7 +6,7 @@ import * as R from "remeda";
 import { Col, Row } from "@/shared/components/container";
 import { LabelFormField } from "@/shared/components/form/fields/common";
 import type { FormAttributeValue } from "@/shared/components/form/type";
-import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
+import { formFieldValueFactory } from "@/shared/components/form/utils/form-field-value-factory";
 import { isRequired } from "@/shared/components/form/utils/validation";
 import { Badge } from "@/shared/components/ui/badge";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";

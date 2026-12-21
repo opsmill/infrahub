@@ -56,10 +56,10 @@ on it.
 
 ### Domain types and the owner row
 
-- [X] T003 In `<object>/domain/model/node-metadata.ts`, add `{ from: "object" }` to `OwnershipOrigin`. `DataLineage`
+- [X] T003 In `<object>/domain/model/node-metadata.ts`, add `{ from: "object" }` to `OwnershipOrigin`. `LineageMetadata`
   comes from the node popover pull request ([#12096](https://github.com/opsmill/infrahub/pull/12096)). In
   `<object>/domain/model/node.ts`, add
-  `updated_by: NodeCore | null` to `NodeAttributeMetadata`, make `NodeAttributeWithMetadata` extend `DataLineage`,
+  `updated_by: NodeCore | null` to `NodeAttributeMetadata`, make `NodeAttributeWithMetadata` extend `LineageMetadata`,
   and export `NodeCorePropertyValue` for the wire types. Add the three fields to every literal typed as
   `NodeAttributeWithMetadata`: the IPAM create forms and the fixtures, with `updated_by: null`,
   `ownership: null` and `sources: { nodes: [], deletedCount: 0 }`, and the same defaults in
@@ -72,7 +72,7 @@ on it.
 
 - [X] T005 In `<object>/api/node-metadata.mappers.ts` (depends on T003):
   - `toOrigin`: `OwnerOrigin.OBJECT` returns `{ from: "object" }`, and the thrown error is removed
-  - export `toDataLineage`, which the node popover pull request adds for `mapToNodeMetadata`
+  - export `toLineageMetadata`, which the node popover pull request adds for `mapToNodeMetadata`
 - [X] T006 [P] In `<object>/api/node-metadata.mappers.test.ts`: replace the test of the `OBJECT` error with one that
   maps `OBJECT` to `{ from: "object" }`, and keep the other tests (depends on T005)
 - [X] T007 [P] Check that the node popover keeps owners and sources in the order of the response, in
@@ -81,19 +81,19 @@ on it.
 
 ### Details data
 
-- [X] T008 [P] In `frontend/app/src/shared/api/graphql/fragments.ts`, export `dataLineageFragment`, which the node
+- [X] T008 [P] In `frontend/app/src/shared/api/graphql/fragments.ts`, export `lineageMetadataFragment`, which the node
   popover pull request adds for `nodeMetadataFragment`
 - [X] T009 In `addAttributesToRequest` of `frontend/app/src/shared/api/graphql/utils.ts`, add to the `withMetadata`
-  fragment `updated_by: nodeCoreFragment` and `...dataLineageFragment`. Keep
+  fragment `updated_by: nodeCoreFragment` and `...lineageMetadataFragment`. Keep
   `updated_at`, `is_default`, `is_from_profile`, `is_protected`, `source` and `owner`. Do not change
   `addRelationshipsToRequest` (depends on T008)
 - [X] T010 In `frontend/app/src/shared/api/graphql/utils.test.ts`, change the tests of `addAttributesToRequest` with
   `withMetadata` to expect the selection of [contracts/attribute-metadata.graphql](contracts/attribute-metadata.graphql)
   (depends on T009)
 - [X] T011 [P] In `<object>/api/get-object-from-api.ts`, type the response with `NodeAttributeWithMetadataResponse`
-  (which extends `DataLineageResponse`) and `NodeObjectWithMetadataResponse`. Create `<object>/api/node.mappers.ts` with
+  (which extends `LineageMetadataResponse`) and `NodeObjectWithMetadataResponse`. Create `<object>/api/node.mappers.ts` with
   `mapToNodeObjectWithMetadata(node: NodeObjectWithMetadataResponse): NodeObjectWithMetadata`: for each field that
-  holds `ownership` (a type guard), replace `ownership` and `sources` with `toDataLineage`. Keep every other field
+  holds `ownership` (a type guard), replace `ownership` and `sources` with `toLineageMetadata`. Keep every other field
   of the node and of the attribute unchanged (depends on T003, T005)
 - [X] T012 [P] Create `<object>/api/node.mappers.test.ts`: an attribute with 2 owners from a profile and 2
   sources, an attribute set to no owner on itself, an attribute that takes the owners of its node, an attribute with
@@ -142,7 +142,7 @@ value from a repository, open the info button beside it, and compare the rows wi
 - [X] T018 [P] [US1] Create `<object>/ui/metadata/attribute-metadata-list.tsx` with
   `AttributeMetadataList({ attribute }: { attribute: NodeAttributeWithMetadata })`: a `MetadataList` with, in this
   order, `MetadataDateRow label="Updated"` with
-  `updated_at` and `updated_by`, then `DataLineageRows lineage={attribute}`, from the node popover pull request
+  `updated_at` and `updated_by`, then `LineageMetadataRows lineageMetadata={attribute}`, from the node popover pull request
   (depends on T003, T004)
 - [X] T019 [US1] In `<object>/ui/object-details/object-data-display/object-attribute-row.tsx`, pass
   `<AttributeMetadataList attribute={attributeData} />` as `children` of `FieldMetadata`. The types of the row and of

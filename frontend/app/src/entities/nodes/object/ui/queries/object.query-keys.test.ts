@@ -153,7 +153,7 @@ describe("objectQueryKeys", () => {
     };
 
     // WHEN
-    const result = objectQueryKeys.targetLineage(params);
+    const result = objectQueryKeys.targetLineageMetadata(params);
 
     // THEN
     expect(result).toEqual([
@@ -177,7 +177,7 @@ describe("objectQueryKeys", () => {
     };
 
     // WHEN
-    const result = objectQueryKeys.relationshipLineage(params);
+    const result = objectQueryKeys.relationshipLineageMetadata(params);
 
     // THEN
     expect(result).toEqual([

@@ -116,9 +116,9 @@ The `tab` argument on each helper is a string-literal union (e.g. `BranchDetails
 ### Diff rows
 
 Use `DiffFieldRow` in `entities/diff/ui/node-diff/` for attributes and single-peer relationships.
-Use `MetadataRows` in the same folder for owner and source changes on fields and peers.
-Use `MetadataGroupRow` for the object's own changes and for a field whose only change is its owners
-or sources: it shows them under a titled row.
+Use `DiffLineageMetadataRows` in the same folder for owner and source changes on fields and peers.
+Use `DiffLineageMetadataGroupRow` for the object's own changes and for a field whose only change
+is its owners or sources: it shows them under a titled row.
 Each change shows the columns that exist for the object, its conflict and, in a proposed change,
 its discussions.
 
@@ -149,17 +149,17 @@ The content of these popovers, in the same folder:
 
 ### Owners and sources that a profile or an object template gives
 
-On the details page of a profile or an object template, `TargetLineageDetailsCard`
-(`entities/nodes/object/ui/object-details/`) loads the target lineage with `useGetTargetLineage` and
-fills two slots of `ObjectDetailsCard`:
+On the details page of a profile or an object template, `TargetLineageMetadataCard`
+(`entities/nodes/object/ui/object-details/`) loads the target lineage metadata with
+`useGetTargetLineageMetadata` and fills two slots of `ObjectDetailsCard`:
 
 | Slot | Content | Shown |
 | --- | --- | --- |
-| `summary`, between the card title and the fields | `TargetObjectLineage`: what each target node gets | Always, also when nothing is given; hidden only where owners do not apply |
-| `renderFieldDetails`, under the value of a field | `TargetFieldLineage`: what that field of each target node gets | Under each field that the profile or the template sets on its target nodes (`isFieldSetOnObjects`, the rule of the form's target group), also when nothing is given |
+| `summary`, between the card title and the fields | `TargetObjectLineageMetadata`: what each target node gets | Always, also when nothing is given; hidden only where owners do not apply |
+| `renderFieldDetails`, under the value of a field | `TargetFieldLineageMetadata`: what that field of each target node gets | Under each field that the profile or the template sets on its target nodes (`isFieldSetOnObjects`, the rule of the form's target group), also when nothing is given |
 
-Both render `GivenLineageDisclosure` (`entities/nodes/object/ui/metadata/`): the counts in the
-trigger, and when open the owners and the sources in one column, or in two columns from the `sm`
+Both render `TargetLineageMetadataDisclosure` (`entities/nodes/object/ui/metadata/`): the counts in
+the trigger, and when open the owners and the sources in one column, or in two columns from the `sm`
 breakpoint; a long list scrolls. Given owners have three states
 (inherited, none, set). Given sources have two (none, set), because the API has no inherited state for
 a list of given sources.

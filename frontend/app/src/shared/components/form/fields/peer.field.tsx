@@ -5,7 +5,7 @@ import type {
   DynamicRelationshipFieldProps,
   FormRelationshipValue,
 } from "@/shared/components/form/type";
-import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
+import { formFieldValueFactory } from "@/shared/components/form/utils/form-field-value-factory";
 import { PeerInput } from "@/shared/components/inputs/peer";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 

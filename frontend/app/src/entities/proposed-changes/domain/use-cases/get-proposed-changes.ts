@@ -1,7 +1,7 @@
 import type { PaginatedResponse } from "@/shared/utils/pagination";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
-import type { NodeMetadataDates } from "@/entities/nodes/object/domain/model/node-metadata";
+import type { UserTimestampMetadata } from "@/entities/nodes/object/domain/model/node-metadata";
 import { getAttributesVisibleInListView } from "@/entities/nodes/object/domain/rules/get-attributes-visible-in-list-view";
 import { getRelationshipsVisibleInListView } from "@/entities/nodes/object/domain/rules/get-relationships-visible-in-list-view";
 import {
@@ -24,7 +24,7 @@ export type ProposedChangeNode = {
 export type ProposedChangeItem = {
   id: string;
   node: ProposedChangeNode;
-  metadata: NodeMetadataDates;
+  metadata: UserTimestampMetadata;
 };
 
 // The "visible in list view" selection is a domain rule; the use-case supplies

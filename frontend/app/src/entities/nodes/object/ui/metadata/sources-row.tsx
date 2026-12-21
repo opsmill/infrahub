@@ -1,6 +1,7 @@
 import { pluralize } from "@/shared/utils/string";
 
-import type { MetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
+import type { LineageMetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
+import { getLineageMetadataNodeCount } from "@/entities/nodes/object/domain/rules/get-lineage-metadata-node-count";
 import {
   MetadataRow,
   MetadataRowPanel,
@@ -12,8 +13,8 @@ import {
   MetadataNodeLinks,
 } from "@/entities/nodes/object/ui/metadata/metadata-node-link";
 
-export function SourcesRow({ sources }: { sources: MetadataNodes }) {
-  const count = sources.nodes.length + sources.deletedIds.length;
+export function SourcesRow({ sources }: { sources: LineageMetadataNodes }) {
+  const count = getLineageMetadataNodeCount(sources);
   const [source] = sources.nodes;
 
   if (count === 0) {

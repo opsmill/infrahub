@@ -2,13 +2,13 @@ import { useParams } from "react-router";
 
 import { Row } from "@/shared/components/container";
 
-import type { DiffPeer } from "@/entities/diff/domain/model/diff-metadata";
+import type { DiffPeer } from "@/entities/diff/domain/model/diff-lineage-metadata";
 import type { DiffStatus } from "@/entities/diff/domain/model/diff-node";
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
 import { DiffBadge, DiffRow } from "@/entities/diff/ui/node-diff/utils";
 
-import { hasMetadataConflict, MetadataRows } from "./metadata-rows";
+import { DiffLineageMetadataRows, hasLineageMetadataConflict } from "./diff-lineage-metadata-rows";
 import { DiffNodeProperty } from "./node-property";
 
 interface DiffNodeRelationshipElementProps {
@@ -22,7 +22,7 @@ export function DiffNodeRelationshipElement({ element, status }: DiffNodeRelatio
   return (
     <DiffRow
       status={status}
-      hasConflicts={element.contains_conflict || hasMetadataConflict(element.metadata)}
+      hasConflicts={element.contains_conflict || hasLineageMetadataConflict(element.metadata)}
       iconClassName="left-4"
       title={
         <Row className="justify-between pr-2 pl-4">
@@ -43,7 +43,11 @@ export function DiffNodeRelationshipElement({ element, status }: DiffNodeRelatio
           .map((property, index) => (
             <DiffNodeProperty key={index} property={property} status={status} className="pl-8" />
           ))}
-        <MetadataRows metadata={element.metadata} status={element.status} className="pl-8" />
+        <DiffLineageMetadataRows
+          metadata={element.metadata}
+          status={element.status}
+          className="pl-8"
+        />
       </div>
     </DiffRow>
   );

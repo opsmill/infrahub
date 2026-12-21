@@ -115,7 +115,7 @@ class TestObjectDetails:
 
         await admin_page.get_by_role("link", name="atl1-edge1").click()
 
-        await admin_page.get_by_role("button", name="View node metadata").click()
+        await admin_page.get_by_role("button", name="View object metadata").click()
 
         await expect(admin_page.get_by_role("dialog").get_by_text("Created", exact=True)).to_be_visible()
         await expect(admin_page.get_by_role("dialog").get_by_text("Updated", exact=True)).to_be_visible()
@@ -134,7 +134,7 @@ class TestObjectDetails:
         )
 
         await admin_page.goto(f"/objects/InfraDevice/{device.id}?branch={branch}")
-        await admin_page.get_by_role("button", name="View node metadata").click()
+        await admin_page.get_by_role("button", name="View object metadata").click()
         await admin_page.get_by_role("button", name="2 owners").click()
 
         await expect(admin_page.get_by_text("Set directly")).to_be_visible()

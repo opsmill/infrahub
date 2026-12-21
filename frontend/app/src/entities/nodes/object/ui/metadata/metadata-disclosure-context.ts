@@ -1,11 +1,11 @@
 import React from "react";
 
-import type { MetadataGroup } from "@/entities/nodes/object/ui/metadata/metadata-group";
+import type { MetadataDisclosureScope } from "@/entities/nodes/object/ui/metadata/metadata-disclosure-scope";
 
 export interface MetadataDisclosureValue {
   descriptionId: string;
   label: string;
-  groups: Array<MetadataGroup>;
+  scopes: Array<MetadataDisclosureScope>;
   disabledReason?: string;
 }
 

@@ -6,10 +6,10 @@ import ObjectForm from "@/shared/components/form/object-form";
 import { store } from "@/shared/stores";
 
 import type {
-  DataLineage,
-  MetadataNodes,
+  LineageMetadata,
+  LineageMetadataNodes,
   Ownership,
-  TargetLineage,
+  TargetLineageMetadata,
 } from "@/entities/nodes/object/domain/model/node-metadata";
 import { createObject } from "@/entities/nodes/object/domain/use-cases/create-object";
 import {
@@ -65,7 +65,7 @@ const EDGE_PROFILE = generateRelationshipNode({
   __typename: "ProfileTestDevice",
 });
 
-const NO_SOURCE: MetadataNodes = { nodes: [], deletedIds: [] };
+const NO_SOURCE: LineageMetadataNodes = { nodes: [], deletedIds: [] };
 
 const ownOwners = (...nodes: Array<typeof NETOPS>): Ownership => ({
   status: "has-owners",
@@ -222,13 +222,13 @@ const EDITED_TEMPLATE: EditedNode = {
 };
 
 interface EditedNodeParams {
-  descriptionLineage?: Partial<DataLineage>;
-  targetFields?: TargetLineage["fields"];
+  descriptionLineageMetadata?: Partial<LineageMetadata>;
+  targetFields?: TargetLineageMetadata["fields"];
 }
 
 const editedNode = (
   { id, kind, nameAttribute, name }: EditedNode,
-  { descriptionLineage, targetFields = {} }: EditedNodeParams
+  { descriptionLineageMetadata, targetFields = {} }: EditedNodeParams
 ): ObjectForEditing => ({
   objectDetails: {
     id,
@@ -237,11 +237,11 @@ const editedNode = (
     [nameAttribute]: generateNodeAttributeWithMetadata({ value: name }),
     description: generateNodeAttributeWithMetadata({
       value: "Edge router",
-      ...descriptionLineage,
+      ...descriptionLineageMetadata,
     }),
   },
-  objectLineage: { ownership: null, sources: NO_SOURCE },
-  targetLineage: {
+  objectLineageMetadata: { ownership: null, sources: NO_SOURCE },
+  targetLineageMetadata: {
     object: { ownership: { status: "not-set" }, sources: NO_SOURCE },
     fields: targetFields,
   },
@@ -259,7 +259,7 @@ const renderTemplateEditForm = () => renderEditForm(EDITED_TEMPLATE);
 
 type Component = Awaited<ReturnType<typeof render>>;
 
-const chipOf = (component: Component, fieldName: string) =>
+const metadataButtonOf = (component: Component, fieldName: string) =>
   component.getByTestId(`field-metadata-${fieldName}`);
 
 const pickerOf = (component: Component, name: string) =>
@@ -283,14 +283,16 @@ const optionNamesOf = (component: Component) =>
     .map((option) => option.textContent);
 
 const shownGroupsOf = (component: Component, fieldName: string) =>
-  [...chipOf(component, fieldName).element().querySelectorAll("[data-metadata-group]")].map(
-    (segment) => segment.getAttribute("data-metadata-group")
-  );
+  [
+    ...metadataButtonOf(component, fieldName)
+      .element()
+      .querySelectorAll("[data-lineage-metadata-scope]"),
+  ].map((segment) => segment.getAttribute("data-lineage-metadata-scope"));
 
-const givenMarkersOf = (component: Component, fieldName: string, groupId: string) =>
-  chipOf(component, fieldName)
+const targetMarkersOf = (component: Component, fieldName: string, scope: string) =>
+  metadataButtonOf(component, fieldName)
     .element()
-    .querySelectorAll(`[data-metadata-group="${groupId}"] .lucide-arrow-right`);
+    .querySelectorAll(`[data-lineage-metadata-scope="${scope}"] .lucide-arrow-right`);
 
 const isBefore = (first: Element, second: Element) => {
   const elementsInOrder = [...document.querySelectorAll("*")];
@@ -327,13 +329,13 @@ describe("a field's own metadata and the metadata it gives in the profile and te
     vi.resetAllMocks();
   });
 
-  describe("the groups of a field", () => {
+  describe("the scopes of a field", () => {
     test("an open field of a profile lists its own owners and sources, then the ones it gives to its objects", async () => {
       // GIVEN
       const component = await render(<ObjectForm kind="ProfileTestDevice" />);
 
       // WHEN
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
 
       // THEN
       await expect.element(pickerOf(component, "Target sources")).toBeVisible();
@@ -356,7 +358,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       const component = await render(<ObjectForm kind="TemplateTestDevice" />);
 
       // WHEN
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
 
       // THEN
       await expect.element(pickerOf(component, "Template owners")).toBeVisible();
@@ -370,7 +372,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       const component = await render(<ObjectForm kind="ProfileTestDevice" />);
 
       // WHEN
-      await chipOf(component, "member_of_groups").click();
+      await metadataButtonOf(component, "member_of_groups").click();
 
       // THEN
       await expect.element(pickerOf(component, "Profile owners")).toBeVisible();
@@ -378,7 +380,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       expect(pickerOf(component, "Target owners").query()).toBeNull();
       expect(component.getByRole("separator").query()).toBeNull();
       await expect
-        .element(chipOf(component, "member_of_groups"))
+        .element(metadataButtonOf(component, "member_of_groups"))
         .toHaveAccessibleDescription("Member of groups. Profile: same owner as profile");
     });
 
@@ -387,7 +389,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       const component = await render(<ObjectForm kind="TemplateTestInterface" />);
 
       // WHEN
-      await chipOf(component, "device").click();
+      await metadataButtonOf(component, "device").click();
 
       // THEN
       await expect.element(pickerOf(component, "Template owners")).toBeVisible();
@@ -398,12 +400,12 @@ describe("a field's own metadata and the metadata it gives in the profile and te
     test.each([
       { fieldName: "platform", cardinality: "one" },
       { fieldName: "tags", cardinality: "many" },
-    ])("a relationship of cardinality $cardinality lists both groups", async ({ fieldName }) => {
+    ])("a relationship of cardinality $cardinality lists both scopes", async ({ fieldName }) => {
       // GIVEN
       const component = await render(<ObjectForm kind="ProfileTestDevice" />);
 
       // WHEN
-      await chipOf(component, fieldName).click();
+      await metadataButtonOf(component, fieldName).click();
 
       // THEN
       await expect.element(pickerOf(component, "Profile owners")).toBeVisible();
@@ -412,7 +414,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       await expect.element(pickerOf(component, "Target sources")).toBeVisible();
     });
 
-    test("a template's field that can take its value from a pool lists both groups under its tabs", async () => {
+    test("a template's field that can take its value from a pool lists both scopes under its tabs", async () => {
       // GIVEN
       const addressRelationship = generateRelationshipSchema({
         name: "address",
@@ -438,7 +440,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       const component = await render(<ObjectForm kind="TemplateTestDevice" />);
 
       // WHEN
-      await chipOf(component, "address").click();
+      await metadataButtonOf(component, "address").click();
 
       // THEN
       await expect.element(pickerOf(component, "Template owners")).toBeVisible();
@@ -451,12 +453,12 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       ).toBe(true);
     });
 
-    test("a field of a plain object keeps one group, named Owners and Sources", async () => {
+    test("a field of a plain object keeps one scope, named Owners and Sources", async () => {
       // GIVEN
       const component = await render(<ObjectForm kind="TestDevice" />);
 
       // WHEN
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
 
       // THEN
       await expect.element(pickerOf(component, "Owners")).toBeVisible();
@@ -465,16 +467,16 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       expect(pickerOf(component, "Target owners").query()).toBeNull();
       expect(component.getByRole("separator").query()).toBeNull();
       await expect
-        .element(chipOf(component, "description"))
+        .element(metadataButtonOf(component, "description"))
         .toHaveAccessibleDescription("Description: inherited owners");
     });
   });
 
-  describe("the choices of each group", () => {
+  describe("the choices of each scope", () => {
     test("a profile field's own owners are the same as the profile's, no owner, or picked owners", async () => {
       // GIVEN
       const component = await render(<ObjectForm kind="ProfileTestDevice" />);
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
 
       // WHEN
       await pickerOf(component, "Profile owners").click();
@@ -492,7 +494,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
     test("a template field's own owners are the same as the template's, no owner, or picked owners", async () => {
       // GIVEN
       const component = await render(<ObjectForm kind="TemplateTestDevice" />);
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
 
       // WHEN
       await pickerOf(component, "Template owners").click();
@@ -510,7 +512,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
     test("the owners a profile gives to a field are the same as the object's, no owner, or picked owners", async () => {
       // GIVEN
       const component = await render(<ObjectForm kind="ProfileTestDevice" />);
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
 
       // WHEN
       await pickerOf(component, "Target owners").click();
@@ -535,7 +537,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       async ({ kind, pickerName }) => {
         // GIVEN
         const component = await render(<ObjectForm kind={kind} />);
-        await chipOf(component, "description").click();
+        await metadataButtonOf(component, "description").click();
 
         // WHEN
         await pickerOf(component, pickerName).click();
@@ -548,12 +550,12 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       }
     );
 
-    test("a field with no source in either group shows No source for both", async () => {
+    test("a field with no source in either scope shows No source for both", async () => {
       // GIVEN
       const component = await render(<ObjectForm kind="ProfileTestDevice" />);
 
       // WHEN
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
 
       // THEN
       await expect
@@ -565,14 +567,14 @@ describe("a field's own metadata and the metadata it gives in the profile and te
     });
   });
 
-  describe("the chip of a field", () => {
-    test("a new profile's field says what each group does while nothing is set", async () => {
+  describe("the metadata button of a field", () => {
+    test("a new profile's field says what each scope does while nothing is set", async () => {
       // WHEN
       const component = await render(<ObjectForm kind="ProfileTestDevice" />);
 
       // THEN
       await expect
-        .element(chipOf(component, "description"))
+        .element(metadataButtonOf(component, "description"))
         .toHaveAccessibleDescription(
           "Description. Profile: same owner as profile. Target: same owner as object"
         );
@@ -582,14 +584,14 @@ describe("a field's own metadata and the metadata it gives in the profile and te
     test("a field with only its own owners counts them and shows nothing for what it gives", async () => {
       // GIVEN
       const component = await render(<ObjectForm kind="ProfileTestDevice" />);
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
 
       // WHEN
       await pick(component, "Profile owners", "NetOps");
 
       // THEN
       await expect
-        .element(chipOf(component, "description"))
+        .element(metadataButtonOf(component, "description"))
         .toHaveAccessibleDescription(
           "Description. Profile: 1 owner, changed. Target: same owner as object"
         );
@@ -599,24 +601,24 @@ describe("a field's own metadata and the metadata it gives in the profile and te
     test("a field that only gives owners shows them apart, marked as given", async () => {
       // GIVEN
       const component = await render(<ObjectForm kind="ProfileTestDevice" />);
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
 
       // WHEN
       await pick(component, "Target owners", "No owner");
 
       // THEN
       await expect
-        .element(chipOf(component, "description"))
+        .element(metadataButtonOf(component, "description"))
         .toHaveAccessibleDescription(
           "Description. Profile: same owner as profile. Target: no owner, changed"
         );
       expect(shownGroupsOf(component, "description")).toEqual(["target"]);
     });
 
-    test("a field with both groups set shows its own first, then what it gives", async () => {
+    test("a field with both scopes set shows its own first, then what it gives", async () => {
       // GIVEN
       const component = await render(<ObjectForm kind="ProfileTestDevice" />);
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
       await pick(component, "Profile sources", "CRM Synchronization");
 
       // WHEN
@@ -624,20 +626,20 @@ describe("a field's own metadata and the metadata it gives in the profile and te
 
       // THEN
       await expect
-        .element(chipOf(component, "description"))
+        .element(metadataButtonOf(component, "description"))
         .toHaveAccessibleDescription(
           "Description. Profile: same owner as profile, 1 source, changed. Target: 1 owner, changed"
         );
       expect(shownGroupsOf(component, "description")).toEqual(["own", "target"]);
-      expect(givenMarkersOf(component, "description", "own")).toHaveLength(0);
-      expect(givenMarkersOf(component, "description", "target")).toHaveLength(1);
+      expect(targetMarkersOf(component, "description", "own")).toHaveLength(0);
+      expect(targetMarkersOf(component, "description", "target")).toHaveLength(1);
     });
 
-    test("the tooltip names each group above its owners and sources", async () => {
+    test("the tooltip names each scope above its owners and sources", async () => {
       // GIVEN
       vi.mocked(getObjectForEditing).mockResolvedValue(
         editedProfile({
-          descriptionLineage: { ownership: ownOwners(NETOPS) },
+          descriptionLineageMetadata: { ownership: ownOwners(NETOPS) },
           targetFields: {
             description: {
               ownership: { status: "no-owner", origin: { from: "self" } },
@@ -650,7 +652,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       await initPointerTracking(component.locator);
 
       // WHEN
-      await chipOf(component, "description").hover();
+      await metadataButtonOf(component, "description").hover();
 
       // THEN
       await expect
@@ -660,7 +662,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
         );
     });
 
-    test("an open field with both groups closes while the form cannot save metadata", async () => {
+    test("an open field with both scopes closes while the form cannot save metadata", async () => {
       // GIVEN
       const component = await render(
         <ObjectForm
@@ -670,7 +672,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
           }
         />
       );
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
       await expect.element(pickerOf(component, "Target owners")).toBeVisible();
 
       // WHEN
@@ -678,13 +680,13 @@ describe("a field's own metadata and the metadata it gives in the profile and te
 
       // THEN
       await expect
-        .element(chipOf(component, "description"))
+        .element(metadataButtonOf(component, "description"))
         .toHaveAttribute("aria-expanded", "false");
       await expect
-        .element(chipOf(component, "description"))
+        .element(metadataButtonOf(component, "description"))
         .toHaveAttribute("aria-disabled", "true");
       await expect
-        .element(chipOf(component, "description"))
+        .element(metadataButtonOf(component, "description"))
         .toHaveAccessibleDescription(
           "Description. Profile: same owner as profile. Target: same owner as object. Taken from a pool"
         );
@@ -697,7 +699,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       const component = await render(<ObjectForm kind="ProfileTestDevice" />);
       await component.getByLabelText("Profile Name").fill("edge-profile");
       await component.getByRole("textbox", { name: "Description" }).fill("Edge router");
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
       await pick(component, "Profile owners", "NetOps");
       await pick(component, "Profile sources", "CRM Synchronization");
 
@@ -720,7 +722,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       const component = await render(<ObjectForm kind="ProfileTestDevice" />);
       await component.getByLabelText("Profile Name").fill("edge-profile");
       await component.getByRole("textbox", { name: "Description" }).fill("Edge router");
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
       await pick(component, "Target owners", "NetOps");
       await pick(component, "Target sources", "CRM Synchronization");
 
@@ -738,11 +740,11 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       });
     });
 
-    test("both groups of a field are sent apart when both are set", async () => {
+    test("both scopes of a field are sent apart when both are set", async () => {
       // GIVEN
       const component = await render(<ObjectForm kind="TemplateTestDevice" />);
       await component.getByLabelText("Template Name").fill("edge-template");
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
       await pick(component, "Template owners", "Architecture");
       await pick(component, "Target owners", "NetOps");
       await pick(component, "Target sources", "CRM Synchronization");
@@ -765,10 +767,10 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       // GIVEN
       const component = await render(<ObjectForm kind="ProfileTestDevice" />);
       await component.getByLabelText("Profile Name").fill("edge-profile");
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
       await pick(component, "Profile owners", "No owner");
-      await chipOf(component, "description").click();
-      await chipOf(component, "platform").click();
+      await metadataButtonOf(component, "description").click();
+      await metadataButtonOf(component, "platform").click();
       await pick(component, "Target owners", "No owner");
 
       // WHEN
@@ -782,11 +784,11 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       });
     });
 
-    test("a field left as it started sends neither group", async () => {
+    test("a field left as it started sends neither scope", async () => {
       // GIVEN
       const component = await render(<ObjectForm kind="ProfileTestDevice" />);
       await component.getByLabelText("Profile Name").fill("edge-profile");
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
       await pick(component, "Profile owners", "NetOps");
       await pick(component, "Profile owners", "Same owner as profile");
       await pick(component, "Target owners", "No owner");
@@ -799,15 +801,15 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       await expect.poll(sentCreate).toEqual({ profile_name: { value: "edge-profile" } });
     });
 
-    test("a relationship without peers sends both groups for one peer and for many peers", async () => {
+    test("a relationship without peers sends both scopes for one peer and for many peers", async () => {
       // GIVEN
       const component = await render(<ObjectForm kind="ProfileTestDevice" />);
       await component.getByLabelText("Profile Name").fill("edge-profile");
-      await chipOf(component, "platform").click();
+      await metadataButtonOf(component, "platform").click();
       await pick(component, "Profile owners", "NetOps");
       await pick(component, "Target owners", "Architecture");
-      await chipOf(component, "platform").click();
-      await chipOf(component, "tags").click();
+      await metadataButtonOf(component, "platform").click();
+      await metadataButtonOf(component, "tags").click();
       await pick(component, "Profile owners", "No owner");
       await pick(component, "Target sources", "CRM Synchronization");
 
@@ -830,7 +832,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       // GIVEN
       const component = await render(<ObjectForm kind="ProfileTestDevice" />);
       await component.getByLabelText("Profile Name").fill("edge-profile");
-      await chipOf(component, "member_of_groups").click();
+      await metadataButtonOf(component, "member_of_groups").click();
       await pick(component, "Profile owners", "NetOps");
 
       // WHEN
@@ -849,7 +851,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       // GIVEN
       vi.mocked(getObjectForEditing).mockResolvedValue(
         editedProfile({
-          descriptionLineage: {
+          descriptionLineageMetadata: {
             ownership: ownOwners(NETOPS),
             sources: { nodes: [CRM], deletedIds: [] },
           },
@@ -867,7 +869,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
 
       // THEN
       await expect
-        .element(chipOf(component, "description"))
+        .element(metadataButtonOf(component, "description"))
         .toHaveAccessibleDescription("Description. Profile: 1 owner, 1 source. Target: no owner");
       expect(shownGroupsOf(component, "description")).toEqual(["own", "target"]);
     });
@@ -876,7 +878,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       // GIVEN
       vi.mocked(getObjectForEditing).mockResolvedValue(
         editedProfile({
-          descriptionLineage: {
+          descriptionLineageMetadata: {
             ownership: {
               status: "has-owners",
               origin: { from: "object" },
@@ -888,11 +890,11 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       const component = await renderProfileEditForm();
 
       // WHEN
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
 
       // THEN
       await expect
-        .element(chipOf(component, "description"))
+        .element(metadataButtonOf(component, "description"))
         .toHaveAccessibleDescription(
           "Description. Profile: 2 inherited owners. Target: same owner as object"
         );
@@ -901,25 +903,25 @@ describe("a field's own metadata and the metadata it gives in the profile and te
         .toHaveAccessibleDescription("Same owner as profile");
     });
 
-    test("a field's own owners set back to the profile's owners stay shown in its chip as a change", async () => {
+    test("a field's own owners set back to the profile's owners stay shown in its metadata button as a change", async () => {
       // GIVEN
       vi.mocked(getObjectForEditing).mockResolvedValue(
         editedProfile({
-          descriptionLineage: { ownership: ownOwners(NETOPS) },
+          descriptionLineageMetadata: { ownership: ownOwners(NETOPS) },
           targetFields: {
             description: { ownership: ownOwners(ARCHITECTURE), sources: NO_SOURCE },
           },
         })
       );
       const component = await renderProfileEditForm();
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
 
       // WHEN
       await pick(component, "Profile owners", "Same owner as profile");
 
       // THEN
       await expect
-        .element(chipOf(component, "description"))
+        .element(metadataButtonOf(component, "description"))
         .toHaveAccessibleDescription(
           "Description. Profile: same owner as profile, changed. Target: 1 owner"
         );
@@ -930,7 +932,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       // GIVEN
       vi.mocked(getObjectForEditing).mockResolvedValue(
         editedProfile({
-          descriptionLineage: { ownership: ownOwners(NETOPS) },
+          descriptionLineageMetadata: { ownership: ownOwners(NETOPS) },
           targetFields: {
             description: {
               ownership: ownOwners(ARCHITECTURE),
@@ -940,7 +942,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
         })
       );
       const component = await renderProfileEditForm();
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
       await pick(component, "Profile owners", "No owner");
 
       // WHEN
@@ -954,14 +956,14 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       // GIVEN
       vi.mocked(getObjectForEditing).mockResolvedValue(
         editedProfile({
-          descriptionLineage: { ownership: ownOwners(NETOPS) },
+          descriptionLineageMetadata: { ownership: ownOwners(NETOPS) },
           targetFields: {
             description: { ownership: ownOwners(ARCHITECTURE), sources: NO_SOURCE },
           },
         })
       );
       const component = await renderProfileEditForm();
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
       await pick(component, "Target sources", "CRM Synchronization");
 
       // WHEN
@@ -980,14 +982,14 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       // GIVEN
       vi.mocked(getObjectForEditing).mockResolvedValue(
         editedProfile({
-          descriptionLineage: {
+          descriptionLineageMetadata: {
             ownership: ownOwners(NETOPS),
             sources: { nodes: [CRM], deletedIds: [] },
           },
         })
       );
       const component = await renderProfileEditForm();
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
       await pick(component, "Profile owners", "Same owner as profile");
       await pick(component, "Profile sources", "CRM Synchronization");
 
@@ -1004,7 +1006,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       // GIVEN
       vi.mocked(getObjectForEditing).mockResolvedValue(
         editedProfile({
-          descriptionLineage: { ownership: ownOwners(NETOPS) },
+          descriptionLineageMetadata: { ownership: ownOwners(NETOPS) },
           targetFields: {
             description: {
               ownership: ownOwners(ARCHITECTURE),
@@ -1014,7 +1016,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
         })
       );
       const component = await renderProfileEditForm();
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
       await pick(component, "Target owners", "Same owner as object");
       await pick(component, "Target sources", "CRM Synchronization");
 
@@ -1031,11 +1033,11 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       });
     });
 
-    test("changing a field's value keeps both groups unsent", async () => {
+    test("changing a field's value keeps both scopes unsent", async () => {
       // GIVEN
       vi.mocked(getObjectForEditing).mockResolvedValue(
         editedProfile({
-          descriptionLineage: { ownership: ownOwners(NETOPS) },
+          descriptionLineageMetadata: { ownership: ownOwners(NETOPS) },
           targetFields: {
             description: { ownership: ownOwners(ARCHITECTURE), sources: NO_SOURCE },
           },
@@ -1059,7 +1061,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       // GIVEN
       vi.mocked(getObjectForEditing).mockResolvedValue(
         editedTemplate({
-          descriptionLineage: {
+          descriptionLineageMetadata: {
             ownership: ownOwners(NETOPS),
             sources: { nodes: [CRM], deletedIds: [] },
           },
@@ -1077,7 +1079,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
 
       // THEN
       await expect
-        .element(chipOf(component, "description"))
+        .element(metadataButtonOf(component, "description"))
         .toHaveAccessibleDescription("Description. Template: 1 owner, 1 source. Target: no owner");
       expect(shownGroupsOf(component, "description")).toEqual(["own", "target"]);
     });
@@ -1086,7 +1088,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       // GIVEN
       vi.mocked(getObjectForEditing).mockResolvedValue(
         editedTemplate({
-          descriptionLineage: {
+          descriptionLineageMetadata: {
             ownership: {
               status: "has-owners",
               origin: { from: "object" },
@@ -1098,11 +1100,11 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       const component = await renderTemplateEditForm();
 
       // WHEN
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
 
       // THEN
       await expect
-        .element(chipOf(component, "description"))
+        .element(metadataButtonOf(component, "description"))
         .toHaveAccessibleDescription(
           "Description. Template: 2 inherited owners. Target: same owner as object"
         );
@@ -1111,11 +1113,11 @@ describe("a field's own metadata and the metadata it gives in the profile and te
         .toHaveAccessibleDescription("Same owner as template");
     });
 
-    test("changing both groups of a field sends the own owners on the field and the given ones in the node metadata", async () => {
+    test("changing both scopes of a field sends the own owners on the field and the given ones in the node metadata", async () => {
       // GIVEN
       vi.mocked(getObjectForEditing).mockResolvedValue(
         editedTemplate({
-          descriptionLineage: { ownership: ownOwners(NETOPS) },
+          descriptionLineageMetadata: { ownership: ownOwners(NETOPS) },
           targetFields: {
             description: {
               ownership: ownOwners(ARCHITECTURE),
@@ -1125,7 +1127,7 @@ describe("a field's own metadata and the metadata it gives in the profile and te
         })
       );
       const component = await renderTemplateEditForm();
-      await chipOf(component, "description").click();
+      await metadataButtonOf(component, "description").click();
       await pick(component, "Template owners", "No owner");
       await pick(component, "Target sources", "CRM Synchronization");
 

@@ -25,7 +25,7 @@ are on the branch of the attribute metadata popover (#12106), which this work is
 ## R2 - Request
 
 - **Decision**: When `withMetadata` is set, `shared/api/graphql/utils.ts::addRelationshipsToRequest` adds
-  `dataLineageFragment` next to `node` for a relationship with one peer, and next to `edges` for a relationship with
+  `lineageMetadataFragment` next to `node` for a relationship with one peer, and next to `edges` for a relationship with
   several peers. It keeps `properties` on every peer.
 - **Rationale**:
   - The attribute pull request changed `withMetadata` in place for attributes. The same option now covers
@@ -34,7 +34,7 @@ are on the branch of the attribute metadata popover (#12106), which this work is
   - `properties` stays, because the lock icon and the edit panel of a relationship with one peer read it, and so do
     the popovers of the Profiles and Groups card.
 - **Alternatives considered**:
-  - A new option, such as `withDataLineage`, that only the details page passes. Only the details card shows the
+  - A new option, such as `withLineageMetadata`, that only the details page passes. Only the details card shows the
     owners and the sources, but the object form, the profiles and the template picker keep receiving them: this was
     decided in review on 2026-12-18.
   - Removing `properties` from the edges of a relationship with several peers. The Profiles and Groups card still
@@ -45,18 +45,18 @@ are on the branch of the attribute metadata popover (#12106), which this work is
 - **Decision**: The owners and the sources belong to the relationship, not to its edges:
   - `NodeRelationshipEdgeWithMetadata`: `node` and `properties`. It is today's `NodeRelationshipOneWithMetadata`
     under a new name.
-  - `NodeRelationshipOneWithMetadata` extends `NodeRelationshipEdgeWithMetadata` and `DataLineage`.
-  - `NodeRelationshipManyWithMetadata` extends `DataLineage`, with `edges: NodeRelationshipEdgeWithMetadata[]`.
+  - `NodeRelationshipOneWithMetadata` extends `NodeRelationshipEdgeWithMetadata` and `LineageMetadata`.
+  - `NodeRelationshipManyWithMetadata` extends `LineageMetadata`, with `edges: NodeRelationshipEdgeWithMetadata[]`.
 - **Rationale**:
   - The edges of a relationship with several peers have the same shape as a relationship with one peer, but
     without owners. One edge type keeps that shape in one place.
-  - `DataLineage` is the type that the node and the attributes already use, so the popover reuses
-    `DataLineageRows` unchanged.
+  - `LineageMetadata` is the type that the node and the attributes already use, so the popover reuses
+    `LineageMetadataRows` unchanged.
   - The next pull request, the edit panel for several owners and sources, reads the owners of a relationship from
     these types.
   - "Edge" is the name that the API gives to this level (`edges`).
 - **Alternatives considered**:
-  - Making `DataLineage` optional on the relationship types. Owners are required in every type that carries them,
+  - Making `LineageMetadata` optional on the relationship types. Owners are required in every type that carries them,
     as decided for attributes.
   - Naming the edge type `NodeRelationshipLinkWithMetadata`, after the word "link" of the user documentation. To
     decide during review if "edge" reads worse.
@@ -65,7 +65,7 @@ are on the branch of the attribute metadata popover (#12106), which this work is
 
 - **Decision**: `entities/nodes/object/api/node.mappers.ts::mapToNodeObjectWithMetadata` maps every field that has
   `ownership` the same way, attribute or relationship: it keeps the other fields unchanged and replaces `ownership`
-  and `sources` with `toDataLineage`. One type guard, `hasDataLineage`, replaces `isNodeAttributeWithMetadataResponse`.
+  and `sources` with `toLineageMetadata`. One type guard, `hasLineageMetadata`, replaces `isNodeAttributeWithMetadataResponse`.
 - **Rationale**:
   - The mapper recognised an attribute by its `ownership` field. Once relationships carry `ownership` too, the same
     test finds every field to map, and the mapping is the same for all three kinds of field.
@@ -83,7 +83,7 @@ are on the branch of the attribute metadata popover (#12106), which this work is
   - Rename `RelationshipMetadataList` to `RelationshipPropertiesList`, and its prop `metadata` to `properties`. It
     keeps today's rows: Source, Updated at, Update time, Owner and Is protected. Only the Profiles and Groups card
     uses it. Its table fills the width of the popover, which is 20 rem since the attribute pull request.
-  - A new `RelationshipMetadataList` takes a `DataLineage` and renders `DataLineageRows` in a `MetadataList`. Both
+  - A new `RelationshipMetadataList` takes a `LineageMetadata` and renders `LineageMetadataRows` in a `MetadataList`. Both
     relationship rows use it.
 - **Rationale**:
   - The old rows describe one link, and the new rows describe the relationship. The names then say which is
@@ -94,7 +94,7 @@ are on the branch of the attribute metadata popover (#12106), which this work is
 - **Alternatives considered**:
   - `LinkMetadataList`, `EdgeMetadataList` and `PeerMetadataList` for the old rows, rejected in review on 2026-12-18.
     `RelationshipPropertiesList` uses the name that the API gives to these fields.
-  - Writing `<MetadataList><DataLineageRows /></MetadataList>` in both rows. It repeats the same 3 lines in 2
+  - Writing `<MetadataList><LineageMetadataRows /></MetadataList>` in both rows. It repeats the same 3 lines in 2
     places, and the old name would still say "relationship" for metadata that belongs to a link.
 
 ## R6 - Rows of the details card

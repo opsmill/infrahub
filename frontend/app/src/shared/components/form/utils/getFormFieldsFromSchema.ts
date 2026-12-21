@@ -9,13 +9,13 @@ import type { ProfileData } from "@/shared/components/form/object-form";
 import type { DynamicFieldProps, FormMetadataField } from "@/shared/components/form/type";
 import type { FormContextType } from "@/shared/components/form/utils/form-context";
 import {
-  type FieldMetadataGroups,
+  type FieldLineageMetadataScopes,
   type FormTarget,
-  getFieldMetadataGroups,
-} from "@/shared/components/form/utils/get-field-metadata-groups";
+  getFieldLineageMetadataScopes,
+} from "@/shared/components/form/utils/get-field-lineage-metadata-scopes";
+import { getLineageMetadataDefaultValue } from "@/shared/components/form/utils/get-lineage-metadata-default-value";
 import { getFormFieldFromAttribute } from "@/shared/components/form/utils/getFormFieldFromAttribute";
 import { getFormFieldFromRelationship } from "@/shared/components/form/utils/getFormFieldFromRelationship";
-import { getMetadataDefaultValue } from "@/shared/components/form/utils/getMetadataDefaultValue";
 import { getRelationshipsForForm } from "@/shared/components/form/utils/getRelationshipsForForm";
 import { sortByOrderWeight } from "@/shared/utils/common";
 
@@ -35,28 +35,28 @@ import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 interface GetFormFieldsFromSchema extends FormContextType {
   schema: ModelSchema;
   profiles?: Array<ProfileData>;
-  initialObject?: NodeFieldsWithMetadata;
+  currentObject?: NodeFieldsWithMetadata;
   objectTemplate?: NodeObject | null;
   isDefaultBranch: boolean;
   isFilterForm?: boolean;
   pools?: Array<NumberPool>;
   isUpdate?: boolean;
   isBulkUpdate?: boolean;
-  withMetadata?: boolean;
+  withLineageMetadata?: boolean;
   target?: FormTarget;
 }
 
 export const getFormFieldsFromSchema = ({
   schema,
   profiles,
-  initialObject,
+  currentObject,
   objectTemplate,
   isDefaultBranch,
   isFilterForm,
   pools,
   isUpdate,
   isBulkUpdate,
-  withMetadata = false,
+  withLineageMetadata = false,
   target,
   parentSchema,
   parentData,
@@ -83,7 +83,7 @@ export const getFormFieldsFromSchema = ({
             type: "relationship-add",
             name: `${RELATIONSHIP_BULK_ADD_PREFIX}${field.name}`,
             relationshipSchema: field,
-            objectData: initialObject,
+            objectData: currentObject,
             objectTemplate,
             profiles,
             isFilterForm: !!isFilterForm,
@@ -97,7 +97,7 @@ export const getFormFieldsFromSchema = ({
             type: "relationship-remove",
             name: `${RELATIONSHIP_BULK_REMOVE_PREFIX}${field.name}`,
             relationshipSchema: field,
-            objectData: initialObject,
+            objectData: currentObject,
             objectTemplate,
             profiles,
             isFilterForm: !!isFilterForm,
@@ -114,7 +114,7 @@ export const getFormFieldsFromSchema = ({
         getFormFieldFromRelationship({
           isDefaultBranch,
           relationshipSchema: field,
-          objectData: initialObject,
+          objectData: currentObject,
           objectTemplate,
           profiles,
           isFilterForm: !!isFilterForm,
@@ -131,7 +131,7 @@ export const getFormFieldsFromSchema = ({
       getFormFieldFromAttribute({
         isDefaultBranch,
         attributeSchema: field,
-        currentObject: initialObject as Record<string, AttributeType> | undefined,
+        currentObject: currentObject as Record<string, AttributeType> | undefined,
         objectTemplate,
         isFilterForm: !!isFilterForm,
         isBulkUpdate: !!isBulkUpdate,
@@ -143,7 +143,7 @@ export const getFormFieldsFromSchema = ({
     ];
   }, []);
 
-  if (!withMetadata) return fields;
+  if (!withLineageMetadata) return fields;
 
   return fields.map((field) => {
     const metadataField = metadataFieldOf(field);
@@ -152,10 +152,10 @@ export const getFormFieldsFromSchema = ({
     return withFieldMetadata({
       field,
       metadataField,
-      groups: getFieldMetadataGroups({
+      scopes: getFieldLineageMetadataScopes({
         schema,
         fieldName: metadataField.name,
-        initialObject,
+        currentObject,
         target,
       }),
       isBulkUpdate: !!isBulkUpdate,
@@ -182,33 +182,36 @@ function metadataFieldOf(field: DynamicFieldProps): FormMetadataField | null {
 interface WithFieldMetadataParams {
   field: DynamicFieldProps;
   metadataField: FormMetadataField;
-  groups: FieldMetadataGroups;
+  scopes: FieldLineageMetadataScopes;
   isBulkUpdate: boolean;
 }
 
 function withFieldMetadata({
   field,
   metadataField,
-  groups,
+  scopes,
   isBulkUpdate,
 }: WithFieldMetadataParams): DynamicFieldProps {
-  if (R.isEmpty(groups)) return field;
+  if (R.isEmpty(scopes)) return field;
 
-  const metadataSettings = R.mapValues(groups, ({ labelPrefix, lineage, metadataChoices }) => ({
-    ...(labelPrefix && { labelPrefix }),
-    ownership: lineage?.ownership ?? null,
-    metadataChoices,
-  }));
+  const lineageMetadataSettings = R.mapValues(
+    scopes,
+    ({ labelPrefix, lineage, lineageMetadataChoices }) => ({
+      ...(labelPrefix && { labelPrefix }),
+      ownership: lineage?.ownership ?? null,
+      lineageMetadataChoices,
+    })
+  );
 
-  if (isBulkUpdate) return { ...field, metadataSettings, metadataField };
+  if (isBulkUpdate) return { ...field, lineageMetadataSettings, metadataField };
 
   return {
     ...field,
     defaultValue: {
       ...(field.defaultValue ?? DEFAULT_FORM_FIELD_VALUE),
-      metadata: R.mapValues(groups, ({ lineage }) => getMetadataDefaultValue(lineage)),
+      metadata: R.mapValues(scopes, ({ lineage }) => getLineageMetadataDefaultValue(lineage)),
     },
-    metadataSettings,
+    lineageMetadataSettings,
     metadataField,
   } as DynamicFieldProps;
 }

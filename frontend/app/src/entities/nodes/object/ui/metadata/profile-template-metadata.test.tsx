@@ -5,7 +5,7 @@ import { cleanup } from "vitest-browser-react";
 import ObjectForm from "@/shared/components/form/object-form";
 import { store } from "@/shared/stores";
 
-import type { TargetLineage } from "@/entities/nodes/object/domain/model/node-metadata";
+import type { TargetLineageMetadata } from "@/entities/nodes/object/domain/model/node-metadata";
 import { createObject } from "@/entities/nodes/object/domain/use-cases/create-object";
 import {
   getObjectForEditing,
@@ -173,8 +173,11 @@ const editedProfile = (lineage: Partial<ObjectForEditing>): ObjectForEditing => 
     profile_name: generateNodeAttributeWithMetadata({ value: "edge-profile" }),
     description: generateNodeAttributeWithMetadata({ value: "Edge router" }),
   },
-  objectLineage: { ownership: null, sources: NO_SOURCE },
-  targetLineage: { object: { ownership: { status: "not-set" }, sources: NO_SOURCE }, fields: {} },
+  objectLineageMetadata: { ownership: null, sources: NO_SOURCE },
+  targetLineageMetadata: {
+    object: { ownership: { status: "not-set" }, sources: NO_SOURCE },
+    fields: {},
+  },
   profiles: [],
   ...lineage,
 });
@@ -184,9 +187,9 @@ const renderProfileEditForm = () =>
 
 type Component = Awaited<ReturnType<typeof render>>;
 
-const ownChipOf = (component: Component) => component.getByTestId("object-metadata");
-const targetChipOf = (component: Component) => component.getByTestId("target-metadata");
-const descriptionChipOf = (component: Component) =>
+const objectMetadataButtonOf = (component: Component) => component.getByTestId("object-metadata");
+const targetMetadataButtonOf = (component: Component) => component.getByTestId("target-metadata");
+const descriptionMetadataButtonOf = (component: Component) =>
   component.getByTestId("field-metadata-description");
 
 const isBefore = (first: Element, second: Element) => {
@@ -242,13 +245,13 @@ describe("metadata in the profile and template forms", () => {
 
     // THEN
     await expect
-      .element(ownChipOf(component))
+      .element(objectMetadataButtonOf(component))
       .toHaveAccessibleDescription("Profile metadata: no owner");
     await expect
-      .element(targetChipOf(component))
+      .element(targetMetadataButtonOf(component))
       .toHaveAccessibleDescription("Device metadata: same owner as object");
     await expect
-      .element(descriptionChipOf(component))
+      .element(descriptionMetadataButtonOf(component))
       .toHaveAccessibleDescription(
         "Description. Profile: same owner as profile. Target: same owner as object"
       );
@@ -256,9 +259,9 @@ describe("metadata in the profile and template forms", () => {
     expect(document.querySelector('[data-testid="field-metadata-profile_priority"]')).toBeNull();
     const inOrder = [
       component.getByLabelText("Priority", { exact: true }).element(),
-      ownChipOf(component).element(),
-      targetChipOf(component).element(),
-      descriptionChipOf(component).element(),
+      objectMetadataButtonOf(component).element(),
+      targetMetadataButtonOf(component).element(),
+      descriptionMetadataButtonOf(component).element(),
     ];
     expect(
       inOrder.every((element, index) => index === 0 || isBefore(inOrder[index - 1]!, element))
@@ -308,9 +311,15 @@ describe("metadata in the profile and template forms", () => {
     await component.getByRole("textbox", { name: "Description" }).fill("pooled");
 
     // THEN
-    await expect.element(ownChipOf(component)).toHaveAttribute("aria-disabled", "true");
-    await expect.element(targetChipOf(component)).toHaveAttribute("aria-disabled", "true");
-    await expect.element(descriptionChipOf(component)).toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(objectMetadataButtonOf(component))
+      .toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(targetMetadataButtonOf(component))
+      .toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(descriptionMetadataButtonOf(component))
+      .toHaveAttribute("aria-disabled", "true");
   });
 
   test("a template form names its own metadata after the template", async () => {
@@ -319,10 +328,10 @@ describe("metadata in the profile and template forms", () => {
 
     // THEN
     await expect
-      .element(ownChipOf(component))
+      .element(objectMetadataButtonOf(component))
       .toHaveAccessibleDescription("Template metadata: no owner");
     await expect
-      .element(targetChipOf(component))
+      .element(targetMetadataButtonOf(component))
       .toHaveAccessibleDescription("Device metadata: same owner as object");
     expect(document.querySelector('[data-testid="field-metadata-template_name"]')).toBeNull();
   });
@@ -331,7 +340,7 @@ describe("metadata in the profile and template forms", () => {
     // GIVEN
     store.set(templateSchemasAtom, [componentTemplateSchema]);
     const component = await render(<ObjectForm kind="TemplateTestInterface" />);
-    await ownChipOf(component).click();
+    await objectMetadataButtonOf(component).click();
 
     // WHEN
     await component.getByRole("button", { name: "Owners", exact: true }).click();
@@ -340,7 +349,7 @@ describe("metadata in the profile and template forms", () => {
     await expect.element(component.getByRole("option", { name: "NetOps" })).toBeVisible();
     expect(optionNamesOf(component)).toEqual(["No owner", "NetOps", "Architecture"]);
     await expect
-      .element(ownChipOf(component))
+      .element(objectMetadataButtonOf(component))
       .toHaveAccessibleDescription("Template metadata: no owner");
   });
 
@@ -353,7 +362,7 @@ describe("metadata in the profile and template forms", () => {
 
     // THEN
     await expect
-      .element(descriptionChipOf(component))
+      .element(descriptionMetadataButtonOf(component))
       .toHaveAccessibleDescription(
         "Description. Template: same owner as template. Target: same owner as object"
       );
@@ -368,7 +377,7 @@ describe("metadata in the profile and template forms", () => {
 
     // THEN
     await expect
-      .element(descriptionChipOf(component))
+      .element(descriptionMetadataButtonOf(component))
       .toHaveAccessibleDescription(
         "Description. Profile: same owner as profile. Target: same owner as object"
       );
@@ -380,7 +389,7 @@ describe("metadata in the profile and template forms", () => {
   test("a profile's own sources leave out profiles, because no profile gives a profile its sources", async () => {
     // GIVEN
     const component = await render(<ObjectForm kind="ProfileTestDevice" />);
-    await ownChipOf(component).click();
+    await objectMetadataButtonOf(component).click();
 
     // WHEN
     await component.getByRole("button", { name: "Sources", exact: true }).click();
@@ -395,7 +404,7 @@ describe("metadata in the profile and template forms", () => {
   test("the sources a profile gives leave out profiles", async () => {
     // GIVEN
     const component = await render(<ObjectForm kind="ProfileTestDevice" />);
-    await targetChipOf(component).click();
+    await targetMetadataButtonOf(component).click();
 
     // WHEN
     await component.getByRole("button", { name: "Sources", exact: true }).click();
@@ -410,7 +419,7 @@ describe("metadata in the profile and template forms", () => {
   test("a template's own sources offer profiles, because a template can use profiles", async () => {
     // GIVEN
     const component = await render(<ObjectForm kind="TemplateTestDevice" />);
-    await ownChipOf(component).click();
+    await objectMetadataButtonOf(component).click();
 
     // WHEN
     await component.getByRole("button", { name: "Sources", exact: true }).click();
@@ -421,7 +430,7 @@ describe("metadata in the profile and template forms", () => {
 
   test("an edited profile starts from its own metadata and from what it gives", async () => {
     // GIVEN
-    const targetLineage: TargetLineage = {
+    const targetLineageMetadata: TargetLineageMetadata = {
       object: {
         ownership: {
           status: "has-owners",
@@ -439,7 +448,7 @@ describe("metadata in the profile and template forms", () => {
     };
     vi.mocked(getObjectForEditing).mockResolvedValue(
       editedProfile({
-        objectLineage: {
+        objectLineageMetadata: {
           ownership: {
             status: "has-owners",
             origin: { from: "self" },
@@ -447,7 +456,7 @@ describe("metadata in the profile and template forms", () => {
           },
           sources: NO_SOURCE,
         },
-        targetLineage,
+        targetLineageMetadata,
       })
     );
 
@@ -456,20 +465,20 @@ describe("metadata in the profile and template forms", () => {
 
     // THEN
     await expect
-      .element(ownChipOf(component))
+      .element(objectMetadataButtonOf(component))
       .toHaveAccessibleDescription("Profile metadata: 1 owner");
     await expect
-      .element(targetChipOf(component))
+      .element(targetMetadataButtonOf(component))
       .toHaveAccessibleDescription("Device metadata: 2 owners, 1 source");
     await expect
-      .element(descriptionChipOf(component))
+      .element(descriptionMetadataButtonOf(component))
       .toHaveAccessibleDescription("Description. Profile: same owner as profile. Target: no owner");
   });
 
   test("the owners a profile gives to its objects are the same as the object's, no owner, or picked owners", async () => {
     // GIVEN
     const component = await render(<ObjectForm kind="ProfileTestDevice" />);
-    await targetChipOf(component).click();
+    await targetMetadataButtonOf(component).click();
 
     // WHEN
     await component.getByRole("button", { name: "Owners", exact: true }).click();
@@ -487,7 +496,7 @@ describe("metadata in the profile and template forms", () => {
   test("a profile's own owners offer only no owner, since nothing is above a profile", async () => {
     // GIVEN
     const component = await render(<ObjectForm kind="ProfileTestDevice" />);
-    await ownChipOf(component).click();
+    await objectMetadataButtonOf(component).click();
 
     // WHEN
     await component.getByRole("button", { name: "Owners", exact: true }).click();
@@ -501,13 +510,13 @@ describe("metadata in the profile and template forms", () => {
     // GIVEN
     const component = await render(<ObjectForm kind="ProfileTestDevice" />);
     await component.getByLabelText("Profile Name").fill("edge-profile");
-    await ownChipOf(component).click();
+    await objectMetadataButtonOf(component).click();
     await pickOwner(component, "Architecture");
-    await ownChipOf(component).click();
-    await targetChipOf(component).click();
+    await objectMetadataButtonOf(component).click();
+    await targetMetadataButtonOf(component).click();
     await pickOwner(component, "No owner");
-    await targetChipOf(component).click();
-    await descriptionChipOf(component).click();
+    await targetMetadataButtonOf(component).click();
+    await descriptionMetadataButtonOf(component).click();
     await pickOwner(component, "NetOps", "Target owners");
     await pickSource(component, "CRM Synchronization", "Target sources");
     await component.getByRole("textbox", { name: "Description" }).fill("Edge router");
@@ -554,10 +563,10 @@ describe("metadata in the profile and template forms", () => {
     // GIVEN
     vi.mocked(getObjectForEditing).mockResolvedValue(editedProfile({}));
     const component = await renderProfileEditForm();
-    await targetChipOf(component).click();
+    await targetMetadataButtonOf(component).click();
     await pickOwner(component, "No owner");
-    await targetChipOf(component).click();
-    await descriptionChipOf(component).click();
+    await targetMetadataButtonOf(component).click();
+    await descriptionMetadataButtonOf(component).click();
     await pickSource(component, "CRM Synchronization", "Target sources");
 
     // WHEN

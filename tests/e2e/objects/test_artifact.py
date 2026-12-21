@@ -47,7 +47,7 @@ class TestArtifactPage:
             if await admin_page.get_by_text("No artifact content available").is_visible():
                 await admin_page.reload()
 
-        await admin_page.get_by_role("button", name="View node metadata").click()
+        await admin_page.get_by_role("button", name="View object metadata").click()
 
         await expect(admin_page.get_by_role("dialog").get_by_text("Created", exact=True)).to_be_visible()
         await expect(admin_page.get_by_role("dialog").get_by_text("Updated", exact=True)).to_be_visible()

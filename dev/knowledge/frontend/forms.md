@@ -64,7 +64,7 @@ that differ from their starting values
 (`entities/nodes/object/ui/object-edit/object-item-edit-paginated.tsx`).
 
 The payload builders in `shared/components/form/utils/mutations/object-payload.ts` take the schema,
-the starting values and the submitted values. They read each field's type and cardinality from the
+the initial values and the submitted values. They read each field's type and cardinality from the
 schema by the field's name, so a form that renders its own fields can use them as well. They send
 only the values whose name is an attribute or a relationship of the schema, or a bulk add or remove
 key, so a form can keep other values beside them, such as the file that `CoreFileForm` uploads. A
@@ -73,7 +73,7 @@ field missing from the submitted values is left unchanged.
 ### Owners and sources of a field
 
 A `NodeForm` that is not a filter form or a bulk update form adds `metadata` to each field value, with
-one key for each group of owners and sources the field has:
+one key for each scope of owners and sources the field has:
 
 - `own`: the field's own owners and sources on the node the form saves. The payload builders send
   them inside the attribute or relationship input.
@@ -81,16 +81,17 @@ one key for each group of owners and sources the field has:
   The payload builders send them as `target_field_owners` and `target_field_sources` in
   `node_metadata`.
 
-`getFieldMetadataGroups` (`shared/components/form/utils/get-field-metadata-groups.ts`) gives each
-field its groups:
+`getFieldLineageMetadataScopes` (`shared/components/form/utils/get-field-lineage-metadata-scopes.ts`)
+gives each field its scopes:
 
 - In the form of any other kind, a field has `own`.
 - In a profile or object template form, a field has `own`, and also `target` when the profile or
   the template sets that field on its nodes (`isFieldSetOnObjects`). The name and the priority of the
-  profile or template have no group.
+  profile or template have no scope.
 
-A field without a group renders no metadata chip. Change a group through `useFieldMetadata`
-(`entities/nodes/object/ui/metadata/use-metadata.ts`), which keeps the other group of the field.
+A field without a scope renders no metadata button. Change a scope through
+`useFieldLineageMetadata` (`entities/nodes/object/ui/metadata/use-lineage-metadata.ts`), which
+keeps the other scope of the field.
 
 ## Open a form in a side panel
 

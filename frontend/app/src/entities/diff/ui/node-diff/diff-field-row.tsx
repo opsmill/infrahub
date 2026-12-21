@@ -15,7 +15,7 @@ import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
 import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
 
 import type { DiffCardRow } from "./build-diff-card-rows";
-import { hasMetadataConflict, MetadataRows } from "./metadata-rows";
+import { DiffLineageMetadataRows, hasLineageMetadataConflict } from "./diff-lineage-metadata-rows";
 
 interface DiffFieldRowProps {
   field: Extract<DiffCardRow, { kind: "field" }>;
@@ -26,7 +26,7 @@ export function DiffFieldRow({ field, status }: DiffFieldRowProps) {
   const { "*": branchName } = useParams();
   const { value, metadata, properties, conflict, path } = field;
   const showPicker = useContext(ShowConflictPickerContext);
-  const hasConflicts = field.containsConflict || hasMetadataConflict(metadata);
+  const hasConflicts = field.containsConflict || hasLineageMetadataConflict(metadata);
   return (
     <DiffRow
       status={status}
@@ -51,7 +51,7 @@ export function DiffFieldRow({ field, status }: DiffFieldRowProps) {
           <DiffNodeProperty key={index} property={property} status={status} />
         ))}
 
-        <MetadataRows metadata={metadata} status={status} />
+        <DiffLineageMetadataRows metadata={metadata} status={status} />
       </div>
     </DiffRow>
   );

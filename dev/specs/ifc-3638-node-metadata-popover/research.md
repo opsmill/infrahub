@@ -33,8 +33,8 @@ The facts about the API come from the code of the backend branch that this work 
 ## R3: Where the selection of the metadata lives
 
 - **Decision**: Keep `nodeMetadataFragment` in `shared/api/graphql/fragments.ts`, next to `nodeCoreFragment`, and
-  add the owners and the sources to it there, as `dataLineageFragment`, which `nodeMetadataFragment` spreads.
-  `dataLineageFragment` selects what `DataLineageResponse` types and `toDataLineage` maps (R6).
+  add the owners and the sources to it there, as `lineageMetadataFragment`, which `nodeMetadataFragment` spreads.
+  `lineageMetadataFragment` selects what `LineageMetadataResponse` types and `toLineageMetadata` maps (R6).
 - **Rationale**: Every node has `node_metadata`, so its selection knows no entity, and other queries can reuse it.
 - **Alternatives considered**: Moving it into `get-node-metadata-from-api.ts`, its only importer today. A shared
   fragment of the dates, extended with the owners and the sources in the entity: two places for one selection.
@@ -83,9 +83,9 @@ The facts about the API come from the code of the backend branch that this work 
 
 - **Decision**: The domain type has `ownership: Ownership | null` and `sources`, as the API does. `ownership` is
   null for a node that cannot have owners or sources, and the popover then shows neither row. The two fields form
-  `DataLineage`, which `NodeMetadata` extends next to `NodeMetadataDates`:
-  - the response has `DataLineageResponse`, and `toDataLineage` maps one to the other
-  - `DataLineageRows` renders the owner row and the source row, or nothing when `ownership` is null
+  `LineageMetadata`, which `NodeMetadata` extends next to `UserTimestampMetadata`:
+  - the response has `LineageMetadataResponse`, and `toLineageMetadata` maps one to the other
+  - `LineageMetadataRows` renders the owner row and the source row, or nothing when `ownership` is null
 - **Rationale**:
   - The branch query returns the same `InfrahubNodeMetadata` type (`schema/schema.graphql::InfrahubBranchEdge`). Its
     `ownership` is nullable, and

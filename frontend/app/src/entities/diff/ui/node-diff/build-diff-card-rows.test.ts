@@ -1,19 +1,19 @@
 import { describe, expect, test } from "vitest";
 
 import type {
+  DiffLineageMetadataChange,
   DiffPeer,
   DiffTreeFields,
   DiffTreeRelationship,
-  MetadataListChange,
-  MetadataListKind,
-} from "@/entities/diff/domain/model/diff-metadata";
+  LineageMetadataProperty,
+} from "@/entities/diff/domain/model/diff-lineage-metadata";
 
 import { generateRelationshipSchema } from "../../../../../tests/fake/schema";
 import { buildDiffCardRows } from "./build-diff-card-rows";
 
-function change(kind: MetadataListKind): MetadataListChange {
+function change(lineageMetadataProperty: LineageMetadataProperty): DiffLineageMetadataChange {
   return {
-    kind,
+    lineageMetadataProperty,
     previous: { state: "unset" },
     next: {
       state: "items",
@@ -73,7 +73,10 @@ describe("buildDiffCardRows", () => {
 
     // THEN
     expect(rows).toMatchObject([
-      { kind: "metadata", metadata: [{ kind: "owners" }, { kind: "sources" }] },
+      {
+        kind: "metadata",
+        metadata: [{ lineageMetadataProperty: "owners" }, { lineageMetadataProperty: "sources" }],
+      },
       { kind: "field", name: "description" },
     ]);
   });

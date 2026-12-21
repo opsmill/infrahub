@@ -436,7 +436,7 @@ describe("IpPoolForm", () => {
           }),
         ],
       });
-      const initialObject: NodeFieldsWithMetadata = {
+      const currentObject: NodeFieldsWithMetadata = {
         site: {
           node: { id: "site-id", display_label: "atl1", __typename: "LocationSite" },
           properties: { updated_at: null, source: null, owner: null },
@@ -444,7 +444,7 @@ describe("IpPoolForm", () => {
         },
       };
       const component = await render(
-        <AddRelationshipAction peer={poolCase.poolKind} initialObject={initialObject} />
+        <AddRelationshipAction peer={poolCase.poolKind} currentObject={currentObject} />
       );
       await component
         .getByRole("button", { name: `+ Add new ${poolCase.poolSchemaLabel}` })

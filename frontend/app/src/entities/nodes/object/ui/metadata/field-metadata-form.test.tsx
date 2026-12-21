@@ -5,7 +5,10 @@ import { cleanup } from "vitest-browser-react";
 import { store } from "@/shared/stores";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
-import type { DataLineage, Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
+import type {
+  LineageMetadata,
+  Ownership,
+} from "@/entities/nodes/object/domain/model/node-metadata";
 import { getObjectsCount } from "@/entities/nodes/object/domain/use-cases/get-objects-count";
 import { updateObject } from "@/entities/nodes/object/domain/use-cases/update-object";
 import { getRelationships } from "@/entities/nodes/relationships/domain/use-cases/get-relationships";
@@ -35,7 +38,7 @@ const SECURITY = node("group-security", "Security", "CoreAccountGroup");
 const JANE = node("account-jane", "Jane Smith", "CoreAccount");
 const REPOSITORY = node("repo-1", "infrahub-demo", "CoreRepository");
 
-const ownLineage = (owners: NodeCore[], deletedIds: string[] = []): DataLineage => ({
+const ownLineageMetadata = (owners: NodeCore[], deletedIds: string[] = []): LineageMetadata => ({
   ownership: {
     status: "has-owners",
     origin: { from: "self" },
@@ -44,7 +47,7 @@ const ownLineage = (owners: NodeCore[], deletedIds: string[] = []): DataLineage 
   sources: { nodes: [REPOSITORY], deletedIds: [] },
 });
 
-const renderForm = (lineage: DataLineage, onCancel = vi.fn()) =>
+const renderForm = (lineage: LineageMetadata, onCancel = vi.fn()) =>
   render(
     <FieldMetadataForm
       objectKind="TestDevice"
@@ -109,7 +112,7 @@ describe("FieldMetadataForm", () => {
 
   it("starts from the field's own owners and sources", async () => {
     // WHEN
-    const component = await renderForm(ownLineage([NETOPS, SECURITY]));
+    const component = await renderForm(ownLineageMetadata([NETOPS, SECURITY]));
 
     // THEN
     await expect.poll(() => tagNames(component, "Owners")).toEqual(["NetOps", "Security"]);
@@ -172,7 +175,7 @@ describe("FieldMetadataForm", () => {
 
   it("removes an owner without opening the list", async () => {
     // GIVEN
-    const component = await renderForm(ownLineage([NETOPS, SECURITY]));
+    const component = await renderForm(ownLineageMetadata([NETOPS, SECURITY]));
 
     // WHEN
     await component.getByRole("button", { name: "Remove NetOps" }).click();
@@ -190,7 +193,7 @@ describe("FieldMetadataForm", () => {
         objectKind="ProfileTestDevice"
         objectId="profile-1"
         fieldName="description"
-        fieldData={generateNodeAttributeWithMetadata(ownLineage([NETOPS, SECURITY]))}
+        fieldData={generateNodeAttributeWithMetadata(ownLineageMetadata([NETOPS, SECURITY]))}
         onCancel={vi.fn()}
         onSuccess={vi.fn()}
       />
@@ -208,7 +211,7 @@ describe("FieldMetadataForm", () => {
 
   it("adds an owner picked from the list", async () => {
     // GIVEN
-    const component = await renderForm(ownLineage([NETOPS]));
+    const component = await renderForm(ownLineageMetadata([NETOPS]));
 
     // WHEN
     await component.getByRole("button", { name: /Owners/ }).click();
@@ -225,7 +228,7 @@ describe("FieldMetadataForm", () => {
   it("does not offer repositories as owners, since Infrahub refuses them", async () => {
     // GIVEN
     vi.mocked(getRelationships).mockResolvedValue([NETOPS, REPOSITORY]);
-    const component = await renderForm(ownLineage([]));
+    const component = await renderForm(ownLineageMetadata([]));
 
     // WHEN
     await component.getByRole("button", { name: /Owners/ }).click();
@@ -237,7 +240,7 @@ describe("FieldMetadataForm", () => {
 
   it("replaces the owners when No owner is picked", async () => {
     // GIVEN
-    const component = await renderForm(ownLineage([NETOPS]));
+    const component = await renderForm(ownLineageMetadata([NETOPS]));
 
     // WHEN
     await component.getByRole("button", { name: /Owners/ }).click();
@@ -251,7 +254,7 @@ describe("FieldMetadataForm", () => {
 
   it("makes the field inherit its owners once its last owner is removed", async () => {
     // GIVEN
-    const component = await renderForm(ownLineage([NETOPS]));
+    const component = await renderForm(ownLineageMetadata([NETOPS]));
 
     // WHEN
     await component.getByRole("button", { name: "Remove NetOps" }).click();
@@ -266,7 +269,7 @@ describe("FieldMetadataForm", () => {
 
   it("keeps the deleted owners when another owner is removed", async () => {
     // GIVEN
-    const component = await renderForm(ownLineage([NETOPS, SECURITY], ["group-old"]));
+    const component = await renderForm(ownLineageMetadata([NETOPS, SECURITY], ["group-old"]));
     await expect.poll(() => tagNames(component, "Owners")).toContain("1 deleted owner");
 
     // WHEN
@@ -281,7 +284,7 @@ describe("FieldMetadataForm", () => {
 
   it("drops the deleted owners once their tag is removed", async () => {
     // GIVEN
-    const component = await renderForm(ownLineage([NETOPS], ["group-old"]));
+    const component = await renderForm(ownLineageMetadata([NETOPS], ["group-old"]));
 
     // WHEN
     await component.getByRole("button", { name: "Remove 1 deleted owner" }).click();
@@ -293,7 +296,7 @@ describe("FieldMetadataForm", () => {
 
   it("sends only the sources when only the sources changed", async () => {
     // GIVEN
-    const component = await renderForm(ownLineage([NETOPS]));
+    const component = await renderForm(ownLineageMetadata([NETOPS]));
 
     // WHEN
     await component.getByRole("button", { name: "Remove infrahub-demo" }).click();
@@ -305,14 +308,14 @@ describe("FieldMetadataForm", () => {
 
   it("does not send back sources that changed elsewhere while the form was open", async () => {
     // GIVEN
-    const component = await renderForm(ownLineage([NETOPS, SECURITY]));
+    const component = await renderForm(ownLineageMetadata([NETOPS, SECURITY]));
     await component.rerender(
       <FieldMetadataForm
         objectKind="TestDevice"
         objectId="device-1"
         fieldName="description"
         fieldData={generateNodeAttributeWithMetadata({
-          ...ownLineage([NETOPS, SECURITY]),
+          ...ownLineageMetadata([NETOPS, SECURITY]),
           sources: { nodes: [], deletedIds: [] },
         })}
         onCancel={vi.fn()}
@@ -331,7 +334,7 @@ describe("FieldMetadataForm", () => {
   it("saves once and shows that it is saving while the change is on its way", async () => {
     // GIVEN
     vi.mocked(updateObject).mockReturnValue(new Promise(() => {}));
-    const component = await renderForm(ownLineage([NETOPS, SECURITY]));
+    const component = await renderForm(ownLineageMetadata([NETOPS, SECURITY]));
     await component.getByRole("button", { name: "Remove NetOps" }).click();
     const saveButton = component.getByRole("button", { name: /Save/ });
 
@@ -347,7 +350,7 @@ describe("FieldMetadataForm", () => {
 
   it("cannot be saved before something changes", async () => {
     // WHEN
-    const component = await renderForm(ownLineage([NETOPS]));
+    const component = await renderForm(ownLineageMetadata([NETOPS]));
 
     // THEN
     await expect.element(component.getByRole("button", { name: "Save" })).toBeDisabled();
@@ -359,7 +362,7 @@ describe("FieldMetadataForm", () => {
       processErrorMessage?.("A profile cannot be one of several sources");
       throw new Error("A profile cannot be one of several sources");
     });
-    const component = await renderForm(ownLineage([NETOPS]));
+    const component = await renderForm(ownLineageMetadata([NETOPS]));
 
     // WHEN
     await component.getByRole("button", { name: "Remove NetOps" }).click();
@@ -374,7 +377,7 @@ describe("FieldMetadataForm", () => {
   it("leaves the form on Escape", async () => {
     // GIVEN
     const onCancel = vi.fn();
-    const component = await renderForm(ownLineage([NETOPS]), onCancel);
+    const component = await renderForm(ownLineageMetadata([NETOPS]), onCancel);
     await expect.element(component.getByRole("button", { name: /Owners/ })).toHaveFocus();
 
     // WHEN

@@ -47,7 +47,7 @@ export const RelationshipHierarchicalContent = ({
     return (
       <ComboboxContent>
         <RelationshipComboboxList {...props} />
-        <AddRelationshipAction {...props} initialObject={addNewInitialObject} />
+        <AddRelationshipAction {...props} currentObject={addNewInitialObject} />
       </ComboboxContent>
     );
   }
@@ -62,7 +62,7 @@ export const RelationshipHierarchicalContent = ({
 
         <PopoverTabsContent value="list">
           <RelationshipComboboxList {...props} />
-          <AddRelationshipAction {...props} initialObject={addNewInitialObject} />
+          <AddRelationshipAction {...props} currentObject={addNewInitialObject} />
         </PopoverTabsContent>
 
         <PopoverTabsContent value="tree">

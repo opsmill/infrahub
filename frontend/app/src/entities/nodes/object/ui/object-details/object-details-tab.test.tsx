@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { getRelationshipLineage } from "@/entities/nodes/object/domain/use-cases/get-relationship-lineage";
+import { getRelationshipLineageMetadata } from "@/entities/nodes/object/domain/use-cases/get-relationship-lineage-metadata";
 
 import { render } from "../../../../../../tests/components/render";
-import { generateDataLineage } from "../../../../../../tests/fake/node";
+import { generateLineageMetadata } from "../../../../../../tests/fake/node";
 import { generateRelationshipSchema } from "../../../../../../tests/fake/schema";
 import { ObjectDetailsTab } from "./object-details-tab";
 
-vi.mock("@/entities/nodes/object/domain/use-cases/get-relationship-lineage");
+vi.mock("@/entities/nodes/object/domain/use-cases/get-relationship-lineage-metadata");
 vi.mock("@/entities/nodes/relationships/ui/queries/get-relationship-count.query", () => ({
   useGetRelationshipCount: () => ({ isPending: false, data: 12 }),
 }));
@@ -26,7 +26,7 @@ const REPOSITORY = {
   __typename: "CoreRepository",
 };
 
-const LINEAGE = generateDataLineage({
+const LINEAGE = generateLineageMetadata({
   ownership: {
     status: "has-owners",
     origin: { from: "self" },
@@ -53,7 +53,7 @@ const renderTab = () => {
 
 describe("ObjectDetailsTab", () => {
   beforeEach(() => {
-    vi.mocked(getRelationshipLineage).mockResolvedValue(LINEAGE);
+    vi.mocked(getRelationshipLineageMetadata).mockResolvedValue(LINEAGE);
   });
 
   test("keeps the count in the name of an IPAM relationship tab", async () => {
@@ -99,7 +99,7 @@ describe("ObjectDetailsTab", () => {
   test("loads the owners again when the popover reopens after a failed request", async () => {
     // GIVEN
     let isBackendDown = true;
-    vi.mocked(getRelationshipLineage).mockImplementation(async () => {
+    vi.mocked(getRelationshipLineageMetadata).mockImplementation(async () => {
       if (isBackendDown) throw new Error("Network error");
       return LINEAGE;
     });

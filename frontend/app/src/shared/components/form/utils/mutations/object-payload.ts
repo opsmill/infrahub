@@ -6,16 +6,16 @@ import {
   getRelationshipOnePayload,
 } from "@/shared/api/graphql/relationship-payload";
 import {
-  OBJECT_METADATA_FIELD,
+  OBJECT_LINEAGE_METADATA_FIELD,
   RELATIONSHIP_BULK_ADD_PREFIX,
   RELATIONSHIP_BULK_REMOVE_PREFIX,
 } from "@/shared/components/form/constants";
 import type {
-  FormBulkMetadata,
-  FormBulkMetadataValue,
+  FormBulkLineageMetadata,
+  FormBulkLineageMetadataValue,
   FormFieldValue,
-  FormMetadataChange,
-  FormMetadataValue,
+  FormLineageMetadataChange,
+  FormLineageMetadataValue,
   FormOwnersValue,
   RelationshipValueFromPool,
 } from "@/shared/components/form/type";
@@ -34,7 +34,7 @@ import {
 } from "@/shared/components/form/utils/pool-value";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
-import type { MetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
+import type { LineageMetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
 import { getTemplatePoolRelationshipName } from "@/entities/nodes/object/domain/rules/get-template-pool-relationship-name";
 import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
@@ -62,7 +62,7 @@ interface RelationshipPayloadField extends PayloadField {
 
 type ObjectPayload = Record<string, unknown>;
 
-interface MetadataPayload {
+interface LineageMetadataPayload {
   owners?: Array<MetadataNodeInput> | null;
   sources?: Array<MetadataNodeInput>;
 }
@@ -70,8 +70,8 @@ interface MetadataPayload {
 interface FieldPayload {
   fieldName: string;
   valuePayload: ObjectPayload;
-  ownMetadataPayload: MetadataPayload;
-  targetMetadataPayload: MetadataPayload;
+  ownLineageMetadataPayload: LineageMetadataPayload;
+  targetLineageMetadataPayload: LineageMetadataPayload;
 }
 
 const OBJECT_TEMPLATE_RELATIONSHIP = "object_template";
@@ -84,8 +84,8 @@ interface ObjectPayloadParams {
 
 interface GetCreateObjectPayloadParams extends ObjectPayloadParams {
   objectTemplateId?: string;
-  objectMetadata?: FormMetadataChange;
-  targetMetadata?: FormMetadataChange;
+  objectLineageMetadata?: FormLineageMetadataChange;
+  targetLineageMetadata?: FormLineageMetadataChange;
 }
 
 export function getCreateObjectPayload({
@@ -93,8 +93,8 @@ export function getCreateObjectPayload({
   initialValues,
   submittedValues,
   objectTemplateId,
-  objectMetadata,
-  targetMetadata,
+  objectLineageMetadata,
+  targetLineageMetadata,
 }: GetCreateObjectPayloadParams): ObjectPayload {
   const fieldPayloads = Object.entries(submittedValues).flatMap(([name, fieldData]) => {
     const field = getPayloadField({ objectSchema, initialValues, name });
@@ -104,8 +104,8 @@ export function getCreateObjectPayload({
       {
         fieldName: field.name,
         valuePayload: getCreatedValuePayload({ field, fieldData }),
-        ownMetadataPayload: getCreatedMetadataPayload(fieldData.metadata?.own),
-        targetMetadataPayload: getCreatedMetadataPayload(fieldData.metadata?.target),
+        ownLineageMetadataPayload: getCreatedLineageMetadataPayload(fieldData.metadata?.own),
+        targetLineageMetadataPayload: getCreatedLineageMetadataPayload(fieldData.metadata?.target),
       },
     ];
   });
@@ -115,31 +115,34 @@ export function getCreateObjectPayload({
       [OBJECT_TEMPLATE_RELATIONSHIP]: getRelationshipOnePayload({ id: objectTemplateId }),
     }),
     ...composeObjectPayload({
-      objectMetadataPayload: getCreatedMetadataPayload(objectMetadata?.submitted),
-      targetMetadataPayload: targetMetadata && getCreatedMetadataPayload(targetMetadata.submitted),
+      objectLineageMetadataPayload: getCreatedLineageMetadataPayload(
+        objectLineageMetadata?.submitted
+      ),
+      targetLineageMetadataPayload:
+        targetLineageMetadata && getCreatedLineageMetadataPayload(targetLineageMetadata.submitted),
       fieldPayloads,
     }),
   };
 }
 
 interface ComposeObjectPayloadParams {
-  objectMetadataPayload: MetadataPayload;
-  targetMetadataPayload: MetadataPayload | undefined;
+  objectLineageMetadataPayload: LineageMetadataPayload;
+  targetLineageMetadataPayload: LineageMetadataPayload | undefined;
   fieldPayloads: Array<FieldPayload>;
 }
 
 function composeObjectPayload({
-  objectMetadataPayload,
-  targetMetadataPayload,
+  objectLineageMetadataPayload,
+  targetLineageMetadataPayload,
   fieldPayloads,
 }: ComposeObjectPayloadParams): ObjectPayload {
   return mergePayloads([
     nodeMetadataPayload({
-      ...objectMetadataPayload,
-      ...(targetMetadataPayload && targetPayload(targetMetadataPayload)),
+      ...objectLineageMetadataPayload,
+      ...(targetLineageMetadataPayload && targetPayload(targetLineageMetadataPayload)),
       ...targetFieldsPayload(fieldPayloads),
     }),
-    ...fieldPayloads.map(withOwnMetadataPayload),
+    ...fieldPayloads.map(withOwnLineageMetadataPayload),
   ]);
 }
 
@@ -159,7 +162,7 @@ function mergePayloads(payloads: Array<ObjectPayload>): ObjectPayload {
   );
 }
 
-function targetPayload({ owners, sources }: MetadataPayload): ObjectPayload {
+function targetPayload({ owners, sources }: LineageMetadataPayload): ObjectPayload {
   return {
     ...(owners !== undefined && { target_owners: owners }),
     ...(sources !== undefined && { target_sources: sources }),
@@ -167,11 +170,13 @@ function targetPayload({ owners, sources }: MetadataPayload): ObjectPayload {
 }
 
 function targetFieldsPayload(fieldPayloads: Array<FieldPayload>): ObjectPayload {
-  const fieldOwners = fieldPayloads.flatMap(({ fieldName, targetMetadataPayload: { owners } }) =>
-    owners === undefined ? [] : [{ field: fieldName, owners }]
+  const fieldOwners = fieldPayloads.flatMap(
+    ({ fieldName, targetLineageMetadataPayload: { owners } }) =>
+      owners === undefined ? [] : [{ field: fieldName, owners }]
   );
-  const fieldSources = fieldPayloads.flatMap(({ fieldName, targetMetadataPayload: { sources } }) =>
-    sources === undefined ? [] : [{ field: fieldName, sources }]
+  const fieldSources = fieldPayloads.flatMap(
+    ({ fieldName, targetLineageMetadataPayload: { sources } }) =>
+      sources === undefined ? [] : [{ field: fieldName, sources }]
   );
 
   return {
@@ -220,38 +225,45 @@ function leavesPeersToTemplateOrProfile({
   );
 }
 
-function getCreatedMetadataPayload(metadata: FormMetadataValue | undefined): MetadataPayload {
+function getCreatedLineageMetadataPayload(
+  metadata: FormLineageMetadataValue | undefined
+): LineageMetadataPayload {
   if (!metadata) return {};
 
   const hasSources = metadata.sources.nodes.length + metadata.sources.deletedIds.length > 0;
   return {
     ...(metadata.owners.status !== "not-set" && { owners: getOwnersPayload(metadata.owners) }),
-    ...(hasSources && { sources: getMetadataNodesPayload(metadata.sources) }),
+    ...(hasSources && { sources: getLineageMetadataNodesPayload(metadata.sources) }),
   };
 }
 
-function nodeMetadataPayload(metadataPayload: MetadataPayload | ObjectPayload): ObjectPayload {
-  if (R.isEmpty(metadataPayload)) return {};
-  return { [OBJECT_METADATA_FIELD]: metadataPayload };
+function nodeMetadataPayload(
+  lineageMetadataPayload: LineageMetadataPayload | ObjectPayload
+): ObjectPayload {
+  if (R.isEmpty(lineageMetadataPayload)) return {};
+  return { [OBJECT_LINEAGE_METADATA_FIELD]: lineageMetadataPayload };
 }
 
-function withOwnMetadataPayload({
+function withOwnLineageMetadataPayload({
   fieldName,
   valuePayload,
-  ownMetadataPayload,
+  ownLineageMetadataPayload,
 }: FieldPayload): ObjectPayload {
-  if (R.isEmpty(ownMetadataPayload)) return valuePayload;
+  if (R.isEmpty(ownLineageMetadataPayload)) return valuePayload;
 
   const fieldPayload = valuePayload[fieldName];
   return {
     ...valuePayload,
-    [fieldName]: { ...(R.isPlainObject(fieldPayload) && fieldPayload), ...ownMetadataPayload },
+    [fieldName]: {
+      ...(R.isPlainObject(fieldPayload) && fieldPayload),
+      ...ownLineageMetadataPayload,
+    },
   };
 }
 
 // A pool creates its node from this data without reading relationship objects, so each relationship gives its peers alone.
 export function getPoolAllocationPayload(
-  params: Omit<GetCreateObjectPayloadParams, "objectMetadata" | "targetMetadata">
+  params: Omit<GetCreateObjectPayloadParams, "objectLineageMetadata" | "targetLineageMetadata">
 ): ObjectPayload {
   const cardinalityByRelationship = new Map<string, RelationshipSchema["cardinality"]>([
     [OBJECT_TEMPLATE_RELATIONSHIP, "one"],
@@ -262,7 +274,7 @@ export function getPoolAllocationPayload(
 
   // The pool request saves no owners or sources, so it is sent the values alone.
   const submittedValues = R.mapValues(params.submittedValues, (fieldData) =>
-    fieldData ? withoutMetadata(fieldData) : fieldData
+    fieldData ? withoutLineageMetadata(fieldData) : fieldData
   );
 
   return R.mapValues(getCreateObjectPayload({ ...params, submittedValues }), (value, name) => {
@@ -276,16 +288,16 @@ export function getPoolAllocationPayload(
 }
 
 interface GetUpdateObjectPayloadParams extends ObjectPayloadParams {
-  objectMetadata?: FormMetadataChange;
-  targetMetadata?: FormMetadataChange;
+  objectLineageMetadata?: FormLineageMetadataChange;
+  targetLineageMetadata?: FormLineageMetadataChange;
 }
 
 export function getUpdateObjectPayload({
   objectSchema,
   initialValues,
   submittedValues,
-  objectMetadata,
-  targetMetadata,
+  objectLineageMetadata,
+  targetLineageMetadata,
 }: GetUpdateObjectPayloadParams): ObjectPayload {
   const fieldPayloads = Object.entries(submittedValues).flatMap(([name, fieldData]) => {
     const field = getPayloadField({ objectSchema, initialValues, name });
@@ -295,11 +307,11 @@ export function getUpdateObjectPayload({
       {
         fieldName: field.name,
         valuePayload: getUpdatedValuePayload({ field, fieldData }),
-        ownMetadataPayload: getUpdatedMetadataPayload({
+        ownLineageMetadataPayload: getUpdatedLineageMetadataPayload({
           metadata: fieldData.metadata?.own,
           defaultMetadata: field.initialValue?.metadata?.own,
         }),
-        targetMetadataPayload: getUpdatedMetadataPayload({
+        targetLineageMetadataPayload: getUpdatedLineageMetadataPayload({
           metadata: fieldData.metadata?.target,
           defaultMetadata: field.initialValue?.metadata?.target,
         }),
@@ -308,15 +320,15 @@ export function getUpdateObjectPayload({
   });
 
   return composeObjectPayload({
-    objectMetadataPayload: getUpdatedMetadataPayload({
-      metadata: objectMetadata?.submitted,
-      defaultMetadata: objectMetadata?.initial,
+    objectLineageMetadataPayload: getUpdatedLineageMetadataPayload({
+      metadata: objectLineageMetadata?.submitted,
+      defaultMetadata: objectLineageMetadata?.initial,
     }),
-    targetMetadataPayload:
-      targetMetadata &&
-      getUpdatedMetadataPayload({
-        metadata: targetMetadata.submitted,
-        defaultMetadata: targetMetadata.initial,
+    targetLineageMetadataPayload:
+      targetLineageMetadata &&
+      getUpdatedLineageMetadataPayload({
+        metadata: targetLineageMetadata.submitted,
+        defaultMetadata: targetLineageMetadata.initial,
       }),
     fieldPayloads,
   });
@@ -330,7 +342,10 @@ interface GetUpdatedValuePayloadParams {
 function getUpdatedValuePayload({ field, fieldData }: GetUpdatedValuePayloadParams): ObjectPayload {
   const initialValue = field.initialValue;
 
-  if (initialValue && R.isDeepEqual(withoutMetadata(fieldData), withoutMetadata(initialValue))) {
+  if (
+    initialValue &&
+    R.isDeepEqual(withoutLineageMetadata(fieldData), withoutLineageMetadata(initialValue))
+  ) {
     return {};
   }
 
@@ -397,60 +412,64 @@ function getUpdatedValuePayload({ field, fieldData }: GetUpdatedValuePayloadPara
 }
 
 interface GetBulkUpdateObjectPayloadParams extends ObjectPayloadParams {
-  bulkMetadata?: FormBulkMetadata;
+  bulkLineageMetadata?: FormBulkLineageMetadata;
 }
 
 export function getBulkUpdateObjectPayload({
-  bulkMetadata,
+  bulkLineageMetadata,
   ...params
 }: GetBulkUpdateObjectPayloadParams): ObjectPayload {
   const valuesPayload = getUpdateObjectPayload(params);
-  if (!bulkMetadata) return valuesPayload;
+  if (!bulkLineageMetadata) return valuesPayload;
 
-  const fieldPayloads = Object.entries(bulkMetadata.fields).map(([fieldName, metadata]) => ({
+  const fieldPayloads = Object.entries(bulkLineageMetadata.fields).map(([fieldName, metadata]) => ({
     fieldName,
     valuePayload: {},
-    ownMetadataPayload: getBulkMetadataPayload(metadata.own),
-    targetMetadataPayload: getBulkMetadataPayload(metadata.target),
+    ownLineageMetadataPayload: getBulkLineageMetadataPayload(metadata.own),
+    targetLineageMetadataPayload: getBulkLineageMetadataPayload(metadata.target),
   }));
 
   return mergePayloads([
     valuesPayload,
     composeObjectPayload({
-      objectMetadataPayload: getBulkMetadataPayload(bulkMetadata.object),
-      targetMetadataPayload: bulkMetadata.target && getBulkMetadataPayload(bulkMetadata.target),
+      objectLineageMetadataPayload: getBulkLineageMetadataPayload(bulkLineageMetadata.object),
+      targetLineageMetadataPayload:
+        bulkLineageMetadata.target && getBulkLineageMetadataPayload(bulkLineageMetadata.target),
       fieldPayloads,
     }),
   ]);
 }
 
-function getBulkMetadataPayload(metadata: FormBulkMetadataValue | undefined): MetadataPayload {
+function getBulkLineageMetadataPayload(
+  metadata: FormBulkLineageMetadataValue | undefined
+): LineageMetadataPayload {
   if (!metadata) return {};
 
   const { owners, sources } = metadata;
   return {
     ...(owners.operation === "set" && { owners: getOwnersPayload(owners.value) }),
-    ...(sources.operation === "set" && { sources: getMetadataNodesPayload(sources.value) }),
+    ...(sources.operation === "set" && { sources: getLineageMetadataNodesPayload(sources.value) }),
   };
 }
 
-interface GetUpdatedMetadataPayloadParams {
-  metadata?: FormMetadataValue;
-  defaultMetadata?: FormMetadataValue;
+interface GetUpdatedLineageMetadataPayloadParams {
+  metadata?: FormLineageMetadataValue;
+  defaultMetadata?: FormLineageMetadataValue;
 }
 
-function getUpdatedMetadataPayload({
+function getUpdatedLineageMetadataPayload({
   metadata,
   defaultMetadata,
-}: GetUpdatedMetadataPayloadParams): MetadataPayload {
+}: GetUpdatedLineageMetadataPayloadParams): LineageMetadataPayload {
   if (!metadata) return {};
 
   const owners = getOwnersPayload(metadata.owners);
-  const sources = getMetadataNodesPayload(metadata.sources);
+  const sources = getLineageMetadataNodesPayload(metadata.sources);
   const ownersChanged =
     !defaultMetadata || !R.isDeepEqual(getOwnersPayload(defaultMetadata.owners), owners);
   const sourcesChanged =
-    !defaultMetadata || !R.isDeepEqual(getMetadataNodesPayload(defaultMetadata.sources), sources);
+    !defaultMetadata ||
+    !R.isDeepEqual(getLineageMetadataNodesPayload(defaultMetadata.sources), sources);
 
   return {
     ...(ownersChanged && { owners }),
@@ -465,15 +484,18 @@ function getOwnersPayload(owners: FormOwnersValue): Array<MetadataNodeInput> | n
     case "no-owner":
       return [];
     case "has-owners":
-      return getMetadataNodesPayload(owners.owners);
+      return getLineageMetadataNodesPayload(owners.owners);
   }
 }
 
-function getMetadataNodesPayload({ nodes, deletedIds }: MetadataNodes): Array<MetadataNodeInput> {
+function getLineageMetadataNodesPayload({
+  nodes,
+  deletedIds,
+}: LineageMetadataNodes): Array<MetadataNodeInput> {
   return [...nodes.map(({ id }) => id), ...deletedIds].map((id) => ({ id }));
 }
 
-function withoutMetadata(fieldValue: FormFieldValue) {
+function withoutLineageMetadata(fieldValue: FormFieldValue) {
   return R.omit(fieldValue, ["metadata"]);
 }
 

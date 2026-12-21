@@ -58,7 +58,7 @@ Form fields wrap react-hook-form's Controller via the `FormField` component.
 ```tsx
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 import { LabelFormField } from "@/shared/components/form/fields/common";
-import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
+import { formFieldValueFactory } from "@/shared/components/form/utils/form-field-value-factory";
 
 const MyField = ({ name, rules, defaultValue = DEFAULT_FORM_FIELD_VALUE, label, ...props }) => {
   return (
@@ -106,7 +106,7 @@ const MyField = ({ name, rules, defaultValue = DEFAULT_FORM_FIELD_VALUE, label, 
 ## Updating Values
 
 Build every new field value with `formFieldValueFactory` from
-`@/shared/components/form/utils/formFieldValueFactory`. Give it the field once, then call the method
+`@/shared/components/form/utils/form-field-value-factory`. Give it the field once, then call the method
 that names the change:
 
 ```tsx

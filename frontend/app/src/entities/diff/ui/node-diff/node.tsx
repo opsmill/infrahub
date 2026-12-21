@@ -8,7 +8,7 @@ import { Badge } from "@/shared/components/ui/badge";
 import { QSP } from "@/shared/config/qsp";
 import { classNames } from "@/shared/utils/common";
 
-import type { DiffTreeNode } from "@/entities/diff/domain/model/diff-metadata";
+import type { DiffTreeNode } from "@/entities/diff/domain/model/diff-lineage-metadata";
 import type { DiffStatus } from "@/entities/diff/domain/model/diff-node";
 import { DiffBadge } from "@/entities/diff/ui/node-diff/utils";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
@@ -16,7 +16,7 @@ import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 import { buildDiffCardRows, type DiffCardRow } from "./build-diff-card-rows";
 import { DiffFieldRow } from "./diff-field-row";
-import { MetadataGroupRow } from "./metadata-rows";
+import { DiffLineageMetadataGroupRow } from "./diff-lineage-metadata-rows";
 import { DiffNodeRelationship } from "./node-relationship";
 import { DiffThread } from "./thread";
 
@@ -108,7 +108,9 @@ export function DiffNode({ sourceBranch, destinationBranch, node }: DiffNodeProp
 function CardRow({ row, status }: { row: DiffCardRow; status: DiffStatus }) {
   switch (row.kind) {
     case "metadata":
-      return <MetadataGroupRow title={row.title} metadata={row.metadata} status={status} />;
+      return (
+        <DiffLineageMetadataGroupRow title={row.title} metadata={row.metadata} status={status} />
+      );
     case "field":
       return <DiffFieldRow field={row} status={status} />;
     case "relationship":

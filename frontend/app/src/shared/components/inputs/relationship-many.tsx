@@ -101,7 +101,7 @@ export function RelationshipManyInput({
         />
         <AddRelationshipAction
           peer={peer}
-          initialObject={addNewInitialObject}
+          currentObject={addNewInitialObject}
           onSuccess={handleSelect}
         />
       </ComboboxContent>

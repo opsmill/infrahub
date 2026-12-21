@@ -8,7 +8,7 @@ import type {
   FormFieldProps,
 } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { formFieldValueFactory } from "@/shared/components/form/utils/formFieldValueFactory";
+import { formFieldValueFactory } from "@/shared/components/form/utils/form-field-value-factory";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 
 export interface SelectFieldProps

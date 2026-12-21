@@ -6,7 +6,7 @@ import type { BranchRelativePermissionDecision } from "@/shared/api/graphql/gene
 import { addAttributesToRequest, addRelationshipsToRequest } from "@/shared/api/graphql/utils";
 import type { ContextParams } from "@/shared/api/types";
 
-import type { DataLineageResponse } from "@/entities/nodes/object/api/get-node-metadata-from-api";
+import type { LineageMetadataResponse } from "@/entities/nodes/object/api/get-node-metadata-from-api";
 import type {
   NodeAttribute,
   NodeAttributeMetadata,
@@ -20,15 +20,15 @@ import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/doma
 export interface NodeAttributeWithMetadataResponse
   extends NodeAttribute,
     NodeAttributeMetadata,
-    DataLineageResponse {}
+    LineageMetadataResponse {}
 
 export interface NodeRelationshipOneWithMetadataResponse
   extends NodeRelationshipEdgeWithMetadata,
-    DataLineageResponse {}
+    LineageMetadataResponse {}
 
 export interface NodeRelationshipManyWithMetadataResponse
   extends NodeRelationshipMany,
-    DataLineageResponse {
+    LineageMetadataResponse {
   edges: Array<NodeRelationshipEdgeWithMetadata>;
 }
 

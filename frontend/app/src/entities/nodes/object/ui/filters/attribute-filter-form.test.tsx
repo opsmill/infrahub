@@ -184,7 +184,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
   it("offers 'owner is' and 'source is' after the value conditions", async () => {
     // GIVEN
     const component = await render(
-      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters />
+      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageMetadataFilters />
     );
 
     // WHEN
@@ -206,7 +206,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
     const component = await render(
       <AttributeFilterForm
         attributeSchema={generateAttributeSchema({ name: "name", kind: "DateTime" })}
-        hasLineageFilters
+        hasLineageMetadataFilters
       />
     );
 
@@ -245,7 +245,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
       <AttributeFilterForm
         attributeSchema={NAME_SCHEMA}
         filterConditions={[FILTER_CONDITION.CONTAINS]}
-        hasLineageFilters
+        hasLineageMetadataFilters
       />
     );
 
@@ -260,7 +260,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
   it("lists the owners when 'owner is' is chosen, in place of the value input", async () => {
     // GIVEN
     const component = await render(
-      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters />
+      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageMetadataFilters />
     );
 
     // WHEN
@@ -278,7 +278,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
   it("lists the sources when 'source is' is chosen", async () => {
     // GIVEN
     const component = await render(
-      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters />
+      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageMetadataFilters />
     );
 
     // WHEN
@@ -294,7 +294,11 @@ describe("AttributeFilterForm with owner and source filters", () => {
     seedFilters([VALUE_FILTER, OTHER_FILTER]);
     const onSuccess = vi.fn();
     const component = await render(
-      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters onSuccess={onSuccess} />
+      <AttributeFilterForm
+        attributeSchema={NAME_SCHEMA}
+        hasLineageMetadataFilters
+        onSuccess={onSuccess}
+      />
     );
     await chooseCondition(component, "owner is");
     await component.getByRole("option", { name: "NetOps" }).click();
@@ -313,7 +317,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
     // GIVEN
     seedFilters([OWNER_FILTER]);
     const component = await render(
-      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters />
+      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageMetadataFilters />
     );
     await chooseCondition(component, "source is");
     await component.getByRole("option", { name: "netbox-sync" }).click();
@@ -328,7 +332,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
   it("does not filter before Apply is clicked", async () => {
     // GIVEN
     const component = await render(
-      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters />
+      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageMetadataFilters />
     );
     await chooseCondition(component, "owner is");
 
@@ -349,7 +353,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
 
     // WHEN
     const component = await render(
-      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters />
+      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageMetadataFilters />
     );
 
     // THEN
@@ -365,7 +369,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
 
     // WHEN
     const component = await render(
-      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters />
+      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageMetadataFilters />
     );
 
     // THEN
@@ -389,7 +393,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
       const component = await render(
         <AttributeFilterForm
           attributeSchema={NAME_SCHEMA}
-          hasLineageFilters
+          hasLineageMetadataFilters
           initialCondition={initialCondition}
         />
       );
@@ -405,7 +409,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
 
     // WHEN
     const component = await render(
-      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters />
+      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageMetadataFilters />
     );
 
     // THEN
@@ -418,7 +422,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
     vi.mocked(getRelationships).mockResolvedValue([NETOPS, SECURITY, NETBOX]);
     seedFilters([OWNER_FILTER, SOURCE_FILTER]);
     const component = await render(
-      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters />
+      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageMetadataFilters />
     );
 
     // WHEN
@@ -437,7 +441,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
     // GIVEN
     seedFilters([OWNER_FILTER, VALUE_FILTER, SOURCE_FILTER]);
     const component = await render(
-      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters />
+      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageMetadataFilters />
     );
     await component.getByRole("option", { name: "NetOps" }).click();
 
@@ -454,7 +458,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
     // GIVEN
     seedFilters([VALUE_FILTER, SOURCE_FILTER]);
     const component = await render(
-      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters />
+      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageMetadataFilters />
     );
     await chooseCondition(component, "owner is");
     await expect.element(component.getByRole("option", { name: "NetOps" })).toBeVisible();
@@ -474,7 +478,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
     const component = await render(
       <AttributeFilterForm
         attributeSchema={NAME_SCHEMA}
-        hasLineageFilters
+        hasLineageMetadataFilters
         initialCondition={FILTER_CONDITION.CONTAINS}
       />
     );
@@ -493,7 +497,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
     // GIVEN
     seedFilters([OWNER_FILTER]);
     const component = await render(
-      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters />
+      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageMetadataFilters />
     );
     await chooseCondition(component, "contains");
     await component.getByRole("textbox").fill("den");
@@ -513,7 +517,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
     const component = await render(
       <AttributeFilterForm
         attributeSchema={NAME_SCHEMA}
-        hasLineageFilters
+        hasLineageMetadataFilters
         initialCondition={FILTER_CONDITION.CONTAINS}
       />
     );
@@ -535,7 +539,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
       // GIVEN
       seedFilters([VALUE_FILTER, OWNER_FILTER, SOURCE_FILTER]);
       const component = await render(
-        <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters />
+        <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageMetadataFilters />
       );
       await chooseCondition(component, condition);
 
@@ -553,7 +557,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
     // GIVEN
     seedFilters([OWNER_FILTER, VALUE_FILTER]);
     const component = await render(
-      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters />
+      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageMetadataFilters />
     );
     await chooseCondition(component, "is empty");
 
@@ -570,7 +574,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
     // GIVEN
     seedFilters([OWNER_FILTER, VALUE_FILTER]);
     const component = await render(
-      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters />
+      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageMetadataFilters />
     );
 
     // WHEN
@@ -617,7 +621,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
 
     // WHEN
     const component = await render(
-      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters />
+      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageMetadataFilters />
     );
 
     // THEN
@@ -632,7 +636,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
     const otherOwnerFilter = { name: "name_servers__owner__id", value: SECURITY_VALUE };
     seedFilters([otherOwnerFilter]);
     const component = await render(
-      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageFilters />
+      <AttributeFilterForm attributeSchema={NAME_SCHEMA} hasLineageMetadataFilters />
     );
     await chooseCondition(component, "owner is");
     await component.getByRole("option", { name: "NetOps" }).click();
@@ -652,7 +656,7 @@ describe("AttributeFilterForm with owner and source filters", () => {
     const component = await render(
       <AttributeFilterForm
         attributeSchema={generateAttributeSchema({ name: "owner", label: "Owner", kind: "Text" })}
-        hasLineageFilters
+        hasLineageMetadataFilters
       />
     );
     await chooseCondition(component, "owner is");

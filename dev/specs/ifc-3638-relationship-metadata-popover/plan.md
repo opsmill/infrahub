@@ -8,7 +8,7 @@
 
 On the details page, users view the owners and the sources of a relationship in the info button of its row. The
 request that asks for metadata also selects the owners and the sources of each relationship. The mapper turns them
-into `DataLineage`, which the node and the attributes already use, and the relationship popover renders the owner
+into `LineageMetadata`, which the node and the attributes already use, and the relationship popover renders the owner
 and source rows of the attribute popover. A row with several peers gets one info button for the whole row, in place
 of one for each peer.
 
@@ -46,7 +46,7 @@ each relationship it reads (R9).
 | --- | --- | --- |
 | I. Schema-driven integrity | Pass | The request selects fields that the API already has. No generated file changes by hand |
 | II. Branch-safe by default | Pass | The details request keeps sending the branch and the date, and both are in its key |
-| III. Type safety | Pass | The relationship types require `DataLineage`. The mapper narrows the fields that have owners with one type guard, with no `as` |
+| III. Type safety | Pass | The relationship types require `LineageMetadata`. The mapper narrows the fields that have owners with one type guard, with no `as` |
 | IV. Test discipline | Pass | Mapper, request, row and display tests (R8) |
 | V. Query performance | Pass, with a risk | No added request. The added fields reach the object form, the profiles and the template picker too (R9) |
 | VI. Security | Pass | Read only. The API decides what a user can read |
@@ -85,7 +85,7 @@ frontend/app/src/
     │   ├── get-object-from-api.ts              # changed: response types of relationships
     │   └── node.mappers.ts                     # changed: maps the owners of relationships too
     ├── domain/
-    │   └── model/node.ts                       # changed: edge type, DataLineage on relationships
+    │   └── model/node.ts                       # changed: edge type, LineageMetadata on relationships
     └── ui/
         ├── metadata/
         │   ├── relationship-properties-list.tsx # renamed from relationship-metadata-list.tsx
@@ -105,19 +105,19 @@ the tests that build relationship data get `ownership` and `sources`.
 
 ### Loading
 
-- `addRelationshipsToRequest` adds `dataLineageFragment` next to `node` or next to `edges` when `withMetadata` is
+- `addRelationshipsToRequest` adds `lineageMetadataFragment` next to `node` or next to `edges` when `withMetadata` is
   set, and keeps `properties` (R2). The selection is in
   [contracts/relationship-metadata.graphql](contracts/relationship-metadata.graphql).
 - `NodeObjectWithMetadataResponse` takes the response types of relationships ([data-model.md](data-model.md)).
 - `mapToNodeObjectWithMetadata` maps attributes as today, and maps `ownership` and `sources` of each relationship
-  with `toDataLineage` (R4). `getObject` and `getObjectForEditing` already call it.
+  with `toLineageMetadata` (R4). `getObject` and `getObjectForEditing` already call it.
 - `useGetObject` and its query key do not change.
 
 ### Components
 
 - `RelationshipPropertiesList` is today's `RelationshipMetadataList` under a new name, with its prop `properties`.
   Only the Profiles and Groups card uses it (R5).
-- `RelationshipMetadataList` takes a `DataLineage` and renders `DataLineageRows` in a `MetadataList`.
+- `RelationshipMetadataList` takes a `LineageMetadata` and renders `LineageMetadataRows` in a `MetadataList`.
 - `ObjectRelationshipRow` shows the owners and the sources of its `relationshipData` (R7):
   - With one peer, it keeps `FieldMetadata`, with the lock icon and the Edit button read from `properties`, and
     passes `RelationshipMetadataList` as content.
@@ -132,7 +132,7 @@ the tests that build relationship data get `ownership` and `sources`.
 
 ## Order of work
 
-1. Add the edge type and `DataLineage` to the relationship types, the response types, and the mapper, with
+1. Add the edge type and `LineageMetadata` to the relationship types, the response types, and the mapper, with
    the mapper tests (R3, R4).
 2. Add the owners and the sources to `addRelationshipsToRequest`, with its test (R2).
 3. Update `tests/fake/node.ts` and the tests that build relationship data, so that the types compile.

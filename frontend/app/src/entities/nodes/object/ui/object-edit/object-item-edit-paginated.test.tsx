@@ -66,7 +66,7 @@ const deviceOwnedByNetopsWithCrmSource: ObjectForEditing = {
     __typename: "TestDevice",
     description: generateNodeAttributeWithMetadata({ value: "Core router" }),
   },
-  objectLineage: {
+  objectLineageMetadata: {
     ownership: {
       status: "has-owners",
       origin: { from: "self" },
@@ -74,7 +74,7 @@ const deviceOwnedByNetopsWithCrmSource: ObjectForEditing = {
     },
     sources: { nodes: [CRM], deletedIds: [] },
   },
-  targetLineage: null,
+  targetLineageMetadata: null,
   profiles: [],
 };
 

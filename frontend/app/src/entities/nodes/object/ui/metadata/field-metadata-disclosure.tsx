@@ -2,28 +2,28 @@ import type React from "react";
 
 import { FormFieldLabelEndProvider } from "@/shared/components/form/form-field-label-end";
 import type {
-  FieldMetadataGroupId,
-  FormFieldMetadataSettings,
+  FormFieldLineageMetadataSettings,
+  LineageMetadataScope,
 } from "@/shared/components/form/type";
 
-import { MetadataChip } from "@/entities/nodes/object/ui/metadata/metadata-chip";
+import { FieldMetadataButton } from "@/entities/nodes/object/ui/metadata/metadata-button";
 import { MetadataDisclosure } from "@/entities/nodes/object/ui/metadata/metadata-disclosure";
 import type {
-  MetadataGroup,
-  MetadataGroupContent,
-} from "@/entities/nodes/object/ui/metadata/metadata-group";
+  MetadataDisclosureScope,
+  MetadataDisclosureScopeContent,
+} from "@/entities/nodes/object/ui/metadata/metadata-disclosure-scope";
 
-const FIELD_METADATA_GROUP_ORDER: Array<FieldMetadataGroupId> = ["own", "target"];
+const LINEAGE_METADATA_SCOPE_ORDER: Array<LineageMetadataScope> = ["own", "target"];
 
-export type FieldMetadataGroupContents = Partial<
-  Record<FieldMetadataGroupId, MetadataGroupContent | undefined>
+export type FieldMetadataDisclosureScopeContents = Partial<
+  Record<LineageMetadataScope, MetadataDisclosureScopeContent | undefined>
 >;
 
 interface FieldMetadataDisclosureProps {
   fieldName: string;
   fieldLabel: string;
-  settings: FormFieldMetadataSettings;
-  contents: FieldMetadataGroupContents;
+  lineageMetadataSettings: FormFieldLineageMetadataSettings;
+  contents: FieldMetadataDisclosureScopeContents;
   disabledReason?: string;
   children: React.ReactNode;
 }
@@ -31,29 +31,31 @@ interface FieldMetadataDisclosureProps {
 export function FieldMetadataDisclosure({
   fieldName,
   fieldLabel,
-  settings,
+  lineageMetadataSettings,
   contents,
   disabledReason,
   children,
 }: FieldMetadataDisclosureProps) {
-  const groups = FIELD_METADATA_GROUP_ORDER.flatMap((id): Array<MetadataGroup> => {
-    const groupSettings = settings[id];
+  const scopes = LINEAGE_METADATA_SCOPE_ORDER.flatMap((id): Array<MetadataDisclosureScope> => {
+    const scopeSettings = lineageMetadataSettings[id];
     const content = contents[id];
-    if (!groupSettings || !content) return [];
+    if (!scopeSettings || !content) return [];
 
     return [
       {
         id,
-        labelPrefix: groupSettings.labelPrefix,
-        isGivenToObjects: id === "target",
+        labelPrefix: scopeSettings.labelPrefix,
+        isTarget: id === "target",
         ...content,
       },
     ];
   });
 
   return (
-    <MetadataDisclosure label={fieldLabel} groups={groups} disabledReason={disabledReason}>
-      <FormFieldLabelEndProvider end={<MetadataChip testId={`field-metadata-${fieldName}`} />}>
+    <MetadataDisclosure label={fieldLabel} scopes={scopes} disabledReason={disabledReason}>
+      <FormFieldLabelEndProvider
+        end={<FieldMetadataButton testId={`field-metadata-${fieldName}`} />}
+      >
         {children}
       </FormFieldLabelEndProvider>
     </MetadataDisclosure>

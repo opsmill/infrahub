@@ -9,7 +9,7 @@ import { classNames } from "@/shared/utils/common";
 
 import { FieldMetadataPopover } from "@/entities/nodes/object/ui/metadata/field-metadata-popover";
 import { RelationshipMetadataList } from "@/entities/nodes/object/ui/metadata/relationship-metadata-list";
-import { useGetRelationshipLineage } from "@/entities/nodes/object/ui/queries/get-relationship-lineage.query";
+import { useGetRelationshipLineageMetadata } from "@/entities/nodes/object/ui/queries/get-relationship-lineage-metadata.query";
 import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
 
 export interface RelationshipMetadataTabProps {
@@ -82,7 +82,7 @@ export function RelationshipMetadataTab({
             </Button>
           }
         >
-          <RelationshipLineageContent
+          <RelationshipLineageMetadataContent
             objectKind={objectKind}
             objectId={objectId}
             relationshipName={relationshipSchema.name}
@@ -93,18 +93,18 @@ export function RelationshipMetadataTab({
   );
 }
 
-interface RelationshipLineageContentProps {
+interface RelationshipLineageMetadataContentProps {
   objectKind: string;
   objectId: string;
   relationshipName: string;
 }
 
-function RelationshipLineageContent(props: RelationshipLineageContentProps) {
-  const { data, isPending, error } = useGetRelationshipLineage(props);
+function RelationshipLineageMetadataContent(props: RelationshipLineageMetadataContentProps) {
+  const { data, isPending, error } = useGetRelationshipLineageMetadata(props);
 
   if (isPending) return <LoadingIndicator className="h-20" />;
 
   if (error) return <ErrorScreen className="p-4" message={error.message} />;
 
-  return <RelationshipMetadataList lineage={data} />;
+  return <RelationshipMetadataList lineageMetadata={data} />;
 }

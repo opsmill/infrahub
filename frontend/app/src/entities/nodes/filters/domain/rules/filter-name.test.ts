@@ -1,20 +1,20 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  getFieldLineageFilterName,
+  getFieldLineageMetadataFilterName,
   parseFilterName,
 } from "@/entities/nodes/filters/domain/rules/filter-name";
 
-describe("getFieldLineageFilterName", () => {
+describe("getFieldLineageMetadataFilterName", () => {
   it.each([
-    { lineageKey: "owner" as const, expected: "name__owner__id" },
-    { lineageKey: "source" as const, expected: "name__source__id" },
-  ])("names the $lineageKey filter of a field", ({ lineageKey, expected }) => {
+    { lineageMetadataKey: "owner" as const, expected: "name__owner__id" },
+    { lineageMetadataKey: "source" as const, expected: "name__source__id" },
+  ])("names the $lineageMetadataKey filter of a field", ({ lineageMetadataKey, expected }) => {
     // GIVEN
     const fieldName = "name";
 
     // WHEN
-    const result = getFieldLineageFilterName(fieldName, lineageKey);
+    const result = getFieldLineageMetadataFilterName(fieldName, lineageMetadataKey);
 
     // THEN
     expect(result).toBe(expected);
@@ -41,20 +41,35 @@ describe("parseFilterName", () => {
     const result = parseFilterName(filterName);
 
     // THEN
-    expect(result).toEqual({ fieldName, operator, lineageKey: null });
+    expect(result).toEqual({ fieldName, operator, lineageMetadataKey: null });
   });
 
   it.each([
-    { name: "name__owner__id", fieldName: "name", operator: "owner__id", lineageKey: "owner" },
-    { name: "name__source__id", fieldName: "name", operator: "source__id", lineageKey: "source" },
-    { name: "owner__owner__id", fieldName: "owner", operator: "owner__id", lineageKey: "owner" },
+    {
+      name: "name__owner__id",
+      fieldName: "name",
+      operator: "owner__id",
+      lineageMetadataKey: "owner",
+    },
+    {
+      name: "name__source__id",
+      fieldName: "name",
+      operator: "source__id",
+      lineageMetadataKey: "source",
+    },
+    {
+      name: "owner__owner__id",
+      fieldName: "owner",
+      operator: "owner__id",
+      lineageMetadataKey: "owner",
+    },
     {
       name: "source__source__id",
       fieldName: "source",
       operator: "source__id",
-      lineageKey: "source",
+      lineageMetadataKey: "source",
     },
-  ])("reads $name as the $lineageKey of the field $fieldName", (expected) => {
+  ])("reads $name as the $lineageMetadataKey of the field $fieldName", (expected) => {
     // GIVEN
     const filterName = expected.name;
 
@@ -65,7 +80,7 @@ describe("parseFilterName", () => {
     expect(result).toEqual({
       fieldName: expected.fieldName,
       operator: expected.operator,
-      lineageKey: expected.lineageKey,
+      lineageMetadataKey: expected.lineageMetadataKey,
     });
   });
 
@@ -86,7 +101,7 @@ describe("parseFilterName", () => {
     expect(result).toEqual({
       fieldName: expected.fieldName,
       operator: expected.operator,
-      lineageKey: null,
+      lineageMetadataKey: null,
     });
   });
 

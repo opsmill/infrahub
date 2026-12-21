@@ -1,26 +1,26 @@
 # Data Model: Owners and sources of a relationship on its tab
 
-The feature only reads data. It adds no domain type: the query returns a `DataLineage`, and reuses the types of the
-node and the field popovers unchanged: `DataLineage`, `Ownership`, `OwnershipOrigin` and `MetadataNodes`
+The feature only reads data. It adds no domain type: the query returns a `LineageMetadata`, and reuses the types of the
+node and the field popovers unchanged: `LineageMetadata`, `Ownership`, `OwnershipOrigin` and `LineageMetadataNodes`
 (`entities/nodes/object/domain/model/node-metadata.ts`).
 
-`ownership` stays nullable, as in `DataLineage`. The popover then shows only the label.
+`ownership` stays nullable, as in `LineageMetadata`. The popover then shows only the label.
 
 ## Response type
 
-The relationship field in the response is a `DataLineageResponse` (`api/get-node-metadata-from-api.ts`). The request
+The relationship field in the response is a `LineageMetadataResponse` (`api/get-node-metadata-from-api.ts`). The request
 is in [contracts/relationship-lineage.graphql](contracts/relationship-lineage.graphql).
 
 ## Mapping
 
-The use case `getRelationshipLineage` maps the field with `toDataLineage`, as for the node and its fields. No mapper
+The use case `getRelationshipLineageMetadata` maps the field with `toLineageMetadata`, as for the node and its fields. No mapper
 function of its own (research R3).
 
 ## Query key
 
 | Key | Value |
 | --- | --- |
-| `objectQueryKeys.relationshipLineage` | `[...objectQueryKeys.lists(params), objectId, relationshipName, "lineage"]` |
+| `objectQueryKeys.relationshipLineageMetadata` | `[...objectQueryKeys.lists(params), objectId, relationshipName, "lineage"]` |
 
 ## States of a relationship tab
 

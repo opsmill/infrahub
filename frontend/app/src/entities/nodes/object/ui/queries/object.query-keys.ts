@@ -27,7 +27,7 @@ export interface ObjectDetailKeysParams extends ObjectKeysBaseParams {
   getRelationshipsVisible?: (relationships: RelationshipSchema[]) => RelationshipSchema[];
 }
 
-export interface RelationshipLineageKeysParams extends ObjectKeysBaseParams {
+export interface RelationshipLineageMetadataKeysParams extends ObjectKeysBaseParams {
   objectId: string;
   relationshipName: string;
 }
@@ -79,11 +79,11 @@ export const objectQueryKeys = {
     [...objectQueryKeys.detail(params), "ancestors"] as const,
   metadata: (params: ObjectDetailKeysParams) =>
     [...objectQueryKeys.lists(params), params.objectId, "metadata"] as const,
-  targetLineage: (params: ObjectDetailKeysParams) =>
+  targetLineageMetadata: (params: ObjectDetailKeysParams) =>
     [...objectQueryKeys.lists(params), params.objectId, "target-lineage"] as const,
   permissions: (params: ObjectDetailKeysParams) =>
     [...objectQueryKeys.lists(params), params.objectId, "permissions"] as const,
-  relationshipLineage: (params: RelationshipLineageKeysParams) =>
+  relationshipLineageMetadata: (params: RelationshipLineageMetadataKeysParams) =>
     [
       ...objectQueryKeys.lists(params),
       params.objectId,

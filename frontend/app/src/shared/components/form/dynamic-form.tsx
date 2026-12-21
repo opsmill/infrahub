@@ -3,9 +3,9 @@ import type React from "react";
 import type { FieldValues } from "react-hook-form";
 
 import {
-  BULK_METADATA_FIELD,
-  OBJECT_METADATA_FIELD,
-  TARGET_METADATA_FIELD,
+  BULK_LINEAGE_METADATA_FIELD,
+  OBJECT_LINEAGE_METADATA_FIELD,
+  TARGET_LINEAGE_METADATA_FIELD,
 } from "@/shared/components/form/constants";
 import BooleanField from "@/shared/components/form/fields/boolean.field";
 import ColorField from "@/shared/components/form/fields/color.field";
@@ -31,10 +31,10 @@ import {
 } from "@/shared/components/form/metadata-disabled-reason";
 import type {
   DynamicFieldProps,
-  FormBulkMetadata,
+  FormBulkLineageMetadata,
   FormFieldValue,
-  FormMetadataChange,
-  FormMetadataValue,
+  FormLineageMetadataChange,
+  FormLineageMetadataValue,
 } from "@/shared/components/form/type";
 import {
   Form,
@@ -46,26 +46,26 @@ import {
 } from "@/shared/components/ui/form";
 import { classNames, warnUnexpectedType } from "@/shared/utils/common";
 
-import { BulkFieldMetadataSettings } from "@/entities/nodes/object/ui/metadata/bulk-metadata-settings";
-import { FieldMetadataSettings } from "@/entities/nodes/object/ui/metadata/field-metadata-settings";
+import { BulkFieldMetadataEditor } from "@/entities/nodes/object/ui/metadata/bulk-metadata-editor";
+import { FieldMetadataEditor } from "@/entities/nodes/object/ui/metadata/field-metadata-editor";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import { isHierarchicalSchema } from "@/entities/schema/domain/rules/is-hierarchical-schema";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 
 export interface DynamicFormSubmitContext extends FormSubmitContext {
-  objectMetadata?: FormMetadataChange;
-  targetMetadata?: FormMetadataChange;
-  bulkMetadata?: FormBulkMetadata;
+  objectLineageMetadata?: FormLineageMetadataChange;
+  targetLineageMetadata?: FormLineageMetadataChange;
+  bulkLineageMetadata?: FormBulkLineageMetadata;
 }
 
-export interface DynamicFormMetadata {
-  startingObjectMetadata: FormMetadataValue;
-  startingTargetMetadata?: FormMetadataValue;
+export interface DynamicFormLineageMetadata {
+  initialObjectLineageMetadata: FormLineageMetadataValue;
+  initialTargetLineageMetadata?: FormLineageMetadataValue;
 }
 
-export type FormMetadataConfig =
-  | { mode: "single"; initialValues: DynamicFormMetadata }
-  | { mode: "bulk"; initialValues: FormBulkMetadata };
+export type FormLineageMetadataConfig =
+  | { mode: "single"; initialValues: DynamicFormLineageMetadata }
+  | { mode: "bulk"; initialValues: FormBulkLineageMetadata };
 
 export interface DynamicFormHeader {
   content: React.ReactNode;
@@ -73,7 +73,7 @@ export interface DynamicFormHeader {
 }
 
 export interface DynamicFormProps extends Omit<FormProps, "onSubmit"> {
-  metadata?: FormMetadataConfig;
+  metadata?: FormLineageMetadataConfig;
   metadataDisabledReason?: MetadataDisabledReasonOf;
   header?: DynamicFormHeader;
   fields: Array<DynamicFieldProps>;
@@ -103,7 +103,7 @@ const DynamicForm = ({
     {}
   );
   const formDefaultValues: FieldValues = {
-    ...(metadata && metadataDefaultValues(metadata)),
+    ...(metadata && lineageMetadataDefaultValues(metadata)),
     ...fieldDefaultValues,
   };
 
@@ -116,34 +116,36 @@ const DynamicForm = ({
       defaultValues={formDefaultValues}
       onSubmit={(values, { initialValues }) => {
         const {
-          [OBJECT_METADATA_FIELD]: submittedObjectMetadata,
-          [TARGET_METADATA_FIELD]: submittedTargetMetadata,
-          [BULK_METADATA_FIELD]: submittedBulkMetadata,
+          [OBJECT_LINEAGE_METADATA_FIELD]: submittedObjectLineageMetadata,
+          [TARGET_LINEAGE_METADATA_FIELD]: submittedTargetLineageMetadata,
+          [BULK_LINEAGE_METADATA_FIELD]: submittedBulkLineageMetadata,
           ...submittedValues
         } = values;
         const {
-          [OBJECT_METADATA_FIELD]: initialObjectMetadata,
-          [TARGET_METADATA_FIELD]: initialTargetMetadata,
-          [BULK_METADATA_FIELD]: _initialBulkMetadata,
+          [OBJECT_LINEAGE_METADATA_FIELD]: initialObjectLineageMetadata,
+          [TARGET_LINEAGE_METADATA_FIELD]: initialTargetLineageMetadata,
+          [BULK_LINEAGE_METADATA_FIELD]: _initialBulkLineageMetadata,
           ...initialFieldValues
         } = initialValues ?? {};
         return onSubmit?.(submittedValues, {
           initialValues: initialFieldValues,
-          ...(initialObjectMetadata &&
-            submittedObjectMetadata && {
-              objectMetadata: {
-                initial: initialObjectMetadata,
-                submitted: submittedObjectMetadata,
+          ...(initialObjectLineageMetadata &&
+            submittedObjectLineageMetadata && {
+              objectLineageMetadata: {
+                initial: initialObjectLineageMetadata,
+                submitted: submittedObjectLineageMetadata,
               },
             }),
-          ...(initialTargetMetadata &&
-            submittedTargetMetadata && {
-              targetMetadata: {
-                initial: initialTargetMetadata,
-                submitted: submittedTargetMetadata,
+          ...(initialTargetLineageMetadata &&
+            submittedTargetLineageMetadata && {
+              targetLineageMetadata: {
+                initial: initialTargetLineageMetadata,
+                submitted: submittedTargetLineageMetadata,
               },
             }),
-          ...(submittedBulkMetadata && { bulkMetadata: submittedBulkMetadata }),
+          ...(submittedBulkLineageMetadata && {
+            bulkLineageMetadata: submittedBulkLineageMetadata,
+          }),
         });
       }}
     >
@@ -154,7 +156,7 @@ const DynamicForm = ({
             <DynamicFormField
               key={`${field.type}_${field.name}`}
               field={field}
-              isBulkMetadata={metadata?.mode === "bulk"}
+              isBulkUpdate={metadata?.mode === "bulk"}
             />
           ))}
         </MetadataDisabledReasonProvider>
@@ -175,54 +177,56 @@ const DynamicForm = ({
   );
 };
 
-function metadataDefaultValues(metadata: FormMetadataConfig): FieldValues {
+function lineageMetadataDefaultValues(metadata: FormLineageMetadataConfig): FieldValues {
   switch (metadata.mode) {
     case "single": {
-      const { startingObjectMetadata, startingTargetMetadata } = metadata.initialValues;
+      const { initialObjectLineageMetadata, initialTargetLineageMetadata } = metadata.initialValues;
       return {
-        [OBJECT_METADATA_FIELD]: startingObjectMetadata,
-        ...(startingTargetMetadata && { [TARGET_METADATA_FIELD]: startingTargetMetadata }),
+        [OBJECT_LINEAGE_METADATA_FIELD]: initialObjectLineageMetadata,
+        ...(initialTargetLineageMetadata && {
+          [TARGET_LINEAGE_METADATA_FIELD]: initialTargetLineageMetadata,
+        }),
       };
     }
     case "bulk":
-      return { [BULK_METADATA_FIELD]: metadata.initialValues };
+      return { [BULK_LINEAGE_METADATA_FIELD]: metadata.initialValues };
   }
 }
 
 interface DynamicFormFieldProps {
   field: DynamicFieldProps;
-  isBulkMetadata: boolean;
+  isBulkUpdate: boolean;
 }
 
-function DynamicFormField({ field, isBulkMetadata }: DynamicFormFieldProps) {
+function DynamicFormField({ field, isBulkUpdate }: DynamicFormFieldProps) {
   const disabledReason = useMetadataDisabledReason();
-  const { metadataSettings, metadataField, ...fieldProps } = field;
+  const { lineageMetadataSettings, metadataField, ...fieldProps } = field;
 
-  if (!metadataSettings || !metadataField || field.disabled) {
+  if (!lineageMetadataSettings || !metadataField || field.disabled) {
     return <DynamicField {...fieldProps} />;
   }
 
-  if (isBulkMetadata) {
+  if (isBulkUpdate) {
     return (
-      <BulkFieldMetadataSettings
+      <BulkFieldMetadataEditor
         fieldName={metadataField.name}
         fieldLabel={metadataField.label}
-        settings={metadataSettings}
+        lineageMetadataSettings={lineageMetadataSettings}
       >
         <DynamicField {...fieldProps} />
-      </BulkFieldMetadataSettings>
+      </BulkFieldMetadataEditor>
     );
   }
 
   return (
-    <FieldMetadataSettings
+    <FieldMetadataEditor
       fieldName={metadataField.name}
       fieldLabel={metadataField.label}
-      settings={metadataSettings}
+      lineageMetadataSettings={lineageMetadataSettings}
       disabledReason={disabledReason}
     >
       <DynamicField {...fieldProps} />
-    </FieldMetadataSettings>
+    </FieldMetadataEditor>
   );
 }
 

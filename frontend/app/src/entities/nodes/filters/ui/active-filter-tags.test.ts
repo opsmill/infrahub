@@ -395,7 +395,7 @@ describe("getFilterTagDisplay", () => {
       filterDefinition: {
         type: "attribute",
         schema: generateAttributeSchema({ name: "hostname", label: "Hostname", kind: "Text" }),
-        hasLineageFilters: true,
+        hasLineageMetadataFilters: true,
       },
     });
 
@@ -414,7 +414,7 @@ describe("getFilterTagDisplay", () => {
       filterDefinition: {
         type: "attribute",
         schema: generateAttributeSchema({ name: "hostname", label: "Hostname", kind: "Text" }),
-        hasLineageFilters: true,
+        hasLineageMetadataFilters: true,
       },
     });
 
@@ -465,7 +465,7 @@ describe("getFilterTagDisplay", () => {
       filterDefinition: {
         type: "attribute",
         schema: generateAttributeSchema({ name: "hostname", label: "Hostname", kind: "Text" }),
-        hasLineageFilters: true,
+        hasLineageMetadataFilters: true,
       },
     });
 

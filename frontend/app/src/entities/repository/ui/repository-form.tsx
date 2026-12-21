@@ -26,7 +26,7 @@ const RepositoryForm = ({
 
   const fields = getFormFieldsFromSchema({
     isDefaultBranch: !!currentBranch.is_default,
-    initialObject: currentObject,
+    currentObject,
     schema,
     parentSchema,
     parentData,

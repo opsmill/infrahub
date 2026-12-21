@@ -5,6 +5,7 @@ import type {
   Ownership,
   OwnershipOrigin,
 } from "@/entities/nodes/object/domain/model/node-metadata";
+import { getLineageMetadataNodeCount } from "@/entities/nodes/object/domain/rules/get-lineage-metadata-node-count";
 import {
   MetadataCardLine,
   MetadataRow,
@@ -37,7 +38,7 @@ export function OwnersRow({ ownership }: { ownership: Ownership }) {
       );
     case "has-owners": {
       const { origin, owners } = ownership;
-      const count = owners.nodes.length + owners.deletedIds.length;
+      const count = getLineageMetadataNodeCount(owners);
 
       return (
         <MetadataRow label={count > 1 ? "Owners" : "Owner"}>

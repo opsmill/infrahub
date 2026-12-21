@@ -59,21 +59,21 @@ popover builds on it.
 - [X] T003 In `<object>/domain/model/node.ts` (research R3, [data-model.md](data-model.md)):
   - rename today's `NodeRelationshipOneWithMetadata` (`node` and `properties: NodeRelationshipMetadata`) to
     `NodeRelationshipEdgeWithMetadata`
-  - add `NodeRelationshipOneWithMetadata extends NodeRelationshipEdgeWithMetadata, DataLineage`
-  - make `NodeRelationshipManyWithMetadata` extend `NodeRelationshipMany` and `DataLineage`, with
+  - add `NodeRelationshipOneWithMetadata extends NodeRelationshipEdgeWithMetadata, LineageMetadata`
+  - make `NodeRelationshipManyWithMetadata` extend `NodeRelationshipMany` and `LineageMetadata`, with
     `edges: Array<NodeRelationshipEdgeWithMetadata>`
-  - keep `NodeRelationshipMetadata` unchanged. `ownership` stays nullable, as in `DataLineage`
+  - keep `NodeRelationshipMetadata` unchanged. `ownership` stays nullable, as in `LineageMetadata`
 - [X] T004 In `<object>/api/get-object-from-api.ts`, add `NodeRelationshipOneWithMetadataResponse` (the edge fields
-  and `DataLineageResponse`) and `NodeRelationshipManyWithMetadataResponse` (`edges` of
-  `NodeRelationshipEdgeWithMetadata` and `DataLineageResponse`), and use them in the record of
+  and `LineageMetadataResponse`) and `NodeRelationshipManyWithMetadataResponse` (`edges` of
+  `NodeRelationshipEdgeWithMetadata` and `LineageMetadataResponse`), and use them in the record of
   `NodeObjectWithMetadataResponse` in place of `NodeRelationshipWithMetadata` (depends on T003)
 
 ### Mapper
 
 - [X] T005 In `<object>/api/node.mappers.ts`, map every field that has `ownership`, attribute or relationship, the
   same way (research R4): keep every other field unchanged and replace `ownership` and `sources` with
-  `toDataLineage`. Replace `isNodeAttributeWithMetadataResponse` with `hasDataLineage`, a type guard to
-  `Extract<NodeFieldResponse, DataLineageResponse>` (depends on T004)
+  `toLineageMetadata`. Replace `isNodeAttributeWithMetadataResponse` with `hasLineageMetadata`, a type guard to
+  `Extract<NodeFieldResponse, LineageMetadataResponse>` (depends on T004)
 - [X] T006 In `<object>/api/node.mappers.test.ts`, change the test that keeps a relationship unchanged, and add tests
   in the API shape (depends on T005):
   - a relationship with one peer, with 2 owners from a profile and 1 source: `node` and `properties` unchanged, the
@@ -85,7 +85,7 @@ popover builds on it.
 ### Details data
 
 - [X] T007 [P] In `addRelationshipsToRequest` of `frontend/app/src/shared/api/graphql/utils.ts`, when `withMetadata`
-  is set, add `...dataLineageFragment` next to `node` for a relationship with cardinality `one`, and next to `edges`
+  is set, add `...lineageMetadataFragment` next to `node` for a relationship with cardinality `one`, and next to `edges`
   for a relationship with cardinality `many`, never inside `edges`. Keep `properties` on every peer (research R2)
 - [X] T008 In `frontend/app/src/shared/api/graphql/utils.test.ts`, change the test "should add metadata when
   withMetadata is true" to expect the selection of
@@ -95,11 +95,11 @@ popover builds on it.
 ### Callers of the types
 
 - [X] T009 Make the code and the tests compile with the new types (depends on T003):
-  - in `frontend/app/tests/fake/node.ts`, add `generateDataLineage`, which returns `ownership: null` and
+  - in `frontend/app/tests/fake/node.ts`, add `generateLineageMetadata`, which returns `ownership: null` and
     `sources: { nodes: [], deletedCount: 0 }`, and give `generateRelationshipNodeWithMetadata` these defaults, so that
     it matches the `NodeRelationshipOneWithMetadata` it returns
   - every literal typed as `NodeRelationshipOneWithMetadata` or `NodeRelationshipManyWithMetadata` in the tests gets
-    `...generateDataLineage()`
+    `...generateLineageMetadata()`
   - `resolve-relationship-data.ts`, `getRelationshipDefaultValue.ts` and `object-profiles-groups-card.tsx` compile
     unchanged, because the edges of `NodeRelationshipManyWithMetadata` now have the edge type
 
@@ -125,8 +125,8 @@ from the profile "Edge devices", open the info button of the "Site" row, and com
   `<object>/ui/object-details/object-profiles-groups-card.tsx`, use
   `<RelationshipPropertiesList properties={edge.properties} />` (research R5)
 - [X] T011 [US1] Create `<object>/ui/metadata/relationship-metadata-list.tsx` with
-  `RelationshipMetadataList({ lineage }: { lineage: DataLineage })`: a `MetadataList` that holds
-  `DataLineageRows lineage={relationship}`, as `AttributeMetadataList` does without its "Updated" row
+  `RelationshipMetadataList({ lineageMetadata }: { lineageMetadata: LineageMetadata })`: a `MetadataList` that holds
+  `LineageMetadataRows lineageMetadata={relationship}`, as `AttributeMetadataList` does without its "Updated" row
   (depends on T010)
 
 ### Relationship rows
@@ -134,12 +134,12 @@ from the profile "Edge devices", open the info button of the "Site" row, and com
 - [X] T012 [US1] In `<object>/ui/object-details/object-data-display/object-relationship-row.tsx` (research R6, R7;
   depends on T003, T011):
   - `RelationshipOneRow`: keep `FieldMetadata` with `metadata={relationshipProperties}`, and pass
-    `<RelationshipMetadataList lineage={relationshipData} />` as its `children`
+    `<RelationshipMetadataList lineageMetadata={relationshipData} />` as its `children`
   - `RelationshipManyRow`: remove the lock icon, the `FieldMetadataPopover` and the `HOVER_REVEAL_AREA` class of
     each peer. List the peers with `RelatedNodeLinks({ nodes }: { nodes: NodeCore[] })`, which takes the peers that
     are not null. Give the row `className={HOVER_REVEAL_AREA}`, and render after the list of peers one
     `FieldMetadataPopover` with `revealOnHover`, `title` set to the label of the relationship from `useFieldLabel`, no
-    `action`, and `<RelationshipMetadataList lineage={relationshipData} />` as `children`
+    `action`, and `<RelationshipMetadataList lineageMetadata={relationshipData} />` as `children`
   - a row with several peers and no peer shows "-" and the same info button
 - [X] T013 [US1] Leave `<object>/ui/object-details/object-data-display/object-data-display.tsx` unchanged: a row that
   a pool fills shows the owners of its `_from_resource_pool` relationship (research R7; depends on T012)

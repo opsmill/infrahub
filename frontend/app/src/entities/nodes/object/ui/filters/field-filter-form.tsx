@@ -34,7 +34,7 @@ export function FieldFilterForm({
           attributeSchema={definition.schema}
           filterConditions={filterConditions}
           isExactMatch={definition.isExactMatch}
-          hasLineageFilters={definition.hasLineageFilters}
+          hasLineageMetadataFilters={definition.hasLineageMetadataFilters}
           initialCondition={initialCondition}
           onSuccess={onSuccess}
         />
@@ -61,7 +61,7 @@ export function FieldFilterForm({
       return <DateMetadataFilterForm definition={definition} onSuccess={onSuccess} />;
     case "metadata-user":
       return <UserMetadataFilterForm definition={definition} onSuccess={onSuccess} />;
-    case "metadata-lineage":
+    case "lineage-metadata":
       return <LineageMetadataFilterForm definition={definition} onSuccess={onSuccess} />;
     default:
       warnUnexpectedType(definition);

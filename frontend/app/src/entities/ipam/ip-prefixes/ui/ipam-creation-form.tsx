@@ -16,6 +16,7 @@ import { useGetNextIpAddressAvailable } from "@/entities/ipam/ip-addresses/ui/qu
 import { IP_PREFIX_GENERIC } from "@/entities/ipam/ip-prefixes/domain/model/ip-prefix";
 import { useGetNextIpPrefixAvailable } from "@/entities/ipam/ip-prefixes/ui/queries/get-next-ip-prefix-available.query";
 import type { NodeAttributeWithMetadata } from "@/entities/nodes/object/domain/model/node";
+import { EMPTY_LINEAGE_METADATA_NODES } from "@/entities/nodes/object/domain/model/node-metadata";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { buildAllocateResourceInput } from "@/entities/resource-manager/domain/build-allocate-resource-input";
@@ -101,13 +102,13 @@ function IpamCreationForm(props: IpamCreationFormProps) {
                 updated_at: new Date().toISOString(),
                 updated_by: null,
                 ownership: null,
-                sources: { nodes: [], deletedIds: [] },
+                sources: EMPTY_LINEAGE_METADATA_NODES,
                 permissions: null,
               } satisfies NodeAttributeWithMetadata,
             }
           : props.currentObject
       }
-      onSubmit={async ({ submittedValues, initialValues, objectMetadata }) => {
+      onSubmit={async ({ submittedValues, initialValues, objectLineageMetadata }) => {
         const fieldDataForIpField = submittedValues[ipFieldName];
         const allocateMutationName = getAllocateMutationNameFromSchema(props.schema);
 
@@ -140,7 +141,7 @@ function IpamCreationForm(props: IpamCreationFormProps) {
                 objectSchema: props.schema,
                 initialValues,
                 submittedValues,
-                objectMetadata,
+                objectLineageMetadata,
               }),
             },
             {

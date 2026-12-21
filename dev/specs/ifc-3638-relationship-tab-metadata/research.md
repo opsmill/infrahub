@@ -24,7 +24,7 @@ are on the branch of the relationship metadata popover (#12108), which this work
     (`entities/nodes/relationships/ui/queries/get-relationship-count.query.ts::useGetRelationshipCount`).
   - Starting on hover, before the click, gives the request the time the pointer takes to reach the button.
   - A page with many tabs sends no request for the tabs that users never hover.
-  - `toDataLineage` and `DataLineageResponse` are in `entities/nodes/object/api`. An `api/` file must not import
+  - `toLineageMetadata` and `LineageMetadataResponse` are in `entities/nodes/object/api`. An `api/` file must not import
     from another entity, so the query lives in `entities/nodes/object`, which also owns both tab components.
   - The user picked this option on 2026-12-18.
 - **Alternatives considered**:
@@ -40,20 +40,20 @@ are on the branch of the relationship metadata popover (#12108), which this work
 ## R3 - Names
 
 - **Decision**:
-  - `getRelationshipLineageFromApi`, `getRelationshipLineage` and `useGetRelationshipLineage`, after the stack of
+  - `getRelationshipLineageMetadataFromApi`, `getRelationshipLineageMetadata` and `useGetRelationshipLineageMetadata`, after the stack of
     the node popover (`getNodeMetadataFromApi`, `getNodeMetadata`, `useGetNodeMetadata`). They return a
-    `DataLineage`.
-  - No mapper function of its own: the use case returns `toDataLineage(field)`.
-  - Query key `objectQueryKeys.relationshipLineage`.
+    `LineageMetadata`.
+  - No mapper function of its own: the use case returns `toLineageMetadata(field)`.
+  - Query key `objectQueryKeys.relationshipLineageMetadata`.
   - Component `RelationshipMetadataTab`, for both relationship tabs (R5).
-- **Rationale**: `DataLineage` is the name decided for owners and sources together, and the query returns nothing
+- **Rationale**: `LineageMetadata` is the name decided for owners and sources together, and the query returns nothing
   else.
 - **Alternatives considered**: `RelationshipMetadata`, which reads as the metadata of one link, the meaning of the
   existing `NodeRelationshipMetadata`.
 
 ## R4 - Query key and refresh
 
-- **Decision**: `objectQueryKeys.relationshipLineage` returns
+- **Decision**: `objectQueryKeys.relationshipLineageMetadata` returns
   `[...objectQueryKeys.lists(params), objectId, relationshipName, "lineage"]`.
 - **Rationale**:
   - The key starts with `objectQueryKeys.all`, which the add and remove mutations of relationships invalidate
@@ -127,7 +127,7 @@ are on the branch of the relationship metadata popover (#12108), which this work
 ## R8 - Loading
 
 - **Decision**:
-  - `RelationshipMetadataTab` calls `useGetRelationshipLineage` with `enabled` set once the box receives a
+  - `RelationshipMetadataTab` calls `useGetRelationshipLineageMetadata` with `enabled` set once the box receives a
     `pointerenter` or a `focus` event. The popover content shows `LoadingIndicator` while the request is pending and
     `ErrorScreen` when it fails, as the node popover does.
   - The badge is unchanged: the spinner while the count loads on the object details tab, an empty blue badge on the
@@ -138,12 +138,12 @@ are on the branch of the relationship metadata popover (#12108), which this work
 ## R9 - Tests
 
 - **Decision**:
-  - **Request**: `get-relationship-lineage-from-api.test.ts` checks that the request selects `ownership` and
+  - **Request**: `get-relationship-lineage-metadata-from-api.test.ts` checks that the request selects `ownership` and
     `sources` on the relationship, without its peers, for the node ID, the branch and the date.
-  - **Use case**: `get-relationship-lineage.test.ts` checks the mapped owners and sources, and the error when the
+  - **Use case**: `get-relationship-lineage-metadata.test.ts` checks the mapped owners and sources, and the error when the
     node is not found.
-  - **Key**: `object.query-keys.test.ts` adds a case for `relationshipLineage`.
-  - **Object details tabs**: `object-details-tabs.test.tsx` mocks the use case `getRelationshipLineage`, which
+  - **Key**: `object.query-keys.test.ts` adds a case for `relationshipLineageMetadata`.
+  - **Object details tabs**: `object-details-tabs.test.tsx` mocks the use case `getRelationshipLineageMetadata`, which
     returns domain data, and keeps the mock of the count query. Component tests mock the use case, never the `api/`
     function, which only its own test and the use case test mock. It checks:
     - the tab link keeps its name with the count

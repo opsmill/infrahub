@@ -4,7 +4,7 @@ import { Icon } from "@/shared/components/display/icon";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 
-import { DataLineageRows } from "@/entities/nodes/object/ui/metadata/data-lineage-rows";
+import { LineageMetadataRows } from "@/entities/nodes/object/ui/metadata/lineage-metadata-rows";
 import { MetadataDateRow } from "@/entities/nodes/object/ui/metadata/metadata-date-row";
 import { MetadataList } from "@/entities/nodes/object/ui/metadata/metadata-list";
 import { useGetNodeMetadata } from "@/entities/nodes/object/ui/queries/get-node-metadata.query";
@@ -22,7 +22,7 @@ export function NodeMetadataPopover(props: NodeMetadataPopoverProps) {
         shape="circle"
         variant="ghost"
         className="text-foreground-muted"
-        aria-label="View node metadata"
+        aria-label="View object metadata"
       >
         <Icon icon="mdi:information-slab-circle-outline" />
       </Button>
@@ -45,7 +45,7 @@ function NodeMetadata({ objectKind, objectId }: NodeMetadataPopoverProps) {
     <MetadataList>
       <MetadataDateRow label="Created" date={data.created_at} account={data.created_by} />
       <MetadataDateRow label="Updated" date={data.updated_at} account={data.updated_by} />
-      <DataLineageRows lineage={data} />
+      <LineageMetadataRows lineageMetadata={data} />
     </MetadataList>
   );
 }

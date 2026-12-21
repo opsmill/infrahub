@@ -79,16 +79,16 @@ dev/specs/ifc-3638-attribute-metadata-popover/
 ```text
 frontend/app/src/
 ├── shared/api/graphql/
-│   ├── fragments.ts                          # changed: exports dataLineageFragment
+│   ├── fragments.ts                          # changed: exports lineageMetadataFragment
 │   └── utils.ts                              # changed: withMetadata adds updated_by, ownership, sources
 └── entities/nodes/object/
     ├── api/
     │   ├── get-object-from-api.ts            # changed: types the response with NodeObjectWithMetadataResponse
-    │   ├── node-metadata.mappers.ts          # changed: OBJECT origin, exports toDataLineage
+    │   ├── node-metadata.mappers.ts          # changed: OBJECT origin, exports toLineageMetadata
     │   └── node.mappers.ts                   # new: mapToNodeObjectWithMetadata
     ├── domain/
-    │   ├── model/node-metadata.ts            # changed: { from: "object" }, DataLineage
-    │   ├── model/node.ts                     # changed: updated_by and DataLineage on NodeAttributeWithMetadata
+    │   ├── model/node-metadata.ts            # changed: { from: "object" }, LineageMetadata
+    │   ├── model/node.ts                     # changed: updated_by and LineageMetadata on NodeAttributeWithMetadata
     │   ├── use-cases/get-object.ts           # changed: maps the node
     │   └── use-cases/get-object-for-editing.ts # changed: maps the node
     └── ui/
@@ -116,7 +116,7 @@ and its rows.
 
 - `addAttributesToRequest` selects `updated_by`, `ownership` and `sources` when `withMetadata` is set, and keeps the
   deprecated fields ([research.md](research.md), R1). The selection of the owners and the sources comes from
-  `dataLineageFragment` (R2), as in [contracts/attribute-metadata.graphql](contracts/attribute-metadata.graphql).
+  `lineageMetadataFragment` (R2), as in [contracts/attribute-metadata.graphql](contracts/attribute-metadata.graphql).
 - `getObjectFromApi` types its response. `getObject` calls it as today, then `mapToNodeObjectWithMetadata` with the
   node (R4). It returns `NodeObjectWithMetadata`, by the rules in [data-model.md](data-model.md).
   `getObjectForEditing` calls the same mapper, because its result has the same type.
@@ -126,7 +126,7 @@ and its rows.
 
 - `toOrigin` maps `OBJECT` to `{ from: "object" }` (R5).
 - `toMetadataNodes` keeps the order of the response, as it already does for the node (R6).
-- `toDataLineage`, from the node popover pull request, maps `ownership` and `sources` and keeps a null `ownership`
+- `toLineageMetadata`, from the node popover pull request, maps `ownership` and `sources` and keeps a null `ownership`
   as null. It is exported so that `mapToNodeObjectWithMetadata` uses it too.
 
 ### Components
@@ -136,8 +136,8 @@ and its rows.
 - `RelationshipMetadataList`, in its own file, holds today's rows: "Source", "Updated at", "Update time",
   "Owner" and "Is protected". `ObjectRelationshipRow` and `ObjectProfilesGroupsCard` pass it.
 - `AttributeMetadataList` takes a `NodeAttributeWithMetadata` and renders, in a `MetadataList`:
-  `MetadataDateRow` "Updated" with `updated_by`, then `DataLineageRows`.
-- `DataLineageRows`, from the node popover pull request, renders `OwnersRow` and `SourcesRow` when `ownership` is not
+  `MetadataDateRow` "Updated" with `updated_by`, then `LineageMetadataRows`.
+- `LineageMetadataRows`, from the node popover pull request, renders `OwnersRow` and `SourcesRow` when `ownership` is not
   null.
 - `FieldMetadata` takes the content as `children`. It always passes the label of the field, and the Edit button
   only when the field is not read-only. It keeps the lock icon and the edit panel.
@@ -152,8 +152,8 @@ and its rows.
 ## Order of work
 
 1. Change the shared mapper: the `OBJECT` origin and the exports. Update its test.
-2. Export `dataLineageFragment` and add the new fields to `withMetadata`, with the test of the request.
-3. Add `DataLineage` and the new attribute fields, `mapToNodeObjectWithMetadata` and its test, and change `getObject`
+2. Export `lineageMetadataFragment` and add the new fields to `withMetadata`, with the test of the request.
+3. Add `LineageMetadata` and the new attribute fields, `mapToNodeObjectWithMetadata` and its test, and change `getObject`
    and `getObjectForEditing` (R12).
 4. Add the object origin to `OwnersRow`.
 5. Turn `FieldMetadataPopover` into the frame, move today's rows into `RelationshipMetadataList` in its own file,
