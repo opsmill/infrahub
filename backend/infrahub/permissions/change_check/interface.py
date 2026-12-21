@@ -72,5 +72,5 @@ class ChangeCheck(ABC):
         """Return the permissions of an account that count in this edition.
 
         A permission that the edition does not support must never give a right: drop it when it allows, and keep or
-        widen it when it denies.
+        widen it when it denies. A permission cannot change, so a wider deny is a new permission.
         """

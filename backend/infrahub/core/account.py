@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from infrahub.permissions import AssignedPermissions
 
 
-@dataclass
+@dataclass(frozen=True)
 class GlobalPermission:
     action: str
     decision: int
@@ -36,7 +36,7 @@ class GlobalPermission:
         return cls(action=parts[1], decision=PermissionDecision[parts[2].upper()])
 
 
-@dataclass
+@dataclass(frozen=True)
 class ObjectPermission:
     namespace: str
     name: str

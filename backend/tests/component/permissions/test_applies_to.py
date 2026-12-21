@@ -21,6 +21,7 @@ from infrahub.database import InfrahubDatabase  # noqa: TC001  the dependency ov
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.permissions.change_check.community import ChangeCheckCommunity
 from infrahub.permissions.manager import PermissionManager
+from infrahub.permissions.types import AssignedPermissions
 from infrahub.workers.dependencies import build_change_check, build_database
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.graphql import graphql
@@ -35,6 +36,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.permissions.change_check.interface import ChangeCheck
     from infrahub.permissions.change_check.models import ItemPermissions
 
 BRANCH_NAME = "tag-changes"
@@ -401,6 +403,57 @@ async def test_permission_that_does_not_count_stays_in_the_loaded_permissions(
         (permission.action, permission.applies_to)
         for permission in permissions.resolver.permissions["object_permissions"]
     ] == [("view", "all_objects")]
+
+
+class EmptyingChangeCheck(ChangeCheckCommunity):
+    """Count no permission, by emptying the lists that it receives."""
+
+    def counted_permissions(self, permissions: AssignedPermissions) -> AssignedPermissions:
+        permissions["global_permissions"].clear()
+        permissions["object_permissions"].clear()
+        return permissions
+
+
+async def _load_owned_tag_deny(db: InfrahubDatabase, branch: Branch, change_check: ChangeCheck) -> PermissionManager:
+    """Load the permissions of an account that may not update the tags it owns, through the change check."""
+    account = await Node.init(db=db, schema=InfrahubKind.ACCOUNT)
+    await account.new(db=db, name="owned-tag-denied", password="a-password")
+    await account.save(db=db)
+    await define_permissions(
+        account=account,
+        db=db,
+        object_permissions=[
+            ObjectPermission(
+                namespace="Builtin",
+                name="Tag",
+                action=PermissionAction.UPDATE.value,
+                decision=PermissionDecision.DENY.value,
+                applies_to=PermissionAppliesTo.OWNED_OBJECTS.value,
+            )
+        ],
+    )
+    return await PermissionManager.load_for_account(
+        db=db,
+        branch=branch,
+        default_branch_name=registry.default_branch,
+        account_session=AccountSession(authenticated=True, auth_type=AuthType.API, account_id=account.id),
+        change_check=change_check,
+    )
+
+
+async def test_change_check_that_changes_its_lists_keeps_the_loaded_permissions(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    default_permission_backend: None,
+) -> None:
+    permissions = await _load_owned_tag_deny(db=db, branch=default_branch, change_check=EmptyingChangeCheck())
+
+    assert [
+        (permission.action, permission.decision, permission.applies_to)
+        for permission in permissions.loaded_permissions["object_permissions"]
+    ] == [("update", PermissionDecision.DENY.value, "owned_objects")]
+    assert permissions.resolver.permissions == AssignedPermissions(global_permissions=[], object_permissions=[])
 
 
 async def test_each_branch_reads_its_own_value_of_applies_to(

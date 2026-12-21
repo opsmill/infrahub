@@ -9,6 +9,7 @@ from infrahub.permissions.change_check.community import ChangeCheckCommunity
 from infrahub.permissions.constants import GLOBAL_PERMISSION_DENIAL_MESSAGE, PermissionDecisionFlag
 from infrahub.permissions.loader import PermissionLoader
 from infrahub.permissions.resolver import PermissionResolver
+from infrahub.permissions.types import AssignedPermissions
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -18,7 +19,6 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
     from infrahub.permissions.change_check.interface import ChangeCheck
-    from infrahub.permissions.types import AssignedPermissions
 
 __all__ = ["PermissionManager"]
 
@@ -56,7 +56,13 @@ class PermissionManager:
         Without `change_check`, the rules of Infrahub Community apply.
         """
         loaded = await PermissionLoader(account_session=account_session).load(db=db, branch=branch)
-        permissions = (change_check or ChangeCheckCommunity()).counted_permissions(permissions=loaded)
+        # The change check gets its own lists, so that `loaded_permissions` keeps every permission that was loaded.
+        permissions = (change_check or ChangeCheckCommunity()).counted_permissions(
+            permissions=AssignedPermissions(
+                global_permissions=list(loaded["global_permissions"]),
+                object_permissions=list(loaded["object_permissions"]),
+            )
+        )
         resolver = PermissionResolver(permissions=permissions, default_branch_name=default_branch_name)
         return cls(account_session=account_session, resolver=resolver, loaded_permissions=loaded)
 
