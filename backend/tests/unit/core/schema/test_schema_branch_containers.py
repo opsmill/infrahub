@@ -8,8 +8,15 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from infrahub.core.constants import DEFAULT_KIND_MAX_LENGTH, DEFAULT_KIND_MIN_LENGTH, HashableModelState
+from infrahub.core.constants import DEFAULT_KIND_MAX_LENGTH, DEFAULT_KIND_MIN_LENGTH, HashableModelState, SchemaPathType
+from infrahub.core.path import SchemaPath
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
+from infrahub.core.schema.cleared_fields import (
+    CLEARABLE_FIELDS,
+    SchemaFieldClearer,
+    SchemaFieldClearResult,
+    SchemaFieldClearsReader,
+)
 from infrahub.core.schema.definitions.internal import base_node_schema
 from infrahub.core.schema.schema_branch import SchemaBranch
 from tests.helpers.schema.lag_interface import LAG_SCHEMA
@@ -168,6 +175,11 @@ REFUSED_CONTAINER_CASES = [
             [{"name": "summary", "label": "Summary", "collapsible": False, "collapsed": True}]
         ),
         message=f"{GENERIC_KIND}.containers.summary: collapsed requires collapsible",
+    ),
+    RefusedContainerCase(
+        name="attribute_referencing_an_empty_container_name",
+        schema=_lag_schema_with_generic_attribute_container(attribute_name="lacp_rate", container=""),
+        message=f"{GENERIC_KIND}.attributes.lacp_rate.container: container '' is not declared on {GENERIC_KIND}",
     ),
     RefusedContainerCase(
         name="attribute_referencing_the_details_container",
@@ -343,7 +355,7 @@ def test_removing_a_container_from_the_generic_refuses_its_field_on_the_next_loa
     schema_branch = _processed_branch(schema=copy.deepcopy(LAG_SCHEMA))
     generic = copy.deepcopy(LAG_SCHEMA["generics"][0])
     generic["containers"] = [{"name": "layer2", "label": "Layer 2", "state": HashableModelState.ABSENT.value}]
-    next(attribute for attribute in generic["attributes"] if attribute["name"] == "mac_address")["container"] = ""
+    next(attribute for attribute in generic["attributes"] if attribute["name"] == "mac_address")["container"] = "lacp"
     schema_branch.load_schema(schema=SchemaRoot(version="1.0", generics=[generic]))
 
     with pytest.raises(
@@ -364,7 +376,7 @@ def test_removing_a_generic_container_refuses_the_node_field_that_still_referenc
     )
     generic = copy.deepcopy(LAG_SCHEMA["generics"][0])
     generic["containers"] = [{"name": "layer3", "label": "Layer 3", "state": HashableModelState.ABSENT.value}]
-    next(attribute for attribute in generic["attributes"] if attribute["name"] == "mtu")["container"] = ""
+    next(attribute for attribute in generic["attributes"] if attribute["name"] == "mtu")["container"] = "layer2"
     schema_branch.load_schema(schema=SchemaRoot(version="1.0", generics=[generic]))
 
     with pytest.raises(
@@ -391,6 +403,17 @@ def test_containers_are_collapsible_unless_declared_otherwise() -> None:
 def _reload_generic(schema_branch: SchemaBranch, generic: dict[str, Any]) -> None:
     schema_branch.load_schema(schema=SchemaRoot(version="1.0", generics=[generic]))
     schema_branch.process()
+
+
+def _reload_generic_with_clears(schema_branch: SchemaBranch, generic: dict[str, Any]) -> SchemaFieldClearResult:
+    payload = {"version": "1.0", "generics": [generic]}
+    before = schema_branch.duplicate()
+    schema_branch.load_schema(schema=SchemaRoot(**payload))
+    result = SchemaFieldClearer().apply(
+        before=before, candidate=schema_branch, clears=SchemaFieldClearsReader().read(payloads=[payload])
+    )
+    schema_branch.process()
+    return result
 
 
 def _generic_with_field_container(field_list: str, field_name: str, container: str | None) -> dict[str, Any]:
@@ -422,27 +445,27 @@ def test_reload_without_container_keeps_the_field_in_its_section(
 
 
 @pytest.mark.parametrize(("field_list", "field_name", "container"), FIELDS_IN_A_SECTION)
-def test_reload_with_an_empty_container_moves_a_field_back_to_details(
+def test_reload_with_a_null_container_moves_a_field_back_to_details(
     field_list: str, field_name: str, container: str
 ) -> None:
     schema_branch = _processed_branch(schema=copy.deepcopy(LAG_SCHEMA))
+    generic = _generic_with_field_container(field_list=field_list, field_name=field_name, container=container)
+    next(field for field in generic[field_list] if field["name"] == field_name)["container"] = None
 
-    _reload_generic(
-        schema_branch, _generic_with_field_container(field_list=field_list, field_name=field_name, container="")
+    result = _reload_generic_with_clears(schema_branch, generic)
+
+    path_type = SchemaPathType.ATTRIBUTE if field_list == "attributes" else SchemaPathType.RELATIONSHIP
+    assert result.cleared == frozenset(
+        {SchemaPath(path_type=path_type, schema_kind=GENERIC_KIND, field_name=field_name, property_name="container")}
     )
-
     for kind in (GENERIC_KIND, L2_KIND):
         node = schema_branch.get(name=kind, duplicate=False)
         assert next(field for field in getattr(node, field_list) if field.name == field_name).container is None
 
 
-def test_first_load_with_an_empty_container_shows_the_field_in_details() -> None:
-    schema = copy.deepcopy(LAG_SCHEMA)
-    schema["generics"][0]["attributes"][0]["container"] = ""
-
-    schema_branch = _processed_branch(schema=schema)
-
-    assert schema_branch.get(name=L2_KIND, duplicate=False).get_attribute(name="name").container is None
+def test_container_is_a_field_that_a_null_clears() -> None:
+    assert "container" in CLEARABLE_FIELDS[SchemaPathType.ATTRIBUTE]
+    assert "container" in CLEARABLE_FIELDS[SchemaPathType.RELATIONSHIP]
 
 
 def test_reload_removing_a_container_and_its_references_together_is_accepted() -> None:
@@ -451,9 +474,9 @@ def test_reload_removing_a_container_and_its_references_together_is_accepted() -
     generic["containers"] = [{"name": "lacp", "label": "LACP", "state": HashableModelState.ABSENT.value}]
     for attribute in generic["attributes"]:
         if attribute.get("container") == "lacp":
-            attribute["container"] = ""
+            attribute["container"] = None
 
-    _reload_generic(schema_branch, generic)
+    _reload_generic_with_clears(schema_branch, generic)
 
     node = schema_branch.get(name=L2_KIND, duplicate=False)
     assert [container.name for container in node.containers] == ["layer2", "layer3"]

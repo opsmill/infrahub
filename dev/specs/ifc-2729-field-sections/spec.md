@@ -236,7 +236,7 @@ errors.
   flag; a load that sends it gets a read-only warning and the value is not used.
 - **FR-002**: An attribute or relationship schema MUST accept an optional `container` text value.
   Unset, the field belongs to Details. A reload that leaves `container` out keeps the stored
-  value; `container: ""` moves the field back to Details.
+  value; `container: null` moves the field back to Details.
 - **FR-003**: A container `name` MUST follow the attribute name format and length rules, MUST be
   unique among the containers a node declares, MUST NOT be `details` and MUST NOT start with
   `builtin_`. A field MUST NOT reference `details`, only the fields of a generated profile can

@@ -44,8 +44,10 @@ _OPTIONAL_ADAPTER = TypeAdapter(bool)
 
 CLEARABLE_FIELDS: Mapping[SchemaPathType, frozenset[str]] = MappingProxyType(
     {
-        SchemaPathType.ATTRIBUTE: frozenset({PARAMETERS_FIELD, "default_value", "computed_attribute", "enum"}),
-        SchemaPathType.RELATIONSHIP: frozenset({"common_parent"}),
+        SchemaPathType.ATTRIBUTE: frozenset(
+            {PARAMETERS_FIELD, "default_value", "computed_attribute", "enum", "container"}
+        ),
+        SchemaPathType.RELATIONSHIP: frozenset({"common_parent", "container"}),
     }
 )
 """The fields that a schema file clears by setting them to null, per element type."""

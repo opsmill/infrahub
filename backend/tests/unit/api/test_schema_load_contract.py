@@ -250,16 +250,16 @@ LOAD_CONTRACT_CASES = [
         warning_messages=[],
     ),
     LoadContractCase(
-        name="empty-container-on-a-field-accepted",
+        name="null-container-on-a-field-accepted",
         payload={
             "version": "1.0",
             "nodes": [
                 {
                     "namespace": "Test",
                     "name": "Widget",
-                    "attributes": [{"name": "field_one", "kind": "Text", "container": ""}],
+                    "attributes": [{"name": "field_one", "kind": "Text", "container": None}],
                     "relationships": [
-                        {"name": "gadgets", "peer": "TestGadget", "cardinality": "many", "container": ""}
+                        {"name": "gadgets", "peer": "TestGadget", "cardinality": "many", "container": None}
                     ],
                 }
             ],

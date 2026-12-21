@@ -35,7 +35,7 @@ Set `container` on an attribute or a relationship to the name of a section of th
 
 - The name of a section that the node declares or inherits from a generic.
 - Nothing, to keep the field in the Details section.
-- An empty string (`container: ""`), to move a field that has a section back to the Details section when you load the schema again.
+- `null` (`container: null`), to move a field that has a section back to the Details section when you load the schema again.
 
 <ReferenceLink title="Attribute reference" url="../reference/schema/attribute#container" openInNewTab />
 <ReferenceLink title="Relationship reference" url="../reference/schema/relationship#container" openInNewTab />
@@ -221,7 +221,7 @@ When you load a schema again, Infrahub merges the `containers` of each node and 
 - A section with a new name is added in that order.
 - A section with an existing name takes the properties of the new file. A `description` or `order_weight` that the new file leaves out keeps its previous value.
 - A section that the new file leaves out is kept, after the sections of the file.
-- A field that has a `container` in the stored schema keeps it when the new file leaves `container` out. To move the field back to **Details**, set `container: ""`.
+- A field that has a `container` in the stored schema keeps it when the new file leaves `container` out, and the load returns a warning. To move the field back to **Details**, set `container: null`.
 
 A load that changes only the order of the sections is a schema change. When two branches order the sections of the same node differently, merging one branch into the other reports a conflict on `containers`.
 
@@ -234,13 +234,13 @@ containers:
     state: absent
 ```
 
-In the same load, move the fields of that section to another section, or move them back to **Details** with `container: ""`. A field that still references a removed section makes the schema load fail, and leaving `container` out of the field keeps the reference:
+In the same load, move the fields of that section to another section, or move them back to **Details** with `container: null`. A field that still references a removed section makes the schema load fail, and leaving `container` out of the field keeps the reference:
 
 ```yaml
 attributes:
   - name: mtu
     kind: Number
-    container: ""
+    container: null
 ```
 
 ## Errors when you load a schema

@@ -61,8 +61,8 @@ A kind without sections returns `"containers": []` and `"container": null` on ev
   `inherited` is read-only: a load that sends it gets the warning
   `'containers.inherited' is a read-only field, the submitted value is ignored`. An unknown key
   inside an item fails the write contract with a 422.
-- `container` on an attribute or relationship: a string or `null`. On a reload, leaving it out or
-  sending `null` keeps the stored value, and `""` moves the field back to Details.
+- `container` on an attribute or relationship: a string or `null`. On a reload, leaving it out
+  keeps the stored value, and `null` moves the field back to Details.
 - A load that only changes containers or assignments reports no migration and no constraint
   check.
 - A load that leaves a container out of the list keeps it.
