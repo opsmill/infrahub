@@ -1358,10 +1358,11 @@ describe("the result of the merge into the default branch", () => {
     expect(history.getByText("Add role to InfraDevice").elements()).toHaveLength(0);
 
     // WHEN
-    await component
-      .getByRole("region", { name: "Merge into main" })
-      .getByRole("button", { name: "View in the history" })
-      .click();
+    await expect
+      .element(component.getByRole("button", { name: "View in the history" }))
+      .not.toBeInTheDocument();
+    await groupButton.click();
+    await group.getByRole("button", { name: /Add role to InfraDevice/ }).click();
 
     // THEN
     await expect.element(groupButton).toHaveAttribute("aria-expanded", "true");
@@ -1412,7 +1413,9 @@ describe("the result of the merge into the default branch", () => {
       )
     );
     const component = await renderBranchTab();
-    await component.getByRole("button", { name: "View in the history" }).click();
+    const history = component.getByRole("complementary");
+    await history.getByRole("button", { name: /^From main/ }).click();
+    await history.getByRole("button", { name: /Add role to InfraDevice/ }).click();
     const article = component.getByRole("article");
     await expect
       .element(article.getByText("would change 120 objects of InfraDevice").first())
@@ -1427,7 +1430,9 @@ describe("the result of the merge into the default branch", () => {
     // GIVEN
     mockResult(generateBeforeMergeResultWire({}, [generateMainOnBranchStepWire()]));
     const component = await renderBranchTab();
-    await component.getByRole("button", { name: "View in the history" }).click();
+    const history = component.getByRole("complementary");
+    await history.getByRole("button", { name: /^From main/ }).click();
+    await history.getByRole("button", { name: /Add role to InfraDevice/ }).click();
     const groupButton = component
       .getByRole("complementary")
       .getByRole("button", { name: /^From main/ });
@@ -1458,7 +1463,9 @@ describe("the result of the merge into the default branch", () => {
       ])
     );
     const component = await renderProposedChangeTab();
-    await component.getByRole("button", { name: "View in the history" }).click();
+    const history = component.getByRole("complementary");
+    await history.getByRole("button", { name: /^From trunk/ }).click();
+    await history.getByRole("button", { name: /Add role to InfraDevice/ }).click();
     const article = component.getByRole("article");
     const operations = article.getByRole("region", { name: /1 operation on the branch's objects/ });
     const row = operations.getByRole("button", { name: new RegExp(OPERATION_TITLE) });

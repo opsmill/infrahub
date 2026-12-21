@@ -67,7 +67,7 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
   const { data: lastMerge } = useGetMergeApplication({ branchName }, { enabled: isOpen });
   const { data: staged } = useGetStagedSchemaChange({ branchName }, { enabled: isOpen });
   const { scope } = useSchemaChangeHistory();
-  const [selectedId, setSelectedId] = useSelectedSchemaChangeId();
+  const [selectedId] = useSelectedSchemaChangeId();
   const isStagedSelected =
     scope === "BRANCH" && !!staged && (selectedId ?? staged.id) === staged.id;
   const here = useBranchReference();
@@ -128,7 +128,6 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
   const isChecking = state === "CHECKING";
   const isDone = result?.status === SchemaChangeImpactStatus.DONE;
   const mainSteps = result ? getMainChangesOnBranch(result).steps : [];
-  const firstMainChangeId = mainSteps.find((step) => step.schema_change)?.schema_change?.id;
   const areStepsShown = isDone && mainSteps.length > 0;
 
   const showCheckButton = merge.canStartCheck && !isStagedSelected;
@@ -224,7 +223,6 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
       loadingSteps={isLoadingSteps}
       mainBranchName={main}
       here={here}
-      onViewMainChanges={firstMainChangeId ? () => setSelectedId(firstMainChangeId) : undefined}
       verdict={
         <MergeVerdict
           tone={tone}

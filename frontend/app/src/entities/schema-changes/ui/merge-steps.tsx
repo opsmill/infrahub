@@ -1,6 +1,3 @@
-import { Button } from "@infrahub/ui";
-import type React from "react";
-
 import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
@@ -55,7 +52,6 @@ interface MergeStepProps {
   result?: BeforeMergeResult | null;
   checkStateLabel?: string;
   loadingSteps?: boolean;
-  action?: React.ReactNode;
 }
 
 function MergeStep({
@@ -66,7 +62,6 @@ function MergeStep({
   result,
   checkStateLabel,
   loadingSteps,
-  action,
 }: MergeStepProps) {
   const title = `From ${source}`;
   const steps =
@@ -110,7 +105,6 @@ function MergeStep({
       <div className="wrap-anywhere flex flex-wrap items-center gap-x-2 text-sm">
         <span className="font-medium">{title}</span>
         <span className="text-foreground-muted">· {where}</span>
-        {action}
       </div>
       {steps && steps.length > 0 && operations && result ? (
         <>
@@ -138,8 +132,6 @@ interface MergeStepsProps {
   mainBranchName: string;
   /** "this branch", or "the branch" where the view belongs to a proposed change. */
   here: string;
-  /** Selects the first schema change of the default branch in the history; absent when none can be selected. */
-  onViewMainChanges?: () => void;
 }
 
 /**
@@ -154,7 +146,6 @@ export function MergeSteps({
   loadingSteps,
   mainBranchName,
   here,
-  onViewMainChanges,
 }: MergeStepsProps) {
   return (
     <ol
@@ -169,19 +160,6 @@ export function MergeSteps({
         checkStateLabel={checkStateLabel}
         loadingSteps={loadingSteps}
         result={result}
-        action={
-          onViewMainChanges && (
-            <Button
-              variant="ghost"
-              size="xs"
-              className="-my-1 -mr-1.5 ml-auto"
-              onPress={onViewMainChanges}
-            >
-              View in the history
-              <Icon icon="mdi:arrow-right" aria-hidden="true" />
-            </Button>
-          )
-        }
       />
       <MergeStep
         source={here}
