@@ -240,6 +240,13 @@ class TestObjectFileOwners(TestInfrahubApp):
     ) -> None:
         assert await dataset.stored(db=db, branch=default_branch, name=test_case.node) == test_case.expected
 
+    async def test_load_without_owners_changes_the_node(
+        self, db: InfrahubDatabase, default_branch: Branch, dataset: OwnersDataset
+    ) -> None:
+        router = await NodeManager.get_one(db=db, branch=default_branch, id=dataset.ids["router-left-out"])
+        assert router is not None
+        assert router.description.value == "Changed without owners"
+
     async def test_value_next_to_field_owners_is_stored(
         self, db: InfrahubDatabase, default_branch: Branch, dataset: OwnersDataset
     ) -> None:
