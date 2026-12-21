@@ -35,11 +35,13 @@ The schema and the demo data load without error.
    sections the schema API returns: the built-in `details`, then `lacp`, `layer2` and `layer3`;
    opening `layer3` shows Collapsible `true` and Collapsed `true`. In the Attributes tab, the
    `lacp` attribute shows `Section: lacp` and the `max_bundle` attribute `Section: details`.
+   Select `lacp` in the Section row: the Sections tab opens with the `lacp` accordion open.
 6. Open an object of a kind without sections, such as an `InfraDevice`: the detail page shows
    the single Details card and the edit form is a flat list.
-7. Create a profile of kind `ProfileInfraLagInterfaceL2`: the form shows a Profile panel with
-   Profile Name and Profile Priority above the Details panel. Save it and open it: the Profile
-   card comes first, above the Details card, and has no collapse control.
+7. Create a Profile of kind `ProfileInfraLagInterfaceL2`: the form shows a Profile panel with
+   the object type selector, Profile Name and Profile Priority above the Details panel. Save it
+   and open it: the Profile card comes first, above the Details card, and has no collapse
+   control.
 8. Create an object template of kind `TemplateInfraDevice`: the form shows a Template panel with
    Template Name above the Details panel. Save it and open it: the Template card comes first,
    above the Details card, and has no collapse control.

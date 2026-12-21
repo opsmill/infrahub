@@ -211,41 +211,33 @@ change.
 `frontend/app/src/entities/nodes/object/domain/model/field-section.ts`:
 
 ```typescript
-export const DETAILS_SECTION = {
-  name: "details",
-  label: "Details",
-  collapsible: false,
-  collapsed: false,
-} as const;
-
-export const DETAILS_SECTION_ORDER_WEIGHT = 1;
-
 export type FieldSection<T> = {
-  section: Pick<SectionSchema, "name" | "label" | "collapsible" | "collapsed"> &
-    Partial<Pick<SectionSchema, "description" | "order_weight">>;
+  section: SectionSchema;
   items: T[];
 };
 ```
 
 `SectionSchema` is the generated `SectionSchemaRead` REST type, exported from
-`entities/schema/domain/model/schema.ts`.
+`entities/schema/domain/model/schema.ts`. `entities/schema/domain/model/section.ts` names the
+values that the schema API defines: `DETAILS_SECTION_NAME` (`details`, the default value of a
+field's `section`) and `PROFILE_SECTION_NAME` (`builtin_profile`). The label and the order weight
+of Details come from the API, not from the frontend.
 
-`groupFieldsBySection(sections, items, getSection)` in
+`groupFieldsBySection(sections, items, getSectionName)` in
 `entities/nodes/object/domain/rules/group-fields-by-section.ts` returns `FieldSection<T>[]`:
 
-1. One section per declared section whose `order_weight` is below
-   `DETAILS_SECTION_ORDER_WEIGHT` (1), by ascending weight.
-2. Details, with every item whose section is `details`, unset or names no declared section (the
-   backend rejects the last case; the rule keeps the field visible).
-3. One section per other declared section: sections with an `order_weight` of 1 or more by
-   ascending weight, then the sections without a weight in declaration order.
-4. A declared section named `details` is ignored. Items keep their input order; callers sort
-   them by `order_weight`. Sections without an item are dropped.
+1. The sections of the API, Details included, ordered by `order_weight`, lowest first. A section
+   with the same weight as Details comes after Details. Sections without a weight come after the
+   others, in declaration order, and sections with the same weight keep their declaration order.
+2. Each item goes to the section that its `section` names. An item whose `section` is unset or
+   names no section of the kind goes to Details: stored data can hold such a value.
+3. Sections without an item are dropped, Details included. Items keep their input order;
+   callers sort them by `order_weight`.
+4. When `sections` has no Details section, the rule returns no group, and the callers fall back
+   to the layout without sections.
 
 The product owner added the rule that a weight lower than that of Details places a section above
-Details on 2026-11-10; before it, Details was always first. The schema API lists Details in
-`sections` with `builtin: true`; the frontend section model above predates that and is the
-frontend's to update.
+Details on 2026-11-10; before it, Details was always first.
 
 The rule does not filter or sort items. The detail view passes the fields its visibility rules
 show; the form passes the fields `getFormFieldsFromSchema` built.

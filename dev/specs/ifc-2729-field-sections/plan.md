@@ -63,8 +63,9 @@ ordinary section name, and the frontend has no Advanced section.
 **A weight lower than 1 places a section above Details.** The product owner decided on
 2026-11-10 that Details has order weight 1: a section with a lower `order_weight` renders before
 it, and a section with a weight of 1 or more, or without a weight, after it.
-`groupFieldsBySection` applies the rule, so the detail page, the IPAM detail page and the forms
-follow it. The backend does not order sections and `SectionSchema.order_weight` has no lower
+`groupFieldsBySection` applies the rule to the sections that the API returns, Details included, so
+the detail page, the IPAM detail page and the forms follow it. A section with order weight 1 comes
+after Details. The backend does not order sections and `SectionSchema.order_weight` has no lower
 bound; it returns Details with order weight 1 and the Profile and Template sections with -100.
 
 **The `builtin_` prefix is reserved.** The product owner decided on 2026-11-10 that a node or
@@ -126,8 +127,8 @@ field already holds.
 **A `collapsible` flag decides which cards collapse.** Added on 2026-11-12. `SectionSchema`
 has `collapsible` (default true) next to `collapsed`. `ObjectDetailsCard` renders a `Disclosure`
 only for a section with `collapsible: true`; `collapsed` sets its initial state. A section with
-`collapsible: false`, like `DETAILS_SECTION`, renders the plain header, so the Details, Profile and
-Template cards are always expanded. `SectionValidator` refuses `collapsed: true` with
+`collapsible: false`, as the API returns Details, renders the plain header, so the Details,
+Profile and Template cards are always expanded. `SectionValidator` refuses `collapsed: true` with
 `collapsible: false`, so a stored schema never asks for a collapsed card that cannot open. The
 generated `builtin_profile` and `builtin_template` sections set `collapsible=False`. Rejected:
 deciding collapsibility in the frontend from the `builtin_` prefix, which the API would not
@@ -136,8 +137,18 @@ expose to other clients.
 **Schema viewer Sections tab.** Added on 2026-11-12. The schema viewer lists sections in
 their own tab, between Properties and Attributes, with one `SectionDisplay` accordion per
 section built on `AccordionStyled`, so sections look like attributes and relationships. The
-Properties tab stays as on `develop`. The accordion does not list the section's fields: the
-Section row of each attribute and relationship already shows them.
+Properties tab stays as on `develop`. The tab lists every section that the API returns, Details
+and the other built-in sections included, with the Inherited and Builtin flags. The accordion does
+not list the section's fields: the Section row of each attribute and relationship already shows
+them, as a button that selects the Sections tab and opens the accordion of that section.
+
+**Object type selector in the Profile panel.** Added on 2026-12-21 from the product decision of
+2026-11-10. When the kind selected in the create form of a Profile has the `builtin_profile`
+section, `GenericObjectForm` passes the object type selector to the form through
+`leadingContentBySection`, and the Profile panel shows it above the profile name and priority.
+Before a kind is selected, the selector stays above the form, because no section exists yet.
+Object templates keep the selector above the form: the product decision covers only the Profile
+section.
 
 **Overview tab.** Added on 2026-11-12. The first tab of the object detail page and of the IPAM
 detail layout is named Overview, so it no longer shares its name with the Details card it
@@ -188,17 +199,20 @@ leaves out the inherited and built-in sections and the `state` of each section.
 
 Frontend (`frontend/app/src/`):
 
-- Section model and rule: `entities/nodes/object/domain/model/field-section.ts`,
-  `entities/nodes/object/domain/rules/group-fields-by-section.ts`.
-- Detail view: `object-details-sections.tsx`, `object-details-card.tsx`, `section-title.tsx`,
-  `object-details.tsx`, `object-details-tabs.tsx`, `object-data-display/object-data-display.tsx`
-  under `entities/nodes/object/ui/object-details/`, `pages/ipam/ipam-details-page.tsx` and
+- Section model and rules: `entities/nodes/object/domain/model/field-section.ts`,
+  `entities/schema/domain/model/section.ts`, and `group-fields-by-section.ts`,
+  `get-data-display-fields.ts` and `has-extra-fields.ts` under
+  `entities/nodes/object/domain/rules/`.
+- Detail view: `object-details-sections.tsx`, `object-details-card.tsx`, `object-details.tsx`,
+  `object-details-tabs.tsx`, `object-data-display/object-data-display.tsx` under
+  `entities/nodes/object/ui/object-details/`,
+  `shared/components/display/title-with-description.tsx`, `pages/ipam/ipam-details-page.tsx` and
   `pages/ipam/ipam-details-layout.tsx`.
 - Forms: `shared/components/form/dynamic-form.tsx`, `form-section-panel.tsx`, `node-form.tsx`,
-  `core-file-form.tsx`.
+  `core-file-form.tsx`, `generic-object-form.tsx`, `generic-selector.tsx`.
 - Schema viewer: `entities/schema/ui/schema-viewer.tsx`, `schema-viewer-modal.tsx`,
-  `section-display.tsx`, `attribute-display.tsx`, `relationship-display.tsx`; type in
-  `entities/schema/domain/model/schema.ts`.
+  `section-display.tsx`, `attribute-display.tsx`, `relationship-display.tsx`, `styled.tsx`,
+  `hooks/use-scroll-into-view-when-open.ts`; type in `entities/schema/domain/model/schema.ts`.
 - Generated: `shared/api/rest/types.generated.ts`, `frontend/app/.betterer.results`.
 
 Demo, end-to-end and documentation:
@@ -206,7 +220,9 @@ Demo, end-to-end and documentation:
 - `models/base/dcim.yml`, `tests/e2e/data/sites.py`, `tests/e2e/objects/test_object_sections.py`,
   `tests/e2e/README.md`, and `tests/e2e/ipam/test_ip_prefix_list.py` for the Overview tab.
 - `docs/docs/schema/field-sections.mdx`, `docs/docs/schema/overview.mdx`, `docs/sidebars.ts`.
-- `dev/knowledge/backend/schema-definitions.md`, `dev/knowledge/frontend/shared-components.md`.
+- `docs/docs/schema/field-visibility.mdx` for the Extra toggle of each card.
+- `dev/knowledge/backend/schema-definitions.md`, `dev/knowledge/frontend/shared-components.md`,
+  `dev/knowledge/frontend/entities-structure.md`.
 - Changelog fragments `changelog/+ifc-2729-*.md`.
 
 ## Known gaps

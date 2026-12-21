@@ -47,7 +47,7 @@ Infrahub provides the **Details** section on every node, generic, Profile and ob
 
 You cannot declare **Details** in `sections` or change its properties: Infrahub refuses a section named `details`. Section names that start with `builtin_` are reserved for the sections that Infrahub generates, and Infrahub refuses a node or a generic that declares one.
 
-A section that holds no field is not shown, including **Details**.
+A section that holds no field of the detail page has no card, and a section that holds no field of the form has no panel. This includes **Details**, when every field is in another section. A section whose fields all have `display: extra` keeps its card, with only its **Extra** toggle until you select it.
 
 ## Section order
 
@@ -206,7 +206,7 @@ Profiles and object templates generated from a node get the sections of that nod
 
 ## The Profile section of a profile
 
-A Profile generated from a node also gets a **Profile** section, named `builtin_profile`, with `order_weight: -100`, `collapsible: false` and `builtin: true`. It holds the profile name and the profile priority, so the detail page and the forms of a Profile show them above **Details**. The attributes that the Profile copies from the node keep their sections. A field of a node or a generic cannot reference `builtin_profile`.
+A Profile generated from a node also gets a **Profile** section, named `builtin_profile`, with `order_weight: -100`, `collapsible: false` and `builtin: true`. It holds the name and the priority of the Profile, so the detail page and the forms of a Profile show them above **Details**. When you create a Profile, the form also shows the object type selector at the top of the **Profile** panel. The attributes that the Profile copies from the node keep their sections. A field of a node or a generic cannot reference `builtin_profile`.
 
 ## The Template section of an object template
 
@@ -291,7 +291,7 @@ A section without `label`, or with a `name` that breaks the naming rules, fails 
 - The GraphQL schema and GraphQL queries do not change. Sections do not affect how you read or write data.
 - The schema REST API returns `sections` on nodes, generics, Profiles and object templates, and `section` on attributes and relationships. `sections` always lists **Details** first. A kind without sections returns only **Details** in `sections` and `section: details` on every field.
 - Each section has two read-only flags: `inherited: true` when the node takes the section from a generic, and `builtin: true` on the sections that Infrahub provides, `details`, `builtin_profile` and `builtin_template`. Infrahub does not store these sections with the node, and `infrahubctl schema export` leaves them out, so that the exported file loads again.
-- In the schema viewer of the web interface, the **Sections** tab of a node lists its sections and their properties.
+- In the schema viewer of the web interface, the **Sections** tab of a node or a generic lists every section of the kind, including **Details** and the other built-in sections, with its name, label, description, order weight, collapsible and collapsed state, and the **Inherited** and **Builtin** flags. In the **Attributes** and **Relationships** tabs, the section of each field is a link that opens that section in the **Sections** tab.
 - Sections do not restrict access. To control who can view or change data, use [permissions and roles](../deploy-manage/user-management/permissions-roles/overview).
 
 ## Related concepts

@@ -80,7 +80,7 @@ All `.field.tsx` files in `shared/components/form/fields/` wrap a primitive in t
 
 For the Cancel and submit buttons of a form that can scroll, use `FormActions` from the same file: see [Building forms](forms.md#keep-the-buttons-in-view-with-formactions).
 
-`DynamicForm` (`shared/components/form/dynamic-form.tsx`) takes an optional `sections` prop, the schema's `containers`. With it, the form groups its fields with `groupFieldsBySection` and renders one `FormSectionPanel` per section, Details first unless a container has a negative `order_weight`; when every field lands in Details it renders the flat field list. `NodeForm` passes `schema.containers`; omit the prop for a form that is not built from a node schema.
+`DynamicForm` (`shared/components/form/dynamic-form.tsx`) takes an optional `sections` prop, the schema's `sections` as the schema API returns them, Details included. With it, the form groups its fields with `groupFieldsBySection` and renders one `FormSectionPanel` per section that holds a field, in the order of the detail page; when every field is in Details it renders the flat field list. `leadingContentBySection` puts content at the top of a section panel, such as the object type selector in the Profile panel. `NodeForm` passes `schema.sections`; omit the prop for a form that is not built from a node schema.
 
 ### Tab bars
 

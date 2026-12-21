@@ -61,9 +61,13 @@ them to `sections` and `section` on 2026-11-19
   [#11519](https://github.com/opsmill/infrahub/pull/11519), now closed; its record is
   [03-decisions.md](https://github.com/opsmill/infrahub/blob/bb87b6906250bdc2f7a98bd1771595c5cd2e0bbb/.design/schema-viewer-sections/03-decisions.md):
   - Each section is an accordion styled like the attribute and relationship accordions. It
-    shows the section's name, label, description, order weight, collapsible, collapsed and
-    inherited values, and not the fields placed in it, because the attribute and relationship
+    shows the section's name, label, description, order weight, collapsible, collapsed, inherited
+    and builtin values, and not the fields placed in it, because the attribute and relationship
     accordions already show each field's section.
+  - The tab lists every section of the kind, Details and the other built-in sections included.
+    The section of each attribute and relationship links to it: selecting the link opens the
+    Sections tab with the accordion of that section open. Added on 2026-12-21 from the product
+    page of INFP-596.
   - The tab was first named Containers, after the schema key of the time. It follows the rename
     of the schema keys to `sections` and `section`.
   - Rejected: a sections block or summary in the Properties tab (revisions 1 to 4 of the
@@ -75,6 +79,9 @@ them to `sections` and `section` on 2026-11-19
   of Details. The card of the fields without a section keeps the title Details. Added on
   2026-11-12.
 - The Extra toggle is per section.
+- The object type selector of the create form of a Profile is in the Profile panel, once the
+  operator has selected a kind. Added on 2026-12-21 from the decision of 2026-11-10 on the product
+  page of INFP-596.
 - Sections inherited from a generic merge by name; the node's definition wins, then the first
   generic in `inherit_from`.
 - Generated profiles and object templates copy the node's sections. Generated profiles also get
@@ -120,9 +127,10 @@ a section name, the load fails with a message that names the node, the field and
    **Then** the load is rejected with `<Kind>.sections.<name>: collapsed requires collapsible`.
 9. **Given** a loaded schema with sections, **When** the designer opens the kind in the schema
    viewer, **Then** a Sections tab between Properties and Attributes lists one closed accordion
-   per section, titled with its label and name. Opening one shows its name, label, description,
-   order weight, collapsible, collapsed and inherited values, and not the fields it holds. The
-   Properties tab does not list the sections.
+   per section, Details included, titled with its label and name. Opening one shows its name,
+   label, description, order weight, collapsible, collapsed, inherited and builtin values, and
+   not the fields it holds. The Properties tab does not list the sections. Selecting the section
+   of an attribute or a relationship opens the Sections tab with that section open.
 10. **Given** a relationship of kind `Component` or `Generic` with cardinality many and
    `section: layer2`, **When** it is loaded, **Then** the load is rejected with
    `<Kind>.relationships.<name>.section: a relationship of kind <kind> with cardinality many has its own tab and cannot be in section '<x>'`.
@@ -159,9 +167,10 @@ Layer 2 and Layer 3 cards. They collapse Layer 2. The MAC address
 is an extra field of Layer 2, so it appears only after they switch on Extra in that card.
 
 1. **Given** a node with sections, **When** the detail page opens, **Then** it shows one card
-   per section with a negative order weight, then a Details card with the fields without a
-   section, then one card per other section, each group in order weight order and each card
-   listing its fields in order weight order.
+   per section with an order weight below 1, then a Details card with the fields in Details, then
+   one card per other section, each group in order weight order, a section with order weight 1
+   after Details and the sections without order weight last, and each card listing its fields in
+   order weight order.
 2. **Given** a collapsible section with `collapsed: true`, **When** the page opens, **Then** that
    card shows only its header, and selecting the header expands it.
 3. **Given** a section with `collapsible: false`, **When** the page opens, **Then** its card has
@@ -171,8 +180,9 @@ is an extra field of Layer 2, so it appears only after they switch on Extra in t
    fields are hidden behind that card's own Extra control; a card without extra fields has none.
 5. **Given** a node without sectioned fields, **When** the detail page opens, **Then** it shows the
    single Details card as before.
-6. **Given** a section for which the node has no visible field, **When** the page opens,
-   **Then** no card is shown for it.
+6. **Given** a section for which the node has no field of the detail page, Details included,
+   **When** the page opens, **Then** no card is shown for it. A section whose fields all have
+   `display: extra` keeps its card, with only its Extra control.
 7. **Given** a profile or object template of a node with sections, **When** its detail page
    opens, **Then** it shows the same sections as the node. A profile also shows a Profile card,
    with the profile name and priority, above the Details card, and an object template shows a
@@ -190,8 +200,9 @@ the same as without panels.
 1. **Given** the create or edit form of a node with sections, **When** it opens, **Then** the
    fields are grouped into bordered panels, one per section in order weight order, headed with
    the section label, and the panels of sections with a negative order weight come before the
-   Details panel. The form of a profile shows the Profile panel first, and the form of an object
-   template shows the Template panel first.
+   Details panel. The form of a Profile shows the Profile panel first, with the object type
+   selector at its top in the create form, and the form of an object template shows the Template
+   panel first.
 2. **Given** a section whose fields are all read-only or left out of the form, **When** the form
    opens, **Then** no panel is shown for it.
 3. **Given** a sectioned form, **When** the operator saves, **Then** the request is identical to
@@ -306,9 +317,11 @@ errors.
 
 ### Detail view
 
-- **FR-015**: The detail page MUST show the cards of the sections with a negative
-  `order_weight`, then the Details card, then the cards of the other sections, each group by
-  `order_weight`, and MUST omit a card without a visible field.
+- **FR-015**: The detail page MUST order the cards by the `order_weight` of their section, lowest
+  first, with Details at order weight 1 before the other sections of that weight and the sections
+  without `order_weight` last in declaration order, and MUST omit the card of a section that holds
+  no field of the detail page, Details included. A field whose `section` names no section of the
+  kind MUST be shown in Details.
 - **FR-016**: Each section card MUST use the rows of the Details card, titled with the section
   label, with its fields ordered by `order_weight`.
 - **FR-017**: The card of a section with `collapsible: true` MUST be collapsible from its header
@@ -329,9 +342,9 @@ errors.
 
 - **FR-021**: The create and edit forms, including the file object form, MUST group fields into
   bordered panels, one per section by `order_weight`, with the same header as the detail card.
-- **FR-022**: In a form with at least one section, fields without a section MUST be shown in a
-  Details panel placed after the panels of sections with a negative `order_weight` and before
-  the others.
+- **FR-022**: In a form with at least one section other than Details, the fields in Details MUST
+  be shown in a Details panel, in the order of FR-015. The object type selector of the create form
+  of a Profile MUST be the first control of the Profile panel once a kind is selected.
 - **FR-023**: Form panels MUST always be expanded, including those of sections with
   `collapsed: true`.
 - **FR-024**: A panel with no field left after the form's own filtering MUST be omitted.
@@ -343,9 +356,11 @@ errors.
 - **FR-026**: The schema viewer MUST list a kind's sections in a Sections tab placed between
   the Properties and Attributes tabs, as one accordion per section styled like the attribute
   accordions, closed by default and titled with the section label and name. An open accordion
-  MUST show the name, label, description, order weight, collapsible, collapsed and inherited
-  values, and MUST NOT list the section's fields. The Properties tab MUST NOT list sections. Each attribute and relationship
-  accordion MUST show the field's section.
+  MUST show the name, label, description, order weight, collapsible, collapsed, inherited and
+  builtin values, and MUST NOT list the section's fields. The tab MUST list every section of the
+  kind, Details and the other built-in sections included. The Properties tab MUST NOT list
+  sections. Each attribute and relationship accordion MUST show the field's section as a link
+  that selects the Sections tab and opens that section.
 - **FR-027**: The generated schema reference MUST describe both properties, a schema guide MUST
   explain sections with an example, and changelog fragments MUST describe the change.
 
