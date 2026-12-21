@@ -33,7 +33,7 @@ resource "helm_release" "infrahub_ha" {
 
   name    = "infrahub"
   chart   = "oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise"
-  version = "4.22.0-small"
+  version = "5.0.0-small"
 
   create_namespace = true
   namespace        = local.target_namespace
@@ -118,12 +118,10 @@ infrahub:
               matchLabels:
                 service: infrahub-task-worker
             topologyKey: kubernetes.io/hostname
-  redis:
-    enabled: false # the chart of this example reads this key; charts 5.0.0 and later read valkey.enabled and refuse redis
+  valkey:
+    enabled: false
   neo4j:
     enabled: false
-  rabbitmq:
-    enabled: false # infrahub-enterprise charts earlier than 5.0.0 install RabbitMQ unless it is disabled
   prefect-server:
     global:
       prefect:

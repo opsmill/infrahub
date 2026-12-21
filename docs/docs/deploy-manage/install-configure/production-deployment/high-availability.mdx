@@ -44,7 +44,7 @@ These examples are for reference purposes and may require customization for your
 The examples connect Infrahub and Prefect directly to the Sentinel nodes, which requires the following versions:
 
 - Infrahub 1.11.10 or later. Earlier versions do not have the `INFRAHUB_CACHE_URL` setting, so they ignore it and connect to `INFRAHUB_CACHE_ADDRESS`, which defaults to `localhost`. Their task manager image also includes a version of Docket, the component that coordinates Prefect's background services, that does not accept `redis+sentinel://` URLs. The task manager runs the Infrahub image, so the examples set the task manager image tag, `prefectTag`, to the same version as `infrahubTag`.
-- Infrahub Enterprise chart 4.22.0 or later. Earlier charts include a `prefect-server` chart that rejects the `backgroundServices.messaging.redis.url` value, so the installation fails. Chart 4.22.0 is also the first release in which the task manager takes its startup lock in Redis through that messaging URL.
+- Infrahub Enterprise chart 5.0.0 or later. The examples install chart 5.0.0, which installs no RabbitMQ and reads the values of its bundled cache under `valkey`, which `infrahub-values.yaml` turns off with `valkey.enabled: false`. Earlier charts read `redis.enabled` instead, so they install their bundled Redis, and RabbitMQ. Charts earlier than 4.22.0 also include a `prefect-server` chart that rejects the `backgroundServices.messaging.redis.url` value, so the installation fails.
 - Valkey, or Redis 6.0 or later, for the data nodes and for Sentinel. Infrahub opens each connection with the `HELLO` command, which Redis 5.0 and earlier reject.
 - Infrahub 1.13.0 or later, and Valkey or Redis 7.2 or later. The examples run the message bus on the Sentinel deployment with the Redis message bus driver, which Infrahub 1.12 and earlier do not have. The examples install Infrahub 1.13.0, and Valkey 9.2.2 from the [official Valkey Helm chart](https://valkey.io/valkey-helm/) 1.1.1.
 
@@ -146,7 +146,7 @@ The examples install Neo4j chart `2026.5.0`, which runs Neo4j `2026.05.0`. When 
   <CodeBlock language="yaml" title="infrahub-values.yaml">{import_infrahubValuesYaml}</CodeBlock>
 
   ```bash
-  helm install infrahub oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise --version 4.22.0-small --namespace infrahub --create-namespace --values infrahub-values.yaml
+  helm install infrahub oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise --version 5.0.0-small --namespace infrahub --create-namespace --values infrahub-values.yaml
   ```
 
 </details>

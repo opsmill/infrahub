@@ -81,4 +81,4 @@ The high-availability guide of Infrahub 1.12 and earlier installs Redis with Sen
 1. Uninstall the Redis release, `helm uninstall cache --namespace infrahub`, and delete its volume claims, which `kubectl get pvc --namespace infrahub` lists.
 2. Install Valkey with the `valkey-values.yaml` file of the [high-availability guide](../../install-configure/production-deployment/high-availability.mdx).
 3. In the Infrahub and Prefect URLs of your values and Secrets, replace `cache-redis:26379` with `cache-valkey-sentinel:26379`, and set `sentinel_username=sentinel` and `sentinel_password=<sentinel-password>`. Replace any `sentinel_password` parameter that a URL already has: Infrahub and Prefect read only the first one.
-4. Upgrade the Infrahub release with these values.
+4. In your values, replace `infrahub.redis` with `infrahub.valkey` and remove `infrahub.rabbitmq`, as the `infrahub-values.yaml` file of the guide does, then upgrade the Infrahub release to chart 5.0.0 with these values.
