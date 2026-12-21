@@ -1,0 +1,21 @@
+---
+# Counts the traces and the logs without sending them anywhere. Used when the Collector has no destination,
+# so that the export counts of a session still show what the tests and the containers produced.
+
+exporters:
+  debug:
+    verbosity: basic
+
+processors:
+  batch/debug: {}
+
+service:
+  pipelines:
+    traces/debug:
+      receivers: [otlp]
+      processors: [resourcedetection/env, batch/debug]
+      exporters: [debug]
+    logs/debug:
+      receivers: [otlp]
+      processors: [resourcedetection/env, batch/debug]
+      exporters: [debug]
