@@ -166,6 +166,20 @@ describe("ObjectRelationshipRow", () => {
         .toBeVisible();
     });
 
+    it("offers to edit the owners and sources of a relationship without peer", async () => {
+      // GIVEN
+      const component = await renderRow({
+        relationshipSchema: relationshipSchemaOne,
+        relationshipData: { ...relationshipDataWithoutNode, permissions: { edit: "ALLOW" } },
+      });
+
+      // WHEN
+      await component.getByRole("button", { name: "View metadata" }).click();
+
+      // THEN
+      await expect.element(component.getByRole("button", { name: "Edit metadata" })).toBeEnabled();
+    });
+
     it("shows the owners, then the source, under the label, and not the metadata of the link", async () => {
       // GIVEN
       const component = await renderRow({
