@@ -24,7 +24,8 @@ them to the benchmark. The simulation run exports nothing, so the measurements d
 - Spans: every span the code starts, such as the `execute_db_query_with_metadata` span of each
   database query and the spans of the GraphQL resolvers. The plugin sets its own tracer provider, so
   the run does not need `INFRAHUB_TRACE_ENABLE`. In the telemetry run, `aio_benchmark` starts one
-  parent span per measured call, named after the called function, such as `graphql`, so its
+  parent span per measured call with `measure` of `infrahub_testcontainers.otel` (the helper that the
+  other test suites use), named after the called function, such as `graphql`, so its
   duration is the duration of the whole call, such as one GraphQL query. The runs that measure
   leave the span out, so the measured code does not change.
 - Logs: the records at the `info` level and above, except for two loggers set higher: the test

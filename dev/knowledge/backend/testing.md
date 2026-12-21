@@ -100,7 +100,8 @@ Performance testing using `pytest-codspeed`. CI integration with CodSpeed tracks
 - Special `aio_benchmark` fixture for async functions
 - Results tracked in CodSpeed CI
 - A second, unmeasured CI run in the CodSpeed telemetry mode exports the spans and logs of each
-  benchmark to CodSpeed
+  benchmark to CodSpeed. The span of each measured call comes from `measure` of
+  `infrahub_testcontainers.otel`, the helper that the other test suites use for their spans
 
 See `backend/tests/benchmark/README.md` for local execution and the telemetry run. Synchronous tests use the
 `aio_benchmark` fixture to run asynchronous functions on the event loop.

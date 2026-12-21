@@ -3,11 +3,11 @@ import inspect
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
-
 from types import FunctionType, MethodType
 from typing import Any
 
 import pytest
+from infrahub_testcontainers.otel import measure
 from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 from pytest_codspeed import BenchmarkFixture
@@ -31,8 +31,6 @@ from infrahub.graphql.initialization import prepare_graphql_params
 from tests.helpers.graphql import graphql
 
 NBR_WARMUP = int(os.getenv("INFRAHUB_BENCHMARK_NBR_WARMUP", "5"))
-
-tracer = trace.get_tracer(__name__)
 
 
 def _span_name(func: Callable[..., Any]) -> str:
@@ -77,7 +75,7 @@ async def aio_benchmark(benchmark: BenchmarkFixture) -> Callable[..., Any]:
 
         def _traced() -> Any:
             # Inside the measured call, so the span leaves out the garbage collection that pytest-codspeed runs before it.
-            with tracer.start_as_current_span(span_name):
+            with measure(span_name):
                 return _()
 
         return benchmark(_traced)
