@@ -17,9 +17,13 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.trace import StatusCode
 
 try:
-    from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter as InMemoryLogExporter
+    from opentelemetry.sdk.logs.export import (  # ty: ignore[unresolved-import]
+        InMemoryLogRecordExporter as InMemoryLogExporter,
+    )
 except ImportError:
-    from opentelemetry.sdk._logs.export import InMemoryLogExporter  # type: ignore[no-redef]  # noqa: PLC2701
+    from opentelemetry.sdk._logs.export import (
+        InMemoryLogExporter,  # type: ignore[no-redef]  # noqa: PLC2701  # ty: ignore[unresolved-import]
+    )
 
 from infrahub_testcontainers import otel
 from infrahub_testcontainers.measurements import DATABASE_SIZE, NODE_QUERY_TIME

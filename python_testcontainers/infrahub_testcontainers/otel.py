@@ -182,13 +182,13 @@ def _existing_sdk_tracer_provider() -> bool:
 def _log_classes() -> tuple[Any, Any, Any]:
     """The log provider, processor and handler classes, which moved in version 1.46 of the SDK."""
     try:
-        from opentelemetry.sdk.logs import LoggerProvider
-        from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
+        from opentelemetry.sdk.logs import LoggerProvider  # ty: ignore[unresolved-import]
+        from opentelemetry.sdk.logs.export import BatchLogRecordProcessor  # ty: ignore[unresolved-import]
     except ImportError:
         from opentelemetry.sdk._logs import LoggerProvider
         from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
     try:
-        from opentelemetry.sdk._logs import LoggingHandler
+        from opentelemetry.sdk._logs import LoggingHandler  # ty: ignore[unresolved-import]
     except ImportError:
         from opentelemetry.instrumentation.logging.handler import LoggingHandler
     return LoggerProvider, BatchLogRecordProcessor, LoggingHandler

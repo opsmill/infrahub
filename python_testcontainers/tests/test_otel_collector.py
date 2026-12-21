@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 import yaml
@@ -88,7 +88,7 @@ def test_the_compose_directory_has_the_override_only_with_a_collector(
         directory=with_collector,
         version="1.0.0",
         deployment_type=deployment_type,
-        otel_collector=FakeCollector(),  # type: ignore[arg-type]
+        otel_collector=cast("OtelCollector", FakeCollector()),
     )
     override = yaml.safe_load((with_collector / OVERRIDE_FILE).read_text())
     assert override["networks"]["collector"]["name"] == "otel-network-42"
