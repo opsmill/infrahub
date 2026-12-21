@@ -110,6 +110,7 @@ Some mutations need explicit status checks beyond the middleware for richer erro
 | `graphql/mutations/branch.py` | `BranchCreate` | `check_branch_creation`, before the workflow is submitted |
 | `graphql/mutations/branch.py` | `BranchDelete` | Rejects deleting a `MERGE_FAILED` branch until recovery, enforced against the branch's durable status in the database so it holds regardless of which branch the request targets and even after the volatile write-protection cache key has been dropped; also rejects deleting the branch currently being merged, and a branch whose staged schema change has an apply that runs or that stopped, because the deletion would delete the record its recovery reads |
 | `graphql/mutations/proposed_change.py` | `ProposedChangeCreate` | Rejects `MERGED` source branch |
+| `graphql/mutations/proposed_change.py` | `CoreProposedChangeRunCheck` | Rejects a proposed change whose source branch is `MERGE_FAILED`, enforced against the branch's durable status in the database so it holds regardless of which branch the request targets |
 | `graphql/mutations/schema_change.py` | `SchemaChangeStagedImpactCalculate`, `SchemaChangeStagedApply`, `SchemaChangeStagedDiscard` | Reject a branch whose staged schema change has an apply that runs or that stopped; this is not a branch status ([Applying a Staged Schema Change](schema-change-apply.md#refusals-while-an-apply-runs-or-after-it-stopped)). The middleware refuses the branch statuses that block writes; the apply task calls `BranchStatusChecker.check` under its locks |
 
 ### 3. REST API Endpoints
