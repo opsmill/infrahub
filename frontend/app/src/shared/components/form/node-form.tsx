@@ -5,6 +5,7 @@ import { UNCHANGED_BULK_METADATA } from "@/shared/components/form/constants";
 import DynamicForm, {
   type DynamicFormMetadata,
   type DynamicFormSubmitContext,
+  type FormMetadataConfig,
 } from "@/shared/components/form/dynamic-form";
 import type { MetadataDisabledReasonOf } from "@/shared/components/form/metadata-disabled-reason";
 import { NodeFormHeader } from "@/shared/components/form/node-form-header";
@@ -130,6 +131,16 @@ export const NodeForm = ({
     isProfileOrTemplateOwnAttribute({ schema, fieldName: field.name })
   );
 
+  const metadata =
+    objectMetadata &&
+    formMetadata({
+      isBulkUpdate: !!isBulkUpdate,
+      fields,
+      objectLineage: currentObjectLineage,
+      targetLineage: currentTargetLineage,
+      hasTarget: !!targetMetadata,
+    });
+
   async function onSubmitCreate(
     submittedValues: Record<string, FormFieldValue>,
     { initialValues, objectMetadata, targetMetadata }: DynamicFormSubmitContext
@@ -175,20 +186,7 @@ export const NodeForm = ({
 
   return (
     <DynamicForm
-      metadata={
-        objectMetadata && !isBulkUpdate
-          ? startingMetadata({
-              objectLineage: currentObjectLineage,
-              targetLineage: currentTargetLineage,
-              hasTarget: !!targetMetadata,
-            })
-          : undefined
-      }
-      bulkMetadata={
-        objectMetadata && isBulkUpdate
-          ? unchangedBulkMetadata({ fields, hasTarget: !!targetMetadata })
-          : undefined
-      }
+      metadata={metadata}
       header={
         objectMetadata && {
           fields: ownFields,
@@ -255,6 +253,31 @@ function getTargetMetadata({ schema, objectSchema }: GetTargetMetadataParams): F
     label: `${objectSchema?.label ?? schema.name} metadata`,
     ownership: null,
     metadataChoices: GIVEN_METADATA_CHOICES,
+  };
+}
+
+interface FormMetadataParams {
+  isBulkUpdate: boolean;
+  fields: Array<DynamicFieldProps>;
+  objectLineage: DataLineage | null | undefined;
+  targetLineage: TargetLineage | null | undefined;
+  hasTarget: boolean;
+}
+
+function formMetadata({
+  isBulkUpdate,
+  fields,
+  objectLineage,
+  targetLineage,
+  hasTarget,
+}: FormMetadataParams): FormMetadataConfig {
+  if (isBulkUpdate) {
+    return { mode: "bulk", initialValues: unchangedBulkMetadata({ fields, hasTarget }) };
+  }
+
+  return {
+    mode: "single",
+    initialValues: startingMetadata({ objectLineage, targetLineage, hasTarget }),
   };
 }
 

@@ -63,14 +63,17 @@ export interface DynamicFormMetadata {
   startingTargetMetadata?: FormMetadataValue;
 }
 
+export type FormMetadataConfig =
+  | { mode: "single"; initialValues: DynamicFormMetadata }
+  | { mode: "bulk"; initialValues: FormBulkMetadata };
+
 export interface DynamicFormHeader {
   content: React.ReactNode;
   fields?: Array<DynamicFieldProps>;
 }
 
 export interface DynamicFormProps extends Omit<FormProps, "onSubmit"> {
-  metadata?: DynamicFormMetadata;
-  bulkMetadata?: FormBulkMetadata;
+  metadata?: FormMetadataConfig;
   metadataDisabledReason?: MetadataDisabledReasonOf;
   header?: DynamicFormHeader;
   fields: Array<DynamicFieldProps>;
@@ -88,7 +91,6 @@ const DynamicForm = ({
   onCancel,
   submitLabel,
   metadata,
-  bulkMetadata,
   metadataDisabledReason,
   header,
   footer,
@@ -101,11 +103,7 @@ const DynamicForm = ({
     {}
   );
   const formDefaultValues: FieldValues = {
-    ...(metadata && { [OBJECT_METADATA_FIELD]: metadata.startingObjectMetadata }),
-    ...(metadata?.startingTargetMetadata && {
-      [TARGET_METADATA_FIELD]: metadata.startingTargetMetadata,
-    }),
-    ...(bulkMetadata && { [BULK_METADATA_FIELD]: bulkMetadata }),
+    ...(metadata && metadataDefaultValues(metadata)),
     ...fieldDefaultValues,
   };
 
@@ -113,7 +111,7 @@ const DynamicForm = ({
     <Form
       ref={ref}
       {...props}
-      className={classNames((metadata || bulkMetadata) && "space-y-8", props.className)}
+      className={classNames(metadata && "space-y-8", props.className)}
       onCancel={onCancel}
       defaultValues={formDefaultValues}
       onSubmit={(values, { initialValues }) => {
@@ -156,7 +154,7 @@ const DynamicForm = ({
             <DynamicFormField
               key={`${field.type}_${field.name}`}
               field={field}
-              isBulkMetadata={!!bulkMetadata}
+              isBulkMetadata={metadata?.mode === "bulk"}
             />
           ))}
         </MetadataDisabledReasonProvider>
@@ -176,6 +174,20 @@ const DynamicForm = ({
     </Form>
   );
 };
+
+function metadataDefaultValues(metadata: FormMetadataConfig): FieldValues {
+  switch (metadata.mode) {
+    case "single": {
+      const { startingObjectMetadata, startingTargetMetadata } = metadata.initialValues;
+      return {
+        [OBJECT_METADATA_FIELD]: startingObjectMetadata,
+        ...(startingTargetMetadata && { [TARGET_METADATA_FIELD]: startingTargetMetadata }),
+      };
+    }
+    case "bulk":
+      return { [BULK_METADATA_FIELD]: metadata.initialValues };
+  }
+}
 
 interface DynamicFormFieldProps {
   field: DynamicFieldProps;
