@@ -83,14 +83,10 @@ jobs:
         with:
           submodules: true
       - name: Run prek hooks
-<<<<<<< HEAD
-        uses: j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3 # v3.1.1
+        uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
         with:
           # Keep in sync with the prek version locked in uv.lock
           prek-version: "0.4.1"
-=======
-        uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
->>>>>>> origin/stable
         env:
           SHELLCHECK_OPTS: --exclude=SC2086 --exclude=SC2046 --exclude=SC2004 --exclude=SC2129
       - name: Set up Python
@@ -523,13 +519,8 @@ jobs:
             uv run invoke backend.test-unit --no-coverage
           fi
       - name: Upload backend unit coverage
-<<<<<<< HEAD
         if: ${{ !cancelled() && env.MEASURE_COVERAGE == 'true' && steps.backend_unit_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
-=======
-        if: ${{ !cancelled() && steps.backend_unit_tests.outcome != 'skipped' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
->>>>>>> origin/stable
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
