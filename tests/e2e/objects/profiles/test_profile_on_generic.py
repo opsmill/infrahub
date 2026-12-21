@@ -117,7 +117,11 @@ class TestProfileOnGeneric:
         await expect(admin_page.get_by_text("Profile Priority2000")).to_be_visible()
         await expect(admin_page.get_by_text("MTU256")).to_be_visible()
         await expect(
-            admin_page.locator("div").filter(has_text=re.compile(r"^Enabled$")).locator("svg").first
+            admin_page.get_by_role("term")
+            .filter(has_text=re.compile(r"^Enabled$"))
+            .locator("xpath=following-sibling::dd[1]")
+            .locator("svg")
+            .first
         ).to_be_visible()
         await expect(admin_page.get_by_text("Provisioning", exact=True)).to_be_visible()
 

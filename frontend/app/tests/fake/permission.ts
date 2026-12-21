@@ -1,4 +1,4 @@
-import type { Permission } from "@/entities/permission/domain/model/permission";
+import type { NodePermissionData, Permission } from "@/entities/permission/domain/model/permission";
 
 export type GeneratePermissionOptions = {
   view?: boolean;
@@ -17,3 +17,12 @@ export const generatePermission = (options: GeneratePermissionOptions = {}): Per
     delete: canDelete ? { isAllowed: true } : { isAllowed: false, message: "Delete not allowed" },
   };
 };
+
+export const generateNodePermissionData = (
+  overrides: Partial<NodePermissionData> = {}
+): NodePermissionData => ({
+  update: "ALLOW",
+  delete: "ALLOW",
+  fields: [],
+  ...overrides,
+});

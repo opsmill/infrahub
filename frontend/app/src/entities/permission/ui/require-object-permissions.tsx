@@ -7,22 +7,31 @@ import { useGetObjectPermissions } from "@/entities/permission/ui/queries/get-ob
 
 export interface RequireObjectPermissionsProps {
   objectKind: string;
+  objectId?: string;
   loadingClassName?: string;
   children?: React.ReactNode | ((params: { permission: Permission }) => React.ReactNode);
 }
 
 export function RequireObjectPermissions({
   objectKind,
+  objectId,
   children,
   loadingClassName,
 }: RequireObjectPermissionsProps) {
-  const { isPending, error, data: permission } = useGetObjectPermissions(objectKind);
+  const {
+    isPending,
+    error,
+    data: permission,
+  } = useGetObjectPermissions({
+    objectKind,
+    objectId,
+  });
 
   if (isPending) {
     return <LoadingIndicator className={loadingClassName} />;
   }
 
-  if (error) {
+  if (error && !permission) {
     return <ErrorScreen message={error.message} />;
   }
 

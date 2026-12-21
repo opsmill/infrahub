@@ -62,7 +62,7 @@ export const Component = () => {
   }
 
   return (
-    <RequireObjectPermissions objectKind={schema.kind!}>
+    <RequireObjectPermissions objectKind={schema.kind!} objectId={objectId}>
       {({ permission }) => (
         <IpamDetailsContent objectSchema={schema} objectId={objectId} permission={permission} />
       )}
