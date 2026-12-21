@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import Any
 
 import pytest
@@ -241,6 +242,67 @@ async def test_sort_results_by_time(neo4j_factory: Any) -> None:
 
     results = sort_results_by_time(results=[qr3, qr2, qr1], rel_label="r")
     assert list(results) == [qr3, qr1, qr2]
+
+
+@dataclass(frozen=True)
+class RelationshipScoreCase:
+    name: str
+    first_id: int
+    """The hydrator of the session keeps the entities it built by ID, so each case uses IDs of its own."""
+    relationships: list[dict[str, Any]]
+    branch_score: int
+    time_score: int
+    has_deleted_rels: bool
+
+
+RELATIONSHIP_SCORE_CASES = [
+    RelationshipScoreCase(
+        name="active_and_deleted_on_two_branches",
+        first_id=9100,
+        relationships=[
+            {
+                "branch": "main",
+                "branch_level": 1,
+                "from": "2026-01-01T00:00:00Z",
+                "to": "2026-01-02T00:00:00Z",
+                "status": "active",
+            },
+            {"branch": "branch1", "branch_level": 2, "from": "2026-01-02T00:00:00Z", "to": None, "status": "deleted"},
+            {"name": "no-branch-properties"},
+        ],
+        branch_score=3,
+        time_score=3,
+        has_deleted_rels=True,
+    ),
+    RelationshipScoreCase(
+        name="active_on_the_default_branch",
+        first_id=9200,
+        relationships=[
+            {"branch": "main", "branch_level": 1, "from": "2026-01-01T00:00:00Z", "to": None, "status": "active"},
+        ],
+        branch_score=1,
+        time_score=2,
+        has_deleted_rels=False,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", RELATIONSHIP_SCORE_CASES, ids=lambda case: case.name)
+def test_query_result_scores_its_relationships(neo4j_factory: Any, case: RelationshipScoreCase) -> None:
+    node = neo4j_factory.hydrate_node(case.first_id, {"Node"}, {"uuid": "n1"}, str(case.first_id))
+    relationships = [
+        neo4j_factory.hydrate_relationship(case.first_id + 1 + index, case.first_id, 222, "HAS_ATTRIBUTE", properties)
+        for index, properties in enumerate(case.relationships)
+    ]
+    labels = ["n", *(f"r{index}" for index in range(len(relationships)))]
+
+    result = QueryResult(data=[node, *relationships], labels=cleanup_return_labels(labels))
+
+    assert (result.branch_score, result.time_score, result.has_deleted_rels) == (
+        case.branch_score,
+        case.time_score,
+        case.has_deleted_rels,
+    )
 
 
 def test_query_node() -> None:

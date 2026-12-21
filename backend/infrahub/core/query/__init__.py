@@ -202,48 +202,24 @@ class QueryResult:
         self.permission_score = PermissionLevel.DEFAULT
         self.has_deleted_rels: bool = False
 
-        self.calculate_branch_score()
-        self.calculate_time_score()
-        self.check_rels_status()
+        self._score_relationships()
 
-    def calculate_branch_score(self) -> None:
-        """The branch score is a simple way to order and classify multiple responses for the same branch.
+    def _score_relationships(self) -> None:
+        """Score the relationships of the row, which rank the rows that describe the same element.
 
-        If the branch name is not the default branch it will get a higher score.
+        The branch score adds up the branch levels, so a row from a deeper branch ranks higher. The time score adds 2
+        for each relationship on a branch that has no end time and 1 for one that has, so a current row ranks higher.
         """
-        self.branch_score = 0
-
         for rel in self.get_rels():
             branch_level = rel.get("branch_level", None)
+            if branch_level:
+                self.branch_score += branch_level
 
-            if not branch_level:
-                continue
+            if rel.get("branch", None):
+                self.time_score += 1 if rel.get("to", None) else 2
 
-            self.branch_score += branch_level
-
-    def calculate_time_score(self) -> None:
-        """The time score look into the to and from time all relationships if the 'to' field is not defined."""
-        self.time_score = 0
-
-        for rel in self.get_rels():
-            branch_name = rel.get("branch", None)
-
-            if not branch_name:
-                continue
-
-            to_time = rel.get("to", None)
-
-            if to_time:
-                self.time_score += 1
-            else:
-                self.time_score += 2
-
-    def check_rels_status(self) -> None:
-        """Check if some relationships have the status deleted and update the flag `has_deleted_rels`."""
-        for rel in self.get_rels():
             if rel.get("status", None) == "deleted":
                 self.has_deleted_rels = True
-                return
 
     def _get(self, label: str) -> Neo4jNode | Neo4jRelationship | list[Neo4jNode]:
         if label not in self.labels:
