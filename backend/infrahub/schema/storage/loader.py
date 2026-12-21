@@ -1,16 +1,19 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
-from infrahub.tasks.registry import refresh_branches
+from infrahub import lock
 
 if TYPE_CHECKING:
     from infrahub.core.registry import Registry
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.protocols import StoredSchemaReader
-    from infrahub.database import InfrahubDatabase
 
     from .branches import RegistrySchemaBranches
+
+
+class BranchRefresher(Protocol):
+    async def refresh(self) -> None: ...
 
 
 class StoredSchemaLoader:
@@ -22,21 +25,22 @@ class StoredSchemaLoader:
 
     def __init__(
         self,
-        db: InfrahubDatabase,
         registry: Registry,
+        refresher: BranchRefresher,
         schema_reader: StoredSchemaReader,
         schema_branches: RegistrySchemaBranches,
     ) -> None:
-        self._db = db
         self._registry = registry
+        self._refresher = refresher
         self._schema_reader = schema_reader
         self._schema_branches = schema_branches
 
     async def load(self) -> dict[str, SchemaBranch]:
         """Return the stored schema of the default branch, then of each branch that owns its schema, by branch name."""
-        await refresh_branches(db=self._db)
-        for name in self._registry.get_altered_schema_branches():
-            await self._load_if_outdated(name=name)
+        await self._refresher.refresh()
+        async with lock.registry.local_schema_lock():
+            for name in self._registry.get_altered_schema_branches():
+                await self._load_if_outdated(name=name)
         return self._schema_branches.in_scope()
 
     async def _load_if_outdated(self, name: str) -> None:
@@ -44,4 +48,8 @@ class StoredSchemaLoader:
         branch = self._registry.branch[name]
         if self._registry.schema.get_schema_branch(name=name).get_hash() == branch.active_schema_hash.main:
             return
-        self._registry.schema.set_schema_branch(name=name, schema=await self._schema_reader.load_schema(branch=branch))
+        schema = await self._schema_reader.load_schema(branch=branch)
+        # Writers cache a branch only after saving it, so a copy cached while the schema loaded is kept.
+        if self._registry.branch.get(name) is not branch:
+            return
+        self._registry.schema.set_schema_branch(name=name, schema=schema)

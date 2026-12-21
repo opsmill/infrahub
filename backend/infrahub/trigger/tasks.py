@@ -13,6 +13,7 @@ from infrahub.core.template_fingerprint.repository import TemplateFingerprintRep
 from infrahub.profiles.gather import gather_trigger_profile_refresh
 from infrahub.schema.storage.branches import RegistrySchemaBranches
 from infrahub.schema.storage.loader import StoredSchemaLoader
+from infrahub.schema.storage.refresher import RegistryBranchRefresher
 from infrahub.trigger.catalogue import builtin_triggers
 from infrahub.webhook.gather import gather_trigger_webhook
 from infrahub.workers.dependencies import get_database
@@ -30,8 +31,8 @@ async def trigger_configure_all() -> None:
     database = await get_database()
     async with database.start_session() as db:
         schema_loader = StoredSchemaLoader(
-            db=db,
             registry=registry,
+            refresher=RegistryBranchRefresher(db=db),
             schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema),
             schema_branches=RegistrySchemaBranches(registry=registry),
         )

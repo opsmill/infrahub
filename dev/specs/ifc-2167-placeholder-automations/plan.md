@@ -100,6 +100,7 @@ backend/infrahub/
 │   ├── automation_store.py                 # NEW: PrefectAutomationStore: read and configure the task manager automations
 │   └── tasks.py                            # trigger_configure_all: builds TriggerConfigurator
 ├── schema/storage/branches.py              # NEW: RegistrySchemaBranches: the schema branches in scope, from the registry
+├── schema/storage/refresher.py             # NEW: RegistryBranchRefresher: bring the branches of the registry up to the database
 ├── schema/storage/loader.py                # NEW: StoredSchemaLoader: load the stored schemas, return the schema branches in scope
 ├── core/template_fingerprint/seeder.py     # NEW: TemplateFingerprintSeeder: first-start seed
 ├── services/adapters/workflow/task_manager_setup.py # NEW: PrefectTaskManagerSetup: task manager and identifier setup
