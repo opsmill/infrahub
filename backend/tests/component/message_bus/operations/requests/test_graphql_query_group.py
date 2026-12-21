@@ -50,6 +50,15 @@ async def test_graphql_group_update(
 
         with patch("infrahub.groups.tasks.add_tags"):
             # add_branch_tag requires a prefect client, ie it does not work with WorkflowLocal
+            relationship_input = {
+                "data": {"relationship_input": {"inputFields": [{"name": "members", "type": {"kind": "LIST"}}]}}
+            }
+            httpx_mock.add_response(
+                method="POST",
+                json=relationship_input,
+                match_headers={"X-Infrahub-Tracker": "query-relationship-input"},
+            )
+
             response1 = {
                 "data": {
                     "CoreGraphQLQueryGroupUpsert": {
