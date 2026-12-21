@@ -430,7 +430,8 @@ the row of that branch, and a peer that another branch added shows in it too.
   branch keeps the source, and the diff shows it. The merge does not copy this edge, so the default branch reads the
   list without the deleted source (`test_source_of_an_attribute_added_on_a_branch_and_then_deleted_is_not_merged`).
 - The diff shows a holder that lost only its `HAS_OWNER_SOURCE` mark as an update with the same list at both ends.
-  It cannot show that the origin of the owners changed from `TEMPLATE` to `SELF`.
+  It cannot show that the origin of the owners changed from `TEMPLATE` to `SELF`. The changelog of a merge and of a
+  rebase keeps this update for the list of a node or of a relationship (`DiffChangelogCollector`), as the write does.
   `DiffCombiner` compares only the owner IDs when it combines two diffs of one branch. So when the mark alone
   changes between the start of the first diff and the end of the second diff, and the owner IDs end the same, the
   combined diff shows no change, while a full diff of the same time range shows an update. The merge copies the

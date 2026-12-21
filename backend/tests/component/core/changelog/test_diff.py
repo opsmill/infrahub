@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import Literal
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -7,8 +8,12 @@ import ujson
 
 from infrahub.core.branch import Branch
 from infrahub.core.changelog.builder import build_diff_changelog_collector
-from infrahub.core.changelog.models import RelationshipCardinalityManyChangelog, RelationshipCardinalityOneChangelog
-from infrahub.core.constants import DiffAction, RelationshipCardinality
+from infrahub.core.changelog.models import (
+    NodeChangelog,
+    RelationshipCardinalityManyChangelog,
+    RelationshipCardinalityOneChangelog,
+)
+from infrahub.core.constants import DiffAction, InfrahubKind, RelationshipCardinality
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.data_check_synchronizer import DiffDataCheckSynchronizer
@@ -18,20 +23,25 @@ from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
-from infrahub.core.ownership.models import HolderKey, HolderVertex, StoredOwnerState
+from infrahub.core.node.create import create_node
+from infrahub.core.ownership.models import NODE_HOLDER, HolderKey, HolderVertex, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.writer import OwnershipWriter
+from infrahub.core.registry import registry
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import get_component_registry
 from tests.component.core.diff.get_one_node import get_one_diff_node
+from tests.constants import TestKind
 from tests.helpers.diff_factories import (
     EnrichedNodeFactory,
     EnrichedRelationshipElementFactory,
     EnrichedRelationshipGroupFactory,
     EnrichedRootFactory,
 )
+from tests.helpers.ownership import OWNERS_FIELD, add_node, set_owners
+from tests.helpers.schema import DEVICE_SCHEMA, load_schema
 
 
 async def test_events_from_diff(
@@ -280,6 +290,131 @@ async def test_direct_write_and_merge_record_the_same_attribute_owner_change(
     assert merge_changes == (
         {"owner": (None, first_account.id)} if owner_count == 1 else {"owners": (None, ujson.dumps(sorted(owner_ids)))}
     )
+
+
+@dataclass
+class TemplateMarkTestCase:
+    name: str
+    holder: HolderKey
+    field_name: str
+    """The name of the owner list in the changelog."""
+
+
+TEMPLATE_MARK_TEST_CASES = [
+    TemplateMarkTestCase(name="node", holder=NODE_HOLDER, field_name=OWNERS_FIELD),
+    TemplateMarkTestCase(
+        name="relationship",
+        holder=HolderKey(
+            vertex=HolderVertex.FIELD_SET, identifier="interfaceholder__interfaces", direction="bidirectional"
+        ),
+        field_name="interfaces__owners",
+    ),
+]
+
+
+async def _device_with_a_template_copy(db: InfrahubDatabase, branch: Branch, holder: HolderKey, group: Node) -> Node:
+    """Create a device whose object template copies the group to the holder."""
+    await load_schema(db=db, schema=DEVICE_SCHEMA, branch_name=branch.name)
+    template = await add_node(
+        db=db,
+        kind=f"Template{TestKind.DEVICE}",
+        template_name="leaf-template",
+        manufacturer="Acme",
+        weight=1,
+        airflow="Passive",
+    )
+    await set_owners(db=db, branch=branch, node_id=template.id, owner_ids=(group.id,), holder=holder.given())
+    return await create_node(
+        data={"name": "leaf-1", "object_template": {"id": template.id}},
+        db=db,
+        branch=branch,
+        schema=registry.schema.get_node_schema(name=TestKind.DEVICE, branch=branch),
+    )
+
+
+async def _set_the_copied_owners(db: InfrahubDatabase, branch: Branch, device: Node, holder: HolderKey) -> Node:
+    """Set on the branch the owners that the template copied, which clears the template mark, and return the node."""
+    node = await NodeManager.get_one(db=db, id=device.id, branch=branch, raise_on_error=True)
+    await node.save(db=db)
+    stored = await OwnershipRepository(db=db, branch=branch, at=None).read(node_ids=[device.id])
+    state = stored[device.id].get(holder)
+    assert state.template_id
+    writer = OwnershipWriter(repository=OwnershipRepository(db=db, branch=branch, at=None))
+    await writer.apply(
+        node=node, holder=holder, state=StoredOwnerState(owner_ids=state.owner_ids), at=Timestamp(), user_id="user"
+    )
+    return node
+
+
+def _owner_list_changes(changelogs: list[NodeChangelog], field_name: str) -> list[tuple[str | None, str | None]]:
+    """Return the previous and the new value of the owner list in each changelog that records it."""
+    return [
+        (changelog.attributes[field_name].value_previous, changelog.attributes[field_name].value)
+        for changelog in changelogs
+        if field_name in changelog.attributes
+    ]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in TEMPLATE_MARK_TEST_CASES])
+async def test_direct_write_and_merge_record_the_same_change_of_a_template_mark(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    test_case: TemplateMarkTestCase,
+) -> None:
+    group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="dc-template")
+    device = await _device_with_a_template_copy(db=db, branch=default_branch, holder=test_case.holder, group=group)
+    branch = await create_branch(db=db, branch_name="branch_template_mark")
+    written = await _set_the_copied_owners(db=db, branch=branch, device=device, holder=test_case.holder)
+    component_registry = get_component_registry()
+    diff_coordinator = await component_registry.get_component(DiffCoordinator, db=db, branch=branch)
+    await diff_coordinator.update_branch_diff(base_branch=default_branch, diff_branch=branch)
+    diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=branch)
+    diff = await diff_repository.get_one(diff_branch_name=branch.name)
+    at = Timestamp()
+    diff_merger = await component_registry.get_component(DiffMerger, db=db, branch=branch)
+    await diff_merger.merge_graph(at=at)
+
+    changelogs = await build_diff_changelog_collector(
+        diff=diff, db=db, branch=default_branch, merge_at=at
+    ).collect_changelogs()
+
+    same_owners = (f'["{group.id}"]', f'["{group.id}"]')
+    assert _owner_list_changes(changelogs=[written.node_changelog], field_name=test_case.field_name) == [same_owners]
+    assert _owner_list_changes(
+        changelogs=[changelog for _, changelog in changelogs if changelog.node_id == device.id],
+        field_name=test_case.field_name,
+    ) == [same_owners]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in TEMPLATE_MARK_TEST_CASES])
+async def test_rebase_changelog_records_a_template_mark_that_the_default_branch_clears(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    test_case: TemplateMarkTestCase,
+) -> None:
+    group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="dc-template")
+    device = await _device_with_a_template_copy(db=db, branch=default_branch, holder=test_case.holder, group=group)
+    branch = await create_branch(db=db, branch_name="branch_template_mark")
+    await _set_the_copied_owners(db=db, branch=default_branch, device=device, holder=test_case.holder)
+    diff_coordinator = await get_component_registry().get_component(DiffCoordinator, db=db, branch=branch)
+    default_branch_diff = await diff_coordinator.calculate_arbitrary_timeframe_diff(
+        base_branch=default_branch,
+        diff_branch=default_branch,
+        from_time=Timestamp(branch.get_branched_from()),
+        to_time=Timestamp(),
+        node_kinds=[TestKind.DEVICE],
+    )
+
+    changelogs = await build_diff_changelog_collector(
+        diff=default_branch_diff, db=db, branch=branch
+    ).collect_changelogs()
+
+    assert _owner_list_changes(
+        changelogs=[changelog for _, changelog in changelogs if changelog.node_id == device.id],
+        field_name=test_case.field_name,
+    ) == [(f'["{group.id}"]', f'["{group.id}"]')]
 
 
 class TestConflict:

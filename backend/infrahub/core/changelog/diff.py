@@ -168,13 +168,15 @@ class DiffChangelogCollector:
             if is_list_property(property_type=owner_list.property_type) and self._is_owner_list_change(
                 node=node, field_name=attribute.name, owner_list=owner_list
             ):
+                # The diff gives the same list at both ends when a branch only clears the template mark.
                 node.add_attribute(
                     attribute=AttributeChangelog(
                         name=attribute.name,
                         kind=OWNERS_CHANGELOG_KIND,
                         value=owner_list.new_value,
                         value_previous=owner_list.previous_value,
-                    )
+                    ),
+                    keep_unchanged=True,
                 )
 
     def _is_owner_list_change(self, node: NodeChangelog, field_name: str, owner_list: EnrichedDiffProperty) -> bool:
