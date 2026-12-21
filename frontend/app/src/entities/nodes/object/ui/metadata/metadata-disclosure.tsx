@@ -4,26 +4,21 @@ import {
   DisclosurePanel as AriaDisclosurePanel,
 } from "react-aria-components";
 
+import { Separator } from "@/shared/components/aria/separator";
 import { FormFieldLabelEndProvider } from "@/shared/components/form/form-field-label-end";
-import type { FormMetadataValue, MetadataChoices } from "@/shared/components/form/type";
 import { classNames } from "@/shared/utils/common";
 
-import type { Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
 import {
   MetadataChip,
   MetadataDescription,
 } from "@/entities/nodes/object/ui/metadata/metadata-chip";
 import { MetadataFields } from "@/entities/nodes/object/ui/metadata/metadata-fields";
-import type { MetadataChanges } from "@/entities/nodes/object/ui/metadata/use-metadata";
+import type { MetadataGroup } from "@/entities/nodes/object/ui/metadata/metadata-group";
 
 interface MetadataDisclosureProps {
   testId: string;
   label: string;
-  metadata: FormMetadataValue | undefined;
-  onMetadataChange: (metadata: FormMetadataValue) => void;
-  changes: MetadataChanges;
-  ownership: Ownership | null;
-  metadataChoices: MetadataChoices;
+  groups: Array<MetadataGroup>;
   disabledReason?: string;
   children: React.ReactNode;
 }
@@ -31,17 +26,16 @@ interface MetadataDisclosureProps {
 export function MetadataDisclosure({
   testId,
   label,
-  metadata,
-  onMetadataChange,
-  changes,
-  ownership,
-  metadataChoices,
+  groups,
   disabledReason,
   children,
 }: MetadataDisclosureProps) {
   const descriptionId = React.useId();
   const [isExpanded, setIsExpanded] = React.useState(false);
   const [hasExpanded, setHasExpanded] = React.useState(false);
+  const editedGroups = groups.flatMap((group) =>
+    group.metadata ? [{ ...group, metadata: group.metadata }] : []
+  );
 
   const onExpandedChange = (nextIsExpanded: boolean) => {
     if (disabledReason) return;
@@ -65,10 +59,7 @@ export function MetadataDisclosure({
             <MetadataChip
               testId={testId}
               descriptionId={descriptionId}
-              metadata={metadata}
-              ownership={ownership}
-              ownerChoices={metadataChoices.owners}
-              changes={changes}
+              groups={groups}
               disabledReason={disabledReason}
             />
           }
@@ -78,21 +69,26 @@ export function MetadataDisclosure({
         <MetadataDescription
           id={descriptionId}
           label={label}
-          metadata={metadata}
-          ownership={ownership}
-          ownerChoices={metadataChoices.owners}
-          changes={changes}
+          groups={groups}
           disabledReason={disabledReason}
         />
         <AriaDisclosurePanel className="disclosure-panel-motion -mx-2 -mb-1 px-2 pb-1">
-          {hasExpanded && metadata && (
+          {hasExpanded && editedGroups.length > 0 && (
             <div className="mt-2 border-border border-t pt-1.5">
-              <MetadataFields
-                variant="row"
-                value={metadata}
-                onChange={onMetadataChange}
-                metadataChoices={metadataChoices}
-              />
+              {editedGroups.map(
+                ({ id, labelPrefix, metadata, onMetadataChange, metadataChoices }, index) => (
+                  <React.Fragment key={id}>
+                    {index > 0 && <Separator className="my-1.5 bg-border" />}
+                    <MetadataFields
+                      variant="row"
+                      value={metadata}
+                      onChange={onMetadataChange}
+                      metadataChoices={metadataChoices}
+                      labelPrefix={labelPrefix}
+                    />
+                  </React.Fragment>
+                )
+              )}
             </div>
           )}
         </AriaDisclosurePanel>

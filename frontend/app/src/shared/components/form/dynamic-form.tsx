@@ -30,7 +30,6 @@ import type {
   FormFieldValue,
   FormMetadataChange,
   FormMetadataValue,
-  MetadataChoices,
 } from "@/shared/components/form/type";
 import {
   Form,
@@ -55,7 +54,6 @@ export interface DynamicFormSubmitContext extends FormSubmitContext {
 export interface DynamicFormMetadata {
   startingObjectMetadata: FormMetadataValue;
   startingTargetMetadata?: FormMetadataValue;
-  fieldMetadataChoices: MetadataChoices;
 }
 
 export interface DynamicFormHeader {
@@ -142,11 +140,7 @@ const DynamicForm = ({
         <MetadataDisabledReasonProvider reasonOf={metadataDisabledReason}>
           {header?.content}
           {fields.map((field) => (
-            <DynamicFormField
-              key={`${field.type}_${field.name}`}
-              field={field}
-              fieldMetadataChoices={metadata?.fieldMetadataChoices}
-            />
+            <DynamicFormField key={`${field.type}_${field.name}`} field={field} />
           ))}
         </MetadataDisabledReasonProvider>
       </FormFieldLabelEndProvider>
@@ -166,14 +160,13 @@ const DynamicForm = ({
 
 interface DynamicFormFieldProps {
   field: DynamicFieldProps;
-  fieldMetadataChoices?: MetadataChoices;
 }
 
-function DynamicFormField({ field, fieldMetadataChoices }: DynamicFormFieldProps) {
+function DynamicFormField({ field }: DynamicFormFieldProps) {
   const disabledReason = useMetadataDisabledReason();
   const { metadataSettings, ...fieldProps } = field;
 
-  if (!fieldMetadataChoices || !metadataSettings || field.disabled) {
+  if (!metadataSettings || field.disabled) {
     return <DynamicField {...fieldProps} />;
   }
 
@@ -181,8 +174,7 @@ function DynamicFormField({ field, fieldMetadataChoices }: DynamicFormFieldProps
     <FieldMetadataSettings
       fieldName={field.name}
       fieldLabel={field.label ?? field.name}
-      ownership={metadataSettings.ownership}
-      metadataChoices={fieldMetadataChoices}
+      settings={metadataSettings}
       disabledReason={disabledReason}
     >
       <DynamicField {...fieldProps} />

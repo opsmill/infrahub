@@ -8,6 +8,7 @@ import type {
   AttributeValueFromPool,
   AttributeValueFromProfile,
   FormAttributeValue,
+  FormFieldMetadata,
   FormFieldValue,
   FormMetadataValue,
   FormRelationshipValue,
@@ -308,16 +309,18 @@ describe("getCreateObjectPayload", () => {
         },
         value: { from_pool: { id: "pool-id" } },
         metadata: {
-          owners: {
-            status: "has-owners",
+          own: {
             owners: {
-              nodes: [{ id: "group-1", display_label: "NetOps", __typename: "CoreAccountGroup" }],
+              status: "has-owners",
+              owners: {
+                nodes: [{ id: "group-1", display_label: "NetOps", __typename: "CoreAccountGroup" }],
+                deletedIds: [],
+              },
+            },
+            sources: {
+              nodes: [{ id: "repo-1", display_label: "CRM", __typename: "CoreRepository" }],
               deletedIds: [],
             },
-          },
-          sources: {
-            nodes: [{ id: "repo-1", display_label: "CRM", __typename: "CoreRepository" }],
-            deletedIds: [],
           },
         },
       },
@@ -347,14 +350,16 @@ describe("getCreateObjectPayload", () => {
         source: { type: "pool", label: "VLAN ids pool", id: "pool-id", kind: "CoreNumberPool" },
         value: { from_pool: { id: "pool-id" } },
         metadata: {
-          owners: {
-            status: "has-owners",
+          own: {
             owners: {
-              nodes: [{ id: "group-1", display_label: "NetOps", __typename: "CoreAccountGroup" }],
-              deletedIds: [],
+              status: "has-owners",
+              owners: {
+                nodes: [{ id: "group-1", display_label: "NetOps", __typename: "CoreAccountGroup" }],
+                deletedIds: [],
+              },
             },
+            sources: { nodes: [], deletedIds: [] },
           },
-          sources: { nodes: [], deletedIds: [] },
         },
       },
     };
@@ -1953,9 +1958,11 @@ describe("getUpdateObjectPayload - owners and sources", () => {
         attributes: [generateAttributeSchema({ name: "description", kind: "Text" })],
       }),
       initialValues: {
-        description: { source: { type: "user" }, value: "edge", metadata: METADATA },
+        description: { source: { type: "user" }, value: "edge", metadata: { own: METADATA } },
       },
-      submittedValues: { description: { source: { type: "user" }, value, metadata } },
+      submittedValues: {
+        description: { source: { type: "user" }, value, metadata: { own: metadata } },
+      },
     });
 
   it("sends nothing when neither the value nor the metadata changed", () => {
@@ -2035,12 +2042,14 @@ describe("getUpdateObjectPayload - owners and sources", () => {
     // WHEN
     const mutationData = getUpdateObjectPayload({
       objectSchema,
-      initialValues: { site: { source: { type: "user" }, value: peer, metadata: METADATA } },
+      initialValues: {
+        site: { source: { type: "user" }, value: peer, metadata: { own: METADATA } },
+      },
       submittedValues: {
         site: {
           source: { type: "user" },
           value: peer,
-          metadata: { ...METADATA, owners: { status: "not-set" } },
+          metadata: { own: { ...METADATA, owners: { status: "not-set" } } },
         },
       },
     });
@@ -2106,11 +2115,11 @@ describe("getPoolAllocationPayload", () => {
       },
     };
     const submittedValues: Record<string, FormFieldValue> = {
-      description: { source: { type: "user" }, value: "uplink", metadata },
+      description: { source: { type: "user" }, value: "uplink", metadata: { own: metadata } },
       site: {
         source: { type: "user" },
         value: { id: "site-1", display_label: "atl1", __typename: "LocationSite" },
-        metadata,
+        metadata: { own: metadata },
       },
     };
 
@@ -2190,7 +2199,7 @@ describe("getCreateObjectPayload - field metadata", () => {
     const description: FormAttributeValue = {
       source: { type: "user" },
       value: "edge",
-      metadata: OWNED,
+      metadata: { own: OWNED },
     };
 
     // WHEN
@@ -2211,7 +2220,7 @@ describe("getCreateObjectPayload - field metadata", () => {
     const description: FormAttributeValue = {
       source: { type: "user" },
       value: "edge",
-      metadata: INHERITED,
+      metadata: { own: INHERITED },
     };
 
     // WHEN
@@ -2226,7 +2235,7 @@ describe("getCreateObjectPayload - field metadata", () => {
     const description: FormAttributeValue = {
       source: { type: "user" },
       value: "edge",
-      metadata: { ...INHERITED, owners: { status: "no-owner" } },
+      metadata: { own: { ...INHERITED, owners: { status: "no-owner" } } },
     };
 
     // WHEN
@@ -2241,7 +2250,7 @@ describe("getCreateObjectPayload - field metadata", () => {
     const description: FormAttributeValue = {
       source: { type: "profile", id: "edge-profile", kind: "ProfileInfraDevice", label: "Edge" },
       value: "Edge router",
-      metadata: OWNED,
+      metadata: { own: OWNED },
     };
 
     // WHEN
@@ -2261,7 +2270,7 @@ describe("getCreateObjectPayload - field metadata", () => {
     const description: FormAttributeValue = {
       source: { type: "template", id: "edge-template", kind: "TemplateInfraDevice", label: "Edge" },
       value: "Edge router",
-      metadata: { ...INHERITED, owners: { status: "no-owner" } },
+      metadata: { own: { ...INHERITED, owners: { status: "no-owner" } } },
     };
 
     // WHEN
@@ -2276,7 +2285,7 @@ describe("getCreateObjectPayload - field metadata", () => {
     const primaryAddress: FormRelationshipValue = {
       source: { type: "user" },
       value: { id: "address-1", display_label: "10.0.0.1/32", __typename: "IpamIPAddress" },
-      metadata: { ...INHERITED, owners: { status: "no-owner" } },
+      metadata: { own: { ...INHERITED, owners: { status: "no-owner" } } },
     };
 
     // WHEN
@@ -2368,7 +2377,7 @@ describe("object metadata", () => {
       objectSchema: DESCRIPTION_SCHEMA,
       initialValues: undefined,
       submittedValues: {
-        description: { source: { type: "user" }, value: "uplink", metadata: OWNED },
+        description: { source: { type: "user" }, value: "uplink", metadata: { own: OWNED } },
       },
       objectMetadata: {
         initial: INHERITED,
@@ -2390,10 +2399,10 @@ describe("object metadata", () => {
     const mutationData = getUpdateObjectPayload({
       objectSchema: DESCRIPTION_SCHEMA,
       initialValues: {
-        description: { source: { type: "user" }, value: "uplink", metadata: INHERITED },
+        description: { source: { type: "user" }, value: "uplink", metadata: { own: INHERITED } },
       },
       submittedValues: {
-        description: { source: { type: "user" }, value: "uplink", metadata: OWNED },
+        description: { source: { type: "user" }, value: "uplink", metadata: { own: OWNED } },
       },
       objectMetadata: {
         initial: INHERITED,
@@ -2449,23 +2458,41 @@ describe("profile and template metadata", () => {
     sources: { nodes: [group("repo-1")], deletedIds: [] },
   };
 
+  const SECURED: FormMetadataValue = {
+    owners: { status: "has-owners", owners: { nodes: [group("group-security")], deletedIds: [] } },
+    sources: { nodes: [group("pool-1")], deletedIds: [] },
+  };
+
+  const SITE = { id: "site-1", display_label: "atl1", __typename: "LocationSite" };
+  const TAG = { id: "tag-1", display_label: "red", __typename: "BuiltinTag" };
+
   const PROFILE_SCHEMA = generateProfileSchema({
     attributes: [
       generateAttributeSchema({ name: "profile_name", kind: "Text" }),
       generateAttributeSchema({ name: "description", kind: "Text" }),
     ],
-    relationships: [],
+    relationships: [
+      generateRelationshipSchema({ name: "site", cardinality: "one" }),
+      generateRelationshipSchema({ name: "tags", cardinality: "many" }),
+    ],
   });
 
   const TEMPLATE_SCHEMA = generateTemplateSchema({
     attributes: [
       generateAttributeSchema({ name: "template_name", kind: "Text" }),
       generateAttributeSchema({ name: "description", kind: "Text" }),
+      generateAttributeSchema({ name: "vlan_id", kind: "Number" }),
     ],
-    relationships: [],
+    relationships: [
+      generateRelationshipSchema({ name: "primary_address", cardinality: "one" }),
+      generateRelationshipSchema({
+        name: "primary_address_from_resource_pool",
+        cardinality: "one",
+      }),
+    ],
   });
 
-  const description = (metadata: FormMetadataValue): FormAttributeValue => ({
+  const description = (metadata: FormFieldMetadata): FormAttributeValue => ({
     source: { type: "user" },
     value: "edge",
     metadata,
@@ -2478,7 +2505,7 @@ describe("profile and template metadata", () => {
       initialValues: undefined,
       submittedValues: {
         profile_name: { source: { type: "user" }, value: "edge-profile" },
-        description: description(OWNED),
+        description: description({ own: NOT_SET, target: OWNED }),
       },
       objectMetadata: { initial: NOT_SET, submitted: NO_OWNER },
       targetMetadata: { initial: NOT_SET, submitted: OWNED },
@@ -2498,12 +2525,206 @@ describe("profile and template metadata", () => {
     });
   });
 
+  it("creates a profile with a field's own owners and sources on the field, apart from the ones it gives to that field", () => {
+    // WHEN
+    const mutationData = getCreateObjectPayload({
+      objectSchema: PROFILE_SCHEMA,
+      initialValues: undefined,
+      submittedValues: { description: description({ own: SECURED, target: OWNED }) },
+      objectMetadata: { initial: NOT_SET, submitted: NOT_SET },
+      targetMetadata: { initial: NOT_SET, submitted: NOT_SET },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      description: {
+        value: "edge",
+        owners: [{ id: "group-security" }],
+        sources: [{ id: "pool-1" }],
+      },
+      node_metadata: {
+        target_field_owners: [{ field: "description", owners: [{ id: "group-netops" }] }],
+        target_field_sources: [{ field: "description", sources: [{ id: "repo-1" }] }],
+      },
+    });
+  });
+
+  it("creates a profile with only a field's own owners and sources without node metadata", () => {
+    // WHEN
+    const mutationData = getCreateObjectPayload({
+      objectSchema: PROFILE_SCHEMA,
+      initialValues: undefined,
+      submittedValues: { description: description({ own: SECURED, target: NOT_SET }) },
+      objectMetadata: { initial: NOT_SET, submitted: NOT_SET },
+      targetMetadata: { initial: NOT_SET, submitted: NOT_SET },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      description: {
+        value: "edge",
+        owners: [{ id: "group-security" }],
+        sources: [{ id: "pool-1" }],
+      },
+    });
+  });
+
+  it("creates a profile with no owner on a field, apart from no owner given to that field", () => {
+    // WHEN
+    const ownNoOwner = getCreateObjectPayload({
+      objectSchema: PROFILE_SCHEMA,
+      initialValues: undefined,
+      submittedValues: { description: description({ own: NO_OWNER, target: NOT_SET }) },
+    });
+    const targetNoOwner = getCreateObjectPayload({
+      objectSchema: PROFILE_SCHEMA,
+      initialValues: undefined,
+      submittedValues: { description: description({ own: NOT_SET, target: NO_OWNER }) },
+    });
+
+    // THEN
+    expect(ownNoOwner).toStrictEqual({ description: { value: "edge", owners: [] } });
+    expect(targetNoOwner).toStrictEqual({
+      description: { value: "edge" },
+      node_metadata: { target_field_owners: [{ field: "description", owners: [] }] },
+    });
+  });
+
+  it("creates a profile with a field's own owners and no value on the field", () => {
+    // WHEN
+    const mutationData = getCreateObjectPayload({
+      objectSchema: PROFILE_SCHEMA,
+      initialValues: undefined,
+      submittedValues: {
+        description: { source: null, value: null, metadata: { own: SECURED, target: NOT_SET } },
+      },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      description: { owners: [{ id: "group-security" }], sources: [{ id: "pool-1" }] },
+    });
+  });
+
+  it("creates a profile with both kinds of metadata on a relationship of one peer and of many peers", () => {
+    // WHEN
+    const mutationData = getCreateObjectPayload({
+      objectSchema: PROFILE_SCHEMA,
+      initialValues: undefined,
+      submittedValues: {
+        site: {
+          source: { type: "user" },
+          value: SITE,
+          metadata: { own: SECURED, target: NO_OWNER },
+        },
+        tags: {
+          source: { type: "user" },
+          value: [TAG],
+          metadata: { own: NO_OWNER, target: OWNED },
+        },
+      },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      site: {
+        peer: { id: "site-1" },
+        owners: [{ id: "group-security" }],
+        sources: [{ id: "pool-1" }],
+      },
+      tags: { peers: [{ id: "tag-1" }], owners: [] },
+      node_metadata: {
+        target_field_owners: [
+          { field: "site", owners: [] },
+          { field: "tags", owners: [{ id: "group-netops" }] },
+        ],
+        target_field_sources: [{ field: "tags", sources: [{ id: "repo-1" }] }],
+      },
+    });
+  });
+
+  it("creates a profile with a relationship's own owners and no peer, leaving the peers out", () => {
+    // WHEN
+    const mutationData = getCreateObjectPayload({
+      objectSchema: PROFILE_SCHEMA,
+      initialValues: undefined,
+      submittedValues: {
+        tags: { source: null, value: null, metadata: { own: SECURED } },
+      },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      tags: { owners: [{ id: "group-security" }], sources: [{ id: "pool-1" }] },
+    });
+  });
+
+  it("creates a template with both kinds of metadata next to a pool for the field's value", () => {
+    // WHEN
+    const mutationData = getCreateObjectPayload({
+      objectSchema: TEMPLATE_SCHEMA,
+      initialValues: undefined,
+      submittedValues: {
+        primary_address: {
+          source: {
+            type: "pool",
+            label: "Loopbacks pool",
+            id: "pool-id",
+            kind: "CoreIPAddressPool",
+          },
+          value: { from_pool: { id: "pool-id" } },
+          metadata: { own: SECURED, target: OWNED },
+        },
+        vlan_id: {
+          source: { type: "pool", label: "VLAN ids pool", id: "pool-2", kind: "CoreNumberPool" },
+          value: { from_pool: { id: "pool-2" } },
+          metadata: { own: NO_OWNER, target: NO_OWNER },
+        },
+      },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      primary_address_from_resource_pool: { peer: { id: "pool-id" } },
+      primary_address: { owners: [{ id: "group-security" }], sources: [{ id: "pool-1" }] },
+      vlan_id: { value: null, from_pool: { id: "pool-2" }, owners: [] },
+      node_metadata: {
+        target_field_owners: [
+          { field: "primary_address", owners: [{ id: "group-netops" }] },
+          { field: "vlan_id", owners: [] },
+        ],
+        target_field_sources: [{ field: "primary_address", sources: [{ id: "repo-1" }] }],
+      },
+    });
+  });
+
+  it("creates a template with both kinds of metadata on a field whose value comes from a profile, leaving the value to it", () => {
+    // WHEN
+    const mutationData = getCreateObjectPayload({
+      objectSchema: TEMPLATE_SCHEMA,
+      initialValues: undefined,
+      submittedValues: {
+        description: {
+          source: { type: "profile", id: "profile-1", kind: "ProfileTestDevice", label: "Edge" },
+          value: "Edge router",
+          metadata: { own: SECURED, target: NO_OWNER },
+        },
+      },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      description: { owners: [{ id: "group-security" }], sources: [{ id: "pool-1" }] },
+      node_metadata: { target_field_owners: [{ field: "description", owners: [] }] },
+    });
+  });
+
   it("creates a template that gives no owner to its objects without giving owners to its fields", () => {
     // WHEN
     const mutationData = getCreateObjectPayload({
       objectSchema: TEMPLATE_SCHEMA,
       initialValues: undefined,
-      submittedValues: { description: description(NOT_SET) },
+      submittedValues: { description: description({ own: NOT_SET, target: NOT_SET }) },
       objectMetadata: { initial: NOT_SET, submitted: NOT_SET },
       targetMetadata: { initial: NOT_SET, submitted: NO_OWNER },
     });
@@ -2515,12 +2736,12 @@ describe("profile and template metadata", () => {
     });
   });
 
-  it("creates a profile that gives nothing without node metadata", () => {
+  it("creates a profile that sets no metadata without node metadata", () => {
     // WHEN
     const mutationData = getCreateObjectPayload({
       objectSchema: PROFILE_SCHEMA,
       initialValues: undefined,
-      submittedValues: { description: description(NOT_SET) },
+      submittedValues: { description: description({ own: NOT_SET, target: NOT_SET }) },
       objectMetadata: { initial: NOT_SET, submitted: NOT_SET },
       targetMetadata: { initial: NOT_SET, submitted: NOT_SET },
     });
@@ -2533,8 +2754,13 @@ describe("profile and template metadata", () => {
     // WHEN
     const mutationData = getUpdateObjectPayload({
       objectSchema: PROFILE_SCHEMA,
-      initialValues: { description: description(OWNED) },
-      submittedValues: { description: description({ ...OWNED, owners: { status: "not-set" } }) },
+      initialValues: { description: description({ own: SECURED, target: OWNED }) },
+      submittedValues: {
+        description: description({
+          own: SECURED,
+          target: { ...OWNED, owners: { status: "not-set" } },
+        }),
+      },
       objectMetadata: { initial: NOT_SET, submitted: NOT_SET },
       targetMetadata: {
         initial: OWNED,
@@ -2551,12 +2777,108 @@ describe("profile and template metadata", () => {
     });
   });
 
-  it("updates nothing when nothing a template gives changed", () => {
+  it("updates only a field's own owners and sources that changed, without what the profile gives to that field", () => {
+    // WHEN
+    const mutationData = getUpdateObjectPayload({
+      objectSchema: PROFILE_SCHEMA,
+      initialValues: { description: description({ own: SECURED, target: OWNED }) },
+      submittedValues: {
+        description: description({
+          own: { ...SECURED, owners: { status: "no-owner" } },
+          target: OWNED,
+        }),
+      },
+      objectMetadata: { initial: NOT_SET, submitted: NOT_SET },
+      targetMetadata: { initial: NOT_SET, submitted: NOT_SET },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({ description: { owners: [] } });
+  });
+
+  it("updates both kinds of metadata of a field when both changed", () => {
+    // WHEN
+    const mutationData = getUpdateObjectPayload({
+      objectSchema: PROFILE_SCHEMA,
+      initialValues: { description: description({ own: NOT_SET, target: NOT_SET }) },
+      submittedValues: { description: description({ own: SECURED, target: OWNED }) },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      description: { owners: [{ id: "group-security" }], sources: [{ id: "pool-1" }] },
+      node_metadata: {
+        target_field_owners: [{ field: "description", owners: [{ id: "group-netops" }] }],
+        target_field_sources: [{ field: "description", sources: [{ id: "repo-1" }] }],
+      },
+    });
+  });
+
+  it("clears a field's own owners with null and its own sources with an empty list", () => {
+    // WHEN
+    const mutationData = getUpdateObjectPayload({
+      objectSchema: PROFILE_SCHEMA,
+      initialValues: { description: description({ own: SECURED, target: OWNED }) },
+      submittedValues: { description: description({ own: NOT_SET, target: OWNED }) },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({ description: { owners: null, sources: [] } });
+  });
+
+  it("clears the owners a profile gives to a field with null and the sources it gives with an empty list", () => {
+    // WHEN
+    const mutationData = getUpdateObjectPayload({
+      objectSchema: PROFILE_SCHEMA,
+      initialValues: { description: description({ own: SECURED, target: OWNED }) },
+      submittedValues: { description: description({ own: SECURED, target: NOT_SET }) },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      node_metadata: {
+        target_field_owners: [{ field: "description", owners: null }],
+        target_field_sources: [{ field: "description", sources: [] }],
+      },
+    });
+  });
+
+  it("updates both kinds of metadata of a relationship without its peers", () => {
+    // WHEN
+    const mutationData = getUpdateObjectPayload({
+      objectSchema: PROFILE_SCHEMA,
+      initialValues: {
+        tags: {
+          source: { type: "user" },
+          value: [TAG],
+          metadata: { own: NOT_SET, target: NOT_SET },
+        },
+      },
+      submittedValues: {
+        tags: {
+          source: { type: "user" },
+          value: [TAG],
+          metadata: { own: NO_OWNER, target: OWNED },
+        },
+      },
+    });
+
+    // THEN
+    expect(mutationData).toStrictEqual({
+      tags: { owners: [] },
+      node_metadata: {
+        target_field_owners: [{ field: "tags", owners: [{ id: "group-netops" }] }],
+        target_field_sources: [{ field: "tags", sources: [{ id: "repo-1" }] }],
+      },
+    });
+  });
+
+  it("updates nothing when no metadata of a template changed", () => {
     // WHEN
     const mutationData = getUpdateObjectPayload({
       objectSchema: TEMPLATE_SCHEMA,
-      initialValues: { description: description(OWNED) },
-      submittedValues: { description: description(OWNED) },
+      initialValues: { description: description({ own: SECURED, target: OWNED }) },
+      submittedValues: { description: description({ own: SECURED, target: OWNED }) },
       objectMetadata: { initial: OWNED, submitted: OWNED },
       targetMetadata: { initial: NO_OWNER, submitted: NO_OWNER },
     });
@@ -2565,12 +2887,12 @@ describe("profile and template metadata", () => {
     expect(mutationData).toStrictEqual({});
   });
 
-  it("updates a profile's own field metadata on the field when the caller edits nothing the profile gives", () => {
+  it("updates a profile's own field metadata on the field when the form holds nothing the profile gives", () => {
     // WHEN
     const mutationData = getUpdateObjectPayload({
       objectSchema: PROFILE_SCHEMA,
-      initialValues: { description: description(NOT_SET) },
-      submittedValues: { description: description(OWNED) },
+      initialValues: { description: description({ own: NOT_SET }) },
+      submittedValues: { description: description({ own: OWNED }) },
     });
 
     // THEN
