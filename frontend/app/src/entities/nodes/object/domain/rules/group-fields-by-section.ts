@@ -1,54 +1,43 @@
-import {
-  DETAILS_SECTION,
-  DETAILS_SECTION_ORDER_WEIGHT,
-  type FieldSection,
-} from "@/entities/nodes/object/domain/model/field-section";
+import type { FieldSection } from "@/entities/nodes/object/domain/model/field-section";
 import type { SectionSchema } from "@/entities/schema/domain/model/schema";
+import { DETAILS_SECTION_NAME } from "@/entities/schema/domain/model/section";
 
-function orderSections(sections: SectionSchema[]): SectionSchema[] {
-  const weightOf = (section: SectionSchema) => section.order_weight ?? Number.MAX_SAFE_INTEGER;
+function compareSections(a: SectionSchema, b: SectionSchema): number {
+  const weightA = a.order_weight ?? Number.POSITIVE_INFINITY;
+  const weightB = b.order_weight ?? Number.POSITIVE_INFINITY;
 
-  return [...sections].sort((a, b) => weightOf(a) - weightOf(b));
+  if (weightA !== weightB) return weightA < weightB ? -1 : 1;
+
+  // Details comes first among equal weights because no declaration order places it.
+  return Number(b.name === DETAILS_SECTION_NAME) - Number(a.name === DETAILS_SECTION_NAME);
 }
 
-function isAboveDetails(section: SectionSchema): boolean {
-  return section.order_weight != null && section.order_weight < DETAILS_SECTION_ORDER_WEIGHT;
-}
-
+/**
+ * Group items into the sections of a schema, ordered by `order_weight`, and drop the sections left without an item.
+ *
+ * An item whose section is not one of `sections` goes to Details. Returns no group when `sections` has no Details.
+ */
 export function groupFieldsBySection<T>(
   sections: SectionSchema[] | null | undefined,
   items: T[],
-  getSection: (item: T) => string | null | undefined
+  getSectionName: (item: T) => string | null | undefined
 ): FieldSection<T>[] {
-  const declaredSections = orderSections(
-    (sections ?? []).filter((section) => section.name !== DETAILS_SECTION.name)
-  );
+  const orderedSections = [...(sections ?? [])].sort(compareSections);
+  const sectionNames = new Set(orderedSections.map((section) => section.name));
+  if (!sectionNames.has(DETAILS_SECTION_NAME)) return [];
+
   const itemsBySection = new Map<string, T[]>();
-  const declaredNames = new Set(declaredSections.map((section) => section.name));
-  const detailsItems: T[] = [];
-
   for (const item of items) {
-    const sectionName = getSection(item);
-
-    if (sectionName && declaredNames.has(sectionName)) {
-      const sectionItems = itemsBySection.get(sectionName) ?? [];
-      sectionItems.push(item);
-      itemsBySection.set(sectionName, sectionItems);
-    } else {
-      detailsItems.push(item);
-    }
+    const requestedName = getSectionName(item);
+    const sectionName =
+      requestedName && sectionNames.has(requestedName) ? requestedName : DETAILS_SECTION_NAME;
+    const sectionItems = itemsBySection.get(sectionName);
+    if (sectionItems) sectionItems.push(item);
+    else itemsBySection.set(sectionName, [item]);
   }
 
-  const toSection = (section: SectionSchema): FieldSection<T> => ({
-    section,
-    items: itemsBySection.get(section.name) ?? [],
+  return orderedSections.flatMap((section) => {
+    const sectionItems = itemsBySection.get(section.name);
+    return sectionItems ? [{ section, items: sectionItems }] : [];
   });
-
-  const grouped: FieldSection<T>[] = [
-    ...declaredSections.filter(isAboveDetails).map(toSection),
-    { section: DETAILS_SECTION, items: detailsItems },
-    ...declaredSections.filter((section) => !isAboveDetails(section)).map(toSection),
-  ];
-
-  return grouped.filter((group) => group.items.length > 0);
 }

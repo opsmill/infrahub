@@ -738,6 +738,7 @@ describe("getFormFieldsFromSchema", () => {
   });
 
   it("attaches its attribute schema to every attribute field", () => {
+    // GIVEN
     const schema = {
       attributes: [
         generateAttributeSchema({ name: "mode", section: "lacp", order_weight: 1 }),
@@ -745,25 +746,30 @@ describe("getFormFieldsFromSchema", () => {
       ],
     } as ModelSchema;
 
+    // WHEN
     const fields = getFormFieldsFromSchema({ schema });
 
+    // THEN
     expect(fields.map((field) => ("attribute" in field ? field.attribute?.section : null))).toEqual(
       ["lacp", "layer2"]
     );
   });
 
   it("attaches its relationship schema to both fields of a bulk relationship pair", () => {
+    // GIVEN
     const schema = {
       relationships: [
         generateRelationshipSchema({ name: "members", cardinality: "many", section: "lacp" }),
       ],
     } as ModelSchema;
 
+    // WHEN
     const fields = getFormFieldsFromSchema({ schema, isBulkUpdate: true });
 
-    expect(fields).toHaveLength(2);
-    for (const field of fields) {
-      expect("relationship" in field && field.relationship.section).toEqual("lacp");
-    }
+    // THEN
+    expect(fields.map((field) => "relationship" in field && field.relationship.section)).toEqual([
+      "lacp",
+      "lacp",
+    ]);
   });
 });

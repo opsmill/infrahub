@@ -2,215 +2,186 @@ import { describe, expect, it } from "vitest";
 
 import { groupFieldsBySection } from "@/entities/nodes/object/domain/rules/group-fields-by-section";
 
-import { generateSectionSchema } from "../../../../../../tests/fake/schema";
+import {
+  generateDetailsSectionSchema,
+  generateSectionSchema,
+} from "../../../../../../tests/fake/schema";
 
 type Item = { name: string; section?: string | null; display?: string };
 
-const getSection = (item: Item) => item.section;
+const getSectionName = (item: Item) => item.section;
 
-const sectionNames = (sections: { section: { name: string } }[]) =>
-  sections.map((section) => section.section.name);
+const groupNames = (groups: { section: { name: string } }[]) =>
+  groups.map((group) => group.section.name);
+
+const details = generateDetailsSectionSchema();
 
 describe("groupFieldsBySection", () => {
-  it("places the Details section first", () => {
+  it("takes the label and the order weight of Details from the sections it is given", () => {
     // GIVEN
-    const declared = [generateSectionSchema({ name: "lacp", label: "LACP" })];
+    const renamedDetails = {
+      ...generateDetailsSectionSchema(),
+      label: "General",
+      order_weight: 5000,
+    };
+    const lacp = generateSectionSchema({ name: "lacp", order_weight: 1000 });
     const items: Item[] = [
+      { name: "name", section: "details" },
       { name: "lag_mode", section: "lacp" },
-      { name: "name", section: null },
     ];
 
     // WHEN
-    const sections = groupFieldsBySection(declared, items, getSection);
+    const groups = groupFieldsBySection([renamedDetails, lacp], items, getSectionName);
 
     // THEN
-    expect(sectionNames(sections)).toEqual(["details", "lacp"]);
-    expect(sections[0]).toEqual({
-      section: { name: "details", label: "Details", collapsible: false, collapsed: false },
-      items: [items[1]],
-    });
+    expect(groups).toEqual([
+      { section: lacp, items: [items[1]] },
+      { section: renamedDetails, items: [items[0]] },
+    ]);
   });
 
-  it("orders weighted sections before unweighted ones and unweighted ones in declaration order", () => {
+  it("orders the sections by order weight, lowest first, with a negative weight before Details", () => {
     // GIVEN
-    const declared = [
-      generateSectionSchema({ name: "first_unweighted", order_weight: null }),
+    const sections = [
+      details,
       generateSectionSchema({ name: "heavy", order_weight: 2000 }),
-      generateSectionSchema({ name: "second_unweighted" }),
+      generateSectionSchema({ name: "profile", order_weight: -100 }),
       generateSectionSchema({ name: "light", order_weight: 1000 }),
     ];
     const items: Item[] = [
-      { name: "a", section: "first_unweighted" },
-      { name: "b", section: "heavy" },
-      { name: "c", section: "second_unweighted" },
-      { name: "d", section: "light" },
+      { name: "a", section: "heavy" },
+      { name: "b", section: "profile" },
+      { name: "c", section: "light" },
+      { name: "d", section: "details" },
     ];
 
     // WHEN
-    const sections = groupFieldsBySection(declared, items, getSection);
+    const groups = groupFieldsBySection(sections, items, getSectionName);
 
     // THEN
-    expect(sectionNames(sections)).toEqual([
-      "light",
-      "heavy",
+    expect(groupNames(groups)).toEqual(["profile", "details", "light", "heavy"]);
+  });
+
+  it("places a section with the order weight of Details after Details", () => {
+    // GIVEN
+    const sections = [generateSectionSchema({ name: "same_weight", order_weight: 1 }), details];
+    const items: Item[] = [
+      { name: "a", section: "same_weight" },
+      { name: "b", section: "details" },
+    ];
+
+    // WHEN
+    const groups = groupFieldsBySection(sections, items, getSectionName);
+
+    // THEN
+    expect(groupNames(groups)).toEqual(["details", "same_weight"]);
+  });
+
+  it("places the sections without order weight last, in declaration order", () => {
+    // GIVEN
+    const sections = [
+      details,
+      generateSectionSchema({ name: "first_unweighted", order_weight: null }),
+      generateSectionSchema({ name: "weighted", order_weight: 9000 }),
+      generateSectionSchema({ name: "second_unweighted" }),
+    ];
+    const items: Item[] = [
+      { name: "a", section: "first_unweighted" },
+      { name: "b", section: "weighted" },
+      { name: "c", section: "second_unweighted" },
+      { name: "d", section: "details" },
+    ];
+
+    // WHEN
+    const groups = groupFieldsBySection(sections, items, getSectionName);
+
+    // THEN
+    expect(groupNames(groups)).toEqual([
+      "details",
+      "weighted",
       "first_unweighted",
       "second_unweighted",
     ]);
   });
 
-  it("places sections with a negative order weight above Details and the others below it", () => {
+  it("keeps the declaration order of sections with the same order weight", () => {
     // GIVEN
-    const declared = [
-      generateSectionSchema({ name: "unweighted", order_weight: null }),
-      generateSectionSchema({ name: "zero", order_weight: 0 }),
-      generateSectionSchema({ name: "near_above", order_weight: -1 }),
-      generateSectionSchema({ name: "positive", order_weight: 100 }),
-      generateSectionSchema({ name: "far_above", order_weight: -200 }),
+    const sections = [
+      details,
+      generateSectionSchema({ name: "second", order_weight: 500 }),
+      generateSectionSchema({ name: "first", order_weight: 500 }),
     ];
     const items: Item[] = [
-      { name: "a", section: "unweighted" },
-      { name: "b", section: "zero" },
-      { name: "c", section: "near_above" },
-      { name: "d", section: "positive" },
-      { name: "e", section: "far_above" },
-      { name: "name", section: null },
+      { name: "a", section: "first" },
+      { name: "b", section: "second" },
     ];
 
     // WHEN
-    const sections = groupFieldsBySection(declared, items, getSection);
+    const groups = groupFieldsBySection(sections, items, getSectionName);
 
     // THEN
-    expect(sectionNames(sections)).toEqual([
-      "far_above",
-      "near_above",
-      "details",
-      "zero",
-      "positive",
-      "unweighted",
-    ]);
+    expect(groupNames(groups)).toEqual(["second", "first"]);
   });
 
-  it("groups items under a declared section named advanced like any other section", () => {
+  it("places an item without a section, or with a section the kind does not have, in Details", () => {
     // GIVEN
-    const declared = [
-      generateSectionSchema({
-        name: "advanced",
-        label: "Tuning",
-        collapsed: false,
-        order_weight: 1000,
-      }),
-      generateSectionSchema({ name: "lacp", label: "LACP", order_weight: 2000 }),
-    ];
+    const sections = [details, generateSectionSchema({ name: "lacp" })];
     const items: Item[] = [
-      { name: "max_bundle", section: "advanced" },
-      { name: "lag_mode", section: "lacp" },
-      { name: "name", section: null },
-    ];
-
-    // WHEN
-    const sections = groupFieldsBySection(declared, items, getSection);
-
-    // THEN
-    expect(sectionNames(sections)).toEqual(["details", "advanced", "lacp"]);
-    expect(sections[1]?.section).toMatchObject({ label: "Tuning", collapsed: false });
-    expect(sections[1]?.items).toEqual([items[0]]);
-  });
-
-  it("places an item with section advanced in Details when no such section is declared", () => {
-    // GIVEN
-    const declared = [generateSectionSchema({ name: "lacp" })];
-    const items: Item[] = [
-      { name: "max_bundle", section: "advanced" },
+      { name: "no_section" },
+      { name: "null_section", section: null },
+      { name: "unknown_section", section: "missing" },
       { name: "lag_mode", section: "lacp" },
     ];
 
     // WHEN
-    const sections = groupFieldsBySection(declared, items, getSection);
+    const groups = groupFieldsBySection(sections, items, getSectionName);
 
     // THEN
-    expect(sectionNames(sections)).toEqual(["details", "lacp"]);
-    expect(sections[0]?.items).toEqual([items[0]]);
+    expect(groups[0]).toEqual({ section: details, items: items.slice(0, 3) });
   });
 
-  it("drops a section with no item", () => {
+  it("drops a section without an item, Details included", () => {
     // GIVEN
-    const declared = [
+    const sections = [
+      details,
       generateSectionSchema({ name: "lacp" }),
       generateSectionSchema({ name: "empty" }),
     ];
     const items: Item[] = [{ name: "lag_mode", section: "lacp" }];
 
     // WHEN
-    const sections = groupFieldsBySection(declared, items, getSection);
+    const groups = groupFieldsBySection(sections, items, getSectionName);
 
     // THEN
-    expect(sectionNames(sections)).toEqual(["lacp"]);
+    expect(groupNames(groups)).toEqual(["lacp"]);
   });
 
-  it("keeps extra items in their section", () => {
+  it("keeps the extra items in their section", () => {
     // GIVEN
-    const declared = [generateSectionSchema({ name: "lacp" })];
+    const lacp = generateSectionSchema({ name: "lacp" });
     const items: Item[] = [
       { name: "lag_mode", section: "lacp" },
       { name: "lacp_rate", section: "lacp", display: "extra" },
     ];
 
     // WHEN
-    const sections = groupFieldsBySection(declared, items, getSection);
+    const groups = groupFieldsBySection([details, lacp], items, getSectionName);
 
     // THEN
-    expect(sections).toHaveLength(1);
-    expect(sections[0]?.items).toEqual(items);
-    expect(sections[0]?.items[1]).toBe(items[1]);
+    expect(groups).toEqual([{ section: lacp, items }]);
   });
 
-  it("yields one Details section for a schema without sections", () => {
+  it.each([
+    ["no sections", undefined],
+    ["sections without Details", [generateSectionSchema({ name: "lacp" })]],
+  ])("returns no group for %s", (_, sections) => {
     // GIVEN
-    const items: Item[] = [{ name: "name" }, { name: "description", section: null }];
+    const items: Item[] = [{ name: "lag_mode", section: "lacp" }];
 
     // WHEN
-    const sections = groupFieldsBySection(undefined, items, getSection);
+    const groups = groupFieldsBySection(sections, items, getSectionName);
 
     // THEN
-    expect(sections).toEqual([
-      {
-        section: { name: "details", label: "Details", collapsible: false, collapsed: false },
-        items,
-      },
-    ]);
-  });
-
-  it("places an item with an undeclared section name in Details", () => {
-    // GIVEN
-    const declared = [generateSectionSchema({ name: "lacp" })];
-    const items: Item[] = [{ name: "orphan", section: "missing" }];
-
-    // WHEN
-    const sections = groupFieldsBySection(declared, items, getSection);
-
-    // THEN
-    expect(sectionNames(sections)).toEqual(["details"]);
-    expect(sections[0]?.items).toEqual(items);
-  });
-
-  it("ignores a declared section named details", () => {
-    // GIVEN a section named like the Details section, which the schema API refuses
-    const declared = [
-      generateSectionSchema({ name: "details", label: "General", collapsed: true }),
-      generateSectionSchema({ name: "lacp", label: "LACP" }),
-    ];
-    const items: Item[] = [
-      { name: "name", section: null },
-      { name: "description", section: "details" },
-      { name: "lag_mode", section: "lacp" },
-    ];
-
-    // WHEN
-    const sections = groupFieldsBySection(declared, items, getSection);
-
-    // THEN
-    expect(sections.map((section) => section.section.label)).toEqual(["Details", "LACP"]);
-    expect(sections[0]?.items).toEqual([items[0], items[1]]);
-    expect(sections[0]?.section.collapsed).toBe(false);
+    expect(groups).toEqual([]);
   });
 });

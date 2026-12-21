@@ -28,10 +28,10 @@ import {
 } from "@/shared/components/ui/form";
 import { warnUnexpectedType } from "@/shared/utils/common";
 
-import { DETAILS_SECTION } from "@/entities/nodes/object/domain/model/field-section";
 import { groupFieldsBySection } from "@/entities/nodes/object/domain/rules/group-fields-by-section";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import type { SectionSchema } from "@/entities/schema/domain/model/schema";
+import { DETAILS_SECTION_NAME } from "@/entities/schema/domain/model/section";
 import { isHierarchicalSchema } from "@/entities/schema/domain/rules/is-hierarchical-schema";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 
@@ -75,7 +75,7 @@ const DynamicForm = ({
   );
 };
 
-function getFieldSection(field: DynamicFieldProps) {
+function getFieldSectionName(field: DynamicFieldProps) {
   return "relationship" in field ? field.relationship.section : field.attribute?.section;
 }
 
@@ -84,21 +84,21 @@ function DynamicFieldList({ fields }: { fields: Array<DynamicFieldProps> }) {
 }
 
 export function DynamicFields({ fields, sections }: Pick<DynamicFormProps, "fields" | "sections">) {
-  const fieldSections = sections ? groupFieldsBySection(sections, fields, getFieldSection) : [];
+  const groups = groupFieldsBySection(sections, fields, getFieldSectionName);
 
-  if (fieldSections.every((section) => section.section.name === DETAILS_SECTION.name)) {
+  if (groups.every(({ section }) => section.name === DETAILS_SECTION_NAME)) {
     return <DynamicFieldList fields={fields} />;
   }
 
   return (
     <div className="flex flex-col gap-3">
-      {fieldSections.map((section) => (
+      {groups.map(({ section, items }) => (
         <FormSectionPanel
-          key={section.section.name}
-          label={section.section.label}
-          description={section.section.description}
+          key={section.name}
+          label={section.label}
+          description={section.description}
         >
-          <DynamicFieldList fields={section.items} />
+          <DynamicFieldList fields={items} />
         </FormSectionPanel>
       ))}
     </div>

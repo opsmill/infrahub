@@ -5,7 +5,6 @@ import { Disclosure, DisclosurePanel, Button as DisclosureTrigger } from "react-
 
 import { classNames } from "@/shared/utils/common";
 
-import type { FieldSection } from "@/entities/nodes/object/domain/model/field-section";
 import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import {
   getDataDisplayFields,
@@ -13,7 +12,8 @@ import {
 } from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-display";
 import { SectionTitle } from "@/entities/nodes/object/ui/object-details/section-title";
 import type { Permission } from "@/entities/permission/domain/model/permission";
-import type { ModelSchema } from "@/entities/schema/domain/model/schema";
+import type { ModelSchema, SectionSchema } from "@/entities/schema/domain/model/schema";
+import { DETAILS_SECTION_NAME } from "@/entities/schema/domain/model/section";
 
 interface ObjectDetailsCardProps {
   objectSchema: ModelSchema;
@@ -23,7 +23,7 @@ interface ObjectDetailsCardProps {
   excludeRelationships?: string[];
   fieldNames?: string[];
   title?: React.ReactNode;
-  section?: FieldSection<unknown>["section"];
+  section?: SectionSchema;
 }
 
 export function ObjectDetailsCard({
@@ -109,7 +109,7 @@ export function ObjectDetailsCard({
       className={className}
       role="region"
       aria-labelledby={titleId}
-      {...(section === undefined
+      {...(section === undefined || section.name === DETAILS_SECTION_NAME
         ? { "data-testid": "object-details" }
         : { "data-testid": "object-details-section", "data-section": section.name })}
     >

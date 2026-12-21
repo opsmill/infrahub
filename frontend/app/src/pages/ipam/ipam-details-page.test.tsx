@@ -15,6 +15,7 @@ import {
 import { generatePermission } from "../../../tests/fake/permission";
 import {
   generateAttributeSchema,
+  generateDetailsSectionSchema,
   generateNodeSchema,
   generateRelationshipSchema,
   generateSectionSchema,
@@ -40,7 +41,10 @@ const prefixSchema = generateNodeSchema({
   namespace: "Ipam",
   label: "IP Prefix",
   inherit_from: ["BuiltinIPPrefix"],
-  sections: [generateSectionSchema({ name: "routing", label: "Routing" })],
+  sections: [
+    generateDetailsSectionSchema(),
+    generateSectionSchema({ name: "routing", label: "Routing" }),
+  ],
   attributes: [
     generateAttributeSchema({ name: "prefix", label: "Prefix", order_weight: 1000 }),
     generateAttributeSchema({
@@ -92,8 +96,13 @@ beforeEach(() => {
 
 describe("IPAM details page", () => {
   it("renders the sections of a prefix schema and leaves out the excluded relationships", async () => {
-    const component = await render(<IpamDetailsPage />);
+    // GIVEN
+    const page = <IpamDetailsPage />;
 
+    // WHEN
+    const component = await render(page);
+
+    // THEN
     const details = component.getByRole("region", { name: "Details" });
     const routing = component.getByRole("region", { name: "Routing" });
     await expect.element(details.getByText("Prefix", { exact: true })).toBeVisible();

@@ -1,4 +1,3 @@
-import { DETAILS_SECTION } from "@/entities/nodes/object/domain/model/field-section";
 import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import { groupFieldsBySection } from "@/entities/nodes/object/domain/rules/group-fields-by-section";
 import { getDataDisplayFields } from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-display";
@@ -19,13 +18,13 @@ export function ObjectDetailsSections({
   permission,
   excludeRelationships,
 }: ObjectDetailsSectionsProps) {
-  const sections = groupFieldsBySection(
+  const groups = groupFieldsBySection(
     objectSchema.sections,
     getDataDisplayFields({ objectSchema, excludeRelationships }),
     (field) => field.section
   );
 
-  if (sections.length === 0) {
+  if (groups.length === 0) {
     return (
       <ObjectDetailsCard
         objectSchema={objectSchema}
@@ -36,11 +35,10 @@ export function ObjectDetailsSections({
     );
   }
 
-  return sections.map(({ section, items }) => (
+  return groups.map(({ section, items }) => (
     <ObjectDetailsCard
       key={section.name}
-      title={section.label}
-      section={section.name === DETAILS_SECTION.name ? undefined : section}
+      section={section}
       fieldNames={items.map((item) => item.name)}
       objectSchema={objectSchema}
       objectData={objectData}

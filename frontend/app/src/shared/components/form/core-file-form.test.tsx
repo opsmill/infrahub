@@ -5,6 +5,7 @@ import { CoreFileForm } from "@/shared/components/form/core-file-form";
 import { render } from "../../../../tests/components/render";
 import {
   generateAttributeSchema,
+  generateDetailsSectionSchema,
   generateNodeSchema,
   generateSectionSchema,
 } from "../../../../tests/fake/schema";
@@ -15,10 +16,14 @@ vi.mock("@/entities/resource-manager/ui/queries/get-number-pools.query", () => (
 
 describe("CoreFileForm", () => {
   test("renders one panel per section of the kind", async () => {
+    // GIVEN
     const schema = generateNodeSchema({
       kind: "TestContract",
       inherit_from: ["CoreFileObject"],
-      sections: [generateSectionSchema({ name: "legal", label: "Legal" })],
+      sections: [
+        generateDetailsSectionSchema(),
+        generateSectionSchema({ name: "legal", label: "Legal" }),
+      ],
       attributes: [
         generateAttributeSchema({ name: "name", label: "Name" }),
         generateAttributeSchema({ name: "signatory", label: "Signatory", section: "legal" }),
@@ -26,8 +31,10 @@ describe("CoreFileForm", () => {
       relationships: [],
     });
 
+    // WHEN
     const component = await render(<CoreFileForm schema={schema} />);
 
+    // THEN
     await expect
       .element(component.getByRole("region", { name: "Legal" }).getByLabelText("Signatory"))
       .toBeVisible();

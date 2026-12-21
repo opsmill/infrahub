@@ -13,6 +13,7 @@ import {
 import { generatePermission } from "../../../../../../tests/fake/permission";
 import {
   generateAttributeSchema,
+  generateDetailsSectionSchema,
   generateNodeSchema,
   generateProfileSchema,
   generateRelationshipSchema,
@@ -171,7 +172,8 @@ const sectionedRelationships = [
   }),
 ];
 
-const sectionSections = [
+const declaredSections = [
+  generateDetailsSectionSchema(),
   generateSectionSchema({ name: "lacp", label: "LACP", order_weight: 2000 }),
   generateSectionSchema({
     name: "addressing",
@@ -194,7 +196,7 @@ const sectionedSchema: ModelSchema = generateNodeSchema({
   namespace: "Infra",
   label: "Interface",
   inherit_from: [],
-  sections: sectionSections,
+  sections: declaredSections,
   attributes: sectionedAttributes,
   relationships: sectionedRelationships,
 });
@@ -214,44 +216,61 @@ const sectionedData: NodeObjectWithMetadata = {
   member_of_groups: { edges: [] },
 };
 
-const SECTION_ORDER = ["Details", "Addressing", "LACP", "Management"];
+const regionTitles = (component: Awaited<ReturnType<typeof render>>) =>
+  component
+    .getByRole("region")
+    .elements()
+    .map((region) => region.querySelector("h2")?.textContent);
 
-async function expectSectionsInOrder(component: Awaited<ReturnType<typeof render>>) {
-  const regions = [];
-  for (const name of SECTION_ORDER) {
-    const locator = component.getByRole("region", { name });
-    await expect.element(locator).toBeInTheDocument();
-    regions.push(locator.element());
-  }
-  for (let index = 1; index < regions.length; index++) {
-    expect(regions[index - 1]!.compareDocumentPosition(regions[index]!)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING
-    );
-  }
-  expect(component.getByTestId("object-details").elements()).toEqual([regions[0]]);
-  expect(
-    component
-      .getByTestId("object-details-section")
-      .elements()
-      .map((card) => card.getAttribute("data-section"))
-  ).toEqual(["addressing", "lacp", "management"]);
-  expect(component.getByRole("region", { name: "Membership" }).elements()).toHaveLength(0);
-}
+const sectionCardNames = (component: Awaited<ReturnType<typeof render>>) =>
+  component
+    .getByTestId("object-details-section")
+    .elements()
+    .map((card) => card.getAttribute("data-section"));
+
+const profileSection = generateSectionSchema({
+  name: "builtin_profile",
+  label: "Profile",
+  order_weight: -100,
+  collapsible: false,
+  builtin: true,
+});
+
+const templateSection = generateSectionSchema({
+  name: "builtin_template",
+  label: "Template",
+  order_weight: -100,
+  collapsible: false,
+  builtin: true,
+});
 
 describe("ObjectDetails sections", () => {
-  it("renders Details then the sections by order weight", async () => {
-    const component = await render(
-      <ObjectDetails
-        objectSchema={sectionedSchema}
-        objectData={sectionedData}
-        permission={permission}
-      />
-    );
+  it("renders Details, then the sections with a field by order weight", async () => {
+    // GIVEN
+    const props = { objectSchema: sectionedSchema, objectData: sectionedData, permission };
 
-    await expectSectionsInOrder(component);
+    // WHEN
+    const component = await render(<ObjectDetails {...props} />);
+
+    // THEN
+    await expect.element(component.getByRole("region", { name: "Details" })).toBeVisible();
+    expect(regionTitles(component)).toEqual(["Details", "Addressing", "LACP", "Management"]);
   });
 
-  it("renders each field once", async () => {
+  it("gives the Details card the shared test id and the other cards their section name", async () => {
+    // GIVEN
+    const props = { objectSchema: sectionedSchema, objectData: sectionedData, permission };
+
+    // WHEN
+    const component = await render(<ObjectDetails {...props} />);
+
+    // THEN
+    await expect.element(component.getByTestId("object-details")).toHaveAccessibleName("Details");
+    expect(sectionCardNames(component)).toEqual(["addressing", "lacp", "management"]);
+  });
+
+  it("renders each field once, in the card of its section", async () => {
+    // GIVEN
     const component = await render(
       <ObjectDetails
         objectSchema={sectionedSchema}
@@ -260,10 +279,11 @@ describe("ObjectDetails sections", () => {
       />
     );
 
+    // WHEN
     await component.getByRole("button", { name: "Management" }).click();
 
+    // THEN
     for (const label of ["Name", "LAG mode", "IP address", "Site", "Internal ID"]) {
-      await expect.element(component.getByText(label, { exact: true })).toBeVisible();
       expect(component.getByText(label, { exact: true }).elements()).toHaveLength(1);
     }
     await expect
@@ -274,9 +294,26 @@ describe("ObjectDetails sections", () => {
     await expect
       .element(component.getByRole("region", { name: "LACP" }).getByText("LAG mode"))
       .toBeVisible();
+    await expect
+      .element(component.getByRole("region", { name: "Management" }).getByText("Internal ID"))
+      .toBeVisible();
   });
 
-  it("shows the Extra button only on the section with an extra field", async () => {
+  it("shows the Extra button only on the card with an extra field", async () => {
+    // GIVEN
+    const props = { objectSchema: sectionedSchema, objectData: sectionedData, permission };
+
+    // WHEN
+    const component = await render(<ObjectDetails {...props} />);
+
+    // THEN
+    const lacp = component.getByRole("region", { name: "LACP" });
+    await expect.element(lacp.getByRole("button", { name: "Extra" })).toBeVisible();
+    expect(component.getByRole("button", { name: "Extra" }).elements()).toHaveLength(1);
+  });
+
+  it("shows the extra fields of a card when its Extra button is pressed", async () => {
+    // GIVEN
     const component = await render(
       <ObjectDetails
         objectSchema={sectionedSchema}
@@ -284,10 +321,7 @@ describe("ObjectDetails sections", () => {
         permission={permission}
       />
     );
-
     const lacp = component.getByRole("region", { name: "LACP" });
-    await expect.element(lacp.getByRole("button", { name: "Extra" })).toBeVisible();
-    expect(component.getByRole("button", { name: "Extra" }).elements()).toHaveLength(1);
 
     // WHEN
     await lacp.getByRole("button", { name: "Extra" }).click();
@@ -297,14 +331,13 @@ describe("ObjectDetails sections", () => {
   });
 
   it("starts a card collapsed when its section is collapsed", async () => {
-    const component = await render(
-      <ObjectDetails
-        objectSchema={sectionedSchema}
-        objectData={sectionedData}
-        permission={permission}
-      />
-    );
+    // GIVEN
+    const props = { objectSchema: sectionedSchema, objectData: sectionedData, permission };
 
+    // WHEN
+    const component = await render(<ObjectDetails {...props} />);
+
+    // THEN
     await expect
       .element(component.getByRole("button", { name: "Management" }))
       .toHaveAttribute("aria-expanded", "false");
@@ -314,31 +347,56 @@ describe("ObjectDetails sections", () => {
     await expect.element(component.getByText("Internal ID", { exact: true })).not.toBeVisible();
   });
 
-  it("renders a single Details region for a schema without sections", async () => {
-    const schemaWithoutSections = generateNodeSchema({
+  it("renders a single Details card that cannot collapse for a kind with only the Details section", async () => {
+    // GIVEN
+    const detailsOnlySchema = generateNodeSchema({
       ...sectionedSchema,
-      sections: [],
-      attributes: sectionedAttributes.map((attribute) => ({ ...attribute, section: null })),
+      sections: [generateDetailsSectionSchema()],
+      attributes: sectionedAttributes.map((attribute) => ({ ...attribute, section: "details" })),
       relationships: sectionedRelationships.map((relationship) => ({
         ...relationship,
-        section: null,
+        section: "details",
       })),
     });
 
+    // WHEN
     const component = await render(
       <ObjectDetails
-        objectSchema={schemaWithoutSections}
+        objectSchema={detailsOnlySchema}
         objectData={sectionedData}
         permission={permission}
       />
     );
 
+    // THEN
     await expect.element(component.getByRole("region", { name: "Details" })).toBeVisible();
-    expect(component.getByTestId("object-details").elements()).toHaveLength(1);
+    expect(component.getByRole("region").elements()).toHaveLength(1);
     expect(component.getByRole("button", { name: "Details" }).elements()).toHaveLength(0);
   });
 
+  it("renders no Details card when every field is in another section", async () => {
+    // GIVEN
+    const schemaWithoutDetailsFields = generateNodeSchema({
+      ...sectionedSchema,
+      attributes: sectionedAttributes.filter((attribute) => attribute.name !== "name"),
+    });
+
+    // WHEN
+    const component = await render(
+      <ObjectDetails
+        objectSchema={schemaWithoutDetailsFields}
+        objectData={sectionedData}
+        permission={permission}
+      />
+    );
+
+    // THEN
+    await expect.element(component.getByRole("region", { name: "Addressing" })).toBeVisible();
+    expect(component.getByRole("region", { name: "Details" }).elements()).toHaveLength(0);
+  });
+
   it("shows a pool-allocated attribute inside a section with its pool row", async () => {
+    // GIVEN
     const schemaWithPool = generateNodeSchema({
       ...sectionedSchema,
       attributes: [
@@ -359,7 +417,6 @@ describe("ObjectDetails sections", () => {
           peer: "CoreNumberPool",
           kind: "Attribute",
           cardinality: "one",
-          section: null,
         }),
       ],
     });
@@ -371,6 +428,7 @@ describe("ObjectDetails sections", () => {
       }),
     };
 
+    // WHEN
     const component = await render(
       <ObjectDetails
         objectSchema={schemaWithPool}
@@ -379,43 +437,40 @@ describe("ObjectDetails sections", () => {
       />
     );
 
+    // THEN
     const lacp = component.getByRole("region", { name: "LACP" });
     await expect.element(lacp.getByText("VLAN ID", { exact: true })).toBeVisible();
     await expect.element(lacp.getByRole("link", { name: "pool-1" })).toBeVisible();
     expect(component.getByText("VLAN ID from pool").elements()).toHaveLength(0);
   });
 
-  it("renders the Profile section of a profile above Details", async () => {
+  it("renders the Profile section of a profile above Details, without a collapse button", async () => {
+    // GIVEN
+    const profileSchema = generateProfileSchema({
+      sections: [...declaredSections, profileSection],
+      attributes: [
+        generateAttributeSchema({
+          name: "profile_name",
+          label: "Profile Name",
+          order_weight: 100,
+          section: "builtin_profile",
+        }),
+        generateAttributeSchema({
+          name: "profile_priority",
+          label: "Profile Priority",
+          kind: "Number",
+          order_weight: 200,
+          section: "builtin_profile",
+        }),
+        ...sectionedAttributes,
+      ],
+      relationships: sectionedRelationships,
+    });
+
+    // WHEN
     const component = await render(
       <ObjectDetails
-        objectSchema={generateProfileSchema({
-          sections: [
-            generateSectionSchema({
-              name: "builtin_profile",
-              label: "Profile",
-              order_weight: -100,
-              collapsible: false,
-            }),
-            ...sectionSections,
-          ],
-          attributes: [
-            generateAttributeSchema({
-              name: "profile_name",
-              label: "Profile Name",
-              order_weight: 100,
-              section: "builtin_profile",
-            }),
-            generateAttributeSchema({
-              name: "profile_priority",
-              label: "Profile Priority",
-              kind: "Number",
-              order_weight: 200,
-              section: "builtin_profile",
-            }),
-            ...sectionedAttributes,
-          ],
-          relationships: sectionedRelationships,
-        })}
+        objectSchema={profileSchema}
         objectData={{
           ...sectionedData,
           __typename: "ProfileInfraInterface",
@@ -426,50 +481,42 @@ describe("ObjectDetails sections", () => {
       />
     );
 
+    // THEN
     const profile = component.getByRole("region", { name: "Profile", exact: true });
     await expect.element(profile.getByText("Profile Name", { exact: true })).toBeVisible();
     await expect.element(profile.getByText("Profile Priority", { exact: true })).toBeVisible();
     expect(component.getByRole("button", { name: "Profile", exact: true }).elements()).toHaveLength(
       0
     );
-    expect(component.getByRole("button", { name: "Details" }).elements()).toHaveLength(0);
-    expect(
-      profile
-        .element()
-        .compareDocumentPosition(component.getByRole("region", { name: "Details" }).element())
-    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(
-      component
-        .getByTestId("object-details-section")
-        .elements()
-        .map((card) => card.getAttribute("data-section"))
-    ).toEqual(["builtin_profile", "addressing", "lacp", "management"]);
+    expect(regionTitles(component)).toEqual([
+      "Profile",
+      "Details",
+      "Addressing",
+      "LACP",
+      "Management",
+    ]);
   });
 
-  it("renders the Template section of an object template above Details", async () => {
+  it("renders the Template section of an object template above Details, without a collapse button", async () => {
+    // GIVEN
+    const templateSchema = generateTemplateSchema({
+      sections: [...declaredSections, templateSection],
+      attributes: [
+        generateAttributeSchema({
+          name: "template_name",
+          label: "Template Name",
+          order_weight: 100,
+          section: "builtin_template",
+        }),
+        ...sectionedAttributes,
+      ],
+      relationships: sectionedRelationships,
+    });
+
+    // WHEN
     const component = await render(
       <ObjectDetails
-        objectSchema={generateTemplateSchema({
-          sections: [
-            generateSectionSchema({
-              name: "builtin_template",
-              label: "Template",
-              order_weight: -100,
-              collapsible: false,
-            }),
-            ...sectionSections,
-          ],
-          attributes: [
-            generateAttributeSchema({
-              name: "template_name",
-              label: "Template Name",
-              order_weight: 100,
-              section: "builtin_template",
-            }),
-            ...sectionedAttributes,
-          ],
-          relationships: sectionedRelationships,
-        })}
+        objectSchema={templateSchema}
         objectData={{
           ...sectionedData,
           __typename: "TemplateInfraInterface",
@@ -479,41 +526,18 @@ describe("ObjectDetails sections", () => {
       />
     );
 
+    // THEN
     const template = component.getByRole("region", { name: "Template", exact: true });
     await expect.element(template.getByText("Template Name", { exact: true })).toBeVisible();
     expect(
       component.getByRole("button", { name: "Template", exact: true }).elements()
     ).toHaveLength(0);
-    expect(component.getByRole("button", { name: "Details" }).elements()).toHaveLength(0);
-    expect(
-      template
-        .element()
-        .compareDocumentPosition(component.getByRole("region", { name: "Details" }).element())
-    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(
-      component
-        .getByTestId("object-details-section")
-        .elements()
-        .map((card) => card.getAttribute("data-section"))
-    ).toEqual(["builtin_template", "addressing", "lacp", "management"]);
-  });
-
-  it.each([
-    ["a profile", generateProfileSchema, "ProfileInfraInterface"],
-    ["an object template", generateTemplateSchema, "TemplateInfraInterface"],
-  ] as const)("renders the same sections for %s schema", async (_, generateSchema, typename) => {
-    const component = await render(
-      <ObjectDetails
-        objectSchema={generateSchema({
-          sections: sectionSections,
-          attributes: sectionedAttributes,
-          relationships: sectionedRelationships,
-        })}
-        objectData={{ ...sectionedData, __typename: typename }}
-        permission={permission}
-      />
-    );
-
-    await expectSectionsInOrder(component);
+    expect(regionTitles(component)).toEqual([
+      "Template",
+      "Details",
+      "Addressing",
+      "LACP",
+      "Management",
+    ]);
   });
 });
