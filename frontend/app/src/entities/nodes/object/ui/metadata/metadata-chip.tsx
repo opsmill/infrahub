@@ -1,19 +1,22 @@
 import { Tooltip } from "@infrahub/ui";
-import { ChevronDownIcon, ImportIcon, UserRoundXIcon, UsersRoundIcon } from "lucide-react";
+import {
+  ArrowRightIcon,
+  ChevronDownIcon,
+  ImportIcon,
+  UserRoundXIcon,
+  UsersRoundIcon,
+} from "lucide-react";
 import type React from "react";
 import { Button as AriaButton } from "react-aria-components";
 
-import type {
-  FormMetadataValue,
-  FormOwnersValue,
-  OwnerChoices,
-} from "@/shared/components/form/type";
+import type { FormOwnersValue, OwnerChoices } from "@/shared/components/form/type";
 import { classNames } from "@/shared/utils/common";
 import { pluralize } from "@/shared/utils/string";
 
 import type { MetadataNodes, Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { InheritedFrom } from "@/entities/nodes/object/ui/metadata/inherited-from";
+import type { MetadataGroup } from "@/entities/nodes/object/ui/metadata/metadata-group";
 import {
   isMetadataSet,
   type MetadataChanges,
@@ -37,35 +40,19 @@ type InheritedOwnership = Exclude<Ownership, { status: "not-set" }>;
 interface MetadataChipProps {
   testId: string;
   descriptionId: string;
-  metadata: FormMetadataValue | undefined;
-  ownership: Ownership | null;
-  ownerChoices: OwnerChoices;
-  changes: MetadataChanges;
+  groups: Array<MetadataGroup>;
   disabledReason?: string;
 }
 
-export function MetadataChip({
-  testId,
-  descriptionId,
-  metadata,
-  ownership,
-  ownerChoices,
-  changes,
-  disabledReason,
-}: MetadataChipProps) {
-  const owners = ownersSummaryOf(metadata?.owners, ownership);
-  const sourceCount = metadata ? countOf(metadata.sources) : 0;
-  const isEmpty = !isMetadataSet(metadata) && owners.status === "none";
-  const ownersIconClassName = classNames(ICON_STYLE, changes.owners && CHANGED_ICON_COLOR);
-  const sourcesIconClassName = classNames(ICON_STYLE, changes.sources && CHANGED_ICON_COLOR);
+export function MetadataChip({ testId, descriptionId, groups, disabledReason }: MetadataChipProps) {
+  const summaries = groups.map(summaryOf);
+  const setSummaries = summaries.filter((summary) => !summary.isEmpty);
+  const isEmpty = setSummaries.length === 0;
+  const shownSummaries = isEmpty ? summaries.slice(0, 1) : setSummaries;
 
   return (
     <Tooltip
-      message={
-        disabledReason ?? (
-          <MetadataTooltip metadata={metadata} ownership={ownership} ownerChoices={ownerChoices} />
-        )
-      }
+      message={disabledReason ?? <MetadataTooltip groups={groups} />}
       delay={TOOLTIP_DELAY_MS}
     >
       <AriaButton
@@ -81,13 +68,9 @@ export function MetadataChip({
             : "cursor-pointer data-hovered:bg-content-strong data-hovered:text-foreground"
         )}
       >
-        <OwnersCount owners={owners} iconClassName={ownersIconClassName} />
-        {sourceCount > 0 && (
-          <span className="flex items-center gap-0.5">
-            <ImportIcon aria-hidden className={sourcesIconClassName} />
-            <span className="font-medium tabular-nums">{sourceCount}</span>
-          </span>
-        )}
+        {shownSummaries.map((summary) => (
+          <GroupCounts key={summary.id} summary={summary} />
+        ))}
         <ChevronDownIcon
           aria-hidden
           className={classNames(
@@ -104,33 +87,57 @@ export function MetadataChip({
 interface MetadataDescriptionProps {
   id: string;
   label: string;
-  metadata: FormMetadataValue | undefined;
-  ownership: Ownership | null;
-  ownerChoices: OwnerChoices;
-  changes: MetadataChanges;
+  groups: Array<MetadataGroup>;
   disabledReason?: string;
 }
 
 export function MetadataDescription({
   id,
   label,
-  metadata,
-  ownership,
-  ownerChoices,
-  changes,
+  groups,
   disabledReason,
 }: MetadataDescriptionProps) {
-  const owners = ownersSummaryOf(metadata?.owners, ownership);
-  const sourceCount = metadata ? countOf(metadata.sources) : 0;
-  const isChanged = changes.owners || changes.sources;
-
   return (
     <span id={id} className="sr-only">
-      {[describe({ label, owners, ownerChoices, sourceCount, isChanged }), disabledReason]
+      {[describe({ label, summaries: groups.map(summaryOf) }), disabledReason]
         .filter(Boolean)
         .join(". ")}
     </span>
   );
+}
+
+interface GroupSummary {
+  id: string;
+  labelPrefix?: string;
+  isGivenToObjects?: boolean;
+  owners: OwnersSummary;
+  ownerChoices: OwnerChoices;
+  sourceCount: number;
+  changes: MetadataChanges;
+  isEmpty: boolean;
+}
+
+function summaryOf({
+  id,
+  labelPrefix,
+  isGivenToObjects,
+  metadata,
+  ownership,
+  metadataChoices,
+  changes,
+}: MetadataGroup): GroupSummary {
+  const owners = ownersSummaryOf(metadata?.owners, ownership);
+
+  return {
+    id,
+    labelPrefix,
+    isGivenToObjects,
+    owners,
+    ownerChoices: metadataChoices.owners,
+    sourceCount: metadata ? countOf(metadata.sources) : 0,
+    changes,
+    isEmpty: !isMetadataSet(metadata) && owners.status === "none",
+  };
 }
 
 function ownersSummaryOf(
@@ -150,13 +157,40 @@ function isInherited(ownership: Ownership | null): ownership is InheritedOwnersh
   return !!ownership && ownership.status !== "not-set" && ownership.origin.from !== "self";
 }
 
+function countOf(nodes: MetadataNodes) {
+  return nodes.nodes.length + nodes.deletedIds.length;
+}
+
+interface GroupCountsProps {
+  summary: GroupSummary;
+}
+
+function GroupCounts({
+  summary: { id, isGivenToObjects, owners, sourceCount, changes },
+}: GroupCountsProps) {
+  return (
+    <span data-metadata-group={id} className="flex items-center gap-1.5">
+      {isGivenToObjects && <ArrowRightIcon aria-hidden className="size-3 shrink-0" />}
+      <OwnersCount
+        owners={owners}
+        iconClassName={classNames(ICON_STYLE, changes.owners && CHANGED_ICON_COLOR)}
+      />
+      {sourceCount > 0 && (
+        <span className="flex items-center gap-0.5">
+          <ImportIcon
+            aria-hidden
+            className={classNames(ICON_STYLE, changes.sources && CHANGED_ICON_COLOR)}
+          />
+          <span className="font-medium tabular-nums">{sourceCount}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
 interface OwnersCountProps {
   owners: OwnersSummary;
   iconClassName: string;
-}
-
-function countOf(nodes: MetadataNodes) {
-  return nodes.nodes.length + nodes.deletedIds.length;
 }
 
 function OwnersCount({ owners, iconClassName }: OwnersCountProps) {
@@ -186,17 +220,25 @@ function OwnersCount({ owners, iconClassName }: OwnersCountProps) {
 
 interface DescribeParams {
   label: string;
-  owners: OwnersSummary;
-  ownerChoices: OwnerChoices;
-  sourceCount: number;
-  isChanged: boolean;
+  summaries: Array<GroupSummary>;
 }
 
-function describe({ label, owners, ownerChoices, sourceCount, isChanged }: DescribeParams) {
+function describe({ label, summaries }: DescribeParams) {
+  if (summaries.every(({ labelPrefix }) => !labelPrefix)) {
+    return `${label}: ${summaries.map(describeGroup).join("; ")}`;
+  }
+
+  return [
+    label,
+    ...summaries.map((summary) => `${summary.labelPrefix}: ${describeGroup(summary)}`),
+  ].join(". ");
+}
+
+function describeGroup({ owners, ownerChoices, sourceCount, changes }: GroupSummary) {
   const parts = [ownersDescription({ owners, ownerChoices })];
   if (sourceCount > 0) parts.push(pluralize(sourceCount, "source"));
-  if (isChanged) parts.push("changed");
-  return `${label}: ${parts.join(", ")}`;
+  if (changes.owners || changes.sources) parts.push("changed");
+  return parts.join(", ");
 }
 
 interface OwnersDescriptionParams {
@@ -220,25 +262,30 @@ function ownersDescription({ owners, ownerChoices }: OwnersDescriptionParams) {
 }
 
 interface MetadataTooltipProps {
-  metadata: FormMetadataValue | undefined;
-  ownership: Ownership | null;
-  ownerChoices: OwnerChoices;
+  groups: Array<MetadataGroup>;
 }
 
-function MetadataTooltip({ metadata, ownership, ownerChoices }: MetadataTooltipProps) {
+function MetadataTooltip({ groups }: MetadataTooltipProps) {
   return (
-    <dl className="flex max-w-64 flex-col gap-1 py-0.5">
-      <TooltipRow label="Owners">
-        <OwnersTooltipValue
-          owners={metadata?.owners}
-          ownership={ownership}
-          ownerChoices={ownerChoices}
-        />
-      </TooltipRow>
-      <TooltipRow label="Sources">
-        <NodesValue nodes={metadata?.sources} />
-      </TooltipRow>
-    </dl>
+    <div className="flex max-w-64 flex-col gap-2 py-0.5">
+      {groups.map(({ id, labelPrefix, metadata, ownership, metadataChoices }) => (
+        <div key={id} className="flex flex-col gap-1">
+          {labelPrefix && <span className="font-medium">{labelPrefix}</span>}
+          <dl className="flex flex-col gap-1">
+            <TooltipRow label="Owners">
+              <OwnersTooltipValue
+                owners={metadata?.owners}
+                ownership={ownership}
+                ownerChoices={metadataChoices.owners}
+              />
+            </TooltipRow>
+            <TooltipRow label="Sources">
+              <NodesValue nodes={metadata?.sources} />
+            </TooltipRow>
+          </dl>
+        </div>
+      ))}
+    </div>
   );
 }
 

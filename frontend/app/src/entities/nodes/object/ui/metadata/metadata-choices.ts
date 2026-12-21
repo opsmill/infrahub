@@ -34,3 +34,22 @@ export const PROFILE_METADATA_CHOICES: MetadataChoices = {
   ...NOTHING_TO_INHERIT_METADATA_CHOICES,
   acceptsProfileSources: false,
 };
+
+// The backend gives a field without owners the owners of its profile or template.
+export const PROFILE_FIELD_METADATA_CHOICES: MetadataChoices = {
+  owners: {
+    labels: { "not-set": "Same owner as profile", "no-owner": "No owner" },
+    offered: ["not-set", "no-owner"],
+    notSetDescription: "same owner as profile",
+  },
+  acceptsProfileSources: false,
+};
+
+export const TEMPLATE_FIELD_METADATA_CHOICES: MetadataChoices = {
+  owners: {
+    labels: { "not-set": "Same owner as template", "no-owner": "No owner" },
+    offered: ["not-set", "no-owner"],
+    notSetDescription: "same owner as template",
+  },
+  acceptsProfileSources: false,
+};

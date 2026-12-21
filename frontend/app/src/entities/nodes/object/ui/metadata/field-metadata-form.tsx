@@ -57,8 +57,8 @@ export function FieldMetadataForm({
   const onSubmit = async ({ metadata }: FieldMetadataFormValues) => {
     const payload = getUpdateObjectPayload({
       objectSchema: schema,
-      initialValues: { [fieldName]: { ...UNCHANGED_VALUE, metadata: initialValues } },
-      submittedValues: { [fieldName]: { ...UNCHANGED_VALUE, metadata } },
+      initialValues: { [fieldName]: { ...UNCHANGED_VALUE, metadata: { own: initialValues } } },
+      submittedValues: { [fieldName]: { ...UNCHANGED_VALUE, metadata: { own: metadata } } },
     });
 
     await updateObject({
