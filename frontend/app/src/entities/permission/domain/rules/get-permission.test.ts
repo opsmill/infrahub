@@ -167,4 +167,57 @@ describe("getPermission", () => {
       );
     });
   });
+
+  describe("with the decisions of one node", () => {
+    test("keeps the kind decisions and adds the decisions Infrahub returns for the node", () => {
+      const result = getPermission([createPermissionNode()], {
+        node: {
+          update: "DENY",
+          delete: "ALLOW_OTHER",
+          fields: [
+            { field: "member_of_groups", update: "ALLOW" },
+            { field: "profiles", update: "ALLOW_DEFAULT" },
+          ],
+        },
+      });
+
+      expect(result.update).toEqual({ isAllowed: true });
+      expect(result.node).toEqual({
+        update: { isAllowed: false, message: "You don't have permission to update this object." },
+        delete: {
+          isAllowed: false,
+          message:
+            "This action is not allowed on the default branch. Please switch to a different branch to delete this object.",
+        },
+        fields: {
+          member_of_groups: { isAllowed: true },
+          profiles: {
+            isAllowed: false,
+            message:
+              "This action is only allowed on the default branch. Please switch to the default branch to update this object.",
+          },
+        },
+      });
+    });
+
+    test("has no node decisions when Infrahub returns none for the node", () => {
+      const result = getPermission([createPermissionNode()], { node: null });
+
+      expect(result).not.toHaveProperty("node");
+    });
+
+    test("drops the node decisions on a merged branch so its refusal applies to every change", () => {
+      const result = getPermission([createPermissionNode()], {
+        branch: { status: BranchStatus.MERGED },
+        node: {
+          update: "ALLOW",
+          delete: "ALLOW",
+          fields: [{ field: "member_of_groups", update: "ALLOW" }],
+        },
+      });
+
+      expect(result).not.toHaveProperty("node");
+      expect(result.update).toHaveProperty("message", "Cannot edit objects on a merged branch");
+    });
+  });
 });

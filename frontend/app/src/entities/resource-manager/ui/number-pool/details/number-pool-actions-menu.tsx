@@ -2,6 +2,8 @@ import { useNavigate } from "react-router";
 
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { Permission, PermissionDecision } from "@/entities/permission/domain/model/permission";
+import { getFieldDecision } from "@/entities/permission/domain/rules/get-field-decision";
+import { getNodeDecision } from "@/entities/permission/domain/rules/get-node-decision";
 import type { NumberPoolData } from "@/entities/resource-manager/domain/model/number-pool";
 import {
   NUMBER_POOL_KIND,
@@ -31,8 +33,17 @@ export function NumberPoolActionsMenu({ pool, schema, permission }: NumberPoolAc
       pool={pool}
       poolKind={NUMBER_POOL_KIND}
       schema={schema}
-      updateDecision={isSchemaManaged ? schemaLock : permission.update}
-      deleteDecision={isSchemaManaged ? schemaLock : permission.delete}
+      updateDecision={
+        isSchemaManaged ? schemaLock : getNodeDecision({ permission, action: "update" })
+      }
+      groupsDecision={
+        isSchemaManaged
+          ? schemaLock
+          : getFieldDecision({ permission, fieldName: "member_of_groups" })
+      }
+      deleteDecision={
+        isSchemaManaged ? schemaLock : getNodeDecision({ permission, action: "delete" })
+      }
       onDeleted={() => navigate(getObjectDetailsUrl(RESOURCE_GENERIC_KIND))}
     />
   );

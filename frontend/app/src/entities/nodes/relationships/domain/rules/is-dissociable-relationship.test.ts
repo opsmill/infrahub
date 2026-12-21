@@ -8,15 +8,15 @@ import {
   generateNodeSchema,
   generateRelationshipSchema,
 } from "../../../../../../tests/fake/schema";
-import { canDissociateRelationship } from "./can-dissociate-relationship";
+import { isDissociableRelationship } from "./is-dissociable-relationship";
 
-describe("canDissociateRelationship", () => {
+describe("isDissociableRelationship", () => {
   it("should return false if relationship not found in parent schema", () => {
     // GIVEN
     const parentSchema = generateNodeSchema();
 
     // WHEN
-    const result = canDissociateRelationship({
+    const result = isDissociableRelationship({
       relationshipName: "nonexistent",
       parentSchema,
       relationshipsCount: 1,
@@ -43,7 +43,7 @@ describe("canDissociateRelationship", () => {
     store.set(nodeSchemasAtom, [parentSchema]);
 
     // WHEN
-    const result = canDissociateRelationship({
+    const result = isDissociableRelationship({
       relationshipName: "rel",
       parentSchema,
       relationshipsCount: 1,
@@ -82,7 +82,7 @@ describe("canDissociateRelationship", () => {
     store.set(nodeSchemasAtom, [parentSchema, peerSchema]);
 
     // WHEN
-    const result = canDissociateRelationship({
+    const result = isDissociableRelationship({
       relationshipName: "optional_rel",
       parentSchema,
       relationshipsCount: 1,
@@ -122,7 +122,7 @@ describe("canDissociateRelationship", () => {
     store.set(nodeSchemasAtom, [parentSchema, peerSchema]);
 
     // WHEN
-    const result = canDissociateRelationship({
+    const result = isDissociableRelationship({
       relationshipName: "required_rel",
       parentSchema,
       relationshipsCount: 1,
@@ -162,7 +162,7 @@ describe("canDissociateRelationship", () => {
     store.set(nodeSchemasAtom, [parentSchema, peerSchema]);
 
     // WHEN
-    const result = canDissociateRelationship({
+    const result = isDissociableRelationship({
       relationshipName: "required_rel",
       parentSchema,
       relationshipsCount: 2,
@@ -201,7 +201,7 @@ describe("canDissociateRelationship", () => {
     store.set(nodeSchemasAtom, [parentSchema, peerSchema]);
 
     // WHEN
-    const result = canDissociateRelationship({
+    const result = isDissociableRelationship({
       relationshipName: "inbound_rel",
       parentSchema,
       relationshipsCount: 1,
@@ -241,7 +241,7 @@ describe("canDissociateRelationship", () => {
     store.set(nodeSchemasAtom, [parentSchema, peerSchema]);
 
     // WHEN
-    const result = canDissociateRelationship({
+    const result = isDissociableRelationship({
       relationshipName: "outbound_rel",
       parentSchema,
       relationshipsCount: 3,
@@ -281,7 +281,7 @@ describe("canDissociateRelationship", () => {
     store.set(nodeSchemasAtom, [parentSchema, peerSchema]);
 
     // WHEN
-    const result = canDissociateRelationship({
+    const result = isDissociableRelationship({
       relationshipName: "required_rel",
       parentSchema,
       relationshipsCount: 1,
@@ -320,7 +320,7 @@ describe("canDissociateRelationship", () => {
     store.set(nodeSchemasAtom, [parentSchema, peerSchema]);
 
     // WHEN
-    const result = canDissociateRelationship({
+    const result = isDissociableRelationship({
       relationshipName: "optional_rel",
       parentSchema,
       relationshipsCount: 1,
@@ -360,7 +360,7 @@ describe("canDissociateRelationship", () => {
     store.set(nodeSchemasAtom, [parentSchema, peerSchema]);
 
     // WHEN
-    const result = canDissociateRelationship({
+    const result = isDissociableRelationship({
       relationshipName: "rel",
       parentSchema,
       relationshipsCount: 2,

@@ -69,7 +69,6 @@ function RelationshipOneRow({
   details,
 }: RelationshipOneRowProps) {
   const relatedNode = relationshipData.node;
-  const relationshipProperties = relationshipData.properties;
 
   return (
     <ObjectDataRow
@@ -89,13 +88,11 @@ function RelationshipOneRow({
 
           <FieldEditLock fieldSchema={relationshipSchema} fieldData={relationshipData} />
 
-          {relationshipProperties && (
-            <FieldMetadata
-              objectData={objectData}
-              fieldSchema={relationshipSchema}
-              fieldData={relationshipData}
-            />
-          )}
+          <FieldMetadata
+            objectData={objectData}
+            fieldSchema={relationshipSchema}
+            fieldData={relationshipData}
+          />
 
           {relationshipSchema.display === "extra" && <ExtraFieldIndicator className="ml-auto" />}
         </>

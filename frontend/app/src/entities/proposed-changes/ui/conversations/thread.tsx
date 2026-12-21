@@ -33,9 +33,9 @@ export const Thread = (props: tThread) => {
   const createObject = useCreateObjectMutation();
   const updateObject = useUpdateObjectMutation();
 
-  const { isPending, data: permission } = useGetObjectPermissions(
-    PROPOSED_CHANGES_THREAD_COMMENT_OBJECT
-  );
+  const { isPending, data: permission } = useGetObjectPermissions({
+    objectKind: PROPOSED_CHANGES_THREAD_COMMENT_OBJECT,
+  });
 
   const handleSubmit = async ({ comment }: { comment: string }) => {
     setIsLoading(true);

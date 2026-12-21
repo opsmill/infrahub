@@ -81,6 +81,8 @@ export const objectQueryKeys = {
     [...objectQueryKeys.lists(params), params.objectId, "metadata"] as const,
   targetLineage: (params: ObjectDetailKeysParams) =>
     [...objectQueryKeys.lists(params), params.objectId, "target-lineage"] as const,
+  permissions: (params: ObjectDetailKeysParams) =>
+    [...objectQueryKeys.lists(params), params.objectId, "permissions"] as const,
   relationshipLineage: (params: RelationshipLineageKeysParams) =>
     [
       ...objectQueryKeys.lists(params),

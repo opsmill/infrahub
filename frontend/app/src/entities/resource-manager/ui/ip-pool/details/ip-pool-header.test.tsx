@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "@/shared/api/rest/client";
 
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
+import type { Permission } from "@/entities/permission/domain/model/permission";
+import { getPermission } from "@/entities/permission/domain/rules/get-permission";
 import type { IpPoolData } from "@/entities/resource-manager/domain/model/ip-pool";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
@@ -12,7 +14,10 @@ import {
   generateIpAddressPoolData,
   generateIpPrefixPoolData,
 } from "../../../../../../tests/fake/ip-pool";
-import { generatePermission } from "../../../../../../tests/fake/permission";
+import {
+  generateNodePermissionData,
+  generatePermission,
+} from "../../../../../../tests/fake/permission";
 import { generateNodeSchema } from "../../../../../../tests/fake/schema";
 import { IpPoolHeader, IpPoolHeaderSkeleton } from "./ip-pool-header";
 
@@ -23,8 +28,11 @@ const prefixPoolSchema = generateNodeSchema({
   label: "IP Prefix Pool",
 });
 
-const renderHeader = (data: IpPoolData, schema: ModelSchema = prefixPoolSchema) =>
-  render(<IpPoolHeader pool={data} schema={schema} permission={generatePermission()} />);
+const renderHeader = (
+  data: IpPoolData,
+  schema: ModelSchema = prefixPoolSchema,
+  permission: Permission = generatePermission()
+) => render(<IpPoolHeader pool={data} schema={schema} permission={permission} />);
 
 describe("IpPoolHeader", () => {
   afterEach(() => {
@@ -69,6 +77,34 @@ describe("IpPoolHeader", () => {
     // THEN
     await expect.element(component.getByText(pool.id, { exact: true })).toBeVisible();
     await expect.element(component.getByRole("button", { name: "Copy ID" })).toBeVisible();
+  });
+
+  it("follows the decisions of this pool for Edit, Groups and Delete", async () => {
+    // GIVEN
+    const component = await renderHeader(
+      generateIpPrefixPoolData(),
+      prefixPoolSchema,
+      getPermission(undefined, {
+        node: generateNodePermissionData({
+          update: "DENY",
+          delete: "DENY",
+          fields: [{ field: "member_of_groups", update: "ALLOW" }],
+        }),
+      })
+    );
+
+    // WHEN
+    await component.getByRole("button", { name: "Actions" }).click();
+
+    // THEN
+    for (const name of ["Edit", "Delete"]) {
+      await expect
+        .element(component.getByRole("menuitem", { name }))
+        .toHaveAttribute("aria-disabled", "true");
+    }
+    await expect
+      .element(component.getByRole("menuitem", { name: "Groups" }))
+      .not.toHaveAttribute("aria-disabled");
   });
 
   it("refreshes the resource manager queries when the refresh button is pressed", async () => {
