@@ -1,5 +1,5 @@
 import { Card, CardContent } from "@infrahub/ui";
-import { useEffect, useRef } from "react";
+import React from "react";
 import { Link, useLocation, useParams } from "react-router";
 
 import Accordion from "@/shared/components/display/accordion";
@@ -8,31 +8,34 @@ import { Badge } from "@/shared/components/ui/badge";
 import { QSP } from "@/shared/config/qsp";
 import { classNames } from "@/shared/utils/common";
 
-import type { DiffNode as DiffNodeType, PropertyType } from "@/entities/diff/ui/node-diff/types";
+import type { DiffTreeNode } from "@/entities/diff/domain/model/diff-metadata";
+import type { DiffStatus } from "@/entities/diff/domain/model/diff-node";
 import { DiffBadge } from "@/entities/diff/ui/node-diff/utils";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
-import { DiffNodeAttribute } from "./node-attribute";
-import { getNewValue, getPreviousValue } from "./node-property";
+import { buildDiffCardRows, type DiffCardRow } from "./build-diff-card-rows";
+import { DiffFieldRow } from "./diff-field-row";
+import { MetadataGroupRow } from "./metadata-rows";
 import { DiffNodeRelationship } from "./node-relationship";
 import { DiffThread } from "./thread";
 
-type DiffNodeProps = {
-  node: DiffNodeType;
+interface DiffNodeProps {
+  node: DiffTreeNode;
   sourceBranch: string;
   destinationBranch: string;
-};
+}
 
-export const DiffNode = ({ sourceBranch, destinationBranch, node }: DiffNodeProps) => {
+export function DiffNode({ sourceBranch, destinationBranch, node }: DiffNodeProps) {
   const { "*": branchName } = useParams();
   const { schema } = useSchema(node.kind);
   const { hash } = useLocation();
-  const diffNodeRef = useRef<HTMLDivElement>(null);
+  const diffNodeRef = React.useRef<HTMLDivElement>(null);
 
   const isSelectedOnNavigation = hash === `#${node.uuid}`;
+  const rows = buildDiffCardRows({ node, relationshipSchemas: schema?.relationships ?? [] });
 
-  useEffect(() => {
+  React.useEffect(() => {
     if (isSelectedOnNavigation && diffNodeRef?.current) {
       diffNodeRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
@@ -50,7 +53,7 @@ export const DiffNode = ({ sourceBranch, destinationBranch, node }: DiffNodeProp
         isSelectedOnNavigation && "ring-2 ring-custom-blue-500"
       )}
     >
-      {(!!node.attributes?.length || !!node.relationships?.length) && (
+      {rows.length > 0 && (
         <CardContent>
           <Accordion
             defaultOpen={isSelectedOnNavigation}
@@ -91,80 +94,30 @@ export const DiffNode = ({ sourceBranch, destinationBranch, node }: DiffNodeProp
                 </Badge>
               </div>
 
-              {node.attributes.map((attribute: any, index: number) => {
-                const valueProperty = attribute.properties.find(
-                  ({ property_type }) => property_type === "HAS_VALUE"
-                );
-
-                return (
-                  <DiffNodeAttribute
-                    key={index}
-                    attribute={attribute}
-                    status={node.status}
-                    previousValue={getPreviousValue({
-                      ...valueProperty,
-                      conflict: attribute.conflict,
-                    })}
-                    newValue={getNewValue({
-                      ...valueProperty,
-                      conflict: attribute.conflict,
-                    })}
-                  />
-                );
-              })}
-
-              {node.relationships.map((relationship: any, index: number) => {
-                if (relationship.cardinality === "ONE") {
-                  const element = relationship.elements[0];
-
-                  const attribute = {
-                    name: relationship.name,
-                    contains_conflict: relationship.contains_conflict,
-                    properties: element.properties,
-                    conflict: element.conflict,
-                    path_identifier: element.path_identifier,
-                    uuid: element.uuid,
-                  };
-
-                  const valueProperty = {
-                    conflict: element.conflict,
-                    new_value: element.peer_label,
-                    path_identifier: element.path_identifier,
-                    previous_value: element.conflict?.base_branch_label,
-                    property_type: "HAS_VALUE" as PropertyType,
-                    last_changed_at: element.last_changed_at,
-                    status: element.status,
-                  };
-
-                  return (
-                    <DiffNodeAttribute
-                      key={index}
-                      attribute={attribute}
-                      status={node.status}
-                      previousValue={getPreviousValue({
-                        ...valueProperty,
-                        conflict: attribute.conflict,
-                      })}
-                      newValue={getNewValue({
-                        ...valueProperty,
-                        conflict: attribute.conflict,
-                      })}
-                    />
-                  );
-                }
-
-                return (
-                  <DiffNodeRelationship
-                    key={index}
-                    relationship={relationship}
-                    status={node.status}
-                  />
-                );
-              })}
+              {rows.map((row) => (
+                <CardRow key={row.kind + "-" + row.name} row={row} status={node.status} />
+              ))}
             </div>
           </Accordion>
         </CardContent>
       )}
     </Card>
   );
-};
+}
+
+function CardRow({ row, status }: { row: DiffCardRow; status: DiffStatus }) {
+  switch (row.kind) {
+    case "metadata":
+      return <MetadataGroupRow title={row.title} metadata={row.metadata} status={status} />;
+    case "field":
+      return <DiffFieldRow field={row} status={status} />;
+    case "relationship":
+      return (
+        <DiffNodeRelationship
+          relationship={row.relationship}
+          metadata={row.metadata}
+          status={status}
+        />
+      );
+  }
+}

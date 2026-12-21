@@ -1,9 +1,12 @@
 import type { PaginationParams } from "@/shared/api/types";
 
+import { mapDiffMetadata } from "@/entities/diff/api/diff-metadata.mappers";
 import {
   type DiffTreeFilters,
   getDiffTreeFromApi,
 } from "@/entities/diff/api/get-diff-tree-from-api";
+
+import type { DiffTreeNode } from "../model/diff-metadata";
 
 export const DIFF_TREE_PER_PAGE = 300;
 
@@ -17,15 +20,13 @@ export interface GetDiffTreeParams
   extends PaginationParams,
     GetDiffTreeInfiniteQueryOptionsParams {}
 
-type GetDiffTreeResult = Awaited<ReturnType<typeof getDiffTreeFromApi>>["data"]["DiffTree"];
-
 export const getDiffTree = async ({
   branchName,
   limit = DIFF_TREE_PER_PAGE,
   offset,
   filters,
   proposedChangeId,
-}: GetDiffTreeParams): Promise<GetDiffTreeResult> => {
+}: GetDiffTreeParams) => {
   const { data } = await getDiffTreeFromApi({
     branchName,
     limit,
@@ -34,5 +35,10 @@ export const getDiffTree = async ({
     proposedChangeId,
   });
 
-  return data.DiffTree;
+  const tree = data.DiffTree;
+  if (!tree) return tree;
+  return {
+    ...tree,
+    nodes: tree.nodes?.map((node): DiffTreeNode => ({ ...node, ...mapDiffMetadata(node) })) ?? [],
+  };
 };

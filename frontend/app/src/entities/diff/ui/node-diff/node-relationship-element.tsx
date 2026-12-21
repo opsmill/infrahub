@@ -1,33 +1,38 @@
 import { useParams } from "react-router";
 
+import { Row } from "@/shared/components/container";
+
+import type { DiffPeer } from "@/entities/diff/domain/model/diff-metadata";
+import type { DiffStatus } from "@/entities/diff/domain/model/diff-node";
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
-import type { DiffRelationshipElement, DiffStatus } from "@/entities/diff/ui/node-diff/types";
 import { DiffBadge, DiffRow } from "@/entities/diff/ui/node-diff/utils";
 
+import { hasMetadataConflict, MetadataRows } from "./metadata-rows";
 import { DiffNodeProperty } from "./node-property";
 
-type DiffNodeElementProps = {
-  element: DiffRelationshipElement;
+interface DiffNodeRelationshipElementProps {
+  element: DiffPeer;
   status: DiffStatus;
-};
+}
 
-export const DiffNodeRelationshipElement = ({ element, status }: DiffNodeElementProps) => {
+export function DiffNodeRelationshipElement({ element, status }: DiffNodeRelationshipElementProps) {
   const { "*": branchName } = useParams();
 
   return (
     <DiffRow
       status={status}
+      hasConflicts={element.contains_conflict || hasMetadataConflict(element.metadata)}
       iconClassName="left-4"
       title={
-        <div className="flex items-center justify-between pr-2 pl-4">
-          <div className="flex gap-1 py-2">
+        <Row className="justify-between pr-2 pl-4">
+          <Row className="gap-1 py-2">
             <DiffBadge size="icon" status={element.status} className="p-0.5" /> {element.peer_label}
             {element.conflict && <BadgeConflict>Conflict</BadgeConflict>}
-          </div>
+          </Row>
 
           {!branchName && element.path_identifier && <DiffThread path={element.path_identifier} />}
-        </div>
+        </Row>
       }
       right={element.status === "ADDED" && element.peer_label}
       left={element.status === "REMOVED" && element.peer_label}
@@ -38,7 +43,8 @@ export const DiffNodeRelationshipElement = ({ element, status }: DiffNodeElement
           .map((property, index) => (
             <DiffNodeProperty key={index} property={property} status={status} className="pl-8" />
           ))}
+        <MetadataRows metadata={element.metadata} status={element.status} className="pl-8" />
       </div>
     </DiffRow>
   );
-};
+}

@@ -1,6 +1,6 @@
 import { partition } from "remeda";
 
-import type { DiffNode, DiffStatus } from "@/entities/diff/ui/node-diff/types";
+import type { DiffNode, DiffStatus } from "@/entities/diff/domain/model/diff-node";
 import { getSchemaIcon } from "@/entities/schema/domain/rules/get-schema-icon";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 

@@ -1,4 +1,5 @@
 import { Checkbox, Spinner } from "@infrahub/ui";
+import { createContext } from "react";
 import { toast } from "react-toastify";
 
 import type { ConflictSelection } from "@/shared/api/graphql/generated/types";
@@ -9,17 +10,20 @@ import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Badge } from "@/shared/components/ui/badge";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import type { DiffConflict } from "@/entities/diff/domain/model/diff-node";
 import { treeQueryKeys } from "@/entities/diff/ui/queries/diff.query-keys";
 import { useResolveConflictMutation } from "@/entities/diff/ui/queries/resolve-conflict.mutation";
 import { useProposedChange } from "@/entities/proposed-changes/ui/hooks/use-proposed-change";
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
 
-interface ConflictData {
-  id: string;
-  selectedBranch?: ConflictSelection | null;
+export const ShowConflictPickerContext = createContext(false);
+
+interface ConflictPickerProps {
+  conflict: Pick<DiffConflict, "uuid" | "selected_branch">;
 }
 
-export const Conflict = ({ id, selectedBranch }: ConflictData) => {
+export function ConflictPicker({ conflict }: ConflictPickerProps) {
+  const { uuid: id, selected_branch: selectedBranch } = conflict;
   const proposedChange = useProposedChange();
   const { mutate, isPending } = useResolveConflictMutation();
 
@@ -80,4 +84,4 @@ export const Conflict = ({ id, selectedBranch }: ConflictData) => {
       </Checkbox>
     </Row>
   );
-};
+}
