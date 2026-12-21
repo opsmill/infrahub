@@ -31,7 +31,7 @@ export function RequireObjectPermissions({
     return <LoadingIndicator className={loadingClassName} />;
   }
 
-  if (error) {
+  if (error && !permission) {
     return <ErrorScreen message={error.message} />;
   }
 
