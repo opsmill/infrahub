@@ -112,12 +112,12 @@ interface GivenNodeListProps {
   deletedLabel: string;
 }
 
-/** A name wraps instead of being cut off, because the columns are narrow and the names can be long. */
+/** A name wraps instead of being cut off, because the columns are narrow and the names can be long; a long list scrolls. */
 function GivenNodeList({ nodes, deletedLabel }: GivenNodeListProps) {
   const deletedCount = nodes.deletedIds.length;
 
   return (
-    <ul className="flex min-w-0 flex-col gap-1">
+    <ul className="flex max-h-52 min-w-0 flex-col gap-1 overflow-y-auto overscroll-contain">
       {nodes.nodes.map((node) => (
         <li key={node.id} className="flex min-w-0 items-start gap-1.5">
           <span className="flex h-5 shrink-0 items-center">

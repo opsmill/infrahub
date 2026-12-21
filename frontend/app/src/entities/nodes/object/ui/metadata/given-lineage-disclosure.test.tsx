@@ -234,6 +234,27 @@ describe("GivenLineageDisclosure", () => {
       expect(textsOf(component.getByRole("definition"))).toEqual(["None", "None"]);
     });
 
+    it("scrolls a long list of owners instead of growing with it", async () => {
+      // GIVEN
+      const twentyOwners = Array.from({ length: 20 }, (_, index) =>
+        generateNodeCore({ id: `group-${index}`, display_label: `Group ${index}` })
+      );
+      const component = await renderDisclosure({
+        owners: set({ nodes: twentyOwners, deletedIds: [] }),
+        sources: NONE,
+      });
+
+      // WHEN
+      await component.getByRole("button").click();
+
+      // THEN
+      await expect
+        .element(component.getByRole("link", { name: "Group 0", exact: true }))
+        .toBeVisible();
+      const ownerList = component.getByRole("list").element();
+      expect(ownerList.scrollHeight).toBeGreaterThan(ownerList.clientHeight);
+    });
+
     it("says what the nodes inherit when no owner is given", async () => {
       // GIVEN
       const component = await renderDisclosure({ owners: INHERITED, sources: NONE });

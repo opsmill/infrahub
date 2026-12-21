@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { store } from "@/shared/stores";
 
@@ -146,7 +146,7 @@ const givenToTargetObjects = (fieldLabel: string) =>
 describe("TargetLineageDetailsCard", () => {
   const initialNodeSchemas = store.get(nodeSchemasAtom);
 
-  beforeAll(() => {
+  beforeEach(() => {
     store.set(nodeSchemasAtom, [
       generateNodeSchema({ kind: "CoreAccountGroup", name: "AccountGroup", namespace: "Core" }),
       generateNodeSchema({ kind: "CoreRepository", name: "Repository", namespace: "Core" }),
@@ -338,7 +338,6 @@ describe("TargetLineageDetailsCard", () => {
     await expect
       .element(component.getByRole("button", { name: GIVEN_TO_A_FIELD }))
       .not.toBeInTheDocument();
-    store.set(nodeSchemasAtom, [...store.get(nodeSchemasAtom), deviceSchema]);
   });
 
   it("shows nothing under a field that only the profile has", async () => {
