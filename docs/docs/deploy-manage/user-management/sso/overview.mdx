@@ -13,7 +13,7 @@ Infrahub supports two authentication protocols:
 
 Infrahub provides six configuration slots for identity providers — three OIDC slots (PROVIDER1, PROVIDER2, GOOGLE) and three OAuth2 slots (PROVIDER1, PROVIDER2, GOOGLE). This allows multiple identity providers to be configured simultaneously.
 
-When SSO is enabled, users are redirected to the identity provider's login screen. After successful authentication, they are returned to Infrahub and a corresponding local user record is created automatically if one does not already exist.
+When SSO is enabled, users are redirected to the identity provider's login screen. After successful authentication, they are returned to Infrahub. On a user's first SSO login, Infrahub creates an account and links it to the user's SSO identity; later logins use that linked account. The [account name mapping](../../../reference/sso.mdx#user-attributes-mapping) explains how Infrahub names the new account.
 
 For background on authentication concepts and the differences between OIDC and OAuth2, see [Authentication](../authentication.mdx).
 

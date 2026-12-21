@@ -2426,7 +2426,7 @@ class Settings(BaseSettings):
     analytics: AnalyticsSettings = AnalyticsSettings()
     initial: InitialSettings = InitialSettings()
     policy: PolicySettings = PolicySettings()
-    # A factory so the account-name fallback warning reflects the loaded settings rather than the environment at import.
+    # A factory so the security environment variables are read when the settings load rather than on import.
     security: SecuritySettings = Field(default_factory=SecuritySettings)
     ldap: LDAPSettings = LDAPSettings()
     storage: StorageSettings = StorageSettings()
