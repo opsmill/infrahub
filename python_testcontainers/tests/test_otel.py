@@ -17,13 +17,9 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.trace import StatusCode
 
 try:
-    from opentelemetry.sdk.logs.export import (  # ty: ignore[unresolved-import]
-        InMemoryLogRecordExporter as InMemoryLogExporter,
-    )
-except ImportError:
-    from opentelemetry.sdk._logs.export import (
-        InMemoryLogExporter,  # type: ignore[no-redef]  # noqa: PLC2701  # ty: ignore[unresolved-import]
-    )
+    from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter  # ty: ignore[unresolved-import]
+except ImportError:  # version 1.45 of the SDK
+    from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter  # noqa: PLC2701
 
 from infrahub_testcontainers import otel
 from infrahub_testcontainers.measurements import DATABASE_SIZE, NODE_QUERY_TIME
@@ -44,8 +40,8 @@ def reset_global_provider() -> Iterator[None]:
 
 
 @pytest.fixture
-def exporters() -> tuple[InMemorySpanExporter, InMemoryLogExporter]:
-    spans, logs = InMemorySpanExporter(), InMemoryLogExporter()
+def exporters() -> tuple[InMemorySpanExporter, InMemoryLogRecordExporter]:
+    spans, logs = InMemorySpanExporter(), InMemoryLogRecordExporter()
     otel.setup(span_exporter=spans, log_exporter=logs)
     return spans, logs
 
@@ -64,7 +60,7 @@ def test_final_outcome() -> None:
 
 
 def test_measure_is_a_child_span_with_the_dimensions_as_attributes(
-    exporters: tuple[InMemorySpanExporter, InMemoryLogExporter],
+    exporters: tuple[InMemorySpanExporter, InMemoryLogRecordExporter],
 ) -> None:
     spans, _ = exporters
     with (
@@ -77,7 +73,9 @@ def test_measure_is_a_child_span_with_the_dimensions_as_attributes(
     assert dict(recorded["node_query"].attributes) == {"kind": "InfraDevice", "count": 3, "tags": "['a']", "name": "n"}
 
 
-def test_a_measurement_definition_names_the_span(exporters: tuple[InMemorySpanExporter, InMemoryLogExporter]) -> None:
+def test_a_measurement_definition_names_the_span(
+    exporters: tuple[InMemorySpanExporter, InMemoryLogRecordExporter],
+) -> None:
     spans, _ = exporters
     with otel.measure(NODE_QUERY_TIME, kind="x"):
         pass
@@ -85,7 +83,7 @@ def test_a_measurement_definition_names_the_span(exporters: tuple[InMemorySpanEx
 
 
 def test_measure_marks_the_span_as_failed_when_the_block_raises(
-    exporters: tuple[InMemorySpanExporter, InMemoryLogExporter],
+    exporters: tuple[InMemorySpanExporter, InMemoryLogRecordExporter],
 ) -> None:
     spans, _ = exporters
 
@@ -99,7 +97,7 @@ def test_measure_marks_the_span_as_failed_when_the_block_raises(
     assert finished(spans)["branch_merge"].status.status_code == StatusCode.ERROR
 
 
-def test_record_span_uses_the_given_times(exporters: tuple[InMemorySpanExporter, InMemoryLogExporter]) -> None:
+def test_record_span_uses_the_given_times(exporters: tuple[InMemorySpanExporter, InMemoryLogRecordExporter]) -> None:
     spans, _ = exporters
     start = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
     otel.record_span("diff_create", start, start + timedelta(seconds=2), phase="compute")
@@ -109,7 +107,7 @@ def test_record_span_uses_the_given_times(exporters: tuple[InMemorySpanExporter,
 
 
 def test_record_value_adds_an_event_to_the_current_span(
-    exporters: tuple[InMemorySpanExporter, InMemoryLogExporter],
+    exporters: tuple[InMemorySpanExporter, InMemoryLogRecordExporter],
 ) -> None:
     spans, _ = exporters
     with otel._tracer().start_as_current_span("test"):  # noqa: SLF001
@@ -130,7 +128,7 @@ def test_a_value_needs_a_unit_when_the_measurement_is_a_name() -> None:
 
 
 def test_log_records_are_exported_with_the_span_they_belong_to(
-    exporters: tuple[InMemorySpanExporter, InMemoryLogExporter],
+    exporters: tuple[InMemorySpanExporter, InMemoryLogRecordExporter],
 ) -> None:
     spans, logs = exporters
     with otel._tracer().start_as_current_span("test"):  # noqa: SLF001
@@ -185,13 +183,13 @@ def test_an_sdk_provider_that_is_already_set_is_kept() -> None:
     """pytest-codspeed sets its own provider in its telemetry run: the module leaves it alone."""
     provider = TracerProvider()
     trace.set_tracer_provider(provider)
-    otel.setup(span_exporter=InMemorySpanExporter(), log_exporter=InMemoryLogExporter())
+    otel.setup(span_exporter=InMemorySpanExporter(), log_exporter=InMemoryLogRecordExporter())
     assert not otel.is_enabled()
     assert trace.get_tracer_provider() is provider
 
 
 def run_inner(pytester: pytest.Pytester, source: str) -> list:
-    spans, logs = InMemorySpanExporter(), InMemoryLogExporter()
+    spans, logs = InMemorySpanExporter(), InMemoryLogRecordExporter()
     otel.setup(span_exporter=spans, log_exporter=logs)
     pytester.makeini("[pytest]\nasyncio_mode = auto\n")
     pytester.makepyfile(source)

@@ -188,7 +188,7 @@ def _log_classes() -> tuple[Any, Any, Any]:
         from opentelemetry.sdk._logs import LoggerProvider
         from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
     try:
-        from opentelemetry.sdk._logs import LoggingHandler  # ty: ignore[unresolved-import]
+        from opentelemetry.sdk._logs import LoggingHandler
     except ImportError:
         from opentelemetry.instrumentation.logging.handler import LoggingHandler
     return LoggerProvider, BatchLogRecordProcessor, LoggingHandler
