@@ -26,9 +26,8 @@ from infrahub.core.merge.conflict_gate import RefuseUnresolvedConflictGate
 from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
-from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
+from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.cleared_fields import SchemaFieldClearsReader
-from infrahub.core.schema.container import ContainerSchema
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
@@ -52,7 +51,6 @@ if TYPE_CHECKING:
 WIDGET_NAMESPACE = "Testing"
 STORED_REGEX = "^[a-z]+$"
 MAIN_REGEX = "^[a-z0-9]+$"
-CODES_CONTAINER = "codes"
 REJECTED_BY_STORED_REGEX = "ABC"
 ACCEPTED_BY_MAIN_REGEX = "abc1"
 
@@ -554,84 +552,3 @@ class TestCandidateSchemaOfAClearedRegex:
                 db=db, default_branch=default_branch_scope_class, branch=branch, dependency_provider=dependency_provider
             )
         assert _code_attribute(branch_name=branch.name, kind=widget_kind).parameters.regex is None
-
-
-def _sectioned_widget_schema(name: str) -> NodeSchema:
-    return NodeSchema(
-        name=name,
-        namespace=WIDGET_NAMESPACE,
-        default_filter="name__value",
-        containers=[ContainerSchema(name=CODES_CONTAINER, label="Codes")],
-        attributes=[
-            AttributeSchema(name="name", kind="Text", unique=True),
-            AttributeSchema(name="code", kind="Text", optional=True, container=CODES_CONTAINER),
-        ],
-        relationships=[
-            RelationshipSchema(
-                name="parts",
-                peer=f"{WIDGET_NAMESPACE}{name}",
-                cardinality="many",
-                optional=True,
-                identifier=f"{name.lower()}__parts",
-                container=CODES_CONTAINER,
-            )
-        ],
-    )
-
-
-@pytest.fixture
-async def sectioned_widget_kind(db: InfrahubDatabase, widget_numbers: Iterator[int]) -> str:
-    widget = _sectioned_widget_schema(name=f"SectionedWidget{next(widget_numbers)}")
-    await save_schema(db=db, schema=SchemaRoot(nodes=[widget]))
-    return widget.kind
-
-
-async def _branch_with_cleared_containers(db: InfrahubDatabase, kind: str) -> Branch:
-    """Create a branch whose schema load moves the code attribute and the parts relationship back to Details."""
-    branch = await create_branch(db=db, branch_name=_branch_name(prefix="clear-container", kind=kind))
-    payload = build_schema_file(
-        schema_root=SchemaRoot(nodes=[_sectioned_widget_schema(name=kind.removeprefix(WIDGET_NAMESPACE))])
-    )
-    node = payload["nodes"][0]
-    next(attribute for attribute in node["attributes"] if attribute["name"] == "code")["container"] = None
-    next(relationship for relationship in node["relationships"] if relationship["name"] == "parts")["container"] = None
-    await load_schema_on_branch(
-        db=db,
-        branch=branch,
-        schema=SchemaRoot.model_validate(payload),
-        clears=SchemaFieldClearsReader().read(payloads=[payload]),
-    )
-    return branch
-
-
-def _field_containers(branch_name: str, kind: str) -> tuple[str | None, str | None]:
-    node = registry.schema.get_schema_branch(name=branch_name).get(name=kind, duplicate=False)
-    return node.get_attribute(name="code").container, node.get_relationship(name="parts").container
-
-
-class TestMergeOfAClearedContainer:
-    async def test_merge_takes_the_containers_cleared_on_the_branch(
-        self,
-        db: InfrahubDatabase,
-        default_branch_scope_class: Branch,
-        sectioned_widget_kind: str,
-        dependency_provider: Provider,
-        memory_cache: MemoryCache,
-    ) -> None:
-        branch = await _branch_with_cleared_containers(db=db, kind=sectioned_widget_kind)
-        assert _field_containers(branch_name=branch.name, kind=sectioned_widget_kind) == (None, None)
-        assert _field_containers(branch_name=default_branch_scope_class.name, kind=sectioned_widget_kind) == (
-            CODES_CONTAINER,
-            CODES_CONTAINER,
-        )
-
-        await _merge(db=db, branch=branch, dependency_provider=dependency_provider, cache=memory_cache)
-
-        assert _field_containers(branch_name=default_branch_scope_class.name, kind=sectioned_widget_kind) == (
-            None,
-            None,
-        )
-        stored = await registry.schema.load_schema_from_db(db=db, branch=default_branch_scope_class)
-        stored_widget = stored.get(name=sectioned_widget_kind, duplicate=False)
-        assert stored_widget.get_attribute(name="code").container is None
-        assert stored_widget.get_relationship(name="parts").container is None

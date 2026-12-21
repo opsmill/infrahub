@@ -160,12 +160,10 @@ For `containers`, `BaseNodeSchema._merge_containers` keeps the order of the sche
 On every process, `SchemaBranch.process_containers_state` drops containers with `state: absent`
 before inheritance and validation, so they are not stored, inherited or accepted as a reference.
 
-The `container` of a field is in `CLEARABLE_FIELDS`
-(`backend/infrahub/core/schema/cleared_fields.py`) for attributes and relationships: a reload that
-leaves it out keeps the stored value with a kept-value warning, and `container: null` clears it
-before inheritance and validation, so one load can remove a container with `state: absent` and
-clear the references to it. A branch merge keeps the value cleared on the source branch through `ClearedValueResolver`.
-`container: ""` references a container named `""` and is refused.
+The `container` of a field follows the rule for optional text properties: a reload that leaves it
+out, or sends `null`, keeps the stored value. `SchemaBranch.process_cleared_container_references`
+turns `container: ""` into `None` before inheritance and validation, so one load can remove a
+container with `state: absent` and clear the references to it.
 
 The node hash and the node diff include the order of the container names, because the generic list
 hash ignores item order. A reload that only reorders containers is therefore a schema change.
