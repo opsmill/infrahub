@@ -781,29 +781,19 @@ class NodeListGetAttributeQuery(Query):
         self.tracking_pool_attribute_names = (
             frozenset(tracking_pool_attribute_names) if tracking_pool_attribute_names is not None else None
         )
+        # Every row of the result reads these, and combining enum flags again for each row is slow.
+        self._include_created_at = bool(include_metadata & MetadataOptions.CREATED_AT)
+        self._include_created_by = bool(include_metadata & MetadataOptions.CREATED_BY)
+        self._include_updated_at = bool(include_metadata & MetadataOptions.UPDATED_AT)
+        self._include_updated_by = bool(include_metadata & MetadataOptions.UPDATED_BY)
+        self._include_created_metadata = self._include_created_at or self._include_created_by
+        self._include_updated_metadata = self._include_updated_at or self._include_updated_by
+        self._include_source = bool(include_metadata & MetadataOptions.SOURCE)
+        self._include_owner = bool(include_metadata & MetadataOptions.OWNER)
+        self._include_tracking_pool = bool(include_metadata & MetadataOptions.TRACKING_POOL) and (
+            self.tracking_pool_attribute_names is None or bool(self.tracking_pool_attribute_names)
+        )
         super().__init__(order_by=["node_uuid"] if group_values else ["n.uuid", "a.name"], **kwargs)
-
-    @property
-    def _include_source(self) -> bool:
-        return bool(self.include_metadata & MetadataOptions.SOURCE)
-
-    @property
-    def _include_owner(self) -> bool:
-        return bool(self.include_metadata & MetadataOptions.OWNER)
-
-    @property
-    def _include_tracking_pool(self) -> bool:
-        if not self.include_metadata & MetadataOptions.TRACKING_POOL:
-            return False
-        return self.tracking_pool_attribute_names is None or bool(self.tracking_pool_attribute_names)
-
-    @property
-    def _include_updated_metadata(self) -> bool:
-        return bool(self.include_metadata & (MetadataOptions.UPDATED_AT | MetadataOptions.UPDATED_BY))
-
-    @property
-    def _include_created_metadata(self) -> bool:
-        return bool(self.include_metadata & (MetadataOptions.CREATED_AT | MetadataOptions.CREATED_BY))
 
     def _add_source_to_query(self, branch_filter_str: str) -> None:
         """Resolve the source a user set on the attribute; the number pool tracking it is read separately."""
@@ -1099,15 +1089,15 @@ WITH n.uuid AS node_uuid, collect({
             },
         )
 
-        if self.include_metadata & MetadataOptions.CREATED_AT:
+        if self._include_created_at:
             created_at_str = result.get_as_str("created_at")
             data.created_at = Timestamp(created_at_str) if created_at_str else None
-        if self.include_metadata & MetadataOptions.CREATED_BY:
+        if self._include_created_by:
             data.created_by = result.get_as_str("created_by")
-        if self.include_metadata & MetadataOptions.UPDATED_AT:
+        if self._include_updated_at:
             updated_at_str = result.get_as_str("updated_at")
             data.updated_at = Timestamp(updated_at_str) if updated_at_str else None
-        if self.include_metadata & MetadataOptions.UPDATED_BY:
+        if self._include_updated_by:
             data.updated_by = result.get_as_str("updated_by")
 
         if self._include_source and result.get("source"):
