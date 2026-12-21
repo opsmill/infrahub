@@ -1,14 +1,18 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Sequence
+from collections.abc import Sequence  # noqa: TC003  needed for pydantic
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from infrahub.core import registry
+from infrahub.core.constants import SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD
+from infrahub.core.migrations.schema.phases import MigrationPhase
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
 from infrahub.core.query.node import NodeGetListQuery
 from infrahub.core.schema.generic_schema import GenericSchema
 from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.log import get_logger
 from infrahub.pools.existing_node_numbers import build_existing_node_number_allocator
+from infrahub.pools.number_pool_locker import NumberPoolLock
 from infrahub.pools.number_pool_repository import NumberPoolRepository
 from infrahub.pools.schema_number_pool_upserter import SchemaNumberPoolUpserter
 from infrahub.tasks.registry import update_branch_registry
@@ -64,9 +68,19 @@ class NodeAttributeAddMigrationQuery01(AttributeMigrationQuery, AttributeAddQuer
 
 
 class NodeAttributeAddMigration(AttributeSchemaMigration):
-    name: str = "node.attribute.add"
+    phase: ClassVar[MigrationPhase] = MigrationPhase.ATTRIBUTE_ADD
+    name: str = SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD
     queries: Sequence[type[MigrationBaseQuery]] = [NodeAttributeAddMigrationQuery01]
     force_inherited: bool = False
+
+    def get_queries_to_run(
+        self,
+        migration_input: MigrationInput,  # noqa: ARG002
+    ) -> Sequence[type[MigrationBaseQuery]]:
+        """Return the queries of the migration, or none for an inherited attribute that is not forced."""
+        if self.new_attribute_schema.inherited is True and not self.force_inherited:
+            return []
+        return self.queries
 
     async def execute(
         self,
@@ -74,7 +88,7 @@ class NodeAttributeAddMigration(AttributeSchemaMigration):
         branch: Branch,
         queries: Sequence[type[MigrationBaseQuery]] | None = None,
     ) -> MigrationResult:
-        if self.new_attribute_schema.inherited is True and not self.force_inherited:
+        if not self.get_queries_to_run(migration_input=migration_input):
             return MigrationResult()
         return await super().execute(migration_input=migration_input, branch=branch, queries=queries)
 
@@ -103,6 +117,7 @@ class NodeAttributeAddMigration(AttributeSchemaMigration):
             branch_name=branch.name,
             at=at,
             user_id=migration_input.user_id,
+            schema_branch=migration_input.get_new_schema_branch(),
         )
 
         await update_branch_registry(db=db, branch=branch)
@@ -111,17 +126,28 @@ class NodeAttributeAddMigration(AttributeSchemaMigration):
 
         async def allocate_numbers(db: InfrahubDatabase) -> None:
             allocator = build_existing_node_number_allocator(db=db, branch=branch)
-            node_query = await NodeGetListQuery.init(db=db, schema=self.new_schema, branch=branch)
+            filters = {"ids": list(migration_input.node_ids)} if migration_input.node_ids is not None else None
+            node_query = await NodeGetListQuery.init(db=db, schema=self.new_schema, branch=branch, filters=filters)
             await node_query.execute(db=db)
-            await allocator.allocate(
-                pool=number_pool,
-                attribute=self.new_attribute_schema,
-                kind=self.new_schema.kind,
-                node_ids=node_query.get_node_ids(),
-                branch=branch,
-                at=at,
-                user_id=migration_input.user_id,
-            )
+            node_ids = node_query.get_node_ids()
+
+            async def allocate() -> None:
+                await allocator.allocate(
+                    pool=number_pool,
+                    attribute=self.new_attribute_schema,
+                    kind=self.new_schema.kind,
+                    node_ids=node_ids,
+                    branch=branch,
+                    at=at,
+                    user_id=migration_input.user_id,
+                )
+
+            # A kind without nodes allocates nothing, so it must not wait for the writes holding the pool.
+            if not node_ids:
+                await allocate()
+                return
+            async with NumberPoolLock(db=db).changing(pool_id=number_pool.get_id(), pool_name=number_pool.name.value):
+                await allocate()
 
         if db.is_transaction:
             await allocate_numbers(db=db)

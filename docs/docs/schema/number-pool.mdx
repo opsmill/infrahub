@@ -106,7 +106,7 @@ The **Schema Visualizer** shows the resulting schema.
             - start: 5000
 ```
 
-A range without a `start` begins at the attribute's `min_value`, or at 1 when the attribute has no `min_value` or a `min_value` below 1. A range without an `end` stops at the attribute's `max_value`, or at the largest number Infrahub supports when the attribute has no `max_value`. The pool page shows that largest number as `MAX`, so the second range above is shown as `5000 - MAX`. See [Ranges without a start or an end](../resource-manager/allocate-number.mdx#open-ranges) for the full rule.
+A `NumberPool` attribute has no `min_value` or `max_value` parameter, so a range without a `start` begins at 1, and a range without an `end` stops at 9,223,372,036,854,775,807, the largest number Infrahub supports. The pool page shows that largest number as `MAX`, so the second range above is shown as `5000 - MAX`. A pool you create for a `Number` attribute reads these bounds from the attribute's `min_value` and `max_value` instead, as described in [Ranges without a start or an end](../resource-manager/allocate-number.mdx#open-ranges).
 
 The declaration sets the ranges Infrahub creates for the pool:
 
@@ -114,7 +114,7 @@ The declaration sets the ranges Infrahub creates for the pool:
 - Declare `ranges: []` and the pool holds no range. Every allocation from it fails with `Pool <pool> has no number the attribute accepts in its ranges.`, where `<pool>` is the pool's name and id.
 - Declare `start_range` and `end_range` and the pool holds one range with those bounds. These two parameters are deprecated, see [How to migrate number pools to `ranges`](../release-notes/deprecation-guides/number-pool-ranges). Set only one of them for a range without the other bound. They cannot be combined with `ranges`.
 
-When a later schema load changes the declaration, Infrahub adds, updates and removes the pool's ranges to match it. When a later load declares neither `ranges` nor `start_range`/`end_range`, Infrahub keeps the ranges the pool already holds. To remove every range, declare `ranges: []`. Infrahub refuses a schema load that leaves a number held by an object outside every range of the pool, and identifies the objects that hold those numbers.
+When a later schema load changes the declaration, Infrahub adds, updates and removes the pool's ranges to match it. When a later load declares neither `ranges` nor `start_range`/`end_range`, Infrahub keeps the ranges the pool already holds. To remove every range, declare `ranges: []`. Infrahub ignores `parameters: null` and a `null` inside `parameters` on a `NumberPool` attribute, keeps the pool and its ranges, and returns a warning that names the attribute. Infrahub refuses a schema load that leaves a number held by an object outside every range of the pool, and identifies the objects that hold those numbers.
 
 The ranges of a pool declared in the schema can only be changed in the schema. Infrahub refuses a change made on the pool itself with `ranges can't be updated on schema defined pools, update the schema in the default branch instead`.
 

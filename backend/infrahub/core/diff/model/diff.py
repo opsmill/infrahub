@@ -29,7 +29,7 @@ class BaseDiffElement(BaseModel):
         for key, value in self:
             field_info = self.__class__.model_fields[key]
             if isinstance(value, BaseModel):
-                resp[key] = value.to_graphql()  # type: ignore[attr-defined]
+                resp[key] = value.to_graphql()
             elif isinstance(value, dict):
                 resp[key] = [item.to_graphql() for item in value.values()]
             elif field_info.exclude or (field_info.default and getattr(field_info.default, "exclude", False)):
@@ -167,7 +167,7 @@ class ModifiedPath(BaseModel):
         if (
             self.modification_type == "node"
             and self.action == other.action
-            and self.action in [DiffAction.REMOVED, DiffAction.UPDATED]
+            and self.action in {DiffAction.REMOVED, DiffAction.UPDATED}
         ):
             return False
 
@@ -207,7 +207,7 @@ class ModifiedPath(BaseModel):
 
     @property
     def change_type(self) -> str:
-        if self.path_type in [PathType.ATTRIBUTE, PathType.RELATIONSHIP_MANY, PathType.RELATIONSHIP_ONE]:
+        if self.path_type in {PathType.ATTRIBUTE, PathType.RELATIONSHIP_MANY, PathType.RELATIONSHIP_ONE}:
             if self.property_name and self.property_name != "HAS_VALUE":
                 return f"{self.path_type.value}_property"
             return f"{self.path_type.value}_value"

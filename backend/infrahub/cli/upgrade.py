@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+from contextlib import nullcontext
 from typing import TYPE_CHECKING
 
 import typer
@@ -19,14 +20,18 @@ from infrahub.core.initialization import (
 from infrahub.core.manager import NodeManager
 from infrahub.core.migrations.shared import get_migration_console, suppress_internal_logs
 from infrahub.core.protocols import CoreAccount, CoreObjectPermission
+from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.exceptions import DatabaseError
+from infrahub.license.reporting import license_report_lines
+from infrahub.license.service import LicenseStatusReader, license_allows_start
 from infrahub.lock import initialize_lock
 from infrahub.menu.menu import default_menu
 from infrahub.menu.models import MenuDict
 from infrahub.menu.repository import MenuRepository
 from infrahub.menu.utils import create_default_menu
 from infrahub.trigger.tasks import trigger_configure_all
+from infrahub.workers.dependencies import get_license_service
 from infrahub.workflows.initialization import (
     setup_blocks,
     setup_deployments,
@@ -35,6 +40,7 @@ from infrahub.workflows.initialization import (
 
 from .constants import ERROR_BADGE, FAILED_BADGE, SUCCESS_BADGE
 from .db import (
+    CoreSchemaStatus,
     check_core_schema_diff,
     detect_migration_to_run,
     get_branches_needing_rebase,
@@ -44,11 +50,21 @@ from .db import (
     trigger_rebase_branches,
     update_core_schema,
 )
+from .tasks import (
+    TASK_HISTORY_REWRITE_COMMAND,
+    UPGRADE_CLEANUP_MIN_OLD_RUNS,
+    UPGRADE_CLEANUP_OPTION,
+    TaskHistoryReading,
+    clean_up_task_history_for_upgrade,
+    read_task_history,
+)
 
 if TYPE_CHECKING:
     from infrahub.cli.context import CliContext
     from infrahub.core.branch.models import Branch
+    from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
     from infrahub.database import InfrahubDatabase
+    from infrahub.license.service import LicenseService
 
 app = AsyncTyper()
 console = get_migration_console()
@@ -98,6 +114,16 @@ async def upgrade_cmd(
             "Has no effect without --rebase-branches."
         ),
     ),
+    no_task_history_cleanup: bool = typer.Option(
+        False,
+        UPGRADE_CLEANUP_OPTION,
+        help=(
+            "Do not clean up the task history during the upgrade. Without this option, when at least "
+            f"{UPGRADE_CLEANUP_MIN_OLD_RUNS:,} finished task runs are older than the task history retention, the "
+            "upgrade deletes them with their logs and artifacts, then rewrites each task history and activity log "
+            f"table that is mostly free space. Run '{TASK_HISTORY_REWRITE_COMMAND}' later instead."
+        ),
+    ),
     verbose: bool = typer.Option(
         False,
         help=(
@@ -112,7 +138,7 @@ async def upgrade_cmd(
     """Upgrade Infrahub to the latest version.
 
     Raises:
-        typer.Exit: If the prerequisite validation fails before upgrading.
+        typer.Exit: If the prerequisite validation, a database migration or the core schema update fails.
 
     """
     logging.getLogger("infrahub").setLevel(logging.WARNING)
@@ -135,68 +161,82 @@ async def upgrade_cmd(
         raise typer.Exit(1)
 
     root_node = await get_root_node(db=dbdriver)
+    license_service = get_license_service()
 
     if check:
-        await _upgrade_check(db=dbdriver, root_node_graph_version=root_node.graph_version)
+        await _upgrade_check(
+            db=dbdriver,
+            root_node_graph_version=root_node.graph_version,
+            candidate_builder=build_schema_candidate_builder(),
+            license_service=license_service,
+        )
         await dbdriver.close()
         return
 
-    await _upgrade_execute(
-        db=dbdriver,
-        root_node_graph_version=root_node.graph_version,
-        rebase_branches=rebase_branches,
-        interactive=interactive,
-        verbose=verbose,
-    )
-
-    await dbdriver.close()
+    try:
+        await _upgrade_execute(
+            db=dbdriver,
+            root_node_graph_version=root_node.graph_version,
+            license_service=license_service,
+            rebase_branches=rebase_branches,
+            interactive=interactive,
+            verbose=verbose,
+            skip_task_history_cleanup=no_task_history_cleanup,
+        )
+    finally:
+        await dbdriver.close()
 
 
 async def _upgrade_execute(
     db: InfrahubDatabase,
     root_node_graph_version: int,
+    license_service: LicenseService,
     rebase_branches: bool = False,
     interactive: bool = False,
     verbose: bool = False,
+    skip_task_history_cleanup: bool = False,
 ) -> None:
-    """Execute the full upgrade sequence with structured step output."""
-    console.log("[bold]Step 1/6: Database migrations[/bold]")
+    """Execute the full upgrade sequence with structured step output.
+
+    Raises:
+        typer.Exit: If a database migration or the core schema update fails.
+
+    """
+    console.log("[bold]Step 1/7: Database migrations[/bold]")
     migrations = await detect_migration_to_run(current_graph_version=root_node_graph_version)
 
-    if verbose:
+    with nullcontext() if verbose else suppress_internal_logs():
         if not await migrate_database(db=db, initialize=False, migrations=migrations, verbose=verbose):
             console.log(f"Upgrade cancelled due to migration failure. {FAILED_BADGE}")
-            return
-    else:
-        with suppress_internal_logs():
-            if not await migrate_database(db=db, initialize=False, migrations=migrations, verbose=verbose):
-                console.log(f"Upgrade cancelled due to migration failure. {FAILED_BADGE}")
-                return
+            raise typer.Exit(1)
 
-    console.log("[bold]Step 2/6: Internal schema[/bold]")
+    console.log("[bold]Step 2/7: Internal schema[/bold]")
     await initialize_internal_schema()
     console.log("Internal schema initialized")
 
-    console.log("[bold]Step 3/6: Core schema[/bold]")
+    console.log("[bold]Step 3/7: Core schema[/bold]")
     if verbose:
-        await update_core_schema(db=db, initialize=False)
+        await update_core_schema(db=db, candidate_builder=build_schema_candidate_builder(), initialize=False)
     else:
         with suppress_internal_logs():
-            await update_core_schema(db=db, initialize=False)
+            await update_core_schema(db=db, candidate_builder=build_schema_candidate_builder(), initialize=False)
 
-    console.log("[bold]Step 4/6: Internal objects[/bold]")
+    console.log("[bold]Step 4/7: Internal objects[/bold]")
     await upgrade_menu(db=db)
     await upgrade_permissions(db=db)
 
-    console.log("[bold]Step 5/6: Task manager[/bold]")
+    console.log("[bold]Step 5/7: Task manager[/bold]")
     async with get_client(sync_client=False) as client:
         await setup_blocks()
         await setup_worker_pools(client=client)
         await setup_deployments(client=client)
         await trigger_configure_all()
+        task_history = await read_task_history(client=client)
     console.log("Task manager configured")
+    if task_history.line is not None:
+        console.log(task_history.line)
 
-    console.log("[bold]Step 6/6: Branch rebase[/bold]")
+    console.log("[bold]Step 6/7: Branch rebase[/bold]")
     branches = await mark_branches_needing_rebase(db=db)
     plural = len(branches) != 1
     console.log(
@@ -218,10 +258,25 @@ async def _upgrade_execute(
             with suppress_internal_logs():
                 await trigger_rebase_branches(db=db, branches=branches_to_rebase)
 
+    await _upgrade_task_history(reading=task_history, skip=skip_task_history_cleanup)
+
     console.log(f"[bold]Upgrade complete[/bold] {SUCCESS_BADGE}")
+    await _print_license_section(service=license_service, db=db)
 
 
-async def _upgrade_check(db: InfrahubDatabase, root_node_graph_version: int) -> None:
+async def _upgrade_task_history(reading: TaskHistoryReading, skip: bool) -> None:
+    """Run the last step, which cleans up a large task history backlog after the branches are rebased."""
+    console.log("[bold]Step 7/7: Task history cleanup[/bold]")
+    async with get_client(sync_client=False) as client:
+        await clean_up_task_history_for_upgrade(client=client, reading=reading, skip=skip, console=console)
+
+
+async def _upgrade_check(
+    db: InfrahubDatabase,
+    root_node_graph_version: int,
+    candidate_builder: SchemaCandidateBuilder,
+    license_service: LicenseService,
+) -> None:
     """Display comprehensive upgrade status without executing any changes."""
     console.log("[bold]Infrahub Upgrade Check[/bold]")
 
@@ -237,11 +292,14 @@ async def _upgrade_check(db: InfrahubDatabase, root_node_graph_version: int) -> 
 
     console.log("\nCore schema:")
     try:
-        has_diff = await check_core_schema_diff(db=db)
-        if has_diff:
-            console.log("  Schema has differences, update required")
-        else:
-            console.log("  Up to date, nothing to do")
+        status = await check_core_schema_diff(db=db, candidate_builder=candidate_builder)
+        match status:
+            case CoreSchemaStatus.UPDATE_REQUIRED:
+                console.log("  Schema has differences, update required")
+            case CoreSchemaStatus.UP_TO_DATE:
+                console.log("  Up to date, nothing to do")
+            case CoreSchemaStatus.REFUSED:
+                console.log("  The core schema update would stop with the error above")
     # Best-effort dry-run report: a failed schema probe is reported inline and the remaining checks still run
     except Exception as exc:  # noqa: BLE001
         console.log(f"  Unable to check: {exc}")
@@ -256,7 +314,18 @@ async def _upgrade_check(db: InfrahubDatabase, root_node_graph_version: int) -> 
     else:
         console.log("  No branches need rebase")
 
+    await _print_license_section(service=license_service, db=db)
     console.log("\nRun 'infrahub upgrade' to apply all changes.")
+
+
+async def _print_license_section(service: LicenseService, db: InfrahubDatabase) -> None:
+    """Print whether the license agreement is accepted and the license state; never prompts or raises."""
+    may_start = license_allows_start(service=service)
+    status = await LicenseStatusReader(service=service).read(db=db) if may_start else None
+    lines = license_report_lines(may_start=may_start, status=status)
+    if lines:
+        # The lines are plain text, and a square bracket in them must not be read as Rich markup.
+        console.log("\n" + "\n".join(lines), markup=False)
 
 
 async def upgrade_menu(db: InfrahubDatabase) -> None:

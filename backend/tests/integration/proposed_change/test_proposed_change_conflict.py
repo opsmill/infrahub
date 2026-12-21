@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -14,6 +15,7 @@ from infrahub_sdk.exceptions import GraphQLError
 from infrahub_sdk.protocols import CoreDataCheck, CoreProposedChange, CoreStandardCheck, CoreUserValidator
 
 from infrahub.core.constants import SYSTEM_USER_ID, InfrahubKind, ValidatorConclusion
+from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_account, create_branch
@@ -32,19 +34,59 @@ from tests.helpers.schema import CAR_SCHEMA, load_schema
 from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Sequence
 
     from infrahub_sdk import InfrahubClient
 
     from infrahub.core.branch import Branch
+    from infrahub.core.diff.coordinator import DiffCoordinator
+    from infrahub.core.diff.diff_locker import DiffLocker
+    from infrahub.core.merge.constraints import MergeConstraintValidator
+    from infrahub.core.merge.schema_gate import MergeSchemaGate
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
+    from infrahub.log import InfrahubLogger
     from tests.adapters.message_bus import BusSimulator
 
 
-class ErroringGraphMerger(GraphMerger):
-    async def merge(self, at: Timestamp, user_id: str = SYSTEM_USER_ID) -> None:
+class DataMergeFailingDiffMerger(DiffMerger):
+    async def merge_graph(
+        self, at: Timestamp, user_id: str = SYSTEM_USER_ID, excluded_kinds: Sequence[str] = ()
+    ) -> None:
         raise ValueError("This will always fail")
+
+
+class GraphMergerWhoseDataMergeFails(GraphMerger):
+    """A graph merger that runs the checks of a merge, and whose merge of the branch's data then fails."""
+
+    def __init__(
+        self,
+        source_branch: Branch,
+        destination_branch: Branch,
+        diff_coordinator: DiffCoordinator,
+        diff_merger: DiffMerger,
+        diff_locker: DiffLocker,
+        schema_gate: MergeSchemaGate,
+        constraint_validator: MergeConstraintValidator,
+        logger: InfrahubLogger | None = None,
+    ) -> None:
+        super().__init__(
+            source_branch=source_branch,
+            destination_branch=destination_branch,
+            diff_coordinator=diff_coordinator,
+            diff_merger=DataMergeFailingDiffMerger(
+                db=diff_merger.db,
+                source_branch=diff_merger.source_branch,
+                destination_branch=diff_merger.destination_branch,
+                diff_repository=diff_merger.diff_repository,
+                exclusion_plan_builder=diff_merger.exclusion_plan_builder,
+                rollbacker=diff_merger.rollbacker,
+            ),
+            diff_locker=diff_locker,
+            schema_gate=schema_gate,
+            constraint_validator=constraint_validator,
+            logger=logger,
+        )
 
 
 class TestProposedChangePipelineConflict(TestInfrahubApp):
@@ -116,8 +158,8 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
         john = await NodeManager.get_one_by_id_or_default_filter(
             db=db, id="John", kind=TestKind.PERSON, branch=branch1.name
         )
-        john.name.value = "Johnny"  # type: ignore[attr-defined]
-        john.age.value = 26  # type: ignore[attr-defined]
+        john.name.value = "Johnny"
+        john.age.value = 26
         await john.save(db=db)
         return branch_name
 
@@ -146,14 +188,14 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
     async def conflict_dataset(self, db: InfrahubDatabase, initial_dataset: None) -> None:
         branch1 = await create_branch(db=db, branch_name="conflict_data")
         john = await NodeManager.get_one_by_id_or_default_filter(db=db, id="John", kind=TestKind.PERSON)
-        john.description.value = "Who is this?"  # type: ignore[attr-defined]
+        john.description.value = "Who is this?"
         await john.save(db=db)
 
         john_branch = await NodeManager.get_one_by_id_or_default_filter(
             db=db, id="John", kind=TestKind.PERSON, branch=branch1
         )
-        john_branch.description.value = "Oh boy"  # type: ignore[attr-defined]
-        john_branch.age.value = 30  # type: ignore[attr-defined]
+        john_branch.description.value = "Oh boy"
+        john_branch.age.value = 30
         await john_branch.save(db=db)
 
     async def test_conflict_pipeline(
@@ -173,7 +215,7 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
         )
         peers = await proposed_change.validations.get_peers(db=db, peer_type=CoreValidator)
         assert peers
-        data_integrity = [validator for validator in peers.values() if validator.label.value == "Data Integrity"][0]
+        data_integrity = next(validator for validator in peers.values() if validator.label.value == "Data Integrity")
         assert data_integrity.conclusion.value.value == ValidatorConclusion.FAILURE.value
 
         data_checks = await client.filters(kind=CoreDataCheck, validator__ids=data_integrity.id)
@@ -226,7 +268,7 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
         john = await NodeManager.get_one_by_default_filter(db=db, id="John", kind=TestKind.PERSON)
         # The value of the description should match that of the source branch that was selected
         # as the branch to keep in the data conflict
-        assert john.description.value == "Oh boy"  # type: ignore[attr-defined, union-attr]
+        assert john.description.value == "Oh boy"
 
     async def test_happy_pipeline(
         self, db: InfrahubDatabase, default_branch: Branch, happy_data_branch: str, client: InfrahubClient
@@ -256,26 +298,26 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
         peers = await proposed_change.validations.get_peers(db=db, peer_type=CoreValidator)
         assert peers
 
-        data_integrity = [validator for validator in peers.values() if validator.label.value == "Data Integrity"][0]
+        data_integrity = next(validator for validator in peers.values() if validator.label.value == "Data Integrity")
         assert data_integrity.conclusion.value.value == ValidatorConclusion.SUCCESS.value
-        ownership_artifacts = [
+        ownership_artifacts = next(
             validator for validator in peers.values() if validator.label.value == "Artifact Validator: Ownership report"
-        ][0]
+        )
         assert ownership_artifacts.conclusion.value.value == ValidatorConclusion.SUCCESS.value
-        converted_owner_artifacts = [
+        converted_owner_artifacts = next(
             validator for validator in peers.values() if validator.label.value == "Artifact Validator: converted-owner"
-        ][0]
+        )
         assert converted_owner_artifacts.conclusion.value.value == ValidatorConclusion.SUCCESS.value
-        description_check = [
+        description_check = next(
             validator for validator in peers.values() if validator.label.value == "Check: car_description_check"
-        ][0]
+        )
         assert description_check.conclusion.value.value == ValidatorConclusion.SUCCESS.value
-        age_check = [validator for validator in peers.values() if validator.label.value == "Check: owner_age_check"][0]
+        age_check = next(validator for validator in peers.values() if validator.label.value == "Check: owner_age_check")
         assert age_check.conclusion.value.value == ValidatorConclusion.SUCCESS.value
 
-        repository_merge_conflict = [
+        repository_merge_conflict = next(
             validator for validator in peers.values() if validator.label.value == "Repository Validator: dealership-car"
-        ][0]
+        )
         assert repository_merge_conflict.conclusion.value.value == ValidatorConclusion.SUCCESS.value
 
         # -------------------------------------------------
@@ -293,8 +335,8 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
 
         tags = await client.all(kind="TestingTag", branch=happy_data_branch)
         # The Generator defined in the repository is expected to have created this tag during the pipeline
-        assert "johnny-jesko" in [tag.name.value for tag in tags]  # type: ignore[attr-defined]
-        assert "InfrahubNode-johnny-jesko" in [tag.name.value for tag in tags]  # type: ignore[attr-defined]
+        assert "johnny-jesko" in [tag.name.value for tag in tags]
+        assert "InfrahubNode-johnny-jesko" in [tag.name.value for tag in tags]
 
         # -------------------------------------------------
         # Merge the proposed change and ensure everything looks good
@@ -445,10 +487,19 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
         # Merge the proposed change and ensure everything looks good
         # -------------------------------------------------
         proposed_change_create.state.value = ProposedChangeState.MERGED.value
-        with patch("infrahub.core.merge.builder.GraphMerger", new=ErroringGraphMerger):
-            with pytest.raises(GraphQLError) as exc:
-                await proposed_change_create.save()
-                assert "Failed to merge branch 'failing_branch'" in exc.value.message
+        merge_failed = (
+            "Failed to merge branch 'failing_branch': the merge of the branch's data failed, and the task log of the "
+            "merge holds its error. The merge was rolled back and the default branch is unchanged. Fix the cause and "
+            "merge again."
+        )
+        with (
+            patch("infrahub.core.merge.builder.GraphMerger", new=GraphMergerWhoseDataMergeFails),
+            # The client's message holds the query too, so the text is matched inside it and pinned on the errors.
+            pytest.raises(GraphQLError, match=re.escape(merge_failed)) as exc,
+        ):
+            await proposed_change_create.save()
+
+        assert [error["message"] for error in exc.value.errors] == [merge_failed]
 
     async def test_connectivity(self, db: InfrahubDatabase, initial_dataset: str, client: InfrahubClient) -> None:
         """Validate that the request to check connectivity to the remote repository is successful."""

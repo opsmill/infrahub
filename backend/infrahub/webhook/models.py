@@ -7,13 +7,12 @@ import json
 import logging
 import os
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, assert_never
+from typing import TYPE_CHECKING, Any, Self, assert_never
 from uuid import UUID, uuid4
 
 from prefect.automations import AutomationCore
 from prefect.utilities.annotations import quote
 from pydantic import BaseModel, ConfigDict, Field, computed_field
-from typing_extensions import Self
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, InfrahubKind
 from infrahub.core.registry import registry
@@ -319,7 +318,7 @@ class Webhook(BaseModel):
         sensitive |= SENSITIVE_HEADER_NAMES
         return {key: (MASKED_HEADER_VALUE if key.lower() in sensitive else value) for key, value in headers.items()}
 
-    @computed_field  # type: ignore[prop-decorator]
+    @computed_field
     @property
     def webhook_type(self) -> str:
         return self.__class__.__name__
@@ -422,7 +421,7 @@ class TransformWebhook(Webhook):
             convert_query_response=self.convert_query_response,
             data=quote({"data": {"data": data, **context.model_dump()}}),
             client=client,
-        )  # type: ignore[call-overload]
+        )
 
     @classmethod
     def from_object(

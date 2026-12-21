@@ -17,11 +17,12 @@ from opentelemetry.instrumentation.asgi import OpenTelemetryMiddleware
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, ConsoleSpanExporter, SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-from opentelemetry.sdk.trace.sampling import Decision
-from opentelemetry.trace import NonRecordingSpan, SpanContext, TraceFlags, set_span_in_context, use_span
+from opentelemetry.sdk.trace.sampling import ALWAYS_ON, Decision
+from opentelemetry.trace import NonRecordingSpan, SpanContext, SpanKind, TraceFlags, set_span_in_context, use_span
 
 from infrahub import trace as infrahub_trace
 from infrahub.trace import (
+    ExcludeServerPathsSampler,
     MaskingSpanExporter,
     RatioSampler,
     SampleRatioState,
@@ -348,11 +349,11 @@ class TestRatioSampler:
         sampler = RatioSampler(default_ratio=0.0, clock=clock)
 
         sampler.set_temporary_ratio(ratio=1.0, expires_at=NOW + timedelta(minutes=10))
-        assert sampler.ratio == 1.0
+        assert sampler.ratio == pytest.approx(1.0)
         assert _decision(sampler=sampler, trace_id=TRACE_ID_AT_LIMIT) is Decision.RECORD_AND_SAMPLE
 
         clock.now = NOW + timedelta(minutes=10)
-        assert sampler.ratio == 0.0
+        assert sampler.ratio == pytest.approx(0.0)
         assert _decision(sampler=sampler, trace_id=TRACE_ID_BELOW_LIMIT) is Decision.DROP
 
     def test_new_temporary_ratio_replaces_the_previous_one(self) -> None:
@@ -371,7 +372,7 @@ class TestRatioSampler:
 
         sampler.clear_temporary_ratio()
 
-        assert sampler.ratio == 0.0
+        assert sampler.ratio == pytest.approx(0.0)
         assert _decision(sampler=sampler, trace_id=TRACE_ID_BELOW_LIMIT) is Decision.DROP
 
     def test_ratio_out_of_range_is_rejected(self) -> None:
@@ -474,6 +475,103 @@ class TestTracerProviderSampler:
         clear_temporary_sample_ratio()
 
         assert get_sample_ratio_state() is None
+
+
+HEALTH_PATH = "/health"
+OTHER_PATH = "/ping"
+
+
+@dataclass
+class ServerPathSamplingTestCase:
+    name: str
+    kind: SpanKind
+    path: str
+    expected: Decision
+
+
+SERVER_PATH_SAMPLING_TEST_CASES: list[ServerPathSamplingTestCase] = [
+    ServerPathSamplingTestCase(
+        name="server-span-on-excluded-path", kind=SpanKind.SERVER, path=HEALTH_PATH, expected=Decision.DROP
+    ),
+    ServerPathSamplingTestCase(
+        name="server-span-on-other-path", kind=SpanKind.SERVER, path=OTHER_PATH, expected=Decision.RECORD_AND_SAMPLE
+    ),
+    ServerPathSamplingTestCase(
+        name="client-span-on-excluded-path", kind=SpanKind.CLIENT, path=HEALTH_PATH, expected=Decision.RECORD_AND_SAMPLE
+    ),
+]
+
+
+@dataclass
+class TracedRequestTestCase:
+    name: str
+    excluded_server_paths: frozenset[str]
+    path: str
+    expected_span_names: list[str]
+
+
+TRACED_REQUEST_TEST_CASES: list[TracedRequestTestCase] = [
+    TracedRequestTestCase(
+        name="excluded-path-records-no-span",
+        excluded_server_paths=frozenset({HEALTH_PATH}),
+        path=HEALTH_PATH,
+        expected_span_names=[],
+    ),
+    TracedRequestTestCase(
+        name="other-path-records-every-span",
+        excluded_server_paths=frozenset({HEALTH_PATH}),
+        path=OTHER_PATH,
+        expected_span_names=[f"GET {OTHER_PATH}", "fastapi.dependencies", "fastapi.endpoint", "fastapi.serialization"],
+    ),
+    TracedRequestTestCase(
+        name="no-exclusion-records-every-span",
+        excluded_server_paths=frozenset(),
+        path=HEALTH_PATH,
+        expected_span_names=[f"GET {HEALTH_PATH}", "fastapi.dependencies", "fastapi.endpoint", "fastapi.serialization"],
+    ),
+]
+
+
+class TestExcludeServerPathsSampler:
+    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in SERVER_PATH_SAMPLING_TEST_CASES])
+    def test_only_server_spans_on_excluded_paths_are_dropped(self, test_case: ServerPathSamplingTestCase) -> None:
+        sampler = ExcludeServerPathsSampler(delegate=ALWAYS_ON, paths=frozenset({HEALTH_PATH}))
+
+        result = sampler.should_sample(
+            parent_context=None, trace_id=1, name="GET", kind=test_case.kind, attributes={"url.path": test_case.path}
+        )
+
+        assert result.decision is test_case.expected
+
+    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in TRACED_REQUEST_TEST_CASES])
+    def test_spans_of_one_request_to_an_app_traced_by_fastapi(
+        self, monkeypatch: pytest.MonkeyPatch, test_case: TracedRequestTestCase
+    ) -> None:
+        monkeypatch.setattr(infrahub_trace, "_process_sampler", None)
+        provider = create_tracer_provider(
+            service="infrahub-test",
+            version="1.0",
+            exporter_type="console",
+            sample_ratio=1.0,
+            excluded_server_paths=test_case.excluded_server_paths,
+        )
+        exporter = InMemorySpanExporter()
+        provider.add_span_processor(SimpleSpanProcessor(exporter))
+        app = FastAPI(telemetry={"tracer_provider": provider})
+
+        @app.get(HEALTH_PATH)
+        @app.get(OTHER_PATH)
+        def respond() -> dict[str, str]:
+            return {"message": "OK"}
+
+        try:
+            response = TestClient(app).get(test_case.path)
+            span_names = sorted(span.name for span in exporter.get_finished_spans())
+        finally:
+            provider.shutdown()
+
+        assert response.status_code == 200
+        assert span_names == test_case.expected_span_names
 
 
 @dataclass

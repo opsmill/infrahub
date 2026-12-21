@@ -2,9 +2,12 @@
 
 > Part of: `dev/knowledge/frontend/`
 
-A discovery map of reusable building blocks. **Look here before building a new picker, combobox, kind selector, or form input.** Most "new" UI in this codebase already has a shared primitive — before this map existed, a 200+ line custom object picker and a hand-rolled `gql` UUID resolver were built for UI that already had one.
+A discovery map of reusable primitives and entity components. **Look here before adding UI or changing the same behavior in several components.** Reuse includes composed controls, metadata displays, actions, and layouts as well as pickers and form inputs.
 
 The dependency rule still applies: `app → pages → entities → shared`. Cross-entity reuse goes through another entity's `domain/` or `ui/` — never `api/`.
+
+The [component extraction guidelines](../../guidelines/frontend/component-patterns.md#extract-repeated-ui-behavior-during-implementation)
+define when repeated behavior needs a component and when similar markup should stay separate.
 
 ## When to use what
 
@@ -35,6 +38,7 @@ The dependency rule still applies: `app → pages → entities → shared`. Cros
 | Need | Use | Location |
 |------|-----|----------|
 | Combobox (single value) | `Combobox` | `shared/components/ui/combobox.tsx` |
+| "Load more" option that fetches the next page at the end of a paginated `Combobox` or `Command` list | `ComboboxLoadMoreItem` — pass the infinite query's state as `hasNextPage={hasNextPage}`, `isFetchingNextPage={isFetchingNextPage}` and `onLoadMore={fetchNextPage}`. A react-aria `ListBox` uses `ListBoxLoadMoreItem` from `@infrahub/ui` instead | `shared/components/ui/combobox.tsx` |
 | Command palette pattern | `Command` | `shared/components/ui/command.tsx` |
 | Dropdown menu | `Menu`, `MenuTrigger` | `@infrahub/ui` |
 | Date picker | `DatePicker` | `shared/components/inputs/date-picker.tsx` |
@@ -58,6 +62,7 @@ All `.field.tsx` files in `shared/components/form/fields/` wrap a primitive in t
 | `select.field.tsx` | Single-value dropdown |
 | `enum.field.tsx` | Enum value |
 | `dropdown.field.tsx` | Custom dropdown |
+| `radio-card.field.tsx` | One value from a short list, shown as `RadioCard`s with every option visible |
 | `datetime.field.tsx` | Date/time picker |
 | `color.field.tsx` | Color picker |
 | `file.field.tsx` | File upload (uses `FileDropzone`) |
@@ -66,12 +71,14 @@ All `.field.tsx` files in `shared/components/form/fields/` wrap a primitive in t
 | `peer.field.tsx` | Single relationship |
 | `node-kind.field.tsx` | Schema kind selector |
 | `relationships/relationship.field.tsx` | Dispatcher — picks generic or regular relationship field |
-| `relationships/generic-relationship.field.tsx` | Relationship to a generic kind |
+| `relationships/generic-relationship.field.tsx` | Relationship to a generic kind: the user picks a kind, then one node, or several nodes of that kind when the relationship is cardinality many. `DynamicForm` sends cardinality many to `relationship-many.field.tsx`, so render this field directly to get the kind picker for several nodes |
 | `relationships/regular-relationship.field.tsx` | Relationship to a concrete node kind |
 | `relationships/relationship-many.field.tsx` | Many-cardinality relationship |
 | `relationships/relationship-hierarchical.field.tsx` | Hierarchical relationship |
 
 **Use `.field.tsx` only inside a `<Form>` from `shared/components/ui/form.tsx`.** Outside a form, use the underlying input from `shared/components/inputs/` or the primitive from `shared/components/ui/`.
+
+For the Cancel and submit buttons of a form that can scroll, use `FormActions` from the same file: see [Building forms](forms.md#keep-the-buttons-in-view-with-formactions).
 
 `DynamicForm` (`shared/components/form/dynamic-form.tsx`) takes an optional `sections` prop, the schema's `containers`. With it, the form groups its fields with `groupFieldsBySection` and renders one `FormSectionPanel` per section, Details first unless a container has a negative `order_weight`; when every field lands in Details it renders the flat field list. `NodeForm` passes `schema.containers`; omit the prop for a form that is not built from a node schema.
 
@@ -108,6 +115,17 @@ Each hook throws if used outside its parent route's `<Outlet>`, so misuse fails 
 
 The `tab` argument on each helper is a string-literal union (e.g. `BranchDetailsTab = "data" | "files" | …`) so callers can't pass an unknown tab.
 
+### Object field metadata
+
+`FieldMetadataPopover` in `entities/nodes/object/ui/metadata/` shows the source, owner, update
+time and protected status of an attribute or relationship. Pass the metadata object, and a `title`
+and an `action` such as `EditMetadataButton` for field-specific editing controls. With
+`revealOnHover`, the button is inside a `HoverReveal`, so it appears while the pointer is over an
+enclosing element with the `HOVER_REVEAL_AREA` class, or while the keyboard focus is inside that
+element: field rows set the class on the row, and relationship list items set it on each item so
+hovering one item reveals only its button. An open popover also reveals the button. On devices
+without hover, the button stays visible.
+
 ### Layout
 
 | Need | Use | Location |
@@ -121,13 +139,19 @@ The `tab` argument on each helper is a string-literal union (e.g. `BranchDetails
 | Popover | `Popover` | `shared/components/ui/popover.tsx` |
 | Accordion | `Accordion` | `shared/components/ui/accordion.tsx` |
 | Badge | `Badge` | `shared/components/ui/badge.tsx` |
+| Pill that does not link, to keep it out of the Tab order (a clipped table cell) | `Pill` | `shared/components/ui/link-pill.tsx` |
+| Count in a rounded badge | `CountBadge` — `variant="raised"` (default) inside a control, such as the filter, sort or columns trigger; `variant="pill"`, smaller and flat, next to a card title or section heading. `hasMore` appends `+`. Place it next to text that names what is counted, because the badge shows only the number | `shared/components/display/count-badge.tsx` |
 | Alert | `Alert` | `shared/components/ui/alert.tsx` |
 | Titled form panel for one field section (label, optional description, always expanded) | `FormSectionPanel` | `shared/components/form/form-section-panel.tsx` |
 | Pagination (one list per page) | `Pagination` — bound to the page-global `pagination` query-string parameter (`usePagination`), so only one list per page can use it | `shared/components/ui/pagination.tsx` |
 | Paginated table footer, one per table | `TablePagination` — controlled (`page`, `onPageChange`); give each pager an `aria-label`. Pair with `useTablePagination({ urlKey })` (`shared/hooks/use-table-pagination.ts`, page in `${urlKey}_page`, one key per table) and `shared/utils/table-pagination.ts` (`PAGE_SIZE`, `getOffset`) | `shared/components/table/table-pagination.tsx` |
-| Card with a server-paged table | `PagedTableCard` — region labelled by its title, count badge, fixed-height body, `TablePagination`, and the loading, denied (`UnauthorizedScreen`), failed (`ErrorScreen` with "Go to first page" or "Try again"), empty (`NoDataFound`) and page-past-the-end states. Pair with `keepPreviousDataWithin(listKey, hasRows)` (`shared/api/keep-previous-data-within.ts`) as the query's `placeholderData` | `shared/components/table/paged-table-card.tsx` |
+| Card with a server-paged table | `PagedTableCard` — region labelled by its title, count badge, fixed-height body, `TablePagination`, and the loading, denied (`UnauthorizedScreen`), failed (`LoadFailedScreen` with "Go to first page" or "Try again"), empty (`NoDataFound`) and page-past-the-end states. Pair with `keepPreviousDataWithin(listKey, hasRows)` (`shared/api/keep-previous-data-within.ts`) as the query's `placeholderData` | `shared/components/table/paged-table-card.tsx` |
+| First load failed, nothing to show | `LoadFailedScreen` — `ErrorScreen` in a `role="alert"` region, with the message and one action button (`label`, `onPress`, and `isPending` while a retry runs) | `shared/components/errors/load-failed-screen.tsx` |
+| Failed refresh or next page under rows that stay loaded | `RetryNotice` — a message and a "Retry" button below the rows. Props: `message`, `isRetrying` and `onRetry`; `label` replaces "Retry" where that word names another action on the page, and `className` adjusts the border and surface. It always renders when mounted, so the caller decides when to show it, for example from the query's `isRefetchError` or `isFetchNextPageError` | `shared/components/errors/retry-notice.tsx` |
+| Read-only table that loads more rows as the user scrolls | `Table` with `TableLoadMoreItem` — virtualized, single-line rows; see the table note in `design-system.md` for when to pick it over `DataTable` | `@infrahub/ui` |
 | Page header row (title, actions) | `HeaderContainer` | `shared/components/layout/header-container.tsx` |
 | Refresh button with "Last data refresh" tooltip | `RefreshButton` — pass the `queryKeys` it invalidates | `shared/components/buttons/refresh-button.tsx` |
+| Control shown only on hover or focus of its row or card | `HoverReveal` — put `HOVER_REVEAL_AREA` on the row or card; the content also shows while its menu or popover is open. `showOnTouch` shows it on screens without hover, or else hides it and ignores taps; `isShown` shows it without a hover | `shared/components/display/hover-reveal.tsx` |
 | Value on a schema colour, with an optional tooltip | `ColorDisplay` — `className` adjusts its size | `shared/components/display/color-display.tsx` |
 | Keyboard shortcut display | `Kbd` | `shared/components/ui/kbd.tsx` |
 | Card surface | `Card`, `CardHeader`, `CardContent` | `@infrahub/ui` (see `design-system.md`) |
@@ -151,7 +175,7 @@ More primitives (`Sheet`, `Tree`, `Menu`, `Select`, `ListBox`, `Autocomplete`, `
 | Copy to clipboard | `useCopyToClipboard` | `shared/hooks/useCopyToClipboard.ts` |
 | Copy to clipboard outside a component, or once for many rows | `copyTextToClipboard` (resolves to whether the copy worked) | `shared/utils/clipboard.ts` |
 | Announce a copy to screen readers | `CopiedAnnouncement` | `shared/components/a11y/copied-announcement.tsx` |
-| Page title | `useTitle` | `shared/hooks/useTitle.ts` |
+| Page title | `useTitle` (registers the page title; a single `DocumentTitle` owner in `entities/preferences/ui/document-title.tsx` writes `document.title` as `<instance label> · <page title>` when a label is set, otherwise `<page title>`; with no page title registered, `Infrahub` stands in for the page title) | `shared/hooks/useTitle.ts` |
 | Branch context | `useCurrentBranch` | (entity hook) |
 | Date context | `useAtomValue(datetimeAtom)` | `shared/stores/` |
 
@@ -165,16 +189,17 @@ Import another entity's `domain/` types and async functions, or its `ui/` hooks/
 | `entities/branches` | `useGetBranches`, `BranchListItem` |
 | `entities/nodes/object` | `useGetObject` from `ui/queries/get-object.query.ts` |
 | `entities/nodes/relationships` | `RelationshipComboboxList`, `AddRelationshipAction` |
+| `entities/search` | One search match as the search dialog and the search page show it: `SearchResultNodeContent` (`ui/search-result-node.tsx`; shows a skeleton while it loads the node, then its summary or an error); the end of a search list, `SearchListEnd` (`ui/search-list-end.tsx`); the case-sensitive search button `SearchCaseSensitiveToggle` (`ui/search-case-sensitive-toggle.tsx`), shown inside the search field of the dialog and of the page |
 
 ## Discovery checklist before writing new code
 
-Before adding a new component, run this:
+Before adding a component or changing repeated UI behavior:
 
-1. `rg -i "<name>" frontend/app/src/shared/components/`
-2. `rg -i "<name>" frontend/packages/ui/src/components/`
-3. Check the table above for the closest match.
-4. If nothing fits, ask: can I extend an existing component, or am I duplicating it with a different name?
-5. If you really need something new, justify it in the PR description and update this file.
+1. Search the owning entity and all callers, including `pages/` and `app/`: `rg -i "<name-or-behavior>" frontend/app/src/`.
+2. Search `frontend/app/src/shared/components/` and `frontend/packages/ui/src/components/` for an existing primitive.
+3. Check the inventory above for the closest match, including entity components.
+4. Apply the extraction guidelines when several callers implement the same responsibility.
+5. Add new reusable components to this inventory with their location and intended callers.
 
 ## Anti-patterns observed in past PRs
 
@@ -186,5 +211,6 @@ Before adding a new component, run this:
 | `<div className="flex items-center gap-2">` | `<Row>` from `shared/components/container` |
 | Hardcoding system namespace lists on the client | Backend is authoritative; surface via schema if needed |
 | Duplicating `useState` between page and selector | Single source of truth — see `dev/guidelines/frontend/page-architecture.md` |
+| Repeating metadata mapping and reveal styles in each field renderer | `FieldMetadataPopover` with a caller-specific `title` and `action`, inside a `HOVER_REVEAL_AREA` element |
 | Hand-rolled tab bar with manual active-state CSS | `LinkTab` + `<nav aria-label="Tabs">` — see `dev/guidelines/frontend/route-architecture.md` |
 | `useParams() as { foo: string }` for guaranteed params | `useRequiredParams("foo")` — runtime-checked, no type lie |

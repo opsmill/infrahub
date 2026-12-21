@@ -309,22 +309,75 @@ describe("TableColumnHeader", () => {
     await expect.element(component.getByRole("button", { name: "sorted" })).not.toBeInTheDocument();
   });
 
-  test("offers only the filter entry for a non-sortable attribute kind", async () => {
+  test("offers only hide, with no separator, for a JSON attribute", async () => {
     // GIVEN
     const component = await render(
-      <TableColumnHeader schema={schema} columnSchema={jsonAttribute} />
+      <InColumnVisibilityTable>
+        <TableColumnHeader schema={schema} columnSchema={jsonAttribute} />
+      </InColumnVisibilityTable>
     );
 
     // WHEN
     await component.getByRole("button", { name: "Config" }).click();
 
     // THEN
-    await expect.element(component.getByRole("menuitem", { name: "Filter" })).toBeVisible();
+    await expect.element(component.getByRole("menuitem", { name: "Hide column" })).toBeVisible();
+    const menuChildren = Array.from(document.querySelectorAll('[role="menu"] > *')).map((item) =>
+      item.getAttribute("role")
+    );
+    expect(menuChildren).toEqual(["menuitem"]);
+  });
+
+  test("renders a plain label for a JSON attribute in a table that cannot hide columns", async () => {
+    // WHEN
+    const component = await render(
+      <TableColumnHeader schema={schema} columnSchema={jsonAttribute} />
+    );
+
+    // THEN
+    await expect.element(component.getByText("Config")).toBeVisible();
+    expect(component.getByRole("button", { name: "Config" }).query()).toBeNull();
+  });
+
+  test("renders a plain label for a JSON attribute in a table without a schema", async () => {
+    // WHEN
+    const component = await render(<TableColumnHeader columnSchema={jsonAttribute} />);
+
+    // THEN
+    await expect.element(component.getByText("Config")).toBeVisible();
+    expect(component.getByRole("button", { name: "Config" }).query()).toBeNull();
+  });
+
+  test("announces an active filter on the column in the header's accessible name", async () => {
+    // GIVEN
+    seedFiltersInUrl([{ name: "name__value", value: "atl" }]);
+
+    // WHEN
+    const component = await render(
+      <TableColumnHeader schema={schema} columnSchema={nameAttribute} />
+    );
+
+    // THEN
     await expect
-      .element(component.getByRole("menuitem", { name: "Sort ascending" }))
-      .not.toBeInTheDocument();
+      .element(component.getByRole("button", { name: "Name filtered", exact: true }))
+      .toBeVisible();
+  });
+
+  test("does not announce a filter when no filter is active on the column", async () => {
+    // GIVEN
+    seedFiltersInUrl([{ name: "description__value", value: "atl" }]);
+
+    // WHEN
+    const component = await render(
+      <TableColumnHeader schema={schema} columnSchema={nameAttribute} />
+    );
+
+    // THEN
     await expect
-      .element(component.getByRole("menuitem", { name: "Sort descending" }))
+      .element(component.getByRole("button", { name: "Name", exact: true }))
+      .toBeVisible();
+    await expect
+      .element(component.getByRole("button", { name: "filtered" }))
       .not.toBeInTheDocument();
   });
 

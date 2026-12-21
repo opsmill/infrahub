@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import TYPE_CHECKING, ForwardRef, Optional, Union, get_origin
+from typing import TYPE_CHECKING, ForwardRef, Optional, Self
 
 from pydantic import BaseModel
-from typing_extensions import Self
 
 from infrahub.core.query import QueryType
+from infrahub.utils import unwrap_optional
 
 if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
@@ -136,10 +136,15 @@ class ConstraintItemMemgraph(ConstraintItem):
     def get_query_exist_drop(self) -> str:
         raise NotImplementedError()
 
+    # Memgraph constraints can only require a property to exist, so an optional property gets none.
     def get_add_queries(self) -> list[str]:
+        if not self.mandatory:
+            return []
         return [self.get_query_exist_add()]
 
     def get_drop_queries(self) -> list[str]:
+        if not self.mandatory:
+            return []
         return [self.get_query_exist_drop()]
 
 
@@ -159,6 +164,13 @@ TYPE_MAPPING = {
     bool: GraphPropertyType.BOOLEAN,
     float: GraphPropertyType.FLOAT,
 }
+
+
+def _property_type(annotation: object) -> tuple[GraphPropertyType | None, bool]:
+    if isinstance(annotation, ForwardRef):
+        return TYPE_MAPPING.get(annotation.__forward_arg__), True
+    inner = unwrap_optional(annotation)
+    return TYPE_MAPPING.get(inner), inner is annotation
 
 
 class ConstraintManagerBase:
@@ -181,19 +193,11 @@ class ConstraintManagerBase:
 
         # Process the nodes first
         for schema_item in schema["nodes"].values():
-            properties_class: type[BaseModel] = schema_item.model_fields["properties"].annotation  # type: ignore[assignment]
+            properties_class: type[BaseModel] = schema_item.model_fields["properties"].annotation
             default_label = str(schema_item.model_fields["default_label"].default)
             for field_name, field in properties_class.model_fields.items():
                 clean_field_name = field.alias or field_name
-                item_type = None
-                mandatory = True
-                if isinstance(field.annotation, ForwardRef) and field.annotation.__forward_arg__ in TYPE_MAPPING:
-                    item_type = TYPE_MAPPING[field.annotation.__forward_arg__]
-                elif field.annotation in TYPE_MAPPING:
-                    item_type = TYPE_MAPPING[field.annotation]
-                elif get_origin(field.annotation) == Union and field.annotation.__args__[0] in TYPE_MAPPING:  # type: ignore[union-attr]
-                    item_type = TYPE_MAPPING[field.annotation.__args__[0]]  # type: ignore[union-attr]
-                    mandatory = False
+                item_type, mandatory = _property_type(field.annotation)
                 if not item_type or not manager.constraint_node_class:
                     continue
 
@@ -211,15 +215,7 @@ class ConstraintManagerBase:
         for label, schema_item in schema["relationships"].items():
             for field_name, field in schema_item.model_fields.items():
                 clean_field_name = field.alias or field_name
-                item_type = None
-                mandatory = True
-                if isinstance(field.annotation, ForwardRef) and field.annotation.__forward_arg__ in TYPE_MAPPING:
-                    item_type = TYPE_MAPPING[field.annotation.__forward_arg__]
-                elif field.annotation in TYPE_MAPPING:
-                    item_type = TYPE_MAPPING[field.annotation]
-                elif get_origin(field.annotation) == Union and field.annotation.__args__[0] in TYPE_MAPPING:  # type: ignore[union-attr]
-                    item_type = TYPE_MAPPING[field.annotation.__args__[0]]  # type: ignore[union-attr]
-                    mandatory = False
+                item_type, mandatory = _property_type(field.annotation)
                 if not item_type or not manager.constraint_rel_class:
                     continue
 
@@ -258,17 +254,14 @@ class ConstraintManagerNeo4j(ConstraintManagerBase):
     async def list(self) -> list[ConstraintInfo]:
         query = "SHOW CONSTRAINTS"
         records = await self.db.execute_query(query=query, params={}, name="constraint_show", type=QueryType.READ)
-        results = []
-        for record in records:
-            results.append(
-                ConstraintInfo(
-                    item_name=record["name"],
-                    item_label=", ".join(record["labelsOrTypes"]),
-                    property=", ".join(record["properties"]),
-                )
+        return [
+            ConstraintInfo(
+                item_name=record["name"],
+                item_label=", ".join(record["labelsOrTypes"]),
+                property=", ".join(record["properties"]),
             )
-
-        return results
+            for record in records
+        ]
 
 
 class ConstraintManagerMemgraph(ConstraintManagerBase):
@@ -288,8 +281,7 @@ class ConstraintManagerMemgraph(ConstraintManagerBase):
     async def list(self) -> list[ConstraintInfo]:
         query = "SHOW CONSTRAINT INFO"
         records = await self.db.execute_query(query=query, params={}, name="constraint_show", type=QueryType.READ)
-        results = []
-        for record in records:
-            results.append(ConstraintInfo(item_name="n_a", item_label=record["label"], property=record["properties"]))
-
-        return results
+        return [
+            ConstraintInfo(item_name="n_a", item_label=record["label"], property=record["properties"])
+            for record in records
+        ]

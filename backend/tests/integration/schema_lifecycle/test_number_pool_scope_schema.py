@@ -48,6 +48,8 @@ def _site_optional() -> dict[str, Any]:
 
 
 SITE_OPTIONAL_REFUSAL = (
+    "relationship.optional.update on ScopeDevice.site failed."
+    " Cause: the change of 'optional' on the relationship 'site' of ScopeDevice.\n"
     f"'number_pool.scope' constraint violation on schema '{InfrahubKind.NUMBERPOOL}'. Node ({DEVICE_POOL_BY_SITE}) is"
     f" not compliant. The error relates to field site='pool {DEVICE_POOL_BY_SITE} divides its numbers by"
     " ScopeDevice.site; a scope element must stay required'."
@@ -192,14 +194,23 @@ def _declared_schema_root(scope: list[str]) -> SchemaRoot:
     )
 
 
-def _declared_refusal(pool: CoreNumberPool, field: str, detail: str) -> str:
+def _declared_refusal(pool: CoreNumberPool, validation_line: str, field: str, detail: str) -> str:
     return (
+        f"{validation_line}\n"
         f"'number_pool.scope' constraint violation on schema '{InfrahubKind.NUMBERPOOL}'. Node ({pool.name.value}) is"
         f" not compliant. The error relates to field {field}={f'ScopeDevice.vlan_id: {detail}'!r}."
     )
 
 
 CANNOT_CHANGE = "allocation_scope can't be changed after the pool is created"
+ALLOCATION_SCOPE_CHANGED = (
+    "attribute.parameters.allocation_scope.update on ScopeDevice.vlan_id failed."
+    " Cause: the change of 'parameters.allocation_scope' on the attribute 'vlan_id' of ScopeDevice."
+)
+SITE_RENAMED = (
+    "relationship.name.update on ScopeDevice.location failed."
+    " Cause: the rename of the relationship 'site' of ScopeDevice to 'location'."
+)
 
 
 class TestNumberPoolScopeDeclarationSchemaLifecycle(TestInfrahubApp):
@@ -250,7 +261,9 @@ class TestNumberPoolScopeDeclarationSchemaLifecycle(TestInfrahubApp):
             client=client,
             branch=default_branch,
             device=_declared_device(scope=["role"]),
-            refusal=_declared_refusal(pool=schema_pool, field="vlan_id", detail=CANNOT_CHANGE),
+            refusal=_declared_refusal(
+                pool=schema_pool, validation_line=ALLOCATION_SCOPE_CHANGED, field="vlan_id", detail=CANNOT_CHANGE
+            ),
         )
 
     async def test_step02_clearing_the_declaration_is_refused(
@@ -261,7 +274,9 @@ class TestNumberPoolScopeDeclarationSchemaLifecycle(TestInfrahubApp):
             client=client,
             branch=default_branch,
             device=_declared_device(scope=[]),
-            refusal=_declared_refusal(pool=schema_pool, field="vlan_id", detail=CANNOT_CHANGE),
+            refusal=_declared_refusal(
+                pool=schema_pool, validation_line=ALLOCATION_SCOPE_CHANGED, field="vlan_id", detail=CANNOT_CHANGE
+            ),
         )
 
     async def test_step03_leaving_the_declaration_out_keeps_it(
@@ -288,7 +303,9 @@ class TestNumberPoolScopeDeclarationSchemaLifecycle(TestInfrahubApp):
             client=client,
             branch=declaration_branch,
             device=_declared_device(scope=["role"]),
-            refusal=_declared_refusal(pool=schema_pool, field="vlan_id", detail=CANNOT_CHANGE),
+            refusal=_declared_refusal(
+                pool=schema_pool, validation_line=ALLOCATION_SCOPE_CHANGED, field="vlan_id", detail=CANNOT_CHANGE
+            ),
         )
 
     async def test_step05_declaring_an_element_absent_from_the_default_branch_is_refused_on_a_branch(
@@ -321,6 +338,7 @@ class TestNumberPoolScopeDeclarationSchemaLifecycle(TestInfrahubApp):
             device=device,
             refusal=_declared_refusal(
                 pool=schema_pool,
+                validation_line=SITE_RENAMED,
                 field="location",
                 detail='allocation_scope: "site" was renamed to "location"; update allocation_scope to the new name',
             ),

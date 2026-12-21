@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from typing import Any, Sequence
+from collections.abc import Sequence  # noqa: TC003  needed for pydantic
+from typing import Any, ClassVar
+
+from infrahub.core.migrations.schema.phases import MigrationPhase
 
 from ..query import AttributeMigrationQuery
 from ..query.attribute_rename import AttributeInfo, AttributeRenameQuery
@@ -29,7 +32,8 @@ class AttributeNameUpdateMigrationQuery01(AttributeMigrationQuery, AttributeRena
 
         previous_attr = AttributeInfo(
             name=prev_attr_schema.name,
-            node_kind=migration.previous_schema.kind,
+            # The kind rename runs in an earlier phase, so the nodes already carry the new kind
+            node_kind=migration.new_schema.kind,
             branch_support=prev_attr_schema.get_branch().value,
         )
 
@@ -40,5 +44,6 @@ class AttributeNameUpdateMigrationQuery01(AttributeMigrationQuery, AttributeRena
 
 
 class AttributeNameUpdateMigration(AttributeSchemaMigration):
+    phase: ClassVar[MigrationPhase] = MigrationPhase.ATTRIBUTE_RENAME
     name: str = "attribute.name.update"
-    queries: Sequence[type[AttributeMigrationQuery]] = [AttributeNameUpdateMigrationQuery01]  # type: ignore[assignment]
+    queries: Sequence[type[AttributeMigrationQuery]] = [AttributeNameUpdateMigrationQuery01]

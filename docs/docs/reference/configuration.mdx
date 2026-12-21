@@ -39,7 +39,7 @@ Here are a few common methods of setting configuration:
 | `INFRAHUB_DIFF_UPDATE_AFTER_MERGE` | When enabled, diff updates are triggered for active branches after a branch merge. | boolean | True |
 | `INFRAHUB_DELETE_BRANCH_AFTER_MERGE` | When enabled, the Infrahub branch is automatically deleted after a successful merge. | boolean | False |
 | `INFRAHUB_SELECTIVE_EXECUTION_AFTER_MERGE` | When enabled, only the generators and artifact definitions affected by a merge are re-executed; when disabled, every generator and artifact definition is re-executed. | boolean | True |
-| `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS` | How long a branch may stay in MERGING with a dead merge-lock holder before it is flagged MERGE_FAILED. | integer | 180 |
+| `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS` | How long a branch may stay in MERGING with a dead merge-lock holder before it is flagged MERGE_FAILED, and how long the apply of a staged schema change is reported as running after it started, before a lock held by no active worker reports it as stopped. | integer | 180 |
 
 ## Tls
 
@@ -127,10 +127,11 @@ The HTTP settings control how Infrahub interacts with external HTTP servers. Thi
 | `INFRAHUB_DB_PORT` | None | integer | 7687 |
 | `INFRAHUB_DB_DATABASE` | Name of the database | string | None |
 | `INFRAHUB_DB_POLICY` | Routing policy for database connections | string | None |
+| `INFRAHUB_DB_WRITER_READ_PRIORITIES` | Comma-separated list of priorities (high, medium, low) whose read sessions run on the writer of the database, the cluster leader. The read sessions of the other priorities, and all read sessions when the list is empty (the default), run on a server that Neo4j lists as a reader and the routing policy allows: with Neo4j's default settings, a follower or a secondary, and the leader only when no other member is present. Write sessions run on the leader for every priority. API requests that send no priority are medium. While the cluster has no leader, the reads of the listed priorities run on a reader instead. API backpressure does not shed the requests of the listed priorities for database stress, but still sheds them when they wait too long for a slot or when too many are waiting. Requires the 'neo4j' database type and the 'neo4j' protocol. | array[string] | [] |
 | `INFRAHUB_DB_TLS_ENABLED` | Indicates if TLS is enabled for the connection | boolean | False |
 | `INFRAHUB_DB_TLS_INSECURE` | Indicates if TLS certificates are verified | boolean | False |
 | `INFRAHUB_DB_TLS_CA_FILE` | File path to a CA cert or bundle in PEM format, or the PEM text itself. | string | None |
-| `INFRAHUB_DB_QUERY_SIZE_LIMIT` | The max number of records to fetch in a single query before performing internal pagination. | integer | 5000 |
+| `INFRAHUB_DB_QUERY_SIZE_LIMIT` | Batch size of the operations that read or write records in batches: diff calculation and storage, deletion of branch data, changelog enrichment and some migrations. | integer | 5000 |
 | `INFRAHUB_DB_MAX_DEPTH_SEARCH_HIERARCHY` | Maximum number of level to search in a hierarchy. | integer | 5 |
 | `INFRAHUB_DB_RETRY_LIMIT` | Maximum number of times a transient issue in a transaction should be retried. | integer | 3 |
 | `INFRAHUB_DB_RETRY_BASE_DELAY` | Base delay in seconds for exponential backoff on transaction retries. | number | 0.1 |
@@ -151,11 +152,12 @@ Configuration settings for the message bus.
 
 | Name | Description | Type | Default |
 |------|-------------|------|---------|
+| `INFRAHUB_BROKER_URL` | Full Redis connection URL for the redis driver, authoritative over the scalar connection settings when set. Accepts the same redis://, rediss://, redis+sentinel:// and rediss+sentinel:// URLs as INFRAHUB_CACHE_URL; with a Sentinel URL the message bus discovers the current master through the Sentinel nodes and follows failover. A TLS URL without ?ssl_ca_certs= verifies against broker.tls_ca_file, which the global tls.ca_bundle fills. Requires the redis driver. | string | None |
 | `INFRAHUB_BROKER_TLS_ENABLED` | Indicates if TLS is enabled for the connection | boolean | False |
 | `INFRAHUB_BROKER_TLS_INSECURE` | Indicates if TLS certificates are verified | boolean | False |
 | `INFRAHUB_BROKER_TLS_CA_FILE` | File path to a CA cert or bundle in PEM format, or the PEM text itself. | string | None |
-| `INFRAHUB_BROKER_USERNAME` | None | string | infrahub |
-| `INFRAHUB_BROKER_PASSWORD` | None | string | infrahub |
+| `INFRAHUB_BROKER_USERNAME` | Username to authenticate with. Empty by default, like the cache username: RabbitMQ needs it set, and the redis driver sends it only when it is set. | string |  |
+| `INFRAHUB_BROKER_PASSWORD` | Password to authenticate with. Empty by default, like the cache password: RabbitMQ needs it set, and the redis driver sends it only when it is set. | string |  |
 | `INFRAHUB_BROKER_ADDRESS` | None | string | localhost |
 | `INFRAHUB_BROKER_PORT` | Specified if running on a non default port. | integer | None |
 | `INFRAHUB_BROKER_RABBITMQ_HTTP_PORT` | None | integer | None |
@@ -164,7 +166,7 @@ Configuration settings for the message bus.
 | `INFRAHUB_BROKER_MAXIMUM_CONCURRENT_MESSAGES` | The maximum number of concurrent messages fetched by each worker | integer | 2 |
 | `INFRAHUB_BROKER_VIRTUALHOST` | The virtual host to connect to | string | / |
 | `INFRAHUB_BROKER_RPC_TIMEOUT` | The maximum number of seconds to wait for a worker to answer an RPC request | integer | 120 |
-| `INFRAHUB_BROKER_DRIVER` | Message bus implementation. RabbitMQ is the only supported value. | string (rabbitmq) | rabbitmq |
+| `INFRAHUB_BROKER_DRIVER` | Message bus implementation. The redis driver is experimental and requires Redis 7.2 or later. | string (rabbitmq, redis) | redis |
 | `INFRAHUB_BROKER_QUEUE_TYPE` | RabbitMQ type of the durable queues. Use quorum on a RabbitMQ cluster to replicate these queues across nodes; a classic queue is stored on a single node. RabbitMQ does not change the type of an existing queue, so the durable queues must be deleted before this setting is changed. | string (classic, quorum) | classic |
 
 ## Cache
@@ -181,8 +183,11 @@ Configuration settings for the message bus.
 | `INFRAHUB_CACHE_TLS_ENABLED` | Indicates if TLS is enabled for the connection | boolean | False |
 | `INFRAHUB_CACHE_TLS_INSECURE` | Indicates if TLS certificates are verified | boolean | False |
 | `INFRAHUB_CACHE_TLS_CA_FILE` | File path to a CA cert or bundle in PEM format, or the PEM text itself. | string | None |
+| `INFRAHUB_CACHE_MAX_CONNECTIONS` | Maximum number of connections in each Redis connection pool that an Infrahub process opens for the cache and the locks; with a Sentinel URL, the pools to the Sentinel daemons get the same size. A command that finds every connection of its pool in use fails with MaxConnectionsError. A max_connections query parameter in the cache URL takes precedence. | integer | 1000 |
 | `INFRAHUB_CACHE_CLEAN_UP_DEADLOCKS_INTERVAL_MINS` | Age threshold in minutes: locks older than this and owned by inactive workers are deleted by the cleanup task. | integer | 15 |
 | `INFRAHUB_CACHE_INIT_LOCK_TTL_MINS` | Time-to-live in minutes for the global initialization locks. If a worker dies while holding one, the lock auto-expires after this period so Infrahub can recover on its own. | integer | 20 |
+| `INFRAHUB_CACHE_SHARED_LOCK_TTL_SECS` | Time-to-live in seconds of the record that each holder of a lock in shared mode writes. The holder renews the record while it runs, so the record expires when the worker stops, or when every renewal fails for this long. | integer | 60 |
+| `INFRAHUB_CACHE_EXCLUSIVE_LOCK_WAIT_SECS` | Time in seconds that a request for a lock in exclusive mode waits for the holders of the lock in shared mode to finish before it fails. | integer | 30 |
 
 ## Workflow
 
@@ -238,7 +243,7 @@ Configuration settings for the message bus.
 |------|-------------|------|---------|
 | `INFRAHUB_SECURITY_ACCESS_TOKEN_LIFETIME` | Lifetime of access token in seconds | integer | 3600 |
 | `INFRAHUB_SECURITY_REFRESH_TOKEN_LIFETIME` | Lifetime of refresh token in seconds | integer | 2592000 |
-| `INFRAHUB_SECURITY_SECRET_KEY` | The secret key used to validate authentication tokens | string | None |
+| `INFRAHUB_SECURITY_SECRET_KEY` | The secret key used to validate authentication tokens. With storage encryption enabled and no INFRAHUB_STORAGE_ENCRYPTION_KEY, it must be set explicitly to a random value of at least 32 characters, the same on every API server and not the value from the example deployment files. The key that encrypts stored files is then derived from it: changing it makes those files unreadable. | string | None |
 | `INFRAHUB_SECURITY_OAUTH2_PROVIDERS` | The selected OAuth2 providers | array[string] | [] |
 | `INFRAHUB_SECURITY_OAUTH2_PROVIDER_SETTINGS` | None | object | Check nested parameters |
 | `INFRAHUB_SECURITY_OIDC_PROVIDERS` | The selected OIDC providers | array[string] | [] |
@@ -365,7 +370,11 @@ LDAP authentication configuration.
 | `INFRAHUB_STORAGE_LOCAL` | None | object | Check nested parameters |
 | `INFRAHUB_STORAGE_S3` | None | object | Check nested parameters |
 | `INFRAHUB_STORAGE_MAX_FILE_SIZE` | Maximum file size in MB for file uploads | integer | 50 |
-| `INFRAHUB_STORAGE_VERIFY_ARTIFACT_CHECKSUM` | Refuse to serve an artifact file that does not match the checksum recorded for the artifact | boolean | True |
+| `INFRAHUB_STORAGE_VERIFY_ARTIFACT_CHECKSUM` | Refuse to serve an artifact file that does not match the checksum recorded for the artifact. Always on while storage encryption is enabled. | boolean | True |
+| `INFRAHUB_STORAGE_ENCRYPTION_ENABLED` | Encrypt the artifacts and files stored from now on with a key derived from INFRAHUB_STORAGE_ENCRYPTION_KEY, or from INFRAHUB_SECURITY_SECRET_KEY when that is not set, and refuse to serve a stored file that fails its integrity check. Files stored before are served only if they match their recorded checksum; a file with no recorded checksum is served as it is. Turning it off stores new files in plaintext and keeps files encrypted earlier readable. | boolean | False |
+| `INFRAHUB_STORAGE_ENCRYPTION_KEY` | A dedicated key for storage encryption: a random value of at least 32 characters, the same on every API server. When it is set, the encryption key is derived from it and INFRAHUB_SECURITY_SECRET_KEY plays no part; when it is not set, the key is derived from INFRAHUB_SECURITY_SECRET_KEY. Changing it makes the files encrypted with the previous value unreadable. | string | None |
+| `INFRAHUB_STORAGE_ENCRYPTION_MIGRATION_MAX_SIZE` | Largest stored file, in MB, that the API server reads into memory to encrypt a file stored before storage encryption was enabled. A larger file is skipped and reported. | integer | 100 |
+| `INFRAHUB_STORAGE_ENCRYPTION_MIGRATION_MEMORY_BUDGET` | Memory, in MB, that one API server process may use at the same time to encrypt files stored before storage encryption was enabled. A file takes three times its size while it is encrypted, so the default encrypts two files of the largest size at once. A request waits for free memory and is answered with a 429 response when none is free in time. A file larger than a third of this value is skipped and reported. | integer | 600 |
 
 ### INFRAHUB_STORAGE_LOCAL
 
@@ -435,6 +444,37 @@ LDAP authentication configuration.
 | `SHUTDOWN_DRAIN_TIMEOUT` | Seconds to wait for queue drain on graceful shutdown. | integer | 10 |
 | `FORWARD_APPLICATION_LOGS` | Forward application log messages to this destination. | boolean | False |
 | `MIN_LOG_SEVERITY` | Minimum Python log severity to forward when application log forwarding is enabled. | string (CRITICAL, ERROR, WARNING, INFO, DEBUG) | WARNING |
+
+## Task manager
+
+How long the task manager keeps its task history and activity log.
+
+| Name | Description | Type | Default |
+|------|-------------|------|---------|
+| `INFRAHUB_TASK_MANAGER_RETENTION` | How long each kind of record is kept. | object | Check nested parameters |
+
+### INFRAHUB_TASK_MANAGER_RETENTION
+
+| Name | Description | Type | Default |
+|------|-------------|------|---------|
+| `INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY` | How long finished task runs are kept, with their logs and artifacts, as a number of days (`30d`) or an ISO 8601 duration (`P30D`), from 1 to 365 days. `PREFECT_SERVER_SERVICES_DB_VACUUM_RETENTION_PERIOD` takes precedence when set. When `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED` is set to a value that does not turn on `flow_runs`, old task runs are not deleted. | string | 30d |
+| `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG` | How long the events of the activity log are kept, as a number of days (`7d`) or an ISO 8601 duration (`P7D`), from 1 to 365 days, and at least `prefect_own_events`. The default is 7 days in Community and 30 days in Enterprise. `PREFECT_SERVER_EVENTS_RETENTION_PERIOD`, or its legacy name `PREFECT_EVENTS_RETENTION_PERIOD`, takes precedence when set. When `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED` is set to a value that does not turn on `events`, old events are not deleted. | string | 7d |
+| `INFRAHUB_TASK_MANAGER_RETENTION_PREFECT_OWN_EVENTS` | How long known internal Prefect event types are kept, as a number of days (`2d`) or an ISO 8601 duration (`P2D`), from 1 to 365 days, and at most `activity_log`. Unlisted types follow the activity log retention. `PREFECT_SERVER_SERVICES_DB_VACUUM_EVENT_RETENTION_OVERRIDES` takes precedence when set. When `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED` is set to a value that does not turn on `events`, old events are not deleted. | string | 2d |
+
+## Instance
+
+Default instance label and color, used when no value is saved in the global preferences.
+
+| Name | Description | Type | Default |
+|------|-------------|------|---------|
+| `INFRAHUB_INSTANCE_LABEL` | Default instance label, shown when no label is saved in the global preferences. | string | None |
+| `INFRAHUB_INSTANCE_COLOR` | Default instance color, used when no color is saved in the global preferences. | string (RED, AMBER, GREEN, BLUE, INDIGO, PURPLE, GRAY) | None |
+
+## License
+
+| Name | Description | Type | Default |
+|------|-------------|------|---------|
+| `INFRAHUB_LICENSE_AGREEMENT` | Accepted value of the Infrahub license agreement, for an edition of Infrahub that requires one. Set it on every API server and task worker, which do not start without it in such an edition, and where `infrahub upgrade` runs. Infrahub Community ignores it. | string | None |
 
 ## Logging
 

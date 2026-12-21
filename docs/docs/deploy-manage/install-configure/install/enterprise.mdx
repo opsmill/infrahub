@@ -18,6 +18,12 @@ Infrahub Enterprise is based on the Community version, with several enhancements
 
 Infrahub Enterprise can be deployed using the same methods as Infrahub Community.
 
+:::info Container image variants
+
+Infrahub Enterprise is published as a default Debian-based image and a hardened image built on Wolfi, each with an AVD variant. The hardened image has fewer OS vulnerabilities and fewer OS packages. It is opt-in and uses the `-hardened` tag suffix. Choose between them, and see the compatibility changes to review before switching, in [Container image variants](../production-deployment/container-image-variants.mdx).
+
+:::
+
 <Tabs groupId="install-method" queryString>
 <TabItem value="Docker compose via curl" default>
 
@@ -111,6 +117,8 @@ Most configuration related to Infrahub goes inside the `infrahub` top-level key.
 <ReferenceLink title="Infrahub Enterprise Helm Chart" url="https://github.com/opsmill/infrahub-helm/tree/stable/charts/infrahub-enterprise" openInNewTab />
 <ReferenceLink title="ArtifactHub" url="https://artifacthub.io/packages/helm/infrahub-enterprise/infrahub-enterprise" openInNewTab />
 
+To run the Infrahub MCP server in the same release as Infrahub Enterprise, set `infrahub.infrahub-mcp.enabled: true` in your values file and put the MCP server settings under the `infrahub.infrahub-mcp:` key. With the default settings, every MCP client reads and writes data in Infrahub through one shared API token. To require each client to send its own API token, and for the other settings, see [Deploy on Kubernetes with Helm](https://docs.infrahub.app/mcp/guides/kubernetes) in the Infrahub MCP server documentation.
+
 ### Production deployment requirements
 
 The following are required for production deployments using Helm:
@@ -121,7 +129,7 @@ The following are required for production deployments using Helm:
 
 :::warning
 
-We do not recommend using the included dependencies (Neo4j, PostgreSQL, RabbitMQ, Redis) for production.
+We do not recommend using the included dependencies (Neo4j, PostgreSQL, Redis) for production.
 They are present to ease deployment on non-production environments.
 
 :::
@@ -133,7 +141,7 @@ They are present to ease deployment on non-production environments.
 
 :::warning Storage persistence for testing and lab environments
 
-By default, the Helm chart disables storage persistence on all components (Neo4j, the task manager PostgreSQL database, RabbitMQ, Redis) to enable quicker deployments using `emptyDir` storage and reduce requirements for test installations.
+By default, the Helm chart disables storage persistence on all components (Neo4j, the task manager PostgreSQL database, Redis) to enable quicker deployments using `emptyDir` storage and reduce requirements for test installations.
 
 However, if pods get rescheduled on the Kubernetes cluster for any reason, all data will be lost. This can happen unexpectedly due to node maintenance, resource pressure, or cluster updates.
 
@@ -148,7 +156,7 @@ The PostgreSQL database is used by the task manager (Prefect) and stores task ex
 
 #### Enable storage persistence
 
-Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `prefect-server` sections are the minimum; the `redis` and `rabbitmq` sections are optional but recommended.
+Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `prefect-server` sections are the minimum; the `redis` section is optional but recommended, because Redis also holds the messages of the message bus.
 
 ```yaml
 infrahub:
@@ -172,14 +180,9 @@ infrahub:
       persistence:
         enabled: true
         size: 8Gi
-
-  rabbitmq:
-    persistence:
-      enabled: true
-      size: 8Gi
 ```
 
-To use a storage class other than the cluster default, add `storageClass: <name>` to the `persistence` sections of PostgreSQL, Redis, and RabbitMQ, and set Neo4j to `mode: dynamic`, as shown in the example in [Step 1](#step-1-fill-in-the-values-file). See [Task manager database (PostgreSQL) storage](../hardware-requirements.mdx#task-manager-database-postgresql-storage) to size the PostgreSQL volume.
+To use a storage class other than the cluster default, add `storageClass: <name>` to the `persistence` sections of PostgreSQL and Redis, and set Neo4j to `mode: dynamic`, as shown in the example in [Step 1](#step-1-fill-in-the-values-file). See [Task manager database (PostgreSQL) storage](../hardware-requirements.mdx#task-manager-database-postgresql-storage) to size the PostgreSQL volume.
 
 ### Step 1: Fill in the values file
 

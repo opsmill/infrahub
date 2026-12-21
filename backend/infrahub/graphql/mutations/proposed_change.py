@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Self
 
-from graphene import Boolean, Enum, Field, InputObjectType, List, Mutation, String
+from graphene import Boolean, Enum, Field, InputObjectType, List, Mutation, NonNull, String
 
 from infrahub import lock
 from infrahub.core import registry
@@ -20,6 +20,7 @@ from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.manager import NodeManager
 from infrahub.core.protocols import CoreProposedChange
 from infrahub.core.schema import NodeSchema
+from infrahub.core.schema_change.factory import build_staged_schema_change_guard
 from infrahub.database import InfrahubDatabase, retry_db_transaction
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.events import (
@@ -33,7 +34,6 @@ from infrahub.exceptions import BranchNotFoundError, PermissionDeniedError, Vali
 from infrahub.graphql.mutations.main import InfrahubMutationMixin
 from infrahub.graphql.types.enums import CheckType as GraphQLCheckType
 from infrahub.graphql.types.task import TaskInfo
-from infrahub.lock import InfrahubLock
 from infrahub.proposed_change.approval_revoker import do_revoke_approvals_on_updated_pcs
 from infrahub.proposed_change.constants import ProposedChangeApprovalDecision, ProposedChangeState
 from infrahub.proposed_change.models import RequestProposedChangePipeline
@@ -195,6 +195,9 @@ class InfrahubProposedChangeMutation(InfrahubMutationMixin, Mutation):
             source_branch = await Branch.get_by_name(db=graphql_context.db, name=obj.source_branch.value)
             if source_branch.status == BranchStatus.NEED_UPGRADE_REBASE:
                 raise ValidationError("The branch must be upgraded and rebased prior to merging the proposed change")
+            await build_staged_schema_change_guard(db=graphql_context.db).refuse_proposed_change_merge(
+                branch=source_branch.name
+            )
 
             data["state"]["value"] = ProposedChangeState.MERGING.value
 
@@ -202,7 +205,7 @@ class InfrahubProposedChangeMutation(InfrahubMutationMixin, Mutation):
             info=info, data=data, branch=branch, database=graphql_context.db, node=obj
         )
 
-        if updated_state in (ProposedChangeState.CLOSED, ProposedChangeState.CANCELED):
+        if updated_state in {ProposedChangeState.CLOSED, ProposedChangeState.CANCELED}:
             component_registry = get_component_registry()
             diff_repository = await component_registry.get_component(
                 DiffRepository, db=graphql_context.db, branch=branch
@@ -230,6 +233,20 @@ class InfrahubProposedChangeMutation(InfrahubMutationMixin, Mutation):
 class ProposedChangeRequestRunCheckInput(InputObjectType):
     id = String(required=True)
     check_type = GraphQLCheckType(required=False)
+    retry_failed_only = Boolean(
+        default_value=False,
+        description=(
+            "Retry only the artifact targets whose latest check failed or did not finish. Requires check_type ARTIFACT. "
+            "The scheduled run of a definition is refused when its previous run did not complete."
+        ),
+    )
+    validator_id = String(
+        description="Limit artifact checks to this proposed change's artifact validator. Requires check_type ARTIFACT.",
+    )
+    check_ids = List(
+        NonNull(String),
+        description="Limit artifact checks to the targets of these existing checks. Requires validator_id.",
+    )
 
 
 class ProposedChangeRequestRunCheck(Mutation):
@@ -248,6 +265,21 @@ class ProposedChangeRequestRunCheck(Mutation):
         graphql_context: GraphqlContext = info.context
 
         check_type = data.get("check_type") or CheckType.ALL
+        retry_failed_only = bool(data.get("retry_failed_only"))
+        if retry_failed_only and check_type != CheckType.ARTIFACT:
+            raise ValidationError("retry_failed_only requires check_type ARTIFACT")
+        validator_id: str | None = data.get("validator_id")
+        check_ids: list[str] | None = data.get("check_ids")
+        if (validator_id is not None or check_ids is not None) and check_type != CheckType.ARTIFACT:
+            raise ValidationError("validator_id and check_ids require check_type ARTIFACT")
+        if validator_id is not None and not validator_id.strip():
+            raise ValidationError("validator_id must not be blank")
+        if check_ids is not None:
+            if validator_id is None:
+                raise ValidationError("check_ids requires validator_id")
+            if not check_ids or any(not check_id.strip() for check_id in check_ids):
+                raise ValidationError("check_ids must not be empty or contain blank IDs")
+            check_ids = list(dict.fromkeys(check_ids))
 
         identifier = data.get("id", "")
         proposed_change = await NodeManager.get_one_by_id_or_default_filter(
@@ -255,6 +287,25 @@ class ProposedChangeRequestRunCheck(Mutation):
         )
         state = ProposedChangeState(proposed_change.state.value.value)
         state.validate_state_check_run()
+
+        if validator_id is not None:
+            validators = await NodeManager.query(
+                db=graphql_context.db,
+                schema=InfrahubKind.ARTIFACTVALIDATOR,
+                filters={"ids": [validator_id], "proposed_change__ids": [proposed_change.id]},
+            )
+            if not validators:
+                raise ValidationError(
+                    "validator_id must identify an artifact validator belonging to this proposed change"
+                )
+            if check_ids is not None:
+                checks = await NodeManager.query(
+                    db=graphql_context.db,
+                    schema=InfrahubKind.ARTIFACTCHECK,
+                    filters={"ids": check_ids, "validator__ids": [validator_id]},
+                )
+                if {check.id for check in checks} != set(check_ids):
+                    raise ValidationError("check_ids must identify artifact checks belonging to the selected validator")
 
         destination_branch = proposed_change.destination_branch.value
         source_branch = await _get_source_branch(db=graphql_context.db, name=proposed_change.source_branch.value)
@@ -265,6 +316,9 @@ class ProposedChangeRequestRunCheck(Mutation):
             source_branch_sync_with_git=source_branch.sync_with_git,
             destination_branch=destination_branch,
             check_type=check_type,
+            retry_failed_only=retry_failed_only,
+            validator_id=validator_id,
+            check_ids=check_ids,
         )
         if graphql_context.service:
             await graphql_context.service.workflow.submit_workflow(
@@ -312,7 +366,7 @@ class ProposedChangeReview(Mutation):
         )
         pc_id = str(data.id)
         lock_name = build_object_lock_name(pc_id)
-        async with InfrahubLock(name=lock_name, connection=lock.registry.connection):
+        async with lock.registry.get(name=lock_name):
             proposed_change = await NodeManager.get_one_by_id_or_default_filter(
                 id=pc_id,
                 kind=CoreProposedChange,
@@ -366,8 +420,8 @@ class ProposedChangeReview(Mutation):
         """
         approved_by = await proposed_change.approved_by.get_peers(db=db)
         rejected_by = await proposed_change.rejected_by.get_peers(db=db)
-        approved_by_ids = [node.id for _, node in approved_by.items()]
-        rejected_by_ids = [node.id for _, node in rejected_by.items()]
+        approved_by_ids = [node.id for node in approved_by.values()]
+        rejected_by_ids = [node.id for node in rejected_by.values()]
         event: InfrahubEvent | None = None
         # Proposed changes are branch-agnostic; scope the review events to the default branch regardless of the branch the review mutation ran on.
         default_branch = await registry.get_branch(db=db, branch=registry.default_branch)
@@ -481,6 +535,9 @@ class ProposedChangeMerge(Mutation):
         state = ProposedChangeState(proposed_change.state.value.value)
         if state != ProposedChangeState.OPEN:
             raise ValidationError("Only proposed change in OPEN state can be merged")
+        await build_staged_schema_change_guard(db=graphql_context.db).refuse_proposed_change_merge(
+            branch=proposed_change.source_branch.value
+        )
 
         async with graphql_context.db.start_session() as db:
             proposed_change.state.value = ProposedChangeState.MERGING.value

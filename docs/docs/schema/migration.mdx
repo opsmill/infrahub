@@ -50,29 +50,227 @@ The default value is `state: present` and doesn't have to be provided on all ele
 
 Removing a branch-agnostic attribute or relationship this way releases its value without deleting any object, as long as no branch can still read the objects that hold it. See [Branch-agnostic data](../branches/branch-agnostic-data.mdx).
 
-## Remove existing text field values
+## Remove existing values {#remove-existing-text-field-values}
 
-Removing an existing value for a text field of a schema node, like `description` or `label`, can be performed by specifying
-an empty string value for this field and re-loading the schema.
+When a schema file leaves out the key of one of the fields that this section lists, or the `optional` key of an attribute, Infrahub keeps the value already stored for that field. A file that leaves out the key of another field, such as `read_only`, `unique` or `branch`, can load the default value of that field instead. To remove a stored value, state the removal in the file and load the schema again. The value to write depends on the field.
+
+### Clear an attribute or relationship field with `null`
+
+Set one of these fields to `null` to remove its stored value:
+
+- On an attribute: `parameters`, each field inside `parameters`, `default_value`, `computed_attribute` and `enum`
+- On a relationship: `common_parent`
+
+The following file removes the regular expression of the `name` attribute and the default value of the `status` attribute:
+
+```yaml {8,11} showLineNumbers
+nodes:
+  - name: Device
+    namespace: Infra
+    attributes:
+      - name: name
+        kind: Text
+        parameters:
+          regex: null
+      - name: status
+        kind: Text
+        default_value: null
+```
+
+The schema diff in the load response lists each cleared field as a change. A load on a branch clears the value on that branch, and merging the branch clears it on the destination branch. A rebase of the branch and the checks of a proposed change also use the cleared value. One of these fields that only the destination branch cleared or changed after the branch was created keeps the destination's value. When the destination branch also changed the same field after the branch was created, the diff reports a conflict, and Infrahub refuses the merge until you resolve it. Infrahub compares `parameters` as one field, so a branch that clears `regex` conflicts with a destination branch that changed `max_length`.
+
+A Git repository sync loads the files with their `null` values, so the next sync of a linked repository clears the fields that its schema files set to `null`.
+
+Write `null` or `~` after the key. When `infrahubctl` or a Git repository sync reads a schema file, a key with no value, such as `parameters:` or `regex:`, counts as a missing key. Infrahub keeps the stored value of the field, and returns the `kept_value` warning described below when a value is stored. A `null` sent in JSON to the schema load API, or a `None` passed to `client.schema.load` in Python, always counts as a `null`, never as a missing key. It clears the field with the same exceptions as a `null` in a file, listed below.
+
+A [schema export](./export) writes no `null`, in either mode. When you clear a field on one instance and load an export of that instance on another instance that already has the same nodes, the target keeps its value and the load returns a `kept_value` warning for the field. To clear the field on the target, load a schema file that sets it to `null`.
+
+Some fields need more than one change, or behave differently:
+
+- `parameters: null` removes every parameter of the attribute. `parameters: {}` changes nothing.
+- A `null` on a field inside `parameters` also replaces a value stored as an empty string, such as an earlier `regex: ""`.
+- `regex`, `min_length` and `max_length` directly on the attribute are deprecated. A `null` on one of them is ignored with a warning.
+  - When `parameters` has a field of the same name, set that field to `null`, which also removes the deprecated value. `parameters` has `regex`, `min_length` and `max_length` on a `Text` or `TextArea` attribute, and only `regex` on a `List` attribute.
+  - Otherwise, such as `min_length` on a `List` attribute or `regex` on a `URL` attribute, the load refuses a field inside `parameters` that does not exist. Set `parameters: null` instead, which removes all three deprecated values.
+- The parameters of a `NumberPool` attribute cannot be cleared. Infrahub ignores `parameters: null` and a `null` inside `parameters` on such an attribute, keeps the number pool and its ranges, and returns a warning that names the attribute.
+- When you clear `computed_attribute`, also remove `read_only: true` from the attribute. Otherwise the attribute stays read-only with nothing that computes its value.
+- To clear a field of an attribute that nodes inherit from a generic, clear it on the generic. The change applies to every node that inherits the attribute.
+- Infrahub ignores a `null` on any other field that accepts `null`, such as `branch` on an attribute or `human_friendly_id` on a node, keeps the stored value, and returns a warning that names the field. A `null` on a field that does not accept one, such as `kind`, fails the load.
+
+Clearing `default_value` does not change existing objects: an object created while the default value was set keeps that value.
+
+### Keep or change `optional` on an attribute
+
+When an attribute in the file has no `optional` key, Infrahub keeps the stored `optional` value. To make an attribute required, set `optional: false`. Infrahub makes an attribute with a default value optional, and because it keeps the stored `optional` value, the attribute stays optional after you clear its `default_value`, unless the file sets `optional: false`.
+
+`infrahubctl schema format --strip-defaults` keeps `optional: false` on attributes. A [schema export](./export#choose-between-brief-and-full) in the `FULL` mode writes `optional: false` on each required attribute, so loading it on an instance that already has the same nodes keeps the attribute required. The `BRIEF` mode leaves `optional: false` out, so that instance keeps its own `optional` value for the attribute.
+
+### Warning for a value kept because its key is missing
+
+When the file lists an attribute or a relationship but leaves out one of the fields listed in [Clear an attribute or relationship field with `null`](#clear-an-attribute-or-relationship-field-with-null) while a value is stored for it, Infrahub keeps the stored value. It also returns a `kept_value` warning, except for the parameters of a `NumberPool` attribute. For example:
+
+```text
+'parameters.regex' is not in the file and keeps its stored value, set it to null to remove it
+```
+
+Each field inside `parameters` is checked on its own. There is no such warning for a new attribute or relationship, for one that the file removes with `state: absent`, for one on a node or generic that the file removes with `state: absent`, or for the parameters of a `NumberPool` attribute. `infrahubctl schema load` prints the warnings of the load, and a Git repository sync writes them to the log of the sync task.
+
+### Clear a text field of a node or generic with an empty string
+
+To remove the value of a text field of a node or a generic, set it to an empty string and load the schema again. These fields are `default_filter`, `description`, `label`, `menu_placement` and `documentation`.
+
+The `parent` and `children` fields of a hierarchical node are an exception: an empty string is a value that allows no parent or no children, as described in [Hierarchy](./hierarchy#specify-the-structure-of-the-hierarchy).
+
+### Order of the files in one load
+
+When several files of one load set the same field, Infrahub applies the value of the last file. A value followed by `null` clears the field, and `null` followed by a value stores the value. When `parameters: null` is followed by a file that sets a field inside `parameters`, Infrahub stores that field, and the other parameters keep their stored values with a `kept_value` warning each. The order of the files depends on how you load them:
+
+- `infrahubctl schema load` sorts the files by their full path.
+- A Git repository sync follows the order of the `schemas` list in `.infrahub.yml`. The order of the files inside one directory of that list is not defined, so do not set the same field in two files of one directory.
 
 ## Rename existing elements
 
-All elements of the schema are identified by a human-readable identifier that allows schemas to be reused across environments:
+Infrahub identifies each element of a schema by its name: a node or a generic by its kind, which is `namespace` followed by `name`, and an attribute or a relationship by its `name`. When a schema file changes one of these names and states nothing else, the load creates a new, empty element with the new name and keeps the element with the previous name and its data.
 
-- For Node and Generic, the identifier is the `Kind` which is composed of `namespace`+`name`
-- For Attribute and Relationship the identifier is the `name`
-
-Since `namespace` & `name` are used to identify the elements of the schema, if you need to update them after loading the schema an additional step will be required.
-
-In order to update the human-readable identifier, it's required to temporarily provide the internal identifier of the element directly in the configuration.
-All Node, Generic, Attribute or Relationship have their unique identifier that can be found easily in the schema explorer in the frontend [http://localhost:8000/schema](http://localhost:8000/schema).
-The schema explorer provides two complementary views: a **list view** for browsing models and inspecting their full definition, and an interactive **graph view** that visualizes the relationships between models. Toggle between them using the switch at the top-right of the schema page.
-The internal identifier should be a UUID4, with 36 characters.
+To rename an element and keep its data, list its previous name in a `migrate` block on the element, and load the file on each instance. You can load the same file on every instance, because each entry names the element by its previous name, which is the same on every instance, and not by an `id`, which differs.
 
 <Tabs groupId="schema-version" queryString>
 <TabItem value="new" label="New Version">
 
-```yaml {4-6} showLineNumbers
+```yaml {3-5,7,9-10,12,15-16} showLineNumbers
+nodes:
+  - name: Device
+    namespace: Dcim
+    migrate:
+      - namespace: Infra
+    attributes:
+      - name: hostname
+        kind: Text
+        migrate:
+          - name: name
+    relationships:
+      - name: site
+        peer: LocationSite
+        cardinality: one
+        migrate:
+          - name: location
+```
+
+</TabItem>
+<TabItem value="previous" label="Previous Version">
+
+```yaml {3,5,8} showLineNumbers
+nodes:
+  - name: Device
+    namespace: Infra
+    attributes:
+      - name: name
+        kind: Text
+    relationships:
+      - name: location
+        peer: LocationSite
+        cardinality: one
+```
+
+</TabItem>
+</Tabs>
+
+### Write the entries of a `migrate` block
+
+`migrate` is a list of previous names, and it is accepted on nodes, generics, attributes and relationships:
+
+- On a node or a generic, an entry has a `name`, a `namespace` or both. A field that the entry leaves out takes its value from the definition, so `namespace: Infra` on the node `DcimDevice` names the previous kind `InfraDevice`.
+- On an attribute or a relationship, an entry has a `name`, which is required. The previous name is looked up on the same node or generic, under the kind it had before the load, so one load can rename a node and its attributes together.
+
+An element can list several previous names, for example when your instances were renamed at different times. Infrahub renames the element from the previous name that exists on the branch, and refuses the load when more than one of them exists.
+
+The load refuses a `migrate` block in these cases, before it changes anything:
+
+- The element also has an `id`. Remove the `id`. An empty list or `null` next to an `id` is accepted, so you can load a schema that you read from the API.
+- An attribute or a relationship that the node inherits from a generic, on the branch you load into, has a list of entries on the node. Set `migrate` on the generic instead. An empty list or `null` on the node is accepted and changes nothing. A list is accepted on a node field that the node on the branch already defines itself, overriding the generic's field of the same name, and on any node field when the branch does not have the node, because a schema file defines every field it lists on a node.
+- An attribute or a relationship is defined under `extensions`. Set `migrate` on the definition of the node or generic.
+- The element has `state: absent` and a list of entries. An empty list or `null` is accepted.
+- An entry of a node or a generic has neither `name` nor `namespace`.
+- An entry has a key other than `name` or `namespace`, such as `nmae` instead of `name`, or an entry of an attribute or a relationship has a `namespace`.
+- An entry has an empty `name` or `namespace`, or one that a node, a namespace, an attribute or a relationship cannot have, such as `device` as the previous name of a node or `Host Name` as the previous name of an attribute.
+- An entry names the element's own new name, a restricted namespace such as `Core`, or a previous name that another element of the load also lists.
+- Another element of the load uses a name that an entry lists as a previous name.
+- An element that an entry lists as a previous name has `state: absent` in the load, so the load would rename and remove the same element.
+- Two files of the load give the element different lists. A `null` and an empty list count as the same list.
+
+The load is also refused, after Infrahub has looked up the previous names on the branch, when an entry of a node attribute or relationship names a field that the node inherits from a generic. A `migrate` entry cannot move a field from a generic to a node.
+
+For a previous name that another element lists, uses or marks `state: absent`, a node or a generic is compared with the other nodes and generics of the load, and an attribute or a relationship only with the attributes and relationships of the same node or generic. Two nodes can each list `name` as the previous name of one of their attributes.
+
+### What the load does with each element
+
+For each element with a `migrate` block, the result depends on which names exist on the branch you load into:
+
+| Names on the branch | Result of the load | Message |
+|---------------------|--------------------|---------|
+| A previous name exists, and the new name does not | Renames the element, which keeps its data | `renamed`, one for each element |
+| The new name exists, and no previous name does | Renames nothing and stores the entries | None |
+| Neither a previous name nor the new name exists | Creates the element, with no data | `migrate_not_found`, one for the whole load |
+| A previous name and the new name both exist | Refuses the load | Error that names the element |
+
+`infrahubctl schema check` and `infrahubctl schema load` print the messages. For the file above, loaded on an instance that has `InfraDevice`:
+
+```text
+renamed: Renamed from 'InfraDevice' through 'migrate' [DcimDevice]
+renamed: Renamed from 'name' through 'migrate' [DcimDevice.hostname]
+renamed: Renamed from 'location' through 'migrate' [DcimDevice.site]
+```
+
+On an empty instance, the same file creates the elements and prints one message that names each of them:
+
+```text
+migrate_not_found: No previous name in 'migrate' was found, so the elements are created. This is expected on a new environment; on an environment that has the previous names, check the entries for a typo [DcimDevice, DcimDevice.hostname, DcimDevice.site]
+```
+
+A Git repository sync writes the same messages to the log of the sync task, for example `schema load: Renamed from 'InfraDevice' through 'migrate' (DcimDevice)`.
+
+:::warning
+
+Upgrade `infrahubctl` and the Python SDK together with Infrahub. An earlier version of `infrahubctl` refuses a file that contains `migrate`. An earlier version of the Python SDK sends the file, and Infrahub applies the load, but the SDK then reports an error because it cannot read the `renamed` and `migrate_not_found` messages.
+
+:::
+
+### Check a rename on each instance before you merge it
+
+Before you merge a schema change that adds `migrate` entries, run `infrahubctl schema check` with the file against each instance that loads it, and read the messages. A previous name with a typo matches nothing: the first load creates a new, empty element and returns `migrate_not_found`, and on every later load the new name exists, so the load returns no message and the typo is reported only once.
+
+:::warning Load a rename before you change the constraints of the element
+
+Load a rename on its own, and change a constraint of the same element, such as `optional: false`, in a later load. When one load renames an attribute and changes one of its constraints, Infrahub does not check the constraint change against the existing data.
+
+:::
+
+### Keep the entries until every instance has the rename
+
+Infrahub stores the `migrate` entries with the element, returns them when you read the schema, and writes them in a [schema export](./export). A load that gives a list replaces the stored list. When two branches change the `migrate` list of the same element differently, the diff reports a conflict, and Infrahub refuses the merge until you resolve it, as for the other fields of the schema.
+
+Keep the entries in the file until every instance that loads it has the rename. A load on an instance that already has the new name renames nothing. In the release of your schema after the last instance has the rename, set `migrate` to an empty list and load the file, which removes the stored entries:
+
+```yaml {4} showLineNumbers
+nodes:
+  - name: Device
+    namespace: Dcim
+    migrate: []
+```
+
+`migrate: null` also removes the stored entries. Deleting the `migrate` key from the file does not: a file that leaves out the key keeps the stored entries, without a warning. When `infrahubctl` or a Git repository sync reads a schema file, a `migrate:` key with no value also counts as a missing key.
+
+Stored entries that you forget to remove cause an error later. If you reuse a previous name for a new element while another element still stores it in `migrate`, a schema export of that instance contains both, and loading the export fails with this error:
+
+```text
+<element>: '<name>' is listed in 'migrate' of '<other element>', remove it from 'migrate' before reusing the name
+```
+
+### Rename an element by its `id`
+
+You can also rename an element by giving its internal identifier in `id`, a UUID4 with 36 characters, next to the new name. The identifier differs on each instance, so each instance needs its own file. Find the identifier of an element in the schema explorer of the web interface at [http://localhost:8000/schema](http://localhost:8000/schema).
+
+```yaml {4} showLineNumbers
   - name: Rack
     namespace: Infra
     attributes:
@@ -81,19 +279,6 @@ The internal identifier should be a UUID4, with 36 characters.
         kind: Text
     [..]
 ```
-
-</TabItem>
-<TabItem value="previous" label="Previous Version">
-```yaml {4-5} showLineNumbers
-  - name: Rack
-    namespace: Infra
-    attributes:
-      - name: name
-        kind: Text
-    [..]
-```
-</TabItem>
-</Tabs>
 
 ### Kinds and attributes a number pool uses {#number-pool}
 
@@ -109,6 +294,14 @@ Infrahub also refuses a schema change that makes the kind inherit from another g
 ```text
 pool <pool> allocates numbers for <kind>.<attribute>; a kind cannot inherit from another generic while a number pool allocates numbers for it
 ```
+
+Infrahub refuses a schema change that sets `unique: true` on an attribute while the ranges of two pools for that attribute overlap, because each of those pools would allocate numbers the other has already allocated. The error names each pool whose ranges overlap another pool's:
+
+```text
+The '<pool>' pool cannot share numbers with another pool on the unique attribute '<attribute>': <range> overlaps <range> of the '<other-pool>' pool. Choose ranges that no other pool on '<attribute>' uses.
+```
+
+To make the change, first separate the ranges of the pools, as described in [Separate pools that overlap on a unique attribute](../release-notes/deprecation-guides/number-pool-ranges.mdx#separate-pools-that-overlap-on-a-unique-attribute).
 
 Infrahub checks these rules when it loads a schema and when it validates a proposed change. A merge or a rebase started directly with `BranchMerge` or `BranchRebase` does not check them, so a branch that made one of these changes before the pool existed can still be merged that way.
 
@@ -127,6 +320,8 @@ Most changes to an existing schema are supported but there are a few properties 
 
 - When updating the identifier on a relationship, the existing relationships won't be impacted or updated even if it was the last relationship using a given identifier. [ISSUE-2472](https://github.com/opsmill/infrahub/issues/2472)
 - Updating Nodes when Generics are updated [ISSUE-5793](https://github.com/opsmill/infrahub/issues/5793)
+- When you rename an attribute of a generic, with `migrate` or with an `id`, Infrahub does not rename the attribute in the stored Profiles of the nodes that inherit the generic.
+- When you rename a relationship of a generic, with `migrate` or with an `id`, in a load that does not also define the nodes that inherit the generic, the load fails with an error that the identifier of the relationships must be unique.
 
 ## Related concepts
 

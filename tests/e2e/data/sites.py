@@ -61,7 +61,7 @@ from __future__ import annotations
 import hashlib
 import uuid
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 import pytest
 from infrahub_sdk.uuidt import UUIDT
@@ -243,11 +243,23 @@ LAG_INTERFACE_L2_ROLES_MAPPING: dict[str, dict[str, str]] = {
 # (line 663)
 INTERFACE_L2_MODE_MAPPING = {"peer": "Trunk (ALL)"}
 
+
+class MlagDomain(TypedDict):
+    domain_id: int
+    peer_interfaces: list[str]
+
+
+class MlagInterfaceL2(TypedDict):
+    mlag_id: int
+    mlag_domain: int
+    members: list[str]
+
+
 # (line 665)
-MLAG_DOMAINS = {"leaf": {"domain_id": 1, "peer_interfaces": ["port-channel1", "port-channel1"]}}
+MLAG_DOMAINS: dict[str, MlagDomain] = {"leaf": {"domain_id": 1, "peer_interfaces": ["port-channel1", "port-channel1"]}}
 
 # (lines 667-675)
-MLAG_INTERFACE_L2 = {
+MLAG_INTERFACE_L2: dict[str, list[MlagInterfaceL2]] = {
     "leaf": [
         {
             "mlag_id": 2,
@@ -379,7 +391,7 @@ async def _allocate_peer_networks(ctx: _SiteContext, state: _SiteState) -> None:
     peer_networks: list[InfrahubNode] = [
         await ctx.client.allocate_next_ip_prefix(
             resource_pool=ctx.interconnection_pool,
-            kind="IpamIPPrefix",  # type: ignore[call-overload]
+            kind="IpamIPPrefix",
             branch=BRANCH,
         )
         for _ in range(NUM_EDGE_DEVICE)
@@ -477,7 +489,7 @@ async def _create_loopback_and_management(ctx: _SiteContext, state: _SiteState, 
     )
 
     # set the IP address of the device to the management interface IP address
-    obj.primary_address = management_ip  # type: ignore[assignment]
+    obj.primary_address = management_ip
     await obj.save()
 
 
@@ -528,7 +540,7 @@ async def _create_l3_interfaces(ctx: _SiteContext, state: _SiteState, device: di
             if intf_role in {"upstream", "peering"}:
                 prefix_identifier = f"{intf_role}: {intf.name.value}.{device_name}"
                 subnet = await ctx.client.allocate_next_ip_prefix(
-                    kind="IpamIPPrefix",  # type: ignore[call-overload]
+                    kind="IpamIPPrefix",
                     resource_pool=ctx.external_pool,
                     identifier=prefix_identifier,
                     data={"description": {"value": prefix_identifier, "source": ctx.account_pop_id}},
@@ -780,13 +792,13 @@ def _find_and_connect_interfaces(  # noqa: PLR0913, PLR0917  (mirrors the script
     second_interface = interfaces[second_interface_key]
 
     first_interface.description.value = f"Connected to {second_device_name}::{second_interface.name.value}"
-    first_interface.connected_endpoint = second_interface  # type: ignore[assignment]
+    first_interface.connected_endpoint = second_interface
 
     # `connected_endpoint` is a SYMMETRIC peer relationship: set it explicitly on this side
     # too, otherwise saving the second interface with an unset peer clears the link the first
     # save just established (serialized loads, max_concurrent_execution=1).
     second_interface.description.value = f"Connected to {first_device_name}::{first_interface.name.value}"
-    second_interface.connected_endpoint = first_interface  # type: ignore[assignment]
+    second_interface.connected_endpoint = first_interface
 
     # One batch task saves both sides SEQUENTIALLY: saved concurrently (batch
     # concurrency > 1), each side's transaction misses the other's edge and the

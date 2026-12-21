@@ -1,13 +1,22 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from enum import StrEnum
+from typing import TYPE_CHECKING, Any, assert_never
 
 from infrahub.log import suppress_traceback_in_logs
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
+    from pydantic import JsonValue
+
     from infrahub.core.diff.model.diff import SchemaConflict
+    from infrahub.core.path import SchemaPath
+    from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
+    from infrahub.core.schema_change.models import StagedOperationProblem
+    from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
+    from infrahub.core.timestamp import Timestamp
     from infrahub.core.validators.model import SchemaViolation
     from infrahub.git.models import PushRejectionReason
     from infrahub.pools.scope import Division
@@ -33,6 +42,8 @@ class Error(Exception):
     DESCRIPTION: str = "Unknown Error"
     message: str = ""
     errors: list | None = None
+    error_extensions: list[dict[str, JsonValue]] | None = None
+    """Fields added to the REST `extensions` of each entry of `errors`, in the same order."""
 
     def __reduce__(self) -> tuple[Any, ...]:
         # BaseException.__reduce__ rebuilds via cls(*self.args), dropping any additional required
@@ -109,6 +120,19 @@ class WorkflowOrchestrationError(ServiceUnavailableError):
 
 class LockError(Error):
     pass
+
+
+class LockWaitTimeoutError(LockError):
+    """Raised when a lock taken in exclusive mode is still shared once its wait limit passes."""
+
+    def __init__(self, name: str, wait_seconds: float) -> None:
+        self.name = name
+        self.wait_seconds = wait_seconds
+        self.message = (
+            f"The lock {name} was still held in shared mode after {wait_seconds} seconds; "
+            "INFRAHUB_CACHE_EXCLUSIVE_LOCK_WAIT_SECS sets this wait limit"
+        )
+        super().__init__(self.message)
 
 
 class GraphQLQueryError(Error):
@@ -200,6 +224,10 @@ class RepositoryInvalidFileSystemError(RepositoryError):
             message=message or f"Invalid file system for {identifier}, Local directory {directory} missing.",
         )
         self.directory = directory
+
+
+class RepositoryBrokenLocalCopyError(RepositoryError):
+    """Raised when the directories of a local copy exist but the copy cannot be opened."""
 
 
 class RepositoryConfigurationError(RepositoryError):
@@ -389,6 +417,23 @@ class DivisionExhaustedError(PoolExhaustedError):
         super().__init__(message)
 
 
+class SchemaNamespaceNotFoundError(Error):
+    HTTP_CODE: int = 404
+
+    def __init__(self, namespace_messages: dict[str, str]) -> None:
+        self.errors = list(namespace_messages.values())
+        self.error_extensions = [{"namespace": namespace} for namespace in namespace_messages]
+        self.message = "; ".join(self.errors)
+        super().__init__(self.message)
+
+
+class SchemaNotValidError(Error):
+    HTTP_CODE = 422
+
+    def __init__(self, message: str) -> None:
+        self.message = message
+
+
 class SchemaNotFoundError(Error):
     HTTP_CODE: int = 422
 
@@ -403,6 +448,335 @@ class SchemaNotFoundError(Error):
         {self.message}
         {self.branch_name} | {self.identifier}
         """
+
+
+class SchemaOperationTargetNotFoundError(Error):
+    """A schema operation names a kind, attribute or relationship that the schema it applies to does not have."""
+
+    HTTP_CODE: int = 422
+
+    def __init__(
+        self,
+        *,
+        position: int,
+        operation_type: SchemaOperationType,
+        kind: str,
+        section: SchemaOperationSection | None = None,
+        element_name: str | None = None,
+    ) -> None:
+        """Build the error for a missing kind, or for a missing element of a kind when `element_name` is given."""
+        self.position = position
+        self.operation_type = operation_type
+        self.kind = kind
+        self.section = section
+        self.element_name = element_name
+        if section is not None and element_name is not None:
+            target = f"'{element_name}' in the {section.value} of the kind {kind}"
+        else:
+            target = f"the kind {kind}"
+        self.message = (
+            f"Schema operation {position} ({operation_type.value}) names {target}, which the schema does not have."
+        )
+        super().__init__(self.message)
+
+
+class SchemaOperationTargetExistsError(Error):
+    """A schema operation adds a kind, attribute or relationship that the schema it applies to already has."""
+
+    HTTP_CODE: int = 422
+
+    def __init__(
+        self,
+        *,
+        position: int,
+        operation_type: SchemaOperationType,
+        kind: str,
+        section: SchemaOperationSection | None = None,
+        element_name: str | None = None,
+    ) -> None:
+        """Build the error for an existing kind, or for an existing element of a kind when `element_name` is given."""
+        self.position = position
+        self.operation_type = operation_type
+        self.kind = kind
+        self.section = section
+        self.element_name = element_name
+        if section is not None and element_name is not None:
+            target = f"'{element_name}' to the {section.value} of the kind {kind}"
+        else:
+            target = f"the kind {kind}"
+        self.message = (
+            f"Schema operation {position} ({operation_type.value}) adds {target}, which the schema already has."
+        )
+        super().__init__(self.message)
+
+
+class SchemaNameReusedError(Error):
+    """A schema file frees a kind, or a field name of a kind, and gives it to another in the same load."""
+
+    HTTP_CODE: int = 422
+
+    def __init__(self, *, kind: str, section: SchemaOperationSection | None = None, name: str | None = None) -> None:
+        """Build the error for a reused kind, or for a reused field name of a kind when `section` and `name` are given."""
+        self.kind = kind
+        self.section = section
+        self.name = name
+        if section is not None and name is not None:
+            field_type = section.value.removesuffix("s")
+            self.message = (
+                f"The schema load frees the {field_type} name '{name}' of the kind {kind} and gives it to another "
+                f"{field_type}, which Infrahub cannot apply in one load. Load the changes in separate steps, so that "
+                "no load both frees and reuses a name."
+            )
+        else:
+            self.message = (
+                f"The schema load frees the kind {kind} and gives it to another kind, which Infrahub cannot apply in "
+                "one load. Load the changes in separate steps, so that no load both frees and reuses a kind."
+            )
+        super().__init__(self.message)
+
+
+class SchemaAttributeRenameChainError(Error):
+    """Attributes of a kind were renamed so that one takes the name that another one had, as in a swap or a chain."""
+
+    HTTP_CODE: int = 422
+
+    def __init__(self, *, kind: str, attributes: Sequence[str]) -> None:
+        self.kind = kind
+        self.attributes = list(attributes)
+        self.message = (
+            f"The attributes {', '.join(self.attributes)} of the kind {kind} were renamed so that one of them takes "
+            "the name that another one had, which Infrahub cannot apply as one schema change."
+        )
+        super().__init__(self.message)
+
+
+class SchemaOperationsRebuildError(Error):
+    """The operations built from a schema file do not rebuild the schema of that file laid over the branch schema."""
+
+    # Not a 5XX: clients retry those, and the same input always gives the same result.
+    HTTP_CODE: int = 422
+
+    def __init__(self, *, kinds: list[str]) -> None:
+        self.kinds = kinds
+        self.message = (
+            "The schema change cannot be built accurately, so the request was not completed. This is an error in "
+            "Infrahub, not in the schema file: the operations built from the file do not rebuild its schema for the "
+            f"kinds {', '.join(kinds)}."
+        )
+        super().__init__(self.message)
+
+
+class SchemaDerivationError(Error):
+    """A reference to a schema value, a record of a value that processing derived, or a path rewrite breaks its rules.
+
+    It is an error in Infrahub, not in the schema, so a schema load does not report it as an invalid schema.
+    """
+
+    def __init__(self, *, rule: str) -> None:
+        self.message = (
+            f"{rule}. This is an error in Infrahub, not in the schema. Report it together with the schema that "
+            "was being processed."
+        )
+        super().__init__(self.message)
+
+
+class SchemaChangeRecordNotFoundError(Error):
+    """The records of a schema change were deleted before the schema update that created them completed."""
+
+    HTTP_CODE: int = 422
+
+    def __init__(self, *, schema_change_id: str) -> None:
+        self.schema_change_id = schema_change_id
+        self.message = (
+            f"The schema change {schema_change_id}, its application or its parent was deleted before the schema update "
+            "completed, so the update was rolled back. Deleting the branch deletes its schema changes."
+        )
+        super().__init__(self.message)
+
+
+class SchemaChangeStepNotFoundError(Error):
+    """A status of a step of a schema application could not be written, because the step is not stored."""
+
+    def __init__(self, *, step_id: str, status: str) -> None:
+        self.step_id = step_id
+        self.status = status
+        self.message = f"The step {step_id} is not stored, so its status '{status}' was not written."
+        super().__init__(self.message)
+
+
+class SchemaChangeStepNotRunningError(Error):
+    """The migrations of a step of a schema application were stopped, because the step is no longer running."""
+
+    def __init__(self, *, step_id: str) -> None:
+        self.step_id = step_id
+        self.message = (
+            f"The step {step_id} is no longer running or is not stored, so no further migration of the step runs. Its "
+            "update ended or was recovered, or its branch was deleted."
+        )
+        super().__init__(self.message)
+
+
+class SchemaChangeWithoutOperationError(Error):
+    """Schema files change the schema of a branch, but no operation was built from their changes."""
+
+    # Not a 5XX: clients retry those, and the same input always gives the same result.
+    HTTP_CODE: int = 422
+
+    def __init__(self, *, branch_name: str) -> None:
+        self.branch_name = branch_name
+        self.message = (
+            f"The schema files change the schema of the branch {branch_name}, but their changes gave no operation, so "
+            "nothing was staged. This is an error in Infrahub, not in the schema files: please report it."
+        )
+        super().__init__(self.message)
+
+
+class StagedSchemaChangeNotFoundError(Error):
+    """A branch holds no staged schema change."""
+
+    HTTP_CODE: int = 404
+
+    def __init__(self, *, branch_name: str, next_step: str | None = None) -> None:
+        self.branch_name = branch_name
+        self.message = f"No schema change is staged on branch '{branch_name}'."
+        if next_step is not None:
+            self.message = f"{self.message} {next_step}"
+        super().__init__(self.message)
+
+
+STAGED_SCHEMA_VIEW_NOT_FOUND_NEXT_STEP = (
+    "Stage schema files on the branch with POST /api/schema/stage, or read the schema without staged=true."
+)
+
+
+STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP = (
+    "Stage the file again against the current schema of the branch, or discard the staged schema change."
+)
+
+
+class StagedSchemaChangeInvalidError(Error):
+    """The schema change staged on a branch no longer fits the schema of the branch, or would produce a schema that is not valid."""
+
+    HTTP_CODE: int = 422
+
+    def __init__(
+        self,
+        *,
+        branch_name: str,
+        invalid_operations: Sequence[StagedOperationProblem] = (),
+        schema_error: str | None = None,
+    ) -> None:
+        """Build the error of the operations that no longer fit, or of the schema error.
+
+        Each operation that no longer fits gives one entry of `errors`, whose extensions hold its position, its reason
+        and the branch's current value.
+
+        Raises:
+            ValueError: When both or neither of `invalid_operations` and `schema_error` are given.
+
+        """
+        if bool(invalid_operations) == (schema_error is not None):
+            raise ValueError("Give either the invalid operations or the schema error of a staged schema change")
+        self.branch_name = branch_name
+        self.invalid_operations = tuple(invalid_operations)
+        self.schema_error = schema_error
+        if schema_error is not None:
+            self.message = (
+                f"The schema change staged on branch '{branch_name}' would produce a schema that is not valid: "
+                f"{schema_error.rstrip('.')}. {STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP}"
+            )
+        else:
+            problems = [
+                f"The operation at position {problem.position} of the schema change staged on branch '{branch_name}' "
+                f"no longer fits the schema of the branch ({problem.reason.value})."
+                for problem in self.invalid_operations
+            ]
+            # A client can show each entry of `errors` on its own, so each one says what to do next.
+            self.errors = [f"{problem} {STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP}" for problem in problems]
+            self.error_extensions = [
+                {"position": problem.position, "reason": problem.reason.value, "current_value": problem.current_value}
+                for problem in self.invalid_operations
+            ]
+            self.message = " ".join([*problems, STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP])
+        super().__init__(self.message)
+
+
+class StagedSchemaChangeReplacedError(Error):
+    """A request named a schema change that is not the one staged on its branch, so it would act on a change its user did not review."""
+
+    HTTP_CODE: int = 409
+
+    def __init__(self, *, branch_name: str, schema_change_id: str) -> None:
+        self.branch_name = branch_name
+        self.schema_change_id = schema_change_id
+        self.message = (
+            f"The schema change '{schema_change_id}' is not the one staged on branch '{branch_name}'. "
+            "Read the staged schema change of the branch again, and review it before you apply or discard it."
+        )
+        super().__init__(self.message)
+
+
+class UnsubmittedImpactState(StrEnum):
+    """What became of a running impact of a staged schema change after the submission of its calculation raised."""
+
+    FAILED = "failed"
+    """The impact was set to failed."""
+    NO_LONGER_RUNNING = "no_longer_running"
+    """The impact was not running any more, so setting it to failed wrote nothing."""
+    LEFT_RUNNING = "left_running"
+    """Setting the impact to failed raised, so it is still running."""
+
+
+def _unsubmitted_impact_state_sentence(impact_state: UnsubmittedImpactState) -> str:
+    match impact_state:
+        case UnsubmittedImpactState.FAILED:
+            return "The impact is marked as failed. Try again later."
+        case UnsubmittedImpactState.NO_LONGER_RUNNING:
+            return (
+                "Another request replaced or discarded this impact meanwhile. Query the staged schema change of the "
+                "branch to read its current impact."
+            )
+        case UnsubmittedImpactState.LEFT_RUNNING:
+            return (
+                "The impact still shows as running, although no calculation runs for it. Recalculate the impact to "
+                "replace it."
+            )
+        case _ as unreachable:
+            assert_never(unreachable)
+
+
+class StagedSchemaChangeReplacedDuringRecalculationError(Error):
+    """A staging replaced the schema change staged on a branch while a recalculation of its impact ran, so the recalculation replaced nothing."""
+
+    HTTP_CODE: int = 409
+
+    def __init__(self, *, branch_name: str) -> None:
+        self.branch_name = branch_name
+        self.message = (
+            f"The schema change staged on branch '{branch_name}' was replaced while its impact was being recalculated, "
+            "so no impact was recalculated. Recalculate again to recalculate the impact of the schema change staged now."
+        )
+        super().__init__(self.message)
+
+
+class StagedImpactNotSubmittedError(Error):
+    """The submission of the calculation of a running impact of a staged schema change raised."""
+
+    HTTP_CODE: int = 503
+
+    def __init__(self, *, branch_name: str, impact_id: str, impact_state: UnsubmittedImpactState) -> None:
+        self.branch_name = branch_name
+        self.impact_id = impact_id
+        self.impact_state = impact_state
+        self.message = (
+            f"Could not submit the impact calculation of the schema change staged on the branch '{branch_name}'. "
+            f"{_unsubmitted_impact_state_sentence(impact_state=impact_state)}"
+        )
+        super().__init__(self.message)
+
+    @property
+    def is_impact_left_running(self) -> bool:
+        return self.impact_state is UnsubmittedImpactState.LEFT_RUNNING
 
 
 class QueryError(Error):
@@ -444,10 +818,12 @@ class GatewayError(Error):
 
 
 class MigrationError(Error):
-    HTTP_CODE = 502
+    # Not a 5XX: clients retry those, and each migration task already retries its own transient failures.
+    HTTP_CODE = 422
 
     def __init__(self, message: str) -> None:
         self.message = message
+        super().__init__(message)
 
 
 class ValidationError(Error):
@@ -465,15 +841,33 @@ class ValidationError(Error):
             if all(isinstance(item, ValidationError) for item in input_value):
                 self.message = ", ".join([validation_error.message for validation_error in input_value])
             if all(isinstance(item, dict) for item in input_value):
-                messages = []
-                for item in input_value:
-                    messages.append(", ".join([f"{message} at {location}" for location, message in item.items()]))
+                messages = [
+                    ", ".join([f"{message} at {location}" for location, message in item.items()])
+                    for item in input_value
+                ]
                 self.message = ", ".join(messages)
 
         if not self.message:
             raise ValueError("Could not build validation error message")
 
         super().__init__(self.message)
+
+
+class RebaseSchemaChangeRecordsError(ValidationError):
+    """A rebase could not build the schema changes of its branch from the schema of the branch, or write its records."""
+
+
+class StagedSchemaChangeRefusedError(ValidationError):
+    """A change to the schema of a branch, or a merge of the branch, was refused because a schema change is staged on it."""
+
+
+class StagedSchemaChangeApplyUnfinishedError(ValidationError):
+    """A request on the schema change staged on a branch was refused because an apply of it runs, or stopped with its worker."""
+
+
+@suppress_traceback_in_logs
+class StagedSchemaChangeNotAppliedError(ValidationError):
+    """The apply of the schema change staged on a branch was refused, or failed, before it changed the schema of the branch."""
 
 
 class DiffError(Error):
@@ -610,10 +1004,111 @@ class MergeRefusedError(ValidationError):
 
 
 class MergeFailedError(Error):
+    """Raised when a merge fails after its first write to the default branch."""
+
     HTTP_CODE: int = 500
 
-    def __init__(self, branch_name: str) -> None:
+    def __init__(self, branch_name: str, reason: str | None = None, advice: str | None = None) -> None:
+        """Build the error.
+
+        Args:
+            reason: What failed, which the text appends; it must hold no value of a node and no message of the database.
+            advice: What the user does next, which ends the text.
+
+        """
+        self.reason = reason
         self.message = f"Failed to merge branch '{branch_name}'"
+        if reason is not None:
+            self.message += f": {reason}"
+        if advice is not None:
+            self.message = f"{_with_full_stop(self.message)} {advice}"
+        super().__init__(self.message)
+
+
+def _with_full_stop(text: str) -> str:
+    return text if text.endswith(".") else f"{text}."
+
+
+def describe_schema_change(summary: str, version: int | None) -> str:
+    if version is None:
+        return f"'{summary}'"
+    return f"'{summary}' (version {version})"
+
+
+GRAPH_MERGE_FAILED_REASON = "the merge of the branch's data failed, and the task log of the merge holds its error"
+
+
+@suppress_traceback_in_logs
+class MergeSchemaChangesRefusedError(MergeRefusedError):
+    """Raised when the schema changes of a branch refuse its merge before any write to the default branch.
+
+    Its message lists each refusal and each validation that did not pass; it holds no value of a node and no error
+    of a validation.
+    """
+
+
+class MergeSchemaStepFailedError(Error):
+    """Raised inside a merge when a step of its schema changes, or the write that completes them, fails.
+
+    It is not shown to a user: the merge raises its own error after its rollback, and takes its reason from this
+    one. The error that the step raised is the cause of this error.
+    """
+
+    def __init__(
+        self,
+        schema_change_summary: str | None,
+        version: int | None,
+        failed_part: str,
+        schema_path: SchemaPath | None,
+        step_timestamps: Sequence[Timestamp],
+    ) -> None:
+        """Build the error.
+
+        Args:
+            schema_change_summary: The summary of the schema change of the step; none for a failure that belongs to
+                no schema change.
+            version: The version of that schema change.
+            failed_part: What failed, as a phrase such as "the save of the schema" or "the migration
+                node.attribute.add"; never the text of an error.
+            schema_path: The schema path of the migration that failed.
+            step_timestamps: The timestamp of each step that started, which the rollback needs.
+
+        """
+        self.schema_change_summary = schema_change_summary
+        self.version = version
+        self.failed_part = failed_part
+        self.schema_path = schema_path
+        self.step_timestamps = tuple(step_timestamps)
+        if schema_change_summary is None:
+            self.message = f"{failed_part} failed"
+        else:
+            schema_change = describe_schema_change(summary=schema_change_summary, version=version)
+            self.message = f"the schema change {schema_change} failed in {failed_part}"
+            if schema_path is not None:
+                self.message += f" on {schema_path.get_path()}"
+        super().__init__(self.message)
+
+
+class MergeFinalCheckFailedError(Error):
+    """Raised inside a merge when a validation of the check that follows its last step does not pass.
+
+    It is not shown to a user: the merge raises its own error after its rollback, and takes its reason from this
+    one.
+    """
+
+    def __init__(self, outcomes: Sequence[ValidationOutcome], step_timestamps: Sequence[Timestamp]) -> None:
+        """Build the error.
+
+        Args:
+            outcomes: The validations that did not pass.
+            step_timestamps: The timestamp of each step that started, which the rollback needs.
+
+        """
+        self.outcomes = tuple(outcomes)
+        self.step_timestamps = tuple(step_timestamps)
+        self.message = "the final check failed. " + " ".join(
+            outcome.describe(operations=()) for outcome in self.outcomes
+        )
         super().__init__(self.message)
 
 
@@ -824,4 +1319,25 @@ class ArtifactChecksumMissingError(Error):
             f"This artifact has no recorded checksum to check its stored file ({storage_id}) against, "
             "so it was not served. Regenerate the artifact to restore it."
         )
+        super().__init__(self.message)
+
+
+class StorageIntegrityError(Error):
+    """A stored object failed its integrity check and must not be served."""
+
+    HTTP_CODE: int = 409
+    DESCRIPTION: str = "The stored content failed its integrity check and was not served."
+
+    def __init__(self, identifier: str, reason: str) -> None:
+        self.identifier = identifier
+        self.reason = reason
+        self.message = f"The stored content {identifier} failed its integrity check and was not served."
+        super().__init__(self.message)
+
+
+class StorageEncryptionError(Error):
+    """Storage encryption is misconfigured."""
+
+    def __init__(self, message: str) -> None:
+        self.message = message
         super().__init__(self.message)

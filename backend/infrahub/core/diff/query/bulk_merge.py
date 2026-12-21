@@ -3,9 +3,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME
+from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.query import Query, QueryType
+from infrahub.core.query.subquery import VERSIONED_VALUE_EDGE_TYPES
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from infrahub.core.branch import Branch
     from infrahub.core.diff.merger.exclusion_plan import (
         AttributePropertyPath,
@@ -17,6 +21,33 @@ if TYPE_CHECKING:
     )
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
+
+
+def _source_branch_property_edges(field_label: str, edge_types: list[str]) -> str:
+    """Return a subquery that returns `field`, `src` and `child` for each open property edge of the source branch.
+
+    Reading each edge type through its `branch` index limits the read to the edges of the source branch, which a
+    single pattern over several types cannot do.
+
+    Args:
+        field_label: The label of the vertex the property edges start from, `Attribute` or `Relationship`.
+        edge_types: The property edge types to read.
+
+    """
+    edge_reads = []
+    for edge_type in edge_types:
+        # HAS_VALUE only starts at an Attribute, and naming a label the edge type implies can make the planner scan it
+        field = "field" if edge_type == DatabaseEdgeType.HAS_VALUE.value else f"field:{field_label}"
+        edge_reads.append(
+            f"""
+    MATCH ({field})-[src:{edge_type}]->(child)
+    USING INDEX SEEK src:{edge_type}(branch)
+    WHERE src.branch = $source_branch
+    AND src.to IS NULL
+    RETURN field, src, child
+"""
+        )
+    return "CALL () {%s}" % "    UNION ALL".join(edge_reads)
 
 
 class BulkMergeNodeExistenceQuery(Query):
@@ -40,6 +71,7 @@ class BulkMergeNodeExistenceQuery(Query):
         at: Timestamp,
         target_branch: Branch,
         excluded_node_uuids: list[str],
+        excluded_kinds: Sequence[str],
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
@@ -47,6 +79,7 @@ class BulkMergeNodeExistenceQuery(Query):
         self.target_branch = target_branch
         self.source_branch_name = self.branch.name
         self.excluded_node_uuids = excluded_node_uuids
+        self.excluded_kinds = excluded_kinds
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.params = {
@@ -56,15 +89,19 @@ class BulkMergeNodeExistenceQuery(Query):
             "source_branch": self.source_branch_name,
             "global_branch": GLOBAL_BRANCH_NAME,
             "excluded_node_uuids": self.excluded_node_uuids,
+            "excluded_kinds": list(self.excluded_kinds),
         }
         query = """
 // ==============================
 // Phase 1: Merge IS_PART_OF edges (node existence)
 // ==============================
-MATCH (n:Node)-[src:IS_PART_OF]->(root:Root)
+// An IS_PART_OF edge with a branch always links a Node to the Root; naming the labels can make the planner scan them
+MATCH (n)-[src:IS_PART_OF]->(root)
+USING INDEX SEEK src:IS_PART_OF(branch)
 WHERE src.branch = $source_branch
 AND src.to IS NULL
 AND NOT n.uuid IN $excluded_node_uuids
+AND NOT n.kind IN $excluded_kinds
 AND n.branch_support = "aware"
 // ------------------------------
 // Skip nodes created and then deleted on the same branch (both edges exist)
@@ -179,10 +216,13 @@ CALL (n, tgt_n, src) {
 // phase 2 still runs when phase 1 produced zero matches
 // ==============================
 WITH count(*) AS _phase_separator
-MATCH (n:Node)-[src:HAS_ATTRIBUTE]->(a:Attribute)
+// A HAS_ATTRIBUTE edge always links a Node to an Attribute; naming either label can make the planner scan all its vertices
+MATCH (n)-[src:HAS_ATTRIBUTE]->(a)
+USING INDEX SEEK src:HAS_ATTRIBUTE(branch)
 WHERE src.branch = $source_branch
 AND src.to IS NULL
 AND NOT n.uuid IN $excluded_node_uuids
+AND NOT n.kind IN $excluded_kinds
 AND a.branch_support = "aware"
 // ------------------------------
 // Skip attributes created and deleted on the same branch
@@ -286,6 +326,7 @@ class BulkMergeRelationshipEdgesQuery(Query):
         at: Timestamp,
         target_branch: Branch,
         excluded_node_uuids: list[str],
+        excluded_kinds: Sequence[str],
         excluded_relationship_paths: list[RelationshipPath],
         **kwargs: Any,
     ) -> None:
@@ -294,6 +335,7 @@ class BulkMergeRelationshipEdgesQuery(Query):
         self.target_branch = target_branch
         self.source_branch_name = self.branch.name
         self.excluded_node_uuids = excluded_node_uuids
+        self.excluded_kinds = excluded_kinds
         self.excluded_relationship_paths = excluded_relationship_paths
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
@@ -304,6 +346,7 @@ class BulkMergeRelationshipEdgesQuery(Query):
             "source_branch": self.source_branch_name,
             "global_branch": GLOBAL_BRANCH_NAME,
             "excluded_node_uuids": self.excluded_node_uuids,
+            "excluded_kinds": list(self.excluded_kinds),
             "excluded_relationship_paths": [
                 [p.node_uuid, p.relationship_identifier, p.peer_uuid] for p in self.excluded_relationship_paths
             ],
@@ -322,16 +365,22 @@ class BulkMergeRelationshipEdgesQuery(Query):
 // existed there) and the status=active filter drops further processing
 // ==============================
 MATCH (n:Node)-[src:IS_RELATED {branch: $source_branch}]-(rel:Relationship)
+USING INDEX SEEK src:IS_RELATED(branch)
 WHERE src.to IS NULL
 AND rel.branch_support = "aware"
 AND NOT n.uuid IN $excluded_node_uuids
+AND NOT n.kind IN $excluded_kinds
 // -------------------------
-// No Node linked to this Relationship may be excluded by node UUID
+// No Node linked to this Relationship may be excluded by node UUID or by kind
 // a Relationship is only ever between 2 UUIDs, so no extra filtering is required
 // -------------------------
 AND NOT EXISTS {
     MATCH (rel)-[:IS_RELATED]-(linked:Node)
     WHERE linked.uuid IN $excluded_node_uuids
+}
+AND NOT EXISTS {
+    MATCH (rel)-[:IS_RELATED]-(linked:Node)
+    WHERE linked.kind IN $excluded_kinds
 }
 // -------------------------
 // Skip paths whose Relationship-element conflict resolved to BASE. The check is symmetric so that
@@ -697,6 +746,7 @@ class BulkMergeAttributePropertyEdgesQuery(Query):
         at: Timestamp,
         target_branch: Branch,
         excluded_node_uuids: list[str],
+        excluded_kinds: Sequence[str],
         excluded_attribute_property_paths: list[AttributePropertyPath],
         **kwargs: Any,
     ) -> None:
@@ -705,6 +755,7 @@ class BulkMergeAttributePropertyEdgesQuery(Query):
         self.target_branch = target_branch
         self.source_branch_name = self.branch.name
         self.excluded_node_uuids = excluded_node_uuids
+        self.excluded_kinds = excluded_kinds
         self.excluded_attribute_property_paths = excluded_attribute_property_paths
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
@@ -715,6 +766,7 @@ class BulkMergeAttributePropertyEdgesQuery(Query):
             "source_branch": self.source_branch_name,
             "global_branch": GLOBAL_BRANCH_NAME,
             "excluded_node_uuids": self.excluded_node_uuids,
+            "excluded_kinds": list(self.excluded_kinds),
             "excluded_attribute_property_paths": [
                 [p.node_uuid, p.attribute_name, p.edge_type] for p in self.excluded_attribute_property_paths
             ],
@@ -723,12 +775,13 @@ class BulkMergeAttributePropertyEdgesQuery(Query):
 // ==============================
 // Attribute property edges: (Node)-[:HAS_ATTRIBUTE]->(Attribute)-[src]->(child)
 // ==============================
-MATCH (n:Node)-[:HAS_ATTRIBUTE]-(field:Attribute)-[src:HAS_VALUE|IS_PROTECTED|HAS_OWNER|HAS_SOURCE]->(child)
-WHERE src.branch = $source_branch
-AND src.to IS NULL
-AND NOT n.uuid IN $excluded_node_uuids
+%(property_edges)s
+WITH field, src, child
+WHERE field.branch_support = "aware"
+MATCH (n:Node)-[:HAS_ATTRIBUTE]-(field)
+WHERE NOT n.uuid IN $excluded_node_uuids
+AND NOT n.kind IN $excluded_kinds
 AND NOT [n.uuid, field.name, type(src)] IN $excluded_attribute_property_paths
-AND field.branch_support = "aware"
 WITH DISTINCT n, field, src, child,
     type(src) AS edge_type,
     src.status AS prop_status,
@@ -791,7 +844,11 @@ CALL (field, src, child, edge_type, prop_from_user_id) {
         new_e.to = NULL,
         new_e.to_user_id = NULL
 }
-        """
+        """ % {
+            "property_edges": _source_branch_property_edges(
+                field_label="Attribute", edge_types=sorted(VERSIONED_VALUE_EDGE_TYPES)
+            )
+        }
         self.add_to_query(query=query)
 
 
@@ -822,6 +879,7 @@ class BulkMergeRelationshipPropertyEdgesQuery(Query):
         at: Timestamp,
         target_branch: Branch,
         excluded_node_uuids: list[str],
+        excluded_kinds: Sequence[str],
         excluded_relationship_paths: list[RelationshipPath],
         excluded_relationship_property_paths: list[RelationshipPropertyPath],
         **kwargs: Any,
@@ -831,6 +889,7 @@ class BulkMergeRelationshipPropertyEdgesQuery(Query):
         self.target_branch = target_branch
         self.source_branch_name = self.branch.name
         self.excluded_node_uuids = excluded_node_uuids
+        self.excluded_kinds = excluded_kinds
         self.excluded_relationship_paths = excluded_relationship_paths
         self.excluded_relationship_property_paths = excluded_relationship_property_paths
 
@@ -842,6 +901,7 @@ class BulkMergeRelationshipPropertyEdgesQuery(Query):
             "source_branch": self.source_branch_name,
             "global_branch": GLOBAL_BRANCH_NAME,
             "excluded_node_uuids": self.excluded_node_uuids,
+            "excluded_kinds": list(self.excluded_kinds),
             "excluded_relationship_paths": [
                 [p.node_uuid, p.relationship_identifier, p.peer_uuid] for p in self.excluded_relationship_paths
             ],
@@ -854,11 +914,12 @@ class BulkMergeRelationshipPropertyEdgesQuery(Query):
 // ==============================
 // Relationship property edges: (Node)-[:IS_RELATED]-(Relationship)-[src]->(child)
 // ==============================
-MATCH (n:Node)-[:IS_RELATED]-(field:Relationship)-[src:HAS_VALUE|IS_PROTECTED|HAS_OWNER|HAS_SOURCE]->(child)
-WHERE src.branch = $source_branch
-AND src.to IS NULL
-AND NOT n.uuid IN $excluded_node_uuids
-AND field.branch_support = "aware"
+%(property_edges)s
+WITH field, src, child
+WHERE field.branch_support = "aware"
+MATCH (n:Node)-[:IS_RELATED]-(field)
+WHERE NOT n.uuid IN $excluded_node_uuids
+AND NOT n.kind IN $excluded_kinds
 // -------------------------
 // Skip Relationship vertices to is exclude. Symmetric so both n-side and peer-side rows are filtered.
 // -------------------------
@@ -926,6 +987,7 @@ CALL (n, field) {
     AND peer_ir.status = "active"
     AND peer_ir.to IS NULL
     AND NOT peer.uuid IN $excluded_node_uuids
+    AND NOT peer.kind IN $excluded_kinds
     AND p_ipo.branch IN [$target_branch, $global_branch]
     RETURN (p_ipo IS NOT NULL AND p_ipo.status = "active" AND p_ipo.to IS NULL) AS has_alive_peer
     ORDER BY p_ipo.from DESC
@@ -962,5 +1024,10 @@ CALL (field, src, child, edge_type, prop_from_user_id) {
         new_e.to = NULL,
         new_e.to_user_id = NULL
 }
-        """
+        """ % {
+            "property_edges": _source_branch_property_edges(
+                field_label="Relationship",
+                edge_types=sorted(VERSIONED_VALUE_EDGE_TYPES - {DatabaseEdgeType.HAS_VALUE.value}),
+            )
+        }
         self.add_to_query(query=query)

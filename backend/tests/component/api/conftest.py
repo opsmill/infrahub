@@ -15,7 +15,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
-from infrahub.workers.dependencies import build_database, build_message_bus
+from infrahub.workers.dependencies import build_database, build_message_bus, clear_singletons
 from tests.adapters.message_bus import BusRecorder
 from tests.conftest import TestHelper
 from tests.helpers.dependency_override import override_dependency
@@ -24,15 +24,18 @@ from tests.helpers.workflow_override import override_workflow
 
 
 @pytest.fixture
-def client(dependency_provider: Provider, redis: dict[int, int] | None) -> Generator[TestClient, None, None]:
+def client(dependency_provider: Provider, redis: dict[int, int] | None) -> Generator[TestClient]:
     # In order to mock some methods later we can't load app by default because it will automatically load all import in main.py as well
     from infrahub.server import app  # noqa: PLC0415
 
     async def _db(singleton: bool = True) -> InfrahubDatabase:
         return await build_database(singleton=False)
 
+    # The worker singletons can hold the database or the cache of an earlier module, which the application would reuse.
+    clear_singletons()
     with override_dependency(build_database, _db, dependency_provider=dependency_provider):
         yield TestClient(app)
+    clear_singletons()
 
 
 @pytest.fixture
@@ -46,7 +49,7 @@ def admin_headers() -> dict[str, str]:
 
 
 @pytest.fixture
-def recorder_bus(helper: TestHelper, dependency_provider: Provider) -> Generator[BusRecorder, None, None]:
+def recorder_bus(helper: TestHelper, dependency_provider: Provider) -> Generator[BusRecorder]:
     original = config.OVERRIDE.message_bus
     bus = helper.get_message_bus_recorder()
     config.OVERRIDE.message_bus = bus
@@ -56,7 +59,7 @@ def recorder_bus(helper: TestHelper, dependency_provider: Provider) -> Generator
 
 
 @pytest.fixture
-def rpc_bus(helper: TestHelper, dependency_provider: Provider) -> Generator[Any, None, None]:
+def rpc_bus(helper: TestHelper, dependency_provider: Provider) -> Generator[Any]:
     original = config.OVERRIDE.message_bus
     bus = helper.get_message_bus_rpc()
     config.OVERRIDE.message_bus = bus
@@ -66,7 +69,7 @@ def rpc_bus(helper: TestHelper, dependency_provider: Provider) -> Generator[Any,
 
 
 @pytest.fixture
-async def workflow_local(dependency_provider: Provider) -> AsyncGenerator[WorkflowLocalExecution, None]:
+async def workflow_local(dependency_provider: Provider) -> AsyncGenerator[WorkflowLocalExecution]:
     await setup_task_manager_once()
     with override_workflow(WorkflowLocalExecution(), dependency_provider=dependency_provider) as workflow:
         yield workflow

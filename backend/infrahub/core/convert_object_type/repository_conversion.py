@@ -85,7 +85,7 @@ async def convert_repository_type(
                     filters={"repository__id": repository.id},
                 )
                 new_repository = await convert_object_type(
-                    node=repository,  # type: ignore[arg-type]
+                    node=repository,
                     target_schema=target_schema,
                     mapping=mapping,
                     branch=branch,
@@ -101,7 +101,7 @@ async def convert_repository_type(
                     await repository_validator.repository.save(db=dbt)
 
                 await validate_conversion(
-                    deleted_node=repository,  # type: ignore[arg-type]
+                    deleted_node=repository,
                     branch=branch,
                     db=dbt,
                     timestamp_before_conversion=timestamp_before_conversion,
@@ -117,7 +117,7 @@ async def convert_repository_type(
         # after having updating other branches status to NEEDS_REBASE.
         await repository_post_creator.post_create(
             branch=branch,
-            obj=new_repository,  # type: ignore
+            obj=new_repository,
             db=db,
             delete_on_connectivity_failure=False,
         )

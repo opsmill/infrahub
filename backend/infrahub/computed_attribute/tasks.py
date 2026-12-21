@@ -144,7 +144,7 @@ async def _transform_value_for_node(
         location=f"{file_path}::{class_name}",
         data=quote(data),
         convert_query_response=convert_query_response,
-    )  # type: ignore[call-overload]
+    )
 
     return AttributeValueWrite(node_id=object_id, field=attribute_name, value=value)
 
@@ -327,9 +327,9 @@ async def process_transform(
     """
     log = get_run_logger()
     all_ids = list({*([object_id] if object_id else []), *(object_ids or [])})
-    await add_tags(branches=[branch_name], nodes=all_ids)
     if not all_ids:
         return
+    await add_tags(branches=[branch_name], nodes=all_ids)
     client = get_client()
     client.request_context = context.to_request_context()
 
@@ -408,15 +408,16 @@ async def process_transform(
     for skipped_id, reason in skipped:
         log.warning(f"Skipping recompute of '{computed_attribute_name}' for node {skipped_id}: {reason}")
 
-    await dispatcher.dispatch(
+    written_nodes = await dispatcher.dispatch(
         writes=writes,
         branch_name=branch_name,
         context=context,
         recompute_depth=recompute_depth,
     )
+    written = sum(1 for node in written_nodes if computed_attribute_name in node.fields)
     log.info(
         f"Recompute of '{computed_attribute_name}' complete: submitted={len(results)} "
-        f"written={len(writes)} skipped={len(skipped)}"
+        f"written={written} unchanged={len(writes) - written} skipped={len(skipped)}"
     )
 
 

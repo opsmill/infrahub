@@ -1,3 +1,4 @@
+from copy import deepcopy
 from uuid import uuid4
 
 import pytest
@@ -14,6 +15,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.schema import RelationshipSchema
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.validators.enum import ConstraintIdentifier
 from infrahub.database import InfrahubDatabase
@@ -132,9 +134,11 @@ async def test_get_proposed_change_schema_integrity_constraints(
         db=db, schema=schema, diff_summary=branch_diff_01_summary, branch=default_branch
     )
     # the diff changes name on one TestPerson and height+cars on another; only name participates in
-    # uniqueness, so the uniqueness check is scoped to just the node that changed name, while every
-    # field-level check spans the population (node_uuids=None)
-    name_changed_person_uuids = ("11111111-1111-1111-1111-111111111111",)
+    # uniqueness, so the uniqueness check is scoped to just the node that changed name. The kind and
+    # optional checks of an attribute read the nodes that changed it, while the unique and relationship
+    # checks span the population (node_uuids=None)
+    name_changed = ("11111111-1111-1111-1111-111111111111",)
+    height_changed = ("22222222-2222-2222-2222-222222222222",)
     actual = {
         (
             c.constraint_name,
@@ -147,10 +151,10 @@ async def test_get_proposed_change_schema_integrity_constraints(
         for c in constraints
     }
     assert actual == {
-        ("attribute.kind.update", "TestPerson", "name", "kind", SchemaPathType.ATTRIBUTE, None),
-        ("attribute.kind.update", "TestPerson", "height", "kind", SchemaPathType.ATTRIBUTE, None),
-        ("attribute.optional.update", "TestPerson", "name", "optional", SchemaPathType.ATTRIBUTE, None),
-        ("attribute.optional.update", "TestPerson", "height", "optional", SchemaPathType.ATTRIBUTE, None),
+        ("attribute.kind.update", "TestPerson", "name", "kind", SchemaPathType.ATTRIBUTE, name_changed),
+        ("attribute.kind.update", "TestPerson", "height", "kind", SchemaPathType.ATTRIBUTE, height_changed),
+        ("attribute.optional.update", "TestPerson", "name", "optional", SchemaPathType.ATTRIBUTE, name_changed),
+        ("attribute.optional.update", "TestPerson", "height", "optional", SchemaPathType.ATTRIBUTE, height_changed),
         ("attribute.unique.update", "TestPerson", "name", "unique", SchemaPathType.ATTRIBUTE, None),
         ("attribute.unique.update", "TestPerson", "height", "unique", SchemaPathType.ATTRIBUTE, None),
         ("relationship.optional.update", "TestPerson", "cars", "optional", SchemaPathType.RELATIONSHIP, None),
@@ -163,9 +167,52 @@ async def test_get_proposed_change_schema_integrity_constraints(
             "uniqueness_constraints",
             "uniqueness_constraints",
             SchemaPathType.NODE,
-            name_changed_person_uuids,
+            name_changed,
         ),
     }
+
+
+async def test_get_proposed_change_schema_integrity_constraints_leaves_out_the_nodes_of_the_schema_kinds(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    car_person_schema: SchemaBranch,
+    schema_integrity_01: RequestProposedChangeSchemaIntegrity,
+    branch_diff_01_summary: list[NodeDiff],
+) -> None:
+    schema = registry.schema.get_schema_branch(name=default_branch.name)
+    schema_nodes: list[NodeDiff] = [
+        {
+            "branch": "branch2",
+            "action": "added",
+            "kind": schema_kind,
+            "id": f"33333333-3333-3333-3333-33333333333{index}",
+            "display_label": "",
+            "elements": [
+                {
+                    "name": "name",
+                    "element_type": DiffElementType.ATTRIBUTE.name,
+                    "action": DiffAction.ADDED.value,
+                    "summary": {"added": 1, "updated": 0, "removed": 0},
+                }
+            ],
+        }
+        for index, schema_kind in enumerate(INTERNAL_SCHEMA_NODE_KINDS)
+    ]
+
+    constraints = await _get_proposed_change_schema_integrity_constraints(
+        db=db, schema=schema, diff_summary=[*branch_diff_01_summary, *schema_nodes], branch=default_branch
+    )
+    constraints_of_schema_nodes_alone = await _get_proposed_change_schema_integrity_constraints(
+        db=db, schema=schema, diff_summary=schema_nodes, branch=default_branch
+    )
+
+    assert {schema_kind: schema.has(name=schema_kind) for schema_kind in ("SchemaAttribute", "TestPerson")} == {
+        "SchemaAttribute": True,
+        "TestPerson": True,
+    }
+    assert len(constraints) == 11
+    assert {constraint.path.schema_kind for constraint in constraints} == {"TestPerson"}
+    assert constraints_of_schema_nodes_alone == []
 
 
 async def test_schema_integrity(
@@ -195,8 +242,11 @@ async def test_schema_integrity(
         name_attr.parameters.regex = r"^[A-Z]+$"
         branch2_schema.set(name="TestPerson", schema=person_schema)
 
+        # the kind check reads the nodes the diff lists, so the diff lists John as the person whose name changed
+        diff_summary = deepcopy(branch_diff_01_summary)
+        diff_summary[0]["id"] = person_john_main.id
         await set_diff_summary_cache(
-            pipeline_id=schema_integrity_01.branch_diff.pipeline_id, diff_summary=branch_diff_01_summary, cache=cache
+            pipeline_id=schema_integrity_01.branch_diff.pipeline_id, diff_summary=diff_summary, cache=cache
         )
 
         await run_proposed_change_schema_integrity_check(model=schema_integrity_01)

@@ -31,7 +31,7 @@ class Namespace(StrEnum):
 
 INVOKE_SUDO = os.getenv("INVOKE_SUDO", None)
 INVOKE_PTY = os.getenv("INVOKE_PTY", None)
-DEBUG = os.environ.get("DEBUG", "").lower() in ("true", "1", "yes")
+DEBUG = os.environ.get("DEBUG", "").lower() in {"true", "1", "yes"}
 INFRAHUB_DATABASE = os.getenv("INFRAHUB_DB_TYPE", DatabaseType.NEO4J.value)
 INFRAHUB_ADDRESS = os.getenv("INFRAHUB_ADDRESS", "http://localhost:8000")
 
@@ -40,8 +40,11 @@ INFRAHUB_DEBUG_TRACE: bool = str_to_bool(value=os.getenv("INFRAHUB_DEBUG_TRACE",
 
 DATABASE_DOCKER_IMAGE = os.getenv("DATABASE_DOCKER_IMAGE", None)
 MEMGRAPH_DOCKER_IMAGE = os.getenv("MEMGRAPH_DOCKER_IMAGE", "memgraph/memgraph-mage:1.19-memgraph-2.19-no-ml")
-NEO4J_DOCKER_IMAGE = os.getenv("NEO4J_DOCKER_IMAGE", "neo4j:2026.05.0-enterprise")
+NEO4J_DOCKER_IMAGE = os.getenv("NEO4J_DOCKER_IMAGE", "neo4j:2026.10.1-enterprise")
 MESSAGE_QUEUE_DOCKER_IMAGE = os.getenv("MESSAGE_QUEUE_DOCKER_IMAGE", "rabbitmq:4.2.1-management")
+# The stack runs the message bus on the cache Redis. INFRAHUB_BROKER_DRIVER=rabbitmq starts the RabbitMQ service
+# instead, for example to run an Infrahub release that does not have the Redis driver.
+RABBITMQ_ENABLED = os.getenv("INFRAHUB_BROKER_DRIVER") == "rabbitmq"
 CACHE_DOCKER_IMAGE = os.getenv("CACHE_DOCKER_IMAGE", "redis:8.4.0")
 
 here = Path(__file__).parent.resolve()
@@ -62,10 +65,11 @@ AVAILABLE_SERVICES = [
     SERVICE_SERVER_NAME,
     SERVICE_WORKER_NAME,
     "database",
-    "message-queue",
     SERVICE_TASK_MANAGER_NAME,
     "cache",
 ]
+if RABBITMQ_ENABLED:
+    AVAILABLE_SERVICES.append("message-queue")
 
 SUPPORTED_DATABASES = [DatabaseType.MEMGRAPH.value, DatabaseType.NEO4J.value]
 
@@ -188,6 +192,9 @@ def get_compose_cmd(namespace: Namespace) -> str:
     elif namespace == Namespace.TEST:
         options.append("--profile test")
 
+    if RABBITMQ_ENABLED:
+        options.append("--profile rabbitmq")
+
     if INFRAHUB_DEBUG:
         options.append("--profile debug")
         if INFRAHUB_DEBUG_TRACE:
@@ -233,6 +240,12 @@ def get_env_vars(context: Context, namespace: Namespace = Namespace.DEFAULT) -> 
 
     if namespace == Namespace.DEV and not REQUESTED_IMAGE_VER:
         ENV_VARS_DICT["IMAGE_VER"] = "local"
+
+    if RABBITMQ_ENABLED:
+        # The RabbitMQ service creates the infrahub user, and the broker settings default to the cache and to no user.
+        ENV_VARS_DICT["INFRAHUB_BROKER_ADDRESS"] = os.getenv("INFRAHUB_BROKER_ADDRESS", "message-queue")
+        ENV_VARS_DICT["INFRAHUB_BROKER_USERNAME"] = os.getenv("INFRAHUB_BROKER_USERNAME", "infrahub")
+        ENV_VARS_DICT["INFRAHUB_BROKER_PASSWORD"] = os.getenv("INFRAHUB_BROKER_PASSWORD", "infrahub")
 
     if DATABASE_DOCKER_IMAGE:
         ENV_VARS_DICT["DATABASE_DOCKER_IMAGE"] = DATABASE_DOCKER_IMAGE

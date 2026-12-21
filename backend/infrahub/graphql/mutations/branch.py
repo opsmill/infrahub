@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 from graphene import Boolean, Field, InputField, InputObjectType, Mutation, String
 from opentelemetry import trace
-from typing_extensions import Self
 
 from infrahub.branch.merge_mutation_checker import verify_branch_merge_mutation_allowed
 from infrahub.branch.status_checker import MERGE_RECOVERY_REQUIRED_MESSAGE, BranchStatusChecker
@@ -16,6 +15,7 @@ from infrahub.core.constants import GlobalPermissions, PermissionDecision
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.protocols import CoreProposedChange
+from infrahub.core.schema_change.factory import build_staged_apply_gate, build_staged_schema_change_guard
 from infrahub.database import retry_db_transaction
 from infrahub.exceptions import BranchNotFoundError, MergeRecoveryRequiredError, ValidationError
 from infrahub.graphql.context import apply_external_context
@@ -106,6 +106,11 @@ class BranchCreate(Mutation):
         except BranchNotFoundError:
             pass
 
+        # The workflow checks again under a lock; this check gives the error before a workflow is submitted.
+        await BranchStatusChecker(
+            db=graphql_context.db, merge_write_blocker=MergeWriteBlocker(cache=graphql_context.active_service.cache)
+        ).check_branch_creation(branch_name=model.name)
+
         if background_execution or not wait_until_completion:
             workflow = await graphql_context.active_service.workflow.submit_workflow(
                 workflow=BRANCH_CREATE,
@@ -182,6 +187,12 @@ class BranchDelete(Mutation):
         await BranchStatusChecker(db=graphql_context.db, merge_write_blocker=merge_write_blocker).check_merging_status(
             branch=obj
         )
+
+        # Deleting the branch would delete the only record of an unfinished apply, which its recovery needs.
+        service = graphql_context.active_service
+        await build_staged_apply_gate(
+            db=graphql_context.db, cache=service.cache, worker_liveness=service.component
+        ).refuse_unfinished_apply(branch_name=obj.name)
 
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
@@ -388,12 +399,15 @@ class BranchMerge(Mutation):
         )
 
         obj = await Branch.get_by_name(db=graphql_context.db, name=branch_name)
+        if obj.is_default:
+            raise ValidationError(f"Unable to merge the branch '{branch_name}' into itself")
         if obj.status == BranchStatus.NEED_UPGRADE_REBASE:
             raise ValidationError(f"Cannot merge branch '{branch_name}' with status '{obj.status.name}'")
         if obj.status == BranchStatus.MERGED:
             raise ValidationError(f"Branch '{branch_name}' has already been merged")
         if obj.status == BranchStatus.MERGING:
             raise ValidationError(f"Branch '{branch_name}' is currently being merged")
+        await build_staged_schema_change_guard(db=graphql_context.db).refuse_branch_merge(branch=branch_name)
 
         if wait_until_completion:
             await graphql_context.active_service.workflow.execute_workflow(

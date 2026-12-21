@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { store } from "@/shared/stores";
 
@@ -11,6 +12,7 @@ import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../../tests/components/render";
+import { visibleOpacity } from "../../../../../../../tests/components/utils";
 import {
   generateNodeSchema,
   generateRelationshipSchema,
@@ -121,10 +123,10 @@ describe("ObjectRelationshipRow", () => {
       );
 
       // WHEN - click the metadata button to open the tooltip
-      await component.getByTestId("view-metadata-button").click();
+      await component.getByRole("button", { name: "View metadata" }).click();
 
       // THEN
-      const editButton = component.getByTestId("edit-metadata-button");
+      const editButton = component.getByRole("button", { name: "Edit metadata" });
       await expect.element(editButton).toBeVisible();
       await expect.element(editButton).toBeEnabled();
     });
@@ -142,10 +144,10 @@ describe("ObjectRelationshipRow", () => {
       );
 
       // WHEN - click the metadata button to open the tooltip
-      await component.getByTestId("view-metadata-button").click();
+      await component.getByRole("button", { name: "View metadata" }).click();
 
       // THEN
-      const editButton = component.getByTestId("edit-metadata-button");
+      const editButton = component.getByRole("button", { name: "Edit metadata" });
       await expect.element(editButton).toBeVisible();
       await expect.element(editButton).toBeDisabled();
     });
@@ -170,6 +172,27 @@ describe("ObjectRelationshipRow", () => {
       // THEN - LockClosedIcon renders as an SVG element
       const lockIcon = component.container.querySelector("svg");
       expect(lockIcon).not.toBeNull();
+    });
+
+    it("keeps the metadata icon visible while its details are open", async () => {
+      // GIVEN
+      const component = await render(
+        <ObjectRelationshipRow
+          relationshipSchema={relationshipSchemaOne}
+          relationshipData={relationshipDataWithNode}
+          permission={allowedPermission}
+          objectKind="TestDevice"
+        />
+      );
+      const metadataButton = component.getByRole("button", { name: "View metadata" });
+
+      // WHEN
+      await metadataButton.click();
+
+      // THEN
+      await expect.element(component.getByTestId("metadata-tooltip")).toBeVisible();
+      const metadataIcon = metadataButton.element().querySelector("iconify-icon");
+      await expect.poll(() => visibleOpacity(metadataIcon)).toBe(1);
     });
   });
 
@@ -252,6 +275,30 @@ describe("ObjectRelationshipRow", () => {
       const linkTwo = component.getByRole("link", { name: "Tag Two" });
       await expect.element(linkTwo).toBeVisible();
       await expect.element(linkTwo).toHaveAttribute("href", "/objects/TestPeer/tag-2");
+    });
+
+    it("shows only the metadata icon of the hovered related node", async () => {
+      // GIVEN
+      const component = await render(
+        <ObjectRelationshipRow
+          relationshipSchema={relationshipSchemaMany}
+          relationshipData={relationshipDataWithEdges}
+          permission={allowedPermission}
+          objectKind="TestDevice"
+        />
+      );
+      const item = component.getByRole("link", { name: "Tag One" }).element().parentElement;
+      if (!item) throw new Error("Missing related node item");
+      const icons = component.container.querySelectorAll(
+        '[data-testid="view-metadata-button"] iconify-icon'
+      );
+      const opacities = () => Array.from(icons, visibleOpacity);
+
+      // WHEN
+      await userEvent.hover(item, { position: { x: item.clientWidth - 5, y: 5 } });
+
+      // THEN
+      await expect.poll(opacities).toEqual([1, 0]);
     });
   });
 });

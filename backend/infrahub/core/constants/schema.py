@@ -1,5 +1,7 @@
 from enum import Enum, Flag, IntEnum, auto
 
+from infrahub.utils import InfrahubStringEnum
+
 PARENT_CHILD_IDENTIFIER = "parent__child"
 RESOURCE_POOL_REL_SUFFIX = "_from_resource_pool"
 SCHEMA_ATTRIBUTE_PATH_MAX_SEGMENTS = 2
@@ -7,6 +9,52 @@ SCHEMA_RELATIONSHIP_PATH_MAX_SEGMENTS = SCHEMA_ATTRIBUTE_PATH_MAX_SEGMENTS + 1
 
 HFID_ATTRIBUTE_NAME = "human_friendly_id"
 DISPLAY_LABEL_ATTRIBUTE_NAME = "display_label"
+
+SCHEMA_KIND_NAMESPACE_PROPERTY = "namespace"
+SCHEMA_KIND_NAME_PROPERTIES = ("name", SCHEMA_KIND_NAMESPACE_PROPERTY)
+"""The properties of a kind that form its kind name, in the order their operations come."""
+
+SCHEMA_ELEMENT_NAME_PROPERTY = "name"
+
+INHERIT_FROM_PROPERTY = "inherit_from"
+UNIQUENESS_CONSTRAINTS_PROPERTY = "uniqueness_constraints"
+HUMAN_FRIENDLY_ID_PROPERTY = "human_friendly_id"
+DISPLAY_LABELS_PROPERTY = "display_labels"
+ORDER_BY_PROPERTY = "order_by"
+DEFAULT_FILTER_PROPERTY = "default_filter"
+HIERARCHY_PROPERTY = "hierarchy"
+HIERARCHICAL_PROPERTY = "hierarchical"
+PARENT_PROPERTY = "parent"
+CHILDREN_PROPERTY = "children"
+GENERATE_TEMPLATE_PROPERTY = "generate_template"
+UNIQUE_PROPERTY = "unique"
+OPTIONAL_PROPERTY = "optional"
+DEFAULT_VALUE_PROPERTY = "default_value"
+DEPRECATION_PROPERTY = "deprecation"
+CARDINALITY_PROPERTY = "cardinality"
+MIN_COUNT_PROPERTY = "min_count"
+MAX_COUNT_PROPERTY = "max_count"
+PEER_PROPERTY = "peer"
+CHOICES_PROPERTY = "choices"
+USED_BY_PROPERTY = "used_by"
+RELATIONSHIP_HIERARCHICAL_PROPERTY = "hierarchical"
+
+SCHEMA_KIND_PROPERTIES_NAMING_KINDS = (
+    INHERIT_FROM_PROPERTY,
+    HIERARCHY_PROPERTY,
+    PARENT_PROPERTY,
+    CHILDREN_PROPERTY,
+    USED_BY_PROPERTY,
+)
+"""The properties of a node or a generic whose value names one kind, or lists kinds."""
+
+SCHEMA_RELATIONSHIP_PROPERTIES_NAMING_KINDS = (PEER_PROPERTY, RELATIONSHIP_HIERARCHICAL_PROPERTY)
+"""The properties of a relationship whose value names a kind; no property of an attribute names one."""
+
+
+class HierarchySide(InfrahubStringEnum):
+    PARENT = "parent"
+    CHILDREN = "children"
 
 
 class FlagProperty(Enum):

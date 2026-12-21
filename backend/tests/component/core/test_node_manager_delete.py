@@ -28,7 +28,7 @@ from tests.helpers.test_app import TestInfrahubApp
 
 
 async def test_delete_succeeds(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -44,7 +44,7 @@ async def test_delete_succeeds(
 
 
 async def test_delete_prevented(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -62,7 +62,7 @@ async def test_delete_prevented(
 
 
 async def test_one_sided_relationship(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -97,7 +97,7 @@ async def test_one_sided_relationship(
 
 
 async def test_source_node_already_deleted(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -117,7 +117,7 @@ async def test_source_node_already_deleted(
 
 
 async def test_cascade_delete_not_prevented(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -138,7 +138,7 @@ async def test_cascade_delete_not_prevented(
 
 
 async def test_delete_with_cascade_on_many_relationship(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -160,7 +160,7 @@ async def test_delete_with_cascade_on_many_relationship(
 
 
 async def test_delete_with_cascade_on_one_relationship(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -180,7 +180,7 @@ async def test_delete_with_cascade_on_one_relationship(
 
 
 async def test_delete_with_cascade_multiple_input_nodes(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -202,7 +202,7 @@ async def test_delete_with_cascade_multiple_input_nodes(
 
 
 async def test_delete_with_cascade_both_directions_succeeds(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -226,7 +226,7 @@ async def test_delete_with_cascade_both_directions_succeeds(
 
 
 async def test_delete_with_required_on_generic_prevented(
-    db: AsyncGenerator[InfrahubDatabase, None], default_branch: Branch, dependent_generics_schema: SchemaBranch
+    db: AsyncGenerator[InfrahubDatabase], default_branch: Branch, dependent_generics_schema: SchemaBranch
 ) -> None:
     human = await Node.init(db=db, schema="TestHuman", branch=default_branch)
     await human.new(db=db, name="Jane", height=180)
@@ -246,7 +246,7 @@ async def test_delete_with_required_on_generic_prevented(
 
 
 async def test_delete_with_cascade_on_generic_allowed(
-    db: AsyncGenerator[InfrahubDatabase, None], default_branch: Branch, dependent_generics_schema: SchemaBranch
+    db: AsyncGenerator[InfrahubDatabase], default_branch: Branch, dependent_generics_schema: SchemaBranch
 ) -> None:
     # set TestPerson.animals to be cascade delete
     schema_branch = registry.schema.get_schema_branch(name=default_branch.name)
@@ -272,7 +272,7 @@ async def test_delete_with_cascade_on_generic_allowed(
 
 class TestDeleteUnidirectionalRelationship(TestInfrahubApp):
     async def test_delete_unidirectional_optional_relationship(
-        self, db: AsyncGenerator[InfrahubDatabase, None], client: InfrahubClient, default_branch: Branch
+        self, db: AsyncGenerator[InfrahubDatabase], client: InfrahubClient, default_branch: Branch
     ) -> None:
         await load_schema(db, schema=CAR_SCHEMA)
 

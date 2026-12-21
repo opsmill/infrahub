@@ -31,25 +31,6 @@ x-ci-labels: &ci-labels
   com.github.job: "${JOB_NAME:-${GITHUB_JOB:-unknown}}"
 
 services:
-  message-queue:
-    image: ${MESSAGE_QUEUE_DOCKER_IMAGE:-rabbitmq:4.2.1-management}
-    restart: unless-stopped
-    environment:
-      RABBITMQ_DEFAULT_USER: infrahub
-      RABBITMQ_DEFAULT_PASS: infrahub
-    healthcheck:
-      # raw TCP probe instead of rabbitmq-diagnostics: each diagnostics call
-      # boots a full Erlang VM (~2s CPU), which at a 1s interval pegs two
-      # cores per broker for the life of the stack
-      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/5672"]
-      interval: 1s
-      timeout: 1s
-      retries: 50
-    ports:
-      - ${INFRAHUB_TESTING_MESSAGE_QUEUE_PORT:-0}:15692
-    labels:
-      <<: *ci-labels
-
   cache:
     image: ${CACHE_DOCKER_IMAGE:-redis:8.4.0}
     restart: unless-stopped
@@ -84,7 +65,7 @@ services:
         limits:
           cpus: ${INFRAHUB_TESTING_DB_CPU_LIMIT}
           memory: ${INFRAHUB_TESTING_DB_MEMORY_LIMIT}
-    image: "${DATABASE_DOCKER_IMAGE:-neo4j:2026.05.0-enterprise}"
+    image: "${DATABASE_DOCKER_IMAGE:-neo4j:2026.10.1-enterprise}"
     restart: unless-stopped
     environment:
       <<: *neo4j-config-common
@@ -117,7 +98,7 @@ services:
         limits:
           cpus: ${INFRAHUB_TESTING_DB_CPU_LIMIT}
           memory: ${INFRAHUB_TESTING_DB_MEMORY_LIMIT}
-    image: "${DATABASE_DOCKER_IMAGE:-neo4j:2026.05.0-enterprise}"
+    image: "${DATABASE_DOCKER_IMAGE:-neo4j:2026.10.1-enterprise}"
     environment:
       <<: *neo4j-config-common
       NEO4J_metrics_prometheus_endpoint: 0.0.0.0:2005
@@ -149,7 +130,7 @@ services:
         limits:
           cpus: ${INFRAHUB_TESTING_DB_CPU_LIMIT}
           memory: ${INFRAHUB_TESTING_DB_MEMORY_LIMIT}
-    image: "${DATABASE_DOCKER_IMAGE:-neo4j:2026.05.0-enterprise}"
+    image: "${DATABASE_DOCKER_IMAGE:-neo4j:2026.10.1-enterprise}"
     environment:
       <<: *neo4j-config-common
       NEO4J_metrics_prometheus_endpoint: 0.0.0.0:2006
@@ -187,7 +168,12 @@ services:
       PREFECT_UI_ENABLED: "${INFRAHUB_TESTING_PREFECT_UI_ENABLED}" # enabling UI requires permissions, run container as root to enable UI
       PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://postgres:postgres@task-manager-db:5432/prefect
 
+      INFRAHUB_PRODUCTION: ${INFRAHUB_TESTING_PRODUCTION}
+      INFRAHUB_LOG_LEVEL: ${INFRAHUB_TESTING_LOG_LEVEL:-INFO}
       INFRAHUB_CACHE_ADDRESS: ${INFRAHUB_TESTING_CACHE_ADDRESS}
+      INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY:
+      INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG:
+      INFRAHUB_TASK_MANAGER_RETENTION_PREFECT_OWN_EVENTS:
       PREFECT_REDIS_MESSAGING_HOST: "${INFRAHUB_TESTING_CACHE_ADDRESS:-cache}"
       PREFECT_REDIS_MESSAGING_DB: "1"
       PREFECT_REDIS_MESSAGING_CONSUMER_MIN_IDLE_TIME: ${INFRAHUB_TESTING_TASKMGR_CONSUMER_MIN_IDLE_TIME:-5}
@@ -218,7 +204,7 @@ services:
       mode: replicated
       replicas: ${INFRAHUB_TESTING_TASKMGR_BACKGROUND_SVC_REPLICAS:-0}
     image: "${INFRAHUB_TESTING_DOCKER_IMAGE}:${INFRAHUB_TESTING_IMAGE_VERSION}"
-    command: prefect server services start
+    command: "${INFRAHUB_TESTING_TASKMGR_BACKGROUND_SVC_COMMAND:-infrahub tasks background-services}"
     restart: unless-stopped
     depends_on:
       task-manager:
@@ -233,7 +219,12 @@ services:
 
       PREFECT_API_DATABASE_MIGRATE_ON_START: "false"
       PREFECT_API_BLOCKS_REGISTER_ON_START: "false"
+      INFRAHUB_PRODUCTION: ${INFRAHUB_TESTING_PRODUCTION}
+      INFRAHUB_LOG_LEVEL: ${INFRAHUB_TESTING_LOG_LEVEL:-INFO}
       INFRAHUB_CACHE_ADDRESS: ${INFRAHUB_TESTING_CACHE_ADDRESS}
+      INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY:
+      INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG:
+      INFRAHUB_TASK_MANAGER_RETENTION_PREFECT_OWN_EVENTS:
       PREFECT_MESSAGING_BROKER: prefect_redis.messaging
       PREFECT_MESSAGING_CACHE: prefect_redis.messaging
       PREFECT_SERVER_EVENTS_CAUSAL_ORDERING: prefect_redis.ordering
@@ -286,6 +277,7 @@ services:
       INFRAHUB_PRODUCTION: ${INFRAHUB_TESTING_PRODUCTION}
       INFRAHUB_LOG_LEVEL: ${INFRAHUB_TESTING_LOG_LEVEL:-INFO}
       INFRAHUB_BROKER_ADDRESS: ${INFRAHUB_TESTING_BROKER_ADDRESS}
+      INFRAHUB_BROKER_DRIVER: redis
       INFRAHUB_CACHE_ADDRESS: ${INFRAHUB_TESTING_CACHE_ADDRESS}
       INFRAHUB_DB_ADDRESS: ${INFRAHUB_TESTING_DB_ADDRESS}
       INFRAHUB_DB_PROTOCOL: ${INFRAHUB_TESTING_DB_PROTOCOL:-neo4j}
@@ -294,6 +286,7 @@ services:
       INFRAHUB_INITIAL_ADMIN_TOKEN: ${INFRAHUB_TESTING_INITIAL_ADMIN_TOKEN}
       INFRAHUB_INITIAL_AGENT_TOKEN: ${INFRAHUB_TESTING_INITIAL_AGENT_TOKEN}
       INFRAHUB_SECURITY_SECRET_KEY: ${INFRAHUB_TESTING_SECURITY_SECRET_KEY}
+      INFRAHUB_LICENSE_AGREEMENT: ${INFRAHUB_TESTING_LICENSE_AGREEMENT:-}
       PREFECT_API_URL: ${INFRAHUB_TESTING_PREFECT_API}
       # Tracing
       INFRAHUB_TRACE_ENABLE: ${INFRAHUB_TRACE_ENABLE:-false}
@@ -308,8 +301,6 @@ services:
       database-core2:
         condition: service_healthy
       database-core3:
-        condition: service_healthy
-      message-queue:
         condition: service_healthy
       cache:
         condition: service_healthy
@@ -338,9 +329,11 @@ services:
       INFRAHUB_GIT_REPOSITORIES_DIRECTORY: ${INFRAHUB_TESTING_GIT_REPOSITORIES_DIRECTORY}
       INFRAHUB_API_TOKEN: ${INFRAHUB_TESTING_INITIAL_AGENT_TOKEN}
       INFRAHUB_SECURITY_SECRET_KEY: ${INFRAHUB_TESTING_SECURITY_SECRET_KEY}
+      INFRAHUB_LICENSE_AGREEMENT: ${INFRAHUB_TESTING_LICENSE_AGREEMENT:-}
       INFRAHUB_ADDRESS: ${INFRAHUB_TESTING_ADDRESS}
       INFRAHUB_INTERNAL_ADDRESS: ${INFRAHUB_TESTING_INTERNAL_ADDRESS}
       INFRAHUB_BROKER_ADDRESS: ${INFRAHUB_TESTING_BROKER_ADDRESS}
+      INFRAHUB_BROKER_DRIVER: redis
       INFRAHUB_CACHE_ADDRESS: ${INFRAHUB_TESTING_CACHE_ADDRESS}
       INFRAHUB_DB_ADDRESS: ${INFRAHUB_TESTING_DB_ADDRESS:-database}
       INFRAHUB_DB_PROTOCOL: ${INFRAHUB_TESTING_DB_PROTOCOL:-neo4j}

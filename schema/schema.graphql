@@ -1030,6 +1030,10 @@ type CoreArtifact implements CoreNode & CoreTaskTarget {
   content_type: TextAttribute
   definition: NestedEdgedCoreArtifactDefinition!
   display_label: String
+  """
+  Whether the stored file of the artifact is encrypted, and whether it can be read with the current key
+  """
+  encryption: TextAttribute
   """Human friendly identifier"""
   hfid: [String!]
   """Unique identifier"""
@@ -1233,7 +1237,7 @@ Defines how artifacts are generated from a transformation for a group of targets
 type CoreArtifactDefinition implements CoreNode & CoreTaskTarget {
   """Name template for generated artifacts (required)"""
   artifact_name: TextAttribute
-  artifacts(checksum__is_protected: Boolean, checksum__owner__id: ID, checksum__source__id: ID, checksum__value: String, checksum__values: [String], content_type__is_protected: Boolean, content_type__owner__id: ID, content_type__source__id: ID, content_type__value: String, content_type__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, parameters__is_protected: Boolean, parameters__owner__id: ID, parameters__source__id: ID, parameters__value: GenericScalar, parameters__values: [GenericScalar], status__is_protected: Boolean, status__owner__id: ID, status__source__id: ID, status__value: String, status__values: [String], storage_id__is_protected: Boolean, storage_id__owner__id: ID, storage_id__source__id: ID, storage_id__value: String, storage_id__values: [String]): NestedPaginatedCoreArtifact!
+  artifacts(checksum__is_protected: Boolean, checksum__owner__id: ID, checksum__source__id: ID, checksum__value: String, checksum__values: [String], content_type__is_protected: Boolean, content_type__owner__id: ID, content_type__source__id: ID, content_type__value: String, content_type__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], encryption__is_protected: Boolean, encryption__owner__id: ID, encryption__source__id: ID, encryption__value: String, encryption__values: [String], ids: [ID], isnull: Boolean, limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, parameters__is_protected: Boolean, parameters__owner__id: ID, parameters__source__id: ID, parameters__value: GenericScalar, parameters__values: [GenericScalar], status__is_protected: Boolean, status__owner__id: ID, status__source__id: ID, status__value: String, status__values: [String], storage_id__is_protected: Boolean, storage_id__owner__id: ID, storage_id__source__id: ID, storage_id__value: String, storage_id__values: [String]): NestedPaginatedCoreArtifact!
   """MIME type of the generated artifacts (required)"""
   content_type: TextAttribute
   """None"""
@@ -1358,7 +1362,7 @@ type CoreArtifactDelete {
 
 """Extend a node to be associated with artifacts"""
 interface CoreArtifactTarget {
-  artifacts(checksum__is_protected: Boolean, checksum__owner__id: ID, checksum__source__id: ID, checksum__value: String, checksum__values: [String], content_type__is_protected: Boolean, content_type__owner__id: ID, content_type__source__id: ID, content_type__value: String, content_type__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, parameters__is_protected: Boolean, parameters__owner__id: ID, parameters__source__id: ID, parameters__value: GenericScalar, parameters__values: [GenericScalar], status__is_protected: Boolean, status__owner__id: ID, status__source__id: ID, status__value: String, status__values: [String], storage_id__is_protected: Boolean, storage_id__owner__id: ID, storage_id__source__id: ID, storage_id__value: String, storage_id__values: [String]): NestedPaginatedCoreArtifact!
+  artifacts(checksum__is_protected: Boolean, checksum__owner__id: ID, checksum__source__id: ID, checksum__value: String, checksum__values: [String], content_type__is_protected: Boolean, content_type__owner__id: ID, content_type__source__id: ID, content_type__value: String, content_type__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], encryption__is_protected: Boolean, encryption__owner__id: ID, encryption__source__id: ID, encryption__value: String, encryption__values: [String], ids: [ID], isnull: Boolean, limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, parameters__is_protected: Boolean, parameters__owner__id: ID, parameters__source__id: ID, parameters__value: GenericScalar, parameters__values: [GenericScalar], status__is_protected: Boolean, status__owner__id: ID, status__source__id: ID, status__value: String, status__values: [String], storage_id__is_protected: Boolean, storage_id__owner__id: ID, storage_id__source__id: ID, storage_id__value: String, storage_id__values: [String]): NestedPaginatedCoreArtifact!
   display_label: String
   """Human friendly identifier"""
   hfid: [String!]
@@ -1536,7 +1540,60 @@ input CoreArtifactUpsertInput {
 
 """A validator related to the artifacts"""
 type CoreArtifactValidator implements CoreNode & CoreValidator {
-  checks(conclusion__is_protected: Boolean, conclusion__owner__id: ID, conclusion__source__id: ID, conclusion__value: String, conclusion__values: [String], created_at__is_protected: Boolean, created_at__owner__id: ID, created_at__source__id: ID, created_at__value: DateTime, created_at__values: [DateTime], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, message__is_protected: Boolean, message__owner__id: ID, message__source__id: ID, message__value: String, message__values: [String], name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, origin__is_protected: Boolean, origin__owner__id: ID, origin__source__id: ID, origin__value: String, origin__values: [String], severity__is_protected: Boolean, severity__owner__id: ID, severity__source__id: ID, severity__value: String, severity__values: [String]): NestedPaginatedCoreCheck!
+  checks(
+    conclusion__is_protected: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    created_at__is_protected: Boolean
+    created_at__owner__id: ID
+    created_at__source__id: ID
+    created_at__value: DateTime
+    created_at__values: [DateTime]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    """
+    Place failed checks first, preserving ID order within failed and other checks. Cannot be combined with an explicit order.
+    """
+    failed_first: Boolean = false
+    ids: [ID]
+    isnull: Boolean
+    kind__is_protected: Boolean
+    kind__owner__id: ID
+    kind__source__id: ID
+    kind__value: String
+    kind__values: [String]
+    label__is_protected: Boolean
+    label__owner__id: ID
+    label__source__id: ID
+    label__value: String
+    label__values: [String]
+    limit: Int
+    message__is_protected: Boolean
+    message__owner__id: ID
+    message__source__id: ID
+    message__value: String
+    message__values: [String]
+    name__is_protected: Boolean
+    name__owner__id: ID
+    name__source__id: ID
+    name__value: String
+    name__values: [String]
+    offset: Int
+    order: OrderInput
+    origin__is_protected: Boolean
+    origin__owner__id: ID
+    origin__source__id: ID
+    origin__value: String
+    origin__values: [String]
+    severity__is_protected: Boolean
+    severity__owner__id: ID
+    severity__source__id: ID
+    severity__value: String
+    severity__values: [String]
+  ): NestedPaginatedCoreCheck!
   """Timestamp when the validator finished"""
   completed_at: TextAttribute
   """Final outcome of the validation"""
@@ -2307,7 +2364,60 @@ input CoreDataCheckUpsertInput {
 
 """A check to validate the data integrity between two branches"""
 type CoreDataValidator implements CoreNode & CoreValidator {
-  checks(conclusion__is_protected: Boolean, conclusion__owner__id: ID, conclusion__source__id: ID, conclusion__value: String, conclusion__values: [String], created_at__is_protected: Boolean, created_at__owner__id: ID, created_at__source__id: ID, created_at__value: DateTime, created_at__values: [DateTime], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, message__is_protected: Boolean, message__owner__id: ID, message__source__id: ID, message__value: String, message__values: [String], name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, origin__is_protected: Boolean, origin__owner__id: ID, origin__source__id: ID, origin__value: String, origin__values: [String], severity__is_protected: Boolean, severity__owner__id: ID, severity__source__id: ID, severity__value: String, severity__values: [String]): NestedPaginatedCoreCheck!
+  checks(
+    conclusion__is_protected: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    created_at__is_protected: Boolean
+    created_at__owner__id: ID
+    created_at__source__id: ID
+    created_at__value: DateTime
+    created_at__values: [DateTime]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    """
+    Place failed checks first, preserving ID order within failed and other checks. Cannot be combined with an explicit order.
+    """
+    failed_first: Boolean = false
+    ids: [ID]
+    isnull: Boolean
+    kind__is_protected: Boolean
+    kind__owner__id: ID
+    kind__source__id: ID
+    kind__value: String
+    kind__values: [String]
+    label__is_protected: Boolean
+    label__owner__id: ID
+    label__source__id: ID
+    label__value: String
+    label__values: [String]
+    limit: Int
+    message__is_protected: Boolean
+    message__owner__id: ID
+    message__source__id: ID
+    message__value: String
+    message__values: [String]
+    name__is_protected: Boolean
+    name__owner__id: ID
+    name__source__id: ID
+    name__value: String
+    name__values: [String]
+    offset: Int
+    order: OrderInput
+    origin__is_protected: Boolean
+    origin__owner__id: ID
+    origin__source__id: ID
+    origin__value: String
+    origin__values: [String]
+    severity__is_protected: Boolean
+    severity__owner__id: ID
+    severity__source__id: ID
+    severity__value: String
+    severity__values: [String]
+  ): NestedPaginatedCoreCheck!
   """Timestamp when the validator finished"""
   completed_at: TextAttribute
   """Final outcome of the validation"""
@@ -3401,7 +3511,60 @@ input CoreGeneratorInstanceUpsertInput {
 
 """A validator related to generators"""
 type CoreGeneratorValidator implements CoreNode & CoreValidator {
-  checks(conclusion__is_protected: Boolean, conclusion__owner__id: ID, conclusion__source__id: ID, conclusion__value: String, conclusion__values: [String], created_at__is_protected: Boolean, created_at__owner__id: ID, created_at__source__id: ID, created_at__value: DateTime, created_at__values: [DateTime], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, message__is_protected: Boolean, message__owner__id: ID, message__source__id: ID, message__value: String, message__values: [String], name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, origin__is_protected: Boolean, origin__owner__id: ID, origin__source__id: ID, origin__value: String, origin__values: [String], severity__is_protected: Boolean, severity__owner__id: ID, severity__source__id: ID, severity__value: String, severity__values: [String]): NestedPaginatedCoreCheck!
+  checks(
+    conclusion__is_protected: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    created_at__is_protected: Boolean
+    created_at__owner__id: ID
+    created_at__source__id: ID
+    created_at__value: DateTime
+    created_at__values: [DateTime]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    """
+    Place failed checks first, preserving ID order within failed and other checks. Cannot be combined with an explicit order.
+    """
+    failed_first: Boolean = false
+    ids: [ID]
+    isnull: Boolean
+    kind__is_protected: Boolean
+    kind__owner__id: ID
+    kind__source__id: ID
+    kind__value: String
+    kind__values: [String]
+    label__is_protected: Boolean
+    label__owner__id: ID
+    label__source__id: ID
+    label__value: String
+    label__values: [String]
+    limit: Int
+    message__is_protected: Boolean
+    message__owner__id: ID
+    message__source__id: ID
+    message__value: String
+    message__values: [String]
+    name__is_protected: Boolean
+    name__owner__id: ID
+    name__source__id: ID
+    name__value: String
+    name__values: [String]
+    offset: Int
+    order: OrderInput
+    origin__is_protected: Boolean
+    origin__owner__id: ID
+    origin__source__id: ID
+    origin__value: String
+    origin__values: [String]
+    severity__is_protected: Boolean
+    severity__owner__id: ID
+    severity__source__id: ID
+    severity__value: String
+    severity__values: [String]
+  ): NestedPaginatedCoreCheck!
   """Timestamp when the validator finished"""
   completed_at: TextAttribute
   """Final outcome of the validation"""
@@ -4471,9 +4634,13 @@ input CoreKeyValueUpdateInput {
 
 """Element of the Menu"""
 interface CoreMenu {
-  ancestors(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
-  children(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
-  descendants(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
+  ancestors(collapsed__is_protected: Boolean, collapsed__owner__id: ID, collapsed__source__id: ID, collapsed__value: Boolean, collapsed__values: [Boolean], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
+  children(collapsed__is_protected: Boolean, collapsed__owner__id: ID, collapsed__source__id: ID, collapsed__value: Boolean, collapsed__values: [Boolean], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
+  """
+  Whether the menu item starts collapsed when it is a nested group in the object menu
+  """
+  collapsed: CheckboxAttribute
+  descendants(collapsed__is_protected: Boolean, collapsed__owner__id: ID, collapsed__source__id: ID, collapsed__value: Boolean, collapsed__values: [Boolean], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
   description: TextAttribute
   display_label: String
   """Human friendly identifier"""
@@ -4505,9 +4672,13 @@ interface CoreMenu {
 
 """Menu Item"""
 type CoreMenuItem implements CoreMenu & CoreNode {
-  ancestors(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
-  children(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
-  descendants(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
+  ancestors(collapsed__is_protected: Boolean, collapsed__owner__id: ID, collapsed__source__id: ID, collapsed__value: Boolean, collapsed__values: [Boolean], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
+  children(collapsed__is_protected: Boolean, collapsed__owner__id: ID, collapsed__source__id: ID, collapsed__value: Boolean, collapsed__values: [Boolean], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
+  """
+  Whether the menu item starts collapsed when it is a nested group in the object menu
+  """
+  collapsed: CheckboxAttribute
+  descendants(collapsed__is_protected: Boolean, collapsed__owner__id: ID, collapsed__source__id: ID, collapsed__value: Boolean, collapsed__values: [Boolean], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
   description: TextAttribute
   display_label: String
   """Human friendly identifier"""
@@ -4545,6 +4716,10 @@ type CoreMenuItemCreate {
 
 input CoreMenuItemCreateInput {
   children: [RelatedNodeInput]
+  """
+  Whether the menu item starts collapsed when it is a nested group in the object menu
+  """
+  collapsed: CheckboxAttributeCreate
   description: TextAttributeCreate
   """Icon identifier for the menu item"""
   icon: TextAttributeCreate
@@ -4581,6 +4756,10 @@ type CoreMenuItemUpdate {
 
 input CoreMenuItemUpdateInput {
   children: [RelatedNodeInput]
+  """
+  Whether the menu item starts collapsed when it is a nested group in the object menu
+  """
+  collapsed: CheckboxAttributeUpdate
   description: TextAttributeUpdate
   hfid: [String]
   """Icon identifier for the menu item"""
@@ -4613,6 +4792,10 @@ type CoreMenuItemUpsert {
 
 input CoreMenuItemUpsertInput {
   children: [RelatedNodeInput]
+  """
+  Whether the menu item starts collapsed when it is a nested group in the object menu
+  """
+  collapsed: CheckboxAttributeUpdate
   description: TextAttributeUpdate
   hfid: [String]
   """Icon identifier for the menu item"""
@@ -4645,6 +4828,10 @@ type CoreMenuUpdate {
 
 input CoreMenuUpdateInput {
   children: [RelatedNodeInput]
+  """
+  Whether the menu item starts collapsed when it is a nested group in the object menu
+  """
+  collapsed: CheckboxAttributeUpdate
   description: TextAttributeUpdate
   hfid: [String]
   """Icon identifier for the menu item"""
@@ -6291,7 +6478,60 @@ input CoreRepositoryUpsertInput {
 
 """A Validator related to a specific repository"""
 type CoreRepositoryValidator implements CoreNode & CoreValidator {
-  checks(conclusion__is_protected: Boolean, conclusion__owner__id: ID, conclusion__source__id: ID, conclusion__value: String, conclusion__values: [String], created_at__is_protected: Boolean, created_at__owner__id: ID, created_at__source__id: ID, created_at__value: DateTime, created_at__values: [DateTime], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, message__is_protected: Boolean, message__owner__id: ID, message__source__id: ID, message__value: String, message__values: [String], name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, origin__is_protected: Boolean, origin__owner__id: ID, origin__source__id: ID, origin__value: String, origin__values: [String], severity__is_protected: Boolean, severity__owner__id: ID, severity__source__id: ID, severity__value: String, severity__values: [String]): NestedPaginatedCoreCheck!
+  checks(
+    conclusion__is_protected: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    created_at__is_protected: Boolean
+    created_at__owner__id: ID
+    created_at__source__id: ID
+    created_at__value: DateTime
+    created_at__values: [DateTime]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    """
+    Place failed checks first, preserving ID order within failed and other checks. Cannot be combined with an explicit order.
+    """
+    failed_first: Boolean = false
+    ids: [ID]
+    isnull: Boolean
+    kind__is_protected: Boolean
+    kind__owner__id: ID
+    kind__source__id: ID
+    kind__value: String
+    kind__values: [String]
+    label__is_protected: Boolean
+    label__owner__id: ID
+    label__source__id: ID
+    label__value: String
+    label__values: [String]
+    limit: Int
+    message__is_protected: Boolean
+    message__owner__id: ID
+    message__source__id: ID
+    message__value: String
+    message__values: [String]
+    name__is_protected: Boolean
+    name__owner__id: ID
+    name__source__id: ID
+    name__value: String
+    name__values: [String]
+    offset: Int
+    order: OrderInput
+    origin__is_protected: Boolean
+    origin__owner__id: ID
+    origin__source__id: ID
+    origin__value: String
+    origin__values: [String]
+    severity__is_protected: Boolean
+    severity__owner__id: ID
+    severity__source__id: ID
+    severity__value: String
+    severity__values: [String]
+  ): NestedPaginatedCoreCheck!
   """Timestamp when the validator finished"""
   completed_at: TextAttribute
   """Final outcome of the validation"""
@@ -6555,7 +6795,60 @@ input CoreSchemaCheckUpsertInput {
 
 """A validator related to the schema"""
 type CoreSchemaValidator implements CoreNode & CoreValidator {
-  checks(conclusion__is_protected: Boolean, conclusion__owner__id: ID, conclusion__source__id: ID, conclusion__value: String, conclusion__values: [String], created_at__is_protected: Boolean, created_at__owner__id: ID, created_at__source__id: ID, created_at__value: DateTime, created_at__values: [DateTime], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, message__is_protected: Boolean, message__owner__id: ID, message__source__id: ID, message__value: String, message__values: [String], name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, origin__is_protected: Boolean, origin__owner__id: ID, origin__source__id: ID, origin__value: String, origin__values: [String], severity__is_protected: Boolean, severity__owner__id: ID, severity__source__id: ID, severity__value: String, severity__values: [String]): NestedPaginatedCoreCheck!
+  checks(
+    conclusion__is_protected: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    created_at__is_protected: Boolean
+    created_at__owner__id: ID
+    created_at__source__id: ID
+    created_at__value: DateTime
+    created_at__values: [DateTime]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    """
+    Place failed checks first, preserving ID order within failed and other checks. Cannot be combined with an explicit order.
+    """
+    failed_first: Boolean = false
+    ids: [ID]
+    isnull: Boolean
+    kind__is_protected: Boolean
+    kind__owner__id: ID
+    kind__source__id: ID
+    kind__value: String
+    kind__values: [String]
+    label__is_protected: Boolean
+    label__owner__id: ID
+    label__source__id: ID
+    label__value: String
+    label__values: [String]
+    limit: Int
+    message__is_protected: Boolean
+    message__owner__id: ID
+    message__source__id: ID
+    message__value: String
+    message__values: [String]
+    name__is_protected: Boolean
+    name__owner__id: ID
+    name__source__id: ID
+    name__value: String
+    name__values: [String]
+    offset: Int
+    order: OrderInput
+    origin__is_protected: Boolean
+    origin__owner__id: ID
+    origin__source__id: ID
+    origin__value: String
+    origin__values: [String]
+    severity__is_protected: Boolean
+    severity__owner__id: ID
+    severity__source__id: ID
+    severity__value: String
+    severity__values: [String]
+  ): NestedPaginatedCoreCheck!
   """Timestamp when the validator finished"""
   completed_at: TextAttribute
   """Final outcome of the validation"""
@@ -7596,7 +7889,60 @@ input CoreTriggerRuleUpdateInput {
 """A Validator related to a user defined checks in a repository"""
 type CoreUserValidator implements CoreNode & CoreValidator {
   check_definition: NestedEdgedCoreCheckDefinition!
-  checks(conclusion__is_protected: Boolean, conclusion__owner__id: ID, conclusion__source__id: ID, conclusion__value: String, conclusion__values: [String], created_at__is_protected: Boolean, created_at__owner__id: ID, created_at__source__id: ID, created_at__value: DateTime, created_at__values: [DateTime], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, message__is_protected: Boolean, message__owner__id: ID, message__source__id: ID, message__value: String, message__values: [String], name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, origin__is_protected: Boolean, origin__owner__id: ID, origin__source__id: ID, origin__value: String, origin__values: [String], severity__is_protected: Boolean, severity__owner__id: ID, severity__source__id: ID, severity__value: String, severity__values: [String]): NestedPaginatedCoreCheck!
+  checks(
+    conclusion__is_protected: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    created_at__is_protected: Boolean
+    created_at__owner__id: ID
+    created_at__source__id: ID
+    created_at__value: DateTime
+    created_at__values: [DateTime]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    """
+    Place failed checks first, preserving ID order within failed and other checks. Cannot be combined with an explicit order.
+    """
+    failed_first: Boolean = false
+    ids: [ID]
+    isnull: Boolean
+    kind__is_protected: Boolean
+    kind__owner__id: ID
+    kind__source__id: ID
+    kind__value: String
+    kind__values: [String]
+    label__is_protected: Boolean
+    label__owner__id: ID
+    label__source__id: ID
+    label__value: String
+    label__values: [String]
+    limit: Int
+    message__is_protected: Boolean
+    message__owner__id: ID
+    message__source__id: ID
+    message__value: String
+    message__values: [String]
+    name__is_protected: Boolean
+    name__owner__id: ID
+    name__source__id: ID
+    name__value: String
+    name__values: [String]
+    offset: Int
+    order: OrderInput
+    origin__is_protected: Boolean
+    origin__owner__id: ID
+    origin__source__id: ID
+    origin__value: String
+    origin__values: [String]
+    severity__is_protected: Boolean
+    severity__owner__id: ID
+    severity__source__id: ID
+    severity__value: String
+    severity__values: [String]
+  ): NestedPaginatedCoreCheck!
   """Timestamp when the validator finished"""
   completed_at: TextAttribute
   """Final outcome of the validation"""
@@ -7701,7 +8047,60 @@ input CoreUserValidatorUpsertInput {
 
 """A validator that runs checks against a proposed change"""
 interface CoreValidator {
-  checks(conclusion__is_protected: Boolean, conclusion__owner__id: ID, conclusion__source__id: ID, conclusion__value: String, conclusion__values: [String], created_at__is_protected: Boolean, created_at__owner__id: ID, created_at__source__id: ID, created_at__value: DateTime, created_at__values: [DateTime], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, message__is_protected: Boolean, message__owner__id: ID, message__source__id: ID, message__value: String, message__values: [String], name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, origin__is_protected: Boolean, origin__owner__id: ID, origin__source__id: ID, origin__value: String, origin__values: [String], severity__is_protected: Boolean, severity__owner__id: ID, severity__source__id: ID, severity__value: String, severity__values: [String]): NestedPaginatedCoreCheck!
+  checks(
+    conclusion__is_protected: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    created_at__is_protected: Boolean
+    created_at__owner__id: ID
+    created_at__source__id: ID
+    created_at__value: DateTime
+    created_at__values: [DateTime]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    """
+    Place failed checks first, preserving ID order within failed and other checks. Cannot be combined with an explicit order.
+    """
+    failed_first: Boolean = false
+    ids: [ID]
+    isnull: Boolean
+    kind__is_protected: Boolean
+    kind__owner__id: ID
+    kind__source__id: ID
+    kind__value: String
+    kind__values: [String]
+    label__is_protected: Boolean
+    label__owner__id: ID
+    label__source__id: ID
+    label__value: String
+    label__values: [String]
+    limit: Int
+    message__is_protected: Boolean
+    message__owner__id: ID
+    message__source__id: ID
+    message__value: String
+    message__values: [String]
+    name__is_protected: Boolean
+    name__owner__id: ID
+    name__source__id: ID
+    name__value: String
+    name__values: [String]
+    offset: Int
+    order: OrderInput
+    origin__is_protected: Boolean
+    origin__owner__id: ID
+    origin__source__id: ID
+    origin__value: String
+    origin__values: [String]
+    severity__is_protected: Boolean
+    severity__owner__id: ID
+    severity__source__id: ID
+    severity__value: String
+    severity__values: [String]
+  ): NestedPaginatedCoreCheck!
   """Timestamp when the validator finished"""
   completed_at: TextAttribute
   """Final outcome of the validation"""
@@ -8756,6 +9155,16 @@ String, Boolean, Int, Float, List or Object.
 """
 scalar GenericScalar
 
+"""
+The organisation-wide raw preferences, plus the instance identity that exists at that scope only.
+"""
+type GlobalPreferencesType {
+  date_format: DateFormat
+  instance_color: InstanceColor
+  instance_label: String
+  timezone: String
+}
+
 type GraphQLQueryReport {
   """
   True if every operation in the submitted query resolves to uniquely identifiable nodes. An operation resolves uniquely when it filters by a required ids or hfid argument, or when every component of at least one of the model's uniqueness constraints is pinned by a required, single-valued argument. When true, Infrahub limits artifact regeneration to only the nodes that changed. When false, all artifacts for the definition are regenerated on any relevant node change.
@@ -9287,6 +9696,474 @@ type InfrahubRepositoryBranchStatusType {
 }
 
 """
+One load, merge or rebase that applied one or more schema changes to a branch.
+"""
+type InfrahubSchemaChangeApplication {
+  """
+  For a load: the timestamp of its graph writes. For a merge: the merge timestamp. For an apply: the time the apply started.
+  """
+  at: DateTime!
+  """
+  Branch that the schema changes were applied to. For a merge: the default branch.
+  """
+  branch: String!
+  """
+  The `branched_from` of the branch before a rebase. Null for a load, a merge and an apply.
+  """
+  branched_from: DateTime
+  created_at: DateTime!
+  """Set when the status is REFUSED, FAILED or ROLLED_BACK."""
+  error: String
+  """
+  The validations that a merge runs once after its last step, on the difference between the default branch's schema at `branched_from` and after the last step, which holds the schema changes of both branches. Empty for a load, and for a merge that did not reach its last step.
+  """
+  final_validations(
+    """
+    Number of validation records to return. Default 50, maximum 500, minimum 1.
+    """
+    limit: Int
+    """Number of validation records to skip. Minimum 0."""
+    offset: Int
+  ): InfrahubSchemaChangeValidations!
+  id: ID!
+  """Branch that was merged. Null for a load, a rebase and an apply."""
+  source_branch: String
+  status: SchemaChangeApplicationStatus!
+  steps(
+    """Number of steps to return. Default 10, maximum 50, minimum 1."""
+    limit: Int
+    """Number of steps to skip. Minimum 0."""
+    offset: Int
+  ): InfrahubSchemaChangeSteps!
+  type: SchemaChangeApplicationType!
+  updated_at: DateTime!
+}
+
+type InfrahubSchemaChangeEdge {
+  node: InfrahubSchemaChangeNode!
+}
+
+"""One node that fails a validation."""
+type InfrahubSchemaChangeFailingNode {
+  """
+  What the validation reported for this node, for example the value that is duplicated. Null when it reported nothing.
+  """
+  detail: String
+  """
+  Current display label of the node. Null when the node has no stored label.
+  """
+  display_label: String
+  id: ID!
+  """Current kind of the node."""
+  kind: String
+}
+
+type InfrahubSchemaChangeFailingNodeEdge {
+  node: InfrahubSchemaChangeFailingNode!
+}
+
+"""
+One page of the failing nodes of a validation that the viewer can view.
+"""
+type InfrahubSchemaChangeFailingNodes {
+  """
+  Number of stored nodes that the viewer can view. The pages cover these nodes.
+  """
+  count: Int!
+  edges: [InfrahubSchemaChangeFailingNodeEdge!]!
+  """
+  Number of stored nodes on a kind that the viewer cannot view, or that no longer exist.
+  """
+  hidden_count: Int!
+  """
+  Number of nodes that fail the validation. Can be higher than the number of stored nodes.
+  """
+  total: Int!
+}
+
+"""
+What a staged schema change would run on its branch, calculated without applying it.
+"""
+type InfrahubSchemaChangeImpact {
+  """
+  The time the calculation started reading the branch, or the time it was requested while it runs.
+  """
+  calculated_at: DateTime!
+  calculated_by: String!
+  """
+  True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed. The changes made on every branch after the calculation are read up to a limit, so null also when none of the changes read changes an object of these kinds and more changes were made after the calculation.
+  """
+  data_changed: Boolean
+  """
+  Why the calculation failed. When it names a stage, the log of the task task_id holds the details.
+  """
+  error: String
+  id: String!
+  impact_type: SchemaChangeImpactType!
+  """
+  The operations that no longer fit the branch's current schema. The staged schema change cannot be applied while this list is not empty.
+  """
+  invalid_operations: [InfrahubSchemaChangeInvalidOperation!]!
+  """
+  True when the branch's schema or branched_from changed after the calculation. Null while the calculation runs or when it failed.
+  """
+  out_of_date: Boolean
+  """
+  When every operation fits, the error of the schema they produce when that schema is not valid. The staged schema change cannot be applied while it is set.
+  """
+  schema_error: String
+  """
+  RUNNING, DONE or FAILED. An impact RUNNING for longer than 30 minutes can still be running. An impact is also left RUNNING when its calculation stopped before it could store its result: its worker stopped, or the impact could not be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at most 30 minutes after a worker stopped.
+  """
+  status: SchemaChangeImpactStatus!
+  steps(
+    """Number of steps to return. Default 10, maximum 50, minimum 1."""
+    limit: Int
+    """Number of steps to skip. Minimum 0."""
+    offset: Int
+  ): InfrahubSchemaChangeSteps!
+  """
+  The ID of the task that calculates this impact. Its log holds the details of a failed calculation.
+  """
+  task_id: String
+}
+
+type InfrahubSchemaChangeInvalidOperation {
+  """
+  The branch's current value, as JSON. Null for ELEMENT_REMOVED; the definition of the element on the branch for ELEMENT_EXISTS.
+  """
+  current_value: GenericScalar
+  """The position of the operation in its schema change."""
+  position: Int!
+  reason: SchemaChangeInvalidOperationReason!
+}
+
+"""One operation of a schema change that a step did not apply."""
+type InfrahubSchemaChangeLeftOutOperation {
+  """
+  The operation as its schema change stores it. Its `migrations` is always empty, because the step ran nothing for it.
+  """
+  operation: InfrahubSchemaChangeOperation!
+  reason: SchemaChangeLeftOutReason!
+}
+
+"""One migration that a step runs on the data of a branch."""
+type InfrahubSchemaChangeMigration {
+  """
+  The operations of the schema change of the step that caused the migration, in the order of their position. Empty when no cause is recorded.
+  """
+  causes: [InfrahubSchemaChangeMigrationCause!]!
+  errors: [String!]!
+  field_name: String
+  id: ID!
+  """
+  For a planned migration, one entry for each kind of object it would change. Empty for a migration that ran. Null when the count is not known: kind_counts_unknown_reason then says why.
+  """
+  kind_counts: [InfrahubSchemaChangeMigrationKindCount!]
+  """
+  Why the impact does not count this planned migration. Null when kind_counts is set.
+  """
+  kind_counts_unknown_reason: SchemaChangeMigrationCountUnknownReason
+  """For example "node.attribute.add"."""
+  migration_name: String!
+  """
+  Text form of the schema path, for example "schema/DcimCloudDevice/serial".
+  """
+  path: String!
+  path_type: SchemaPathType!
+  """Order in the list of migrations of the step, from 0."""
+  position: Int!
+  property_name: String
+  schema_kind: String!
+  status: SchemaChangeMigrationStatus!
+  """Time of the last status change."""
+  updated_at: DateTime!
+}
+
+"""One operation that caused a migration."""
+type InfrahubSchemaChangeMigrationCause {
+  cause: SchemaChangeMigrationCause!
+  """The position of the operation in its schema change."""
+  position: Int!
+}
+
+type InfrahubSchemaChangeMigrationEdge {
+  node: InfrahubSchemaChangeMigration!
+}
+
+type InfrahubSchemaChangeMigrationKindCount {
+  """
+  The number of values that the migration would delete on these objects: objects, attribute values, or peers.
+  """
+  deleted_count: Int!
+  kind: String!
+  """The number of objects of this kind that the migration would change."""
+  node_count: Int!
+}
+
+"""
+One page of the migration records of a step, in the order of `position`.
+"""
+type InfrahubSchemaChangeMigrations {
+  """Number of migration records of the step."""
+  count: Int!
+  edges: [InfrahubSchemaChangeMigrationEdge!]!
+}
+
+"""One change to the schema of a branch, made of one or more operations."""
+type InfrahubSchemaChangeNode {
+  """
+  Timestamp at which the schema was written to the branch. Null unless the status is APPLIED.
+  """
+  applied_at: DateTime
+  branch: String!
+  created_at: DateTime!
+  """
+  The version an apply would assign when this field is read. Null when the schema change is not staged.
+  """
+  expected_version: Int
+  id: ID!
+  """
+  The impact of this schema change, or null when it has none. Only a staged schema change has an impact.
+  """
+  impact: InfrahubSchemaChangeImpact
+  """
+  "<version, five digits>_<summary>", or the summary when there is no version.
+  """
+  name: String!
+  operations(
+    """Number of operations to return. Default 50, maximum 500, minimum 1."""
+    limit: Int
+    """Number of operations to skip. Minimum 0."""
+    offset: Int
+  ): InfrahubSchemaChangeOperations!
+  """
+  The applied schema change that this one follows. Null for the first schema change of main, for a branch's first schema change when main has none, and for a schema change without a version.
+  """
+  parent: InfrahubSchemaChangeParent
+  source: SchemaChangeSource!
+  status: SchemaChangeStatus!
+  """
+  The steps of the schema change, one for each load, merge, rebase or apply that holds it, in the order of the `at` of their applications. Each step names its application in `application`.
+  """
+  steps(
+    """Number of steps to return. Default 10, maximum 50, minimum 1."""
+    limit: Int
+    """Number of steps to skip. Minimum 0."""
+    offset: Int
+  ): InfrahubSchemaChangeSteps!
+  summary: String!
+  """Time of the last change of the record."""
+  updated_at: DateTime!
+  """Null unless the status is APPLIED."""
+  version: Int
+}
+
+"""
+One operation of a schema change; the operations apply in the order of `position`.
+"""
+type InfrahubSchemaChangeOperation {
+  """
+  Name of the attribute or relationship. Set for the three ELEMENT types; for a rename, the name before the operation.
+  """
+  element_name: String
+  kind: String!
+  """
+  Migrations that the operation caused: those of the steps of the applications of the schema change, in the order of the applications, then the planned migrations of the impact of a staged schema change. Empty for an operation that a step left out.
+  """
+  migrations(
+    """Number of migrations to return. Default 50, maximum 500, minimum 1."""
+    limit: Int
+    """Number of migrations to skip. Minimum 0."""
+    offset: Int
+  ): InfrahubSchemaChangeOperationMigrations!
+  """Set for NODE_ADD."""
+  node_type: SchemaOperationNodeType
+  operation_type: SchemaOperationType!
+  """Order in which the operation applies, from 0."""
+  position: Int!
+  """Value before the change. Set for the two PROPERTY types."""
+  previous_value: GenericScalar
+  """
+  Name of the property, dotted when nested. Set for the two PROPERTY types.
+  """
+  property_name: String
+  """Set for the three ELEMENT types."""
+  section: SchemaOperationSection
+  """
+  New value for a PROPERTY type, full definition for an ADD type. An added attribute or relationship also holds the order_weight that processing gave it when the file sets none.
+  """
+  value: GenericScalar
+}
+
+type InfrahubSchemaChangeOperationEdge {
+  node: InfrahubSchemaChangeOperation!
+}
+
+type InfrahubSchemaChangeOperationMigrationEdge {
+  """How the operation caused the migration."""
+  cause: SchemaChangeMigrationCause!
+  node: InfrahubSchemaChangeMigration!
+}
+
+"""
+One page of the migrations that an operation of a schema change caused.
+"""
+type InfrahubSchemaChangeOperationMigrations {
+  """Number of migrations that the operation caused."""
+  count: Int!
+  edges: [InfrahubSchemaChangeOperationMigrationEdge!]!
+}
+
+"""One page of the operations of a schema change."""
+type InfrahubSchemaChangeOperations {
+  """Number of operations of the schema change."""
+  count: Int!
+  edges: [InfrahubSchemaChangeOperationEdge!]!
+}
+
+"""The applied schema change that a schema change follows."""
+type InfrahubSchemaChangeParent {
+  branch: String!
+  id: ID!
+  name: String!
+  version: Int!
+}
+
+"""One schema change inside an application or an impact."""
+type InfrahubSchemaChangeStep {
+  """
+  The load, merge, rebase or apply that holds the step. Null for a step of an impact.
+  """
+  application: InfrahubSchemaChangeApplication
+  """
+  Timestamp of the graph writes of the step. Null until the step starts, and in an impact.
+  """
+  at: DateTime
+  direction: SchemaChangeStepDirection!
+  """The error of a FAILED step."""
+  error: String
+  id: ID!
+  """
+  The operations of the schema change that the step did not apply, each with its reason.
+  """
+  left_out_operations: [InfrahubSchemaChangeLeftOutOperation!]!
+  migrations(
+    """
+    Number of migration records to return. Default 50, maximum 500, minimum 1.
+    """
+    limit: Int
+    """Number of migration records to skip. Minimum 0."""
+    offset: Int
+  ): InfrahubSchemaChangeMigrations!
+  """Order inside the application or the impact, from 0."""
+  position: Int!
+  """
+  The schema change of the step. After a successful merge, a step with the direction BRANCH_ON_DEFAULT returns the default branch's copy. Null for a skipped step whose branch was deleted.
+  """
+  schema_change: InfrahubSchemaChangeStepSchemaChange
+  status: SchemaChangeStepStatus!
+  """Summary of the schema change. Kept when the schema change is deleted."""
+  summary: String!
+  """
+  The validations of this schema change in an impact. Empty for a step of an application: a merge validates after its last step, in `final_validations`.
+  """
+  validations(
+    """
+    Return only the validations of the constraint with this name, for example "attribute.optional.update". The count then counts only those.
+    """
+    constraint_name: String
+    """
+    Number of validation records to return. Default 50, maximum 500, minimum 1.
+    """
+    limit: Int
+    """Number of validation records to skip. Minimum 0."""
+    offset: Int
+  ): InfrahubSchemaChangeValidations!
+}
+
+type InfrahubSchemaChangeStepEdge {
+  node: InfrahubSchemaChangeStep!
+}
+
+"""
+The schema change of a step. Its version is null until the schema change is applied.
+"""
+type InfrahubSchemaChangeStepSchemaChange {
+  branch: String!
+  id: ID!
+  name: String!
+  status: SchemaChangeStatus!
+  version: Int
+}
+
+"""
+One page of the steps of an application or of an impact, in the order of `position`, or of a schema change.
+"""
+type InfrahubSchemaChangeSteps {
+  """Number of steps, on all pages."""
+  count: Int!
+  edges: [InfrahubSchemaChangeStepEdge!]!
+}
+
+"""One constraint validation on one schema path."""
+type InfrahubSchemaChangeValidation {
+  """
+  The operations of the schema change of the step that caused the validation, in the order of their position. Empty when no cause is recorded, and for a validation of the final check of a merge.
+  """
+  causes: [InfrahubSchemaChangeValidationCause!]!
+  """Name of the constraint, for example "attribute.optional.update"."""
+  constraint_name: String!
+  """Set when the result is ERROR."""
+  error: String
+  failing_nodes(
+    """Number of nodes to return. Default 10, maximum 100, minimum 1."""
+    limit: Int
+    """Number of nodes to skip. Minimum 0."""
+    offset: Int
+  ): InfrahubSchemaChangeFailingNodes!
+  field_name: String
+  id: ID!
+  """
+  Text form of the schema path, for example "schema/DcimDevice/serial/optional".
+  """
+  path: String!
+  path_type: SchemaPathType!
+  """Order in the list of validations of its step or application, from 0."""
+  position: Int!
+  property_name: String
+  result: SchemaChangeValidationResult!
+  schema_kind: String!
+}
+
+"""One operation that caused a validation."""
+type InfrahubSchemaChangeValidationCause {
+  cause: SchemaChangeValidationCause!
+  """The position of the operation in its schema change."""
+  position: Int!
+}
+
+type InfrahubSchemaChangeValidationEdge {
+  node: InfrahubSchemaChangeValidation!
+}
+
+"""
+One page of the validation records of a step or of the final check of a merge, in the order of `position`.
+"""
+type InfrahubSchemaChangeValidations {
+  """Number of validation records, on all pages."""
+  count: Int!
+  edges: [InfrahubSchemaChangeValidationEdge!]!
+}
+
+"""One page of the schema changes of a branch."""
+type InfrahubSchemaChanges {
+  """Number of schema changes that match, on all pages."""
+  count: Int!
+  edges: [InfrahubSchemaChangeEdge!]!
+}
+
+"""
 Write preferences for one writable scope, USER or GLOBAL.
 
 scope=USER   → the calling account's OWN Preference row (owner_id = account_session.account_id;
@@ -9300,6 +10177,8 @@ Preference row.
 """
 type InfrahubSetPreferences {
   date_format: DateFormat
+  instance_color: InstanceColor
+  instance_label: String
   ok: Boolean
   timezone: String
 }
@@ -9318,6 +10197,19 @@ Retry a settled delivery by replaying its frozen payload as a new, independent d
 type InfrahubTaskRetry {
   ok: Boolean
   task: TaskInfo
+}
+
+"""
+Preset colors for the instance badge, bar and tab icon. The stored instance_color is one of these keys; each client maps the key to its own theme.
+"""
+enum InstanceColor {
+  AMBER
+  BLUE
+  GRAY
+  GREEN
+  INDIGO
+  PURPLE
+  RED
 }
 
 """Token for User Account"""
@@ -10269,7 +11161,7 @@ type Mutation {
   is lazily created on first write under a per-owner lock — the only path that ever creates a
   Preference row.
   """
-  InfrahubSetPreferences(date_format: DateFormat, scope: PreferenceWriteScope!, timezone: String): InfrahubSetPreferences
+  InfrahubSetPreferences(date_format: DateFormat, instance_color: InstanceColor, instance_label: String, scope: PreferenceWriteScope!, timezone: String): InfrahubSetPreferences
   """
   Cancel an in-flight delivery, stopping any remaining retries without recalling a sent request.
   """
@@ -10324,10 +11216,54 @@ type Mutation {
   RelationshipAdd(context: ContextInput, data: RelationshipNodesInput!): RelationshipAdd
   RelationshipRemove(context: ContextInput, data: RelationshipNodesInput!): RelationshipRemove
   ResolveDiffConflict(context: ContextInput, data: ResolveDiffConflictInput!): ResolveDiffConflict
-  SchemaDropdownAdd(context: ContextInput, data: SchemaDropdownAddInput!): SchemaDropdownAdd
-  SchemaDropdownRemove(context: ContextInput, data: SchemaDropdownRemoveInput!): SchemaDropdownRemove
-  SchemaEnumAdd(context: ContextInput, data: SchemaEnumInput!): SchemaEnumAdd
-  SchemaEnumRemove(context: ContextInput, data: SchemaEnumInput!): SchemaEnumRemove
+  """
+  Apply the staged schema change of the branch of the request. Returns the task of the apply.
+  """
+  SchemaChangeStagedApply(
+    context: ContextInput
+    """
+    The ID of the staged schema change that you reviewed. The request is refused when another schema change is staged on the branch.
+    """
+    schema_change_id: String!
+  ): SchemaChangeStagedTaskResult
+  """
+  Delete the staged schema change of the branch of the request and its impact.
+  """
+  SchemaChangeStagedDiscard(
+    context: ContextInput
+    """
+    The ID of the staged schema change that you reviewed. The request is refused when another schema change is staged on the branch.
+    """
+    schema_change_id: String!
+  ): SchemaChangeStagedDiscardResult
+  """
+  Calculate again the impact of the staged schema change of the branch of the request. Returns the task of the calculation.
+  """
+  SchemaChangeStagedImpactCalculate(context: ContextInput): SchemaChangeStagedTaskResult
+  SchemaDropdownAdd(
+    context: ContextInput
+    data: SchemaDropdownAddInput!
+    """Change the schema even when a schema change is staged on the branch."""
+    force: Boolean
+  ): SchemaDropdownAdd
+  SchemaDropdownRemove(
+    context: ContextInput
+    data: SchemaDropdownRemoveInput!
+    """Change the schema even when a schema change is staged on the branch."""
+    force: Boolean
+  ): SchemaDropdownRemove
+  SchemaEnumAdd(
+    context: ContextInput
+    data: SchemaEnumInput!
+    """Change the schema even when a schema change is staged on the branch."""
+    force: Boolean
+  ): SchemaEnumAdd
+  SchemaEnumRemove(
+    context: ContextInput
+    data: SchemaEnumInput!
+    """Change the schema even when a schema change is staged on the branch."""
+    force: Boolean
+  ): SchemaEnumRemove
 }
 
 """IPv4 or IPv6 address"""
@@ -13520,8 +14456,20 @@ type ProposedChangeRequestRunCheck {
 }
 
 input ProposedChangeRequestRunCheckInput {
+  """
+  Limit artifact checks to the targets of these existing checks. Requires validator_id.
+  """
+  check_ids: [String!]
   check_type: CheckType
   id: String!
+  """
+  Retry only the artifact targets whose latest check failed or did not finish. Requires check_type ARTIFACT. The scheduled run of a definition is refused when its previous run did not complete.
+  """
+  retry_failed_only: Boolean = false
+  """
+  Limit artifact checks to this proposed change's artifact validator. Requires check_type ARTIFACT.
+  """
+  validator_id: String
 }
 
 type ProposedChangeReview {
@@ -14840,6 +15788,12 @@ type Query {
     display_label__isnull: Boolean
     display_label__value: String
     display_label__values: [String]
+    encryption__is_protected: Boolean
+    encryption__isnull: Boolean
+    encryption__owner__id: ID
+    encryption__source__id: ID
+    encryption__value: String
+    encryption__values: [String]
     ids: [ID]
     limit: Int
     member_of_groups__description__value: String
@@ -15112,6 +16066,11 @@ type Query {
     artifacts__display_label__isnull: Boolean
     artifacts__display_label__value: String
     artifacts__display_label__values: [String]
+    artifacts__encryption__is_protected: Boolean
+    artifacts__encryption__owner__id: ID
+    artifacts__encryption__source__id: ID
+    artifacts__encryption__value: String
+    artifacts__encryption__values: [String]
     artifacts__ids: [ID]
     artifacts__isnull: Boolean
     artifacts__name__is_protected: Boolean
@@ -15334,6 +16293,11 @@ type Query {
     artifacts__display_label__isnull: Boolean
     artifacts__display_label__value: String
     artifacts__display_label__values: [String]
+    artifacts__encryption__is_protected: Boolean
+    artifacts__encryption__owner__id: ID
+    artifacts__encryption__source__id: ID
+    artifacts__encryption__value: String
+    artifacts__encryption__values: [String]
     artifacts__ids: [ID]
     artifacts__isnull: Boolean
     artifacts__name__is_protected: Boolean
@@ -20748,6 +21712,11 @@ type Query {
     any__source__id: ID
     any__value: String
     any__values: [String]
+    children__collapsed__is_protected: Boolean
+    children__collapsed__owner__id: ID
+    children__collapsed__source__id: ID
+    children__collapsed__value: Boolean
+    children__collapsed__values: [Boolean]
     children__description__is_protected: Boolean
     children__description__owner__id: ID
     children__description__source__id: ID
@@ -20808,6 +21777,12 @@ type Query {
     children__section__source__id: ID
     children__section__value: String
     children__section__values: [String]
+    collapsed__is_protected: Boolean
+    collapsed__isnull: Boolean
+    collapsed__owner__id: ID
+    collapsed__source__id: ID
+    collapsed__value: Boolean
+    collapsed__values: [Boolean]
     description__is_protected: Boolean
     description__isnull: Boolean
     description__owner__id: ID
@@ -20891,6 +21866,11 @@ type Query {
     order_weight__source__id: ID
     order_weight__value: BigInt
     order_weight__values: [BigInt]
+    parent__collapsed__is_protected: Boolean
+    parent__collapsed__owner__id: ID
+    parent__collapsed__source__id: ID
+    parent__collapsed__value: Boolean
+    parent__collapsed__values: [Boolean]
     parent__description__is_protected: Boolean
     parent__description__owner__id: ID
     parent__description__source__id: ID
@@ -20996,6 +21976,11 @@ type Query {
     any__source__id: ID
     any__value: String
     any__values: [String]
+    children__collapsed__is_protected: Boolean
+    children__collapsed__owner__id: ID
+    children__collapsed__source__id: ID
+    children__collapsed__value: Boolean
+    children__collapsed__values: [Boolean]
     children__description__is_protected: Boolean
     children__description__owner__id: ID
     children__description__source__id: ID
@@ -21056,6 +22041,12 @@ type Query {
     children__section__source__id: ID
     children__section__value: String
     children__section__values: [String]
+    collapsed__is_protected: Boolean
+    collapsed__isnull: Boolean
+    collapsed__owner__id: ID
+    collapsed__source__id: ID
+    collapsed__value: Boolean
+    collapsed__values: [Boolean]
     description__is_protected: Boolean
     description__isnull: Boolean
     description__owner__id: ID
@@ -21139,6 +22130,11 @@ type Query {
     order_weight__source__id: ID
     order_weight__value: BigInt
     order_weight__values: [BigInt]
+    parent__collapsed__is_protected: Boolean
+    parent__collapsed__owner__id: ID
+    parent__collapsed__source__id: ID
+    parent__collapsed__value: Boolean
+    parent__collapsed__values: [Boolean]
     parent__description__is_protected: Boolean
     parent__description__owner__id: ID
     parent__description__source__id: ID
@@ -26786,12 +27782,14 @@ type Query {
     primary_node__ids: [String!]
     """Filter events where the related node ids are within indicated node ids"""
     related_node__ids: [String!]
-    """Search events since this timestamp, defaults to 180 days back"""
+    """
+    Search events since this timestamp, defaults to the activity log retention before until, and at least 180 days before until; a query by ids or parent__ids has no default start
+    """
     since: DateTime
-    """Search events until this timestamp, defaults the current time"""
+    """Search events until this timestamp, defaults to the current time"""
     until: DateTime
   ): Events!
-  InfrahubGlobalPreferences: RawPreferencesType!
+  InfrahubGlobalPreferences: GlobalPreferencesType!
   """
   Analyze a GraphQL query string and return a report describing how Infrahub will interpret it.
   """
@@ -26870,14 +27868,69 @@ type Query {
   Utilization of one resource pool and of each of its resources. For a number pool, the figures cover the whole pool and ignore its allocation scope; read InfrahubNumberPoolUtilization and InfrahubNumberPoolDivisions instead.
   """
   InfrahubResourcePoolUtilization(pool_id: String!): PoolUtilization!
-  InfrahubSearchAnywhere(case_sensitive: Boolean, limit: Int, partial_match: Boolean, q: String!): NodeEdges!
+  """
+  Retrieve the schema changes of the branch of the request, the most recently applied first; a schema change that is not applied is placed at the time it was created.
+  """
+  InfrahubSchemaChange(
+    """
+    Return only the schema changes with one of these IDs. An ID of a schema change of another branch returns nothing. An empty list returns no schema change.
+    """
+    ids: [String!]
+    """Number of schema changes to return. Default 10, maximum 50, minimum 1."""
+    limit: Int
+    """Number of schema changes to skip. Minimum 0."""
+    offset: Int
+    """
+    Return only the schema changes with one of these statuses. An empty list returns no schema change.
+    """
+    status: [SchemaChangeStatus!]
+  ): InfrahubSchemaChanges!
+  """
+  Retrieve the latest merge application of a branch: running, refused, failed, rolled back or applied. The result does not depend on the branch of the request. The applied application of a merged branch is returned after the branch is deleted. While a branch with this name exists, an application of an earlier branch with the same name is not returned. Null when no application is stored. Requires an authenticated account.
+  """
+  InfrahubSchemaChangeMergeApplication(
+    """Name of the branch that was merged."""
+    source_branch: String!
+  ): InfrahubSchemaChangeApplication
+  InfrahubSearchAnywhere(
+    case_sensitive: Boolean
+    limit: Int
+    """Number of matches to skip, best match first."""
+    offset: Int
+    partial_match: Boolean
+    q: String!
+  ): NodeEdges!
   """Retrieve the status of all infrahub workers."""
   InfrahubStatus: Status!
-  InfrahubTask(branch: String, ids: [String], limit: Int, log_limit: Int, log_offset: Int, offset: Int, q: String, related_node__ids: [String], state: [StateType], workflow: [String]): Tasks!
+  InfrahubTask(
+    branch: String
+    """
+    Return only the runs expected to start at or after this time. The value must include a timezone.
+    """
+    expected_start_after: DateTime
+    """
+    Return only the runs expected to start at or before this time. The value must include a timezone.
+    """
+    expected_start_before: DateTime
+    ids: [String]
+    limit: Int
+    log_limit: Int
+    log_offset: Int
+    offset: Int
+    q: String
+    related_node__ids: [String]
+    state: [StateType]
+    workflow: [String]
+    workflow_type: [WorkflowType]
+  ): Tasks!
   """
   Return the list of all pending or running tasks that can modify the data, for a given branch
   """
   InfrahubTaskBranchStatus(branch: String): Tasks!
+  """
+  Return one summary for each scheduled workflow, covering the last 24 hours.
+  """
+  InfrahubTaskScheduledWorkflows: ScheduledWorkflows!
   InfrahubUserPreferences: RawPreferencesType!
   IpamNamespace(
     any__is_protected: Boolean
@@ -28100,6 +29153,283 @@ input ResolveDiffConflictInput {
   selected_branch: ConflictSelection
 }
 
+type ScheduledWorkflow {
+  """Cancelled runs expected to start in the window"""
+  cancelled_count: Int!
+  """Failed or crashed runs expected to start in the window"""
+  failed_count: Int!
+  latest_run: ScheduledWorkflowRun
+  name: String!
+  paused: Boolean!
+  """Cron expressions of the active schedules"""
+  schedules: [String!]!
+  """End of the period the counts cover"""
+  window_end: DateTime!
+  """Start of the period the counts cover"""
+  window_start: DateTime!
+  workflow_type: WorkflowType!
+}
+
+type ScheduledWorkflowRun {
+  expected_start_time: DateTime
+  id: String!
+  start_time: DateTime
+  """Null when the task manager returns the run without a state"""
+  state: StateType
+}
+
+type ScheduledWorkflows {
+  count: Int!
+  edges: [ScheduledWorkflow!]!
+}
+
+"""
+Status of one load, merge or rebase that applied schema changes to a branch.
+"""
+enum SchemaChangeApplicationStatus {
+  APPLIED
+  """
+  A load that failed, or a merge that stopped and is not rolled back yet.
+  """
+  FAILED
+  """A merge that was refused before any write to the default branch."""
+  REFUSED
+  """A merge that failed and whose writes were rolled back."""
+  ROLLED_BACK
+  RUNNING
+}
+
+"""What produced an application."""
+enum SchemaChangeApplicationType {
+  """An apply of a staged schema change."""
+  APPLY
+  """A schema load, a dropdown or enum mutation, or the core schema update."""
+  LOAD
+  MERGE
+  """No application has this type yet."""
+  REBASE
+}
+
+"""
+An event of a schema change: staged, discarded or applied. Holds no operation and no impact.
+"""
+type SchemaChangeEvent implements EventNodeInterface {
+  """The account ID that triggered the event."""
+  account_id: String
+  """The branch where the event occurred."""
+  branch: String
+  """The name of the event."""
+  event: String!
+  """Indicates if the event is expected to have child events under it"""
+  has_children: Boolean!
+  """The ID of the event."""
+  id: String!
+  """
+  The level of the event 0 is a root level event, the child events will have 1 and grand children 2.
+  """
+  level: Int!
+  """The timestamp when the event occurred."""
+  occurred_at: DateTime!
+  """The event ID of the direct parent to this event."""
+  parent_id: String
+  """The primary Infrahub node this event is associated with."""
+  primary_node: RelatedNode
+  """Related Infrahub nodes this event is associated with."""
+  related_nodes: [RelatedNode!]!
+  """The ID of the schema change."""
+  schema_change_id: String!
+}
+
+"""
+Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than 30 minutes can still be running; an impact whose calculation stopped before it could store its result is also left RUNNING.
+"""
+enum SchemaChangeImpactStatus {
+  DONE
+  FAILED
+  RUNNING
+}
+
+"""What an impact describes."""
+enum SchemaChangeImpactType {
+  """
+  What a merge of the branch would run on the default branch. No query returns it.
+  """
+  BEFORE_MERGE
+  """
+  The impact of the staged schema change of a branch on that branch's data.
+  """
+  STAGED
+}
+
+"""
+Why an operation of a staged schema change no longer fits the branch's current schema.
+"""
+enum SchemaChangeInvalidOperationReason {
+  """
+  The branch's current schema already has the kind, attribute or relationship that the operation adds, or the name that it renames a kind to.
+  """
+  ELEMENT_EXISTS
+  """
+  The branch's current schema no longer has the kind, attribute or relationship that the operation changes, or the property that the operation sets, for example a parameter of the previous kind of an attribute whose kind the branch changed.
+  """
+  ELEMENT_REMOVED
+  """
+  The current value of the property differs from the previous value stored in the operation.
+  """
+  VALUE_CHANGED
+}
+
+"""Why a step did not apply an operation of its schema change."""
+enum SchemaChangeLeftOutReason {
+  """The branch adds the element and removes it in a later schema change."""
+  ADDED_AND_REMOVED_ON_BRANCH
+  """
+  The default branch adds the element and removes it in a later schema change.
+  """
+  ADDED_AND_REMOVED_ON_DEFAULT_BRANCH
+  ALREADY_EXISTS_ON_BRANCH
+  ALREADY_EXISTS_ON_DEFAULT_BRANCH
+  ALREADY_REMOVED_ON_BRANCH
+  ALREADY_REMOVED_ON_DEFAULT_BRANCH
+  CONFLICT_RESOLVED_FOR_BRANCH
+  CONFLICT_RESOLVED_FOR_DEFAULT_BRANCH
+  """
+  The same side added the element with a name that the other side has, then renamed it; the addition is applied with the last name.
+  """
+  INCLUDED_IN_ADDITION
+  REMOVED_ON_BRANCH
+  REMOVED_ON_DEFAULT_BRANCH
+}
+
+"""How an operation of a schema change caused a migration."""
+enum SchemaChangeMigrationCause {
+  """
+  Schema processing calculated the value that the migration acts on from the value that the operation changes, and the operation does not change that value itself.
+  """
+  DERIVED
+  """
+  The operation changes the value that the migration acts on, including when schema processing also calculated that value from a value that the operation changes.
+  """
+  STATED
+}
+
+"""
+Why the impact does not count a planned migration: it selects objects by what an earlier migration of the same schema change writes, and the impact counts every migration before any of them runs.
+"""
+enum SchemaChangeMigrationCountUnknownReason {
+  """
+  An earlier migration renames an attribute of the kind of this migration: the attribute that this migration selects by its new name, the attribute whose previous name this migration selects, or any attribute when this migration updates the kind as a whole.
+  """
+  ATTRIBUTE_RENAMED
+  """
+  An earlier migration adds or removes the generic that this migration selects in the inherit_from of a kind, or changes the inherit_from of the kind that this migration updates.
+  """
+  INHERITANCE_CHANGED
+  """
+  An earlier migration removes a kind whose objects this migration selects, through a generic that the kind inherits from or as the peers of a relationship.
+  """
+  KIND_REMOVED
+  """
+  An earlier migration renames the kind that this migration selects, or a kind that inherits from the generic that this migration selects.
+  """
+  KIND_RENAMED
+}
+
+"""Status of one migration that a step runs on the data of a branch."""
+enum SchemaChangeMigrationStatus {
+  APPLIED
+  CANCELLED
+  FAILED
+  """A migration that a step of an impact would run."""
+  PLANNED
+  ROLLED_BACK
+  RUNNING
+  WAITING
+}
+
+"""
+What made a schema change: a user's schema load or dropdown or enum change, the core schema update of an upgrade, or the rebase of a branch that was open at an upgrade.
+"""
+enum SchemaChangeSource {
+  CORE_SCHEMA_UPDATE
+  """
+  The schema change that the rebase after an upgrade created for a branch that was open at the upgrade.
+  """
+  UPGRADE
+  USER
+}
+
+type SchemaChangeStagedDiscardResult {
+  ok: Boolean
+}
+
+type SchemaChangeStagedTaskResult {
+  ok: Boolean
+  task: TaskInfo
+}
+
+"""Status of a schema change of a branch."""
+enum SchemaChangeStatus {
+  APPLIED
+  FAILED
+  RUNNING
+  STAGED
+}
+
+"""
+Which schema change a step applies, and on which nodes its migrations run.
+"""
+enum SchemaChangeStepDirection {
+  """A schema change of the branch, run on the default branch's nodes."""
+  BRANCH_ON_DEFAULT
+  """
+  A schema change of the default branch, run on the nodes that came from the branch.
+  """
+  DEFAULT_ON_BRANCH
+  """
+  The schema change is applied to the branch it is stored on, as the one step of a load is.
+  """
+  DIRECT
+}
+
+"""Status of a step of an application or of an impact."""
+enum SchemaChangeStepStatus {
+  APPLIED
+  FAILED
+  """The merge was refused, or failed before this step started."""
+  NOT_REACHED
+  """A step of an impact whose validations all passed."""
+  PASSES
+  """The step was applied, and a later step of the same merge failed."""
+  ROLLED_BACK
+  RUNNING
+  """Every operation of the step was left out."""
+  SKIPPED
+  WAITING
+  """A step of an impact with a validation that failed or could not run."""
+  WOULD_FAIL
+}
+
+"""How an operation of a schema change caused a validation."""
+enum SchemaChangeValidationCause {
+  """
+  Schema processing calculated the value that the validation checks from the value that the operation changes, and the operation does not change that value itself.
+  """
+  DERIVED
+  """
+  The operation changes the value that the validation checks, including when schema processing also calculated that value from a value that the operation changes.
+  """
+  STATED
+}
+
+"""Result of one constraint validation on one schema path."""
+enum SchemaChangeValidationResult {
+  """The validation could not run. `error` holds the reason."""
+  ERROR
+  FAILED
+  PASSED
+}
+
 type SchemaDropdownAdd {
   object: DropdownFields
   ok: Boolean
@@ -28136,6 +29466,40 @@ input SchemaEnumInput {
 
 type SchemaEnumRemove {
   ok: Boolean
+}
+
+"""Whether a kind that a schema operation adds is a node or a generic."""
+enum SchemaOperationNodeType {
+  GENERIC
+  NODE
+}
+
+"""
+Whether the element of a schema operation is an attribute or a relationship.
+"""
+enum SchemaOperationSection {
+  ATTRIBUTES
+  RELATIONSHIPS
+}
+
+"""
+Type of a schema operation: add, remove or change a property of a kind, or of an attribute or relationship.
+"""
+enum SchemaOperationType {
+  ELEMENT_ADD
+  ELEMENT_PROPERTY
+  ELEMENT_REMOVE
+  NODE_ADD
+  NODE_PROPERTY
+  NODE_REMOVE
+  NODE_RENAME
+}
+
+"""Whether a schema path names a kind, an attribute or a relationship."""
+enum SchemaPathType {
+  ATTRIBUTE
+  NODE
+  RELATIONSHIP
 }
 
 type StandardEvent implements EventNodeInterface {
@@ -28274,6 +29638,7 @@ type TaskNode implements TaskNodeInterface {
   title: String!
   updated_at: String!
   workflow: String
+  workflow_type: WorkflowType
 }
 
 """
@@ -28301,6 +29666,7 @@ interface TaskNodeInterface {
   title: String!
   updated_at: String!
   workflow: String
+  workflow_type: WorkflowType
 }
 
 type TaskNodes {
@@ -28394,6 +29760,14 @@ type WebhookDeliveryTask implements TaskNodeInterface {
   title: String!
   updated_at: String!
   workflow: String
+  workflow_type: WorkflowType
+}
+
+"""An enumeration."""
+enum WorkflowType {
+  CORE
+  INTERNAL
+  USER
 }
 
 """Expands a field to include Node defaults"""

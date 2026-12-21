@@ -1,0 +1,1 @@
+Creating a branch is now refused with `MERGE_IN_PROGRESS` while a merge is in progress, and with `MERGE_RECOVERY_REQUIRED` while a failed merge waits for `infrahub recover merge`; create the branch once the merge finishes or is recovered.

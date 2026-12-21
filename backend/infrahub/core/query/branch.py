@@ -1,17 +1,24 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Literal
 
 from infrahub.core.branch.enums import TERMINAL_BRANCH_STATUSES, BranchStatus
 from infrahub.core.branch.filters import BranchListFilters
 from infrahub.core.constants import GLOBAL_BRANCH_NAME
+from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.query import Query, QueryType
 from infrahub.core.query.standard_node import StandardNodeGetListQuery
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
-    from infrahub.core.constants.database import DatabaseEdgeType
+    from collections.abc import Generator
+    from datetime import datetime
+
     from infrahub.database import InfrahubDatabase
+
+type TimestampProperty = Literal["branched_from", "created_at", "updated_at"]
+type TimestampBound = Literal["after", "before"]
 
 
 class DeleteBranchAgnosticRelationshipsQuery(Query):
@@ -204,13 +211,26 @@ class RebaseBranchQuery(Query):
         self.params["branch_name"] = self.branch.name
         self.params["at"] = self.at.to_string()
 
+        # Naming each edge type lets its `branch` index serve the read, so the cost follows the edges of the
+        # branch instead of every edge of the graph.
+        edge_reads = [
+            """
+    MATCH (s)-[r:%(edge_type)s]->(d)
+    USING INDEX SEEK r:%(edge_type)s(branch)
+    WHERE r.branch = $branch_name
+    RETURN r, s, d
+"""
+            % {"edge_type": edge_type.value}
+            for edge_type in DatabaseEdgeType
+        ]
+
         query = """
 // --------------
 // Get all edges on this branch with their source and destination vertices
 // --------------
-MATCH (s)-[r]-(d)
-WHERE r.branch = $branch_name
-WITH DISTINCT r, s, d
+CALL () {
+%(edge_reads)s
+}
 WITH r, s, d,
     CASE
         // No `to` and `from` <= at: update
@@ -249,8 +269,48 @@ CALL (n) {
     WHERE NOT exists((n)--())
     DELETE n
 }
-        """
+        """ % {"edge_reads": "    UNION ALL".join(edge_reads)}
         self.add_to_query(query=query)
+
+
+@dataclass(frozen=True)
+class BranchGetIdsByNameQueryResult:
+    name: str
+    uuid: str
+
+
+class BranchGetIdsByNameQuery(Query):
+    """Read one branch ID per name, preferring a branch whose deletion has not started.
+
+    A delete that fails partway leaves its branch in DELETING under the same name as a branch created afterwards.
+    """
+
+    name: str = "branch_get_ids_by_name"
+    type: QueryType = QueryType.READ
+
+    def __init__(self, names: list[str], **kwargs: Any) -> None:
+        self.names = names
+        super().__init__(**kwargs)
+
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+        self.params["names"] = self.names
+        self.params["deleting_status"] = BranchStatus.DELETING.value
+        query = """
+        MATCH (n:Branch)
+        WHERE n.name IN $names
+        WITH n
+        ORDER BY CASE n.status WHEN $deleting_status THEN 1 ELSE 0 END, n.uuid DESC
+        WITH n.name AS name, head(collect(n.uuid)) AS uuid
+        """
+        self.add_to_query(query)
+        self.return_labels = ["name", "uuid"]
+
+    def get_data(self) -> Generator[BranchGetIdsByNameQueryResult]:
+        for result in self.get_results():
+            yield BranchGetIdsByNameQueryResult(
+                name=result.get_as_type("name", str),
+                uuid=result.get_as_type("uuid", str),
+            )
 
 
 class BranchNodeGetListQuery(StandardNodeGetListQuery):
@@ -327,49 +387,21 @@ class BranchNodeGetListQuery(StandardNodeGetListQuery):
 
     def _build_timestamp_filters(self) -> list[str]:
         """Return the timestamp range conditions for the same WHERE clause the caller assembles."""
+        filters = self.branch_filters
+        bounds: tuple[tuple[TimestampProperty, TimestampBound, datetime | None], ...] = (
+            ("branched_from", "after", filters.branched_from_after),
+            ("branched_from", "before", filters.branched_from_before),
+            ("created_at", "after", filters.created_at_after),
+            ("created_at", "before", filters.created_at_before),
+            ("updated_at", "after", filters.updated_at_after),
+            ("updated_at", "before", filters.updated_at_before),
+        )
         conditions: list[str] = []
-
-        # Branched from (rebase timestamp) filters (with NULL check)
-        if self.branch_filters.branched_from_after:
-            param_name = "filter_branched_from_after"
-            self._branch_filter_params[param_name] = Timestamp(
-                self.branch_filters.branched_from_after.isoformat()
-            ).to_string()
-            conditions.append(f"(n.branched_from IS NOT NULL AND n.branched_from > ${param_name})")
-
-        if self.branch_filters.branched_from_before:
-            param_name = "filter_branched_from_before"
-            self._branch_filter_params[param_name] = Timestamp(
-                self.branch_filters.branched_from_before.isoformat()
-            ).to_string()
-            conditions.append(f"(n.branched_from IS NOT NULL AND n.branched_from < ${param_name})")
-
-        if self.branch_filters.created_at_after:
-            param_name = "filter_created_at_after"
-            self._branch_filter_params[param_name] = Timestamp(
-                self.branch_filters.created_at_after.isoformat()
-            ).to_string()
-            conditions.append(f"(n.created_at IS NOT NULL AND n.created_at > ${param_name})")
-
-        if self.branch_filters.created_at_before:
-            param_name = "filter_created_at_before"
-            self._branch_filter_params[param_name] = Timestamp(
-                self.branch_filters.created_at_before.isoformat()
-            ).to_string()
-            conditions.append(f"(n.created_at IS NOT NULL AND n.created_at < ${param_name})")
-
-        if self.branch_filters.updated_at_after:
-            param_name = "filter_updated_at_after"
-            self._branch_filter_params[param_name] = Timestamp(
-                self.branch_filters.updated_at_after.isoformat()
-            ).to_string()
-            conditions.append(f"(n.updated_at IS NOT NULL AND n.updated_at > ${param_name})")
-
-        if self.branch_filters.updated_at_before:
-            param_name = "filter_updated_at_before"
-            self._branch_filter_params[param_name] = Timestamp(
-                self.branch_filters.updated_at_before.isoformat()
-            ).to_string()
-            conditions.append(f"(n.updated_at IS NOT NULL AND n.updated_at < ${param_name})")
-
+        for property_name, bound, value in bounds:
+            if value is None:
+                continue
+            param_name = f"filter_{property_name}_{bound}"
+            self._branch_filter_params[param_name] = Timestamp(value.isoformat()).to_string()
+            comparator = ">" if bound == "after" else "<"
+            conditions.append(f"(n.{property_name} IS NOT NULL AND n.{property_name} {comparator} ${param_name})")
         return conditions

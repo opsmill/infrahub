@@ -1,6 +1,6 @@
 from collections import defaultdict
+from collections.abc import AsyncGenerator
 from dataclasses import asdict
-from typing import AsyncGenerator
 
 from infrahub.core.query import QueryType
 from infrahub.database import InfrahubDatabase
@@ -45,7 +45,7 @@ RETURN edge_to_add.identifier AS abstract_id, %(id_func_name)s(e) AS db_id
     async def execute(
         self,
         edges_to_add: list[EdgeToAdd],
-    ) -> AsyncGenerator[dict[str, str], None]:
+    ) -> AsyncGenerator[dict[str, str]]:
         """Create edges_to_add on the database.
 
         Returns a generator that yields dictionaries mapping EdgeToAdd.identifier to the database-level ID of the newly created edge.

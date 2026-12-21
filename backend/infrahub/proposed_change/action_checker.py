@@ -101,7 +101,7 @@ class IsMergeable(Check):
     ) -> None:
         try:
             await verify_proposed_change_is_mergeable(
-                proposed_change=proposed_change,  # type: ignore[arg-type]
+                proposed_change=proposed_change,
                 db=db,
                 account_session=graphql_context.active_account_session,
             )
@@ -162,16 +162,15 @@ class ActionRulesEvaluator:
         db: InfrahubDatabase,
         graphql_context: GraphqlContext,
     ) -> list[dict[str, str | bool | None]]:
-        report: list[dict[str, str | bool | None]] = []
-        for rule in self.rules:
-            report.append(
-                await rule.evaluate(
-                    proposed_change=proposed_change,
-                    proposed_change_author=proposed_change_author,
-                    db=db,
-                    graphql_context=graphql_context,
-                )
+        report: list[dict[str, str | bool | None]] = [
+            await rule.evaluate(
+                proposed_change=proposed_change,
+                proposed_change_author=proposed_change_author,
+                db=db,
+                graphql_context=graphql_context,
             )
+            for rule in self.rules
+        ]
         return report
 
 

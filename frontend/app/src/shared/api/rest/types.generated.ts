@@ -21,6 +21,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/artifact/{artifact_id}/encryption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Artifact Encryption
+         * @description Check from its header whether the stored file of an artifact is encrypted and readable with the current key.
+         *
+         *     The check does not decrypt the file, so a file modified after it was stored still reports as encrypted until it
+         *     is read. When the result differs from the encryption value stored on the artifact, the value is updated if the
+         *     caller may update artifacts and the branch accepts writes; otherwise the result is returned as it is.
+         *
+         *     Raises:
+         *         NodeNotFoundError: If the artifact does not exist on the branch.
+         */
+        post: operations["check_artifact_encryption_api_artifact__artifact_id__encryption_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/artifact/generate/{artifact_definition_id}": {
         parameters: {
             query?: never;
@@ -335,6 +362,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/schema/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Schema */
+        get: operations["export_schema_api_schema_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/schema/{schema_kind}": {
         parameters: {
             query?: never;
@@ -380,6 +424,23 @@ export interface paths {
         put?: never;
         /** Load Schema */
         post: operations["load_schema_api_schema_load_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/schema/stage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stage Schema */
+        post: operations["stage_schema_api_schema_stage_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -475,6 +536,82 @@ export interface paths {
         get: operations["download_file_object_api_storage_files__node_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/objects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Stored Objects
+         * @description List the stored objects in the order of their identifiers, without reading their content.
+         *
+         *     No object is changed, but a request for the first page also deletes the temporary files that an
+         *     interrupted replacement left in the local storage more than an hour ago, and nothing else.
+         *
+         *     A page can hold fewer objects than the limit, or none, when an object was deleted while it was read. The
+         *     last page is the one whose `next_start_after` is null: until then, request the next page with it.
+         */
+        get: operations["list_stored_objects_api_storage_objects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/object/{identifier}/encrypt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Encrypt Stored Object Route
+         * @description Encrypt one object that was stored before storage encryption was enabled.
+         *
+         *     Raises:
+         *         NoFreeMemoryError: With status 429 when this process has no free memory to hold the object.
+         *         HTTPException: With status 409 when storage encryption is disabled or this process has no storage key.
+         */
+        post: operations["encrypt_stored_object_route_api_storage_object__identifier__encrypt_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/objects/encrypt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Encrypt Stored Objects Route
+         * @description Encrypt several stored objects, with one lookup of their recorded checksums for the whole request.
+         *
+         *     Raises:
+         *         NoFreeMemoryError: With status 429 when an object waited too long for free memory; the objects done by
+         *             then stay encrypted.
+         *         HTTPException: With status 422 when the list is too long or names a forbidden identifier, and with
+         *             status 409 when storage encryption is disabled or this process has no storage key.
+         */
+        post: operations["encrypt_stored_objects_route_api_storage_objects_encrypt_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -657,6 +794,23 @@ export interface components {
             /** Api Key */
             api_key?: string | null;
         };
+        /**
+         * ArtifactEncryption
+         * @enum {string}
+         */
+        ArtifactEncryption: "plaintext" | "encrypted" | "unreadable";
+        /** ArtifactEncryptionCheckResponse */
+        ArtifactEncryptionCheckResponse: {
+            /** @description Encryption of the stored file of the artifact, as found by this check */
+            encryption: components["schemas"]["ArtifactEncryption"];
+            /** @description Why the file cannot be read with the current key, when it cannot */
+            reason?: components["schemas"]["UnreadableReason"] | null;
+            /**
+             * Updated
+             * @description Whether this check changed the encryption value stored on the artifact
+             */
+            updated: boolean;
+        };
         /** ArtifactGeneratePayload */
         ArtifactGeneratePayload: {
             /** Nodes */
@@ -675,9 +829,45 @@ export interface components {
         AttributeParametersRead: Record<string, never>;
         /** AttributeParametersWrite */
         AttributeParametersWrite: Record<string, never>;
+        /**
+         * BannerAPI
+         * @description The license banner, if any.
+         */
+        BannerAPI: {
+            /** @description The `all_users` audience includes anonymous visitors when anonymous access is enabled. The `none` audience means no banner */
+            audience: components["schemas"]["BannerAudience"];
+            /**
+             * Message
+             * @description Banner text, required when the audience is not `none`. It may contain the `{ends_at}` placeholder when `ends_at` is set
+             */
+            message: string | null;
+            /** @description Optional link in the banner */
+            link: components["schemas"]["BannerLinkAPI"] | null;
+        };
+        /**
+         * BannerAudience
+         * @enum {string}
+         */
+        BannerAudience: "none" | "all_users";
+        /** BannerLinkAPI */
+        BannerLinkAPI: {
+            /**
+             * Label
+             * @description Text of the link
+             */
+            label: string;
+            /**
+             * Href
+             * @description Address the link opens
+             */
+            href: string;
+        };
         /** Body_upload_file_api_storage_upload_file_post */
         Body_upload_file_api_storage_upload_file_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** BranchDiffArtifact */
@@ -807,6 +997,10 @@ export interface components {
             /** Installation Type */
             installation_type: string;
             policy: components["schemas"]["PolicySettings"];
+            /** @description Instance identity: each field is the value saved in the global preferences, else the deployment default; both fields are null when the saved values cannot be read */
+            instance: components["schemas"]["InstanceIdentityAPI"];
+            /** @description Instance identity set by the deployment configuration, used for a field with no saved value */
+            instance_defaults: components["schemas"]["InstanceIdentityAPI"];
         };
         /** ContainerSchemaRead */
         ContainerSchemaRead: {
@@ -944,7 +1138,58 @@ export interface components {
              * @description Human friendly representation of the choice.
              */
             label?: string | null;
+            /**
+             * @description Expected state of the choice after loading the schema
+             * @default present
+             */
+            state: components["schemas"]["SchemaState"];
         };
+        /** ElementMigrateEntryRead */
+        ElementMigrateEntryRead: {
+            /**
+             * Name
+             * @description Previous name of the attribute or relationship.
+             */
+            name: string;
+        };
+        /** ElementMigrateEntryWrite */
+        ElementMigrateEntryWrite: {
+            /**
+             * Name
+             * @description Previous name of the attribute or relationship.
+             */
+            name: string;
+        };
+        /** EncryptBatchRequest */
+        EncryptBatchRequest: {
+            /** Identifiers */
+            identifiers: string[];
+            /**
+             * Allow Unverified
+             * @default false
+             */
+            allow_unverified: boolean;
+        };
+        /** EncryptBatchResponse */
+        EncryptBatchResponse: {
+            /** Results */
+            results: components["schemas"]["EncryptObjectResponse"][];
+        };
+        /** EncryptObjectResponse */
+        EncryptObjectResponse: {
+            /** Identifier */
+            identifier: string;
+            outcome: components["schemas"]["EncryptOutcome"];
+            /** Size */
+            size: number;
+            /** Reason */
+            reason: string | null;
+        };
+        /**
+         * EncryptOutcome
+         * @enum {string}
+         */
+        EncryptOutcome: "encrypted" | "already_encrypted" | "skipped_too_large" | "skipped_unverified" | "skipped_checksum_mismatch" | "missing" | "failed";
         /** EnterpriseRequiredResponse */
         EnterpriseRequiredResponse: {
             /**
@@ -1095,11 +1340,16 @@ export interface components {
              * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
              */
             container?: string | null;
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryRead"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["AttributeParametersRead"] | null;
         };
         /** GenericAttributeWrite */
-        GenericAttributeWrite: {
+        "GenericAttributeWrite-Input": {
             /**
              * Id
              * @description The ID of the attribute
@@ -1216,6 +1466,137 @@ export interface components {
              * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
              */
             container?: string | null;
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
+            /** @description Extra parameters specific to this kind of attribute */
+            parameters?: components["schemas"]["AttributeParametersWrite"] | null;
+        };
+        /** GenericAttributeWrite */
+        "GenericAttributeWrite-Output": {
+            /**
+             * Id
+             * @description The ID of the attribute
+             */
+            id?: string | null;
+            /**
+             * Name
+             * @description Attribute name, must be unique within a model and must be all lowercase.
+             */
+            name: string;
+            /**
+             * @description Defines the type of the attribute. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "Any" | "Bandwidth" | "Boolean" | "Checkbox" | "Color" | "DateTime" | "Dropdown" | "Email" | "File" | "HashedPassword" | "ID" | "IPAddress" | "IPHost" | "IPNetwork" | "JSON" | "MacAddress" | "Password" | "URL";
+            /**
+             * Enum
+             * @description Define a list of valid values for the attribute.
+             */
+            enum?: unknown[] | null;
+            /**
+             * Computed Attribute
+             * @description Defines how the value of this attribute will be populated.
+             */
+            computed_attribute?: (components["schemas"]["ComputedAttributeUserWrite"] | components["schemas"]["ComputedAttributeJinja2Write"] | components["schemas"]["ComputedAttributeTransformPythonWrite"]) | null;
+            /**
+             * Choices
+             * @description Define a list of valid choices for a dropdown attribute.
+             */
+            choices?: components["schemas"]["DropdownChoiceWrite"][] | null;
+            /**
+             * Regex
+             * @description Regex uses to limit the characters allowed in for the attributes. (deprecated: please use parameters.regex instead)
+             */
+            regex?: string | null;
+            /**
+             * Max Length
+             * @description Set a maximum number of characters allowed for a given attribute. (deprecated: please use parameters.max_length instead)
+             */
+            max_length?: number | null;
+            /**
+             * Min Length
+             * @description Set a minimum number of characters allowed for a given attribute. (deprecated: please use parameters.min_length instead)
+             */
+            min_length?: number | null;
+            /**
+             * Label
+             * @description Human friendly representation of the name. Will be autogenerated if not provided
+             */
+            label?: string | null;
+            /**
+             * Description
+             * @description Short description of the attribute.
+             */
+            description?: string | null;
+            /**
+             * Read Only
+             * @description Set the attribute as Read-Only, users won't be able to change its value. Mainly relevant for internal object.
+             * @default false
+             */
+            read_only: boolean;
+            /**
+             * Unique
+             * @description Indicate if the value of this attribute must be unique in the database for a given model.
+             * @default false
+             */
+            unique: boolean;
+            /**
+             * Optional
+             * @description Indicate if this attribute is mandatory or optional.
+             * @default false
+             */
+            optional: boolean;
+            /** @description Type of branch support for the attribute, if not defined it will be inherited from the node. */
+            branch?: components["schemas"]["BranchSupportType"] | null;
+            /**
+             * Order Weight
+             * @description Number used to order the attribute in the frontend (table and view). Lowest value will be ordered first.
+             */
+            order_weight?: number | null;
+            /**
+             * Ordered
+             * @description Whether element order is significant. When False, reordering a List or JSON-array attribute is not a merge/rebase conflict.
+             * @default true
+             */
+            ordered: boolean;
+            /**
+             * Default Value
+             * @description Default value of the attribute.
+             */
+            default_value?: unknown | null;
+            /**
+             * @description Expected state of the attribute after loading the schema
+             * @default present
+             */
+            state: components["schemas"]["SchemaState"];
+            /**
+             * @description Type of allowed override for the attribute.
+             * @default any
+             */
+            allow_override: components["schemas"]["AllowOverrideType"];
+            /**
+             * Deprecation
+             * @description Mark attribute as deprecated and provide a user-friendly message to display
+             */
+            deprecation?: string | null;
+            /**
+             * @description Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.
+             * @default default
+             */
+            display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Container
+             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             */
+            container?: string | null;
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["AttributeParametersWrite"] | null;
         };
@@ -1348,11 +1729,16 @@ export interface components {
              * @description Nodes inheriting from this Generic schema must belong to one of the listed namespaces
              */
             restricted_namespaces?: string[] | null;
+            /**
+             * Migrate
+             * @description Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them.
+             */
+            migrate?: components["schemas"]["KindMigrateEntryRead"][] | null;
             /** Kind */
             readonly kind: string;
         };
         /** GenericSchemaWrite */
-        GenericSchemaWrite: {
+        "GenericSchemaWrite-Input": {
             /**
              * Id
              * @description The ID of the node
@@ -1447,7 +1833,7 @@ export interface components {
              * Attributes
              * @description Node attributes
              */
-            attributes?: (components["schemas"]["TextAttributeWrite"] | components["schemas"]["NumberAttributeWrite"] | components["schemas"]["ListAttributeWrite"] | components["schemas"]["NumberPoolAttributeWrite"] | components["schemas"]["GenericAttributeWrite"])[];
+            attributes?: (components["schemas"]["TextAttributeWrite-Input"] | components["schemas"]["NumberAttributeWrite-Input"] | components["schemas"]["ListAttributeWrite-Input"] | components["schemas"]["NumberPoolAttributeWrite-Input"] | components["schemas"]["GenericAttributeWrite-Input"])[];
             /**
              * Relationships
              * @description Node Relationships
@@ -1470,6 +1856,136 @@ export interface components {
              * @description Nodes inheriting from this Generic schema must belong to one of the listed namespaces
              */
             restricted_namespaces?: string[] | null;
+            /**
+             * Migrate
+             * @description Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them.
+             */
+            migrate?: components["schemas"]["KindMigrateEntryWrite"][] | null;
+        };
+        /** GenericSchemaWrite */
+        "GenericSchemaWrite-Output": {
+            /**
+             * Id
+             * @description The ID of the node
+             */
+            id?: string | null;
+            /**
+             * Name
+             * @description Node name, must be unique within a namespace and must start with an uppercase letter.
+             */
+            name: string;
+            /**
+             * Namespace
+             * @description Node Namespace, Namespaces are used to organize models into logical groups and to prevent name collisions.
+             */
+            namespace: string;
+            /**
+             * Description
+             * @description Short description of the model, will be visible in the frontend.
+             */
+            description?: string | null;
+            /**
+             * Label
+             * @description Human friendly representation of the name/kind
+             */
+            label?: string | null;
+            /**
+             * @description Type of branch support for the model.
+             * @default aware
+             */
+            branch: components["schemas"]["BranchSupportType"];
+            /**
+             * Default Filter
+             * @description Default filter used to search for a node in addition to its ID. (deprecated: please use human_friendly_id instead)
+             */
+            default_filter?: string | null;
+            /**
+             * Human Friendly Id
+             * @description Human friendly and unique identifier for the object.
+             */
+            human_friendly_id?: string[] | null;
+            /**
+             * Display Label
+             * @description Attribute or Jinja2 template to use to generate the display label
+             */
+            display_label?: string | null;
+            /**
+             * Display Labels
+             * @description List of attributes to use to generate the display label (deprecated)
+             */
+            display_labels?: string[] | null;
+            /**
+             * Include In Menu
+             * @description Defines if objects of this kind should be included in the menu.
+             */
+            include_in_menu?: boolean | null;
+            /**
+             * Menu Placement
+             * @description Defines where in the menu this object should be placed.
+             */
+            menu_placement?: string | null;
+            /**
+             * Icon
+             * @description Defines the icon to use in the menu. Must be a valid value from the MDI library https://icon-sets.iconify.design/mdi/
+             */
+            icon?: string | null;
+            /**
+             * Order By
+             * @description List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc.
+             */
+            order_by?: string[] | null;
+            /**
+             * Containers
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'.
+             */
+            containers?: components["schemas"]["ContainerSchemaWrite"][];
+            /**
+             * Uniqueness Constraints
+             * @description List of multi-element uniqueness constraints that can combine relationships and attributes
+             */
+            uniqueness_constraints?: string[][] | null;
+            /**
+             * Documentation
+             * @description Link to a documentation associated with this object, can be internal or external.
+             */
+            documentation?: string | null;
+            /**
+             * @description Expected state of the node/generic after loading the schema
+             * @default present
+             */
+            state: components["schemas"]["SchemaState"];
+            /**
+             * Attributes
+             * @description Node attributes
+             */
+            attributes?: (components["schemas"]["TextAttributeWrite-Output"] | components["schemas"]["NumberAttributeWrite-Output"] | components["schemas"]["ListAttributeWrite-Output"] | components["schemas"]["NumberPoolAttributeWrite-Output"] | components["schemas"]["GenericAttributeWrite-Output"])[];
+            /**
+             * Relationships
+             * @description Node Relationships
+             */
+            relationships?: components["schemas"]["RelationshipSchemaWrite"][];
+            /**
+             * Hierarchical
+             * @description Defines if the Generic support the hierarchical mode.
+             * @default false
+             */
+            hierarchical: boolean;
+            /**
+             * Generate Profile
+             * @description Indicate if a profile schema should be generated for this schema
+             * @default true
+             */
+            generate_profile: boolean;
+            /**
+             * Restricted Namespaces
+             * @description Nodes inheriting from this Generic schema must belong to one of the listed namespaces
+             */
+            restricted_namespaces?: string[] | null;
+            /**
+             * Migrate
+             * @description Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them.
+             */
+            migrate?: components["schemas"]["KindMigrateEntryWrite"][] | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1497,6 +2013,33 @@ export interface components {
             deployment_id: string;
             /** Version */
             version: string;
+            /**
+             * Storage Encryption Enabled
+             * @description Whether new artifacts and files are stored encrypted
+             * @default false
+             */
+            storage_encryption_enabled: boolean;
+            /** @description Deployment license status, also returned to anonymous callers when anonymous access is enabled */
+            license: components["schemas"]["LicenseInfoAPI"];
+        };
+        /**
+         * InstanceColor
+         * @description Preset colors an administrator can assign to the instance; clients map each to their own theme.
+         * @enum {string}
+         */
+        InstanceColor: "RED" | "AMBER" | "GREEN" | "BLUE" | "INDIGO" | "PURPLE" | "GRAY";
+        /**
+         * InstanceIdentityAPI
+         * @description A label and a color that identify this instance to every visitor.
+         */
+        InstanceIdentityAPI: {
+            /**
+             * Label
+             * @description Instance label shown in the header badge and the tab title
+             */
+            label: string | null;
+            /** @description Preset color of the instance badge, bar and tab icon */
+            color: components["schemas"]["InstanceColor"] | null;
         };
         /** JSONSchema */
         JSONSchema: {
@@ -1549,6 +2092,32 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** KindMigrateEntryRead */
+        KindMigrateEntryRead: {
+            /**
+             * Name
+             * @description Previous name of the node or generic; defaults to the current name when not set.
+             */
+            name?: string | null;
+            /**
+             * Namespace
+             * @description Previous namespace of the node or generic; defaults to the current namespace when not set.
+             */
+            namespace?: string | null;
+        };
+        /** KindMigrateEntryWrite */
+        KindMigrateEntryWrite: {
+            /**
+             * Name
+             * @description Previous name of the node or generic; defaults to the current name when not set.
+             */
+            name?: string | null;
+            /**
+             * Namespace
+             * @description Previous namespace of the node or generic; defaults to the current namespace when not set.
+             */
+            namespace?: string | null;
+        };
         /** LDAPAuthErrorResponse */
         LDAPAuthErrorResponse: {
             /** Error Code */
@@ -1596,6 +2165,42 @@ export interface components {
              */
             icon: string;
         };
+        /**
+         * LicenseInfoAPI
+         * @description The license status and banner reported by the license service for this deployment.
+         */
+        LicenseInfoAPI: {
+            /** @description `not_required` when no license is required, `valid` or `invalid` as an edition that requires a license reports it, `unknown` when the status could not be determined */
+            status: components["schemas"]["LicenseValidity"];
+            /**
+             * Kind
+             * @description Machine-readable name of the situation, such as an evaluation, set by the edition; null when none
+             */
+            kind: string | null;
+            /**
+             * Label
+             * @description Name of the situation to show, set by the edition; null when none
+             */
+            label: string | null;
+            /**
+             * Starts At
+             * @description First instant of the current evaluation or license, in UTC; null when none
+             */
+            starts_at: string | null;
+            /**
+             * Ends At
+             * @description First instant after it, in UTC; null when none
+             */
+            ends_at: string | null;
+            /** @description Banner for this license */
+            banner: components["schemas"]["BannerAPI"];
+        };
+        /**
+         * LicenseValidity
+         * @description Whether the license of a deployment is valid; only a replacing license service reports `valid` or `invalid`.
+         * @enum {string}
+         */
+        LicenseValidity: "not_required" | "valid" | "invalid" | "unknown";
         /** ListAttributeParametersRead */
         ListAttributeParametersRead: {
             /**
@@ -1736,11 +2341,16 @@ export interface components {
              * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
              */
             container?: string | null;
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryRead"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["ListAttributeParametersRead"] | null;
         };
         /** ListAttributeWrite */
-        ListAttributeWrite: {
+        "ListAttributeWrite-Input": {
             /**
              * Id
              * @description The ID of the attribute
@@ -1857,6 +2467,137 @@ export interface components {
              * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
              */
             container?: string | null;
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
+            /** @description Extra parameters specific to this kind of attribute */
+            parameters?: components["schemas"]["ListAttributeParametersWrite"] | null;
+        };
+        /** ListAttributeWrite */
+        "ListAttributeWrite-Output": {
+            /**
+             * Id
+             * @description The ID of the attribute
+             */
+            id?: string | null;
+            /**
+             * Name
+             * @description Attribute name, must be unique within a model and must be all lowercase.
+             */
+            name: string;
+            /**
+             * @description Defines the type of the attribute. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "List";
+            /**
+             * Enum
+             * @description Define a list of valid values for the attribute.
+             */
+            enum?: unknown[] | null;
+            /**
+             * Computed Attribute
+             * @description Defines how the value of this attribute will be populated.
+             */
+            computed_attribute?: (components["schemas"]["ComputedAttributeUserWrite"] | components["schemas"]["ComputedAttributeJinja2Write"] | components["schemas"]["ComputedAttributeTransformPythonWrite"]) | null;
+            /**
+             * Choices
+             * @description Define a list of valid choices for a dropdown attribute.
+             */
+            choices?: components["schemas"]["DropdownChoiceWrite"][] | null;
+            /**
+             * Regex
+             * @description Regex uses to limit the characters allowed in for the attributes. (deprecated: please use parameters.regex instead)
+             */
+            regex?: string | null;
+            /**
+             * Max Length
+             * @description Set a maximum number of characters allowed for a given attribute. (deprecated: please use parameters.max_length instead)
+             */
+            max_length?: number | null;
+            /**
+             * Min Length
+             * @description Set a minimum number of characters allowed for a given attribute. (deprecated: please use parameters.min_length instead)
+             */
+            min_length?: number | null;
+            /**
+             * Label
+             * @description Human friendly representation of the name. Will be autogenerated if not provided
+             */
+            label?: string | null;
+            /**
+             * Description
+             * @description Short description of the attribute.
+             */
+            description?: string | null;
+            /**
+             * Read Only
+             * @description Set the attribute as Read-Only, users won't be able to change its value. Mainly relevant for internal object.
+             * @default false
+             */
+            read_only: boolean;
+            /**
+             * Unique
+             * @description Indicate if the value of this attribute must be unique in the database for a given model.
+             * @default false
+             */
+            unique: boolean;
+            /**
+             * Optional
+             * @description Indicate if this attribute is mandatory or optional.
+             * @default false
+             */
+            optional: boolean;
+            /** @description Type of branch support for the attribute, if not defined it will be inherited from the node. */
+            branch?: components["schemas"]["BranchSupportType"] | null;
+            /**
+             * Order Weight
+             * @description Number used to order the attribute in the frontend (table and view). Lowest value will be ordered first.
+             */
+            order_weight?: number | null;
+            /**
+             * Ordered
+             * @description Whether element order is significant. When False, reordering a List or JSON-array attribute is not a merge/rebase conflict.
+             * @default true
+             */
+            ordered: boolean;
+            /**
+             * Default Value
+             * @description Default value of the attribute.
+             */
+            default_value?: unknown | null;
+            /**
+             * @description Expected state of the attribute after loading the schema
+             * @default present
+             */
+            state: components["schemas"]["SchemaState"];
+            /**
+             * @description Type of allowed override for the attribute.
+             * @default any
+             */
+            allow_override: components["schemas"]["AllowOverrideType"];
+            /**
+             * Deprecation
+             * @description Mark attribute as deprecated and provide a user-friendly message to display
+             */
+            deprecation?: string | null;
+            /**
+             * @description Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.
+             * @default default
+             */
+            display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Container
+             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             */
+            container?: string | null;
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["ListAttributeParametersWrite"] | null;
         };
@@ -1942,7 +2683,7 @@ export interface components {
             selective_execution_after_merge: boolean;
             /**
              * Merge Failure Grace Period Seconds
-             * @description How long a branch may stay in MERGING with a dead merge-lock holder before it is flagged MERGE_FAILED.
+             * @description How long a branch may stay in MERGING with a dead merge-lock holder before it is flagged MERGE_FAILED, and how long the apply of a staged schema change is reported as running after it started, before a lock held by no active worker reports it as stopped.
              * @default 180
              */
             merge_failure_grace_period_seconds: number;
@@ -2013,6 +2754,12 @@ export interface components {
             /** Permissions */
             permissions?: string[];
             /**
+             * Collapsed
+             * @description Whether the group starts collapsed in the object menu
+             * @default false
+             */
+            collapsed: boolean;
+            /**
              * Children
              * @description Child objects
              */
@@ -2036,7 +2783,7 @@ export interface components {
              * Attributes
              * @description Attributes to add to the existing node.
              */
-            attributes?: (components["schemas"]["TextAttributeWrite"] | components["schemas"]["NumberAttributeWrite"] | components["schemas"]["ListAttributeWrite"] | components["schemas"]["NumberPoolAttributeWrite"] | components["schemas"]["GenericAttributeWrite"])[];
+            attributes?: (components["schemas"]["TextAttributeWrite-Input"] | components["schemas"]["NumberAttributeWrite-Input"] | components["schemas"]["ListAttributeWrite-Input"] | components["schemas"]["NumberPoolAttributeWrite-Input"] | components["schemas"]["GenericAttributeWrite-Input"])[];
             /**
              * Relationships
              * @description Relationships to add to the existing node.
@@ -2182,11 +2929,16 @@ export interface components {
              * @description Expected Kind for the children nodes in a Hierarchy, default to the main generic defined if not defined.
              */
             children?: string | null;
+            /**
+             * Migrate
+             * @description Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them.
+             */
+            migrate?: components["schemas"]["KindMigrateEntryRead"][] | null;
             /** Kind */
             readonly kind: string;
         };
         /** NodeSchemaWrite */
-        NodeSchemaWrite: {
+        "NodeSchemaWrite-Input": {
             /**
              * Id
              * @description The ID of the node
@@ -2281,7 +3033,7 @@ export interface components {
              * Attributes
              * @description Node attributes
              */
-            attributes?: (components["schemas"]["TextAttributeWrite"] | components["schemas"]["NumberAttributeWrite"] | components["schemas"]["ListAttributeWrite"] | components["schemas"]["NumberPoolAttributeWrite"] | components["schemas"]["GenericAttributeWrite"])[];
+            attributes?: (components["schemas"]["TextAttributeWrite-Input"] | components["schemas"]["NumberAttributeWrite-Input"] | components["schemas"]["ListAttributeWrite-Input"] | components["schemas"]["NumberPoolAttributeWrite-Input"] | components["schemas"]["GenericAttributeWrite-Input"])[];
             /**
              * Relationships
              * @description Node Relationships
@@ -2314,6 +3066,146 @@ export interface components {
              * @description Expected Kind for the children nodes in a Hierarchy, default to the main generic defined if not defined.
              */
             children?: string | null;
+            /**
+             * Migrate
+             * @description Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them.
+             */
+            migrate?: components["schemas"]["KindMigrateEntryWrite"][] | null;
+        };
+        /** NodeSchemaWrite */
+        "NodeSchemaWrite-Output": {
+            /**
+             * Id
+             * @description The ID of the node
+             */
+            id?: string | null;
+            /**
+             * Name
+             * @description Node name, must be unique within a namespace and must start with an uppercase letter.
+             */
+            name: string;
+            /**
+             * Namespace
+             * @description Node Namespace, Namespaces are used to organize models into logical groups and to prevent name collisions.
+             */
+            namespace: string;
+            /**
+             * Description
+             * @description Short description of the model, will be visible in the frontend.
+             */
+            description?: string | null;
+            /**
+             * Label
+             * @description Human friendly representation of the name/kind
+             */
+            label?: string | null;
+            /**
+             * @description Type of branch support for the model.
+             * @default aware
+             */
+            branch: components["schemas"]["BranchSupportType"];
+            /**
+             * Default Filter
+             * @description Default filter used to search for a node in addition to its ID. (deprecated: please use human_friendly_id instead)
+             */
+            default_filter?: string | null;
+            /**
+             * Human Friendly Id
+             * @description Human friendly and unique identifier for the object.
+             */
+            human_friendly_id?: string[] | null;
+            /**
+             * Display Label
+             * @description Attribute or Jinja2 template to use to generate the display label
+             */
+            display_label?: string | null;
+            /**
+             * Display Labels
+             * @description List of attributes to use to generate the display label (deprecated)
+             */
+            display_labels?: string[] | null;
+            /**
+             * Include In Menu
+             * @description Defines if objects of this kind should be included in the menu.
+             */
+            include_in_menu?: boolean | null;
+            /**
+             * Menu Placement
+             * @description Defines where in the menu this object should be placed.
+             */
+            menu_placement?: string | null;
+            /**
+             * Icon
+             * @description Defines the icon to use in the menu. Must be a valid value from the MDI library https://icon-sets.iconify.design/mdi/
+             */
+            icon?: string | null;
+            /**
+             * Order By
+             * @description List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc.
+             */
+            order_by?: string[] | null;
+            /**
+             * Containers
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'.
+             */
+            containers?: components["schemas"]["ContainerSchemaWrite"][];
+            /**
+             * Uniqueness Constraints
+             * @description List of multi-element uniqueness constraints that can combine relationships and attributes
+             */
+            uniqueness_constraints?: string[][] | null;
+            /**
+             * Documentation
+             * @description Link to a documentation associated with this object, can be internal or external.
+             */
+            documentation?: string | null;
+            /**
+             * @description Expected state of the node/generic after loading the schema
+             * @default present
+             */
+            state: components["schemas"]["SchemaState"];
+            /**
+             * Attributes
+             * @description Node attributes
+             */
+            attributes?: (components["schemas"]["TextAttributeWrite-Output"] | components["schemas"]["NumberAttributeWrite-Output"] | components["schemas"]["ListAttributeWrite-Output"] | components["schemas"]["NumberPoolAttributeWrite-Output"] | components["schemas"]["GenericAttributeWrite-Output"])[];
+            /**
+             * Relationships
+             * @description Node Relationships
+             */
+            relationships?: components["schemas"]["RelationshipSchemaWrite"][];
+            /**
+             * Inherit From
+             * @description List of Generic Kind that this node is inheriting from
+             */
+            inherit_from?: string[];
+            /**
+             * Generate Profile
+             * @description Indicate if a profile schema should be generated for this schema
+             * @default true
+             */
+            generate_profile: boolean;
+            /**
+             * Generate Template
+             * @description Indicate if an object template schema should be generated for this schema
+             * @default false
+             */
+            generate_template: boolean;
+            /**
+             * Parent
+             * @description Expected Kind for the parent node in a Hierarchy, default to the main generic defined if not defined.
+             */
+            parent?: string | null;
+            /**
+             * Children
+             * @description Expected Kind for the children nodes in a Hierarchy, default to the main generic defined if not defined.
+             */
+            children?: string | null;
+            /**
+             * Migrate
+             * @description Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them.
+             */
+            migrate?: components["schemas"]["KindMigrateEntryWrite"][] | null;
         };
         /** NumberAttributeParametersRead */
         NumberAttributeParametersRead: {
@@ -2475,11 +3367,16 @@ export interface components {
              * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
              */
             container?: string | null;
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryRead"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["NumberAttributeParametersRead"] | null;
         };
         /** NumberAttributeWrite */
-        NumberAttributeWrite: {
+        "NumberAttributeWrite-Input": {
             /**
              * Id
              * @description The ID of the attribute
@@ -2596,6 +3493,137 @@ export interface components {
              * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
              */
             container?: string | null;
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
+            /** @description Extra parameters specific to this kind of attribute */
+            parameters?: components["schemas"]["NumberAttributeParametersWrite"] | null;
+        };
+        /** NumberAttributeWrite */
+        "NumberAttributeWrite-Output": {
+            /**
+             * Id
+             * @description The ID of the attribute
+             */
+            id?: string | null;
+            /**
+             * Name
+             * @description Attribute name, must be unique within a model and must be all lowercase.
+             */
+            name: string;
+            /**
+             * @description Defines the type of the attribute. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "Number";
+            /**
+             * Enum
+             * @description Define a list of valid values for the attribute.
+             */
+            enum?: unknown[] | null;
+            /**
+             * Computed Attribute
+             * @description Defines how the value of this attribute will be populated.
+             */
+            computed_attribute?: (components["schemas"]["ComputedAttributeUserWrite"] | components["schemas"]["ComputedAttributeJinja2Write"] | components["schemas"]["ComputedAttributeTransformPythonWrite"]) | null;
+            /**
+             * Choices
+             * @description Define a list of valid choices for a dropdown attribute.
+             */
+            choices?: components["schemas"]["DropdownChoiceWrite"][] | null;
+            /**
+             * Regex
+             * @description Regex uses to limit the characters allowed in for the attributes. (deprecated: please use parameters.regex instead)
+             */
+            regex?: string | null;
+            /**
+             * Max Length
+             * @description Set a maximum number of characters allowed for a given attribute. (deprecated: please use parameters.max_length instead)
+             */
+            max_length?: number | null;
+            /**
+             * Min Length
+             * @description Set a minimum number of characters allowed for a given attribute. (deprecated: please use parameters.min_length instead)
+             */
+            min_length?: number | null;
+            /**
+             * Label
+             * @description Human friendly representation of the name. Will be autogenerated if not provided
+             */
+            label?: string | null;
+            /**
+             * Description
+             * @description Short description of the attribute.
+             */
+            description?: string | null;
+            /**
+             * Read Only
+             * @description Set the attribute as Read-Only, users won't be able to change its value. Mainly relevant for internal object.
+             * @default false
+             */
+            read_only: boolean;
+            /**
+             * Unique
+             * @description Indicate if the value of this attribute must be unique in the database for a given model.
+             * @default false
+             */
+            unique: boolean;
+            /**
+             * Optional
+             * @description Indicate if this attribute is mandatory or optional.
+             * @default false
+             */
+            optional: boolean;
+            /** @description Type of branch support for the attribute, if not defined it will be inherited from the node. */
+            branch?: components["schemas"]["BranchSupportType"] | null;
+            /**
+             * Order Weight
+             * @description Number used to order the attribute in the frontend (table and view). Lowest value will be ordered first.
+             */
+            order_weight?: number | null;
+            /**
+             * Ordered
+             * @description Whether element order is significant. When False, reordering a List or JSON-array attribute is not a merge/rebase conflict.
+             * @default true
+             */
+            ordered: boolean;
+            /**
+             * Default Value
+             * @description Default value of the attribute.
+             */
+            default_value?: unknown | null;
+            /**
+             * @description Expected state of the attribute after loading the schema
+             * @default present
+             */
+            state: components["schemas"]["SchemaState"];
+            /**
+             * @description Type of allowed override for the attribute.
+             * @default any
+             */
+            allow_override: components["schemas"]["AllowOverrideType"];
+            /**
+             * Deprecation
+             * @description Mark attribute as deprecated and provide a user-friendly message to display
+             */
+            deprecation?: string | null;
+            /**
+             * @description Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.
+             * @default default
+             */
+            display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Container
+             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             */
+            container?: string | null;
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["NumberAttributeParametersWrite"] | null;
         };
@@ -2723,11 +3751,16 @@ export interface components {
              * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
              */
             container?: string | null;
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryRead"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["NumberPoolParametersRead"] | null;
         };
         /** NumberPoolAttributeWrite */
-        NumberPoolAttributeWrite: {
+        "NumberPoolAttributeWrite-Input": {
             /**
              * Id
              * @description The ID of the attribute
@@ -2844,6 +3877,137 @@ export interface components {
              * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
              */
             container?: string | null;
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
+            /** @description Extra parameters specific to this kind of attribute */
+            parameters?: components["schemas"]["NumberPoolParametersWrite"] | null;
+        };
+        /** NumberPoolAttributeWrite */
+        "NumberPoolAttributeWrite-Output": {
+            /**
+             * Id
+             * @description The ID of the attribute
+             */
+            id?: string | null;
+            /**
+             * Name
+             * @description Attribute name, must be unique within a model and must be all lowercase.
+             */
+            name: string;
+            /**
+             * @description Defines the type of the attribute. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "NumberPool";
+            /**
+             * Enum
+             * @description Define a list of valid values for the attribute.
+             */
+            enum?: unknown[] | null;
+            /**
+             * Computed Attribute
+             * @description Defines how the value of this attribute will be populated.
+             */
+            computed_attribute?: (components["schemas"]["ComputedAttributeUserWrite"] | components["schemas"]["ComputedAttributeJinja2Write"] | components["schemas"]["ComputedAttributeTransformPythonWrite"]) | null;
+            /**
+             * Choices
+             * @description Define a list of valid choices for a dropdown attribute.
+             */
+            choices?: components["schemas"]["DropdownChoiceWrite"][] | null;
+            /**
+             * Regex
+             * @description Regex uses to limit the characters allowed in for the attributes. (deprecated: please use parameters.regex instead)
+             */
+            regex?: string | null;
+            /**
+             * Max Length
+             * @description Set a maximum number of characters allowed for a given attribute. (deprecated: please use parameters.max_length instead)
+             */
+            max_length?: number | null;
+            /**
+             * Min Length
+             * @description Set a minimum number of characters allowed for a given attribute. (deprecated: please use parameters.min_length instead)
+             */
+            min_length?: number | null;
+            /**
+             * Label
+             * @description Human friendly representation of the name. Will be autogenerated if not provided
+             */
+            label?: string | null;
+            /**
+             * Description
+             * @description Short description of the attribute.
+             */
+            description?: string | null;
+            /**
+             * Read Only
+             * @description Set the attribute as Read-Only, users won't be able to change its value. Mainly relevant for internal object.
+             * @default false
+             */
+            read_only: boolean;
+            /**
+             * Unique
+             * @description Indicate if the value of this attribute must be unique in the database for a given model.
+             * @default false
+             */
+            unique: boolean;
+            /**
+             * Optional
+             * @description Indicate if this attribute is mandatory or optional.
+             * @default false
+             */
+            optional: boolean;
+            /** @description Type of branch support for the attribute, if not defined it will be inherited from the node. */
+            branch?: components["schemas"]["BranchSupportType"] | null;
+            /**
+             * Order Weight
+             * @description Number used to order the attribute in the frontend (table and view). Lowest value will be ordered first.
+             */
+            order_weight?: number | null;
+            /**
+             * Ordered
+             * @description Whether element order is significant. When False, reordering a List or JSON-array attribute is not a merge/rebase conflict.
+             * @default true
+             */
+            ordered: boolean;
+            /**
+             * Default Value
+             * @description Default value of the attribute.
+             */
+            default_value?: unknown | null;
+            /**
+             * @description Expected state of the attribute after loading the schema
+             * @default present
+             */
+            state: components["schemas"]["SchemaState"];
+            /**
+             * @description Type of allowed override for the attribute.
+             * @default any
+             */
+            allow_override: components["schemas"]["AllowOverrideType"];
+            /**
+             * Deprecation
+             * @description Mark attribute as deprecated and provide a user-friendly message to display
+             */
+            deprecation?: string | null;
+            /**
+             * @description Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.
+             * @default default
+             */
+            display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Container
+             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             */
+            container?: string | null;
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["NumberPoolParametersWrite"] | null;
         };
@@ -3230,6 +4394,11 @@ export interface components {
              * @description Section that shows this relationship: a name from the node's 'containers'. Unset, it shows in the main section.
              */
             container?: string | null;
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored relationship to the relationship that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryRead"][] | null;
         };
         /** RelationshipSchemaWrite */
         RelationshipSchemaWrite: {
@@ -3346,6 +4515,11 @@ export interface components {
              * @description Section that shows this relationship: a name from the node's 'containers'. Unset, it shows in the main section.
              */
             container?: string | null;
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored relationship to the relationship that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
         };
         /** RemoteLoggingSettings */
         RemoteLoggingSettings: {
@@ -3422,9 +4596,30 @@ export interface components {
             };
             /** Removed */
             removed?: {
-                [key: string]: components["schemas"]["HashableModelDiff"];
+                [key: string]: components["schemas"]["HashableModelDiff"] | null;
             };
         };
+        /**
+         * SchemaExportDocument
+         * @description Schema file built from the running schema, valid as a schema load payload.
+         */
+        SchemaExportDocument: {
+            /** Version */
+            version: string;
+            /** Infrahub Version */
+            infrahub_version: string;
+            /** Nodes */
+            nodes?: components["schemas"]["NodeSchemaWrite-Output"][];
+            /** Generics */
+            generics?: components["schemas"]["GenericSchemaWrite-Output"][];
+            /** Extensions */
+            extensions?: null;
+        };
+        /**
+         * SchemaExportMode
+         * @enum {string}
+         */
+        SchemaExportMode: "BRIEF" | "FULL";
         /** SchemaExtensionWrite */
         SchemaExtensionWrite: {
             /**
@@ -3437,10 +4632,12 @@ export interface components {
         SchemaLoadAPI: {
             /** Version */
             version: string;
+            /** Infrahub Version */
+            infrahub_version?: string | null;
             /** Nodes */
-            nodes?: components["schemas"]["NodeSchemaWrite"][];
+            nodes?: components["schemas"]["NodeSchemaWrite-Input"][];
             /** Generics */
-            generics?: components["schemas"]["GenericSchemaWrite"][];
+            generics?: components["schemas"]["GenericSchemaWrite-Input"][];
             extensions?: components["schemas"]["SchemaExtensionWrite"] | null;
         };
         /** SchemaNamespace */
@@ -3467,6 +4664,26 @@ export interface components {
             templates?: components["schemas"]["TemplateSchemaRead"][];
             /** Namespaces */
             namespaces?: components["schemas"]["SchemaNamespace"][];
+        };
+        /** SchemaStageResponse */
+        SchemaStageResponse: {
+            /**
+             * Schema Change Id
+             * @description The ID of the staged schema change; null when the files change nothing on the branch
+             */
+            schema_change_id: string | null;
+            /**
+             * Task Id
+             * @description The ID of the task that calculates the impact; null when the files change nothing, or when the calculation could not be started, which the impact of the staged schema change then reports
+             */
+            task_id: string | null;
+            /** @description The modifications to the schema that the staged schema change holds */
+            diff: components["schemas"]["SchemaDiff"];
+            /**
+             * Warnings
+             * @description Warnings encountered while reading the schema files
+             */
+            warnings?: components["schemas"]["SchemaWarning"][];
         };
         /**
          * SchemaState
@@ -3530,11 +4747,30 @@ export interface components {
          * SchemaWarningType
          * @enum {string}
          */
-        SchemaWarningType: "deprecation";
+        SchemaWarningType: "deprecation" | "ignored_value" | "kept_value" | "renamed" | "migrate_not_found";
         /** SchemasLoadAPI */
         SchemasLoadAPI: {
             /** Schemas */
             schemas: components["schemas"]["SchemaLoadAPI"][];
+        };
+        /** StoredObjectEntry */
+        StoredObjectEntry: {
+            /** Identifier */
+            identifier: string;
+            /** Size */
+            size: number;
+            /**
+             * Last Modified
+             * Format: date-time
+             */
+            last_modified: string;
+        };
+        /** StoredObjectPage */
+        StoredObjectPage: {
+            /** Objects */
+            objects: components["schemas"]["StoredObjectEntry"][];
+            /** Next Start After */
+            next_start_after: string | null;
         };
         /** TelemetrySnapshotListResponse */
         TelemetrySnapshotListResponse: {
@@ -3840,11 +5076,16 @@ export interface components {
              * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
              */
             container?: string | null;
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryRead"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["TextAttributeParametersRead"] | null;
         };
         /** TextAttributeWrite */
-        TextAttributeWrite: {
+        "TextAttributeWrite-Input": {
             /**
              * Id
              * @description The ID of the attribute
@@ -3961,6 +5202,137 @@ export interface components {
              * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
              */
             container?: string | null;
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
+            /** @description Extra parameters specific to this kind of attribute */
+            parameters?: components["schemas"]["TextAttributeParametersWrite"] | null;
+        };
+        /** TextAttributeWrite */
+        "TextAttributeWrite-Output": {
+            /**
+             * Id
+             * @description The ID of the attribute
+             */
+            id?: string | null;
+            /**
+             * Name
+             * @description Attribute name, must be unique within a model and must be all lowercase.
+             */
+            name: string;
+            /**
+             * @description Defines the type of the attribute. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "Text" | "TextArea";
+            /**
+             * Enum
+             * @description Define a list of valid values for the attribute.
+             */
+            enum?: unknown[] | null;
+            /**
+             * Computed Attribute
+             * @description Defines how the value of this attribute will be populated.
+             */
+            computed_attribute?: (components["schemas"]["ComputedAttributeUserWrite"] | components["schemas"]["ComputedAttributeJinja2Write"] | components["schemas"]["ComputedAttributeTransformPythonWrite"]) | null;
+            /**
+             * Choices
+             * @description Define a list of valid choices for a dropdown attribute.
+             */
+            choices?: components["schemas"]["DropdownChoiceWrite"][] | null;
+            /**
+             * Regex
+             * @description Regex uses to limit the characters allowed in for the attributes. (deprecated: please use parameters.regex instead)
+             */
+            regex?: string | null;
+            /**
+             * Max Length
+             * @description Set a maximum number of characters allowed for a given attribute. (deprecated: please use parameters.max_length instead)
+             */
+            max_length?: number | null;
+            /**
+             * Min Length
+             * @description Set a minimum number of characters allowed for a given attribute. (deprecated: please use parameters.min_length instead)
+             */
+            min_length?: number | null;
+            /**
+             * Label
+             * @description Human friendly representation of the name. Will be autogenerated if not provided
+             */
+            label?: string | null;
+            /**
+             * Description
+             * @description Short description of the attribute.
+             */
+            description?: string | null;
+            /**
+             * Read Only
+             * @description Set the attribute as Read-Only, users won't be able to change its value. Mainly relevant for internal object.
+             * @default false
+             */
+            read_only: boolean;
+            /**
+             * Unique
+             * @description Indicate if the value of this attribute must be unique in the database for a given model.
+             * @default false
+             */
+            unique: boolean;
+            /**
+             * Optional
+             * @description Indicate if this attribute is mandatory or optional.
+             * @default false
+             */
+            optional: boolean;
+            /** @description Type of branch support for the attribute, if not defined it will be inherited from the node. */
+            branch?: components["schemas"]["BranchSupportType"] | null;
+            /**
+             * Order Weight
+             * @description Number used to order the attribute in the frontend (table and view). Lowest value will be ordered first.
+             */
+            order_weight?: number | null;
+            /**
+             * Ordered
+             * @description Whether element order is significant. When False, reordering a List or JSON-array attribute is not a merge/rebase conflict.
+             * @default true
+             */
+            ordered: boolean;
+            /**
+             * Default Value
+             * @description Default value of the attribute.
+             */
+            default_value?: unknown | null;
+            /**
+             * @description Expected state of the attribute after loading the schema
+             * @default present
+             */
+            state: components["schemas"]["SchemaState"];
+            /**
+             * @description Type of allowed override for the attribute.
+             * @default any
+             */
+            allow_override: components["schemas"]["AllowOverrideType"];
+            /**
+             * Deprecation
+             * @description Mark attribute as deprecated and provide a user-friendly message to display
+             */
+            deprecation?: string | null;
+            /**
+             * @description Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.
+             * @default default
+             */
+            display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Container
+             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             */
+            container?: string | null;
+            /**
+             * Migrate
+             * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
+             */
+            migrate?: components["schemas"]["ElementMigrateEntryWrite"][] | null;
             /** @description Extra parameters specific to this kind of attribute */
             parameters?: components["schemas"]["TextAttributeParametersWrite"] | null;
         };
@@ -4005,6 +5377,11 @@ export interface components {
              */
             duration_seconds: number;
         };
+        /**
+         * UnreadableReason
+         * @enum {string}
+         */
+        UnreadableReason: "no_key" | "unknown_key" | "unsupported_format" | "truncated" | "missing";
         /** UploadContentPayload */
         UploadContentPayload: {
             /** Content */
@@ -4093,6 +5470,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_artifact_encryption_api_artifact__artifact_id__encryption_post: {
+        parameters: {
+            query?: {
+                /** @description Name of the branch to use for the query */
+                branch?: string | null;
+                /** @description Time to use for the query, in absolute or relative format */
+                at?: string | null;
+            };
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactEncryptionCheckResponse"];
                 };
             };
             /** @description Validation Error */
@@ -4701,6 +6114,8 @@ export interface operations {
         parameters: {
             query?: {
                 namespaces?: string[] | null;
+                /** @description Describe the schema that the schema change staged on the branch would produce. */
+                staged?: boolean;
                 /** @description Name of the branch to use for the query */
                 branch?: string | null;
             };
@@ -4733,6 +6148,8 @@ export interface operations {
     get_schema_summary_api_schema_summary_get: {
         parameters: {
             query?: {
+                /** @description Describe the schema that the schema change staged on the branch would produce. */
+                staged?: boolean;
                 /** @description Name of the branch to use for the query */
                 branch?: string | null;
             };
@@ -4762,9 +6179,45 @@ export interface operations {
             };
         };
     };
+    export_schema_api_schema_export_get: {
+        parameters: {
+            query?: {
+                mode?: components["schemas"]["SchemaExportMode"];
+                namespaces?: string[] | null;
+                /** @description Name of the branch to use for the query */
+                branch?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaExportDocument"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_schema_by_kind_api_schema__schema_kind__get: {
         parameters: {
             query?: {
+                /** @description Describe the schema that the schema change staged on the branch would produce. */
+                staged?: boolean;
                 /** @description Name of the branch to use for the query */
                 branch?: string | null;
             };
@@ -4833,6 +6286,8 @@ export interface operations {
     load_schema_api_schema_load_post: {
         parameters: {
             query?: {
+                /** @description Load the schema even when a schema change is staged on the branch. */
+                force?: boolean;
                 /** @description Name of the branch to use for the query */
                 branch?: string | null;
                 /** @description Time to use for the query, in absolute or relative format */
@@ -4855,6 +6310,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SchemaUpdate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stage_schema_api_schema_stage_post: {
+        parameters: {
+            query?: {
+                /** @description Name of the branch to use for the query */
+                branch?: string | null;
+                /** @description Time to use for the query, in absolute or relative format */
+                at?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchemasLoadAPI"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaStageResponse"];
                 };
             };
             /** @description Validation Error */
@@ -5007,6 +6500,119 @@ export interface operations {
                 };
                 content: {
                     "*/*": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_stored_objects_api_storage_objects_get: {
+        parameters: {
+            query?: {
+                /** @description Return only the objects that sort after this one */
+                start_after?: string | null;
+                limit?: number;
+                /** @description Name of the branch to use for the query */
+                branch?: string | null;
+                /** @description Time to use for the query, in absolute or relative format */
+                at?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredObjectPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    encrypt_stored_object_route_api_storage_object__identifier__encrypt_post: {
+        parameters: {
+            query?: {
+                /** @description Encrypt the object even when no node records a checksum for it */
+                allow_unverified?: boolean;
+                /** @description Name of the branch to use for the query */
+                branch?: string | null;
+                /** @description Time to use for the query, in absolute or relative format */
+                at?: string | null;
+            };
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncryptObjectResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    encrypt_stored_objects_route_api_storage_objects_encrypt_post: {
+        parameters: {
+            query?: {
+                /** @description Name of the branch to use for the query */
+                branch?: string | null;
+                /** @description Time to use for the query, in absolute or relative format */
+                at?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EncryptBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncryptBatchResponse"];
                 };
             };
             /** @description Validation Error */

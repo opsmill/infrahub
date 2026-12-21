@@ -4,10 +4,10 @@ from copy import deepcopy
 from dataclasses import dataclass
 from enum import Enum
 from types import GenericAlias
-from typing import Any
+from typing import Any, NotRequired
 
 from pydantic import BaseModel, ConfigDict, Field
-from typing_extensions import NotRequired, TypedDict
+from typing_extensions import TypedDict
 
 from infrahub.core.constants import (
     DEFAULT_DESCRIPTION_LENGTH,
@@ -44,6 +44,7 @@ from infrahub.core.schema.attribute_schema import AttributeSchema
 from infrahub.core.schema.computed_attribute import ComputedAttribute
 from infrahub.core.schema.container import ContainerSchema
 from infrahub.core.schema.dropdown import DropdownChoice
+from infrahub.core.schema.migrate_entry import ElementMigrateEntry, KindMigrateEntry
 from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.types import ATTRIBUTE_KIND_LABELS
 
@@ -51,6 +52,7 @@ from infrahub.types import ATTRIBUTE_KIND_LABELS
 class ExtraField(TypedDict):
     update: UpdateSupport
     visibility: NotRequired[Visibility]
+    keep_in_export: NotRequired[bool]
 
 
 class SchemaAttribute(BaseModel):
@@ -100,6 +102,11 @@ class SchemaAttribute(BaseModel):
     @property
     def visibility(self) -> Visibility:
         return self.extra.get("visibility", Visibility.INTERNAL)
+
+    @property
+    def keep_in_export(self) -> bool:
+        # A shortened schema export without these fields fails validation, so the export keeps them unless they hold their default.
+        return self.extra.get("keep_in_export", False)
 
     @property
     def optional_in_model(self) -> bool:
@@ -191,6 +198,8 @@ class SchemaAttribute(BaseModel):
             RelationshipSchema: "list[RelationshipSchema__VARIANT__]",
             DropdownChoice: "list[DropdownChoice__VARIANT__]",
             ContainerSchema: "list[ContainerSchema__VARIANT__]",
+            KindMigrateEntry: "list[KindMigrateEntry__VARIANT__]",
+            ElementMigrateEntry: "list[ElementMigrateEntry__VARIANT__]",
             ComputedAttribute: "ComputedAttribute__VARIANT__",
         }
         internal = self.internal_kind
@@ -324,7 +333,7 @@ class SchemaNode(BaseModel):
             "attributes": [
                 attribute.to_dict()
                 for attribute in self.attributes
-                if attribute.name not in ["id", "attributes", "relationships"]
+                if attribute.name not in {"id", "attributes", "relationships"}
             ],
             "relationships": [relationship.to_dict() for relationship in self.relationships],
             "display_label": self.display_label,
@@ -562,7 +571,11 @@ node_schema = SchemaNode(
             default_factory="list",
             description="List of Generic Kind that this node is inheriting from",
             optional=True,
-            extra={"update": UpdateSupport.VALIDATE_CONSTRAINT, "visibility": Visibility.WRITE},
+            extra={
+                "update": UpdateSupport.VALIDATE_CONSTRAINT,
+                "visibility": Visibility.WRITE,
+                "keep_in_export": True,
+            },
         ),
         SchemaAttribute(
             name="generate_profile",
@@ -600,6 +613,19 @@ node_schema = SchemaNode(
             description="Expected Kind for the children nodes in a Hierarchy, default to the main generic defined if not defined.",
             optional=True,
             extra={"update": UpdateSupport.VALIDATE_CONSTRAINT, "visibility": Visibility.WRITE},
+        ),
+        SchemaAttribute(
+            name="migrate",
+            kind="List",
+            internal_kind=KindMigrateEntry,
+            description="Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them.",
+            optional=True,
+            ordered=False,
+            extra={
+                "update": UpdateSupport.ALLOWED,
+                "visibility": Visibility.WRITE,
+                "keep_in_export": True,
+            },
         ),
     ],
     relationships=[
@@ -684,7 +710,11 @@ attribute_schema = SchemaNode(
             description="Define a list of valid choices for a dropdown attribute.",
             optional=True,
             ordered=False,
-            extra={"update": UpdateSupport.VALIDATE_CONSTRAINT, "visibility": Visibility.WRITE},
+            extra={
+                "update": UpdateSupport.VALIDATE_CONSTRAINT,
+                "visibility": Visibility.WRITE,
+                "keep_in_export": True,
+            },
         ),
         SchemaAttribute(
             name="regex",
@@ -730,7 +760,11 @@ attribute_schema = SchemaNode(
             "Mainly relevant for internal object.",
             default_value=False,
             optional=True,
-            extra={"update": UpdateSupport.MIGRATION_REQUIRED, "visibility": Visibility.WRITE},
+            extra={
+                "update": UpdateSupport.MIGRATION_REQUIRED,
+                "visibility": Visibility.WRITE,
+                "keep_in_export": True,
+            },
         ),
         SchemaAttribute(
             name="unique",
@@ -738,7 +772,11 @@ attribute_schema = SchemaNode(
             description="Indicate if the value of this attribute must be unique in the database for a given model.",
             default_value=False,
             optional=True,
-            extra={"update": UpdateSupport.MIGRATION_REQUIRED, "visibility": Visibility.WRITE},
+            extra={
+                "update": UpdateSupport.MIGRATION_REQUIRED,
+                "visibility": Visibility.WRITE,
+                "keep_in_export": True,
+            },
         ),
         SchemaAttribute(
             name="optional",
@@ -863,6 +901,19 @@ attribute_schema = SchemaNode(
             default_value=None,
             extra={"update": UpdateSupport.ALLOWED, "visibility": Visibility.WRITE},
         ),
+        SchemaAttribute(
+            name="migrate",
+            kind="List",
+            internal_kind=ElementMigrateEntry,
+            description="Previous names; a schema load renames the matching stored attribute to the attribute that lists them.",
+            optional=True,
+            ordered=False,
+            extra={
+                "update": UpdateSupport.ALLOWED,
+                "visibility": Visibility.WRITE,
+                "keep_in_export": True,
+            },
+        ),
     ],
     relationships=[
         SchemaRelationship(
@@ -944,7 +995,11 @@ relationship_schema = SchemaNode(
             regex=str(NAME_REGEX),
             max_length=DEFAULT_REL_IDENTIFIER_LENGTH,
             optional=True,
-            extra={"update": UpdateSupport.NOT_SUPPORTED, "visibility": Visibility.WRITE},
+            extra={
+                "update": UpdateSupport.NOT_SUPPORTED,
+                "visibility": Visibility.WRITE,
+                "keep_in_export": True,
+            },
         ),
         SchemaAttribute(
             name="cardinality",
@@ -955,7 +1010,11 @@ relationship_schema = SchemaNode(
             enum_class="RelationshipCardinality",
             default_value=RelationshipCardinality.MANY,
             optional=True,
-            extra={"update": UpdateSupport.VALIDATE_CONSTRAINT, "visibility": Visibility.WRITE},
+            extra={
+                "update": UpdateSupport.VALIDATE_CONSTRAINT,
+                "visibility": Visibility.WRITE,
+                "keep_in_export": True,
+            },
         ),
         SchemaAttribute(
             name="min_count",
@@ -1002,7 +1061,11 @@ relationship_schema = SchemaNode(
             default_value=False,
             override_default_value=True,
             optional=True,
-            extra={"update": UpdateSupport.VALIDATE_CONSTRAINT, "visibility": Visibility.WRITE},
+            extra={
+                "update": UpdateSupport.VALIDATE_CONSTRAINT,
+                "visibility": Visibility.WRITE,
+                "keep_in_export": True,
+            },
         ),
         SchemaAttribute(
             name="branch",
@@ -1124,6 +1187,19 @@ relationship_schema = SchemaNode(
             default_value=None,
             extra={"update": UpdateSupport.ALLOWED, "visibility": Visibility.WRITE},
         ),
+        SchemaAttribute(
+            name="migrate",
+            kind="List",
+            internal_kind=ElementMigrateEntry,
+            description="Previous names; a schema load renames the matching stored relationship to the relationship that lists them.",
+            optional=True,
+            ordered=False,
+            extra={
+                "update": UpdateSupport.ALLOWED,
+                "visibility": Visibility.WRITE,
+                "keep_in_export": True,
+            },
+        ),
     ],
     relationships=[
         SchemaRelationship(
@@ -1183,6 +1259,19 @@ generic_schema = SchemaNode(
             optional=True,
             ordered=False,
             extra={"update": UpdateSupport.ALLOWED, "visibility": Visibility.WRITE},
+        ),
+        SchemaAttribute(
+            name="migrate",
+            kind="List",
+            internal_kind=KindMigrateEntry,
+            description="Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them.",
+            optional=True,
+            ordered=False,
+            extra={
+                "update": UpdateSupport.ALLOWED,
+                "visibility": Visibility.WRITE,
+                "keep_in_export": True,
+            },
         ),
     ],
     relationships=[

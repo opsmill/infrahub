@@ -117,7 +117,7 @@ class TestMergeSelectiveRegenSelection(TestInfrahubAppWithoutLocalWorkflow):
         self,
         service: InfrahubServices,
         dependency_provider: Provider,
-    ) -> AsyncGenerator[WorkflowRecorder, None]:
+    ) -> AsyncGenerator[WorkflowRecorder]:
         with override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider) as recorder:
             yield recorder
 
@@ -135,7 +135,7 @@ class TestMergeSelectiveRegenSelection(TestInfrahubAppWithoutLocalWorkflow):
         bus_simulator: BusSimulator,
         service: InfrahubServices,
         dependency_provider: Provider,
-    ) -> AsyncGenerator[InfrahubClient, None]:
+    ) -> AsyncGenerator[InfrahubClient]:
         sdk_config = Config(
             api_token=api_admin_token,
             requester=test_client.async_request,
@@ -156,7 +156,7 @@ class TestMergeSelectiveRegenSelection(TestInfrahubAppWithoutLocalWorkflow):
         workflow_recorder.reset()
 
     @pytest.fixture(autouse=True)
-    def enable_selective(self) -> Generator[None, None, None]:
+    def enable_selective(self) -> Generator[None]:
         original = config.SETTINGS.main.selective_execution_after_merge
         config.SETTINGS.main.selective_execution_after_merge = True
         yield

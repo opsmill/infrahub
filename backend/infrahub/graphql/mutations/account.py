@@ -1,11 +1,10 @@
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 from graphene import Boolean, Field, InputField, InputObjectType, Mutation, ObjectType, String
 from graphql import GraphQLResolveInfo
 from infrahub_sdk.uuidt import UUIDT
 from neo4j.exceptions import DriverError, Neo4jError
 from redis.exceptions import RedisError
-from typing_extensions import Self
 
 from infrahub import lock
 from infrahub.auth.types import AuthType
@@ -120,7 +119,7 @@ class AccountMixin:
             await obj.save(db=dbt, user_id=account.id)
 
         fields = extract_graphql_fields(info=info)
-        return cls(object=await obj.to_graphql(db=db, fields=fields.get("object", {})), ok=True)  # type: ignore[call-arg]
+        return cls(object=await obj.to_graphql(db=db, fields=fields.get("object", {})), ok=True)
 
     @classmethod
     @retry_db_transaction(name="account_token_delete")
@@ -146,7 +145,7 @@ class AccountMixin:
         async with db.start_transaction() as dbt:
             await results[0].delete(db=dbt, user_id=account.id)
 
-        return cls(ok=True)  # type: ignore[call-arg]
+        return cls(ok=True)
 
     @classmethod
     @retry_db_transaction(name="account_update_self")
@@ -177,7 +176,7 @@ class AccountMixin:
         async with db.start_transaction() as dbt:
             await account.save(db=dbt, user_id=account.id)
 
-        return cls(ok=True)  # type: ignore[call-arg]
+        return cls(ok=True)
 
 
 class InfrahubAccountTokenCreate(AccountMixin, Mutation):

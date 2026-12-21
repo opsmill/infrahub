@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Sequence
+from typing import TYPE_CHECKING
 
 from infrahub.core.account import GlobalPermission
 from infrahub.core.branch.enums import BranchStatus
@@ -9,6 +9,8 @@ from infrahub.permissions.constants import BranchRelativePermissionDecision, Per
 from infrahub.permissions.types import AssignedPermissions, get_global_permission_for_kind
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from infrahub.core.account import ObjectPermission
     from infrahub.core.branch import Branch
     from infrahub.core.schema import MainSchemaTypes
@@ -78,9 +80,9 @@ class PermissionResolver:
 
         for permission in self.permissions["object_permissions"]:
             if (
-                permission.namespace in [namespace, *self.wildcard_values]
-                and permission.name in [name, *self.wildcard_values]
-                and permission.action in [action, *self.wildcard_actions]
+                permission.namespace in {namespace, *self.wildcard_values}
+                and permission.name in {name, *self.wildcard_values}
+                and permission.action in {action, *self.wildcard_actions}
             ):
                 permission_decision = PermissionDecisionFlag(value=permission.decision)
                 specificity = self._compute_specificity(permission=permission)
@@ -121,7 +123,7 @@ class PermissionResolver:
         """Compute the branch-relative permission decision for a kind/action."""
         global_report = self.build_global_report()
 
-        if branch.status in (BranchStatus.MERGED, BranchStatus.NEED_REBASE) and action != "view":
+        if branch.status in {BranchStatus.MERGED, BranchStatus.NEED_REBASE} and action != "view":
             return BranchRelativePermissionDecision.DENY
 
         if global_report[GlobalPermissions.SUPER_ADMIN]:
@@ -138,7 +140,7 @@ class PermissionResolver:
                 )
 
         # Object permissions with branch-relative logic
-        is_default_branch = branch.name in (GLOBAL_BRANCH_NAME, self.default_branch_name)
+        is_default_branch = branch.name in {GLOBAL_BRANCH_NAME, self.default_branch_name}
         decision = self.report_object_permission(namespace=node_schema.namespace, name=node_schema.name, action=action)
 
         if (

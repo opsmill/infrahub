@@ -17,6 +17,7 @@ compatibility: Requires the project to use Towncrier for changelog management �
 - You fixed a bug or added a feature and are about to commit or open a PR.
 - You're asked to "add a changelog entry", "create a news fragment", or "run towncrier".
 - A PR checklist or CI flags a missing changelog entry.
+- A change makes the product refuse an input that released versions accept, also when the refusal is a side effect of a feature: add a `changed` fragment that names the refused input and what the user does instead.
 
 When NOT to use: the project doesn't use Towncrier; pure internal refactors with no user-facing or maintenance impact; and changes the team has explicitly decided don't warrant an entry. (The boundary for internal maintenance is below — don't add a `housekeeping` fragment by default.)
 
@@ -71,8 +72,59 @@ Exception: a nested package with its *own* Towncrier config (e.g. a submodule li
 - Write from the user's perspective.
 - Focus on what changed, not how.
 - Use past tense ("Fixed", "Added", "Removed").
-- Keep it concise — one sentence.
+- Keep it concise — one sentence, plus the credit sentence below when it applies.
 - Avoid technical jargon.
+
+## Crediting External Contributors
+
+End the fragment with a credit sentence for every external contributor who wrote part of the
+change, including when a maintainer took over their pull request and finished it in a new one.
+The release notes are where contributors get public credit for their work.
+
+Before writing the fragment, list the people who wrote part of the change:
+
+- The author of the current PR.
+- The author of any PR whose work the current one keeps, as its description states it ("Supersedes
+  #N", "takes over #N", "keeps the commit from #N"). Follow the same links from that PR in turn. A
+  PR that the description only mentions, or that merged on its own, is not one of them.
+- The authors of the commits of these PRs, and the people in their `Co-authored-by` trailers.
+  `gh api repos/<owner>/<repo>/pulls/<PR>/commits --paginate` returns each commit with its author
+  login (`null` when the email has no GitHub account), its message and its parents. It stops at 250
+  commits: when `gh api repos/<owner>/<repo>/pulls/<PR> --jq .commits` reports more, fetch the PR
+  with `git fetch origin pull/<PR>/head`, list its commits with `git log <base>..FETCH_HEAD`, and
+  read each author's login with `gh api repos/<owner>/<repo>/commits/<sha> --jq .author.login`.
+
+Leave out:
+
+- Bots: a login ending in `[bot]`, or shown as `app/<name>` by `gh pr view`.
+- AI assistants: a `Co-authored-by` trailer with a `noreply@anthropic.com` address.
+- Authors of merge commits, which bring in the base branch rather than part of the change.
+- A commit author with no GitHub account, unless the PR description names that person.
+
+Then check each remaining login against the organization that owns the repository:
+
+```bash
+gh api -i orgs/<org>/members/<login> 2>/dev/null | head -1
+```
+
+`204` means a member and `404` means external. Any other status, or no output, is an API error
+such as expired credentials or a rate limit: stop and ask instead of counting the login as external.
+
+Run the check on your own login first. When it does not report `204`, your token cannot see the
+private members of the organization and every login reports `404`: ask who is external instead.
+Do not use the `author_association` of a pull request: GitHub reports `CONTRIBUTOR` for an
+organization member whose membership is private, depending on who asks.
+
+Credit the contributor's own PR, not the takeover PR, so the link points to their work:
+
+```text
+✅ Fixed CSV previews splitting a quoted cell that contains a line break into several rows. Contributed by @<login> in [#<N>](https://github.com/<owner>/<repo>/pull/<N>).
+✅ Added ... Contributed by @<login-1> in [#<N1>](https://github.com/<owner>/<repo>/pull/<N1>) and @<login-2> in [#<N2>](https://github.com/<owner>/<repo>/pull/<N2>).
+❌ Fixed CSV previews splitting a quoted cell that contains a line break into several rows.   (PR that supersedes an external PR, no credit)
+```
+
+When the PR description or the commits leave it unclear whether an external contributor wrote part
+of the change, ask instead of leaving the credit out.
 
 ## Examples
 
@@ -106,7 +158,15 @@ uv run towncrier create -c "Migrated the frontend build to pnpm workspaces" +pnp
   objects" promises a speedup for every such update; if the fix engages only when the update omits the
   relationship fields, say so. The same goes for guarantees ("never serves", "also deletes"): qualify
   or drop any claim the code does not enforce.
-- **Wrong tense or multiple sentences.** One past-tense sentence.
+- **Guessing how long the old behavior existed.** Before describing the old behavior, find the
+  release where it started. When an earlier release behaved correctly, the change repairs a
+  regression: use `fixed` and name the release that introduced it, not `changed`.
+- **Calling a populated instance a "node".** A fragment follows *Infrahub Terminology* in `docs/AGENTS.md`.
+- **Wrong tense or multiple sentences.** One past-tense sentence, plus the contributor credit when
+  one applies.
+- **Dropping the credit of a taken-over contribution.** A PR that finishes an external
+  contributor's PR still credits that contributor; see
+  [Crediting External Contributors](#crediting-external-contributors).
 - **Duplicating an existing fragment.** On a feature branch spanning multiple PRs, list the fragments directory first — numbered (`NNNN.type.md`) and `+`-prefixed fragments all render into the changelog. If a fragment already describes the same user-visible change, extend or reconcile it instead of adding an overlapping one.
 
 ## See Also

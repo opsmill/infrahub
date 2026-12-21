@@ -2,6 +2,8 @@
 title: Upgrade
 ---
 
+import SnippetTaskHistoryWarning from '../../../snippets/upgrade-task-history-warning.mdx';
+
 # Upgrade
 
 Upgrading Infrahub involves pulling the latest container images, running database and schema migrations, and restarting services. The specific steps vary by edition (Community vs Enterprise) and deployment method (Docker Compose vs Helm).
@@ -14,27 +16,30 @@ Upgrading Infrahub involves pulling the latest container images, running databas
 
 **Release notes**: Review the [release notes](../../../release-notes/infrahub/) for any version-specific upgrade instructions. In Infrahub 1.2 and later, the upgrade process was streamlined with a unified upgrade command. For earlier versions, refer to the release notes for specific instructions.
 
+<SnippetTaskHistoryWarning />
+
 ## What the upgrade does
 
-`infrahub upgrade` runs as a structured six-step pipeline against the database the configured Infrahub instance points at:
+`infrahub upgrade` runs as a structured seven-step pipeline against the database the configured Infrahub instance points at:
 
 | Step  | What runs |
 |-------|-----------|
-| 1/6   | Database migrations (same code path as `infrahub db migrate`) |
-| 2/6   | Internal schema initialization |
-| 3/6   | Core schema update |
-| 4/6   | Internal objects — menu and permissions |
-| 5/6   | Task manager — workflow blocks, worker pools, deployments |
-| 6/6   | Branch rebase: marks open branches on an older graph version as `NEED_UPGRADE_REBASE`, and rebases them when `--rebase-branches` is set |
+| 1/7   | Database migrations (same code path as `infrahub db migrate`) |
+| 2/7   | Internal schema initialization |
+| 3/7   | Core schema update |
+| 4/7   | Internal objects — menu and permissions |
+| 5/7   | Configure the task manager. On PostgreSQL, report the size of the task history and the number of expired runs. |
+| 6/7   | Branch rebase: marks open branches on an older graph version as `NEED_UPGRADE_REBASE`, and rebases them when `--rebase-branches` is set |
+| 7/7   | [Clean up task history](../../../release-notes/deprecation-guides/task-history-retention.mdx) if the task manager reports at least 100,000 expired runs and cleanup is enabled. |
 
-The command logs a header for each step, per-migration timing inside Step 1/6, and a final `Upgrade complete SUCCESS` line. Use `--check` to see what the upgrade would do without writing anything.
+The command logs a header for each step, per-migration timing inside Step 1/7, and a final `Upgrade complete SUCCESS` line. Use `--check` to see what the upgrade would do without writing anything. `--check` does not report on the task history.
 
 ### What you will see during an upgrade
 
-Each step prints a header, and migrations inside Step 1/6 print per-migration progress. Long, data-rewriting migrations — recomputing HFID and display-label values, normalizing MAC addresses, unifying IP pool resource identifiers — also print their own progress messages so you can confirm which data they are touching. Example excerpt:
+Each step prints a header, and migrations inside Step 1/7 print per-migration progress. Long, data-rewriting migrations — recomputing HFID and display-label values, normalizing MAC addresses, unifying IP pool resource identifiers — also print their own progress messages so you can confirm which data they are touching. Example excerpt:
 
 ```console
-Step 1/6: Database migrations
+Step 1/7: Database migrations
 Database version: 67
 Target version:   73
 Pending: 6 migrations
@@ -60,39 +65,63 @@ Normalized 14 HFID value(s) to all-string format
   Applying 073_unify_ip_pool_resource_identifier... OK (0.04s)
 Applied 6 migrations successfully in 1.44s
 
-Step 2/6: Internal schema
+Step 2/7: Internal schema
 Internal schema initialized
 
-Step 3/6: Core schema
+Step 3/7: Core schema
+Core Schema has diff, will need to be updated
 Core Schema updated successfully
 
-Step 4/6: Internal objects
+Step 4/7: Internal objects
 Menu has been updated
 Permissions up to date, nothing to update
 
-Step 5/6: Task manager
+Step 5/7: Task manager
 Task manager configured
+Task history takes 6.3 MB, with no runs older than the retention.
 
-Step 6/6: Branch rebase
+Step 6/7: Branch rebase
 Found 2 branches that need to be rebased
 Rebased branch 'clean-branch' (ID: ...) SUCCESS
 Rebased branch 'conflict-branch' (ID: ...) SUCCESS
 
+Step 7/7: Task history cleanup
+Task history cleanup skipped, because fewer than 100,000 runs are older than the retention, which the task manager's hourly cleanup deletes. To get the disk space of old task history back, run: infrahub tasks flush flow-runs --rewrite
+
 Upgrade complete SUCCESS
 ```
 
-Lines such as `Cleaning up …`, `Recomputing HFID/display_label …`, `Normalized N HFID value(s) …`, and `Rewrote … → …` are migration progress messages, not errors. They tell you which data the current migration is about to touch and are expected output.
+Lines such as `Cleaning up …`, `Recomputing HFID/display_label …`, `Normalized N HFID value(s) …`, and `Rewrote … → …` are migration progress messages, not errors. They tell you which data the current migration is about to touch and are expected output. In step 7, `Deleting the runs that ended on …` lines are progress messages of the task history cleanup.
+
+When a database migration fails, the command prints `Applying <migration>... FAILED` with the errors of that migration, then `Upgrade cancelled due to migration failure. FAILED`, and stops before Step 2/7. Without `--verbose`, it also prints the command that runs the failed migration again with the internal logs: `infrahub db migrate --migration-number <number> --verbose`. The migrations applied before the failed one stay applied, so the next `infrahub upgrade` starts with the failed migration. When the pending migrations fail a check before any of them runs, the command prints the errors of that check instead of a failed migration.
+
+When the core schema update cannot be applied, Step 3/7 prints `Unable to update the schema` and stops before it changes the core schema:
+
+- when the update cannot be built from the core schema files, the line is followed by the traceback, and `infrahub upgrade --check` prints the same error;
+- when the new core schema fails validation, the line ends with `due to failed validations` and is followed by the errors, and `infrahub upgrade --check` prints the same errors;
+- when existing data fails a constraint of the new core schema, the line ends with `due to failed validations` and is followed by the constraint violations. `infrahub upgrade --check` does not check the data, so it does not report these.
+
+When applying the update fails, for example in a data migration, Step 3/7 prints `Schema update failed` with the error, and the update is rolled back.
+
+`infrahub upgrade` exits with code 1 in these cases, so a script or job that runs the command detects the failure:
+
+- the database prerequisite check before Step 1/7 fails;
+- a database migration fails in Step 1/7;
+- the core schema update fails in Step 3/7;
+- any other error stops the command, including a rebase error other than the failures described below.
+
+With `--rebase-branches`, when the rebase of a branch fails a validation or a migration in Step 6/7, the command prints `Rebased branch '<name>' (ID: ...) FAILED`, continues with the next branch, prints `Upgrade complete SUCCESS` and exits with code 0.
 
 ### What `--verbose` does
 
-`--verbose` does **not** control per-migration progress (that is always shown). It only lifts the suppression on the `infrahub` and `prefect` Python loggers so their schema-loader warnings, validator-determiner messages, and workflow-client logs become visible during Step 1/6 and Step 6/6. Use it when a migration is failing and you want the full internal log trail; in normal operation you do not need it.
+`--verbose` does **not** control per-migration progress (that is always shown). It only lifts the suppression on the `infrahub` and `prefect` Python loggers so their schema-loader warnings, validator-determiner messages, and workflow-client logs become visible during Step 1/7 and Step 6/7. Use it when a migration is failing and you want the full internal log trail; in normal operation you do not need it.
 
 ## Database migration commands
 
 :::note
 You do not need any of the `infrahub db` commands for day-to-day upgrades — `infrahub upgrade` takes care of everything. However, `infrahub db showmigrations` is a useful verification step after an upgrade, while the remaining commands are intended for advanced debugging: previewing what would run, or applying the migration step in isolation when investigating a failure.
 :::
-`infrahub db migrate` runs the same code path as **Step 1/6 of `infrahub upgrade`**, with identical formatting. Use it only when you specifically want the migration step in isolation — for example, to reproduce a migration failure outside the full upgrade pipeline.
+`infrahub db migrate` runs the same code path as **Step 1/7 of `infrahub upgrade`**, with identical formatting. Use it only when you specifically want the migration step in isolation — for example, to reproduce a migration failure outside the full upgrade pipeline. Like `infrahub upgrade`, it exits with code 1 when a migration fails.
 
 ### Listing migrations
 
@@ -124,7 +153,7 @@ The third column of `showmigrations` reports the migration's class. The four typ
 - **ArbitraryMigration**: runs arbitrary Python logic. May print its own progress messages while it works.
 - **MigrationRequiringRebase**: Infrahub applies it to an open branch only after you rebase that branch. Rebasing runs the pending migrations on it; see `infrahub upgrade --rebase-branches`.
 
-After any upgrade that changes the graph version, Infrahub marks every open branch on the older graph version as `NEED_UPGRADE_REBASE`, whatever types of migration ran. You can keep writing to such a branch, but you cannot merge it until you rebase it. For what each branch status blocks, see [Branch statuses](../../../branches/overview.mdx#branch-statuses).
+After any upgrade that changes the graph version, Infrahub marks every open branch on the older graph version as `NEED_UPGRADE_REBASE`, whatever types of migration ran. You can keep writing to such a branch, but you cannot merge it until you rebase it. For what each branch status blocks, see [Branch statuses](../../../branches/overview.mdx#branch-statuses). For a branch created on a version of Infrahub that did not store schema changes, that rebase also builds the schema changes of the branch from its schema, which a later merge applies; see [How rebase works](../../../branches/rebase.mdx#how-rebase-works).
 
 ### Inspecting a single migration
 

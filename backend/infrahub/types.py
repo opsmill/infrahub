@@ -371,14 +371,14 @@ ATTRIBUTE_PYTHON_TYPES: dict[str, type] = {
     "Number": float,  # Numbers can be floats for general use
     "NumberPool": float,  # Numbers can be floats for general use
     "Bandwidth": float,  # Bandwidth in some units, represented as a float
-    "IPHost": IPvAnyAddress,  # type: ignore[dict-item]
+    "IPHost": IPvAnyAddress,
     "IPNetwork": str,
-    "IPAddress": IPvAnyAddress,  # type: ignore[dict-item]
+    "IPAddress": IPvAnyAddress,
     "Boolean": bool,
     "Checkbox": bool,  # Checkboxes represent boolean values
-    "List": list[Any],  # Lists can contain any type of items
+    "List": list[typing.Any],  # Lists can contain any type of items
     "JSON": Json,  # Pydantic's Json type handles arbitrary JSON objects
-    "Any": Any,  # Any type allowed
+    "Any": typing.Any,  # Any type allowed
 }
 
 ATTRIBUTE_KIND_LABELS = list(ATTRIBUTE_TYPES.keys())

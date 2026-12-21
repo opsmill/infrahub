@@ -70,7 +70,7 @@ class SingleRelationshipResolver:
         self, relationship: Relationship, metadata_fields: dict[str, Any]
     ) -> dict[str, Any]:
         data: dict[str, Any] = {}
-        for meta_field in metadata_fields.keys():
+        for meta_field in metadata_fields:
             if meta_field == "created_at":
                 created_at = relationship._get_created_at()
                 data["created_at"] = created_at.to_datetime() if created_at else None
@@ -97,7 +97,7 @@ class SingleRelationshipResolver:
         node_schema: NodeSchema = (
             info.parent_type.of_type.graphene_type._meta.schema
             if isinstance(info.parent_type, GraphQLNonNull)
-            else info.parent_type.graphene_type._meta.schema  # type: ignore[attr-defined]
+            else info.parent_type.graphene_type._meta.schema
         )
 
         graphql_context: GraphqlContext = info.context

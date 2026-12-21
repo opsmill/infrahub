@@ -7,7 +7,6 @@ import import_deployTf from '!!raw-loader!../../../../../development/deploy.tf';
 import import_infrahubValuesYaml from '!!raw-loader!../../../../../development/k8s/infrahub-values.yaml';
 import import_minioValuesYaml from '!!raw-loader!../../../../../development/k8s/minio-values.yaml';
 import import_neo4jValuesYaml from '!!raw-loader!../../../../../development/k8s/neo4j-values.yaml';
-import import_rabbitmqValuesYaml from '!!raw-loader!../../../../../development/k8s/rabbitmq-values.yaml';
 import import_redisValuesYaml from '!!raw-loader!../../../../../development/k8s/redis-values.yaml';
 import import_serviceValuesYaml from '!!raw-loader!../../../../../development/k8s/service-values.yaml';
 import import_taskmanagerdbYaml from '!!raw-loader!../../../../../development/k8s/taskmanagerdb.yaml';
@@ -21,8 +20,7 @@ This guide covers how to deploy Infrahub in a high availability configuration th
 A highly available Infrahub deployment runs redundant instances of every stateful and stateless component, so the system continues to operate even if individual components or availability zones fail:
 
 - **Neo4j cluster** — 3+ nodes for graph database redundancy with automatic failover
-- **Redis Sentinel** — automatic detection of master failures and promotion of replicas
-- **RabbitMQ cluster** — message bus redundancy with quorum queues replicated across the cluster nodes
+- **Redis Sentinel** — automatic detection of master failures and promotion of replicas, for the cache and the message bus
 - **PostgreSQL replication** — task manager database with primary-replica setup
 - **Multiple API and worker instances** — stateless services distributed across availability zones
 - **Redundant load balancers** — fronting the API layer for traffic distribution
@@ -48,6 +46,13 @@ The examples connect Infrahub and Prefect directly to the Redis Sentinel nodes, 
 - Infrahub 1.11.10 or later. Earlier versions do not have the `INFRAHUB_CACHE_URL` setting, so they ignore it and connect to `INFRAHUB_CACHE_ADDRESS`, which defaults to `localhost`. Their task manager image also includes a version of Docket, the component that coordinates Prefect's background services, that does not accept `redis+sentinel://` URLs. The task manager runs the Infrahub image, so the examples set the task manager image tag, `prefectTag`, to the same version as `infrahubTag`.
 - Infrahub Enterprise chart 4.22.0 or later. Earlier charts include a `prefect-server` chart that rejects the `backgroundServices.messaging.redis.url` value, so the installation fails. Chart 4.22.0 is also the first release in which the task manager takes its startup lock in Redis through that messaging URL.
 - Redis 6.0 or later, for the Redis nodes and for Sentinel. Infrahub opens each connection with the `HELLO` command, which Redis 5.0 and earlier reject.
+- Infrahub 1.13.0 or later, and Redis 7.2 or later. The examples run the message bus on the Redis Sentinel deployment with the Redis message bus driver, which Infrahub 1.12 and earlier do not have. The examples install Infrahub 1.13.0 and `bitnamilegacy/redis` 8.2.1.
+
+:::
+
+:::note Neo4j version
+
+The examples install Neo4j chart `2026.5.0`, which runs Neo4j `2026.05.0`. When the release notes of your Infrahub version name a newer Neo4j version, install the chart of that version instead. To upgrade an existing cluster, see [Upgrading the Neo4j cluster](#upgrading-the-neo4j-cluster).
 
 :::
 
@@ -77,6 +82,13 @@ The examples connect Infrahub and Prefect directly to the Redis Sentinel nodes, 
   INFRAHUB_CACHE_URL: redis+sentinel://cache-redis:26379/mymaster
   ```
 
+  The message bus runs on the same Sentinel deployment. `infrahub-values.yaml` selects the Redis message bus driver and gives it the same URL, so the message bus also follows failover. Its keys start with `infrahub:`, the value of `INFRAHUB_BROKER_NAMESPACE`, so it shares database 0 with the cache:
+
+  ```yaml
+  INFRAHUB_BROKER_DRIVER: redis
+  INFRAHUB_BROKER_URL: redis+sentinel://cache-redis:26379/mymaster
+  ```
+
   The URL lists the Sentinel service (port `26379`) and the master group name (`mymaster`). To list several Sentinel endpoints explicitly, separate them with commas: `redis+sentinel://sentinel-a:26379,sentinel-b:26379,sentinel-c:26379/mymaster`. When Redis requires a password, see [Connecting to a Redis Sentinel that requires a password](#connecting-to-a-redis-sentinel-that-requires-a-password).
 
   :::note
@@ -90,12 +102,6 @@ The examples connect Infrahub and Prefect directly to the Redis Sentinel nodes, 
   See [Prefect messaging over TLS](#prefect-messaging-over-tls) below for the TLS options.
 
   :::
-
-  <CodeBlock language="yaml" title="rabbitmq-values.yaml">{import_rabbitmqValuesYaml}</CodeBlock>
-
-  ```bash
-  helm install messagequeue oci://registry-1.docker.io/bitnamicharts/rabbitmq --version 14.4.1 --namespace infrahub --create-namespace --values rabbitmq-values.yaml
-  ```
 
   <CodeBlock language="yaml" title="neo4j-values.yaml">{import_neo4jValuesYaml}</CodeBlock>
 
@@ -159,7 +165,109 @@ INFRAHUB_DB_ADDRESS=neo4j-core-1,neo4j-core-2,neo4j-core-3
 
 In both cases the driver tries the members in turn until one answers, so the initial connection succeeds even when some members are down.
 
+### Run the reads of a priority on the cluster leader
+
+Infrahub classifies each API request and each workflow run as high, medium, or low priority. The web interface sends most of its requests at high priority, and workflows such as Generators and artifact generation run at medium priority by default. API requests that send no priority are medium.
+
+On a Neo4j cluster, Infrahub can run the reads of chosen priorities on the writer of the database, which is the cluster leader, and the reads of the other priorities on followers. For example, high-priority reads can run on the leader, which has every committed write, while background reads stay on the followers.
+
+This applies only to the database sessions that Infrahub opens as read-only, which include the queries of the GraphQL API. GraphQL queries that a workflow sends through the Python SDK carry the priority of the workflow. A workflow that an event started can send them with the priority of the change that caused the event instead. Writes, authentication, and the other steps that Infrahub runs in a write session always run on the leader, whatever their priority. The leader therefore also runs every write, so a large import slows down the reads that run on it.
+
+While the cluster has no leader, for example during a leader election, the reads of the listed priorities run on the followers instead, like the reads of the other priorities. Writes, and the other steps that Infrahub runs in a write session, such as checking an API token, fail until a new leader is elected, whether or not this setting is used.
+
+API backpressure, which is on by default (`INFRAHUB_API_BACKPRESSURE_ENABLED`), does not reject the requests of the listed priorities because of database stress, which Infrahub measures from how much slower a reference query runs than at its best. Infrahub still rejects them with HTTP 429 when they wait too long for a free slot on the API server, or when too many of them are waiting. A load on the leader, such as a large import, slows them down without database stress rejecting them.
+
+1. List the priorities whose reads run on the leader, and restart the API servers and task workers:
+
+   ```bash
+   INFRAHUB_DB_PROTOCOL=neo4j
+   INFRAHUB_DB_WRITER_READ_PRIORITIES=high
+   ```
+
+   The reads of the other priorities run on the servers that Neo4j lists as readers. By default, Neo4j lists the leader as a reader only when no other server is available (`dbms.routing.reads_on_writers_enabled=false`).
+
+2. Optional: to run the reads of the other priorities only on some of the followers, tag those servers in their `neo4j.conf` file. To change the tags of a running server, use the `ALTER SERVER` command.
+
+   ```ini
+   initial.server.tags=batch
+   ```
+
+   Then define a load balancing policy in the `neo4j.conf` file of every primary server, with the same definition on all servers:
+
+   ```ini
+   dbms.routing.load_balancing.config.server_policies.infrahub_batch=tags(batch)->roles(follower);halt();
+   ```
+
+   Neo4j applies the rules of a policy in order and uses the first rule that returns at least one server. `halt()` stops the evaluation, so reads fail instead of using other servers when no `batch` follower is available. The `roles()` filter requires Neo4j 2025.12 or later. See [Load balancing policies](https://neo4j.com/docs/operations-manual/current/clustering/clustering-advanced/multi-data-center-routing/) in the Neo4j documentation for the full syntax.
+
+   Select the policy in the Infrahub configuration, and restart the API servers and task workers:
+
+   ```bash
+   INFRAHUB_DB_POLICY=infrahub_batch
+   ```
+
+   To check which servers the policy selects, run the following procedure on a cluster server. The second argument is the name of the Infrahub database, set by `INFRAHUB_DB_DATABASE` and `neo4j` by default. The `READ` entry of the result lists the servers that the policy allows for reads:
+
+   ```cypher
+   CALL dbms.routing.getRoutingTable({policy: 'infrahub_batch'}, 'neo4j')
+   ```
+
+3. Optional: to keep the leader on chosen servers, tag them, for example `interactive`, and set `db.cluster.raft.leader_transfer.priority_tag=interactive` on the cluster servers. This setting turns off the automatic leadership balancing of Neo4j.
+
+A follower can return a read before it applies a write that the leader committed a moment earlier, so a read that runs on a follower can miss a change made just before.
+
+## Upgrading the Neo4j cluster
+
+Upgrade the Neo4j members one at a time, and upgrade the writer last. While one member restarts, the other two members keep the database available. When the writer restarts, the other members elect a new writer, and requests that are running at that moment can fail. Infrahub connects to the new writer when it uses the `neo4j` protocol, as described in [Connecting Infrahub to a Neo4j cluster](#connecting-infrahub-to-a-neo4j-cluster). When a new Infrahub release requires a newer Neo4j version, upgrade Neo4j first, then Infrahub.
+
+The Neo4j chart version is the Neo4j version without the leading zero of the month: chart `2026.5.0` runs Neo4j `2026.05.0`. The commands below use the release names of the Helm example above. Replace `<password>` with the password of the `neo4j` user and `<new-chart-version>` with the chart version to upgrade to.
+
+Before you start:
+
+- Back up the database. [Cluster backup and restore](../../maintain-upgrade/database-backup/cluster-backup-and-restore.mdx) describes the `neo4j-admin` commands with Docker Compose. On Kubernetes, run the same commands in a shell inside a member pod, for example `kubectl exec -it database-1-0 --namespace infrahub -- bash`.
+- Do not run Cypher administration commands, such as `CREATE USER` or `CREATE DATABASE`, until all members run the new version. Neo4j states this requirement in [Database administration](https://neo4j.com/docs/operations-manual/current/database-administration/) in its Operations Manual.
+
+1. Find the member that is the writer of the `neo4j` database:
+
+   ```bash
+   kubectl exec database-0-0 --namespace infrahub -- cypher-shell -u neo4j -p <password> -d system \
+     "SHOW DATABASE neo4j YIELD address, role, currentStatus, writer"
+   ```
+
+   The `address` of each row starts with the release name of the member. The writer is the member whose `writer` column is `TRUE`.
+
+2. Choose a member that you have not upgraded yet and that is not the writer. When the writer is the only member left, choose the writer. Upgrade the member with the same values file as the installation, and wait until its pod is ready. Replace `<member>` with the release name of the member, for example `database-1`:
+
+   ```bash
+   helm upgrade <member> neo4j/neo4j --version <new-chart-version> --namespace infrahub --values neo4j-values.yaml
+   kubectl rollout status statefulset/<member> --namespace infrahub
+   ```
+
+3. Run the command from step 1 again. Continue only when the 3 members show `currentStatus` as `online` and one member is the writer.
+
+4. Repeat steps 2 and 3 until you have upgraded the 3 members. The writer can change when a member restarts, so in step 2, use the writer that the last run of step 3 shows.
+
+5. Check that every member runs the new Neo4j version. The `bolt://localhost:7687` address makes each command answer for the member that it runs in:
+
+   ```bash
+   for member in database-0 database-1 database-2; do
+     kubectl exec $member-0 --namespace infrahub -- cypher-shell -a bolt://localhost:7687 --access-mode read \
+       -u neo4j -p <password> -d neo4j \
+       "CALL dbms.components() YIELD name, versions WHERE name = 'Neo4j Kernel' RETURN versions[0] AS version"
+   done
+   ```
+
+6. Upgrade the headless service to the same chart version:
+
+   ```bash
+   helm upgrade database-service neo4j/neo4j-headless-service --version <new-chart-version> --namespace infrahub --values service-values.yaml
+   ```
+
+If you installed the cluster with the Terraform example, set `version` of the `helm_release.database_ha` and `helm_release.database_ha_service` resources in `deploy.tf` to the new chart version after the upgrade. Otherwise the next `terraform apply` changes the releases back to the old chart version.
+
 ## Connecting Infrahub to a RabbitMQ cluster
+
+The examples above run the message bus on Redis Sentinel. This section applies to a deployment that keeps the RabbitMQ message bus, which is deprecated and will be removed in a later version. Such a deployment sets `INFRAHUB_BROKER_DRIVER=rabbitmq`, `INFRAHUB_BROKER_ADDRESS`, `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD`, because Infrahub defaults to the Redis driver and to an empty broker username and password. To move it to the Redis Sentinel deployment, see [Move a high-availability deployment](../../maintain-upgrade/upgrade/message-bus-redis.mdx#move-a-high-availability-deployment).
 
 RabbitMQ 4.0 removed classic queue mirroring. A classic queue is stored on one node of the cluster: when that node stops, the queue is unavailable, and Infrahub cannot send or receive the messages that use it until the node is back. A quorum queue stores a copy of its messages on several nodes, and RabbitMQ elects a new leader for the queue when the node of the current leader stops.
 
@@ -200,7 +308,7 @@ To switch back to classic queues, follow the same steps with `INFRAHUB_BROKER_QU
 
 ## Connecting to a Redis Sentinel that requires a password
 
-When Redis requires a password, put the credentials in the connection URLs. Once `INFRAHUB_CACHE_URL` is set, Infrahub reads the username and password from the URL and ignores `INFRAHUB_CACHE_USERNAME` and `INFRAHUB_CACHE_PASSWORD`.
+When Redis requires a password, put the credentials in the connection URLs. Once `INFRAHUB_CACHE_URL` is set, Infrahub reads the username and password from the URL and ignores `INFRAHUB_CACHE_USERNAME` and `INFRAHUB_CACHE_PASSWORD`. In the same way, `INFRAHUB_BROKER_URL` replaces `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD` for the message bus.
 
 The following steps add authentication to the Helm example above. In `redis-values.yaml`, replace `auth.enabled: false` with the following settings, so that the Redis nodes and Sentinel both require the password stored in the `cache-redis-password` Secret:
 
@@ -226,13 +334,14 @@ Each connection URL then contains the password twice:
 
 Percent-encode the password in both places. Characters such as `/`, `?`, `#`, `@`, `:` and `%` have a meaning in URLs, and passwords generated in Base64 often contain `/`. When a `/`, `?` or `#` that is not percent-encoded moves part of the credentials after the host, Infrahub stops at startup with an error that does not show the password. A `%` that is not percent-encoded is not detected: it can change the password that Infrahub sends, and Redis then rejects it.
 
-Keep the URLs in Kubernetes Secrets, so that the password is not written in the values file. The following commands read the password from the Secret, percent-encode it, and store the Infrahub cache URL in the `infrahub-cache` Secret, and the Prefect messaging and Docket URLs in the `prefect-redis` Secret:
+Keep the URLs in Kubernetes Secrets, so that the password is not written in the values file. The following commands read the password from the Secret, percent-encode it, and store the Infrahub cache and message bus URLs in the `infrahub-cache` Secret, and the Prefect messaging and Docket URLs in the `prefect-redis` Secret:
 
 ```bash
 PASSWORD=$(kubectl get secret cache-redis-password --namespace infrahub -o jsonpath='{.data.redis-password}' | base64 -d)
 ENCODED=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$PASSWORD")
 kubectl create secret generic infrahub-cache --namespace infrahub \
-  --from-literal=INFRAHUB_CACHE_URL="redis+sentinel://:${ENCODED}@cache-redis:26379/mymaster?sentinel_password=${ENCODED}"
+  --from-literal=INFRAHUB_CACHE_URL="redis+sentinel://:${ENCODED}@cache-redis:26379/mymaster?sentinel_password=${ENCODED}" \
+  --from-literal=INFRAHUB_BROKER_URL="redis+sentinel://:${ENCODED}@cache-redis:26379/mymaster?sentinel_password=${ENCODED}"
 kubectl create secret generic prefect-redis --namespace infrahub \
   --from-literal=messaging-url="redis+sentinel://:${ENCODED}@cache-redis:26379/mymaster/1?sentinel_password=${ENCODED}" \
   --from-literal=docket-url="redis+sentinel://:${ENCODED}@cache-redis:26379/mymaster/2?sentinel_password=${ENCODED}"
@@ -240,7 +349,7 @@ kubectl create secret generic prefect-redis --namespace infrahub \
 
 Then change `infrahub-values.yaml` as follows:
 
-- Remove `INFRAHUB_CACHE_URL` from the `env` settings of `infrahubServer` and `infrahubTaskWorker`, and load it from the `infrahub-cache` Secret instead.
+- Remove `INFRAHUB_CACHE_URL` and `INFRAHUB_BROKER_URL` from the `env` settings of `infrahubServer` and `infrahubTaskWorker`, and load them from the `infrahub-cache` Secret instead. Keep `INFRAHUB_BROKER_DRIVER: redis`.
 - Replace the messaging and Docket `url` values with references to the `prefect-redis` Secret. Set the Docket `url` to an empty value, because the sizing preset sets it to an example host, which the chart refuses.
 
 ```yaml
@@ -269,7 +378,7 @@ The task manager takes its startup lock through the messaging URL, so it authent
 
 ## Connecting to Redis over TLS
 
-The cache connection URL turns on TLS through its scheme: `rediss://` for a single node and `rediss+sentinel://` for a Sentinel topology. The standard redis-py query parameters then set how the connection verifies the server.
+The cache connection URL turns on TLS through its scheme: `rediss://` for a single node and `rediss+sentinel://` for a Sentinel topology. The standard redis-py query parameters then set how the connection verifies the server. The message bus URL, `INFRAHUB_BROKER_URL`, accepts the same schemes and query parameters, so give it the same value as `INFRAHUB_CACHE_URL` in the examples below.
 
 | Query parameter | Description |
 |-----------------|-------------|
@@ -281,7 +390,7 @@ The cache connection URL turns on TLS through its scheme: `rediss://` for a sing
 | `sentinel_username` | Username to authenticate to the Sentinel daemons, independent of the data-node credentials. |
 | `sentinel_password` | Password to authenticate to the Sentinel daemons, independent of the data-node credentials. |
 
-Any other query parameter is passed through to the Redis client as a standard connection option (for example `max_connections`, `socket_timeout`, `health_check_interval`). Infrahub checks the URL when it loads its configuration, so a misspelled parameter stops startup with an error instead of failing the first cache command. Infrahub checks a connection that has been idle for more than 20 seconds before a command uses it, so one whose server has become unreachable is re-established instead of failing the command; set `health_check_interval` on the URL to change that interval. A master that Sentinel demoted while it stayed reachable still answers that check, so the next write is what discovers the change: Redis replies `READONLY`, the client drops the connection, and the retry lands on the promoted master.
+Any other query parameter is passed through to the Redis client as a standard connection option (for example `max_connections`, `socket_timeout`, `health_check_interval`). Infrahub checks the URL when it loads its configuration, so a misspelled parameter stops startup with an error instead of failing the first cache command. Each connection pool that an Infrahub process opens for the cache and the locks holds up to the number of connections set by `INFRAHUB_CACHE_MAX_CONNECTIONS` (1000 by default), and so does each of its pools to the Sentinel daemons; a `max_connections` parameter on the URL takes precedence. Infrahub checks a connection that has been idle for more than 20 seconds before a command uses it, so one whose server has become unreachable is re-established instead of failing the command; set `health_check_interval` on the URL to change that interval. A master that Sentinel demoted while it stayed reachable still answers that check, so the next write is what discovers the change: Redis replies `READONLY`, the client drops the connection, and the retry lands on the promoted master.
 
 On a `rediss+sentinel://` URL the `ssl_*` parameters are shared with the Sentinel daemon connections, so a single setting covers both the data nodes and the daemons. Verify against a private certificate authority by supplying a CA bundle:
 

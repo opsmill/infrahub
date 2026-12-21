@@ -45,11 +45,11 @@ x-infrahub-config: &infrahub_config
   INFRAHUB_API_CORS_ALLOW_METHODS:
   INFRAHUB_API_CORS_ALLOW_ORIGINS:
   INFRAHUB_BROKER_ADDRESS: ${INFRAHUB_BROKER_ADDRESS:-localhost}
-  INFRAHUB_BROKER_DRIVER: ${INFRAHUB_BROKER_DRIVER:-rabbitmq}
+  INFRAHUB_BROKER_DRIVER: ${INFRAHUB_BROKER_DRIVER:-redis}
   INFRAHUB_BROKER_MAXIMUM_CONCURRENT_MESSAGES: ${INFRAHUB_BROKER_MAXIMUM_CONCURRENT_MESSAGES:-2}
   INFRAHUB_BROKER_MAXIMUM_MESSAGE_RETRIES: ${INFRAHUB_BROKER_MAXIMUM_MESSAGE_RETRIES:-10}
   INFRAHUB_BROKER_NAMESPACE: ${INFRAHUB_BROKER_NAMESPACE:-infrahub}
-  INFRAHUB_BROKER_PASSWORD: &broker_password ${INFRAHUB_BROKER_PASSWORD:-infrahub}
+  INFRAHUB_BROKER_PASSWORD: &broker_password ${INFRAHUB_BROKER_PASSWORD:-}
   INFRAHUB_BROKER_PORT:
   INFRAHUB_BROKER_QUEUE_TYPE: ${INFRAHUB_BROKER_QUEUE_TYPE:-classic}
   INFRAHUB_BROKER_RABBITMQ_HTTP_PORT:
@@ -57,15 +57,19 @@ x-infrahub-config: &infrahub_config
   INFRAHUB_BROKER_TLS_CA_FILE:
   INFRAHUB_BROKER_TLS_ENABLED: ${INFRAHUB_BROKER_TLS_ENABLED:-false}
   INFRAHUB_BROKER_TLS_INSECURE: ${INFRAHUB_BROKER_TLS_INSECURE:-false}
-  INFRAHUB_BROKER_USERNAME: &broker_username ${INFRAHUB_BROKER_USERNAME:-infrahub}
+  INFRAHUB_BROKER_URL:
+  INFRAHUB_BROKER_USERNAME: &broker_username ${INFRAHUB_BROKER_USERNAME:-}
   INFRAHUB_BROKER_VIRTUALHOST: ${INFRAHUB_BROKER_VIRTUALHOST:-/}
   INFRAHUB_CACHE_ADDRESS: ${INFRAHUB_CACHE_ADDRESS:-localhost}
   INFRAHUB_CACHE_CLEAN_UP_DEADLOCKS_INTERVAL_MINS: ${INFRAHUB_CACHE_CLEAN_UP_DEADLOCKS_INTERVAL_MINS:-15}
   INFRAHUB_CACHE_DATABASE: ${INFRAHUB_CACHE_DATABASE:-0}
   INFRAHUB_CACHE_DRIVER: ${INFRAHUB_CACHE_DRIVER:-redis}
+  INFRAHUB_CACHE_EXCLUSIVE_LOCK_WAIT_SECS: ${INFRAHUB_CACHE_EXCLUSIVE_LOCK_WAIT_SECS:-30}
   INFRAHUB_CACHE_INIT_LOCK_TTL_MINS: ${INFRAHUB_CACHE_INIT_LOCK_TTL_MINS:-20}
+  INFRAHUB_CACHE_MAX_CONNECTIONS: ${INFRAHUB_CACHE_MAX_CONNECTIONS:-1000}
   INFRAHUB_CACHE_PASSWORD: &cache_password ${INFRAHUB_CACHE_PASSWORD:-}
   INFRAHUB_CACHE_PORT:
+  INFRAHUB_CACHE_SHARED_LOCK_TTL_SECS: ${INFRAHUB_CACHE_SHARED_LOCK_TTL_SECS:-60}
   INFRAHUB_CACHE_TLS_CA_FILE:
   INFRAHUB_CACHE_TLS_ENABLED: ${INFRAHUB_CACHE_TLS_ENABLED:-false}
   INFRAHUB_CACHE_TLS_INSECURE: ${INFRAHUB_CACHE_TLS_INSECURE:-false}
@@ -97,6 +101,7 @@ x-infrahub-config: &infrahub_config
   INFRAHUB_DB_TLS_INSECURE: ${INFRAHUB_DB_TLS_INSECURE:-false}
   INFRAHUB_DB_TYPE: ${INFRAHUB_DB_TYPE:-neo4j}
   INFRAHUB_DB_USERNAME: ${INFRAHUB_DB_USERNAME:-neo4j}
+  INFRAHUB_DB_WRITER_READ_PRIORITIES:
   INFRAHUB_DELETE_BRANCH_AFTER_MERGE: ${INFRAHUB_DELETE_BRANCH_AFTER_MERGE:-false}
   INFRAHUB_DIFF_UPDATE_AFTER_MERGE: ${INFRAHUB_DIFF_UPDATE_AFTER_MERGE:-true}
   INFRAHUB_DOCS_INDEX_PATH: ${INFRAHUB_DOCS_INDEX_PATH:-/opt/infrahub/docs/build/search-index.json}
@@ -122,6 +127,8 @@ x-infrahub-config: &infrahub_config
   INFRAHUB_INITIAL_AGENT_PASSWORD:
   INFRAHUB_INITIAL_AGENT_TOKEN:
   INFRAHUB_INITIAL_DEFAULT_BRANCH: ${INFRAHUB_INITIAL_DEFAULT_BRANCH:-main}
+  INFRAHUB_INSTANCE_COLOR:
+  INFRAHUB_INSTANCE_LABEL:
   INFRAHUB_INTERNAL_ADDRESS:
   INFRAHUB_LDAP_ATTRIBUTE_DISABLED: ${INFRAHUB_LDAP_ATTRIBUTE_DISABLED:-userAccountControl}
   INFRAHUB_LDAP_ATTRIBUTE_DISABLED_BITMASK: ${INFRAHUB_LDAP_ATTRIBUTE_DISABLED_BITMASK:-2}
@@ -147,6 +154,7 @@ x-infrahub-config: &infrahub_config
   INFRAHUB_LDAP_TLS_STARTTLS: ${INFRAHUB_LDAP_TLS_STARTTLS:-false}
   INFRAHUB_LDAP_USER_SEARCH_BASE:
   INFRAHUB_LDAP_USER_SEARCH_FILTER:
+  INFRAHUB_LICENSE_AGREEMENT:
   INFRAHUB_LOGGING_REMOTE_API_SERVER_DSN:
   INFRAHUB_LOGGING_REMOTE_ENABLE: ${INFRAHUB_LOGGING_REMOTE_ENABLE:-false}
   INFRAHUB_LOGGING_REMOTE_FRONTEND_DSN:
@@ -178,6 +186,10 @@ x-infrahub-config: &infrahub_config
   INFRAHUB_STORAGE_CUSTOM_DOMAIN:
   INFRAHUB_STORAGE_DEFAULT_ACL: ${INFRAHUB_STORAGE_DEFAULT_ACL:-private}
   INFRAHUB_STORAGE_DRIVER: ${INFRAHUB_STORAGE_DRIVER:-local}
+  INFRAHUB_STORAGE_ENCRYPTION_ENABLED: ${INFRAHUB_STORAGE_ENCRYPTION_ENABLED:-false}
+  INFRAHUB_STORAGE_ENCRYPTION_KEY:
+  INFRAHUB_STORAGE_ENCRYPTION_MIGRATION_MAX_SIZE: ${INFRAHUB_STORAGE_ENCRYPTION_MIGRATION_MAX_SIZE:-100}
+  INFRAHUB_STORAGE_ENCRYPTION_MIGRATION_MEMORY_BUDGET: ${INFRAHUB_STORAGE_ENCRYPTION_MIGRATION_MEMORY_BUDGET:-600}
   INFRAHUB_STORAGE_ENDPOINT_URL:
   INFRAHUB_STORAGE_LOCAL_PATH: ${INFRAHUB_STORAGE_LOCAL_PATH:-/opt/infrahub/storage}
   INFRAHUB_STORAGE_MAX_FILE_SIZE: ${INFRAHUB_STORAGE_MAX_FILE_SIZE:-50}
@@ -186,6 +198,9 @@ x-infrahub-config: &infrahub_config
   INFRAHUB_STORAGE_TLS_INSECURE: ${INFRAHUB_STORAGE_TLS_INSECURE:-false}
   INFRAHUB_STORAGE_USE_SSL: ${INFRAHUB_STORAGE_USE_SSL:-true}
   INFRAHUB_STORAGE_VERIFY_ARTIFACT_CHECKSUM: ${INFRAHUB_STORAGE_VERIFY_ARTIFACT_CHECKSUM:-true}
+  INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG:
+  INFRAHUB_TASK_MANAGER_RETENTION_PREFECT_OWN_EVENTS:
+  INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY:
   INFRAHUB_TELEMETRY_ENDPOINT: ${INFRAHUB_TELEMETRY_ENDPOINT:-https://telemetry.opsmill.cloud/infrahub}
   INFRAHUB_TELEMETRY_INTERVAL:
   INFRAHUB_TELEMETRY_OPTOUT: ${INFRAHUB_TELEMETRY_OPTOUT:-false}
@@ -239,21 +254,6 @@ x-task-manager-config:
   INFRAHUB_TASKMANAGER_DB_DATABASE: ${INFRAHUB_TASKMANAGER_DB_DATABASE:-prefect}
 
 services:
-  message-queue:
-    image: ${MESSAGE_QUEUE_DOCKER_IMAGE:-rabbitmq:4.2.1-management}
-    restart: unless-stopped
-    environment:
-      RABBITMQ_DEFAULT_USER: *broker_username
-      RABBITMQ_DEFAULT_PASS: *broker_password
-    healthcheck:
-      test: rabbitmq-diagnostics -q check_port_connectivity
-      interval: 5s
-      timeout: 30s
-      retries: 10
-      start_period: 3s
-    ports:
-      - 15692:15692
-
   cache:
     image: ${CACHE_DOCKER_IMAGE:-redis:8.4.0}
     restart: unless-stopped
@@ -264,12 +264,14 @@ services:
       retries: 3
 
   database:
-    image: ${NEO4J_DOCKER_IMAGE:-neo4j:2026.05.0-community}
+    image: ${NEO4J_DOCKER_IMAGE:-neo4j:2026.10.1-community}
     restart: unless-stopped
     environment:
       NEO4J_AUTH: ${INFRAHUB_DB_USERNAME:-neo4j}/${INFRAHUB_DB_PASSWORD:-admin}
       NEO4J_dbms_security_procedures_unrestricted: "apoc.*"
       NEO4J_dbms_security_auth__minimum__password__length: 4
+      # Mitigates CVE-2026-114938, which affects x86-64 CPUs with AVX-512 VBMI; remove it once the default image bundles a Java build with the fix.
+      NEO4J_server_jvm_additional: "-XX:-UseBASE64Intrinsics"
     volumes:
       - "database_data:/data"
       - "database_logs:/logs"
@@ -284,7 +286,7 @@ services:
       - 6362:6362
 
   task-manager:
-    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.11.10}"
+    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.12.6}"
     command: uvicorn --host 0.0.0.0 --port 4200 --factory infrahub.prefect_server.app:create_infrahub_prefect
     restart: unless-stopped
     depends_on:
@@ -292,6 +294,10 @@ services:
         condition: service_healthy
     environment:
       PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://${INFRAHUB_TASKMANAGER_DB_USER:-postgres}:${INFRAHUB_TASKMANAGER_DB_PASSWORD:-postgres}@task-manager-db:5432/${INFRAHUB_TASKMANAGER_DB_DATABASE:-prefect}
+      INFRAHUB_CONFIG:
+      INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG:
+      INFRAHUB_TASK_MANAGER_RETENTION_PREFECT_OWN_EVENTS:
+      INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY:
     healthcheck:
       test: curl -s -f -o /dev/null http://localhost:4200/api/health || exit 1
       interval: 5s
@@ -317,7 +323,7 @@ services:
       retries: 5
 
   infrahub-server:
-    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.11.10}"
+    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.12.6}"
     restart: unless-stopped
     command: >
       gunicorn --config backend/infrahub/serve/gunicorn_config.py
@@ -327,8 +333,6 @@ services:
     depends_on:
       database:
         condition: service_healthy
-      message-queue:
-        condition: service_healthy
       cache:
         condition: service_healthy
       task-manager:
@@ -337,7 +341,7 @@ services:
       <<: [*infrahub_config, *infrahub_sso]
       INFRAHUB_PRODUCTION: ${INFRAHUB_PRODUCTION:-false}
       INFRAHUB_LOG_LEVEL: ${INFRAHUB_LOG_LEVEL:-INFO}
-      INFRAHUB_BROKER_ADDRESS: ${INFRAHUB_BROKER_ADDRESS:-message-queue}
+      INFRAHUB_BROKER_ADDRESS: ${INFRAHUB_BROKER_ADDRESS:-cache}
       INFRAHUB_CACHE_ADDRESS: ${INFRAHUB_CACHE_ADDRESS:-cache}
       INFRAHUB_DB_ADDRESS: ${INFRAHUB_DB_ADDRESS:-database}
       INFRAHUB_WORKFLOW_ADDRESS: ${INFRAHUB_WORKFLOW_ADDRESS:-task-manager}
@@ -363,7 +367,7 @@ services:
     deploy:
       mode: replicated
       replicas: 2
-    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.11.10}"
+    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.12.6}"
     command: prefect worker start --type infrahubasync --pool infrahub-worker --with-healthcheck
     restart: unless-stopped
     depends_on:
@@ -377,7 +381,7 @@ services:
       INFRAHUB_SECURITY_SECRET_KEY: ${INFRAHUB_SECURITY_SECRET_KEY:-327f747f-efac-42be-9e73-999f08f86b92"}
       INFRAHUB_ADDRESS: ${INFRAHUB_ADDRESS:-http://infrahub-server:8000}
       INFRAHUB_INTERNAL_ADDRESS: ${INFRAHUB_INTERNAL_ADDRESS:-http://infrahub-server:8000}
-      INFRAHUB_BROKER_ADDRESS: ${INFRAHUB_BROKER_ADDRESS:-message-queue}
+      INFRAHUB_BROKER_ADDRESS: ${INFRAHUB_BROKER_ADDRESS:-cache}
       INFRAHUB_CACHE_ADDRESS: ${INFRAHUB_CACHE_ADDRESS:-cache}
       INFRAHUB_DB_ADDRESS: ${INFRAHUB_DB_ADDRESS:-database}
       INFRAHUB_WORKFLOW_ADDRESS: ${INFRAHUB_WORKFLOW_ADDRESS:-task-manager}

@@ -14,7 +14,7 @@ allowed-tools:
   - Bash(uv run ruff check:*)
   - Bash(uv run ruff format:*)
   - Bash(uv run ty check:*)
-  - Bash(uv run yamllint:*)
+  - Bash(uv run invoke yamllint:*)
   - Bash(uv run --directory python_testcontainers pytest:*)
   - Bash(uv lock --check:*)
   - Bash(uv lock:*)
@@ -36,7 +36,7 @@ never `cd frontend/app && ...`.
 
 **Options:**
 
-- `--fast` — Formatting and fast lint only (~20s). Skips mypy, Betterer, docs lint,
+- `--fast` — Formatting and fast lint only (~20s). Skips Betterer, docs lint,
   generated-file and doc validation, schema validation, and all unit tests.
 - `--all` — Skip detection and run every phase regardless of what changed.
 
@@ -68,6 +68,7 @@ them: **python** is narrowed to keep the slow phases off `models/` and root-scri
 | **testcontainers** | `python_testcontainers/**`, `.github/workflows/*.yml` (any workflow, not just `ci.yml`) | Phase 5.2 |
 | **docs** | `docs/**`, `**/*.{md,mdx}`, `.vale/**`, `.vale.ini`, `package.json`, `package-lock.json`, `development/**`, `tasks/**`, `python_sdk` | Phases 1C, 4C |
 | **schema** | `schema/**` | Phase 4D |
+| **release** | `changelog/*.md`, `CHANGELOG.md`, `docs/docs/release-notes/infrahub/*.mdx` | Phase 4E |
 | **yaml** | `**/*.{yml,yaml}`, `**/pyproject.toml`, `**/uv.lock` | Phase 2C |
 
 Three frontend validation jobs gate on their own narrow filters rather than the whole frontend
@@ -83,7 +84,7 @@ area — check these paths separately:
 `Detected changes: frontend, docs. Skipping backend phases.`
 
 Sub-step letters are stable per area — **A** frontend, **B** backend or python, **C** docs (yaml
-in Phase 2), **D** schema — so a phase omits letters where an area has nothing to do. Phase 3 is
+in Phase 2), **D** schema, **E** release — so a phase omits letters where an area has nothing to do. Phase 3 is
 entirely frontend: `3A`–`3E` enumerate its individual CI jobs.
 
 > **Phase 3A always runs, even with no frontend changes.** The `frontend-lint` job has **no path
@@ -127,8 +128,8 @@ uv run invoke docs.format
 **2B. Python** — *if backend or python changed*
 
 1. `uv run invoke main.lint`
-2. `uv run ruff check . --exclude python_sdk`
-3. `uv run ruff format --check --diff --exclude python_sdk .`
+2. `uv run ruff check . --exclude python_sdk,.specify`
+3. `uv run ruff format --check --diff --exclude python_sdk,.specify .`
 4. `uv run ty check .`
 5. `uv lock --check` — root project (job `infrahub-uv-check`). On failure run `uv lock` and
    commit the updated lockfile.
@@ -139,9 +140,10 @@ Steps 2–4 are CI's `python-lint` job verbatim, and repo-wide — the `invoke` 
 
 **2C. YAML** — *if yaml changed*
 
-1. `uv run yamllint -s .` — CI's `yaml-lint` job. Call it directly, not via
+1. `uv run invoke yamllint` — runs `prek run yamllint --all-files`, the same hook (version and
+   exclusions from `prek.toml`) that CI's `lint` job runs. Call this focused task, not
    `uv run invoke lint`, which bundles unrelated steps.
-2. `uv run invoke ci.validate-huge-runner-gate` — the `yaml-lint` job's second step. Every
+2. `uv run invoke ci.validate-huge-runner-gate` — the `lint` job's step after the prek hooks. Every
    huge-runner job in `ci.yml` must depend on `huge-runner-gate`, and the gate on every
    GitHub-hosted job; this fails when a new job is not wired in.
 
@@ -204,16 +206,13 @@ pnpm --dir frontend/app run check:error-bindings
 
 **4B. Backend** — *if backend changed*
 
-1. `uv run invoke backend.lint` — call this task directly, not `uv run invoke lint`, which
-   bundles `main.lint`, `backend.lint` and `yamllint`. **mypy is what this phase adds** over
-   Phase 2.
-2. `uv run invoke backend.validate-generated` — on failure run `uv run invoke backend.generate`
+1. `uv run invoke backend.validate-generated` — on failure run `uv run invoke backend.generate`
    and report the regenerated files.
 
 **4C. Docs** — *if docs changed; step 2 also if any Python changed*
 
-1. `uv run invoke docs.lint` — markdownlint + vale, mirroring `markdown-lint` and
-   `validate-documentation-style`. Pre-existing errors in `docs/docs/` may exist; only flag those
+1. `uv run invoke docs.lint` — rumdl and Vale, matching the documentation hooks in `lint`.
+   Pre-existing errors in `docs/docs/` may exist; only flag those
    in changed files. Does **not** cover the `documentation` job, which runs
    `uv run invoke docs.build` — run that manually if you touched the Docusaurus config.
 2. `uv run invoke docs.validate` — reference docs generated from Python source (CLI, schema,
@@ -225,6 +224,12 @@ pnpm --dir frontend/app run check:error-bindings
 1. `uv run invoke schema.validate-graphqlschema` — regenerates, then checks for uncommitted
    diffs. On failure the correct file is already on disk; stage and commit it.
 2. `uv run invoke schema.validate-jsonschema` — same, for `schema/openapi.json`.
+
+**4E. Release notes** — *if release changed* (job `lint`)
+
+1. `uv run invoke release.vale` — Vale over tracked files under `changelog/` and the Infrahub
+   release-notes pages. A fragment's text becomes the release notes, and `docs.lint` does not cover
+   `changelog/`. Errors fail the check; warnings do not.
 
 ---
 
@@ -244,7 +249,10 @@ uv run invoke backend.test-unit
 uv run --directory python_testcontainers pytest --rootdir=. -c pyproject.toml -vs tests
 ```
 
-CI runs this as a Python 3.10–3.14 matrix; one interpreter is enough locally.
+CI runs this on each Python version of the job's matrix in `.github/workflows/ci.yml`; one
+interpreter is enough locally. When the change uses a name of the standard library that the lowest
+supported version may not have, also run it on that version, as
+`dev/guidelines/backend/supported-python-versions.md` describes.
 
 ---
 
@@ -267,14 +275,14 @@ Summarize in a table. Include **every** row; mark rows as `skipped (no <area> ch
 | Main Python lint | python-lint | ... |
 | Ruff (CI parity) | python-lint | ... |
 | Lockfiles (root + testcontainers) | infrahub-uv-check, infrahub-testcontainers-uv-check | ... |
-| YAML lint (`yamllint -s .`) | yaml-lint | ... |
+| YAML lint (`invoke yamllint`) | lint | ... |
 | Type check (`ty check .`) | python-lint | ... |
-| Backend lint (mypy) | backend-tests-integration, backend-tests-functional | ... |
 | Generated files | backend-validate-generated | ... |
 | GraphQL schema validation | graphql-schema | ... |
 | JSON schema validation | json-schema | ... |
-| Docs lint (markdownlint + vale) | markdown-lint, validate-documentation-style | ... |
+| Docs lint (rumdl + Vale) | lint | ... |
 | Generated docs validation | validate-generated-documentation | ... |
+| Release notes style (Vale) | lint | ... |
 | Backend unit tests | backend-tests-unit | ... |
 | Testcontainers unit tests | backend-testcontainers-unit | ... |
 

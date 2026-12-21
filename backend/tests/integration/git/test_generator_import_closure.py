@@ -112,7 +112,7 @@ class TestGeneratorImportClosure(TestInfrahubApp):
         stale.dependencies_complete.value = False
         await stale.save()
 
-        await repo.import_generator_definitions(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_generator_definitions(branch_name="main", commit=commit, config_file=config_file)
 
         refreshed = (await client.filters(kind=CoreGeneratorDefinition, name__value="cartags"))[0]
         assert refreshed.dependencies.value is not None

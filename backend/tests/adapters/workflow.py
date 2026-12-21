@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
 from contextlib import contextmanager
@@ -12,7 +13,7 @@ from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from infrahub.workflows.models import WorkflowDefinition, WorkflowInfo
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
     from infrahub.context import InfrahubContext
     from infrahub.events.models import EventContext
@@ -96,7 +97,7 @@ class HoldingWorkflowExecution(WorkflowLocalExecution):
         self.held: list[HeldWorkflow] | None = None
 
     @contextmanager
-    def hold(self) -> Iterator[list[HeldWorkflow]]:
+    def hold(self) -> Generator[list[HeldWorkflow]]:
         held: list[HeldWorkflow] = []
         self.held = held
         try:
@@ -130,13 +131,15 @@ class HoldingWorkflowExecution(WorkflowLocalExecution):
 class ContextRecordingWorkflow(WorkflowRecorder):
     """Records each submission as its parent does, and the context of each submission in `contexts`, in order.
 
-    An error that a test appends to `failures` is raised by the next submission, before it records anything.
+    The ID of the task that each submission returned is in `task_ids`, in order. An error that a test appends to
+    `failures` is raised by the next submission, before it records anything.
     """
 
     def __init__(self) -> None:
         super().__init__()
         self.contexts: list[InfrahubContext | EventContext | None] = []
         self.failures: list[Exception] = []
+        self.task_ids: list[str] = []
 
     async def submit_workflow(
         self,
@@ -149,6 +152,68 @@ class ContextRecordingWorkflow(WorkflowRecorder):
         if self.failures:
             raise self.failures.pop(0)
         self.contexts.append(context)
+        info = await super().submit_workflow(
+            workflow=workflow, context=context, parameters=parameters, tags=tags, priority=priority
+        )
+        self.task_ids.append(str(info.id))
+        return info
+
+
+class HeldSubmissionWorkflow(ContextRecordingWorkflow):
+    """Holds each submission until a test sets `release`, then submits as its parent does.
+
+    `waiting` is set once a submission waits.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.waiting = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def submit_workflow(
+        self,
+        workflow: WorkflowDefinition,
+        context: InfrahubContext | EventContext | None = None,
+        parameters: dict[str, Any] | None = None,
+        tags: list[str] | None = None,
+        priority: WorkflowPriority | None = None,
+    ) -> WorkflowInfo:
+        self.waiting.set()
+        await self.release.wait()
         return await super().submit_workflow(
             workflow=workflow, context=context, parameters=parameters, tags=tags, priority=priority
         )
+
+
+class ExecutionRecordingWorkflow(WorkflowRecorder):
+    """Records each execution as its parent does, and the context of each execution in `contexts`, in order.
+
+    An error that a test appends to `failures` is raised by the next execution, after it is recorded.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.contexts: list[InfrahubContext | EventContext | None] = []
+        self.failures: list[Exception] = []
+
+    async def execute_workflow(
+        self,
+        workflow: WorkflowDefinition,
+        expected_return: type | None = None,
+        context: InfrahubContext | EventContext | None = None,
+        parameters: dict[str, Any] | None = None,
+        tags: list[str] | None = None,
+        priority: WorkflowPriority | None = None,
+    ) -> Any:
+        self.contexts.append(context)
+        result = await super().execute_workflow(
+            workflow=workflow,
+            expected_return=expected_return,
+            context=context,
+            parameters=parameters,
+            tags=tags,
+            priority=priority,
+        )
+        if self.failures:
+            raise self.failures.pop(0)
+        return result

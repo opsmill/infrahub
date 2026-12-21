@@ -9,7 +9,11 @@ from infrahub.components import ComponentType
 from infrahub.constants.environment import INSTALLATION_TYPE
 from infrahub.core.registry import registry
 from infrahub.database import InfrahubDatabase, get_db
+from infrahub.events.models import workflow_priority_to_request_priority
+from infrahub.execution_priority import get_execution_priority
 from infrahub.ldap_auth.service import LDAPAuthService, LDAPAuthServiceCommunity
+from infrahub.license.service import LicenseService, LicenseServiceCommunity, LicenseServiceUnavailable
+from infrahub.log import get_logger
 from infrahub.log_forwarding.service import LogForwardingService, LogForwardingServiceCommunity
 from infrahub.serve.processes import processes_per_container
 from infrahub.services.adapters.cache import InfrahubCache
@@ -23,6 +27,8 @@ from infrahub.services.adapters.workflow.worker import WorkflowWorkerExecution
 from infrahub.services.component import InfrahubComponent
 from infrahub.telemetry.resources import ProcessResources, PsutilMachine
 from infrahub.tls.registry import TlsContextRegistry
+
+log = get_logger()
 
 _singletons: dict[str, Any] = {}
 
@@ -45,7 +51,11 @@ def get_component_type() -> ComponentType:
 
 
 def build_client() -> InfrahubClient:
-    client_config = Config(address=config.SETTINGS.main.internal_address, retry_on_failure=True)
+    client_config = Config(address=config.SETTINGS.main.infrahub_address, retry_on_failure=True)
+    # Only a bound priority replaces the default priority that the environment can set for every client.
+    priority = workflow_priority_to_request_priority(get_execution_priority())
+    if priority is not None:
+        client_config.priority = priority
     tls_regsistry = get_tls_registry()
     # No force_verify: `http.tls_insecure` outranks the CA bundle for every component, so a bundle that
     # stays configured next to it does not put verification back on.
@@ -78,7 +88,10 @@ def get_installation_type(installation_type: str = Depends(build_installation_ty
 
 async def build_database(singleton: bool = True) -> InfrahubDatabase:
     if not singleton or "database" not in _singletons:
-        db = InfrahubDatabase(driver=await get_db(retry=5))
+        db = InfrahubDatabase(
+            driver=await get_db(retry=5),
+            writer_read_priorities=frozenset(config.SETTINGS.database.writer_read_priorities),
+        )
 
         if singleton:
             _singletons["database"] = db
@@ -212,3 +225,30 @@ def get_ldap_auth_service(
     ldap_auth_service: LDAPAuthService = Depends(build_ldap_auth_service),  # noqa: B008
 ) -> LDAPAuthService:
     return ldap_auth_service
+
+
+def build_license_service() -> LicenseService:
+    if "license_service" not in _singletons:
+        _singletons["license_service"] = LicenseServiceCommunity()
+    return _singletons["license_service"]
+
+
+@inject
+def _resolve_license_service(
+    license_service: LicenseService = Depends(build_license_service),  # noqa: B008
+) -> LicenseService:
+    return license_service
+
+
+def get_license_service() -> LicenseService:
+    """Return the license service, or when it cannot be built a stand-in that allows every start and reports unknown."""
+    if (unavailable := _singletons.get("license_service_unavailable")) is not None:
+        return unavailable
+    try:
+        return _resolve_license_service()
+    # Top-level boundary: a defect while building a replaceable license service must not fail a startup or a request.
+    except Exception:
+        log.exception("The license service could not be built; reporting the license state as unknown")
+        unavailable = LicenseServiceUnavailable()
+        _singletons["license_service_unavailable"] = unavailable
+        return unavailable

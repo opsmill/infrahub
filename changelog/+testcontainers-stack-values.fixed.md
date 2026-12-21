@@ -1,0 +1,1 @@
+Fixed `infrahub-testcontainers` reusing the environment variables of an earlier test stack in the same process: a Community stack created after an Infrahub Enterprise stack started the Enterprise Infrahub image, entrypoint and worker type, the Enterprise Neo4j image, and the setting that turns off the task manager UI.

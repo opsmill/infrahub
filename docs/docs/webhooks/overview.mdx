@@ -32,7 +32,7 @@ Custom webhooks might be useful in situations where the endpoint needs a specifi
 
 The data passed into a normal Python Transformation will typically be the result of the GraphQL query, but webhooks execute the Transformation by passing in the webhook data instead.
 
-Currently, it is **required** to define a GraphQL query to be defined on a Transformation regardless of whether it is used for a custom webhook or not. In the [future](https://github.com/opsmill/infrahub/issues/6650), this will not be required.
+A Transformation **requires** a GraphQL query, even when only a custom webhook uses it and the query never runs. Removing this requirement is tracked in [GitHub issue #6650](https://github.com/opsmill/infrahub/issues/6650).
 
 :::
 
@@ -53,7 +53,7 @@ Webhooks can also be configured to trigger based on branch types:
 
 A new webhook uses **Default Branch** unless you choose another scope.
 
-This flexibility ensures that webhooks only trigger when relevant, depending on the use case. For example, you might configure a webhook to notify an external system only when a user makes changes directly to the default branch.
+For example, choose **Default Branch** when an external system should receive events only for changes on the default branch.
 
 :::warning Branch scope for proposed change and branch events
 
@@ -76,13 +76,25 @@ The same distinction applies to branch lifecycle events. `infrahub.branch.merged
 
 :::
 
+The events of a [staged schema change](../schema/stage-a-schema-change.mdx), `infrahub.schema_change.staged`, `infrahub.schema_change.discarded`, and `infrahub.schema_change.applied`, are emitted on the branch of the request that stages, discards, or applies it. A webhook for them on a branch other than the default branch needs the **Other Branches** or **All Branches** scope.
+
 :::warning Branch scope for branch merge events
 
-Set webhooks for `infrahub.branch.merged` to the **All Branches** scope. With the default scope, **Default Branch**, the webhook never fires on a merge.
+Set webhooks for `infrahub.branch.merged` to the **Default Branch** scope, which is the default, or to **All Branches**. With **Other Branches**, the webhook never fires on a merge.
 
 To rebase open branches each time a branch merges, see [Parallel branches](../branches/parallel-branches.mdx).
 
 :::
+
+### Where webhooks are stored and read
+
+A webhook is the same on every branch. Its name, URL, event type, branch scope, node kind and headers do not differ between branches, so a change you make to them on any branch applies to every branch.
+
+Infrahub reads each webhook from the default branch, both when it sets up the events that fire the webhook and when it sends each delivery. The branch scope selects the branches whose events fire the webhook. It does not change which version of the webhook Infrahub uses.
+
+The Transformation on a custom webhook is the exception. Transformations are branch-aware, so the link between a webhook and its Transformation can differ between branches, and Infrahub uses only the link on the default branch. If you choose the Transformation while working on another branch, the webhook still fires, but Infrahub sends the standard event payload and the delivery's task log shows no error. Choose the Transformation while working on the default branch.
+
+The same applies to event rules: Infrahub reads trigger rules from the default branch only. See [Where trigger rules are stored and evaluated](../events/event-rules.mdx#where-trigger-rules-are-stored-and-evaluated).
 
 ### Node kind
 
@@ -106,7 +118,7 @@ Node kind can only be used where `node_kind` is `True` in [Infrahub events](../r
 
 - **Description**: A description can be set to identify the webhooks purpose.
 - **URL**: The destination URL can be configured, such as `http://ansible-eda:8080`.
-- **Transformation** (Custom Webhook only): The Python Transformation used to customize the webhook payload before being sent to the webhook receiver.
+- **Transformation** (Custom Webhook only): The Python Transformation used to customize the webhook payload before being sent to the webhook receiver. Infrahub reads this link from the default branch only; see [Where webhooks are stored and read](#where-webhooks-are-stored-and-read).
 
 ### Shared key for security
 
@@ -305,7 +317,7 @@ The `changelog` of a node event identifies every object it mentions in two ways:
 
 For a relationship that holds a single peer, only the current peer includes labels. When the peer changes, the previous one is identified by `peer_id_previous` and `peer_kind_previous` alone.
 
-Node events emitted by a branch merge or rebase contain the same fields as those emitted by a mutation.
+Node events emitted by a branch merge or rebase contain the same fields as those emitted by a mutation. A branch merge emits no node event for the objects that store the schema, of the kinds `SchemaNode`, `SchemaGeneric`, `SchemaAttribute` and `SchemaRelationship`, so a webhook that receives every node event does not receive them at a merge.
 
 Treat the label fields as optional. A peer's labels are `null` when Infrahub could not read them, for example because the peer was deleted by the same operation, and the event is still delivered. The event Infrahub sends for such a peer has the placeholder `n/a` as its `display_label`. To match an object against your own records, use `hfid`, which follows the naming your schema defines. The `hfid` changes when the attributes it is built from change, while `node_id` never changes.
 
@@ -318,7 +330,7 @@ Webhooks can include custom HTTP headers in every request they send. This is use
 Custom headers are defined as reusable **key-value pair** entities that can be shared across multiple webhooks:
 
 - **Static Key-Value** (`CoreStaticKeyValue`): The header value is stored as plain text and sent as-is. Use this for non-sensitive metadata like `X-Source-System: infrahub` or for authentication tokens like `Authorization: Bearer <token>`.
-- **Environment Variable Key-Value** (`CoreEnvKeyValue`): The stored value is the *name* of an environment variable. The actual value is resolved from the Prefect worker's environment at the time the webhook request is sent. Use this when secrets are managed externally (for example, Kubernetes secrets or HashiCorp Vault).
+- **Environment Variable Key-Value** (`CoreEnvKeyValue`): The stored value is the *name* of an environment variable. The actual value is resolved from the environment of the [task worker](../overview/architecture.mdx#task-workers) at the time the webhook request is sent. Use this when secrets are managed externally (for example, Kubernetes secrets or HashiCorp Vault).
 
 ### Creating and associating headers
 
@@ -337,7 +349,7 @@ When a webhook fires, headers are merged in this order:
 
 ### Environment variable resolution
 
-For environment-variable-based headers, the value is resolved from `os.environ` on the Prefect worker at send time:
+For environment-variable-based headers, the value is resolved from `os.environ` on the task worker at send time:
 
 - If the environment variable exists, its value is used as the header value.
 - If the environment variable is **not found**, the delivery fails with a configuration error that names the webhook and the header, rather than sending the request without that header.
@@ -349,6 +361,12 @@ Authentication header values must include the full value including any type pref
 ### Header and payload logging
 
 Every delivery attempt is logged with the target URL, the request headers, and the payload, so you can see what was sent from the delivery's task logs. Secret-bearing header values are masked as `***` in that log: environment-sourced values, the `webhook-signature`, and well-known credential headers (`Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key`) — matched case-insensitively, regardless of whether the header was configured as static or environment-sourced. The payload is truncated in the log, with the full body available only at debug level.
+
+The target URL is logged without its query string, its fragment, and any user and password it contains, because these parts can hold a secret. A webhook with the URL `https://example.com/hook?token=abc` is logged as `https://example.com/hook`. The request itself is sent to the full URL. The same applies to every URL inside the logged payload, for example the URL of another webhook in the event that reports its creation: the user and password are removed, and the query string and the fragment are replaced by `[MASKED]`. The payload that Infrahub sends does not change.
+
+:::warning
+The path of the URL is logged as it is. Some services, such as Slack, Discord and Microsoft Teams, put the secret of an incoming webhook in the path, so that secret appears in the delivery logs.
+:::
 
 :::warning
 A static header value is logged verbatim unless its name is one of the well-known credential headers listed above. To keep a secret out of the delivery logs when it is not sent under one of those names, store it as an **Environment Variable Key-Value** header — environment-sourced values are always masked.
@@ -371,7 +389,7 @@ Each webhook delivery runs as a task. Open a webhook and select a delivery from 
 | Retry | The delivery has finished, or is being cancelled | Re-sends the original payload as a new delivery and leaves the original record unchanged. Useful when a delivery failed because the target was temporarily unavailable or misconfigured. |
 | Cancel | The delivery is still running or waiting to retry | Stops the delivery, including one waiting to be retried, so no further attempts are made. A request already in flight to the target cannot be recalled. |
 
-The Retry and Cancel actions appear only when they apply to the delivery's current state. Retrying creates a new delivery with the same settings and leaves the original unchanged; the new delivery re-computes its signature and runs against the current webhook configuration. Retry is available on any finished delivery, including one that already succeeded, so you can re-deliver an event on demand.
+The Retry and Cancel actions appear only when they apply to the delivery's current state. Retrying creates a new delivery with the same settings and leaves the original unchanged; the new delivery re-computes its signature and uses the current settings of the webhook on the default branch. Retry is available on any finished delivery, including one that already succeeded, so you can re-deliver an event on demand.
 
 ## Writing a reliable receiver
 

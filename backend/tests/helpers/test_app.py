@@ -94,9 +94,7 @@ class TestInfrahubAppBase(TestInfrahub):
         return provider
 
     @pytest.fixture(scope="class")
-    async def bus_simulator(
-        self, db: InfrahubDatabase, dependency_provider: Provider
-    ) -> AsyncGenerator[BusSimulator, None]:
+    async def bus_simulator(self, db: InfrahubDatabase, dependency_provider: Provider) -> AsyncGenerator[BusSimulator]:
         # Creating another service object to get service correctly initialized is a hack.
         # We should either reuse `service` fixture (leading to circular fixture dependencies issue atm),
         # or ideally properly patch production code responsible for Bus instantiation instead
@@ -111,9 +109,7 @@ class TestInfrahubAppBase(TestInfrahub):
             config.OVERRIDE.message_bus = original
 
     @pytest.fixture(scope="class")
-    async def memory_cache(
-        self, db: InfrahubDatabase, dependency_provider: Provider
-    ) -> AsyncGenerator[MemoryCache, None]:
+    async def memory_cache(self, db: InfrahubDatabase, dependency_provider: Provider) -> AsyncGenerator[MemoryCache]:
         original = config.OVERRIDE.cache
         cache = MemoryCache()
         config.OVERRIDE.cache = cache
@@ -148,7 +144,7 @@ class TestInfrahubAppBase(TestInfrahub):
         db_class: InfrahubDatabase,
         initialize_registry: None,
         redis: dict[int, int] | None,
-    ) -> AsyncGenerator[InfrahubTestClient, None]:
+    ) -> AsyncGenerator[InfrahubTestClient]:
         # NOTE 1: lifespan call emits an ERROR because it calls registry-webhook-config-refresh flow within a local worker
         # while services.service.client is not set. There might be a design issue here: a client is needed while
         # the app is being initialized.
@@ -159,8 +155,8 @@ class TestInfrahubAppBase(TestInfrahub):
 
         # Each class gets its own db_class with its own driver, and lifespan shutdown
         # closes that driver. Cached singletons (notably the InfrahubComponent) hold
-        # references to the prior class's driver; drop them so the next lifespan()
-        # rebuilds them against the current db_class.
+        # references to the driver; drop them before and after, so neither this class
+        # nor a later test reuses a closed driver.
         clear_singletons()
 
         with override_dependency(build_database, _db, dependency_provider=dependency_provider):
@@ -173,6 +169,8 @@ class TestInfrahubAppBase(TestInfrahub):
                 if "Event loop is closed" in str(exc):
                     dump_event_loop_closed_diagnostic(getattr(request.node, "nodeid", "<unknown>"), exc)
                 raise
+            finally:
+                clear_singletons()
 
     @pytest.fixture(scope="class")
     async def client(
@@ -182,7 +180,7 @@ class TestInfrahubAppBase(TestInfrahub):
         bus_simulator: BusSimulator,
         service: InfrahubServices,
         dependency_provider: Provider,
-    ) -> AsyncGenerator[InfrahubClient, None]:
+    ) -> AsyncGenerator[InfrahubClient]:
         config = Config(
             api_token=api_admin_token,
             requester=test_client.async_request,
@@ -310,8 +308,8 @@ class TestInfrahubAppBase(TestInfrahub):
 class TestInfrahubApp(TestInfrahubAppBase):
     @pytest.fixture(scope="class", autouse=True)
     async def workflow_local(
-        self, prefect: Generator[str, None, None], dependency_provider: Provider
-    ) -> AsyncGenerator[WorkflowLocalExecution, None]:
+        self, prefect: Generator[str], dependency_provider: Provider
+    ) -> AsyncGenerator[WorkflowLocalExecution]:
         workflow = WorkflowLocalExecution()
         await setup_task_manager_once()
         with override_workflow(workflow, dependency_provider=dependency_provider):
@@ -329,8 +327,8 @@ class TestInfrahubAppHoldingWorkflows(TestInfrahubApp):
 
     @pytest.fixture(scope="class", autouse=True)
     async def workflow_local(
-        self, prefect: Generator[str, None, None], dependency_provider: Provider
-    ) -> AsyncGenerator[HoldingWorkflowExecution, None]:
+        self, prefect: Generator[str], dependency_provider: Provider
+    ) -> AsyncGenerator[HoldingWorkflowExecution]:
         workflow = HoldingWorkflowExecution()
         await setup_task_manager_once()
         with override_workflow(workflow, dependency_provider=dependency_provider):
@@ -340,8 +338,8 @@ class TestInfrahubAppHoldingWorkflows(TestInfrahubApp):
 class TestInfrahubAppWithoutLocalWorkflow(TestInfrahubAppBase):
     @pytest.fixture(scope="class")
     async def workflow_local(
-        self, prefect: Generator[str, None, None], dependency_provider: Provider
-    ) -> AsyncGenerator[WorkflowLocalExecution, None]:
+        self, prefect: Generator[str], dependency_provider: Provider
+    ) -> AsyncGenerator[WorkflowLocalExecution]:
         workflow = WorkflowLocalExecution()
         await setup_task_manager_once()
         with override_workflow(workflow, dependency_provider=dependency_provider):

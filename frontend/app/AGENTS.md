@@ -4,6 +4,13 @@
 
 React TypeScript frontend built with Vite, using Tailwind CSS for styling.
 
+## Component reuse
+
+Before adding or modifying UI, read the [component patterns](../../dev/guidelines/frontend/component-patterns.md)
+and [reuse inventory](../../dev/knowledge/frontend/shared-components.md). When the same UI responsibility
+is repeated across callers, extract it in the same PR without waiting for a user or review request.
+Follow the guidelines for extraction boundaries, component placement, and preserving caller behavior.
+
 ## Commands
 
 ```bash
@@ -13,7 +20,8 @@ cd frontend/app && pnpm dev        # Start dev server
 cd frontend/app && pnpm build      # Production build
 cd frontend/app && pnpm test       # Run unit tests
 cd frontend && pnpm biome:fix      # Format and lint the whole workspace (app + packages/*)
-cd frontend/app && pnpm codegen    # Generate GraphQL types
+cd frontend/app && pnpm codegen && pnpm codegen:graphql  # Generate GraphQL types
+cd frontend/app && pnpm codegen:openapi                  # Generate REST types
 ```
 
 ## Before pushing (run the full CI gate locally)
@@ -41,14 +49,15 @@ cd frontend/app && pnpm test              # vitest (browser mode)
 - `dev/guidelines/frontend/typescript.md` - TypeScript and React patterns
 - `dev/guidelines/frontend/styling.md` - Tailwind CSS and CVA
 - `dev/guidelines/frontend/object-forms.md` - react-hook-form patterns and focus management
-- `dev/guidelines/frontend/url-construction.md` - URL building utilities
+- `dev/guidelines/frontend/url-construction.md` - URL building utilities and matching a location against a path
 
 ### Knowledge (How the system works)
 
 - `dev/knowledge/frontend/react.md` - React 19, React Compiler, and effect/retry patterns — load before writing a `useEffect` that drives a fetch or redirect
 - `dev/knowledge/frontend/architecture.md` - Project organization
-- `dev/knowledge/frontend/entities-structure.md` - Entity layer pattern (api/domain/ui), GraphQL fetching, backend authority
+- `dev/knowledge/frontend/entities-structure.md` - Entity layer pattern (api/domain/ui), GraphQL fetching, variables-not-inlined-values rule, backend authority
 - `dev/knowledge/frontend/shared-components.md` - **Reuse-first inventory** — look here before building anything generic
+- `dev/knowledge/frontend/forms.md` - Building a form: which component to start from, the side panel and its unsaved-changes guard, submit and error reporting, and `FormActions` — load before building or changing a form
 - `dev/knowledge/frontend/design-system.md` - `@infrahub/ui` package (Button, Card, Modal, Spinner)
 - `dev/knowledge/frontend/theming.md` - **Read before touching colours** — theme tokens, the dark class, how to change a colour in one theme only
 - `dev/knowledge/frontend/file-components.md` - DataViewer and file handling components

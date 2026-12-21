@@ -40,13 +40,14 @@ The user docs tell operators to append the public roots when one of these must r
 | Component | Setting read by the code | Applied in |
 |-----------|--------------------------|------------|
 | HTTP client (webhooks, SSO, telemetry) | `http.tls_ca_bundle`, `http.tls_insecure` | `services/adapters/http/httpx.py::InfrahubHTTP.verify_tls` through `TlsContextRegistry` |
-| Prefect client | `http.tls_*` | `services/adapters/workflow/worker.py`, `workers/infrahub_async.py`, `workflows/utils.py` |
+| Prefect client | `http.tls_*` | `services/adapters/workflow/worker.py`, `workers/infrahub_async.py` (flow code reuses that per-run client) |
 | SDK client to the Infrahub API | `http.tls_*` | `workers/dependencies.py::build_client` for the injected client, `workers/infrahub_async.py::build_worker_client_config` for the client the worker puts on `InfrahubServices` |
 | Git credential commands | `http.tls_*` | `git_credential/client.py::build_client_config`, shared by the credential helper and askpass (git spawns each as its own process) |
 | Git | `git.tls_ca_file`, `git.tls_insecure` | `git/global_config.py::apply_git_tls_config` writes `http.sslCAInfo` / `http.sslVerify` into the global gitconfig at task-worker startup |
 | Neo4j | `database.tls_ca_file` | `database/__init__.py` (`TrustCustomCAs`) |
 | Cache (Redis) | `cache.tls_ca_file` | `redis_connection.py::build_cache_connection_string`, the one URL the cache adapter, the lock registry and Prefect's result storage connect with |
-| Broker (RabbitMQ) | `broker.tls_ca_file` | `services/adapters/message_bus/rabbitmq.py` |
+| Broker (Redis, the default driver) | `broker.tls_ca_file` | `redis_connection.py::build_broker_connection_string` |
+| Broker (RabbitMQ, deprecated) | `broker.tls_ca_file` | `services/adapters/message_bus/rabbitmq.py` |
 | S3 object storage | `storage.s3.tls_ca_file` (alias `AWS_CA_BUNDLE`), `storage.s3.tls_insecure` (dumped as `AWS_S3_TLS_INSECURE`) | `storage.py::InfrahubS3ObjectStorage` passes `verify=` to boto3, `False` when insecure; inherits the global bundle only when `use_ssl` is on |
 | OTLP trace exporter | `trace.tls_ca_bundle` | `trace.py`; inherits the global bundle only when `TraceSettings.uses_tls` |
 | Log forwarding | `tls_ca_bundle`, `tls_insecure` per destination; `tls_insecure` is rejected without `tls_enabled` | Infrahub Enterprise; this repo only defines the settings |

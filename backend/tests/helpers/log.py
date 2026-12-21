@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 from infrahub.log import PREFECT_RUN_LOGGERS, install_traceback_suppression_filter
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
     import pytest
 
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 
 @contextmanager
-def traceback_suppression() -> Iterator[TracebackSuppressionFilter]:
+def traceback_suppression() -> Generator[TracebackSuppressionFilter]:
     """Register the traceback filter on the Prefect run loggers, as production startup does, then remove it."""
     traceback_filter = install_traceback_suppression_filter()
     try:
@@ -47,3 +47,12 @@ def find_logged_event(caplog: pytest.LogCaptureFixture, *, event: str, **fields:
     """Return the structured payload of the first matching log entry, or ``None`` when none was captured."""
     matches = find_logged_events(caplog, event=event, **fields)
     return matches[0] if matches else None
+
+
+def infrahub_log_payloads(caplog: pytest.LogCaptureFixture) -> list[dict[str, Any]]:
+    """Return the infrahub logger's structured payloads in order, without timestamps, so each compares whole."""
+    return [
+        {name: value for name, value in record.msg.items() if name != "timestamp"}
+        for record in caplog.records
+        if record.name == "infrahub" and isinstance(record.msg, dict)
+    ]

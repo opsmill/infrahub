@@ -86,6 +86,90 @@
                 }
             }
         },
+        "/api/artifact/{artifact_id}/encryption": {
+            "post": {
+                "summary": "Check Artifact Encryption",
+                "description": "Check from its header whether the stored file of an artifact is encrypted and readable with the current key.\n\nThe check does not decrypt the file, so a file modified after it was stored still reports as encrypted until it\nis read. When the result differs from the encryption value stored on the artifact, the value is updated if the\ncaller may update artifacts and the branch accepts writes; otherwise the result is returned as it is.\n\nRaises:\n    NodeNotFoundError: If the artifact does not exist on the branch.",
+                "operationId": "check_artifact_encryption_api_artifact__artifact_id__encryption_post",
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    },
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "artifact_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Artifact Id"
+                        }
+                    },
+                    {
+                        "name": "branch",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Name of the branch to use for the query",
+                            "title": "Branch"
+                        },
+                        "description": "Name of the branch to use for the query"
+                    },
+                    {
+                        "name": "at",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Time to use for the query, in absolute or relative format",
+                            "title": "At"
+                        },
+                        "description": "Time to use for the query, in absolute or relative format"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ArtifactEncryptionCheckResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/artifact/generate/{artifact_definition_id}": {
             "post": {
                 "summary": "Generate Artifact",
@@ -1224,6 +1308,18 @@
                         }
                     },
                     {
+                        "name": "staged",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "description": "Describe the schema that the schema change staged on the branch would produce.",
+                            "default": false,
+                            "title": "Staged"
+                        },
+                        "description": "Describe the schema that the schema change staged on the branch would produce."
+                    },
+                    {
                         "name": "branch",
                         "in": "query",
                         "required": false,
@@ -1280,6 +1376,18 @@
                 ],
                 "parameters": [
                     {
+                        "name": "staged",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "description": "Describe the schema that the schema change staged on the branch would produce.",
+                            "default": false,
+                            "title": "Staged"
+                        },
+                        "description": "Describe the schema that the schema change staged on the branch would produce."
+                    },
+                    {
                         "name": "branch",
                         "in": "query",
                         "required": false,
@@ -1322,6 +1430,90 @@
                 }
             }
         },
+        "/api/schema/export": {
+            "get": {
+                "summary": "Export Schema",
+                "operationId": "export_schema_api_schema_export_get",
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    },
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "mode",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/SchemaExportMode",
+                            "default": "BRIEF"
+                        }
+                    },
+                    {
+                        "name": "namespaces",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Namespaces"
+                        }
+                    },
+                    {
+                        "name": "branch",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Name of the branch to use for the query",
+                            "title": "Branch"
+                        },
+                        "description": "Name of the branch to use for the query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SchemaExportDocument"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/schema/{schema_kind}": {
             "get": {
                 "summary": "Get Schema By Kind",
@@ -1343,6 +1535,18 @@
                             "type": "string",
                             "title": "Schema Kind"
                         }
+                    },
+                    {
+                        "name": "staged",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "description": "Describe the schema that the schema change staged on the branch would produce.",
+                            "default": false,
+                            "title": "Staged"
+                        },
+                        "description": "Describe the schema that the schema change staged on the branch would produce."
                     },
                     {
                         "name": "branch",
@@ -1480,6 +1684,18 @@
                 ],
                 "parameters": [
                     {
+                        "name": "force",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "description": "Load the schema even when a schema change is staged on the branch.",
+                            "default": false,
+                            "title": "Force"
+                        },
+                        "description": "Load the schema even when a schema change is staged on the branch."
+                    },
+                    {
                         "name": "branch",
                         "in": "query",
                         "required": false,
@@ -1533,6 +1749,90 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/SchemaUpdate"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/schema/stage": {
+            "post": {
+                "summary": "Stage Schema",
+                "operationId": "stage_schema_api_schema_stage_post",
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    },
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "branch",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Name of the branch to use for the query",
+                            "title": "Branch"
+                        },
+                        "description": "Name of the branch to use for the query"
+                    },
+                    {
+                        "name": "at",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Time to use for the query, in absolute or relative format",
+                            "title": "At"
+                        },
+                        "description": "Time to use for the query, in absolute or relative format"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SchemasLoadAPI"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SchemaStageResponse"
                                 }
                             }
                         }
@@ -1902,6 +2202,292 @@
                                 "schema": {
                                     "type": "string",
                                     "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/storage/objects": {
+            "get": {
+                "summary": "List Stored Objects",
+                "description": "List the stored objects in the order of their identifiers, without reading their content.\n\nNo object is changed, but a request for the first page also deletes the temporary files that an\ninterrupted replacement left in the local storage more than an hour ago, and nothing else.\n\nA page can hold fewer objects than the limit, or none, when an object was deleted while it was read. The\nlast page is the one whose `next_start_after` is null: until then, request the next page with it.",
+                "operationId": "list_stored_objects_api_storage_objects_get",
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    },
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "start_after",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Return only the objects that sort after this one",
+                            "title": "Start After"
+                        },
+                        "description": "Return only the objects that sort after this one"
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 5000,
+                            "minimum": 1,
+                            "default": 1000,
+                            "title": "Limit"
+                        }
+                    },
+                    {
+                        "name": "branch",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Name of the branch to use for the query",
+                            "title": "Branch"
+                        },
+                        "description": "Name of the branch to use for the query"
+                    },
+                    {
+                        "name": "at",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Time to use for the query, in absolute or relative format",
+                            "title": "At"
+                        },
+                        "description": "Time to use for the query, in absolute or relative format"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StoredObjectPage"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/storage/object/{identifier}/encrypt": {
+            "post": {
+                "summary": "Encrypt Stored Object Route",
+                "description": "Encrypt one object that was stored before storage encryption was enabled.\n\nRaises:\n    NoFreeMemoryError: With status 429 when this process has no free memory to hold the object.\n    HTTPException: With status 409 when storage encryption is disabled or this process has no storage key.",
+                "operationId": "encrypt_stored_object_route_api_storage_object__identifier__encrypt_post",
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    },
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "identifier",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Identifier"
+                        }
+                    },
+                    {
+                        "name": "allow_unverified",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "description": "Encrypt the object even when no node records a checksum for it",
+                            "default": false,
+                            "title": "Allow Unverified"
+                        },
+                        "description": "Encrypt the object even when no node records a checksum for it"
+                    },
+                    {
+                        "name": "branch",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Name of the branch to use for the query",
+                            "title": "Branch"
+                        },
+                        "description": "Name of the branch to use for the query"
+                    },
+                    {
+                        "name": "at",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Time to use for the query, in absolute or relative format",
+                            "title": "At"
+                        },
+                        "description": "Time to use for the query, in absolute or relative format"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EncryptObjectResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/storage/objects/encrypt": {
+            "post": {
+                "summary": "Encrypt Stored Objects Route",
+                "description": "Encrypt several stored objects, with one lookup of their recorded checksums for the whole request.\n\nRaises:\n    NoFreeMemoryError: With status 429 when an object waited too long for free memory; the objects done by\n        then stay encrypted.\n    HTTPException: With status 422 when the list is too long or names a forbidden identifier, and with\n        status 409 when storage encryption is disabled or this process has no storage key.",
+                "operationId": "encrypt_stored_objects_route_api_storage_objects_encrypt_post",
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    },
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "branch",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Name of the branch to use for the query",
+                            "title": "Branch"
+                        },
+                        "description": "Name of the branch to use for the query"
+                    },
+                    {
+                        "name": "at",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Time to use for the query, in absolute or relative format",
+                            "title": "At"
+                        },
+                        "description": "Time to use for the query, in absolute or relative format"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EncryptBatchRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EncryptBatchResponse"
                                 }
                             }
                         }
@@ -2723,6 +3309,45 @@
                 "type": "object",
                 "title": "AnalyticsSettings"
             },
+            "ArtifactEncryption": {
+                "type": "string",
+                "enum": [
+                    "plaintext",
+                    "encrypted",
+                    "unreadable"
+                ],
+                "title": "ArtifactEncryption"
+            },
+            "ArtifactEncryptionCheckResponse": {
+                "properties": {
+                    "encryption": {
+                        "$ref": "#/components/schemas/ArtifactEncryption",
+                        "description": "Encryption of the stored file of the artifact, as found by this check"
+                    },
+                    "reason": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/UnreadableReason"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Why the file cannot be read with the current key, when it cannot"
+                    },
+                    "updated": {
+                        "type": "boolean",
+                        "title": "Updated",
+                        "description": "Whether this check changed the encryption value stored on the artifact"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "encryption",
+                    "updated"
+                ],
+                "title": "ArtifactEncryptionCheckResponse"
+            },
             "ArtifactGeneratePayload": {
                 "properties": {
                     "nodes": {
@@ -2775,10 +3400,78 @@
                 "type": "object",
                 "title": "AttributeParametersWrite"
             },
+            "BannerAPI": {
+                "properties": {
+                    "audience": {
+                        "$ref": "#/components/schemas/BannerAudience",
+                        "description": "The `all_users` audience includes anonymous visitors when anonymous access is enabled. The `none` audience means no banner"
+                    },
+                    "message": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Message",
+                        "description": "Banner text, required when the audience is not `none`. It may contain the `{ends_at}` placeholder when `ends_at` is set"
+                    },
+                    "link": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/BannerLinkAPI"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Optional link in the banner"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "audience",
+                    "message",
+                    "link"
+                ],
+                "title": "BannerAPI",
+                "description": "The license banner, if any."
+            },
+            "BannerAudience": {
+                "type": "string",
+                "enum": [
+                    "none",
+                    "all_users"
+                ],
+                "title": "BannerAudience"
+            },
+            "BannerLinkAPI": {
+                "properties": {
+                    "label": {
+                        "type": "string",
+                        "title": "Label",
+                        "description": "Text of the link"
+                    },
+                    "href": {
+                        "type": "string",
+                        "title": "Href",
+                        "description": "Address the link opens"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "label",
+                    "href"
+                ],
+                "title": "BannerLinkAPI"
+            },
             "Body_upload_file_api_storage_upload_file_post": {
                 "properties": {
                     "file": {
                         "type": "string",
+                        "format": "binary",
                         "contentMediaType": "application/octet-stream",
                         "title": "File"
                     }
@@ -3087,6 +3780,14 @@
                     },
                     "policy": {
                         "$ref": "#/components/schemas/PolicySettings"
+                    },
+                    "instance": {
+                        "$ref": "#/components/schemas/InstanceIdentityAPI",
+                        "description": "Instance identity: each field is the value saved in the global preferences, else the deployment default; both fields are null when the saved values cannot be read"
+                    },
+                    "instance_defaults": {
+                        "$ref": "#/components/schemas/InstanceIdentityAPI",
+                        "description": "Instance identity set by the deployment configuration, used for a field with no saved value"
                     }
                 },
                 "type": "object",
@@ -3098,7 +3799,9 @@
                     "sso",
                     "ldap",
                     "installation_type",
-                    "policy"
+                    "policy",
+                    "instance",
+                    "instance_defaults"
                 ],
                 "title": "ConfigAPI"
             },
@@ -3340,6 +4043,11 @@
                         ],
                         "title": "Label",
                         "description": "Human friendly representation of the choice."
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/SchemaState",
+                        "description": "Expected state of the choice after loading the schema",
+                        "default": "present"
                     }
                 },
                 "type": "object",
@@ -3347,6 +4055,120 @@
                     "name"
                 ],
                 "title": "DropdownChoiceWrite"
+            },
+            "ElementMigrateEntryRead": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9\\_]+$",
+                        "title": "Name",
+                        "description": "Previous name of the attribute or relationship."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name"
+                ],
+                "title": "ElementMigrateEntryRead"
+            },
+            "ElementMigrateEntryWrite": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9\\_]+$",
+                        "title": "Name",
+                        "description": "Previous name of the attribute or relationship."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name"
+                ],
+                "title": "ElementMigrateEntryWrite"
+            },
+            "EncryptBatchRequest": {
+                "properties": {
+                    "identifiers": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "title": "Identifiers"
+                    },
+                    "allow_unverified": {
+                        "type": "boolean",
+                        "title": "Allow Unverified",
+                        "default": false
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "identifiers"
+                ],
+                "title": "EncryptBatchRequest"
+            },
+            "EncryptBatchResponse": {
+                "properties": {
+                    "results": {
+                        "items": {
+                            "$ref": "#/components/schemas/EncryptObjectResponse"
+                        },
+                        "type": "array",
+                        "title": "Results"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "results"
+                ],
+                "title": "EncryptBatchResponse"
+            },
+            "EncryptObjectResponse": {
+                "properties": {
+                    "identifier": {
+                        "type": "string",
+                        "title": "Identifier"
+                    },
+                    "outcome": {
+                        "$ref": "#/components/schemas/EncryptOutcome"
+                    },
+                    "size": {
+                        "type": "integer",
+                        "title": "Size"
+                    },
+                    "reason": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Reason"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "identifier",
+                    "outcome",
+                    "size",
+                    "reason"
+                ],
+                "title": "EncryptObjectResponse"
+            },
+            "EncryptOutcome": {
+                "type": "string",
+                "enum": [
+                    "encrypted",
+                    "already_encrypted",
+                    "skipped_too_large",
+                    "skipped_unverified",
+                    "skipped_checksum_mismatch",
+                    "missing",
+                    "failed"
+                ],
+                "title": "EncryptOutcome"
             },
             "EnterpriseRequiredResponse": {
                 "properties": {
@@ -3665,6 +4487,21 @@
                         "title": "Container",
                         "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryRead"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
+                    },
                     "parameters": {
                         "anyOf": [
                             {
@@ -3684,7 +4521,7 @@
                 ],
                 "title": "GenericAttributeRead"
             },
-            "GenericAttributeWrite": {
+            "GenericAttributeWrite-Input": {
                 "properties": {
                     "id": {
                         "anyOf": [
@@ -3947,6 +4784,319 @@
                         ],
                         "title": "Container",
                         "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
+                    },
+                    "parameters": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/AttributeParametersWrite"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Extra parameters specific to this kind of attribute"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name",
+                    "kind"
+                ],
+                "title": "GenericAttributeWrite"
+            },
+            "GenericAttributeWrite-Output": {
+                "properties": {
+                    "id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Id",
+                        "description": "The ID of the attribute"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "minLength": 3,
+                        "pattern": "^[a-z0-9\\_]+$",
+                        "title": "Name",
+                        "description": "Attribute name, must be unique within a model and must be all lowercase."
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "ID",
+                            "Dropdown",
+                            "DateTime",
+                            "Email",
+                            "Password",
+                            "HashedPassword",
+                            "URL",
+                            "File",
+                            "MacAddress",
+                            "Color",
+                            "Bandwidth",
+                            "IPHost",
+                            "IPNetwork",
+                            "IPAddress",
+                            "Boolean",
+                            "Checkbox",
+                            "JSON",
+                            "Any"
+                        ],
+                        "title": "Kind",
+                        "description": "Defines the type of the attribute."
+                    },
+                    "enum": {
+                        "anyOf": [
+                            {
+                                "items": {},
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Enum",
+                        "description": "Define a list of valid values for the attribute."
+                    },
+                    "computed_attribute": {
+                        "anyOf": [
+                            {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/ComputedAttributeUserWrite"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/ComputedAttributeJinja2Write"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/ComputedAttributeTransformPythonWrite"
+                                    }
+                                ],
+                                "discriminator": {
+                                    "propertyName": "kind",
+                                    "mapping": {
+                                        "Jinja2": "#/components/schemas/ComputedAttributeJinja2Write",
+                                        "TransformPython": "#/components/schemas/ComputedAttributeTransformPythonWrite",
+                                        "User": "#/components/schemas/ComputedAttributeUserWrite"
+                                    }
+                                }
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Computed Attribute",
+                        "description": "Defines how the value of this attribute will be populated."
+                    },
+                    "choices": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/DropdownChoiceWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Choices",
+                        "description": "Define a list of valid choices for a dropdown attribute."
+                    },
+                    "regex": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Regex",
+                        "description": "Regex uses to limit the characters allowed in for the attributes. (deprecated: please use parameters.regex instead)"
+                    },
+                    "max_length": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Max Length",
+                        "description": "Set a maximum number of characters allowed for a given attribute. (deprecated: please use parameters.max_length instead)"
+                    },
+                    "min_length": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Min Length",
+                        "description": "Set a minimum number of characters allowed for a given attribute. (deprecated: please use parameters.min_length instead)"
+                    },
+                    "label": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 64
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Label",
+                        "description": "Human friendly representation of the name. Will be autogenerated if not provided"
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 128
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description",
+                        "description": "Short description of the attribute."
+                    },
+                    "read_only": {
+                        "type": "boolean",
+                        "title": "Read Only",
+                        "description": "Set the attribute as Read-Only, users won't be able to change its value. Mainly relevant for internal object.",
+                        "default": false
+                    },
+                    "unique": {
+                        "type": "boolean",
+                        "title": "Unique",
+                        "description": "Indicate if the value of this attribute must be unique in the database for a given model.",
+                        "default": false
+                    },
+                    "optional": {
+                        "type": "boolean",
+                        "title": "Optional",
+                        "description": "Indicate if this attribute is mandatory or optional.",
+                        "default": false
+                    },
+                    "branch": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/BranchSupportType"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Type of branch support for the attribute, if not defined it will be inherited from the node."
+                    },
+                    "order_weight": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Order Weight",
+                        "description": "Number used to order the attribute in the frontend (table and view). Lowest value will be ordered first."
+                    },
+                    "ordered": {
+                        "type": "boolean",
+                        "title": "Ordered",
+                        "description": "Whether element order is significant. When False, reordering a List or JSON-array attribute is not a merge/rebase conflict.",
+                        "default": true
+                    },
+                    "default_value": {
+                        "anyOf": [
+                            {},
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Default Value",
+                        "description": "Default value of the attribute."
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/SchemaState",
+                        "description": "Expected state of the attribute after loading the schema",
+                        "default": "present"
+                    },
+                    "allow_override": {
+                        "$ref": "#/components/schemas/AllowOverrideType",
+                        "description": "Type of allowed override for the attribute.",
+                        "default": "any"
+                    },
+                    "deprecation": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 128
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Deprecation",
+                        "description": "Mark attribute as deprecated and provide a user-friendly message to display"
+                    },
+                    "display": {
+                        "$ref": "#/components/schemas/SchemaAttributeDisplay",
+                        "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
+                        "default": "default"
+                    },
+                    "container": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Container",
+                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [
@@ -4284,6 +5434,21 @@
                         "title": "Restricted Namespaces",
                         "description": "Nodes inheriting from this Generic schema must belong to one of the listed namespaces"
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/KindMigrateEntryRead"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them."
+                    },
                     "kind": {
                         "type": "string",
                         "title": "Kind",
@@ -4298,7 +5463,7 @@
                 ],
                 "title": "GenericSchemaRead"
             },
-            "GenericSchemaWrite": {
+            "GenericSchemaWrite-Input": {
                 "properties": {
                     "id": {
                         "anyOf": [
@@ -4512,47 +5677,47 @@
                         "items": {
                             "oneOf": [
                                 {
-                                    "$ref": "#/components/schemas/TextAttributeWrite"
+                                    "$ref": "#/components/schemas/TextAttributeWrite-Input"
                                 },
                                 {
-                                    "$ref": "#/components/schemas/NumberAttributeWrite"
+                                    "$ref": "#/components/schemas/NumberAttributeWrite-Input"
                                 },
                                 {
-                                    "$ref": "#/components/schemas/ListAttributeWrite"
+                                    "$ref": "#/components/schemas/ListAttributeWrite-Input"
                                 },
                                 {
-                                    "$ref": "#/components/schemas/NumberPoolAttributeWrite"
+                                    "$ref": "#/components/schemas/NumberPoolAttributeWrite-Input"
                                 },
                                 {
-                                    "$ref": "#/components/schemas/GenericAttributeWrite"
+                                    "$ref": "#/components/schemas/GenericAttributeWrite-Input"
                                 }
                             ],
                             "discriminator": {
                                 "propertyName": "kind",
                                 "mapping": {
-                                    "Any": "#/components/schemas/GenericAttributeWrite",
-                                    "Bandwidth": "#/components/schemas/GenericAttributeWrite",
-                                    "Boolean": "#/components/schemas/GenericAttributeWrite",
-                                    "Checkbox": "#/components/schemas/GenericAttributeWrite",
-                                    "Color": "#/components/schemas/GenericAttributeWrite",
-                                    "DateTime": "#/components/schemas/GenericAttributeWrite",
-                                    "Dropdown": "#/components/schemas/GenericAttributeWrite",
-                                    "Email": "#/components/schemas/GenericAttributeWrite",
-                                    "File": "#/components/schemas/GenericAttributeWrite",
-                                    "HashedPassword": "#/components/schemas/GenericAttributeWrite",
-                                    "ID": "#/components/schemas/GenericAttributeWrite",
-                                    "IPAddress": "#/components/schemas/GenericAttributeWrite",
-                                    "IPHost": "#/components/schemas/GenericAttributeWrite",
-                                    "IPNetwork": "#/components/schemas/GenericAttributeWrite",
-                                    "JSON": "#/components/schemas/GenericAttributeWrite",
-                                    "List": "#/components/schemas/ListAttributeWrite",
-                                    "MacAddress": "#/components/schemas/GenericAttributeWrite",
-                                    "Number": "#/components/schemas/NumberAttributeWrite",
-                                    "NumberPool": "#/components/schemas/NumberPoolAttributeWrite",
-                                    "Password": "#/components/schemas/GenericAttributeWrite",
-                                    "Text": "#/components/schemas/TextAttributeWrite",
-                                    "TextArea": "#/components/schemas/TextAttributeWrite",
-                                    "URL": "#/components/schemas/GenericAttributeWrite"
+                                    "Any": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Bandwidth": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Boolean": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Checkbox": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Color": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "DateTime": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Dropdown": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Email": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "File": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "HashedPassword": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "ID": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "IPAddress": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "IPHost": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "IPNetwork": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "JSON": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "List": "#/components/schemas/ListAttributeWrite-Input",
+                                    "MacAddress": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Number": "#/components/schemas/NumberAttributeWrite-Input",
+                                    "NumberPool": "#/components/schemas/NumberPoolAttributeWrite-Input",
+                                    "Password": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Text": "#/components/schemas/TextAttributeWrite-Input",
+                                    "TextArea": "#/components/schemas/TextAttributeWrite-Input",
+                                    "URL": "#/components/schemas/GenericAttributeWrite-Input"
                                 }
                             }
                         },
@@ -4594,6 +5759,341 @@
                         ],
                         "title": "Restricted Namespaces",
                         "description": "Nodes inheriting from this Generic schema must belong to one of the listed namespaces"
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/KindMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name",
+                    "namespace"
+                ],
+                "title": "GenericSchemaWrite"
+            },
+            "GenericSchemaWrite-Output": {
+                "properties": {
+                    "id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Id",
+                        "description": "The ID of the node"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "minLength": 2,
+                        "pattern": "^[A-Z][a-zA-Z0-9]+$",
+                        "title": "Name",
+                        "description": "Node name, must be unique within a namespace and must start with an uppercase letter."
+                    },
+                    "namespace": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "minLength": 3,
+                        "pattern": "^[A-Z][a-z0-9]+$",
+                        "title": "Namespace",
+                        "description": "Node Namespace, Namespaces are used to organize models into logical groups and to prevent name collisions."
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 128
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description",
+                        "description": "Short description of the model, will be visible in the frontend."
+                    },
+                    "label": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 64
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Label",
+                        "description": "Human friendly representation of the name/kind"
+                    },
+                    "branch": {
+                        "$ref": "#/components/schemas/BranchSupportType",
+                        "description": "Type of branch support for the model.",
+                        "default": "aware"
+                    },
+                    "default_filter": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "pattern": "^[a-z0-9\\_]*$"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Default Filter",
+                        "description": "Default filter used to search for a node in addition to its ID. (deprecated: please use human_friendly_id instead)"
+                    },
+                    "human_friendly_id": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "type": "string"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Human Friendly Id",
+                        "description": "Human friendly and unique identifier for the object."
+                    },
+                    "display_label": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Display Label",
+                        "description": "Attribute or Jinja2 template to use to generate the display label"
+                    },
+                    "display_labels": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "type": "string"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Display Labels",
+                        "description": "List of attributes to use to generate the display label (deprecated)"
+                    },
+                    "include_in_menu": {
+                        "anyOf": [
+                            {
+                                "type": "boolean"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Include In Menu",
+                        "description": "Defines if objects of this kind should be included in the menu."
+                    },
+                    "menu_placement": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Menu Placement",
+                        "description": "Defines where in the menu this object should be placed."
+                    },
+                    "icon": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Icon",
+                        "description": "Defines the icon to use in the menu. Must be a valid value from the MDI library https://icon-sets.iconify.design/mdi/"
+                    },
+                    "order_by": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "type": "string"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Order By",
+                        "description": "List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc."
+                    },
+                    "containers": {
+                        "items": {
+                            "$ref": "#/components/schemas/ContainerSchemaWrite"
+                        },
+                        "type": "array",
+                        "title": "Containers",
+                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'."
+                    },
+                    "uniqueness_constraints": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "items": {
+                                        "type": "string"
+                                    },
+                                    "type": "array"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Uniqueness Constraints",
+                        "description": "List of multi-element uniqueness constraints that can combine relationships and attributes"
+                    },
+                    "documentation": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Documentation",
+                        "description": "Link to a documentation associated with this object, can be internal or external."
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/SchemaState",
+                        "description": "Expected state of the node/generic after loading the schema",
+                        "default": "present"
+                    },
+                    "attributes": {
+                        "items": {
+                            "oneOf": [
+                                {
+                                    "$ref": "#/components/schemas/TextAttributeWrite-Output"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/NumberAttributeWrite-Output"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/ListAttributeWrite-Output"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/NumberPoolAttributeWrite-Output"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/GenericAttributeWrite-Output"
+                                }
+                            ],
+                            "discriminator": {
+                                "propertyName": "kind",
+                                "mapping": {
+                                    "Any": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "Bandwidth": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "Boolean": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "Checkbox": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "Color": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "DateTime": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "Dropdown": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "Email": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "File": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "HashedPassword": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "ID": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "IPAddress": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "IPHost": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "IPNetwork": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "JSON": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "List": "#/components/schemas/ListAttributeWrite-Output",
+                                    "MacAddress": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "Number": "#/components/schemas/NumberAttributeWrite-Output",
+                                    "NumberPool": "#/components/schemas/NumberPoolAttributeWrite-Output",
+                                    "Password": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "Text": "#/components/schemas/TextAttributeWrite-Output",
+                                    "TextArea": "#/components/schemas/TextAttributeWrite-Output",
+                                    "URL": "#/components/schemas/GenericAttributeWrite-Output"
+                                }
+                            }
+                        },
+                        "type": "array",
+                        "title": "Attributes",
+                        "description": "Node attributes"
+                    },
+                    "relationships": {
+                        "items": {
+                            "$ref": "#/components/schemas/RelationshipSchemaWrite"
+                        },
+                        "type": "array",
+                        "title": "Relationships",
+                        "description": "Node Relationships"
+                    },
+                    "hierarchical": {
+                        "type": "boolean",
+                        "title": "Hierarchical",
+                        "description": "Defines if the Generic support the hierarchical mode.",
+                        "default": false
+                    },
+                    "generate_profile": {
+                        "type": "boolean",
+                        "title": "Generate Profile",
+                        "description": "Indicate if a profile schema should be generated for this schema",
+                        "default": true
+                    },
+                    "restricted_namespaces": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "type": "string"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Restricted Namespaces",
+                        "description": "Nodes inheriting from this Generic schema must belong to one of the listed namespaces"
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/KindMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them."
                     }
                 },
                 "type": "object",
@@ -4674,14 +6174,73 @@
                     "version": {
                         "type": "string",
                         "title": "Version"
+                    },
+                    "storage_encryption_enabled": {
+                        "type": "boolean",
+                        "title": "Storage Encryption Enabled",
+                        "description": "Whether new artifacts and files are stored encrypted",
+                        "default": false
+                    },
+                    "license": {
+                        "$ref": "#/components/schemas/LicenseInfoAPI",
+                        "description": "Deployment license status, also returned to anonymous callers when anonymous access is enabled"
                     }
                 },
                 "type": "object",
                 "required": [
                     "deployment_id",
-                    "version"
+                    "version",
+                    "license"
                 ],
                 "title": "InfoAPI"
+            },
+            "InstanceColor": {
+                "type": "string",
+                "enum": [
+                    "RED",
+                    "AMBER",
+                    "GREEN",
+                    "BLUE",
+                    "INDIGO",
+                    "PURPLE",
+                    "GRAY"
+                ],
+                "title": "InstanceColor",
+                "description": "Preset colors an administrator can assign to the instance; clients map each to their own theme."
+            },
+            "InstanceIdentityAPI": {
+                "properties": {
+                    "label": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Label",
+                        "description": "Instance label shown in the header badge and the tab title"
+                    },
+                    "color": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/InstanceColor"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Preset color of the instance badge, bar and tab icon"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "label",
+                    "color"
+                ],
+                "title": "InstanceIdentityAPI",
+                "description": "A label and a color that identify this instance to every visitor."
             },
             "JSONSchema": {
                 "properties": {
@@ -4797,6 +6356,70 @@
                 ],
                 "title": "JSONSchema"
             },
+            "KindMigrateEntryRead": {
+                "properties": {
+                    "name": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "pattern": "^[A-Z][a-zA-Z0-9]+$"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Name",
+                        "description": "Previous name of the node or generic; defaults to the current name when not set."
+                    },
+                    "namespace": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "pattern": "^[A-Z][a-z0-9]+$"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Namespace",
+                        "description": "Previous namespace of the node or generic; defaults to the current namespace when not set."
+                    }
+                },
+                "type": "object",
+                "title": "KindMigrateEntryRead"
+            },
+            "KindMigrateEntryWrite": {
+                "properties": {
+                    "name": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "pattern": "^[A-Z][a-zA-Z0-9]+$"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Name",
+                        "description": "Previous name of the node or generic; defaults to the current name when not set."
+                    },
+                    "namespace": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "pattern": "^[A-Z][a-z0-9]+$"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Namespace",
+                        "description": "Previous namespace of the node or generic; defaults to the current namespace when not set."
+                    }
+                },
+                "type": "object",
+                "title": "KindMigrateEntryWrite"
+            },
             "LDAPAuthErrorResponse": {
                 "properties": {
                     "error_code": {
@@ -4894,6 +6517,90 @@
                 },
                 "type": "object",
                 "title": "LDAPInfo"
+            },
+            "LicenseInfoAPI": {
+                "properties": {
+                    "status": {
+                        "$ref": "#/components/schemas/LicenseValidity",
+                        "description": "`not_required` when no license is required, `valid` or `invalid` as an edition that requires a license reports it, `unknown` when the status could not be determined"
+                    },
+                    "kind": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Kind",
+                        "description": "Machine-readable name of the situation, such as an evaluation, set by the edition; null when none"
+                    },
+                    "label": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Label",
+                        "description": "Name of the situation to show, set by the edition; null when none"
+                    },
+                    "starts_at": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Starts At",
+                        "description": "First instant of the current evaluation or license, in UTC; null when none"
+                    },
+                    "ends_at": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Ends At",
+                        "description": "First instant after it, in UTC; null when none"
+                    },
+                    "banner": {
+                        "$ref": "#/components/schemas/BannerAPI",
+                        "description": "Banner for this license"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "status",
+                    "kind",
+                    "label",
+                    "starts_at",
+                    "ends_at",
+                    "banner"
+                ],
+                "title": "LicenseInfoAPI",
+                "description": "The license status and banner reported by the license service for this deployment."
+            },
+            "LicenseValidity": {
+                "type": "string",
+                "enum": [
+                    "not_required",
+                    "valid",
+                    "invalid",
+                    "unknown"
+                ],
+                "title": "LicenseValidity",
+                "description": "Whether the license of a deployment is valid; only a replacing license service reports `valid` or `invalid`."
             },
             "ListAttributeParametersRead": {
                 "properties": {
@@ -5182,6 +6889,21 @@
                         "title": "Container",
                         "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryRead"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
+                    },
                     "parameters": {
                         "anyOf": [
                             {
@@ -5201,7 +6923,7 @@
                 ],
                 "title": "ListAttributeRead"
             },
-            "ListAttributeWrite": {
+            "ListAttributeWrite-Input": {
                 "properties": {
                     "id": {
                         "anyOf": [
@@ -5446,6 +7168,300 @@
                         "title": "Container",
                         "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
+                    },
+                    "parameters": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/ListAttributeParametersWrite"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Extra parameters specific to this kind of attribute"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name",
+                    "kind"
+                ],
+                "title": "ListAttributeWrite"
+            },
+            "ListAttributeWrite-Output": {
+                "properties": {
+                    "id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Id",
+                        "description": "The ID of the attribute"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "minLength": 3,
+                        "pattern": "^[a-z0-9\\_]+$",
+                        "title": "Name",
+                        "description": "Attribute name, must be unique within a model and must be all lowercase."
+                    },
+                    "kind": {
+                        "type": "string",
+                        "const": "List",
+                        "title": "Kind",
+                        "description": "Defines the type of the attribute."
+                    },
+                    "enum": {
+                        "anyOf": [
+                            {
+                                "items": {},
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Enum",
+                        "description": "Define a list of valid values for the attribute."
+                    },
+                    "computed_attribute": {
+                        "anyOf": [
+                            {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/ComputedAttributeUserWrite"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/ComputedAttributeJinja2Write"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/ComputedAttributeTransformPythonWrite"
+                                    }
+                                ],
+                                "discriminator": {
+                                    "propertyName": "kind",
+                                    "mapping": {
+                                        "Jinja2": "#/components/schemas/ComputedAttributeJinja2Write",
+                                        "TransformPython": "#/components/schemas/ComputedAttributeTransformPythonWrite",
+                                        "User": "#/components/schemas/ComputedAttributeUserWrite"
+                                    }
+                                }
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Computed Attribute",
+                        "description": "Defines how the value of this attribute will be populated."
+                    },
+                    "choices": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/DropdownChoiceWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Choices",
+                        "description": "Define a list of valid choices for a dropdown attribute."
+                    },
+                    "regex": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Regex",
+                        "description": "Regex uses to limit the characters allowed in for the attributes. (deprecated: please use parameters.regex instead)"
+                    },
+                    "max_length": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Max Length",
+                        "description": "Set a maximum number of characters allowed for a given attribute. (deprecated: please use parameters.max_length instead)"
+                    },
+                    "min_length": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Min Length",
+                        "description": "Set a minimum number of characters allowed for a given attribute. (deprecated: please use parameters.min_length instead)"
+                    },
+                    "label": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 64
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Label",
+                        "description": "Human friendly representation of the name. Will be autogenerated if not provided"
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 128
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description",
+                        "description": "Short description of the attribute."
+                    },
+                    "read_only": {
+                        "type": "boolean",
+                        "title": "Read Only",
+                        "description": "Set the attribute as Read-Only, users won't be able to change its value. Mainly relevant for internal object.",
+                        "default": false
+                    },
+                    "unique": {
+                        "type": "boolean",
+                        "title": "Unique",
+                        "description": "Indicate if the value of this attribute must be unique in the database for a given model.",
+                        "default": false
+                    },
+                    "optional": {
+                        "type": "boolean",
+                        "title": "Optional",
+                        "description": "Indicate if this attribute is mandatory or optional.",
+                        "default": false
+                    },
+                    "branch": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/BranchSupportType"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Type of branch support for the attribute, if not defined it will be inherited from the node."
+                    },
+                    "order_weight": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Order Weight",
+                        "description": "Number used to order the attribute in the frontend (table and view). Lowest value will be ordered first."
+                    },
+                    "ordered": {
+                        "type": "boolean",
+                        "title": "Ordered",
+                        "description": "Whether element order is significant. When False, reordering a List or JSON-array attribute is not a merge/rebase conflict.",
+                        "default": true
+                    },
+                    "default_value": {
+                        "anyOf": [
+                            {},
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Default Value",
+                        "description": "Default value of the attribute."
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/SchemaState",
+                        "description": "Expected state of the attribute after loading the schema",
+                        "default": "present"
+                    },
+                    "allow_override": {
+                        "$ref": "#/components/schemas/AllowOverrideType",
+                        "description": "Type of allowed override for the attribute.",
+                        "default": "any"
+                    },
+                    "deprecation": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 128
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Deprecation",
+                        "description": "Mark attribute as deprecated and provide a user-friendly message to display"
+                    },
+                    "display": {
+                        "$ref": "#/components/schemas/SchemaAttributeDisplay",
+                        "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
+                        "default": "default"
+                    },
+                    "container": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Container",
+                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
+                    },
                     "parameters": {
                         "anyOf": [
                             {
@@ -5572,7 +7588,7 @@
                         "type": "integer",
                         "minimum": 0.0,
                         "title": "Merge Failure Grace Period Seconds",
-                        "description": "How long a branch may stay in MERGING with a dead merge-lock holder before it is flagged MERGE_FAILED.",
+                        "description": "How long a branch may stay in MERGING with a dead merge-lock holder before it is flagged MERGE_FAILED, and how long the apply of a staged schema change is reported as running after it started, before a lock held by no active worker reports it as stopped.",
                         "default": 180
                     }
                 },
@@ -5670,6 +7686,12 @@
                         "type": "array",
                         "title": "Permissions"
                     },
+                    "collapsed": {
+                        "type": "boolean",
+                        "title": "Collapsed",
+                        "description": "Whether the group starts collapsed in the object menu",
+                        "default": false
+                    },
                     "children": {
                         "items": {
                             "$ref": "#/components/schemas/MenuItemList"
@@ -5712,47 +7734,47 @@
                         "items": {
                             "oneOf": [
                                 {
-                                    "$ref": "#/components/schemas/TextAttributeWrite"
+                                    "$ref": "#/components/schemas/TextAttributeWrite-Input"
                                 },
                                 {
-                                    "$ref": "#/components/schemas/NumberAttributeWrite"
+                                    "$ref": "#/components/schemas/NumberAttributeWrite-Input"
                                 },
                                 {
-                                    "$ref": "#/components/schemas/ListAttributeWrite"
+                                    "$ref": "#/components/schemas/ListAttributeWrite-Input"
                                 },
                                 {
-                                    "$ref": "#/components/schemas/NumberPoolAttributeWrite"
+                                    "$ref": "#/components/schemas/NumberPoolAttributeWrite-Input"
                                 },
                                 {
-                                    "$ref": "#/components/schemas/GenericAttributeWrite"
+                                    "$ref": "#/components/schemas/GenericAttributeWrite-Input"
                                 }
                             ],
                             "discriminator": {
                                 "propertyName": "kind",
                                 "mapping": {
-                                    "Any": "#/components/schemas/GenericAttributeWrite",
-                                    "Bandwidth": "#/components/schemas/GenericAttributeWrite",
-                                    "Boolean": "#/components/schemas/GenericAttributeWrite",
-                                    "Checkbox": "#/components/schemas/GenericAttributeWrite",
-                                    "Color": "#/components/schemas/GenericAttributeWrite",
-                                    "DateTime": "#/components/schemas/GenericAttributeWrite",
-                                    "Dropdown": "#/components/schemas/GenericAttributeWrite",
-                                    "Email": "#/components/schemas/GenericAttributeWrite",
-                                    "File": "#/components/schemas/GenericAttributeWrite",
-                                    "HashedPassword": "#/components/schemas/GenericAttributeWrite",
-                                    "ID": "#/components/schemas/GenericAttributeWrite",
-                                    "IPAddress": "#/components/schemas/GenericAttributeWrite",
-                                    "IPHost": "#/components/schemas/GenericAttributeWrite",
-                                    "IPNetwork": "#/components/schemas/GenericAttributeWrite",
-                                    "JSON": "#/components/schemas/GenericAttributeWrite",
-                                    "List": "#/components/schemas/ListAttributeWrite",
-                                    "MacAddress": "#/components/schemas/GenericAttributeWrite",
-                                    "Number": "#/components/schemas/NumberAttributeWrite",
-                                    "NumberPool": "#/components/schemas/NumberPoolAttributeWrite",
-                                    "Password": "#/components/schemas/GenericAttributeWrite",
-                                    "Text": "#/components/schemas/TextAttributeWrite",
-                                    "TextArea": "#/components/schemas/TextAttributeWrite",
-                                    "URL": "#/components/schemas/GenericAttributeWrite"
+                                    "Any": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Bandwidth": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Boolean": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Checkbox": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Color": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "DateTime": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Dropdown": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Email": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "File": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "HashedPassword": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "ID": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "IPAddress": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "IPHost": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "IPNetwork": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "JSON": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "List": "#/components/schemas/ListAttributeWrite-Input",
+                                    "MacAddress": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Number": "#/components/schemas/NumberAttributeWrite-Input",
+                                    "NumberPool": "#/components/schemas/NumberPoolAttributeWrite-Input",
+                                    "Password": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Text": "#/components/schemas/TextAttributeWrite-Input",
+                                    "TextArea": "#/components/schemas/TextAttributeWrite-Input",
+                                    "URL": "#/components/schemas/GenericAttributeWrite-Input"
                                 }
                             }
                         },
@@ -6113,6 +8135,21 @@
                         "title": "Children",
                         "description": "Expected Kind for the children nodes in a Hierarchy, default to the main generic defined if not defined."
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/KindMigrateEntryRead"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them."
+                    },
                     "kind": {
                         "type": "string",
                         "title": "Kind",
@@ -6127,7 +8164,7 @@
                 ],
                 "title": "NodeSchemaRead"
             },
-            "NodeSchemaWrite": {
+            "NodeSchemaWrite-Input": {
                 "properties": {
                     "id": {
                         "anyOf": [
@@ -6341,47 +8378,47 @@
                         "items": {
                             "oneOf": [
                                 {
-                                    "$ref": "#/components/schemas/TextAttributeWrite"
+                                    "$ref": "#/components/schemas/TextAttributeWrite-Input"
                                 },
                                 {
-                                    "$ref": "#/components/schemas/NumberAttributeWrite"
+                                    "$ref": "#/components/schemas/NumberAttributeWrite-Input"
                                 },
                                 {
-                                    "$ref": "#/components/schemas/ListAttributeWrite"
+                                    "$ref": "#/components/schemas/ListAttributeWrite-Input"
                                 },
                                 {
-                                    "$ref": "#/components/schemas/NumberPoolAttributeWrite"
+                                    "$ref": "#/components/schemas/NumberPoolAttributeWrite-Input"
                                 },
                                 {
-                                    "$ref": "#/components/schemas/GenericAttributeWrite"
+                                    "$ref": "#/components/schemas/GenericAttributeWrite-Input"
                                 }
                             ],
                             "discriminator": {
                                 "propertyName": "kind",
                                 "mapping": {
-                                    "Any": "#/components/schemas/GenericAttributeWrite",
-                                    "Bandwidth": "#/components/schemas/GenericAttributeWrite",
-                                    "Boolean": "#/components/schemas/GenericAttributeWrite",
-                                    "Checkbox": "#/components/schemas/GenericAttributeWrite",
-                                    "Color": "#/components/schemas/GenericAttributeWrite",
-                                    "DateTime": "#/components/schemas/GenericAttributeWrite",
-                                    "Dropdown": "#/components/schemas/GenericAttributeWrite",
-                                    "Email": "#/components/schemas/GenericAttributeWrite",
-                                    "File": "#/components/schemas/GenericAttributeWrite",
-                                    "HashedPassword": "#/components/schemas/GenericAttributeWrite",
-                                    "ID": "#/components/schemas/GenericAttributeWrite",
-                                    "IPAddress": "#/components/schemas/GenericAttributeWrite",
-                                    "IPHost": "#/components/schemas/GenericAttributeWrite",
-                                    "IPNetwork": "#/components/schemas/GenericAttributeWrite",
-                                    "JSON": "#/components/schemas/GenericAttributeWrite",
-                                    "List": "#/components/schemas/ListAttributeWrite",
-                                    "MacAddress": "#/components/schemas/GenericAttributeWrite",
-                                    "Number": "#/components/schemas/NumberAttributeWrite",
-                                    "NumberPool": "#/components/schemas/NumberPoolAttributeWrite",
-                                    "Password": "#/components/schemas/GenericAttributeWrite",
-                                    "Text": "#/components/schemas/TextAttributeWrite",
-                                    "TextArea": "#/components/schemas/TextAttributeWrite",
-                                    "URL": "#/components/schemas/GenericAttributeWrite"
+                                    "Any": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Bandwidth": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Boolean": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Checkbox": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Color": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "DateTime": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Dropdown": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Email": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "File": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "HashedPassword": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "ID": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "IPAddress": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "IPHost": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "IPNetwork": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "JSON": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "List": "#/components/schemas/ListAttributeWrite-Input",
+                                    "MacAddress": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Number": "#/components/schemas/NumberAttributeWrite-Input",
+                                    "NumberPool": "#/components/schemas/NumberPoolAttributeWrite-Input",
+                                    "Password": "#/components/schemas/GenericAttributeWrite-Input",
+                                    "Text": "#/components/schemas/TextAttributeWrite-Input",
+                                    "TextArea": "#/components/schemas/TextAttributeWrite-Input",
+                                    "URL": "#/components/schemas/GenericAttributeWrite-Input"
                                 }
                             }
                         },
@@ -6440,6 +8477,358 @@
                         ],
                         "title": "Children",
                         "description": "Expected Kind for the children nodes in a Hierarchy, default to the main generic defined if not defined."
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/KindMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name",
+                    "namespace"
+                ],
+                "title": "NodeSchemaWrite"
+            },
+            "NodeSchemaWrite-Output": {
+                "properties": {
+                    "id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Id",
+                        "description": "The ID of the node"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "minLength": 2,
+                        "pattern": "^[A-Z][a-zA-Z0-9]+$",
+                        "title": "Name",
+                        "description": "Node name, must be unique within a namespace and must start with an uppercase letter."
+                    },
+                    "namespace": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "minLength": 3,
+                        "pattern": "^[A-Z][a-z0-9]+$",
+                        "title": "Namespace",
+                        "description": "Node Namespace, Namespaces are used to organize models into logical groups and to prevent name collisions."
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 128
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description",
+                        "description": "Short description of the model, will be visible in the frontend."
+                    },
+                    "label": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 64
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Label",
+                        "description": "Human friendly representation of the name/kind"
+                    },
+                    "branch": {
+                        "$ref": "#/components/schemas/BranchSupportType",
+                        "description": "Type of branch support for the model.",
+                        "default": "aware"
+                    },
+                    "default_filter": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "pattern": "^[a-z0-9\\_]*$"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Default Filter",
+                        "description": "Default filter used to search for a node in addition to its ID. (deprecated: please use human_friendly_id instead)"
+                    },
+                    "human_friendly_id": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "type": "string"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Human Friendly Id",
+                        "description": "Human friendly and unique identifier for the object."
+                    },
+                    "display_label": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Display Label",
+                        "description": "Attribute or Jinja2 template to use to generate the display label"
+                    },
+                    "display_labels": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "type": "string"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Display Labels",
+                        "description": "List of attributes to use to generate the display label (deprecated)"
+                    },
+                    "include_in_menu": {
+                        "anyOf": [
+                            {
+                                "type": "boolean"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Include In Menu",
+                        "description": "Defines if objects of this kind should be included in the menu."
+                    },
+                    "menu_placement": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Menu Placement",
+                        "description": "Defines where in the menu this object should be placed."
+                    },
+                    "icon": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Icon",
+                        "description": "Defines the icon to use in the menu. Must be a valid value from the MDI library https://icon-sets.iconify.design/mdi/"
+                    },
+                    "order_by": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "type": "string"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Order By",
+                        "description": "List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc."
+                    },
+                    "containers": {
+                        "items": {
+                            "$ref": "#/components/schemas/ContainerSchemaWrite"
+                        },
+                        "type": "array",
+                        "title": "Containers",
+                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'."
+                    },
+                    "uniqueness_constraints": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "items": {
+                                        "type": "string"
+                                    },
+                                    "type": "array"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Uniqueness Constraints",
+                        "description": "List of multi-element uniqueness constraints that can combine relationships and attributes"
+                    },
+                    "documentation": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Documentation",
+                        "description": "Link to a documentation associated with this object, can be internal or external."
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/SchemaState",
+                        "description": "Expected state of the node/generic after loading the schema",
+                        "default": "present"
+                    },
+                    "attributes": {
+                        "items": {
+                            "oneOf": [
+                                {
+                                    "$ref": "#/components/schemas/TextAttributeWrite-Output"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/NumberAttributeWrite-Output"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/ListAttributeWrite-Output"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/NumberPoolAttributeWrite-Output"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/GenericAttributeWrite-Output"
+                                }
+                            ],
+                            "discriminator": {
+                                "propertyName": "kind",
+                                "mapping": {
+                                    "Any": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "Bandwidth": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "Boolean": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "Checkbox": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "Color": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "DateTime": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "Dropdown": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "Email": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "File": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "HashedPassword": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "ID": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "IPAddress": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "IPHost": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "IPNetwork": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "JSON": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "List": "#/components/schemas/ListAttributeWrite-Output",
+                                    "MacAddress": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "Number": "#/components/schemas/NumberAttributeWrite-Output",
+                                    "NumberPool": "#/components/schemas/NumberPoolAttributeWrite-Output",
+                                    "Password": "#/components/schemas/GenericAttributeWrite-Output",
+                                    "Text": "#/components/schemas/TextAttributeWrite-Output",
+                                    "TextArea": "#/components/schemas/TextAttributeWrite-Output",
+                                    "URL": "#/components/schemas/GenericAttributeWrite-Output"
+                                }
+                            }
+                        },
+                        "type": "array",
+                        "title": "Attributes",
+                        "description": "Node attributes"
+                    },
+                    "relationships": {
+                        "items": {
+                            "$ref": "#/components/schemas/RelationshipSchemaWrite"
+                        },
+                        "type": "array",
+                        "title": "Relationships",
+                        "description": "Node Relationships"
+                    },
+                    "inherit_from": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "title": "Inherit From",
+                        "description": "List of Generic Kind that this node is inheriting from"
+                    },
+                    "generate_profile": {
+                        "type": "boolean",
+                        "title": "Generate Profile",
+                        "description": "Indicate if a profile schema should be generated for this schema",
+                        "default": true
+                    },
+                    "generate_template": {
+                        "type": "boolean",
+                        "title": "Generate Template",
+                        "description": "Indicate if an object template schema should be generated for this schema",
+                        "default": false
+                    },
+                    "parent": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Parent",
+                        "description": "Expected Kind for the parent node in a Hierarchy, default to the main generic defined if not defined."
+                    },
+                    "children": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Children",
+                        "description": "Expected Kind for the children nodes in a Hierarchy, default to the main generic defined if not defined."
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/KindMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them."
                     }
                 },
                 "type": "object",
@@ -6786,6 +9175,21 @@
                         "title": "Container",
                         "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryRead"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
+                    },
                     "parameters": {
                         "anyOf": [
                             {
@@ -6805,7 +9209,7 @@
                 ],
                 "title": "NumberAttributeRead"
             },
-            "NumberAttributeWrite": {
+            "NumberAttributeWrite-Input": {
                 "properties": {
                     "id": {
                         "anyOf": [
@@ -7049,6 +9453,300 @@
                         ],
                         "title": "Container",
                         "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
+                    },
+                    "parameters": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/NumberAttributeParametersWrite"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Extra parameters specific to this kind of attribute"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name",
+                    "kind"
+                ],
+                "title": "NumberAttributeWrite"
+            },
+            "NumberAttributeWrite-Output": {
+                "properties": {
+                    "id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Id",
+                        "description": "The ID of the attribute"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "minLength": 3,
+                        "pattern": "^[a-z0-9\\_]+$",
+                        "title": "Name",
+                        "description": "Attribute name, must be unique within a model and must be all lowercase."
+                    },
+                    "kind": {
+                        "type": "string",
+                        "const": "Number",
+                        "title": "Kind",
+                        "description": "Defines the type of the attribute."
+                    },
+                    "enum": {
+                        "anyOf": [
+                            {
+                                "items": {},
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Enum",
+                        "description": "Define a list of valid values for the attribute."
+                    },
+                    "computed_attribute": {
+                        "anyOf": [
+                            {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/ComputedAttributeUserWrite"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/ComputedAttributeJinja2Write"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/ComputedAttributeTransformPythonWrite"
+                                    }
+                                ],
+                                "discriminator": {
+                                    "propertyName": "kind",
+                                    "mapping": {
+                                        "Jinja2": "#/components/schemas/ComputedAttributeJinja2Write",
+                                        "TransformPython": "#/components/schemas/ComputedAttributeTransformPythonWrite",
+                                        "User": "#/components/schemas/ComputedAttributeUserWrite"
+                                    }
+                                }
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Computed Attribute",
+                        "description": "Defines how the value of this attribute will be populated."
+                    },
+                    "choices": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/DropdownChoiceWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Choices",
+                        "description": "Define a list of valid choices for a dropdown attribute."
+                    },
+                    "regex": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Regex",
+                        "description": "Regex uses to limit the characters allowed in for the attributes. (deprecated: please use parameters.regex instead)"
+                    },
+                    "max_length": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Max Length",
+                        "description": "Set a maximum number of characters allowed for a given attribute. (deprecated: please use parameters.max_length instead)"
+                    },
+                    "min_length": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Min Length",
+                        "description": "Set a minimum number of characters allowed for a given attribute. (deprecated: please use parameters.min_length instead)"
+                    },
+                    "label": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 64
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Label",
+                        "description": "Human friendly representation of the name. Will be autogenerated if not provided"
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 128
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description",
+                        "description": "Short description of the attribute."
+                    },
+                    "read_only": {
+                        "type": "boolean",
+                        "title": "Read Only",
+                        "description": "Set the attribute as Read-Only, users won't be able to change its value. Mainly relevant for internal object.",
+                        "default": false
+                    },
+                    "unique": {
+                        "type": "boolean",
+                        "title": "Unique",
+                        "description": "Indicate if the value of this attribute must be unique in the database for a given model.",
+                        "default": false
+                    },
+                    "optional": {
+                        "type": "boolean",
+                        "title": "Optional",
+                        "description": "Indicate if this attribute is mandatory or optional.",
+                        "default": false
+                    },
+                    "branch": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/BranchSupportType"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Type of branch support for the attribute, if not defined it will be inherited from the node."
+                    },
+                    "order_weight": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Order Weight",
+                        "description": "Number used to order the attribute in the frontend (table and view). Lowest value will be ordered first."
+                    },
+                    "ordered": {
+                        "type": "boolean",
+                        "title": "Ordered",
+                        "description": "Whether element order is significant. When False, reordering a List or JSON-array attribute is not a merge/rebase conflict.",
+                        "default": true
+                    },
+                    "default_value": {
+                        "anyOf": [
+                            {},
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Default Value",
+                        "description": "Default value of the attribute."
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/SchemaState",
+                        "description": "Expected state of the attribute after loading the schema",
+                        "default": "present"
+                    },
+                    "allow_override": {
+                        "$ref": "#/components/schemas/AllowOverrideType",
+                        "description": "Type of allowed override for the attribute.",
+                        "default": "any"
+                    },
+                    "deprecation": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 128
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Deprecation",
+                        "description": "Mark attribute as deprecated and provide a user-friendly message to display"
+                    },
+                    "display": {
+                        "$ref": "#/components/schemas/SchemaAttributeDisplay",
+                        "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
+                        "default": "default"
+                    },
+                    "container": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Container",
+                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [
@@ -7320,6 +10018,21 @@
                         "title": "Container",
                         "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryRead"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
+                    },
                     "parameters": {
                         "anyOf": [
                             {
@@ -7339,7 +10052,7 @@
                 ],
                 "title": "NumberPoolAttributeRead"
             },
-            "NumberPoolAttributeWrite": {
+            "NumberPoolAttributeWrite-Input": {
                 "properties": {
                     "id": {
                         "anyOf": [
@@ -7583,6 +10296,300 @@
                         ],
                         "title": "Container",
                         "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
+                    },
+                    "parameters": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/NumberPoolParametersWrite"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Extra parameters specific to this kind of attribute"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name",
+                    "kind"
+                ],
+                "title": "NumberPoolAttributeWrite"
+            },
+            "NumberPoolAttributeWrite-Output": {
+                "properties": {
+                    "id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Id",
+                        "description": "The ID of the attribute"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "minLength": 3,
+                        "pattern": "^[a-z0-9\\_]+$",
+                        "title": "Name",
+                        "description": "Attribute name, must be unique within a model and must be all lowercase."
+                    },
+                    "kind": {
+                        "type": "string",
+                        "const": "NumberPool",
+                        "title": "Kind",
+                        "description": "Defines the type of the attribute."
+                    },
+                    "enum": {
+                        "anyOf": [
+                            {
+                                "items": {},
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Enum",
+                        "description": "Define a list of valid values for the attribute."
+                    },
+                    "computed_attribute": {
+                        "anyOf": [
+                            {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/ComputedAttributeUserWrite"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/ComputedAttributeJinja2Write"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/ComputedAttributeTransformPythonWrite"
+                                    }
+                                ],
+                                "discriminator": {
+                                    "propertyName": "kind",
+                                    "mapping": {
+                                        "Jinja2": "#/components/schemas/ComputedAttributeJinja2Write",
+                                        "TransformPython": "#/components/schemas/ComputedAttributeTransformPythonWrite",
+                                        "User": "#/components/schemas/ComputedAttributeUserWrite"
+                                    }
+                                }
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Computed Attribute",
+                        "description": "Defines how the value of this attribute will be populated."
+                    },
+                    "choices": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/DropdownChoiceWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Choices",
+                        "description": "Define a list of valid choices for a dropdown attribute."
+                    },
+                    "regex": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Regex",
+                        "description": "Regex uses to limit the characters allowed in for the attributes. (deprecated: please use parameters.regex instead)"
+                    },
+                    "max_length": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Max Length",
+                        "description": "Set a maximum number of characters allowed for a given attribute. (deprecated: please use parameters.max_length instead)"
+                    },
+                    "min_length": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Min Length",
+                        "description": "Set a minimum number of characters allowed for a given attribute. (deprecated: please use parameters.min_length instead)"
+                    },
+                    "label": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 64
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Label",
+                        "description": "Human friendly representation of the name. Will be autogenerated if not provided"
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 128
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description",
+                        "description": "Short description of the attribute."
+                    },
+                    "read_only": {
+                        "type": "boolean",
+                        "title": "Read Only",
+                        "description": "Set the attribute as Read-Only, users won't be able to change its value. Mainly relevant for internal object.",
+                        "default": false
+                    },
+                    "unique": {
+                        "type": "boolean",
+                        "title": "Unique",
+                        "description": "Indicate if the value of this attribute must be unique in the database for a given model.",
+                        "default": false
+                    },
+                    "optional": {
+                        "type": "boolean",
+                        "title": "Optional",
+                        "description": "Indicate if this attribute is mandatory or optional.",
+                        "default": false
+                    },
+                    "branch": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/BranchSupportType"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Type of branch support for the attribute, if not defined it will be inherited from the node."
+                    },
+                    "order_weight": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Order Weight",
+                        "description": "Number used to order the attribute in the frontend (table and view). Lowest value will be ordered first."
+                    },
+                    "ordered": {
+                        "type": "boolean",
+                        "title": "Ordered",
+                        "description": "Whether element order is significant. When False, reordering a List or JSON-array attribute is not a merge/rebase conflict.",
+                        "default": true
+                    },
+                    "default_value": {
+                        "anyOf": [
+                            {},
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Default Value",
+                        "description": "Default value of the attribute."
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/SchemaState",
+                        "description": "Expected state of the attribute after loading the schema",
+                        "default": "present"
+                    },
+                    "allow_override": {
+                        "$ref": "#/components/schemas/AllowOverrideType",
+                        "description": "Type of allowed override for the attribute.",
+                        "default": "any"
+                    },
+                    "deprecation": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 128
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Deprecation",
+                        "description": "Mark attribute as deprecated and provide a user-friendly message to display"
+                    },
+                    "display": {
+                        "$ref": "#/components/schemas/SchemaAttributeDisplay",
+                        "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
+                        "default": "default"
+                    },
+                    "container": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Container",
+                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [
@@ -8438,6 +11445,21 @@
                         ],
                         "title": "Container",
                         "description": "Section that shows this relationship: a name from the node's 'containers'. Unset, it shows in the main section."
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryRead"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names; a schema load renames the matching stored relationship to the relationship that lists them."
                     }
                 },
                 "type": "object",
@@ -8654,6 +11676,21 @@
                         ],
                         "title": "Container",
                         "description": "Section that shows this relationship: a name from the node's 'containers'. Unset, it shows in the main section."
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names; a schema load renames the matching stored relationship to the relationship that lists them."
                     }
                 },
                 "type": "object",
@@ -8839,7 +11876,14 @@
                     },
                     "removed": {
                         "additionalProperties": {
-                            "$ref": "#/components/schemas/HashableModelDiff"
+                            "anyOf": [
+                                {
+                                    "$ref": "#/components/schemas/HashableModelDiff"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ]
                         },
                         "type": "object",
                         "title": "Removed"
@@ -8848,6 +11892,51 @@
                 "additionalProperties": false,
                 "type": "object",
                 "title": "SchemaDiff"
+            },
+            "SchemaExportDocument": {
+                "properties": {
+                    "version": {
+                        "type": "string",
+                        "title": "Version"
+                    },
+                    "infrahub_version": {
+                        "type": "string",
+                        "title": "Infrahub Version"
+                    },
+                    "nodes": {
+                        "items": {
+                            "$ref": "#/components/schemas/NodeSchemaWrite-Output"
+                        },
+                        "type": "array",
+                        "title": "Nodes"
+                    },
+                    "generics": {
+                        "items": {
+                            "$ref": "#/components/schemas/GenericSchemaWrite-Output"
+                        },
+                        "type": "array",
+                        "title": "Generics"
+                    },
+                    "extensions": {
+                        "type": "null",
+                        "title": "Extensions"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "version",
+                    "infrahub_version"
+                ],
+                "title": "SchemaExportDocument",
+                "description": "Schema file built from the running schema, valid as a schema load payload."
+            },
+            "SchemaExportMode": {
+                "type": "string",
+                "enum": [
+                    "BRIEF",
+                    "FULL"
+                ],
+                "title": "SchemaExportMode"
             },
             "SchemaExtensionWrite": {
                 "properties": {
@@ -8869,16 +11958,27 @@
                         "type": "string",
                         "title": "Version"
                     },
+                    "infrahub_version": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Infrahub Version"
+                    },
                     "nodes": {
                         "items": {
-                            "$ref": "#/components/schemas/NodeSchemaWrite"
+                            "$ref": "#/components/schemas/NodeSchemaWrite-Input"
                         },
                         "type": "array",
                         "title": "Nodes"
                     },
                     "generics": {
                         "items": {
-                            "$ref": "#/components/schemas/GenericSchemaWrite"
+                            "$ref": "#/components/schemas/GenericSchemaWrite-Input"
                         },
                         "type": "array",
                         "title": "Generics"
@@ -8966,6 +12066,53 @@
                     "main"
                 ],
                 "title": "SchemaReadAPI"
+            },
+            "SchemaStageResponse": {
+                "properties": {
+                    "schema_change_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Schema Change Id",
+                        "description": "The ID of the staged schema change; null when the files change nothing on the branch"
+                    },
+                    "task_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Task Id",
+                        "description": "The ID of the task that calculates the impact; null when the files change nothing, or when the calculation could not be started, which the impact of the staged schema change then reports"
+                    },
+                    "diff": {
+                        "$ref": "#/components/schemas/SchemaDiff",
+                        "description": "The modifications to the schema that the staged schema change holds"
+                    },
+                    "warnings": {
+                        "items": {
+                            "$ref": "#/components/schemas/SchemaWarning"
+                        },
+                        "type": "array",
+                        "title": "Warnings",
+                        "description": "Warnings encountered while reading the schema files"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "schema_change_id",
+                    "task_id",
+                    "diff"
+                ],
+                "title": "SchemaStageResponse"
             },
             "SchemaState": {
                 "type": "string",
@@ -9071,7 +12218,11 @@
             "SchemaWarningType": {
                 "type": "string",
                 "enum": [
-                    "deprecation"
+                    "deprecation",
+                    "ignored_value",
+                    "kept_value",
+                    "renamed",
+                    "migrate_not_found"
                 ],
                 "title": "SchemaWarningType"
             },
@@ -9090,6 +12241,58 @@
                     "schemas"
                 ],
                 "title": "SchemasLoadAPI"
+            },
+            "StoredObjectEntry": {
+                "properties": {
+                    "identifier": {
+                        "type": "string",
+                        "title": "Identifier"
+                    },
+                    "size": {
+                        "type": "integer",
+                        "title": "Size"
+                    },
+                    "last_modified": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Last Modified"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "identifier",
+                    "size",
+                    "last_modified"
+                ],
+                "title": "StoredObjectEntry"
+            },
+            "StoredObjectPage": {
+                "properties": {
+                    "objects": {
+                        "items": {
+                            "$ref": "#/components/schemas/StoredObjectEntry"
+                        },
+                        "type": "array",
+                        "title": "Objects"
+                    },
+                    "next_start_after": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Next Start After"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "objects",
+                    "next_start_after"
+                ],
+                "title": "StoredObjectPage"
             },
             "TelemetrySnapshotListResponse": {
                 "properties": {
@@ -9807,6 +13010,21 @@
                         "title": "Container",
                         "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryRead"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
+                    },
                     "parameters": {
                         "anyOf": [
                             {
@@ -9826,7 +13044,7 @@
                 ],
                 "title": "TextAttributeRead"
             },
-            "TextAttributeWrite": {
+            "TextAttributeWrite-Input": {
                 "properties": {
                     "id": {
                         "anyOf": [
@@ -10074,6 +13292,303 @@
                         "title": "Container",
                         "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
+                    },
+                    "parameters": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/TextAttributeParametersWrite"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Extra parameters specific to this kind of attribute"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name",
+                    "kind"
+                ],
+                "title": "TextAttributeWrite"
+            },
+            "TextAttributeWrite-Output": {
+                "properties": {
+                    "id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Id",
+                        "description": "The ID of the attribute"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "minLength": 3,
+                        "pattern": "^[a-z0-9\\_]+$",
+                        "title": "Name",
+                        "description": "Attribute name, must be unique within a model and must be all lowercase."
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "Text",
+                            "TextArea"
+                        ],
+                        "title": "Kind",
+                        "description": "Defines the type of the attribute."
+                    },
+                    "enum": {
+                        "anyOf": [
+                            {
+                                "items": {},
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Enum",
+                        "description": "Define a list of valid values for the attribute."
+                    },
+                    "computed_attribute": {
+                        "anyOf": [
+                            {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/ComputedAttributeUserWrite"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/ComputedAttributeJinja2Write"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/ComputedAttributeTransformPythonWrite"
+                                    }
+                                ],
+                                "discriminator": {
+                                    "propertyName": "kind",
+                                    "mapping": {
+                                        "Jinja2": "#/components/schemas/ComputedAttributeJinja2Write",
+                                        "TransformPython": "#/components/schemas/ComputedAttributeTransformPythonWrite",
+                                        "User": "#/components/schemas/ComputedAttributeUserWrite"
+                                    }
+                                }
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Computed Attribute",
+                        "description": "Defines how the value of this attribute will be populated."
+                    },
+                    "choices": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/DropdownChoiceWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Choices",
+                        "description": "Define a list of valid choices for a dropdown attribute."
+                    },
+                    "regex": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Regex",
+                        "description": "Regex uses to limit the characters allowed in for the attributes. (deprecated: please use parameters.regex instead)"
+                    },
+                    "max_length": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Max Length",
+                        "description": "Set a maximum number of characters allowed for a given attribute. (deprecated: please use parameters.max_length instead)"
+                    },
+                    "min_length": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Min Length",
+                        "description": "Set a minimum number of characters allowed for a given attribute. (deprecated: please use parameters.min_length instead)"
+                    },
+                    "label": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 64
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Label",
+                        "description": "Human friendly representation of the name. Will be autogenerated if not provided"
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 128
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description",
+                        "description": "Short description of the attribute."
+                    },
+                    "read_only": {
+                        "type": "boolean",
+                        "title": "Read Only",
+                        "description": "Set the attribute as Read-Only, users won't be able to change its value. Mainly relevant for internal object.",
+                        "default": false
+                    },
+                    "unique": {
+                        "type": "boolean",
+                        "title": "Unique",
+                        "description": "Indicate if the value of this attribute must be unique in the database for a given model.",
+                        "default": false
+                    },
+                    "optional": {
+                        "type": "boolean",
+                        "title": "Optional",
+                        "description": "Indicate if this attribute is mandatory or optional.",
+                        "default": false
+                    },
+                    "branch": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/BranchSupportType"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Type of branch support for the attribute, if not defined it will be inherited from the node."
+                    },
+                    "order_weight": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Order Weight",
+                        "description": "Number used to order the attribute in the frontend (table and view). Lowest value will be ordered first."
+                    },
+                    "ordered": {
+                        "type": "boolean",
+                        "title": "Ordered",
+                        "description": "Whether element order is significant. When False, reordering a List or JSON-array attribute is not a merge/rebase conflict.",
+                        "default": true
+                    },
+                    "default_value": {
+                        "anyOf": [
+                            {},
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Default Value",
+                        "description": "Default value of the attribute."
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/SchemaState",
+                        "description": "Expected state of the attribute after loading the schema",
+                        "default": "present"
+                    },
+                    "allow_override": {
+                        "$ref": "#/components/schemas/AllowOverrideType",
+                        "description": "Type of allowed override for the attribute.",
+                        "default": "any"
+                    },
+                    "deprecation": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 128
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Deprecation",
+                        "description": "Mark attribute as deprecated and provide a user-friendly message to display"
+                    },
+                    "display": {
+                        "$ref": "#/components/schemas/SchemaAttributeDisplay",
+                        "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
+                        "default": "default"
+                    },
+                    "container": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Container",
+                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
+                    },
                     "parameters": {
                         "anyOf": [
                             {
@@ -10179,6 +13694,17 @@
                     "duration_seconds"
                 ],
                 "title": "TraceSampleRatioUpdateAPI"
+            },
+            "UnreadableReason": {
+                "type": "string",
+                "enum": [
+                    "no_key",
+                    "unknown_key",
+                    "unsupported_format",
+                    "truncated",
+                    "missing"
+                ],
+                "title": "UnreadableReason"
             },
             "UploadContentPayload": {
                 "properties": {

@@ -43,6 +43,7 @@ from infrahub.log import get_logger
 from infrahub.menu.utils import create_default_menu
 from infrahub.permissions import PermissionBackend, get_or_create_global_permission
 from infrahub.storage import InfrahubObjectStorage
+from infrahub.storage_encryption.codec import select_codec
 
 if TYPE_CHECKING:
     from infrahub.database.index import IndexManagerBase
@@ -104,12 +105,15 @@ async def initialize_registry(db: InfrahubDatabase, initialize: bool = False) ->
     # ---------------------------------------------------
     # Initialize the Storage Driver
     # ---------------------------------------------------
-    registry.storage = await InfrahubObjectStorage.init(settings=config.SETTINGS.storage)
+    registry.storage = await InfrahubObjectStorage.init(
+        settings=config.SETTINGS.storage,
+        codec=select_codec(encryption_enabled=config.SETTINGS.storage.encryption_enabled, key=None),
+    )
 
     # ---------------------------------------------------
     # Load existing branches into the registry
     # ---------------------------------------------------
-    branches: list[Branch] = await Branch.get_list(db=db)
+    branches: list[Branch] = await Branch.get_list(db=db, limit=None)
     for branch in branches:
         registry.branch[branch.name] = branch
 
@@ -185,7 +189,7 @@ async def initialization(db: InfrahubDatabase, add_database_indexes: bool = Fals
             await default_branch.save(db=db)
 
         for branch in list(registry.branch.values()):
-            if branch.name in [default_branch.name, GLOBAL_BRANCH_NAME]:
+            if branch.name in {default_branch.name, GLOBAL_BRANCH_NAME}:
                 continue
 
             hash_in_db = branch.active_schema_hash.main
@@ -529,7 +533,7 @@ async def create_accounts_group(
     log.info(f"Created account group: {name}")
 
     for account in accounts:
-        await group.members.add(db=db, data=account)  # type: ignore[arg-type]
+        await group.members.add(db=db, data=account)
         await group.members.save(db=db)
         log.info(f"Assigned account group: {name} to {account.name.value}")
 

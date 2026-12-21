@@ -45,15 +45,18 @@ Mark deprecated docs clearly. Don't delete—update with pointers to replacement
 
 ## Current Guidelines
 
+- **Checks Pipeline**: [guidelines/checks-pipeline.md](guidelines/checks-pipeline.md) - Assess other validator/check types and shared layers before choosing scope
 - **Repository Organization**: [guidelines/repository-organization.md](guidelines/repository-organization.md) - How to organize content in dev/
 - **Constants and Literals**: [guidelines/constants.md](guidelines/constants.md) - When to create and reuse named values
 - **Python Backend**: [guidelines/backend/python.md](guidelines/backend/python.md)
+- **Supported Python Versions**: [guidelines/backend/supported-python-versions.md](guidelines/backend/supported-python-versions.md) - Where each package defines its Python versions, and what changes with them
 - **Python Typing**: [guidelines/backend/typing.md](guidelines/backend/typing.md)
 - **Python Exception Handling**: [guidelines/backend/exceptions.md](guidelines/backend/exceptions.md)
 - **ASGI Middleware**: [guidelines/backend/asgi-middleware.md](guidelines/backend/asgi-middleware.md)
 - **Prefect Flow and Task Payloads**: [guidelines/backend/prefect-payloads.md](guidelines/backend/prefect-payloads.md) - What flows return, what tasks receive
 - **TypeScript Frontend**: [guidelines/frontend/typescript.md](guidelines/frontend/typescript.md)
 - **Git Workflow**: [guidelines/git-workflow.md](guidelines/git-workflow.md)
+- **Pull Request Descriptions**: [guidelines/pull-requests.md](guidelines/pull-requests.md) - What a PR title and description hold
 - **Markdown Formatting**: [guidelines/markdown.md](guidelines/markdown.md)
 - **Writing Documentation**: [guidelines/documentation.md](guidelines/documentation.md) - How to write user-facing documentation
 
@@ -66,10 +69,12 @@ Backend architecture documentation in [knowledge/backend/](knowledge/backend/):
 - [events.md](knowledge/backend/events.md) - Events system
 - [async-tasks.md](knowledge/backend/async-tasks.md) - Asynchronous tasks (Prefect)
 - [task-workers.md](knowledge/backend/task-workers.md) - How task workers claim and start flow runs
+- [task-manager-retention.md](knowledge/backend/task-manager-retention.md) - Task history and event retention, task history cleanup, stuck runs
 - [message-bus.md](knowledge/backend/message-bus.md) - Message bus system
 - [api-backpressure.md](knowledge/backend/api-backpressure.md) - Priority-aware load shedding and the database-stress signal
 - [observability.md](knowledge/backend/observability.md) - Traces, logs and metrics: trace propagation, sampling, span masking and the multiprocess metric rules
 - [telemetry.md](knowledge/backend/telemetry.md) - Anonymous usage telemetry (categories, windowing, retention, degradation)
+- [licensing.md](knowledge/backend/licensing.md) - The license service an edition replaces, the license status it reports, the license agreement setting, and the surfaces that show the status
 - [graphql-execution.md](knowledge/backend/graphql-execution.md) - Sync vs async field completion and why middleware must stay synchronous
 - [tls.md](knowledge/backend/tls.md) - How the CA bundle of every outbound TLS connection is resolved and where each component applies it
 - [repository-git-state.md](knowledge/backend/repository-git-state.md) - How the API server reads a repository's commit log from a worker's clone
@@ -119,6 +124,10 @@ Backend guides in [guides/backend/](guides/backend/):
 - [creating-async-tasks.md](guides/backend/creating-async-tasks.md) - How to create async tasks
 - [creating-messages.md](guides/backend/creating-messages.md) - How to create message bus messages
 
+Local environment guides in [guides/](guides/):
+
+- [running-a-released-version.md](guides/running-a-released-version.md) - Start a released version next to other stacks and remove only that stack
+
 ## Current Commands
 
 Agent commands live in [../.agents/commands/](../.agents/commands/); run one by its name:
@@ -127,7 +136,7 @@ Agent commands live in [../.agents/commands/](../.agents/commands/); run one by 
 - `/bug-analyze <issue>` - Root cause analysis
 - `/bug-tdd <issue>` - Failing test from analysis
 - `/bug-fix <issue>` - Fix implementation
-- `/fix-mypy-module` - Mypy type fixes
+- `/fix-ty-override` - ty type fixes
 - `/fix-ruff-rule` - Ruff linting fixes
 
 The flows read their shared testing options and execution checklist from `_shared.md` in the same
@@ -135,14 +144,12 @@ folder, which is not a command.
 
 The `/reviewing-pull-requests <PR>` skill in [../.agents/skills/](../.agents/skills/) reviews a pull
 request in a subagent that has not seen the conversation, with the rules in
-[REVIEW.md](../REVIEW.md). Claude Code also runs it on its own after opening a pull request, though
-not every time.
+[REVIEW.md](../REVIEW.md). `AGENTS.md` asks agents to run it after opening a pull request.
 
 A hook makes it run after every `gh pr create`, and again when pushes add 300 or more changed lines
-to an open pull request since its last automatic review. The hook is off by default:
-`.claude/settings.json` sets `PR_REVIEW` to `off`. To turn it on, add this `env` block to
-`.claude/settings.local.json` in your main checkout, which Git ignores. Sessions in its worktrees
-read that file too.
+to an open pull request since its last automatic review. The hook is off by default and runs only
+when `PR_REVIEW` is `on`. To turn it on, add this `env` block to `.claude/settings.local.json` in
+your main checkout, which Git ignores. Sessions in its worktrees read that file too.
 
 ```json
 {
@@ -155,3 +162,7 @@ read that file too.
 Set `PR_REVIEW_MIN_LINES` in the same block to change the 300. The hook needs `jq`. The Codex hook
 checks `PR_REVIEW` in the environment Codex starts with and runs `codex review` instead, only after
 `gh pr create`.
+
+Cloud sessions have no `.claude/settings.local.json` and open pull requests with the GitHub MCP
+tool, which the hook also covers, so to turn the review on there, add `PR_REVIEW=on` to your cloud
+environment's variables.

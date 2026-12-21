@@ -1,4 +1,5 @@
-from typing import Sequence, cast
+from collections.abc import Sequence
+from typing import cast
 
 from infrahub import lock
 from infrahub.core.constants import ValidatorConclusion, ValidatorState
@@ -28,8 +29,8 @@ class ObjectConflictValidatorRecorder:
         validator = await self.get_or_create_validator(proposed_change)
         await self.initialize_validator(validator)
 
-        previous_checks = await validator.checks.get_peers(db=self.db, peer_type=Node)  # type: ignore[attr-defined]
-        previous_checks_by_conflict_id = {check.enriched_conflict_id.value: check for check in previous_checks.values()}  # type: ignore[attr-defined]
+        previous_checks = await validator.checks.get_peers(db=self.db, peer_type=Node)
+        previous_checks_by_conflict_id = {check.enriched_conflict_id.value: check for check in previous_checks.values()}
         is_success = False
 
         current_checks: list[Node] = []
@@ -38,7 +39,7 @@ class ObjectConflictValidatorRecorder:
             is_success = True
             check = None
             for previous_check in previous_checks.values():
-                if previous_check.conflicts.value == []:  # type: ignore[attr-defined]
+                if previous_check.conflicts.value == []:
                     check = previous_check
                     check_ids_to_keep.add(check.id)
 
@@ -65,7 +66,7 @@ class ObjectConflictValidatorRecorder:
                 check_ids_to_keep.add(conflict_obj.get_id())
             if not conflict_obj:
                 for previous_check in previous_checks.values():
-                    if previous_check.conflicts.value == conflicts_data:  # type: ignore[attr-defined]
+                    if previous_check.conflicts.value == conflicts_data:
                         conflict_obj = previous_check
                         check_ids_to_keep.add(conflict_obj.id)
 
@@ -94,6 +95,25 @@ class ObjectConflictValidatorRecorder:
         await self.finalize_validator(validator, is_success)
         return current_checks
 
+    async def clear_failure(self, proposed_change_id: str, recorded_before: Timestamp) -> None:
+        """Record a passing result when the validator's last result is a failure completed before `recorded_before`.
+
+        A failure completed at or after `recorded_before`, or with no completion time, is kept.
+        """
+        try:
+            proposed_change = await NodeManager.get_one_by_id_or_default_filter(
+                id=proposed_change_id, kind=CoreProposedChange, db=self.db
+            )
+        except NodeNotFoundError:
+            return
+        validator = await self.get_validator(proposed_change=proposed_change)
+        if validator is None or validator.conclusion.value.value != ValidatorConclusion.FAILURE.value:
+            return
+        completed_at = validator.completed_at.value
+        if not completed_at or Timestamp(completed_at) >= recorded_before:
+            return
+        await self.record_conflicts(proposed_change_id=proposed_change_id, conflicts=[])
+
     async def get_validator(self, proposed_change: CoreProposedChange) -> CoreValidator | None:
         validations = await proposed_change.validations.get_peers(db=self.db)
 
@@ -120,16 +140,16 @@ class ObjectConflictValidatorRecorder:
             return validator_obj
 
     async def initialize_validator(self, validator: CoreValidator) -> None:
-        validator.state.value = ValidatorState.IN_PROGRESS.value  # type: ignore[misc]  # ty: ignore[invalid-assignment]
-        validator.conclusion.value = ValidatorConclusion.UNKNOWN.value  # type: ignore[misc]  # ty: ignore[invalid-assignment]
-        validator.started_at.value = Timestamp().to_string()  # type: ignore[attr-defined]
-        validator.completed_at.value = ""  # type: ignore[attr-defined]
+        validator.state.value = ValidatorState.IN_PROGRESS.value  # ty: ignore[invalid-assignment]
+        validator.conclusion.value = ValidatorConclusion.UNKNOWN.value  # ty: ignore[invalid-assignment]
+        validator.started_at.value = Timestamp().to_string()
+        validator.completed_at.value = ""
         await validator.save(db=self.db)
 
     async def finalize_validator(self, validator: CoreValidator, is_success: bool) -> None:
-        validator.state.value = ValidatorState.COMPLETED.value  # type: ignore[misc]  # ty: ignore[invalid-assignment]
-        validator.conclusion.value = (  # type: ignore[misc]  # ty: ignore[invalid-assignment]
+        validator.state.value = ValidatorState.COMPLETED.value  # ty: ignore[invalid-assignment]
+        validator.conclusion.value = (  # ty: ignore[invalid-assignment]
             ValidatorConclusion.SUCCESS.value if is_success else ValidatorConclusion.FAILURE.value
         )
-        validator.completed_at.value = Timestamp().to_string()  # type: ignore[attr-defined]
+        validator.completed_at.value = Timestamp().to_string()
         await validator.save(db=self.db)

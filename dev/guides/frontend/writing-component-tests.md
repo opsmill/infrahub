@@ -110,26 +110,24 @@ component.getByTestId("element-id"); // Last resort
 - More resilient to refactoring
 - Encourages better component design
 
-### `name:` and adjacent `sr-only` spans: use a chained locator
+### Assert `sr-only` text through the accessible name
 
-Playwright's accessible-name computation (which browser-mode `getByRole` uses) concatenates inline
-descendants **without inserting a space**. So a menu item rendering `<span>Description</span>` next
-to `<span class="sr-only">visible</span>` has the accessible name `Descriptionvisible`, and
+Assert screen-reader text through the accessible name, which is what a screen reader announces:
 
 ```tsx
-component.getByRole("menuitem", { name: "Description visible" }); // never matches
+// ✅ Checks what a screen reader announces
+component.getByRole("button", { name: "Name sorted descending" });
+
+// ❌ Checks only that the text is somewhere inside the button
+component.getByRole("button", { name: "Name" }).getByText("sorted descending");
 ```
 
-silently never matches — a false negative that looks like the state assertion failing. Assert the
-marker with a chained locator instead:
+Playwright's accessible-name computation (which browser-mode `getByRole` uses) puts a space around
+each element whose computed `display` is not `inline`. An `sr-only` span is absolutely positioned,
+so it computes to `block`, as does each child of a flex container. Text in adjacent `inline`
+elements runs together: `<span>Alpha</span><span>beta</span>` is named `Alphabeta`.
 
-```tsx
-await expect
-  .element(component.getByRole("menuitem", { name: "Description" }).getByText("visible"))
-  .toBeVisible();
-```
-
-Example: `src/entities/nodes/columns/ui/columns-editor.test.tsx`.
+Example: `src/entities/nodes/object/ui/object-table/cells/table-column-header.test.tsx`.
 
 ## What to Test
 
@@ -345,7 +343,7 @@ src/entities/schema/components/status-badge.test.tsx
 - Give every test exactly one GIVEN, one WHEN, and one THEN - split multi-phase flows into separate tests
 - Keep GIVEN/WHEN/THEN comments separate
 - Test component-specific behavior only
-- Use descriptive test names that explain what is being tested
+- Name the test for the behavior, and assert every outcome the name states: a test named for a retry asserts the retry control, not only the error message
 
 ### Don't
 
@@ -495,7 +493,7 @@ Before submitting your component tests:
 - [ ] Tests verify user-facing outcomes, not internal state
 - [ ] Mocks are used for API hooks, context providers, and hooks with side effects
 - [ ] Test file is colocated with component (`.test.tsx` next to `.tsx`)
-- [ ] Test names clearly describe what is being tested
+- [ ] Test names state the behavior, and the assertions cover every outcome the name states
 - [ ] Tests don't test third-party library behavior
 - [ ] Test file type-checks cleanly — no implicit `any` in render-helper signatures, mock callbacks, or wrapper components. The project has pre-existing `tsc` errors unrelated to your work, but new test files must not add to the count. Verify with `pnpm exec tsc --noEmit -p tsconfig.json` before committing.
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Iterable
+from typing import TYPE_CHECKING, Any
 
 import graphene
 
@@ -47,6 +47,7 @@ from .registry import registry
 from .resolvers.account_metadata import account_metadata_resolver
 from .resolvers.ipam import ipam_paginated_list_resolver
 from .resolvers.object_by_id import object_by_id_resolver
+from .resolvers.prefix_utilization import prefix_utilization_resolver
 from .resolvers.resolver import (
     account_resolver,
     ancestors_resolver,
@@ -80,6 +81,8 @@ from .types.repository_branch_status import InfrahubRepositoryBranchStatusEdge
 from .types.task import TASK_TYPES
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from graphql import GraphQLSchema
 
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -227,7 +230,7 @@ class GraphQLSchemaManager:
     def get_gql_query(self) -> type[InfrahubBaseQuery]:
         QueryMixin = self.generate_query_mixin()
 
-        class Query(InfrahubBaseQuery, QueryMixin):  # type: ignore
+        class Query(InfrahubBaseQuery, QueryMixin):  # ty: ignore[unsupported-base]
             pass
 
         return Query
@@ -235,12 +238,12 @@ class GraphQLSchemaManager:
     def get_gql_mutation(self) -> type[InfrahubBaseMutation]:
         MutationMixin = self.generate_mutation_mixin()
 
-        class Mutation(InfrahubBaseMutation, MutationMixin):  # type: ignore
+        class Mutation(InfrahubBaseMutation, MutationMixin):  # ty: ignore[unsupported-base]
             pass
 
         return Mutation
 
-    def get_gql_subscription(self, partial_graphql_schema: graphene.Schema) -> type[InfrahubBaseSubscription]:
+    def get_gql_subscription(self, partial_graphql_schema: GraphQLSchema) -> type[InfrahubBaseSubscription]:
         class Subscription(InfrahubBaseSubscription):
             graphql_schema = partial_graphql_schema
 
@@ -479,7 +482,7 @@ class GraphQLSchemaManager:
                 if (
                     (isinstance(node_schema, NodeSchema) and node_schema.hierarchy)
                     or (isinstance(node_schema, GenericSchema) and node_schema.hierarchical)
-                ) and rel.name in ("parent", "children", "ancestors", "descendants"):
+                ) and rel.name in {"parent", "children", "ancestors", "descendants"}:
                     continue
 
                 peer_schema = self.schema.get(name=rel.peer, duplicate=False)
@@ -499,6 +502,15 @@ class GraphQLSchemaManager:
                 elif rel.cardinality == RelationshipCardinality.MANY:
                     peer_type = self.get_type(name=f"NestedPaginated{peer_schema.kind}")
 
+                    if InfrahubKind.VALIDATOR in node_schema.get_labels() and rel.name == "checks":
+                        peer_filters["failed_first"] = graphene.Boolean(
+                            default_value=False,
+                            description=(
+                                "Place failed checks first, preserving ID order within failed and other checks. "
+                                "Cannot be combined with an explicit order."
+                            ),
+                        )
+
                     if (isinstance(node_schema, NodeSchema) and node_schema.hierarchy) or (
                         isinstance(node_schema, GenericSchema) and node_schema.hierarchical
                     ):
@@ -516,7 +528,7 @@ class GraphQLSchemaManager:
                 isinstance(node_schema, GenericSchema) and node_schema.hierarchical
             ):
                 if isinstance(node_schema, NodeSchema):
-                    schema = self.schema.get(name=node_schema.hierarchy, duplicate=False)  # type: ignore[arg-type]
+                    schema = self.schema.get(name=node_schema.hierarchy, duplicate=False)
                     hierarchy_name = node_schema.hierarchy
                 else:
                     schema = node_schema
@@ -567,7 +579,7 @@ class GraphQLSchemaManager:
             class_attrs[node_schema.kind] = graphene.Field(
                 node_type,
                 resolver=default_paginated_list_resolver
-                if node_name not in [InfrahubKind.IPADDRESS, InfrahubKind.IPPREFIX]
+                if node_name not in {InfrahubKind.IPADDRESS, InfrahubKind.IPPREFIX}
                 else ipam_paginated_list_resolver,
                 required=True,
                 **node_filters,
@@ -727,8 +739,13 @@ class GraphQLSchemaManager:
         for attr in schema.attributes:
             attr_kind = get_attr_kind(node_schema=schema, attr_schema=attr)
             attr_type = self.get_type(name=get_attribute_type(kind=attr_kind).get_graphql_type_name())
+            # Each IP prefix kind copies the fields of this interface, with their resolvers.
+            is_prefix_utilization = schema.kind == InfrahubKind.IPPREFIX and attr.name == "utilization"
             main_attrs[attr.name] = graphene.Field(
-                attr_type, description=attr.description, deprecation_reason=attr.deprecation
+                attr_type,
+                description=attr.description,
+                deprecation_reason=attr.deprecation,
+                resolver=prefix_utilization_resolver if is_prefix_utilization else None,
             )
 
         interface_object = registry.get_interface_type(reference_hash=interface_hash, schema_hash=self.schema_hash)
@@ -1148,7 +1165,7 @@ class GraphQLSchemaManager:
             # Add metadata filters for filtering by created_by, updated_by, created_at, updated_at
             filters.update(self._generate_metadata_filters())
 
-            if schema.kind in [InfrahubKind.IPADDRESS, InfrahubKind.IPPREFIX]:
+            if schema.kind in {InfrahubKind.IPADDRESS, InfrahubKind.IPPREFIX}:
                 # This is only available for IPAM generics
                 filters["include_available"] = graphene.Boolean()
                 filters["kinds"] = graphene.List(graphene.NonNull(graphene.String))

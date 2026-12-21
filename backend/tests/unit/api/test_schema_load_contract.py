@@ -382,14 +382,29 @@ def test_root_read_only_fields_cover_the_read_api_response() -> None:
     assert set(SchemaReadAPI.model_fields) - set(InfrahubSchemaWrite.model_fields) == read_only
 
 
-def test_unknown_field_is_rejected_naming_the_field() -> None:
+@dataclass(frozen=True)
+class UnknownFieldCase:
+    name: str
+    field_name: str
+    value: Any
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        UnknownFieldCase(name="value", field_name="inheritd", value=True),
+        UnknownFieldCase(name="null", field_name="defualt_value", value=None),
+    ],
+    ids=lambda case: case.name,
+)
+def test_unknown_field_is_rejected_naming_the_field(case: UnknownFieldCase) -> None:
     payload = {
         "version": "1.0",
         "nodes": [
             {
                 "namespace": "Test",
                 "name": "Widget",
-                "attributes": [{"name": "field_one", "kind": "Text", "inheritd": True}],
+                "attributes": [{"name": "field_one", "kind": "Text", case.field_name: case.value}],
             }
         ],
     }
@@ -398,7 +413,7 @@ def test_unknown_field_is_rejected_naming_the_field() -> None:
         SchemaLoadAPI.model_validate(payload)
 
     assert [(error["loc"], error["input"], error["msg"]) for error in exc_info.value.errors()] == [
-        (("nodes", 0, "attributes", 0, "inheritd"), True, "Unknown field, it is not part of the schema")
+        (("nodes", 0, "attributes", 0, case.field_name), case.value, "Unknown field, it is not part of the schema")
     ]
 
 
@@ -445,10 +460,25 @@ def test_computed_attribute_survives_its_discriminated_union() -> None:
     ]
 
 
-def test_out_of_enum_attribute_kind_is_rejected_naming_the_value() -> None:
+@dataclass(frozen=True)
+class InvalidKindCase:
+    name: str
+    kind: str | None
+    tag: str
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        InvalidKindCase(name="out_of_enum", kind="NotAKind", tag="NotAKind"),
+        InvalidKindCase(name="null", kind=None, tag="None"),
+    ],
+    ids=lambda case: case.name,
+)
+def test_invalid_attribute_kind_is_rejected_naming_the_value(case: InvalidKindCase) -> None:
     payload = {
         "version": "1.0",
-        "nodes": [{"namespace": "Test", "name": "Widget", "attributes": [{"name": "field_one", "kind": "NotAKind"}]}],
+        "nodes": [{"namespace": "Test", "name": "Widget", "attributes": [{"name": "field_one", "kind": case.kind}]}],
     }
 
     with pytest.raises(PydanticValidationError, match=r"^1 validation error for SchemaLoadAPI") as exc_info:
@@ -458,9 +488,9 @@ def test_out_of_enum_attribute_kind_is_rejected_naming_the_value() -> None:
     assert len(errors) == 1, errors
     # The invalid kind fails the attribute discriminator, so the location stops at the attribute.
     assert errors[0]["loc"] == ("nodes", 0, "attributes", 0)
-    assert errors[0]["input"] == {"name": "field_one", "kind": "NotAKind"}
+    assert errors[0]["input"] == {"name": "field_one", "kind": case.kind}
     assert errors[0]["msg"].startswith(
-        "Input tag 'NotAKind' found using 'kind' does not match any of the expected tags:"
+        f"Input tag '{case.tag}' found using 'kind' does not match any of the expected tags:"
     )
 
 
@@ -532,3 +562,98 @@ def test_number_pool_allocation_scope_reaches_the_internal_schema() -> None:
     parameters = loaded.internal_schema.nodes[0].attributes[1].parameters
     assert isinstance(parameters, NumberPoolParameters)
     assert parameters.allocation_scope == ["site"]
+
+
+def test_dropdown_choice_state_reaches_the_internal_schema() -> None:
+    # ``state: absent`` is how a schema file removes a single choice, so it must survive the load.
+    payload = {
+        "version": "1.0",
+        "generics": [
+            {
+                "name": "Resource",
+                "namespace": "Testing",
+                "attributes": [
+                    {
+                        "name": "criticality",
+                        "kind": "Dropdown",
+                        "optional": True,
+                        "choices": [{"name": "tier_1"}, {"name": "tier_2", "state": "absent"}, {"name": "tier_3"}],
+                    }
+                ],
+            }
+        ],
+    }
+
+    loaded = SchemaLoadAPI.model_validate(payload)
+
+    choices = loaded.internal_schema.generics[0].attributes[0].choices
+    assert choices is not None
+    assert [(choice.name, choice.state) for choice in choices] == [
+        ("tier_1", HashableModelState.PRESENT),
+        ("tier_2", HashableModelState.ABSENT),
+        ("tier_3", HashableModelState.PRESENT),
+    ]
+    assert loaded.contract_warnings == []
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param([{"namespace": "Infra"}], id="list"),
+        pytest.param([], id="empty_list"),
+        pytest.param(None, id="null"),
+    ],
+)
+def test_migrate_on_a_node_extension_is_rejected(value: list[dict[str, str]] | None) -> None:
+    payload = {"version": "1.0", "extensions": {"nodes": [{"kind": "BuiltinTag", "migrate": value}]}}
+
+    with pytest.raises(PydanticValidationError, match=r"^1 validation error for SchemaLoadAPI") as exc_info:
+        SchemaLoadAPI.model_validate(payload)
+
+    assert [(error["loc"], error["input"], error["msg"]) for error in exc_info.value.errors()] == [
+        (("extensions", "nodes", 0, "migrate"), value, "Unknown field, it is not part of the schema")
+    ]
+
+
+def test_unknown_key_in_a_migrate_entry_is_rejected() -> None:
+    payload = {
+        "version": "1.0",
+        "nodes": [
+            {
+                "namespace": "Dcim",
+                "name": "Device",
+                "migrate": [{"namspace": "Infra"}],
+                "attributes": [{"name": "hostname", "kind": "Text", "migrate": [{"name": "name", "nmae": "label"}]}],
+            }
+        ],
+    }
+
+    with pytest.raises(PydanticValidationError, match=r"^2 validation errors for SchemaLoadAPI") as exc_info:
+        SchemaLoadAPI.model_validate(payload)
+
+    assert [(error["loc"], error["input"], error["msg"]) for error in exc_info.value.errors()] == [
+        (("nodes", 0, "attributes", 0, "migrate", 0, "nmae"), "label", "Unknown field, it is not part of the schema"),
+        (("nodes", 0, "migrate", 0, "namspace"), "Infra", "Unknown field, it is not part of the schema"),
+    ]
+
+
+def test_empty_name_in_a_migrate_entry_is_rejected() -> None:
+    payload = {
+        "version": "1.0",
+        "nodes": [
+            {
+                "namespace": "Dcim",
+                "name": "Device",
+                "migrate": [{"name": ""}],
+                "attributes": [{"name": "hostname", "kind": "Text", "migrate": [{"name": ""}]}],
+            }
+        ],
+    }
+
+    with pytest.raises(PydanticValidationError, match=r"^2 validation errors for SchemaLoadAPI") as exc_info:
+        SchemaLoadAPI.model_validate(payload)
+
+    assert [(error["loc"], error["msg"]) for error in exc_info.value.errors()] == [
+        (("nodes", 0, "attributes", 0, "Text", "migrate", 0, "name"), r"String should match pattern '^[a-z0-9\_]+$'"),
+        (("nodes", 0, "migrate", 0, "name"), "String should match pattern '^[A-Z][a-zA-Z0-9]+$'"),
+    ]

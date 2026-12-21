@@ -1,8 +1,7 @@
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 from graphene import InputObjectType, Mutation
 from graphql import GraphQLResolveInfo
-from typing_extensions import Self
 
 from infrahub.core.branch import Branch
 from infrahub.core.constants import RESTRICTED_NAMESPACES
@@ -81,8 +80,8 @@ class InfrahubCoreMenuMutation(InfrahubMutationMixin, Mutation):
         if obj.protected.value:
             raise ValidationError(input_value="This object is protected, it can't be modified.")
 
-        obj, result = await super().mutate_update(info=info, data=data, branch=branch, node=obj)  # type: ignore[assignment]
-        return obj, result  # type: ignore[return-value]
+        obj, result = await super().mutate_update(info=info, data=data, branch=branch, node=obj)
+        return obj, result
 
     @classmethod
     async def mutate_delete(

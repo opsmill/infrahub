@@ -117,7 +117,9 @@ async def _remove_relationship_from_schema(
             path_type=SchemaPathType.RELATIONSHIP, schema_kind=WIDGET_KIND, field_name=RELATIONSHIP_NAME
         ),
     )
-    return await migration.execute(migration_input=MigrationInput(db=db, at=at, user_id=user_id), branch=branch)
+    return await migration.execute(
+        migration_input=MigrationInput(db=db, at=at, user_id=user_id, new_schema_branch=candidate), branch=branch
+    )
 
 
 async def test_an_attribute_removed_from_the_schema_is_closed_when_no_branch_declares_it(
@@ -519,7 +521,7 @@ async def test_a_rolled_back_removal_leaves_the_global_edges_open(
 
     await GraphRollbacker(db=db).rollback(
         target_branch=default_branch,
-        at=removed_at,
+        ats=[removed_at],
         scope=RollbackScope.AT_TIMESTAMP,
     )
 

@@ -28,7 +28,7 @@ class NodeMutatedEvent(InfrahubEvent):
 
     def get_related(self) -> list[dict[str, str]]:
         related = super().get_related()
-        if self.kind in [InfrahubKind.GENERATORGROUP, InfrahubKind.GENERATORAWAREGROUP, InfrahubKind.GRAPHQLQUERYGROUP]:
+        if self.kind in {InfrahubKind.GENERATORGROUP, InfrahubKind.GENERATORAWAREGROUP, InfrahubKind.GRAPHQLQUERYGROUP}:
             # Temporary workaround to avoid too large payloads for the related field
             return related
 
@@ -44,8 +44,7 @@ class NodeMutatedEvent(InfrahubEvent):
                     "infrahub.attribute.value_previous": "NULL"
                     if attribute.value_previous is None
                     else str(attribute.value_previous),
-                    # Mypy doesn't understand that .value_update_status is a @computed_attribute
-                    "infrahub.attribute.action": attribute.value_update_status.value,  # type: ignore[attr-defined]
+                    "infrahub.attribute.action": attribute.value_update_status.value,
                 }
             )
 
@@ -97,7 +96,7 @@ class NodeMutatedEvent(InfrahubEvent):
 
             elif isinstance(relationship, RelationshipCardinalityManyChangelog):
                 for peer in relationship.peers:
-                    if peer.peer_status in [DiffAction.ADDED, DiffAction.REMOVED]:
+                    if peer.peer_status in {DiffAction.ADDED, DiffAction.REMOVED}:
                         related.append(
                             self._format_relationship_resource(
                                 relationship_name=relationship.name,

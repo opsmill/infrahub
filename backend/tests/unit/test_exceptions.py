@@ -10,6 +10,12 @@ from dataclasses import dataclass, field
 
 import pytest
 
+from infrahub.core.schema_change.enums import (
+    SchemaChangeInvalidOperationReason,
+    SchemaOperationSection,
+    SchemaOperationType,
+)
+from infrahub.core.schema_change.models import StagedOperationProblem
 from infrahub.core.validators.model import SchemaViolation
 from infrahub.exceptions import (
     CommitNotFoundError,
@@ -17,8 +23,10 @@ from infrahub.exceptions import (
     GraphQLQueryError,
     MergeConflictsUnresolvedError,
     MergeConstraintsViolatedError,
+    MergeFailedError,
     MergeRefusedError,
     MergeRepositoryImportError,
+    MergeSchemaChangesRefusedError,
     PropagatedFromWorkerError,
     RepositoryCredentialsRefusedError,
     RepositoryFileNotFoundError,
@@ -26,7 +34,13 @@ from infrahub.exceptions import (
     RepositoryNotSynchronizedError,
     RepositoryPushRejectedError,
     RPCError,
+    SchemaChangeRecordNotFoundError,
+    SchemaNameReusedError,
     SchemaNotFoundError,
+    SchemaOperationsRebuildError,
+    SchemaOperationTargetExistsError,
+    SchemaOperationTargetNotFoundError,
+    StagedSchemaChangeInvalidError,
     ValidationError,
 )
 from infrahub.git.models import PushRejectionReason
@@ -103,6 +117,14 @@ ERROR_PICKLE_CASES = [
         error=MergeRefusedError("Cannot merge a branch while a merge is in progress."),
     ),
     ErrorPickleCase(
+        name="merge_refused_by_schema_changes",
+        error=MergeSchemaChangesRefusedError("The default branch renamed the attribute 'model' of TestCar."),
+    ),
+    ErrorPickleCase(
+        name="merge_failed_with_a_reason",
+        error=MergeFailedError(branch_name="branch-c", reason="the final check failed"),
+    ),
+    ErrorPickleCase(
         name="push_rejection_with_its_reason_and_remote_lines",
         error=RepositoryPushRejectedError(
             identifier="repo-1",
@@ -110,6 +132,34 @@ ERROR_PICKLE_CASES = [
             remote_message="remote: error: GH006: Protected branch update failed for refs/heads/main.",
             message="Unable to push the branch main to the remote for repository repo-1: [remote rejected]",
         ),
+    ),
+    ErrorPickleCase(
+        name="schema_operation_target_not_found",
+        error=SchemaOperationTargetNotFoundError(
+            position=2,
+            operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+            kind="DcimGenericDevice",
+            section=SchemaOperationSection.ATTRIBUTES,
+            element_name="serial",
+        ),
+    ),
+    ErrorPickleCase(
+        name="schema_operation_target_exists",
+        error=SchemaOperationTargetExistsError(
+            position=1,
+            operation_type=SchemaOperationType.ELEMENT_ADD,
+            kind="DcimGenericDevice",
+            section=SchemaOperationSection.RELATIONSHIPS,
+            element_name="site",
+        ),
+    ),
+    ErrorPickleCase(
+        name="schema_operations_rebuild",
+        error=SchemaOperationsRebuildError(kinds=["DcimGenericDevice", "LocationSite"]),
+    ),
+    ErrorPickleCase(
+        name="schema_name_reused",
+        error=SchemaNameReusedError(kind="DcimGenericDevice", section=SchemaOperationSection.ATTRIBUTES, name="serial"),
     ),
 ]
 
@@ -143,6 +193,116 @@ def test_pickle_preserves_slot_state() -> None:
 
     assert isinstance(restored, SlottedError)
     assert restored.detail == "slot-value"
+
+
+@dataclass
+class SchemaOperationTargetNotFoundMessageCase:
+    name: str
+    error: SchemaOperationTargetNotFoundError
+    expected: str
+
+
+SCHEMA_OPERATION_TARGET_NOT_FOUND_MESSAGE_CASES: list[SchemaOperationTargetNotFoundMessageCase] = [
+    SchemaOperationTargetNotFoundMessageCase(
+        name="missing_kind",
+        error=SchemaOperationTargetNotFoundError(
+            position=0, operation_type=SchemaOperationType.NODE_PROPERTY, kind="DcimGenericDevice"
+        ),
+        expected="Schema operation 0 (node_property) names the kind DcimGenericDevice, which the schema does not have.",
+    ),
+    SchemaOperationTargetNotFoundMessageCase(
+        name="missing_attribute",
+        error=SchemaOperationTargetNotFoundError(
+            position=3,
+            operation_type=SchemaOperationType.ELEMENT_REMOVE,
+            kind="DcimGenericDevice",
+            section=SchemaOperationSection.ATTRIBUTES,
+            element_name="serial",
+        ),
+        expected=(
+            "Schema operation 3 (element_remove) names 'serial' in the attributes of the kind DcimGenericDevice, "
+            "which the schema does not have."
+        ),
+    ),
+    SchemaOperationTargetNotFoundMessageCase(
+        name="missing_relationship",
+        error=SchemaOperationTargetNotFoundError(
+            position=1,
+            operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+            kind="DcimGenericDevice",
+            section=SchemaOperationSection.RELATIONSHIPS,
+            element_name="site",
+        ),
+        expected=(
+            "Schema operation 1 (element_property) names 'site' in the relationships of the kind DcimGenericDevice, "
+            "which the schema does not have."
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [pytest.param(case, id=case.name) for case in SCHEMA_OPERATION_TARGET_NOT_FOUND_MESSAGE_CASES],
+)
+def test_schema_operation_target_not_found_names_the_operation_and_the_target(
+    case: SchemaOperationTargetNotFoundMessageCase,
+) -> None:
+    assert case.error.message == case.expected
+    assert str(case.error) == case.expected
+
+
+@dataclass
+class SchemaOperationTargetExistsMessageCase:
+    name: str
+    error: SchemaOperationTargetExistsError
+    expected: str
+
+
+SCHEMA_OPERATION_TARGET_EXISTS_MESSAGE_CASES: list[SchemaOperationTargetExistsMessageCase] = [
+    SchemaOperationTargetExistsMessageCase(
+        name="existing_kind",
+        error=SchemaOperationTargetExistsError(
+            position=0, operation_type=SchemaOperationType.NODE_ADD, kind="DcimGenericDevice"
+        ),
+        expected="Schema operation 0 (node_add) adds the kind DcimGenericDevice, which the schema already has.",
+    ),
+    SchemaOperationTargetExistsMessageCase(
+        name="existing_attribute",
+        error=SchemaOperationTargetExistsError(
+            position=2,
+            operation_type=SchemaOperationType.ELEMENT_ADD,
+            kind="DcimGenericDevice",
+            section=SchemaOperationSection.ATTRIBUTES,
+            element_name="serial",
+        ),
+        expected=(
+            "Schema operation 2 (element_add) adds 'serial' to the attributes of the kind DcimGenericDevice, "
+            "which the schema already has."
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [pytest.param(case, id=case.name) for case in SCHEMA_OPERATION_TARGET_EXISTS_MESSAGE_CASES],
+)
+def test_schema_operation_target_exists_names_the_operation_and_the_target(
+    case: SchemaOperationTargetExistsMessageCase,
+) -> None:
+    assert str(case.error) == case.expected
+
+
+def test_schema_operations_rebuild_error_has_a_status_that_clients_do_not_retry_and_names_the_kinds() -> None:
+    error = SchemaOperationsRebuildError(kinds=["DcimGenericDevice", "LocationSite"])
+
+    assert error.HTTP_CODE == 422
+    assert str(error) == (
+        "The schema change cannot be built accurately, so the request was not completed. This is an error in Infrahub, "
+        "not in the schema file: the operations built from the file do not rebuild its schema for the kinds "
+        "DcimGenericDevice, LocationSite."
+    )
 
 
 @dataclass
@@ -287,6 +447,10 @@ MERGE_REFUSAL_CASES = [
         build=lambda: MergeRefusedError("Cannot merge a branch while a merge is in progress."),
     ),
     MergeRefusalCase(
+        name="refused_by_schema_changes",
+        build=lambda: MergeSchemaChangesRefusedError("The default branch renamed the attribute 'model' of TestCar."),
+    ),
+    MergeRefusalCase(
         name="repository_import_failed",
         build=lambda: MergeRepositoryImportError(
             failed_repositories=["blue"], incomplete_repositories=[], ref_missing_repositories={}
@@ -342,3 +506,46 @@ def test_merge_refusal_drops_its_traceback_record(case: MergeRefusalCase) -> Non
 
     assert suppression_filter.filter(_flow_run_record(refusal)) is False
     assert suppression_filter.filter(_flow_run_record(_round_trip(refusal))) is False
+
+
+def test_schema_change_record_not_found_has_a_status_that_clients_do_not_retry_and_names_the_schema_change() -> None:
+    error = SchemaChangeRecordNotFoundError(schema_change_id="2f1c9a64-8d3e-4b7a-9c51-0e6d4f3a8b21")
+
+    assert error.HTTP_CODE == 422
+    assert str(error) == (
+        "The schema change 2f1c9a64-8d3e-4b7a-9c51-0e6d4f3a8b21, its application or its parent was deleted before the "
+        "schema update completed, so the update was rolled back. Deleting the branch deletes its schema changes."
+    )
+
+
+@dataclass(frozen=True)
+class StagedSchemaChangeInvalidArgumentsCase:
+    name: str
+    invalid_operations: tuple[StagedOperationProblem, ...]
+    schema_error: str | None
+
+
+STAGED_SCHEMA_CHANGE_INVALID_ARGUMENTS_CASES = [
+    StagedSchemaChangeInvalidArgumentsCase(name="neither", invalid_operations=(), schema_error=None),
+    StagedSchemaChangeInvalidArgumentsCase(
+        name="both",
+        invalid_operations=(
+            StagedOperationProblem(
+                position=0, reason=SchemaChangeInvalidOperationReason.ELEMENT_REMOVED, current_value=None
+            ),
+        ),
+        schema_error="Unable to find the schema 'TestingRack' in the registry",
+    ),
+]
+
+
+@pytest.mark.parametrize("case", STAGED_SCHEMA_CHANGE_INVALID_ARGUMENTS_CASES, ids=lambda case: case.name)
+def test_staged_schema_change_invalid_error_takes_either_the_invalid_operations_or_the_schema_error(
+    case: StagedSchemaChangeInvalidArgumentsCase,
+) -> None:
+    with pytest.raises(
+        ValueError, match=r"^Give either the invalid operations or the schema error of a staged schema change$"
+    ):
+        StagedSchemaChangeInvalidError(
+            branch_name="add-serial", invalid_operations=case.invalid_operations, schema_error=case.schema_error
+        )

@@ -10,7 +10,7 @@ from csv import DictReader, DictWriter
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Sequence
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 import typer
@@ -18,6 +18,7 @@ import ujson
 from infrahub_sdk.async_typer import AsyncTyper
 from prefect.testing.utilities import prefect_test_harness
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from infrahub import config
@@ -28,6 +29,7 @@ from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.branch.tasks import rebase_branch
+from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.diff.diff_locker import DiffLocker
 from infrahub.core.diff.parent_node_adder import DiffParentNodeAdder
 from infrahub.core.diff.repository.deserializer import EnrichedDiffDeserializer
@@ -57,9 +59,18 @@ from infrahub.core.migrations.shared import (
 )
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
+from infrahub.core.schema.cleared_fields import SchemaFieldClears
 from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.core.schema.manager import SchemaManager
-from infrahub.core.schema.update_coordinator import MigrationExecutor, SchemaUpdateCoordinator
+from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
+from infrahub.core.schema.update_coordinator import DirectMigrations, SchemaUpdateCoordinator
+from infrahub.core.schema_change.application_runner import error_text
+from infrahub.core.schema_change.enums import SchemaChangeSource
+from infrahub.core.schema_change.factory import (
+    build_schema_candidate_builder,
+    build_schema_change_application_runner,
+    build_schema_change_repository,
+)
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.utils import count_nodes, delete_all_nodes
 from infrahub.core.validators.models.validate_migration import SchemaValidateMigrationData
@@ -91,12 +102,17 @@ def get_timestamp_string() -> str:
 
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from prefect.server.database.interface import PrefectDBInterface
 
     from infrahub.cli.context import CliContext
     from infrahub.core.root import Root
+    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.candidate import SchemaCandidate, SchemaCandidateBuilder
     from infrahub.database import InfrahubDatabase
     from infrahub.database.index import IndexManagerBase
+
 
 app = AsyncTyper()
 app.add_typer(patch_app, name="patch")
@@ -108,6 +124,12 @@ class ConstraintAction(StrEnum):
     SHOW = "show"
     ADD = "add"
     DROP = "drop"
+
+
+class CoreSchemaStatus(StrEnum):
+    UP_TO_DATE = "up_to_date"
+    UPDATE_REQUIRED = "update_required"
+    REFUSED = "refused"
 
 
 class IndexAction(StrEnum):
@@ -141,7 +163,7 @@ async def do_migrate(
     check: bool = False,
     migration_number: int | None = None,
     verbose: bool = False,
-) -> None:
+) -> bool:
     """Core migration logic that can be called independently of CLI.
 
     Args:
@@ -152,31 +174,33 @@ async def do_migrate(
         verbose: If True, leave the internal infrahub/prefect loggers unsuppressed.
             Per-migration progress is printed either way.
 
+    Returns:
+        False if a migration failed, True otherwise, including when no migration ran.
+
     """
     migrations = await detect_migration_to_run(
         current_graph_version=root_node.graph_version, migration_number=migration_number
     )
 
     if check or not migrations:
-        return
+        return True
 
     if verbose:
-        await migrate_database(
+        return await migrate_database(
             db=db,
             migrations=migrations,
             initialize=True,
             update_graph_version=(migration_number is None),
             verbose=verbose,
         )
-    else:
-        with suppress_internal_logs():
-            await migrate_database(
-                db=db,
-                migrations=migrations,
-                initialize=True,
-                update_graph_version=(migration_number is None),
-                verbose=verbose,
-            )
+    with suppress_internal_logs():
+        return await migrate_database(
+            db=db,
+            migrations=migrations,
+            initialize=True,
+            update_graph_version=(migration_number is None),
+            verbose=verbose,
+        )
 
 
 @app.command(name="migrate")
@@ -198,7 +222,12 @@ async def migrate_cmd(
         None, help="Apply a specific migration by number, regardless of current database version"
     ),
 ) -> None:
-    """Check the current format of the internal graph and apply the necessary migrations."""
+    """Check the current format of the internal graph and apply the necessary migrations.
+
+    Raises:
+        typer.Exit: If a migration fails.
+
+    """
     logging.getLogger("infrahub").setLevel(logging.WARNING)
     logging.getLogger("neo4j").setLevel(logging.ERROR)
     logging.getLogger("prefect").setLevel(logging.ERROR)
@@ -219,9 +248,15 @@ async def migrate_cmd(
         await dbdriver.close()
         return
 
-    await do_migrate(db=dbdriver, root_node=root_node, check=False, migration_number=migration_number, verbose=verbose)
+    try:
+        migrated = await do_migrate(
+            db=dbdriver, root_node=root_node, check=False, migration_number=migration_number, verbose=verbose
+        )
+    finally:
+        await dbdriver.close()
 
-    await dbdriver.close()
+    if not migrated:
+        raise typer.Exit(1)
 
 
 def display_migration_plan(migrations: Sequence[BaseMigration]) -> None:
@@ -694,7 +729,9 @@ async def update_core_schema_cmd(
     dbdriver = await context.init_db(retry=1)
 
     with prefect_test_harness():
-        await update_core_schema(db=dbdriver, initialize=True, debug=debug)
+        await update_core_schema(
+            db=dbdriver, candidate_builder=build_schema_candidate_builder(), initialize=True, debug=debug
+        )
 
     await dbdriver.close()
 
@@ -931,32 +968,34 @@ async def migrate_database(
     return True
 
 
-async def check_core_schema_diff(db: InfrahubDatabase) -> bool:
-    """Check if the core schema has pending changes. Returns True if an update is needed."""
+async def check_core_schema_diff(db: InfrahubDatabase, candidate_builder: SchemaCandidateBuilder) -> CoreSchemaStatus:
+    """Report whether the core schema update would change the core schema, printing why it would stop if it would."""
     default_branch = registry.get_branch_from_registry(branch=registry.default_branch)
 
     schema_default_branch = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
     registry.schema.set_schema_branch(name=default_branch.name, schema=schema_default_branch)
     branch_schema = registry.schema.get_schema_branch(name=registry.default_branch)
 
-    candidate_schema = branch_schema.duplicate()
-    candidate_schema.load_schema(schema=SchemaRoot(**internal_schema))
-    candidate_schema.load_schema(schema=SchemaRoot(**core_models))
-    candidate_schema.load_schema(schema=SchemaRoot(**deprecated_models))
-    candidate_schema.process()
-
-    schema_diff = branch_schema.diff(other=candidate_schema)
-    return bool(schema_diff.all)
+    candidate = build_core_schema_candidate(branch_schema=branch_schema, candidate_builder=candidate_builder)
+    if candidate is None:
+        return CoreSchemaStatus.REFUSED
+    if candidate.validation.diff.all:
+        return CoreSchemaStatus.UPDATE_REQUIRED
+    return CoreSchemaStatus.UP_TO_DATE
 
 
 async def get_branches_needing_rebase(db: InfrahubDatabase) -> list[Branch]:
     """Return branches that need rebase without modifying their status."""
-    branches = await Branch.get_list(db=db, exclude_global=True, exclude_default=True, exclude_terminal=True)
+    branches = await Branch.get_list(
+        db=db, limit=None, exclude_global=True, exclude_default=True, exclude_terminal=True
+    )
     return [b for b in branches if b.graph_version != GRAPH_VERSION]
 
 
 async def mark_branches_needing_rebase(db: InfrahubDatabase) -> list[Branch]:
-    branches = await Branch.get_list(db=db, exclude_global=True, exclude_default=True, exclude_terminal=True)
+    branches = await Branch.get_list(
+        db=db, limit=None, exclude_global=True, exclude_default=True, exclude_terminal=True
+    )
 
     branches_needing_rebase: list[Branch] = []
     for branch in branches:
@@ -1009,12 +1048,56 @@ async def initialize_internal_schema() -> None:
     registry.schema.register_schema(schema=schema)
 
 
-async def update_core_schema(db: InfrahubDatabase, initialize: bool = True, debug: bool = False) -> None:
-    """Update the core schema of Infrahub to the latest version.
+def build_core_schema_root() -> SchemaRoot:
+    """Return the internal schema, the core models and the deprecated models as one schema file, in that order."""
+    return (
+        SchemaRoot(**internal_schema)
+        .merge(schema=SchemaRoot(**core_models))
+        .merge(schema=SchemaRoot(**deprecated_models))
+    )
+
+
+def build_core_schema_candidate(
+    branch_schema: SchemaBranch, candidate_builder: SchemaCandidateBuilder
+) -> SchemaCandidate | None:
+    """Build the candidate of the core schema update, or print on the migration console why it cannot be applied.
+
+    Returns:
+        The candidate, or None when it cannot be built or fails validation.
+
+    """
+    console = get_migration_console()
+    # Any error stops the update, so one that the builder does not document is shown with its traceback.
+    try:
+        candidate = candidate_builder.from_schema_root(
+            branch_schema=branch_schema,
+            schema_root=build_core_schema_root(),
+            default_branch_schema=branch_schema,
+            enforce_update_support=False,
+            clears=SchemaFieldClears(),
+        )
+    except Exception as exc:  # noqa: BLE001
+        console.log(f"{ERROR_BADGE} | Unable to update the schema: {escape(error_text(exc))}")
+        console.print_exception()
+        return None
+
+    if candidate.validation.errors:
+        console.log(f"{ERROR_BADGE} | Unable to update the schema, due to failed validations")
+        for error in candidate.validation.errors:
+            console.log(escape(error.to_string()))
+        return None
+    return candidate
+
+
+async def update_core_schema(
+    db: InfrahubDatabase, candidate_builder: SchemaCandidateBuilder, initialize: bool = True, debug: bool = False
+) -> None:
+    """Update the core schema of Infrahub to the latest version, and store the update as a schema change on main.
 
     Raises:
-        Exit: When schema validation fails, migration validation reports violations, or the
-            schema update execution raises an exception (raises typer.Exit to terminate the CLI command).
+        Exit: When the candidate schema cannot be built from its operations, schema validation fails, migration
+            validation reports violations, or the schema update execution raises an exception (raises typer.Exit to
+            terminate the CLI command).
 
     """
     # ----------------------------------------------------------
@@ -1034,21 +1117,11 @@ async def update_core_schema(db: InfrahubDatabase, initialize: bool = True, debu
     registry.schema.set_schema_branch(name=default_branch.name, schema=schema_default_branch)
     branch_schema = registry.schema.get_schema_branch(name=registry.default_branch)
 
-    candidate_schema = branch_schema.duplicate()
-    candidate_schema.load_schema(schema=SchemaRoot(**internal_schema))
-    candidate_schema.load_schema(schema=SchemaRoot(**core_models))
-    candidate_schema.load_schema(schema=SchemaRoot(**deprecated_models))
-    candidate_schema.process()
-
-    schema_diff = branch_schema.diff(other=candidate_schema)
-    branch_schema.validate_node_deletions(diff=schema_diff)
-    result = branch_schema.validate_update(other=candidate_schema, diff=schema_diff, enforce_update_support=False)
-    if result.errors:
-        get_migration_console().log(f"{ERROR_BADGE} | Unable to update the schema, due to failed validations")
-        for error in result.errors:
-            get_migration_console().log(error.to_string())
+    candidate = build_core_schema_candidate(branch_schema=branch_schema, candidate_builder=candidate_builder)
+    if candidate is None:
         raise typer.Exit(1)
 
+    result = candidate.validation
     if not result.diff.all:
         get_migration_console().log("Core Schema Up to date, nothing to update")
         return
@@ -1062,11 +1135,12 @@ async def update_core_schema(db: InfrahubDatabase, initialize: bool = True, debu
     # ----------------------------------------------------------
     validate_migration_data = SchemaValidateMigrationData(
         branch=default_branch,
-        schema_branch=candidate_schema,
+        schema_branch=candidate.schema,
         constraints=result.constraints,
+        is_isolated=True,
     )
     responses = await schema_validate_migrations(message=validate_migration_data)
-    error_messages = [violation.message for response in responses for violation in response.violations]
+    error_messages = [message for response in responses for message in response.get_messages()]
     if error_messages:
         get_migration_console().log(f"{ERROR_BADGE} | Unable to update the schema, due to failed validations")
         for message in error_messages:
@@ -1087,24 +1161,26 @@ async def update_core_schema(db: InfrahubDatabase, initialize: bool = True, debu
         db=db,
         schema_manager=registry.schema,
         rollbacker=GraphRollbacker(db=db),
+        migration_runner=SchemaUpdateMigrationRunner(
+            executor=MigrationExecutor.DIRECT, record_store=build_schema_change_repository(db=db)
+        ),
+    )
+    runner = build_schema_change_application_runner(
+        db=db, executor=coordinator, default_branch_name=registry.default_branch
     )
 
     try:
-        await coordinator.execute(
+        await runner.run(
             branch=default_branch,
             origin_schema=origin_schema,
-            rollback_schema=origin_schema,
-            candidate_schema=candidate_schema,
+            candidate=candidate,
             at=Timestamp(),
-            migration_executor=MigrationExecutor.DIRECT,
-            diff=result.diff,
-            migrations=result.migrations,
-            limit=result.diff.all,
-            update_db=True,
-            update_registry=True,
+            user_id=SYSTEM_USER_ID,
+            source=SchemaChangeSource.CORE_SCHEMA_UPDATE,
+            migrations_run=DirectMigrations(),
         )
     except Exception as exc:
-        get_migration_console().log(f"{ERROR_BADGE} | Schema update failed: {exc}")
+        get_migration_console().log(f"{ERROR_BADGE} | Schema update failed: {escape(error_text(exc))}")
         raise typer.Exit(1) from exc
 
     message = f"{SUCCESS_BADGE} | Core Schema updated successfully"
@@ -1394,7 +1470,7 @@ async def load_export(db: InfrahubDatabase, export_dir: Path, query_limit: int =
             for k, v in edge_row.items():
                 if k == "edge_type" or not v:
                     continue
-                if k in ["start_node_id", "end_node_id"]:
+                if k in {"start_node_id", "end_node_id"}:
                     edge_dict[k] = v
                 else:
                     edge_properties[k] = v

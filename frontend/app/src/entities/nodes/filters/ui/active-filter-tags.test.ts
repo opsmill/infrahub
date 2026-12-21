@@ -6,7 +6,7 @@ import {
   formatAttributeFilterValue,
   getFilterTagDisplay,
 } from "@/entities/nodes/filters/ui/active-filter-tags";
-import { objectDecisionOptions } from "@/entities/role-manager/domain/model/decision";
+import { objectPermissionDecisions } from "@/entities/role-manager/domain/model/decision";
 
 import {
   generateAttributeSchema,
@@ -139,6 +139,22 @@ describe("getFilterTagDisplay", () => {
       condition: "contains",
       value: "Import Error",
     });
+  });
+
+  it("reads 'is' for a filter that the request matches on the whole value", () => {
+    // GIVEN
+    const filter = { name: "sync_status__value", value: "error-import" };
+
+    // WHEN
+    const result = getFilterTagDisplay({
+      formatDate,
+      filter,
+      fieldKey: "value",
+      filterDefinition: { type: "attribute", schema: syncStatusSchema, isExactMatch: true },
+    });
+
+    // THEN
+    expect(result).toEqual({ label: "Sync status", condition: "is", value: "Import Error" });
   });
 
   it("returns null for value filter on a relationship definition", () => {
@@ -316,7 +332,7 @@ describe("getFilterTagDisplay", () => {
       filterDefinition: {
         type: "permission-decision",
         schema: generateAttributeSchema({ name: "decision", label: "Decision", kind: "Number" }),
-        options: objectDecisionOptions,
+        options: objectPermissionDecisions,
       },
     });
 
@@ -340,7 +356,7 @@ describe("getFilterTagDisplay", () => {
       filterDefinition: {
         type: "permission-decision",
         schema: generateAttributeSchema({ name: "decision", label: "Decision", kind: "Number" }),
-        options: objectDecisionOptions,
+        options: objectPermissionDecisions,
       },
     });
 

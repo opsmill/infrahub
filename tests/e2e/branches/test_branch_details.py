@@ -170,7 +170,7 @@ class TestBranchDetailsNonDefaultBranch:
 
 class TestBranchDetailsTasks:
     @pytest.fixture
-    async def fresh_branch(self, branch_api: BranchAPI) -> AsyncGenerator[str, None]:
+    async def fresh_branch(self, branch_api: BranchAPI) -> AsyncGenerator[str]:
         """A branch created for this test, so validating it leaves the shared demo branches untouched."""
         name = generate_random_branch_name("tasks-")
         await branch_api.create(name)
@@ -194,7 +194,7 @@ class TestBranchDetailsTasks:
 
 class TestBranchDetailsSlashName:
     @pytest.fixture
-    async def slash_branch(self, branch_api: BranchAPI) -> AsyncGenerator[str, None]:
+    async def slash_branch(self, branch_api: BranchAPI) -> AsyncGenerator[str]:
         """A branch whose name contains a slash, created via the API and removed afterwards."""
         name = generate_random_branch_name("feat/slash-")
         await branch_api.create(name)
@@ -234,7 +234,7 @@ class TestBranchDetailsArtifactDiff:
             await deadline.tick(pause=2)
 
     @pytest.fixture
-    async def artifact_branch(self, branch_api: BranchAPI, startup_config: InfrahubNode) -> AsyncGenerator[str, None]:
+    async def artifact_branch(self, branch_api: BranchAPI, startup_config: InfrahubNode) -> AsyncGenerator[str]:
         """A branch cut after main's artifact exists, so the branch starts from the same content."""
         name = generate_random_branch_name("artifact-diff-")
         await branch_api.create(name)

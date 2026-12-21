@@ -179,6 +179,20 @@ For more detailed explanations on how these events are used within Infrahub, see
 | **meta** | Meta properties for the message | N/A | None |
 | **branch** | The branch that was rebased | string | None |
 <!-- vale on -->
+<!-- vale off -->
+#### Event refresh.registry.staged_schema
+<!-- vale on -->
+
+**Description**: Drops the staged schema of a branch from the cache of every process, the sending one included.
+
+**Priority**: 3
+
+<!-- vale off -->
+| Key | Description | Type | Default Value |
+|-----|-------------|------|---------------|
+| **meta** | Meta properties for the message | N/A | None |
+| **branch** | The branch whose staged schema is dropped | string | None |
+<!-- vale on -->
 
 <!-- vale off -->
 ### Refresh Settings

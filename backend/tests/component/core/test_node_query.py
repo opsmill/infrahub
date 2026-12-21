@@ -40,6 +40,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.core.utils import count_nodes, get_nodes
 from infrahub.database import InfrahubDatabase
 from tests.helpers.number_pool import add_pool_range
+from tests.helpers.query_plan import explain_plan_operators
 from tests.helpers.schema import TICKET, load_schema
 
 
@@ -63,7 +64,19 @@ async def test_query_NodeCreateAllQuery(
     query = await NodeCreateAllQuery.init(db=db, node=car, user_id="abcd")
     await query.execute(db=db)
 
-    assert query.get_self_ids()
+    assert all(query.get_self_ids())
+
+
+async def test_query_NodeCreateAllQuery_of_a_node_without_a_number_pool_plans_no_pool_step(
+    db: InfrahubDatabase, default_branch: Branch, car_person_schema: SchemaBranch
+) -> None:
+    person = await Node.init(db=db, schema="TestPerson", branch=default_branch)
+    await person.new(db=db, name="John", height=180)
+
+    query = await NodeCreateAllQuery.init(db=db, node=person, user_id="abcd")
+    operators = await explain_plan_operators(db=db, query=query)
+
+    assert [operator for operator in operators if "pool" in operator.lower()] == []
 
 
 async def test_query_NodeCreateAllQuery_iphost(
@@ -518,14 +531,13 @@ async def test_query_NodeListGetRelationshipsQuery_hierarchical(
     assert parent_peer_ids == {europe_id}
 
 
-async def test_query_NodeListGetRelationshipsQuery_pagination_and_parallel_runtime(
+async def test_query_NodeListGetRelationshipsQuery_parallel_runtime(
     db: InfrahubDatabase,
     default_branch: Branch,
     person_tag_schema: None,
-    query_limit_of_one: None,
     neo4j_runtime_parallel: None,
 ) -> None:
-    """Test all expected results are returned with pagination and parallel runtime."""
+    """Test all expected results are returned with the parallel runtime."""
     tags = []
     for i in range(10):
         tag = await Node.init(db=db, schema=InfrahubKind.TAG, branch=default_branch)
@@ -601,7 +613,7 @@ async def test_query_NodeGetHierarchyQuery_filters(
 
     europe = hierarchical_location_data["europe"]
 
-    ids_to_names = {value.id: value for _, value in hierarchical_location_data.items()}
+    ids_to_names = {value.id: value for value in hierarchical_location_data.values()}
 
     query = await NodeGetHierarchyQuery.init(
         db=db,

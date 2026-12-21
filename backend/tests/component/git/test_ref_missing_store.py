@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 @pytest.fixture(autouse=True)
 def branch_registry_restored(
     repository_branch_status_branches: RepositoryBranchStatusBranches,
-) -> Generator[None, None, None]:
+) -> Generator[None]:
     original = dict(registry.branch)
     yield
     registry.branch.clear()

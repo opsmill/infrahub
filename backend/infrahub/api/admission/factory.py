@@ -62,6 +62,10 @@ def build_admission_controller(
         Priority.MEDIUM: settings.api.backpressure_shed_medium_stress_ratio,
         Priority.LOW: settings.api.backpressure_shed_low_stress_ratio,
     }
+    # The reads of these priorities run on the cluster leader, so the stress of the readers must not shed them.
+    stress_exempt_priorities = frozenset(
+        priority for priority in Priority if priority.workflow_priority in settings.database.writer_read_priorities
+    )
     # HIGH gets a larger effective target so it sheds last; MEDIUM and LOW share the base target.
     codel = {
         Priority.HIGH: CoDelController(
@@ -93,6 +97,7 @@ def build_admission_controller(
         backstop_max_waiters=backstop_max_waiters,
         stress_signal=tracker,
         stress_thresholds=stress_thresholds,
+        stress_exempt_priorities=stress_exempt_priorities,
         stress_min_samples=settings.api.backpressure_stress_min_samples,
         retry_policy=retry_policy,
         observers=admission_observers,

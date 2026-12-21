@@ -1,7 +1,6 @@
 ---
 # zizmor static analysis for GitHub Actions workflows (https://docs.zizmor.sh).
-# Run by the `action-lint` job in .github/workflows/ci.yml; zizmor itself is a
-# `dev` dependency in pyproject.toml, so the version is pinned by uv.lock.
+# Run through prek with the version pinned in prek.toml.
 #
 # Scope: this config enforces ONE rule today -- every `uses:` reference must be
 # pinned to a full commit SHA. A tag is mutable, so whoever owns an action

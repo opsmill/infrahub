@@ -150,7 +150,7 @@ class _MergeSelectiveRegenBase(TestInfrahubApp):
         self,
         workflow_local: Any,
         dependency_provider: Provider,
-    ) -> AsyncGenerator[WorkflowRecorder, None]:
+    ) -> AsyncGenerator[WorkflowRecorder]:
         # workflow_local scopes build_workflow to the live local backend; depend on it so it runs
         # first, then re-scope to the recorder as the inner (active) provider for the follow-up.
         with override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider) as recorder:
@@ -161,14 +161,14 @@ class _MergeSelectiveRegenBase(TestInfrahubApp):
         workflow_recorder.reset()
 
     @pytest.fixture(scope="class", autouse=True)
-    def enable_selective(self) -> Generator[None, None, None]:
+    def enable_selective(self) -> Generator[None]:
         original = config.SETTINGS.main.selective_execution_after_merge
         config.SETTINGS.main.selective_execution_after_merge = True
         yield
         config.SETTINGS.main.selective_execution_after_merge = original
 
     @pytest.fixture(scope="class", autouse=True)
-    def disable_diff_update(self) -> Generator[None, None, None]:
+    def disable_diff_update(self) -> Generator[None]:
         # The follow-up short-circuits after dispatch when this is off, so the scenarios never enter
         # the diff-update machinery that is out of scope here.
         original = config.SETTINGS.main.diff_update_after_merge
@@ -205,8 +205,8 @@ class _MergeSelectiveRegenBase(TestInfrahubApp):
         commit = repo.get_commit_value(branch_name="main")
         config_file = await call_in_flow(lambda: repo.get_repository_config(branch_name="main", commit=commit))
         assert config_file
-        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
-        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)
+        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)
 
         transform = await client.get(kind=CoreTransformJinja2, name__value="render-jinja")
         # A trustworthy, complete dependency closure keeps the transform's artifact definition on the
@@ -480,7 +480,7 @@ class TestGeneratorOutputSelection(_MergeSelectiveRegenBase):
         self,
         workflow_local: Any,
         dependency_provider: Provider,
-    ) -> AsyncGenerator[_GeneratorWritingRecorder, None]:
+    ) -> AsyncGenerator[_GeneratorWritingRecorder]:
         # workflow_local scopes build_workflow to the live local backend; depend on it so it runs
         # first, then re-scope to the recorder as the inner (active) provider for the follow-up.
         with override_workflow(_GeneratorWritingRecorder(), dependency_provider=dependency_provider) as recorder:

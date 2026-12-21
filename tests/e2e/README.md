@@ -59,6 +59,10 @@ INFRAHUB_TESTING_IMAGE_VER=e2e-pytest INFRAHUB_TESTING_DOCKER_PULL=false \
 
 CI builds and uses its own `local-<runner>-<sha>` tag.
 
+The stack runs the message bus on its Redis `cache` service and has no
+RabbitMQ, so it needs an Infrahub image that contains the Redis message bus
+driver.
+
 ### Response-delay mode
 
 Set `INFRAHUB_TESTING_RESPONSE_DELAY=1` to add a deliberate 1s delay to every

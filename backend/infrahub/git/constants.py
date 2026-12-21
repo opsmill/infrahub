@@ -1,5 +1,6 @@
+from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Final, Mapping
+from typing import Final
 
 COMMITS_DIRECTORY_NAME = "commits"
 BRANCHES_DIRECTORY_NAME = "branches"
@@ -29,6 +30,20 @@ WRITE_ACCESS_PROBE_REF = "infrahub-write-access-probe-do-not-create"
 UPDATE_SYNC_STATUS_MUTATION: Final = """
 mutation UpdateRepositoryStatus($repo_id: String!, $status: String!) {
     CoreGenericRepositoryUpdate(data: { id: $repo_id, sync_status: { value: $status } }) {
+        ok
+    }
+}
+"""
+
+RECORD_COMMIT_FOR_IMPORT_MUTATION: Final = """
+mutation RecordRepositoryCommitForImport($repo_id: String!, $commit: String!, $status: String!) {
+    CoreRepositoryUpdate(
+        data: {
+            id: $repo_id
+            commit: { is_protected: true, source: $repo_id, value: $commit }
+            sync_status: { value: $status }
+        }
+    ) {
         ok
     }
 }

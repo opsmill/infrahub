@@ -5,16 +5,21 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from infrahub.core.diff.diff_locker import DiffLocker
+from infrahub.core.merge.application_closer import MergeApplicationCloser
 from infrahub.core.merge.failure_identifier import MergeFailureIdentifier
 from infrahub.core.merge.failure_recoverer import MergeFailureRecoverer
+from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
+from infrahub.core.schema_change.factory import build_merge_application_repository
+from infrahub.core.schema_change.protocols import StoredSchemaReader
 from infrahub.locks.cleaner import StaleLockCleaner
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
     from infrahub.services.component import InfrahubComponent
     from tests.adapters.cache import MemoryCache
@@ -24,18 +29,18 @@ if TYPE_CHECKING:
 GRACE_PERIOD_SECONDS = 180
 
 
-class InMemorySchemaRecoverer(MergeFailureRecoverer):
-    """Recoverer that recomputes the schema hash from the in-memory registry instead of the database.
+class RegistrySchemaReader(StoredSchemaReader):
+    """Returns the schema that the registry holds for a branch, whatever the time, in place of the schema in the database.
 
     Loading the schema from the database is a slow round-trip; the recovery logic under test does not
     depend on that round-trip, so the schema is read from the registry to keep these tests fast.
     """
 
-    async def _load_destination_schema(self, branch: Branch) -> SchemaBranch:
+    async def load_schema(self, *, branch: Branch, at: Timestamp | None = None) -> SchemaBranch:
         return registry.schema.get_schema_branch(name=branch.name)
 
 
-class FailAtBranchResetRecoverer(InMemorySchemaRecoverer):
+class FailAtBranchResetRecoverer(MergeFailureRecoverer):
     """Real recoverer that raises while resetting the branch, after the graph rollback has run.
 
     Reproduces a recovery interrupted after the rollback lands but before the branch is reopened and
@@ -46,7 +51,7 @@ class FailAtBranchResetRecoverer(InMemorySchemaRecoverer):
         raise RuntimeError("branch reset failed")
 
 
-class FailAtLockReleaseRecoverer(InMemorySchemaRecoverer):
+class FailAtLockReleaseRecoverer(MergeFailureRecoverer):
     """Real recoverer whose merge-lock release fails, before the branch is reopened.
 
     Reproduces a cache backend that cannot drop the stale lock key. The failure must not be swallowed:
@@ -72,6 +77,8 @@ def build_identifier(
         merge_write_blocker=MergeWriteBlocker(cache=cache),
         default_branch=default_branch,
         grace_period_seconds=grace_period_seconds,
+        merge_applications=build_merge_application_repository(db=db),
+        application_closer=MergeApplicationCloser(merge_applications=build_merge_application_repository(db=db)),
     )
 
 
@@ -81,8 +88,9 @@ def build_recovery(
     component: InfrahubComponent,
     default_branch: Branch,
     grace_period_seconds: int = GRACE_PERIOD_SECONDS,
-    recoverer_class: type[MergeFailureRecoverer] = InMemorySchemaRecoverer,
+    recoverer_class: type[MergeFailureRecoverer] = MergeFailureRecoverer,
     merge_write_blocker: MergeWriteBlocker | None = None,
+    schema_realigner: DestinationSchemaRealigner | None = None,
 ) -> MergeFailureRecoverer:
     return recoverer_class(
         db=db,
@@ -97,7 +105,9 @@ def build_recovery(
         default_branch=default_branch,
         cache=cache,
         rollbacker=GraphRollbacker(db=db),
-        schema_manager=registry.schema,
+        schema_realigner=schema_realigner or DestinationSchemaRealigner(db=db, schema_reader=RegistrySchemaReader()),
         lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=component),
         diff_locker=DiffLocker(),
+        merge_applications=build_merge_application_repository(db=db),
+        application_closer=MergeApplicationCloser(merge_applications=build_merge_application_repository(db=db)),
     )

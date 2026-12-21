@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 from graphene import Boolean, Field, InputField, InputObjectType, Int, List, Mutation, String
-from typing_extensions import Self
 
 from infrahub.core import registry
 from infrahub.core.constants import InfrahubKind, MutationAction
@@ -69,7 +68,7 @@ class IPPrefixPoolGetResource(Mutation):
         if member_type and member_type not in allowed_member_types:
             raise QueryValidationError(f"Invalid member_type value, allowed values are {allowed_member_types}")
 
-        obj: CoreIPPrefixPool = await registry.manager.find_object(  # type: ignore[assignment]
+        obj: CoreIPPrefixPool = await registry.manager.find_object(
             db=graphql_context.db,
             kind=InfrahubKind.IPPREFIXPOOL,
             id=data.get("id"),
@@ -121,7 +120,7 @@ class IPAddressPoolGetResource(Mutation):
     ) -> Self:
         graphql_context: GraphqlContext = info.context
 
-        obj: CoreIPAddressPool = await registry.manager.find_object(  # type: ignore[assignment]
+        obj: CoreIPAddressPool = await registry.manager.find_object(
             db=graphql_context.db,
             kind=InfrahubKind.IPADDRESSPOOL,
             id=data.get("id"),

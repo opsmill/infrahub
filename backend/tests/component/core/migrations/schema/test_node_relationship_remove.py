@@ -32,6 +32,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.database.validation import verify_graph
 from tests.component.core.migrations.schema.metadata_helpers import (
+    EdgeFingerprint,
     VertexMetadata,
     branch_edge_fingerprint,
     branch_metadata_fingerprint,
@@ -106,7 +107,12 @@ async def test_default_branch_closes_in_place(
     assert await _count_active_is_related(db=db, identifier=identifier, branch=default_branch) == 4
 
     migration = await _prepare_removal(branch=default_branch, node_kind="TestCar", relationship_name="owner")
-    result = await migration.execute(migration_input=MigrationInput(db=db), branch=default_branch)
+    result = await migration.execute(
+        migration_input=MigrationInput(
+            db=db, new_schema_branch=registry.schema.get_schema_branch(name=default_branch.name)
+        ),
+        branch=default_branch,
+    )
     assert not result.errors
     assert result.nbr_migrations_executed == 2
 
@@ -114,7 +120,12 @@ async def test_default_branch_closes_in_place(
     assert await _count_active_is_related(db=db, identifier=identifier, branch=default_branch) == 0
 
     # Idempotent re-run
-    result = await migration.execute(migration_input=MigrationInput(db=db), branch=default_branch)
+    result = await migration.execute(
+        migration_input=MigrationInput(
+            db=db, new_schema_branch=registry.schema.get_schema_branch(name=default_branch.name)
+        ),
+        branch=default_branch,
+    )
     assert result.nbr_migrations_executed == 0
     assert await _count_active_is_related(db=db, identifier=identifier, branch=default_branch) == 0
 
@@ -131,7 +142,10 @@ async def test_user_branch_shadows_default_branch(
     branch = await create_branch(branch_name="branch-rel-remove", db=db)
 
     migration = await _prepare_removal(branch=branch, node_kind="TestCar", relationship_name="owner")
-    result = await migration.execute(migration_input=MigrationInput(db=db), branch=branch)
+    result = await migration.execute(
+        migration_input=MigrationInput(db=db, new_schema_branch=registry.schema.get_schema_branch(name=branch.name)),
+        branch=branch,
+    )
     assert not result.errors
     assert result.nbr_migrations_executed == 2
 
@@ -140,7 +154,10 @@ async def test_user_branch_shadows_default_branch(
     assert await _count_active_is_related(db=db, identifier=identifier, branch=branch) == 0
 
     # Idempotent re-run on the branch
-    result = await migration.execute(migration_input=MigrationInput(db=db), branch=branch)
+    result = await migration.execute(
+        migration_input=MigrationInput(db=db, new_schema_branch=registry.schema.get_schema_branch(name=branch.name)),
+        branch=branch,
+    )
     assert result.nbr_migrations_executed == 0
 
     await verify_graph(db=db)
@@ -159,7 +176,10 @@ async def test_diff_shows_removed_for_preexisting_data(
     from_time = Timestamp(branch.created_at)
 
     migration = await _prepare_removal(branch=branch, node_kind="TestCar", relationship_name="owner")
-    result = await migration.execute(migration_input=MigrationInput(db=db), branch=branch)
+    result = await migration.execute(
+        migration_input=MigrationInput(db=db, new_schema_branch=registry.schema.get_schema_branch(name=branch.name)),
+        branch=branch,
+    )
     assert not result.errors
 
     calculated_diffs = await DiffCalculator(db=db).calculate_diff(
@@ -189,7 +209,7 @@ class _RelationshipRemoval:
     migration_time: Timestamp
     user_id: str
     node_before: VertexMetadata
-    pre_migration_fingerprint: list[tuple]
+    pre_migration_fingerprint: list[EdgeFingerprint]
     pre_migration_metadata: list[tuple]
 
 
@@ -211,7 +231,13 @@ async def _run_relationship_removal(db: InfrahubDatabase, branch: Branch, node_u
 
     migration = await _prepare_removal(branch=branch, node_kind="TestCar", relationship_name="owner")
     execution_result = await migration.execute(
-        migration_input=MigrationInput(db=db, at=migration_time, user_id=user_id), branch=branch
+        migration_input=MigrationInput(
+            db=db,
+            at=migration_time,
+            user_id=user_id,
+            new_schema_branch=registry.schema.get_schema_branch(name=branch.name),
+        ),
+        branch=branch,
     )
     assert not execution_result.errors
 
@@ -302,7 +328,7 @@ class TestNodeRelationshipRemoveMetadata:
         async def _run_rollback() -> None:
             await GraphRollbacker(db=db).rollback(
                 target_branch=removal.branch,
-                at=removal.migration_time,
+                ats=[removal.migration_time],
                 scope=RollbackScope.SINCE_TIMESTAMP,
             )
 

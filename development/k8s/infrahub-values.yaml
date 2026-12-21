@@ -2,7 +2,7 @@
 # yamllint disable rule:line-length
 infrahub:
   global:
-    infrahubTag: 1.11.10
+    infrahubTag: 1.13.0
   infrahubServer:
     podLabels:
       infrahub/service: server
@@ -13,8 +13,8 @@ infrahub:
       env:
         INFRAHUB_DB_ADDRESS: infrahub-headless.infrahub.svc.cluster.local # use FQDN to match neo4j's Helm cluster domain so that client-side routing is used
         INFRAHUB_DB_PROTOCOL: neo4j # required for client-side routing
-        INFRAHUB_BROKER_ADDRESS: messagequeue-rabbitmq
-        INFRAHUB_BROKER_QUEUE_TYPE: quorum
+        INFRAHUB_BROKER_DRIVER: redis
+        INFRAHUB_BROKER_URL: redis+sentinel://cache-redis:26379/mymaster # the message bus shares the Sentinel deployment and database 0 with the cache
         INFRAHUB_CACHE_URL: redis+sentinel://cache-redis:26379/mymaster # connect directly to the Sentinel nodes; Infrahub follows master failover
         INFRAHUB_WORKFLOW_ADDRESS: prefect-server
         INFRAHUB_WORKFLOW_PORT: 4200
@@ -47,8 +47,8 @@ infrahub:
       env:
         INFRAHUB_DB_ADDRESS: infrahub-headless.infrahub.svc.cluster.local # use FQDN to match neo4j's Helm cluster domain so that client-side routing is used
         INFRAHUB_DB_PROTOCOL: neo4j # required for client-side routing
-        INFRAHUB_BROKER_ADDRESS: messagequeue-rabbitmq
-        INFRAHUB_BROKER_QUEUE_TYPE: quorum
+        INFRAHUB_BROKER_DRIVER: redis
+        INFRAHUB_BROKER_URL: redis+sentinel://cache-redis:26379/mymaster # the message bus shares the Sentinel deployment and database 0 with the cache
         INFRAHUB_CACHE_URL: redis+sentinel://cache-redis:26379/mymaster # connect directly to the Sentinel nodes; Infrahub follows master failover
         INFRAHUB_WORKFLOW_ADDRESS: prefect-server
         INFRAHUB_WORKFLOW_PORT: 4200
@@ -79,12 +79,12 @@ infrahub:
   neo4j:
     enabled: false
   rabbitmq:
-    enabled: false
+    enabled: false # infrahub-enterprise charts earlier than 5.0.0 install RabbitMQ unless it is disabled
   prefect-server:
     global:
       prefect:
         image:
-          prefectTag: 1.11.10 # the task manager runs the Infrahub image, so it follows infrahubTag
+          prefectTag: 1.13.0 # the task manager runs the Infrahub image, so it follows infrahubTag
     server:
       replicaCount: 3
       affinity:

@@ -1,8 +1,10 @@
 # yamllint disable rule:line-length
 ---
 services:
+  # The message bus runs on the cache Redis. RabbitMQ starts only with INFRAHUB_BROKER_DRIVER=rabbitmq, which the
+  # invoke tasks turn into the rabbitmq profile, for example to run an Infrahub release without the Redis driver.
   message-queue:
-    profiles: [demo, dev]
+    profiles: [rabbitmq]
     user: rabbitmq
     image: "${MESSAGE_QUEUE_DOCKER_IMAGE:-rabbitmq:4.2.1-management}"
     environment:
@@ -29,6 +31,10 @@ services:
     environment:
       PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://postgres:postgres@task-manager-db:5432/prefect
       PREFECT_LOCAL_STORAGE_PATH: ${PREFECT_LOCAL_STORAGE_PATH:-/opt/prefect/}
+      INFRAHUB_CONFIG:
+      INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG:
+      INFRAHUB_TASK_MANAGER_RETENTION_PREFECT_OWN_EVENTS:
+      INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY:
     healthcheck:
       test: curl -s -f -o /dev/null http://localhost:4200/api/health || exit 1
       interval: 5s

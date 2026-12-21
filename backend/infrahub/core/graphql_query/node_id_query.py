@@ -46,14 +46,16 @@ class NodeIDQuery(BaseModel):
     def parse_response(self, response: dict[str, Any]) -> list[str]:
         result: list[str] = []
         if kind_payload := response.get(self.kind):
-            for edge in kind_payload.get("edges", []):
-                if (node := edge.get("node")) and (node_id := node.get("id")):
-                    result.append(node_id)
+            result.extend(
+                node_id
+                for edge in kind_payload.get("edges", [])
+                if (node := edge.get("node")) and (node_id := node.get("id"))
+            )
         return result
 
     async def fetch_all_paginated(
         self, client: InfrahubClient, branch_name: str, page_size: int | None = None
-    ) -> AsyncGenerator[list[str], None]:
+    ) -> AsyncGenerator[list[str]]:
         page_size = page_size or client.config.pagination_size
         rendered_query = self.render_query()
         offset = 0
@@ -71,7 +73,7 @@ class NodeIDQuery(BaseModel):
 
     async def fetch_all_chunked(
         self, client: InfrahubClient, branch_name: str, chunk_size: int
-    ) -> AsyncGenerator[list[str], None]:
+    ) -> AsyncGenerator[list[str]]:
         """Yield every node id the query matches, in chunks of at most ``chunk_size``.
 
         Pages are fetched at the client's pagination size, or at ``chunk_size`` when that is larger.

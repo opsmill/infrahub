@@ -97,6 +97,18 @@ class ShortcutGraph(NamedTuple):
     destination: Node
 
 
+class SharedHubGraph(NamedTuple):
+    """Vertices and tags of the ``vertices_behind_a_shared_hub`` fixture.
+
+    ``source`` links two vertices that both link ``hub``; one of them also links ``other``, whose
+    uuid sorts after the hub's. The tags of ``hub`` and ``other`` are only reachable at depth 3.
+    """
+
+    source: Node
+    hub_tag: Node
+    other_tag: Node
+
+
 def dump_adjacency(plan: Plan) -> dict[str, dict[str, frozenset[str]]]:
     """Reconstruct the adjacency shape for test assertions via the plan's public accessors."""
     return {

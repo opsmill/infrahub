@@ -3,7 +3,7 @@ import logging
 import os
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 import typer
 from anyio.abc import TaskStatus
@@ -12,7 +12,7 @@ from infrahub_sdk.exceptions import Error as SdkError
 from prefect import Flow
 from prefect import settings as prefect_settings
 from prefect.client.schemas.objects import FlowRun
-from prefect.context import AsyncClientContext
+from prefect.context import AsyncClientContext, tags
 from prefect.flow_engine import run_flow_async
 from prefect.logging.handlers import APILogHandler
 from prefect.workers.base import BaseJobConfiguration, BaseVariables, BaseWorker, BaseWorkerResult
@@ -27,11 +27,15 @@ from infrahub.core.initialization import initialization
 from infrahub.database.graph import validate_graph_version
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.exceptions import InitializationError
+from infrahub.execution_priority import bind_execution_priority
 from infrahub.git import initialize_repositories_directory
 from infrahub.git.global_config import apply_git_tls_config, set_git_global_setting
+from infrahub.license.service import run_license_startup
+from infrahub.license.startup import ensure_license_allows_start
 from infrahub.lock import initialize_lock
 from infrahub.message_bus.types import KVTTL
 from infrahub.services import InfrahubServices
+from infrahub.services.adapters.workflow.priority import priority_of_work_queue
 from infrahub.trace import configure_trace
 from infrahub.worker import WORKER_IDENTITY
 from infrahub.workers.dependencies import (
@@ -39,6 +43,7 @@ from infrahub.workers.dependencies import (
     get_component,
     get_database,
     get_http,
+    get_license_service,
     get_log_forwarding_service,
     get_message_bus,
     get_tls_registry,
@@ -48,8 +53,10 @@ from infrahub.workers.dependencies import (
 from infrahub.workers.metrics import observe_start_delay, track_flow_run
 from infrahub.workers.reservations import CacheFlowRunReservations
 from infrahub.workers.submission import SUBMISSION_WINDOW_CAPACITY, SubmissionWindow
+from infrahub.workers.suspension import skip_flow_run_suspension_observer
 from infrahub.workers.utils import get_parameter_name, load_flow_function
 from infrahub.workflows.models import TASK_RESULT_STORAGE_NAME
+from infrahub.workflows.utils import workflow_type_tags
 
 if TYPE_CHECKING:
     from prefect.client.schemas.responses import WorkerFlowRunResponse
@@ -57,6 +64,8 @@ if TYPE_CHECKING:
 WORKER_QUERY_SECONDS = "2"
 WORKER_DEFAULT_RESULT_STORAGE_BLOCK = f"{RedisDatabase.get_block_type_slug()}/{TASK_RESULT_STORAGE_NAME}"
 DEFAULT_TASK_LOGGERS = ["infrahub.tasks"]
+# FastAPI traces the health-check server that Prefect runs in the worker process, and those spans describe no work.
+PREFECT_WORKER_HEALTHCHECK_PATH = "/health"
 
 
 def inject_service_parameter(func: Flow, parameters: dict[str, Any], service: InfrahubServices) -> None:
@@ -122,6 +131,7 @@ class InfrahubWorkerAsync(BaseWorker):
     service: InfrahubServices  # keep a reference to `service` so we can inject it within flows parameters.
     component_type = ComponentType.GIT_AGENT
     _submission_window: SubmissionWindow
+    _startup_completed: bool = False
 
     async def setup(
         self,
@@ -145,6 +155,8 @@ class InfrahubWorkerAsync(BaseWorker):
             config.load_and_exit(config_file_name=config_file)
 
         self._init_logger()
+        license_service = get_license_service()
+        ensure_license_allows_start(service=license_service)
 
         # Initialize trace
         if config.SETTINGS.trace.enable:
@@ -158,6 +170,7 @@ class InfrahubWorkerAsync(BaseWorker):
                 insecure=config.SETTINGS.trace.insecure,
                 tls_insecure=config.SETTINGS.trace.tls_insecure,
                 tls_ca_bundle=config.SETTINGS.trace.tls_ca_bundle,
+                excluded_server_paths=frozenset({PREFECT_WORKER_HEALTHCHECK_PATH}),
             )
 
         # Start metric endpoint
@@ -166,17 +179,19 @@ class InfrahubWorkerAsync(BaseWorker):
             self._logger.info(f"Starting metric endpoint on port {metric_port}")
             start_http_server(metric_port)
 
-        await super().setup(**kwargs)
-
+        # Entered before the base setup so that the polling client it creates also skips the CSRF token request,
+        # which the task manager refuses since it runs without CSRF protection.
         self._exit_stack.enter_context(
             prefect_settings.temporary_settings(
                 updates={
                     prefect_settings.PREFECT_WORKER_QUERY_SECONDS: config.SETTINGS.workflow.worker_polling_interval,
                     prefect_settings.PREFECT_RESULTS_PERSIST_BY_DEFAULT: True,
                     prefect_settings.PREFECT_DEFAULT_RESULT_STORAGE_BLOCK: WORKER_DEFAULT_RESULT_STORAGE_BLOCK,
-                }
+                },
+                set_defaults={prefect_settings.PREFECT_CLIENT_CSRF_SUPPORT_ENABLED: False},
             )
         )
+        await super().setup(**kwargs)
 
         set_component_type(component_type=self.component_type)
         await self.set_git_global_config()
@@ -196,11 +211,27 @@ class InfrahubWorkerAsync(BaseWorker):
 
         async with self.service.database.start_session() as dbs:
             await validate_graph_version(db=dbs)
+            await run_license_startup(service=license_service, db=dbs)
 
         initialize_repositories_directory()
         build_component_registry()
         await self.service.scheduler.start_schedule()
         self._logger.info("Worker initialization completed .. ")
+
+    async def __aenter__(self) -> Self:
+        worker = await super().__aenter__()
+        self._startup_completed = True
+        return worker
+
+    def is_worker_still_polling(self, query_interval_seconds: float) -> bool:
+        """Report the worker unhealthy until its startup has completed.
+
+        Prefect 3.8.8 and later serve the health check of `prefect worker start --with-healthcheck` from the start of
+        the process, so a readiness check on it would otherwise pass for a worker that then fails its startup.
+        """
+        return self._startup_completed and super().is_worker_still_polling(
+            query_interval_seconds=query_interval_seconds
+        )
 
     async def run(
         self,
@@ -228,7 +259,13 @@ class InfrahubWorkerAsync(BaseWorker):
             expected_start_time=flow_run.expected_start_time,
             started_at=datetime.now(UTC),
         )
-        with track_flow_run(flow=flow_func.name, queue=flow_run.work_queue_name):
+        with (
+            track_flow_run(flow=flow_func.name, queue=flow_run.work_queue_name),
+            bind_execution_priority(priority_of_work_queue(work_queue_name=flow_run.work_queue_name)),
+            # A subflow run has no deployment, so it takes the workflow-type tag of the run that calls it from here.
+            tags(*workflow_type_tags(flow_run.tags)),
+            skip_flow_run_suspension_observer(flow_run_id=flow_run.id),
+        ):
             async with AsyncClientContext(httpx_settings={"verify": get_http().verify_tls()}) as ctx:
                 ctx._httpx_settings = None  # Hack to make all child task/flow runs use the same client
                 await run_flow_async(flow=flow_func, flow_run=flow_run, parameters=params, return_type="state")

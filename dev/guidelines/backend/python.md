@@ -109,9 +109,9 @@ own, which the task imports once.
 
 Import a singleton from the module that defines it, not from a package `__init__.py` that re-exports
 it under the same name as its submodule. `from infrahub.core import registry` names two things — the
-`infrahub.core.registry` module and the object it re-exports — and mypy binds whichever it resolves
-first. That order shifts when an import cycle elsewhere changes, so the errors (`Name "registry"
-already defined`, `Module has no attribute "schema"`) appear in files the change never touched
+`infrahub.core.registry` module and the object it re-exports — and a type checker binds whichever it resolves
+first. That order shifts when an import cycle elsewhere changes, so the type errors appear in files
+the change never touched
 (see [Package `__init__.py` files](../../knowledge/backend/package-init-files.md)):
 
 ```python
@@ -122,17 +122,20 @@ from infrahub.core import registry
 from infrahub.core.registry import registry
 ```
 
-Fix the import where the checker flags it rather than sweeping existing call sites, and prefer not
-importing the registry into a new component at all — see
+Do not use `from x import Y as Y` solely to silence an unused-import warning. Keep intentional public re-exports and declare them explicitly with `__all__`; otherwise delete the import when its last internal user goes.
+
+Fix the import where the checker flags it, not across existing call sites, and avoid importing the registry into a new component — see
 [Accessing schema](../../knowledge/backend/query-pattern.md#accessing-schema-inject-schemamanager-else-dbschema-never-registry).
 
 ## Data Structures
 
 Use the appropriate data structure based on context. Do not use Pydantic everywhere.
 
-### Pydantic Models (External APIs)
+### Pydantic Models (Validated Input)
 
-Use Pydantic for data structures that cross system boundaries (REST/GraphQL APIs, configuration files, external integrations):
+Use Pydantic for data whose values must be checked when it is built: REST/GraphQL input and output,
+configuration files, external integrations, and values that a replaceable component, such as a service an
+edition overrides, hands to Infrahub:
 
 ```python
 # ✅ Good - API input/output models
@@ -148,15 +151,34 @@ class BranchResponse(BaseModel):
     is_default: bool
 ```
 
-Pydantic is appropriate when you need:
-
-- Input validation and serialization
-- OpenAPI/JSON schema generation
-- Data coming from or going to external systems
-
 ### Dataclasses (Internal Structures)
 
-Use dataclasses for internal data structures that don't require validation or serialization.
+Use dataclasses for internal structures whose field types the type checker already guarantees. A
+dataclass's `__post_init__` checks only how its fields relate to each other, such as an end before its
+start. When a field's own type has to be checked at runtime, the value comes from code the type checker
+does not cover, so use a Pydantic model instead, with `strict=True` when a value of another type must fail
+rather than be converted:
+
+```python
+from dataclasses import dataclass
+
+from pydantic import BaseModel, ConfigDict
+
+# ❌ Bad - a dataclass re-implementing type validation
+@dataclass(frozen=True)
+class ServiceReport:
+    label: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.label is not None and not isinstance(self.label, str):
+            raise ValueError(f"'label' must be text or None, got {self.label!r}")
+
+# ✅ Good - Pydantic checks the type
+class ServiceReport(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    label: str | None = None
+```
 
 **Prefer frozen dataclasses** (`frozen=True`) when instances don't need to be mutated after creation. Frozen dataclasses are immutable, memory efficient, hashable, and make code easier to reason about:
 
@@ -221,14 +243,6 @@ class RelationshipPeerData:
     peer_id: UUID
 ```
 
-Dataclasses are appropriate when you need:
-
-- Simple internal data containers
-- Lightweight objects without validation overhead
-- Data passed between internal functions/classes
-
-Use `frozen=True` unless you have a specific reason to mutate instances (e.g., builder pattern, accumulating results during iteration).
-
 ### Avoid Plain Dictionaries
 
 Regardless of which approach you use, avoid untyped dictionaries for structured data: write
@@ -240,8 +254,9 @@ Prefer `dict.get(key, default)` over an `in` check or `try/except KeyError` for 
 key (without a second argument `get()` returns `None`); use `setdefault()` when the default is a
 mutable object you build up.
 
-Zero is a value, not an absence. Test an optional numeric with `is not None` — a truthiness check
-silently treats a legitimate `0` as unset:
+Zero and empty values are values, not absence. Test an optional with `is None` / `is not None` — a
+truthiness check treats a legitimate `0`, `""` or `[]` as unset, so an empty list in stored data is
+accepted as "not provided" instead of being rejected:
 
 ```python
 # ❌ Bad - offset=0 is dropped, so the first page renders a different query text
@@ -266,8 +281,8 @@ async def read_artifact(self, storage_id: str, checksum: str | None) -> bytes: .
 async def read_stored_object(self, storage_id: str) -> bytes: ...                   # look up the recorded checksum
 ```
 
-When zero deliberately means "no bound" in the caller contract, keep that reading — and pin it with
-a test, so the next pass at the line fails fast instead of shipping the inversion.
+When zero or empty deliberately means "no bound" in the caller contract, keep that reading and pin it
+with a test.
 
 ## Configuration Settings
 
@@ -364,6 +379,8 @@ async def create_branch(db: InfrahubDatabase, name: str, description: str | None
 
 Database reads and writes go through the `Query` class pattern — the lifecycle, Cypher
 conventions and result dataclasses are in [Query Pattern](../../knowledge/backend/query-pattern.md).
+When the same query or API request runs for several items, follow
+[Calls Made Once per Item](calls-per-item.md).
 
 ## Methods stay on the instance
 
@@ -401,11 +418,7 @@ if any(path == excluded or path.startswith(f"{excluded}/") for excluded in exclu
 
 ## Python Version Compatibility
 
-The `python_testcontainers` package supports Python 3.10+, while the main backend requires Python 3.12+. When writing code that may be shared or used in `python_testcontainers`, be mindful of version-specific features.
-
-### Version-specific features
-
-The backend targets modern Python, but code shared with `python_testcontainers` must run on 3.10: there, avoid `datetime.UTC` (use `datetime.now(timezone.utc)`), and import `Self` from `typing_extensions`.
+See [Supported Python Versions](supported-python-versions.md) for the versions that each package supports, and for code that `python_testcontainers` uses.
 
 ## Function Call Style
 

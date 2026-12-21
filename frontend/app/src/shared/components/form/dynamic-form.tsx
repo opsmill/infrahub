@@ -1,7 +1,6 @@
 import { Button } from "@infrahub/ui";
 import type React from "react";
 
-import { Row } from "@/shared/components/container";
 import BooleanField from "@/shared/components/form/fields/boolean.field";
 import ColorField from "@/shared/components/form/fields/color.field";
 import DatetimeField from "@/shared/components/form/fields/datetime.field";
@@ -20,7 +19,13 @@ import { SelectField } from "@/shared/components/form/fields/select.field";
 import TextareaField from "@/shared/components/form/fields/textarea.field";
 import { FormSectionPanel } from "@/shared/components/form/form-section-panel";
 import type { DynamicFieldProps, FormFieldValue } from "@/shared/components/form/type";
-import { Form, type FormProps, type FormRef, FormSubmit } from "@/shared/components/ui/form";
+import {
+  Form,
+  FormActions,
+  type FormProps,
+  type FormRef,
+  FormSubmit,
+} from "@/shared/components/ui/form";
 import { warnUnexpectedType } from "@/shared/utils/common";
 
 import { DETAILS_SECTION } from "@/entities/nodes/object/domain/model/field-section";
@@ -57,7 +62,7 @@ const DynamicForm = ({
     <Form ref={ref} {...props} onCancel={onCancel} defaultValues={formDefaultValues}>
       <DynamicFields fields={fields} sections={sections} />
 
-      <Row className="justify-end">
+      <FormActions>
         {onCancel && (
           <Button variant="outline" onPress={onCancel}>
             Cancel
@@ -65,7 +70,7 @@ const DynamicForm = ({
         )}
 
         <FormSubmit>{submitLabel ?? "Save"}</FormSubmit>
-      </Row>
+      </FormActions>
     </Form>
   );
 };

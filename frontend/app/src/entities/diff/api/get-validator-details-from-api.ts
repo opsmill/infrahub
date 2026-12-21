@@ -1,45 +1,17 @@
 import { graphql, graphqlClient, type VariablesOf } from "@/shared/api/graphql/client";
 
 const GET_VALIDATOR_DETAILS = graphql(`
-  query GET_VALIDATOR_DETAILS($ids: [ID!], $checksOffset: Int, $checksLimit: Int) {
+  query GET_VALIDATOR_DETAILS(
+    $ids: [ID!]
+    $checksOffset: Int
+    $checksLimit: Int
+    $checkIds: [ID!]
+  ) {
     CoreValidator(ids: $ids) {
       edges {
         node {
           id
-          display_label
-          conclusion {
-            value
-          }
-          started_at {
-            value
-          }
-          completed_at {
-            value
-          }
-          state {
-            value
-          }
-          ... on CoreRepositoryValidator {
-            repository {
-              node {
-                display_label
-              }
-            }
-          }
-          ... on CoreArtifactValidator {
-            definition {
-              node {
-                display_label
-                name {
-                  value
-                }
-                description {
-                  value
-                }
-              }
-            }
-          }
-          checks(offset: $checksOffset, limit: $checksLimit) {
+          checks(ids: $checkIds, offset: $checksOffset, limit: $checksLimit, failed_first: true) {
             count
             edges {
               node {
@@ -49,9 +21,6 @@ const GET_VALIDATOR_DETAILS = graphql(`
                   value
                 }
                 message {
-                  value
-                }
-                severity {
                   value
                 }
                 conclusion {
@@ -73,22 +42,6 @@ const GET_VALIDATOR_DETAILS = graphql(`
                 }
                 ... on CoreSchemaCheck {
                   conflicts {
-                    value
-                  }
-                }
-                ... on CoreFileCheck {
-                  files {
-                    value
-                  }
-                  commit {
-                    value
-                  }
-                }
-                ... on CoreArtifactCheck {
-                  storage_id {
-                    value
-                  }
-                  artifact_id {
                     value
                   }
                 }
