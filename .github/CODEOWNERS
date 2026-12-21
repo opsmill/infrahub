@@ -2,12 +2,12 @@
 /frontend/ @opsmill/frontend
 /dev/guidelines/backend @opsmill/backend
 /dev/knowledge/backend @opsmill/backend
-/docs/ @opsmill/sa @opsmill/product
-/docs/docs @opsmill/sa @opsmill/backend @opsmill/frontend
+/docs/ @opsmill/product
+/docs/docs @opsmill/backend @opsmill/frontend
 /docs/docs/reference/ @opsmill/backend @opsmill/frontend
-/docs/docs/deploy-manage/install-configure/ @opsmill/sa @opsmill/backend @opsmill/frontend @opsmill/cloud
-/docs/docs/deploy-manage/maintain-upgrade/ @opsmill/sa @opsmill/backend @opsmill/frontend @opsmill/cloud
-/docs/docs/deploy-manage/run-observe/ @opsmill/sa @opsmill/backend @opsmill/frontend @opsmill/cloud
+/docs/docs/deploy-manage/install-configure/ @opsmill/backend @opsmill/frontend @opsmill/cloud
+/docs/docs/deploy-manage/maintain-upgrade/ @opsmill/backend @opsmill/frontend @opsmill/cloud
+/docs/docs/deploy-manage/run-observe/ @opsmill/backend @opsmill/frontend @opsmill/cloud
 /docker-compose.yml @opsmill/cloud
 /development/ @opsmill/cloud
 /.github/ @opsmill/cloud

@@ -83,10 +83,14 @@ jobs:
         with:
           submodules: true
       - name: Run prek hooks
+<<<<<<< HEAD
         uses: j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3 # v3.1.1
         with:
           # Keep in sync with the prek version locked in uv.lock
           prek-version: "0.4.1"
+=======
+        uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
+>>>>>>> origin/stable
         env:
           SHELLCHECK_OPTS: --exclude=SC2086 --exclude=SC2046 --exclude=SC2004 --exclude=SC2129
       - name: Set up Python
@@ -456,7 +460,7 @@ jobs:
         run: "uv run pytest --rootdir=. -c pyproject.toml -vs tests --junitxml=pytest-junit.xml"
       - name: Upload testcontainers test results
         if: ${{ !cancelled() && steps.testcontainers_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -519,8 +523,13 @@ jobs:
             uv run invoke backend.test-unit --no-coverage
           fi
       - name: Upload backend unit coverage
+<<<<<<< HEAD
         if: ${{ !cancelled() && env.MEASURE_COVERAGE == 'true' && steps.backend_unit_tests.outcome != 'skipped' }}
         uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+=======
+        if: ${{ !cancelled() && steps.backend_unit_tests.outcome != 'skipped' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+>>>>>>> origin/stable
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -529,7 +538,7 @@ jobs:
           flags: backend-unit-python-${{ matrix.python-version }}
       - name: Upload backend unit test results
         if: ${{ !cancelled() && steps.backend_unit_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -654,7 +663,7 @@ jobs:
         run: "uv run invoke backend.test-component --shard ${{ matrix.shard }}"
       - name: Upload component coverage
         if: ${{ !cancelled() && steps.component_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -663,7 +672,7 @@ jobs:
           flags: backend-component-${{ matrix.shard }}
       - name: Upload component test results
         if: ${{ !cancelled() && steps.component_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -729,7 +738,7 @@ jobs:
         run: "uv run invoke backend.test-integration --shard ${{ matrix.shard }}"
       - name: Upload integration coverage
         if: ${{ !cancelled() && steps.integration_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -738,7 +747,7 @@ jobs:
           flags: backend-integration-${{ matrix.shard }}
       - name: Upload integration test results
         if: ${{ !cancelled() && steps.integration_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -786,7 +795,7 @@ jobs:
         run: "uv run invoke backend.test-functional"
       - name: Upload functional coverage
         if: ${{ !cancelled() && steps.functional_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -795,7 +804,7 @@ jobs:
           flags: backend-functional
       - name: Upload functional test results
         if: ${{ !cancelled() && steps.functional_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -874,7 +883,7 @@ jobs:
         run: "exec tini -s -g -- uv run pytest backend/tests/integration_docker/ -m shard_${{ matrix.shard }}"
       - name: Upload Docker integration test results
         if: ${{ !cancelled() && steps.docker_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -996,7 +1005,7 @@ jobs:
         run: "pnpm test:coverage --reporter=default --reporter=junit --outputFile.junit=./junit.xml"
       - name: Upload frontend coverage
         if: ${{ !cancelled() && steps.frontend_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -1005,7 +1014,7 @@ jobs:
           flags: frontend-unit
       - name: Upload frontend test results
         if: ${{ !cancelled() && steps.frontend_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -1019,7 +1028,7 @@ jobs:
         run: "pnpm test --reporter=default --reporter=junit --outputFile.junit=./junit.xml"
       - name: Upload graph test results
         if: ${{ !cancelled() && steps.graph_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -1299,7 +1308,7 @@ jobs:
         run: exec tini -s -g -- uv run pytest -c tests/e2e/pytest.ini tests/e2e/tutorial
       - name: Upload E2E test results
         if: ${{ !cancelled() && (steps.e2e_tests.outcome != 'skipped' || steps.tutorial_tests.outcome != 'skipped') }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
