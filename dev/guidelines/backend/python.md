@@ -375,6 +375,8 @@ async def create_branch(db: InfrahubDatabase, name: str, description: str | None
 - **Constants:** `UPPER_SNAKE_CASE`
 - **Test files:** `test_<module>.py`
 
+Rules for choosing what a name says: [Naming](naming.md).
+
 ## Query Pattern
 
 Database reads and writes go through the `Query` class pattern — the lifecycle, Cypher

@@ -69,6 +69,8 @@ When a write query writes vertices that another write query also writes, lock th
 
 When the result of a read query depends on row order (`head(collect())` after an `ORDER BY`, a `LIMIT` that keeps the first rows), put the `ORDER BY` directly before the clause that uses the order, and run its tests on the parallel runtime locally before you push. Never commit a test or a fixture that sets the parallel runtime: `dev/knowledge/backend/cypher-runtimes.md`.
 
+Inside a `CALL` subquery of a query that can run after a write in the same transaction, do not let a `LIMIT` end a read that sorts on one indexed property alone, or that reads the value of an indexed property without sorting, because the query can then fail on the pipelined runtime: sort on a second key that no index holds together with the first, or keep the first row with `head(collect())`. This applies to read and write queries: `dev/knowledge/backend/cypher-runtimes.md`.
+
 ## Testing
 
 See `dev/knowledge/backend/testing.md` for the test infrastructure; read it before writing a
@@ -87,6 +89,7 @@ already exists.
 - Type hint all function parameters and returns
 - Use Pydantic models for data structures
 - Use Query class pattern for database operations
+- Make sure a CodSpeed benchmark covers a change that adds or alters a database query or changes how much work a request does: `dev/guides/backend/writing-benchmarks.md`
 - Create changelog fragments with `towncrier create` — never hand-write the file. Use the `creating-changelog-entries` skill.
 - Declare a new `INFRAHUB_*` environment setting in the `environment:` blocks of both `docker-compose.yml` and `development/docker-compose.yml` — compose forwards only declared variables, so a missing entry silently ignores the setting in that stack
 - In application code, take a lock from the lock registry (`lock.registry.get()`, or a registry method such as `global_graph_lock()`), never by building an `InfrahubLock` — a lock built directly is not replaced when a test installs its own registry, and one built from the registry's connection before startup is a local lock with no error. The registry itself, and a test of the lock on a connection the test supplies, build an `InfrahubLock` directly
@@ -111,6 +114,7 @@ already exists.
 ### Guidelines
 
 - `dev/guidelines/backend/python.md` - Python coding standards — load before writing or reviewing backend Python (imports, data structures, docstrings)
+- `dev/guidelines/backend/naming.md` - Naming — load when naming a variable, a parameter, an attribute or a method, or reviewing code that does
 - `dev/guidelines/backend/calls-per-item.md` - Calls made once per item — load before writing or reviewing code that makes the same call for several items, or moves a loop body into a function that runs once per item
 - `dev/guidelines/backend/typing.md` - Typing — load when a checker flags your change, when narrowing a union or reviewing code that does, or when clearing a ty suppression
 - `dev/guidelines/backend/exceptions.md` - Exception handling — load when adding, changing or reviewing a `try`/`except`, or when ruff flags a blind except
@@ -132,7 +136,7 @@ Each entry says *when* to load it — open the doc before working in that area.
 - `dev/knowledge/backend/database-schema.md` - Neo4j temporal graph (vertices, edges, branch/time metadata); read before writing Cypher
 - `dev/knowledge/backend/database-indexes.md` - Which indexes exist, how to add one (no migration needed) or drop one (migration needed), and the read shape that uses it; read before writing a query that selects vertices or edges by a property
 - `dev/knowledge/backend/write-lock-order.md` - Which writes take a Neo4j write lock, the order in which write statements lock the vertices they share, and how to lock a vertex before reading its status; read before writing or changing a write query that writes vertices another write query also writes, or that reads a status another statement can change
-- `dev/knowledge/backend/cypher-runtimes.md` - Which Cypher runtime a query runs on, which query shapes the parallel runtime reorders, and how to run its tests on the parallel runtime locally without committing it; read before writing or changing a read query that uses `ORDER BY`, `head(collect())` or `LIMIT`, or its test
+- `dev/knowledge/backend/cypher-runtimes.md` - Which Cypher runtime a query runs on, which query shapes the parallel runtime reorders, which `ORDER BY` on one indexed property with `LIMIT`, inside a `CALL` subquery, can fail on the pipelined runtime after a write in the same transaction, and how to run its tests on the parallel runtime locally without committing it; read before writing or changing a read query that uses `ORDER BY`, `head(collect())` or `LIMIT`, or its test, and before writing an `ORDER BY` on one indexed property with `LIMIT` inside a `CALL` subquery of any query
 - `dev/knowledge/backend/schema-definitions.md` - Defining nodes/relationships (cardinality, `on_delete`, constraints); read before changing the core schema
 - `dev/knowledge/backend/schema-export.md` - How `GET /api/schema/export` builds a schema file (field visibility, the `BRIEF` reduction loop, `keep_in_export` marks, properties kept from generics); read before changing the exporter, schema processing, or a write-visible field definition
 - `dev/knowledge/backend/schema-changes.md` - Stored schema changes: the records, their edges and indexes, the repository and reader queries, what a rebase writes, the deletion of a branch and the other deletions, and the reads; read before changing the records, the rebase, the branch deletion or the `InfrahubSchemaChange` query
