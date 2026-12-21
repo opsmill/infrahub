@@ -1,13 +1,16 @@
 import type React from "react";
+import * as R from "remeda";
 
-import type { FormFieldMetadataSettings, MetadataChoices } from "@/shared/components/form/type";
+import type {
+  FieldMetadataGroupId,
+  FormFieldMetadataSettings,
+  MetadataChoices,
+} from "@/shared/components/form/type";
 
-import { FIELD_METADATA_GROUP_ORDER } from "@/entities/nodes/object/ui/metadata/field-metadata-settings";
-import { MetadataDisclosure } from "@/entities/nodes/object/ui/metadata/metadata-disclosure";
+import { FieldMetadataDisclosure } from "@/entities/nodes/object/ui/metadata/field-metadata-disclosure";
 import { BulkMetadataFields } from "@/entities/nodes/object/ui/metadata/metadata-fields";
-import type { MetadataGroup } from "@/entities/nodes/object/ui/metadata/metadata-group";
 import { bulkMetadataSummary } from "@/entities/nodes/object/ui/metadata/metadata-summary";
-import { ObjectMetadataLabel } from "@/entities/nodes/object/ui/metadata/object-metadata-settings";
+import { ObjectMetadataDisclosure } from "@/entities/nodes/object/ui/metadata/object-metadata-disclosure";
 import {
   useBulkFieldMetadata,
   useBulkObjectMetadata,
@@ -28,36 +31,36 @@ export function BulkFieldMetadataSettings({
 }: BulkFieldMetadataSettingsProps) {
   const { metadata, setMetadata } = useBulkFieldMetadata(fieldName);
 
-  const groups = FIELD_METADATA_GROUP_ORDER.flatMap((id): Array<MetadataGroup> => {
-    const groupSettings = settings[id];
+  const contents = R.mapValues(settings, (groupSettings, key) => {
+    const id = key as FieldMetadataGroupId;
     const groupMetadata = metadata?.[id];
-    if (!groupSettings || !groupMetadata) return [];
+    if (!groupMetadata) return;
 
-    return [
-      {
-        id,
-        labelPrefix: groupSettings.labelPrefix,
-        isGivenToObjects: id === "target",
-        ...bulkMetadataSummary({
-          metadata: groupMetadata,
-          metadataChoices: groupSettings.metadataChoices,
-        }),
-        inputs: (
-          <BulkMetadataFields
-            value={groupMetadata}
-            onChange={(nextMetadata) => setMetadata(id, nextMetadata)}
-            metadataChoices={groupSettings.metadataChoices}
-            labelPrefix={groupSettings.labelPrefix}
-          />
-        ),
-      },
-    ];
+    return {
+      ...bulkMetadataSummary({
+        metadata: groupMetadata,
+        metadataChoices: groupSettings.metadataChoices,
+      }),
+      inputs: (
+        <BulkMetadataFields
+          value={groupMetadata}
+          onChange={(nextMetadata) => setMetadata(id, nextMetadata)}
+          metadataChoices={groupSettings.metadataChoices}
+          labelPrefix={groupSettings.labelPrefix}
+        />
+      ),
+    };
   });
 
   return (
-    <MetadataDisclosure testId={`field-metadata-${fieldName}`} label={fieldLabel} groups={groups}>
+    <FieldMetadataDisclosure
+      fieldName={fieldName}
+      fieldLabel={fieldLabel}
+      settings={settings}
+      contents={contents}
+    >
       {children}
-    </MetadataDisclosure>
+    </FieldMetadataDisclosure>
   );
 }
 
@@ -75,10 +78,14 @@ export function BulkObjectMetadataSettings({
   metadataChoices,
 }: BulkObjectMetadataSettingsProps) {
   const { metadata, setMetadata } = useBulkObjectMetadata(name);
-  const groups: Array<MetadataGroup> = metadata
-    ? [
-        {
-          id: name,
+
+  return (
+    <ObjectMetadataDisclosure
+      name={name}
+      testId={testId}
+      label={label}
+      content={
+        metadata && {
           ...bulkMetadataSummary({ metadata, metadataChoices }),
           inputs: (
             <BulkMetadataFields
@@ -87,13 +94,8 @@ export function BulkObjectMetadataSettings({
               metadataChoices={metadataChoices}
             />
           ),
-        },
-      ]
-    : [];
-
-  return (
-    <MetadataDisclosure testId={testId} label={label} groups={groups}>
-      <ObjectMetadataLabel label={label} />
-    </MetadataDisclosure>
+        }
+      }
+    />
   );
 }
