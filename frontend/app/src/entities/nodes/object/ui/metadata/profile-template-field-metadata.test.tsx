@@ -918,6 +918,11 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       await pick(component, "Profile owners", "Same owner as profile");
 
       // THEN
+      await expect
+        .element(chipOf(component, "description"))
+        .toHaveAccessibleDescription(
+          "Description. Profile: same owner as profile, changed. Target: 1 owner"
+        );
       expect(shownGroupsOf(component, "description")).toEqual(["own", "target"]);
     });
 
