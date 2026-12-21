@@ -69,6 +69,6 @@ interface StopsInheritingOwnersParams {
 
 function stopsInheritingOwners({ owners, choices }: StopsInheritingOwnersParams) {
   return (
-    choices.isNotSetInherited && owners?.operation === "set" && owners.value.status !== "not-set"
+    choices.inheritsWhenUnset && owners?.operation === "set" && owners.value.status !== "not-set"
   );
 }

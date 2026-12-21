@@ -272,7 +272,7 @@ function formMetadata({
   hasTarget,
 }: FormMetadataParams): FormMetadataConfig {
   if (isBulkUpdate) {
-    return { mode: "bulk", initialValues: unchangedBulkMetadata({ fields, hasTarget }) };
+    return { mode: "bulk", initialValues: initialBulkMetadata({ fields, hasTarget }) };
   }
 
   return {
@@ -298,15 +298,12 @@ function startingMetadata({
   };
 }
 
-interface UnchangedBulkMetadataParams {
+interface InitialBulkMetadataParams {
   fields: Array<DynamicFieldProps>;
   hasTarget: boolean;
 }
 
-function unchangedBulkMetadata({
-  fields,
-  hasTarget,
-}: UnchangedBulkMetadataParams): FormBulkMetadata {
+function initialBulkMetadata({ fields, hasTarget }: InitialBulkMetadataParams): FormBulkMetadata {
   return {
     object: UNCHANGED_BULK_METADATA,
     ...(hasTarget && { target: UNCHANGED_BULK_METADATA }),

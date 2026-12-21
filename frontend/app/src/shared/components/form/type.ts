@@ -127,7 +127,7 @@ export interface OwnerChoices {
   labels: Record<OwnerChoiceId, string>;
   offered: OwnerChoiceId[];
   notSetDescription: string;
-  isNotSetInherited: boolean;
+  inheritsWhenUnset: boolean;
 }
 
 export interface MetadataChoices {
