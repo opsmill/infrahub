@@ -167,3 +167,23 @@ export const SchemaKindDisplay = ({
     </div>
   );
 };
+
+export const SectionLink = ({
+  sectionName,
+  onSectionClick,
+}: {
+  sectionName: string;
+  onSectionClick?: (sectionName: string) => void;
+}) => {
+  if (!onSectionClick) return sectionName;
+
+  return (
+    <button
+      type="button"
+      className="cursor-pointer rounded-sm text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+      onClick={() => onSectionClick(sectionName)}
+    >
+      {sectionName}
+    </button>
+  );
+};

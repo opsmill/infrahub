@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { render } from "../../../../tests/components/render";
 import {
   generateAttributeSchema,
+  generateDetailsSectionSchema,
   generateNodeSchema,
   generateRelationshipSchema,
   generateSectionSchema,
@@ -343,12 +344,41 @@ describe("SchemaViewer Component", () => {
     await expect.element(component.getByText("extra", { exact: true }).first()).toBeVisible();
   });
 
-  test("lists the sections of a node in the Sections tab, closed", async () => {
+  test("lists every section of a node in the Sections tab, Details included, closed", async () => {
     // GIVEN
     const schema = generateNodeSchema({
       name: "Node",
       namespace: "Test",
       sections: [
+        generateDetailsSectionSchema(),
+        generateSectionSchema({
+          name: "lacp",
+          label: "LACP settings",
+          description: "Link aggregation",
+        }),
+        generateSectionSchema({ name: "vlan", label: "VLAN settings" }),
+      ],
+    });
+    const component = await render(<SchemaViewer schema={schema} onClose={() => {}} />);
+
+    // WHEN
+    await component.getByRole("tab", { name: "Sections" }).click();
+
+    // THEN
+    await expect.element(component.getByText("Details details")).toBeVisible();
+    await expect.element(component.getByText("LACP settings lacp")).toBeVisible();
+    await expect.element(component.getByText("Link aggregation", { exact: true })).toBeVisible();
+    await expect.element(component.getByText("VLAN settings vlan")).toBeVisible();
+    expect(component.getByText("Namelacp", { exact: true }).query()).toBeNull();
+  });
+
+  test("shows the properties of a section when it is opened", async () => {
+    // GIVEN
+    const schema = generateNodeSchema({
+      name: "Node",
+      namespace: "Test",
+      sections: [
+        generateDetailsSectionSchema(),
         generateSectionSchema({
           name: "lacp",
           label: "LACP settings",
@@ -357,20 +387,11 @@ describe("SchemaViewer Component", () => {
           description: "Link aggregation",
           inherited: true,
         }),
-        generateSectionSchema({ name: "vlan", label: "VLAN settings", collapsible: false }),
       ],
     });
-
-    const component = await render(<SchemaViewer schema={schema} onClose={() => {}} />);
-
-    // WHEN
-    await component.getByRole("tab", { name: "Sections" }).click();
-
-    // THEN
-    await expect.element(component.getByText("LACP settings lacp")).toBeVisible();
-    await expect.element(component.getByText("Link aggregation", { exact: true })).toBeVisible();
-    await expect.element(component.getByText("VLAN settings vlan")).toBeVisible();
-    expect(component.getByText("Order weight2000").query()).toBeNull();
+    const component = await render(
+      <SchemaViewer schema={schema} onClose={() => {}} defaultTab="sections" />
+    );
 
     // WHEN
     await component.getByText("LACP settings lacp").click();
@@ -385,12 +406,27 @@ describe("SchemaViewer Component", () => {
     await expect.element(component.getByText("Collapsibletrue", { exact: true })).toBeVisible();
     await expect.element(component.getByText("Collapsedtrue", { exact: true })).toBeVisible();
     await expect.element(component.getByText("Inheritedtrue", { exact: true })).toBeVisible();
+    await expect.element(component.getByText("Builtinfalse", { exact: true })).toBeVisible();
+  });
+
+  test("shows the built-in Details section as built in and not collapsible", async () => {
+    // GIVEN
+    const schema = generateNodeSchema({
+      name: "Node",
+      namespace: "Test",
+      sections: [generateDetailsSectionSchema()],
+    });
+    const component = await render(
+      <SchemaViewer schema={schema} onClose={() => {}} defaultTab="sections" />
+    );
 
     // WHEN
-    await component.getByText("VLAN settings vlan").click();
+    await component.getByText("Details details").click();
 
     // THEN
+    await expect.element(component.getByText("Order weight1", { exact: true })).toBeVisible();
     await expect.element(component.getByText("Collapsiblefalse", { exact: true })).toBeVisible();
+    await expect.element(component.getByText("Builtintrue", { exact: true })).toBeVisible();
   });
 
   test("does not list the fields of a section in the Sections tab", async () => {
@@ -398,16 +434,19 @@ describe("SchemaViewer Component", () => {
     const schema = generateNodeSchema({
       name: "Node",
       namespace: "Test",
-      sections: [generateSectionSchema({ name: "lacp", label: "LACP settings" })],
+      sections: [
+        generateDetailsSectionSchema(),
+        generateSectionSchema({ name: "lacp", label: "LACP settings" }),
+      ],
       attributes: [
         generateAttributeSchema({ name: "lacp_rate", label: "LACP rate", section: "lacp" }),
       ],
     });
-
-    const component = await render(<SchemaViewer schema={schema} onClose={() => {}} />);
+    const component = await render(
+      <SchemaViewer schema={schema} onClose={() => {}} defaultTab="sections" />
+    );
 
     // WHEN
-    await component.getByRole("tab", { name: "Sections" }).click();
     await component.getByText("LACP settings lacp").click();
 
     // THEN
@@ -418,7 +457,6 @@ describe("SchemaViewer Component", () => {
   test("shows No section for a node without sections", async () => {
     // GIVEN
     const schema = generateNodeSchema({ name: "Node", namespace: "Test", sections: [] });
-
     const component = await render(<SchemaViewer schema={schema} onClose={() => {}} />);
 
     // WHEN
@@ -433,9 +471,13 @@ describe("SchemaViewer Component", () => {
     const schema = generateNodeSchema({
       name: "Node",
       namespace: "Test",
-      sections: [generateSectionSchema({ name: "lacp", label: "LACP settings" })],
+      sections: [
+        generateDetailsSectionSchema(),
+        generateSectionSchema({ name: "lacp", label: "LACP settings" }),
+      ],
     });
 
+    // WHEN
     const component = await render(<SchemaViewer schema={schema} onClose={() => {}} />);
 
     // THEN
@@ -443,15 +485,31 @@ describe("SchemaViewer Component", () => {
     expect(component.getByText("LACP settings").query()).toBeNull();
   });
 
-  test("shows the section of an attribute and of a relationship", async () => {
+  test("shows the section of an attribute", async () => {
     // GIVEN
     const schema = generateNodeSchema({
       name: "Node",
       namespace: "Test",
-      sections: [generateSectionSchema({ name: "lacp", label: "LACP settings" })],
       attributes: [
         generateAttributeSchema({ name: "attribute", label: "Attribute", section: "lacp" }),
       ],
+    });
+    const component = await render(
+      <SchemaViewer schema={schema} onClose={() => {}} defaultTab="attributes" />
+    );
+
+    // WHEN
+    await component.getByText("Attribute Text").click();
+
+    // THEN
+    await expect.element(component.getByText("Sectionlacp", { exact: true })).toBeVisible();
+  });
+
+  test("shows the section of a relationship", async () => {
+    // GIVEN
+    const schema = generateNodeSchema({
+      name: "Node",
+      namespace: "Test",
       relationships: [
         generateRelationshipSchema({
           name: "relationship",
@@ -460,55 +518,76 @@ describe("SchemaViewer Component", () => {
         }),
       ],
     });
-
-    const component = await render(<SchemaViewer schema={schema} onClose={() => {}} />);
-
-    // WHEN
-    await component.getByText("Attributes").click();
-    await component.getByText("Attribute Text").click();
-
-    // THEN
-    await expect.element(component.getByText("Sectionlacp", { exact: true })).toBeVisible();
+    const component = await render(
+      <SchemaViewer schema={schema} onClose={() => {}} defaultTab="relationships" />
+    );
 
     // WHEN
-    await component.getByText("Relationships").click();
     await component.getByText("Grouped Relationship").click();
 
     // THEN
     await expect.element(component.getByText("Sectionlacp", { exact: true })).toBeVisible();
   });
 
-  test("shows a dash for a field without section", async () => {
+  test("opens the section of an attribute in the Sections tab when its section is clicked", async () => {
     // GIVEN
     const schema = generateNodeSchema({
       name: "Node",
       namespace: "Test",
+      sections: [
+        generateDetailsSectionSchema(),
+        generateSectionSchema({ name: "lacp", label: "LACP settings", order_weight: 2000 }),
+      ],
       attributes: [
-        generateAttributeSchema({ name: "attribute", label: "Attribute", section: null }),
+        generateAttributeSchema({ name: "attribute", label: "Attribute", section: "lacp" }),
+      ],
+    });
+    const component = await render(
+      <SchemaViewer schema={schema} onClose={() => {}} defaultTab="attributes" />
+    );
+    await component.getByText("Attribute Text").click();
+
+    // WHEN
+    await component.getByRole("button", { name: "lacp", exact: true }).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("tab", { name: "Sections" }))
+      .toHaveAttribute("aria-selected", "true");
+    await expect.element(component.getByText("Order weight2000", { exact: true })).toBeVisible();
+    expect(component.getByText("Order weight1", { exact: true }).query()).toBeNull();
+  });
+
+  test("opens the section of a relationship in the Sections tab when its section is clicked", async () => {
+    // GIVEN
+    const schema = generateNodeSchema({
+      name: "Node",
+      namespace: "Test",
+      sections: [
+        generateDetailsSectionSchema(),
+        generateSectionSchema({ name: "lacp", label: "LACP settings", order_weight: 2000 }),
       ],
       relationships: [
         generateRelationshipSchema({
           name: "relationship",
           label: "Main Relationship",
-          section: null,
+          section: "details",
         }),
       ],
     });
-
-    const component = await render(<SchemaViewer schema={schema} onClose={() => {}} />);
-
-    // WHEN
-    await component.getByText("Attributes").click();
-    await component.getByText("Attribute Text").click();
-
-    // THEN
-    await expect.element(component.getByText("Section-", { exact: true })).toBeVisible();
-
-    // WHEN
-    await component.getByText("Relationships").click();
+    const component = await render(
+      <SchemaViewer schema={schema} onClose={() => {}} defaultTab="relationships" />
+    );
     await component.getByText("Main Relationship").click();
 
+    // WHEN
+    await component.getByRole("button", { name: "details", exact: true }).click();
+
     // THEN
-    await expect.element(component.getByText("Section-", { exact: true })).toBeVisible();
+    await expect
+      .element(component.getByRole("tab", { name: "Sections" }))
+      .toHaveAttribute("aria-selected", "true");
+    await expect.element(component.getByText("Order weight1", { exact: true })).toBeVisible();
+    expect(component.getByText("Order weight2000", { exact: true }).query()).toBeNull();
   });
 });

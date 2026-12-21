@@ -1,7 +1,7 @@
 import { Button, LinkButton, Tooltip } from "@infrahub/ui";
 import { parseAsNativeArrayOf, parseAsString, useQueryState } from "nuqs";
-import type { CSSProperties } from "react";
-import { TabList, Tabs } from "react-aria-components";
+import React from "react";
+import { type Key, TabList, Tabs } from "react-aria-components";
 
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
@@ -72,7 +72,7 @@ export const SchemaViewer = ({
   schema: ModelSchema;
   onKindClick?: (kind: string) => void;
   onClose: () => void;
-  style?: CSSProperties;
+  style?: React.CSSProperties;
   defaultTab?: SchemaViewerTab;
   targetField?: string;
 }) => {
@@ -162,8 +162,20 @@ const SchemaViewerDetails = ({
   defaultTab: SchemaViewerTab;
   targetField?: string;
 }) => {
+  const [selectedTab, setSelectedTab] = React.useState<Key>(defaultTab);
+  const [targetSection, setTargetSection] = React.useState<string>();
+
+  const showSection = (sectionName: string) => {
+    setTargetSection(sectionName);
+    setSelectedTab("sections");
+  };
+
   return (
-    <Tabs defaultSelectedKey={defaultTab} className="flex flex-col overflow-y-hidden">
+    <Tabs
+      selectedKey={selectedTab}
+      onSelectionChange={setSelectedTab}
+      className="flex flex-col overflow-y-hidden"
+    >
       <TabList className="flex">
         <TabStyled id="properties">Properties</TabStyled>
         <TabStyled id="sections">Sections</TabStyled>
@@ -177,7 +189,13 @@ const SchemaViewerDetails = ({
 
       <TabPanelStyled id="sections">
         {schema.sections && schema.sections.length > 0 ? (
-          schema.sections.map((section) => <SectionDisplay key={section.name} section={section} />)
+          schema.sections.map((section) => (
+            <SectionDisplay
+              key={section.name}
+              section={section}
+              defaultOpen={section.name === targetSection}
+            />
+          ))
         ) : (
           <div className="flex h-32 items-center justify-center">No section</div>
         )}
@@ -190,6 +208,7 @@ const SchemaViewerDetails = ({
               key={attribute.name}
               attribute={attribute}
               onKindClick={onKindClick}
+              onSectionClick={showSection}
               defaultOpen={attribute.name === targetField}
             />
           ))
@@ -205,6 +224,7 @@ const SchemaViewerDetails = ({
                 key={relationship.name}
                 relationship={relationship}
                 onKindClick={onKindClick}
+                onSectionClick={showSection}
                 defaultOpen={relationship.name === targetField}
               />
             ))
