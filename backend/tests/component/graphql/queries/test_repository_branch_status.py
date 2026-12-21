@@ -42,7 +42,7 @@ from tests.helpers.graphql import graphql
 from tests.helpers.permissions import define_permissions
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Generator, Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
 
     from graphql import ExecutionResult, GraphQLSchema
 
@@ -530,21 +530,17 @@ async def anonymous_granted_role(
 
 
 @pytest.fixture
-def anonymous_access_granted(anonymous_granted_role: Node) -> Generator[None]:
-    """Point anonymous access at the role that grants the repository view, restoring the setting after."""
-    original = config.SETTINGS.main.anonymous_access_role
-    config.SETTINGS.main.anonymous_access_role = ANONYMOUS_GRANTED_ROLE
-    yield
-    config.SETTINGS.main.anonymous_access_role = original
+def anonymous_access_granted(anonymous_granted_role: Node, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Allow anonymous access through the role that grants the repository view."""
+    monkeypatch.setattr(config.SETTINGS.main, "allow_anonymous_access", True)
+    monkeypatch.setattr(config.SETTINGS.main, "anonymous_access_role", ANONYMOUS_GRANTED_ROLE)
 
 
 @pytest.fixture
-def anonymous_access_without_a_role() -> Generator[None]:
-    """Point anonymous access at a role that does not exist, restoring the setting after."""
-    original = config.SETTINGS.main.anonymous_access_role
-    config.SETTINGS.main.anonymous_access_role = ANONYMOUS_UNKNOWN_ROLE
-    yield
-    config.SETTINGS.main.anonymous_access_role = original
+def anonymous_access_without_a_role(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Allow anonymous access through a role that does not exist."""
+    monkeypatch.setattr(config.SETTINGS.main, "allow_anonymous_access", True)
+    monkeypatch.setattr(config.SETTINGS.main, "anonymous_access_role", ANONYMOUS_UNKNOWN_ROLE)
 
 
 @dataclass(frozen=True)

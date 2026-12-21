@@ -7288,7 +7288,7 @@
                         "type": "boolean",
                         "title": "Allow Anonymous Access",
                         "description": "Indicates if the system allows anonymous read access",
-                        "default": true
+                        "default": false
                     },
                     "anonymous_access_role": {
                         "type": "string",

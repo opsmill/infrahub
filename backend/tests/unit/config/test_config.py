@@ -138,6 +138,12 @@ def test_invalid_git_settings__sync_branch_names() -> None:
         GitSettings(import_sync_branch_names=["main", "infrahub/.*", "release/.*", "a[b"])
 
 
+def test_anonymous_access_is_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("INFRAHUB_ALLOW_ANONYMOUS_ACCESS", raising=False)
+
+    assert MainSettings().allow_anonymous_access is False
+
+
 def test_delete_git_branch_after_merge_without_delete_branch_after_merge_raises() -> None:
     with pytest.raises(ValueError, match=re.escape("requires 'delete_branch_after_merge' to be enabled")):
         Settings(

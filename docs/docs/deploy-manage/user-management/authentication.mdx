@@ -102,13 +102,21 @@ Authentication is the first step - it creates users and assigns them to groups. 
 
 ## Anonymous access
 
-By default, Infrahub allows anonymous access in read-only mode. This can be disabled through either:
+With anonymous access, people can read data in Infrahub without logging in. Anonymous access is off by default, so every user has to authenticate. To turn it on, set one of these to `true`:
 
 - The configuration parameter: `main.allow_anonymous_access`
 - The environment variable: `INFRAHUB_ALLOW_ANONYMOUS_ACCESS`
 
+Unauthenticated users get the permissions of one role, named by the `main.anonymous_access_role` parameter or the `INFRAHUB_ANONYMOUS_ACCESS_ROLE` environment variable. The default name is `Anonymous User`. Unauthenticated users can never change data, whatever permissions that role holds.
+
+Infrahub creates the `Anonymous User` role only the first time it starts with an empty database, and only when anonymous access is on at that time. The role allows viewing every object on every branch. See [Anonymous user](../../reference/permissions.mdx#anonymous-user) for its permissions.
+
+If anonymous access was off the first time Infrahub started, the role does not exist, and `infrahub upgrade` does not create it. Without a role of the configured name, unauthenticated users have no permissions, and Infrahub denies their queries. Before you turn anonymous access on, create the role as an administrator, as described in [Creating and assigning roles](./permissions-roles/manage-accounts-and-permissions.mdx#creating-and-assigning-roles). Give it the name set in `main.anonymous_access_role`, `Anonymous User` by default, and the permissions unauthenticated users should have. For read access to every object, assign the existing `object:*:*:view:allow_all` permission.
+
+Infrahub reads the role's permissions on every request, so unauthenticated users get its permissions as soon as you create it.
+
 :::warning
-Disabling anonymous access is recommended for production environments to ensure that only authenticated users can access the system.
+With the default role, anyone who can connect to Infrahub can view every object on every branch without logging in. Turn anonymous access on only when everyone who can connect to Infrahub is allowed to read that data.
 :::
 
 ## Authentication flow

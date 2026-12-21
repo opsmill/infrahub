@@ -26,6 +26,10 @@ From this release, Infrahub runs the message bus on Redis by default: `INFRAHUB_
 From this release, the Docker Compose file and the Helm chart 5.0.0 run the cache on Valkey 9.2.2 instead of Redis. The Helm chart reads the values of the cache under `valkey` instead of `redis`, and names the Service of the cache `<release>-cache` instead of `<release>-cache-master`. Before you upgrade, follow [Move the cache from Redis to Valkey](./cache-valkey.mdx), which also shows how to keep Redis.
 :::
 
+:::danger Breaking change: anonymous read access is off by default
+From this release, `INFRAHUB_ALLOW_ANONYMOUS_ACCESS` defaults to `false`, in Infrahub and in the Docker Compose file. If your deployment did not set this variable, people who are not logged in can no longer read data after the upgrade. To keep anonymous read access, set `INFRAHUB_ALLOW_ANONYMOUS_ACCESS=true` on the Infrahub server, whether you deploy with Docker Compose, Helm or another method. If the deployment started for the first time with anonymous access off, also create the anonymous role, as described in [Anonymous access](../../user-management/authentication.mdx#anonymous-access).
+:::
+
 :::info
 Even though a "smooth" migration is anticipated, we nonetheless strongly suggest creating a backup beforehand. For detailed information, see our [Backup guide](../database-backup/backup-and-restore.mdx).
 :::

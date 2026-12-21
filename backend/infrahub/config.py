@@ -245,7 +245,7 @@ class MainSettings(BaseSettings):
     )
     internal_address: str | None = Field(default=None)
     allow_anonymous_access: bool = Field(
-        default=True, description="Indicates if the system allows anonymous read access"
+        default=False, description="Indicates if the system allows anonymous read access"
     )
     anonymous_access_role: str = Field(
         default="Anonymous User", description="Name of the role defining which permissions anonymous users have"
