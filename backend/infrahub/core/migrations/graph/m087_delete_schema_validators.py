@@ -103,7 +103,7 @@ class Migration087(ArbitraryMigration):
 
     async def execute(self, migration_input: MigrationInput) -> MigrationResult:
         batch_size = min(config.SETTINGS.database.query_size_limit, MAX_AGNOSTIC_PEER_BATCH_SIZE)
-        # Validators can own many checks. Batch by field and keep the nodes reachable until every field is gone.
+        # A validator can own many checks, so fields are deleted in batches and nodes stay reachable until then.
         try:
             await MarkSchemaValidatorChecksQuery(batch_size=batch_size).execute(db=migration_input.db)
             await DeleteSchemaValidatorFieldsQuery(batch_size=batch_size).execute(db=migration_input.db)
