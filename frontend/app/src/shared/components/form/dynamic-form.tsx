@@ -17,6 +17,7 @@ import RelationshipHierarchicalField from "@/shared/components/form/fields/relat
 import RelationshipManyField from "@/shared/components/form/fields/relationships/relationship-many.field";
 import { SelectField } from "@/shared/components/form/fields/select.field";
 import TextareaField from "@/shared/components/form/fields/textarea.field";
+import { FormSectionPanel } from "@/shared/components/form/form-section-panel";
 import type { DynamicFieldProps, FormFieldValue } from "@/shared/components/form/type";
 import {
   Form,
@@ -27,13 +28,19 @@ import {
 } from "@/shared/components/ui/form";
 import { warnUnexpectedType } from "@/shared/utils/common";
 
+import { groupFieldsBySection } from "@/entities/nodes/object/domain/rules/group-fields-by-section";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
+import type { SectionSchema } from "@/entities/schema/domain/model/schema";
+import { DETAILS_SECTION_NAME } from "@/entities/schema/domain/model/section";
 import { isHierarchicalSchema } from "@/entities/schema/domain/rules/is-hierarchical-schema";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 
 export interface DynamicFormProps extends Omit<FormProps, "onSubmit"> {
   isBulkUpdate?: boolean;
   fields: Array<DynamicFieldProps>;
+  sections?: SectionSchema[];
+  /** Content shown at the top of a section panel, keyed by section name; a form without panels shows none. */
+  leadingContentBySection?: Partial<Record<string, React.ReactNode>>;
   submitLabel?: string;
   onSubmit?: (data: Record<string, FormFieldValue>) => void;
   ref?: React.Ref<FormRef>;
@@ -41,6 +48,8 @@ export interface DynamicFormProps extends Omit<FormProps, "onSubmit"> {
 
 const DynamicForm = ({
   fields,
+  sections,
+  leadingContentBySection,
   onCancel,
   submitLabel,
   isBulkUpdate,
@@ -54,9 +63,11 @@ const DynamicForm = ({
 
   return (
     <Form ref={ref} {...props} onCancel={onCancel} defaultValues={formDefaultValues}>
-      {fields.map((field) => (
-        <DynamicField key={`${field.type}_${field.name}`} {...field} />
-      ))}
+      <DynamicFields
+        fields={fields}
+        sections={sections}
+        leadingContentBySection={leadingContentBySection}
+      />
 
       <FormActions>
         {onCancel && (
@@ -70,6 +81,41 @@ const DynamicForm = ({
     </Form>
   );
 };
+
+function getFieldSectionName(field: DynamicFieldProps) {
+  return "relationship" in field ? field.relationship.section : field.attribute?.section;
+}
+
+function DynamicFieldList({ fields }: { fields: Array<DynamicFieldProps> }) {
+  return fields.map((field) => <DynamicField key={`${field.type}_${field.name}`} {...field} />);
+}
+
+export function DynamicFields({
+  fields,
+  sections,
+  leadingContentBySection,
+}: Pick<DynamicFormProps, "fields" | "sections" | "leadingContentBySection">) {
+  const groups = groupFieldsBySection(sections, fields, getFieldSectionName);
+
+  if (groups.every(({ section }) => section.name === DETAILS_SECTION_NAME)) {
+    return <DynamicFieldList fields={fields} />;
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {groups.map(({ section, items }) => (
+        <FormSectionPanel
+          key={section.name}
+          label={section.label}
+          description={section.description}
+        >
+          {leadingContentBySection?.[section.name]}
+          <DynamicFieldList fields={items} />
+        </FormSectionPanel>
+      ))}
+    </div>
+  );
+}
 
 export const DynamicField = (props: DynamicFieldProps) => {
   switch (props.type) {

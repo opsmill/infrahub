@@ -37,6 +37,7 @@ Below is the list of all available options to define a Relationship in the schem
 | [**order_weight**](#order_weight) | Attribute | Number used to order the relationship in the frontend (table and view). Lowest value will be ordered first. | False |
 | [**peer**](#peer) | Attribute | Type (kind) of objects supported on the other end of the relationship. | True |
 | [**read_only**](#read_only) | Attribute | Set the relationship as read-only, users won't be able to change its value. | False |
+| [**section**](#section) | Attribute | Section that shows this relationship: a name from the node's 'sections', or 'details', the default. | False |
 | [**state**](#state) | Attribute | Expected state of the relationship after loading the schema | False |
 
 ## Reference Guide
@@ -299,6 +300,17 @@ Below is the list of all available options to define a Relationship in the schem
 | **Description** | Set the relationship as read-only, users won't be able to change its value. |
 | **Optional** | True |
 | **Default Value** | False |
+| **Constraints** |  |
+
+### section
+
+| Key | Value |
+| ---- | --------------- |
+| **Name** | section |
+| **Kind** | `Text` |
+| **Description** | Section that shows this relationship: a name from the node's 'sections', or 'details', the default. |
+| **Optional** | True |
+| **Default Value** | details |
 | **Constraints** |  |
 
 ### state

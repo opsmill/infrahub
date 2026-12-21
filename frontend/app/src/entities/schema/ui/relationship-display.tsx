@@ -1,30 +1,25 @@
-import { useEffect, useRef } from "react";
-
 import type { components } from "@/shared/api/rest/types.generated";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 import { warnUnexpectedType } from "@/shared/utils/common";
 
 import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
+import { useScrollIntoViewWhenOpen } from "@/entities/schema/ui/hooks/use-scroll-into-view-when-open";
 
-import { AccordionStyled, PropertyRow, SchemaKindDisplay } from "./styled";
+import { AccordionStyled, PropertyRow, SchemaKindDisplay, SectionLink } from "./styled";
 
 export const RelationshipDisplay = ({
   relationship,
   onKindClick,
+  onSectionClick,
   defaultOpen = false,
 }: {
   relationship: RelationshipSchema;
   onKindClick?: (kind: string) => void;
+  onSectionClick?: (sectionName: string) => void;
   defaultOpen?: boolean;
 }) => {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (defaultOpen && ref.current) {
-      ref.current.scrollIntoView({ behavior: "instant", block: "start" });
-    }
-  }, [defaultOpen]);
+  const ref = useScrollIntoViewWhenOpen(defaultOpen);
 
   const cardinalityLabel = relationship.cardinality
     ? getLabelForCardinality(relationship.cardinality)
@@ -78,6 +73,10 @@ export const RelationshipDisplay = ({
         <PropertyRow title="Max count" value={relationship.max_count} />
         <PropertyRow title="Min count" value={relationship.min_count} />
         <PropertyRow title="Display" value={relationship.display} />
+        <PropertyRow
+          title="Section"
+          value={<SectionLink sectionName={relationship.section} onSectionClick={onSectionClick} />}
+        />
         <PropertyRow title="Order weight" value={relationship.order_weight} />
       </div>
     </AccordionStyled>

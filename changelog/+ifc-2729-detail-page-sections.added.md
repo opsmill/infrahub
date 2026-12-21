@@ -1,0 +1,1 @@
+Added one card per field section on the detail page of an object, a Profile, or an object template, ordered by the order weight of the section, each with its description under the title, its own Extra toggle, and a button to collapse it unless the section sets `collapsible: false`.

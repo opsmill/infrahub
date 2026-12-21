@@ -147,6 +147,11 @@ class GeneratedAttributeSchema(HashableModel):
         description="Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
         json_schema_extra={"update": "allowed"},
     )
+    section: str = Field(
+        default="details",
+        description="Section that shows this attribute: a name from the node's 'sections', or 'details', the default.",
+        json_schema_extra={"update": "allowed"},
+    )
     migrate: list[ElementMigrateEntry] | None = Field(
         default=None,
         description="Previous names; a schema load renames the matching stored attribute to the attribute that lists them.",

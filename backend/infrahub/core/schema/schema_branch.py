@@ -17,15 +17,22 @@ from infrahub_sdk.utils import compare_lists, deep_merge_dict, duplicates, inter
 from infrahub.computed_attribute.constants import VALID_KINDS as VALID_COMPUTED_ATTRIBUTE_KINDS
 from infrahub.computed_attribute.jinja2 import InfrahubJinja2Template
 from infrahub.core.constants import (
+    DETAILS_SECTION_NAME,
     OBJECT_TEMPLATE_NAME_ATTR,
     OBJECT_TEMPLATE_RELATIONSHIP_NAME,
     PROFILE_NODE_RELATIONSHIP_IDENTIFIER,
+    PROFILE_SECTION_LABEL,
+    PROFILE_SECTION_NAME,
+    PROFILE_SECTION_ORDER_WEIGHT,
     PROFILE_TEMPLATE_RELATIONSHIP_IDENTIFIER,
     PROFILES_RELATIONSHIP_NAME,
     RESERVED_ATTR_GEN_NAMES,
     RESERVED_ATTR_REL_NAMES,
     RESTRICTED_NAMESPACES,
     SUBTEMPLATE_EXCLUDED_KINDS,
+    TEMPLATE_SECTION_LABEL,
+    TEMPLATE_SECTION_NAME,
+    TEMPLATE_SECTION_ORDER_WEIGHT,
     BranchSupportType,
     ComputedAttributeKind,
     HashableModelState,
@@ -56,6 +63,7 @@ from infrahub.core.schema import (
     RelationshipSchema,
     SchemaAttributePath,
     SchemaRoot,
+    SectionSchema,
     TemplateSchema,
 )
 from infrahub.core.schema.attribute_parameters import (
@@ -80,6 +88,7 @@ from infrahub.core.schema.derivation import (
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
 from infrahub.core.schema.path_rewrite_derivation import changed_fields_named_by, path_property_derivations
 from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaElement
+from infrahub.core.schema.section import build_details_section
 from infrahub.core.schema_change.enums import SchemaOperationSection
 from infrahub.core.schema_change.schema_elements import find_element
 from infrahub.core.validators import CONSTRAINT_VALIDATOR_MAP
@@ -91,6 +100,7 @@ from infrahub.core.validators.schema_branch.number_pool_scope_validator import (
     DeclaredScopeValidator,
     scope_refusal_reason,
 )
+from infrahub.core.validators.schema_branch.section_validator import SectionReferenceValidator, SectionValidator
 from infrahub.exceptions import SchemaNotFoundError, ValidationError
 from infrahub.log import get_logger
 from infrahub.types import ATTRIBUTE_TYPES
@@ -217,7 +227,7 @@ class SchemaBranch:
             self.profiles = data.get("profiles", {})
             self.templates = data.get("templates", {})
 
-        self.validators: list[SchemaBranchValidator] = [HierarchicalNodesRestrictedWords()]
+        self.validators: list[SchemaBranchValidator] = [HierarchicalNodesRestrictedWords(), SectionValidator()]
 
     @classmethod
     def validate(cls, data: Any) -> Self:
@@ -967,16 +977,24 @@ class SchemaBranch:
             self.set(name=node_extension.kind, schema=new_item)
 
     def process(
-        self, validate_schema: bool = True, default_branch_schema: SchemaBranch | None = None
+        self,
+        validate_schema: bool = True,
+        default_branch_schema: SchemaBranch | None = None,
+        accept_unknown_sections: bool = False,
     ) -> list[SchemaDerivation]:
         """Prepare the schema and validate it unless told otherwise, and return the values that the steps derived.
 
         A newly declared allocation scope resolves against the default branch's schema when it is given, and on this
-        schema alone otherwise. The records are in the order the steps ran.
+        schema alone otherwise. With `accept_unknown_sections`, a field that references a section its kind does not
+        declare is kept rather than refused. The records are in the order the steps ran.
         """
         derivations = self.process_pre_validation()
         if validate_schema:
-            derivations.extend(self.process_validate(default_branch_schema=default_branch_schema))
+            derivations.extend(
+                self.process_validate(
+                    default_branch_schema=default_branch_schema, accept_unknown_sections=accept_unknown_sections
+                )
+            )
         derivations.extend(self.process_post_validation())
         return derivations
 
@@ -985,6 +1003,7 @@ class SchemaBranch:
         self.process_attributes_state()
         self.process_dropdown_choices_state()
         self.process_relationships_state()
+        self.process_sections_state()
         self.generate_identifiers()
         derivations = self.process_default_values()
         derivations.extend(self.process_deprecations())
@@ -1016,6 +1035,7 @@ class SchemaBranch:
         self.manage_profile_relationships()
         derivations.extend(self.add_hierarchy_generic())
         derivations.extend(self.add_hierarchy_node())
+        self.add_details_sections()
 
         # profile and template management can add schemas (such as CoreProfile)
         # leaving some of their attributes unresolved
@@ -1023,9 +1043,13 @@ class SchemaBranch:
         self.process_branch_support()
         return derivations
 
-    def process_validate(self, default_branch_schema: SchemaBranch | None = None) -> list[SchemaDerivation]:
+    def process_validate(
+        self, default_branch_schema: SchemaBranch | None = None, accept_unknown_sections: bool = False
+    ) -> list[SchemaDerivation]:
         for validator in self.validators:
             validator.check(schema_branch=self)
+        if not accept_unknown_sections:
+            SectionReferenceValidator().check(schema_branch=self)
 
         self.validate_names()
         self.validate_python_keywords()
@@ -2362,6 +2386,16 @@ class SchemaBranch:
                         continue
         return generic_fields_map
 
+    def _rebuild_sections_without_generics(
+        self, node: NodeSchema, node_inheritance_handler: NodeInheritanceHandler
+    ) -> None:
+        if not any(section.inherited for section in node.sections):
+            return
+        rebuilt = node.model_copy()
+        node_inheritance_handler.inherit_sections(node=rebuilt, interfaces=[])
+        if rebuilt.sections != node.sections:
+            self.set(name=node.kind, schema=rebuilt)
+
     def process_inheritance(self) -> list[SchemaDerivation]:
         """Extend each node with what it inherits from its generics, and return the records of the values it changed.
 
@@ -2382,6 +2416,7 @@ class SchemaBranch:
                 generics_used_by[InfrahubKind.NODE].append(node.kind)
 
             if not node.inherit_from:
+                self._rebuild_sections_without_generics(node=node, node_inheritance_handler=node_inheritance_handler)
                 continue
 
             up_to_date = self._up_to_date_inheritance.get(name) == (
@@ -2397,12 +2432,14 @@ class SchemaBranch:
                 )
 
             generic_with_hierarchical_support = []
+            generics: list[GenericSchema] = []
             for generic_kind in node.inherit_from:
                 if generic_kind not in self.generics:
                     # TODO add a proper exception for all schema related issue
                     raise ValueError(f"{node.kind} Unable to find the generic {generic_kind}")
 
                 generic_kind_schema = self.get_generic(generic_kind, duplicate=False)
+                generics.append(generic_kind_schema)
                 if generic_kind_schema.hierarchical:
                     generic_with_hierarchical_support.append(generic_kind)
 
@@ -2416,6 +2453,8 @@ class SchemaBranch:
                     derivations.extend(
                         node_inheritance_handler.inherit_from_interface(node=node, interface=generic_kind_schema)
                     )
+
+            node_inheritance_handler.inherit_sections(node=node, interfaces=generics)
 
             if len(generic_with_hierarchical_support) > 1:
                 raise ValueError(
@@ -2669,6 +2708,34 @@ class SchemaBranch:
                 continue
             updated_node = node.duplicate()
             updated_node.attributes = filtered_attributes
+            self.set(name=name, schema=updated_node)
+
+    def process_sections_state(self) -> None:
+        for name in self.node_names + self.generic_names_without_templates:
+            node = self.get(name=name, duplicate=False)
+            sections = [section for section in node.sections if section.state != HashableModelState.ABSENT]
+            if len(sections) == len(node.sections):
+                continue
+            updated_node = node.duplicate()
+            updated_node.sections = sections
+            self.set(name=name, schema=updated_node)
+
+    def add_details_sections(self) -> None:
+        """Put the built-in Details section first in the sections of every kind, in place of any earlier copy."""
+        for name in self.all_names:
+            node = self.get(name=name, duplicate=False)
+            sections = [
+                build_details_section(),
+                *(
+                    section
+                    for section in node.sections
+                    if not (section.builtin and section.name == DETAILS_SECTION_NAME)
+                ),
+            ]
+            if sections == node.sections:
+                continue
+            updated_node = node.duplicate()
+            updated_node.sections = sections
             self.set(name=name, schema=updated_node)
 
     def process_dropdown_choices_state(self) -> None:
@@ -3159,6 +3226,7 @@ class SchemaBranch:
                     max_count=relationship.max_count,
                     label=relationship.label,
                     order_weight=relationship.order_weight,
+                    section=relationship.section,
                     inherited=False,
                 )
             )
@@ -3265,12 +3333,14 @@ class SchemaBranch:
             **core_name_attr.model_dump(exclude={"id", "inherited"}),
         )
         profile_name_attr.branch = node.branch
+        profile_name_attr.section = PROFILE_SECTION_NAME
         core_priority_attr = core_profile_schema.get_attribute(name="profile_priority")
         priority_attr_schema_class = get_attribute_schema_class_for_kind(kind=core_priority_attr.kind)
         profile_priority_attr = priority_attr_schema_class(
             **core_priority_attr.model_dump(exclude={"id", "inherited"}),
         )
         profile_priority_attr.branch = node.branch
+        profile_priority_attr.section = PROFILE_SECTION_NAME
         profile = ProfileSchema(
             name=node.kind,
             namespace="Profile",
@@ -3282,6 +3352,16 @@ class SchemaBranch:
             inherit_from=[InfrahubKind.LINEAGESOURCE, InfrahubKind.PROFILE, InfrahubKind.NODE],
             human_friendly_id=["profile_name__value"],
             default_filter="profile_name__value",
+            sections=[
+                SectionSchema(
+                    name=PROFILE_SECTION_NAME,
+                    label=PROFILE_SECTION_LABEL,
+                    order_weight=PROFILE_SECTION_ORDER_WEIGHT,
+                    collapsible=False,
+                    builtin=True,
+                ),
+                *self._copy_sections(node=node),
+            ],
             attributes=[profile_name_attr, profile_priority_attr],
             relationships=[
                 RelationshipSchema(
@@ -3318,6 +3398,13 @@ class SchemaBranch:
             profile.attributes.append(attr)
 
         return profile
+
+    def _copy_sections(self, node: NodeSchema | GenericSchema) -> list[SectionSchema]:
+        return [
+            SectionSchema(**section.model_dump(exclude={"inherited"}))
+            for section in node.sections
+            if not section.builtin
+        ]
 
     def _get_object_template_kind(self, node_kind: str) -> str:
         return get_object_template_kind(node_kind=node_kind)
@@ -3533,6 +3620,7 @@ class SchemaBranch:
                     min_count=relationship.min_count,
                     max_count=relationship.max_count,
                     label=label,
+                    section=relationship.section,
                     inherited=relationship.inherited,
                 )
             )
@@ -3589,6 +3677,17 @@ class SchemaBranch:
         name_attr_schema_class = get_attribute_schema_class_for_kind(kind=core_name_attr.kind)
         template_name_attr = name_attr_schema_class(**core_name_attr.model_dump(exclude={"id", "inherited"}))
         template_name_attr.branch = node.branch
+        template_name_attr.section = TEMPLATE_SECTION_NAME
+        template_sections = [
+            SectionSchema(
+                name=TEMPLATE_SECTION_NAME,
+                label=TEMPLATE_SECTION_LABEL,
+                order_weight=TEMPLATE_SECTION_ORDER_WEIGHT,
+                collapsible=False,
+                builtin=True,
+            ),
+            *self._copy_sections(node=node),
+        ]
 
         template: TemplateSchema | GenericSchema
         need_template_kinds = [n.kind for n in need_templates]
@@ -3604,6 +3703,7 @@ class SchemaBranch:
                 include_in_menu=False,
                 display_label="template_name__value",
                 human_friendly_id=["template_name__value"],
+                sections=template_sections,
                 attributes=[template_name_attr],
             )
 
@@ -3622,6 +3722,7 @@ class SchemaBranch:
                 human_friendly_id=["template_name__value"],
                 uniqueness_constraints=[["template_name__value"]],
                 inherit_from=[InfrahubKind.LINEAGESOURCE, InfrahubKind.NODE, core_template_schema.kind],
+                sections=template_sections,
                 attributes=[template_name_attr],
                 relationships=[
                     RelationshipSchema(

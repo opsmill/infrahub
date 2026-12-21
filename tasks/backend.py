@@ -943,10 +943,13 @@ class SdkSchemaGenerator:
         from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
         from infrahub.core.constants import (
+            DEFAULT_KIND_MAX_LENGTH,
+            DEFAULT_KIND_MIN_LENGTH,
             NAME_REGEX,
             NAMESPACE_REGEX,
             NODE_NAME_REGEX,
             ComputedAttributeKind,
+            HashableModelState,
             UpdateSupport,
             Visibility,
         )
@@ -993,6 +996,67 @@ class SdkSchemaGenerator:
                 regex=r"#[0-9a-fA-F]{6}\b",
             ),
             self._field("label", "Text", "Human friendly representation of the choice.", optional=True),
+        ]
+        self.section_schema_fields = [
+            self._field(
+                "name",
+                "Text",
+                "Name of the section, must be unique within the node. "
+                "'details' and names that start with 'builtin_' are reserved.",
+                regex=NAME_REGEX,
+                min_length=DEFAULT_KIND_MIN_LENGTH,
+                max_length=DEFAULT_KIND_MAX_LENGTH,
+            ),
+            self._field("label", "Text", "Title of the section."),
+            self._field("description", "Text", "Description shown under the title of the section.", optional=True),
+            self._field(
+                "order_weight",
+                "Number",
+                "Position of the section among the sections of the node, lowest first. "
+                "A weight below 1 places the section before Details.",
+                optional=True,
+            ),
+            self._field(
+                "collapsible",
+                "Boolean",
+                "Whether the section can be collapsed on the detail page.",
+                optional=True,
+                default_value=True,
+            ),
+            self._field(
+                "collapsed",
+                "Boolean",
+                "Whether the section starts collapsed on the detail page. Requires collapsible.",
+                optional=True,
+                default_value=False,
+            ),
+            SchemaAttribute(
+                name="state",
+                kind="Text",
+                internal_kind=HashableModelState,
+                description="Expected state of the section after loading the schema",
+                default_value=HashableModelState.PRESENT,
+                enum=HashableModelState.available_types(),
+                enum_class="SchemaState",
+                optional=True,
+                extra={"update": UpdateSupport.NOT_APPLICABLE, "visibility": Visibility.WRITE},
+            ),
+            SchemaAttribute(
+                name="inherited",
+                kind="Boolean",
+                description="Internal value to indicate if the section was inherited from a Generic node.",
+                default_value=False,
+                optional=True,
+                extra={"update": UpdateSupport.NOT_APPLICABLE, "visibility": Visibility.READ},
+            ),
+            SchemaAttribute(
+                name="builtin",
+                kind="Boolean",
+                description="Internal value to indicate if Infrahub provides the section, such as Details.",
+                default_value=False,
+                optional=True,
+                extra={"update": UpdateSupport.NOT_APPLICABLE, "visibility": Visibility.READ},
+            ),
         ]
         # `state: absent` is how a schema file removes a choice, while the read API leaves `state` out
         # of choices like the other nested bookkeeping fields, so only the write variant declares it.
@@ -1219,6 +1283,8 @@ class SdkSchemaGenerator:
         *,
         optional: bool = False,
         regex: str | None = None,
+        min_length: int | None = None,
+        max_length: int | None = None,
         enum: list[str] | None = None,
         default_value: int | None = None,
         internal_kind: "type[Any] | GenericAlias | None" = None,
@@ -1232,6 +1298,8 @@ class SdkSchemaGenerator:
             extra=self.write_extra,
             optional=optional,
             regex=regex,
+            min_length=min_length,
+            max_length=max_length,
             enum=enum,
             default_value=default_value,
             internal_kind=internal_kind,
@@ -1333,6 +1401,13 @@ class SdkSchemaGenerator:
                 "class_name": f"ElementMigrateEntry{suffix}",
                 "parent": "BaseModel",
                 "attributes": self.element_migrate_entry_fields,
+            },
+            {
+                "class_name": f"SectionSchema{suffix}",
+                "parent": "BaseModel",
+                "attributes": [
+                    attribute for attribute in self.section_schema_fields if attribute.visibility >= minimum
+                ],
             },
             {
                 "class_name": f"ComputedAttributeUser{suffix}",
@@ -1440,10 +1515,12 @@ class SdkSchemaGenerator:
         from infrahub.core.schema.computed_attribute import ComputedAttribute
         from infrahub.core.schema.dropdown import DropdownChoice
         from infrahub.core.schema.migrate_entry import ElementMigrateEntry, KindMigrateEntry
+        from infrahub.core.schema.section import SectionSchema
 
         suffix = "Write"
         internal_counterparts: dict[str, Any] = {
             f"DropdownChoice{suffix}": DropdownChoice,
+            f"SectionSchema{suffix}": SectionSchema,
             f"KindMigrateEntry{suffix}": KindMigrateEntry,
             f"ElementMigrateEntry{suffix}": ElementMigrateEntry,
             f"NumberPoolRange{suffix}": parameters_module.NumberPoolRangeParameters,

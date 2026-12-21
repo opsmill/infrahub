@@ -7,6 +7,7 @@ import {
 } from "@/entities/nodes/object/ui/filters/filter-condition-select";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
+import { DETAILS_SECTION_NAME } from "@/entities/schema/domain/model/section";
 import {
   EXPECTED_START_FIELD,
   TASK_STATES,
@@ -33,6 +34,7 @@ function buildFieldSchema(name: string, label: string, choices?: Choice[]): Attr
     state: "present",
     allow_override: "none",
     display: "default",
+    section: DETAILS_SECTION_NAME,
   };
 }
 

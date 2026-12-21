@@ -38,6 +38,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.schema import GenericSchema, NodeSchema
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema.section import SectionSchema
 
 
 NODE_METADATA_ATTRIBUTES = ["_source", "_owner"]
@@ -198,7 +199,8 @@ def _json_schema_extra(schema: JsonDict) -> None:
 
 
 class BaseNodeSchema(GeneratedBaseNodeSchema):
-    _exclude_from_hash: list[str] = ["attributes", "relationships"]
+    # The hash and the diff read the sections in their declared order, which the base hash would sort.
+    _exclude_from_hash: list[str] = ["attributes", "relationships", "sections"]
     _sort_by: list[str] = ["namespace", "name"]
 
     model_config = ConfigDict(extra="forbid", json_schema_extra=_json_schema_extra)
@@ -284,6 +286,12 @@ class BaseNodeSchema(GeneratedBaseNodeSchema):
         """
         return hash(self.get_hash())
 
+    @field_validator("sections", mode="before")
+    @classmethod
+    def set_missing_sections_to_empty(cls, raw_sections: Any) -> Any:
+        """Accept a node stored before sections existed, which has no value for them."""
+        return [] if raw_sections is None else raw_sections
+
     @field_validator("attributes", mode="before")
     @classmethod
     def set_attribute_type(cls, raw_attributes: Any) -> Any:
@@ -338,6 +346,9 @@ class BaseNodeSchema(GeneratedBaseNodeSchema):
         for rel_name in sorted(self.relationship_names):
             md5hash.update(self.get_relationship(name=rel_name).get_hash(display_values=display_values).encode())
 
+        for section in self.sections:
+            md5hash.update(section.get_hash().encode())
+
         return md5hash.hexdigest()
 
     def diff(self, other: Self) -> HashableModelDiff:
@@ -359,6 +370,9 @@ class BaseNodeSchema(GeneratedBaseNodeSchema):
             obj_type=RelationshipSchema,
         )
 
+        # Infrahub provides the built-in sections, so a schema load never changes them.
+        if self._declared_section_hashes() != other._declared_section_hashes():
+            node_diff.changed["sections"] = None
         if attrs_diff.has_diff:
             node_diff.changed["attributes"] = attrs_diff
         if rels_diff.has_diff:
@@ -901,6 +915,37 @@ class BaseNodeSchema(GeneratedBaseNodeSchema):
         rewritten = paths_after([self.default_filter])
         after = rewritten[0] if rewritten else None
         return None if after == self.default_filter else DefaultFilterChange(before=self.default_filter, after=after)
+
+    @property
+    def section_names(self) -> list[str]:
+        return [section.name for section in self.sections]
+
+    @property
+    def local_sections(self) -> list[SectionSchema]:
+        """Return the sections that the node declares itself, which are the ones stored and exported."""
+        return [section for section in self.sections if not section.inherited and not section.builtin]
+
+    def _declared_section_hashes(self) -> list[str]:
+        return [section.get_hash() for section in self.sections if not section.builtin]
+
+    def _get_updated_list_value(self, field_name: str, attr_local: list[Any], attr_other: list[Any]) -> list[Any]:
+        if field_name == "sections":
+            return self._merge_sections(local=attr_local, incoming=attr_other)
+        return super()._get_updated_list_value(field_name=field_name, attr_local=attr_local, attr_other=attr_other)
+
+    @staticmethod
+    def _merge_sections(local: list[SectionSchema], incoming: list[SectionSchema]) -> list[SectionSchema]:
+        """Merge the sections of a reload: the incoming order first, then the kept sections in their previous order."""
+        kept = {section.name: section for section in local}
+        merged: list[SectionSchema] = []
+        for section in incoming:
+            existing = kept.pop(section.name, None)
+            if section.state == HashableModelState.ABSENT:
+                continue
+            merged.append(
+                existing.update(section) if existing and not (existing.inherited or existing.builtin) else section
+            )
+        return [*merged, *kept.values()]
 
     def update(self, other: HashableModel) -> Self:
         # handle renamed/deleted field updates for schema properties here

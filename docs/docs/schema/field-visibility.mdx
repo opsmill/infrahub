@@ -90,7 +90,7 @@ With this schema, the list view of devices has **Name** and **Description** colu
 
 ![Device list view with Name and Description columns and no Internal Tracking Id column](../media/topics/field-visibility/list-view.png)
 
-The **Details** card of a device shows **Name**, **Description** and **Primary Site**. The **Extra** toggle appears in the card header because the schema has fields set to `display: extra`:
+The **Details** card of a device shows **Name**, **Description** and **Primary Site**. The **Extra** toggle appears in the card header because the card holds fields set to `display: extra`. Each card of the detail view has its own **Extra** toggle, shown only when one of the fields of that card has `display: extra`, and selecting it shows the extra fields of that card only. See [field sections](./field-sections):
 
 ![Details card of a device with Name, Description and Primary Site, and the Extra toggle in the card header](../media/topics/field-visibility/details-card.png)
 
@@ -100,7 +100,7 @@ Select **Extra** to show **Internal Tracking Id** and **Audit Source**. An eye i
 
 ### Cardinality-many relationships
 
-A relationship with `cardinality: many` and kind `Generic`, `Component` or `Hierarchy` has its own tab in the detail view, with the number of peers next to the tab name. It has no row in the **Details** card. The `display` property has no effect on these relationships: their tabs are always shown, whatever the `display` value.
+A relationship with `cardinality: many` and kind `Generic`, `Component` or `Hierarchy` has its own tab in the detail view, with the number of peers next to the tab name. It has no row in any card. The `display` property has no effect on these relationships: their tabs are always shown, whatever the `display` value.
 
 For example, add an `interfaces` relationship to the device from the example above. The detail view of a device has an **Interfaces** tab, even with `display: extra`:
 
@@ -120,11 +120,11 @@ nodes:
 
 The `children` relationship of a hierarchical node is a relationship of kind `Hierarchy` with `cardinality: many`, so it also has its own tab.
 
-A relationship of kind `Attribute` with `cardinality: many` has no tab. It appears as a row in the **Details** card, and `display: extra` hides it like any other field.
+A relationship of kind `Attribute` with `cardinality: many` has no tab. It appears as a row in the card of its section, **Details** by default, and `display: extra` hides it like any other field.
 
 ## Interaction with other schema properties
 
-- **`order_weight`**: Controls the position of fields within a view. Fields set to `display: extra` keep their order weight: after you select **Extra**, they appear among the other fields in order weight order, not in a separate section.
+- **`order_weight`**: Controls the position of fields within a view. Fields set to `display: extra` keep their order weight: after you select **Extra**, they appear among the other fields of their card in order weight order, not in a separate group.
 - **`read_only`**: Marks a field as non-editable. Can be combined with `display: extra` for fields that should rarely be visible and never modified by users.
 - **`optional`**: Determines whether a value is required. Setting `display: extra` on a required field means users must still provide a value in forms, even though the field is hidden in other views.
 

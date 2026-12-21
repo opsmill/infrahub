@@ -36,6 +36,7 @@ Below is the list of all available options to define an Attribute in the schema
 | [**parameters**](#parameters) | Attribute | Extra parameters specific to this kind of attribute | False |
 | [**read_only**](#read_only) | Attribute | Set the attribute as Read-Only, users won't be able to change its value. Mainly relevant for internal object. | False |
 | [**regex**](#regex) | Attribute | Regex uses to limit the characters allowed in for the attributes. (deprecated: please use parameters.regex instead) | False |
+| [**section**](#section) | Attribute | Section that shows this attribute: a name from the node's 'sections', or 'details', the default. | False |
 | [**state**](#state) | Attribute | Expected state of the attribute after loading the schema | False |
 | [**unique**](#unique) | Attribute | Indicate if the value of this attribute must be unique in the database for a given model. | False |
 
@@ -306,6 +307,17 @@ extensions:
 | **Description** | Regex uses to limit the characters allowed in for the attributes. (deprecated: please use parameters.regex instead) |
 | **Optional** | True |
 | **Default Value** |  |
+| **Constraints** |  |
+
+### section
+
+| Key | Value |
+| ---- | --------------- |
+| **Name** | section |
+| **Kind** | `Text` |
+| **Description** | Section that shows this attribute: a name from the node's 'sections', or 'details', the default. |
+| **Optional** | True |
+| **Default Value** | details |
 | **Constraints** |  |
 
 ### state

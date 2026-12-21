@@ -1,5 +1,3 @@
-import { useEffect, useRef } from "react";
-
 import { constructPath } from "@/shared/api/rest/fetch";
 import type { components } from "@/shared/api/rest/types.generated";
 import Accordion from "@/shared/components/display/accordion";
@@ -8,26 +6,23 @@ import { formatNumberDisplay } from "@/shared/utils/number";
 
 import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
 import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
+import { useScrollIntoViewWhenOpen } from "@/entities/schema/ui/hooks/use-scroll-into-view-when-open";
 
 import { ComputedAttributeDisplay } from "./computed-attribute-display";
-import { AccordionStyled, NullDisplay, PropertyRow, PropertyTitle } from "./styled";
+import { AccordionStyled, NullDisplay, PropertyRow, PropertyTitle, SectionLink } from "./styled";
 
 export const AttributeDisplay = ({
   attribute,
   onKindClick,
+  onSectionClick,
   defaultOpen = false,
 }: {
   attribute: AttributeSchema;
   onKindClick?: (kind: string) => void;
+  onSectionClick?: (sectionName: string) => void;
   defaultOpen?: boolean;
 }) => {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (defaultOpen && ref.current) {
-      ref.current.scrollIntoView({ behavior: "instant", block: "start" });
-    }
-  }, [defaultOpen]);
+  const ref = useScrollIntoViewWhenOpen(defaultOpen);
 
   return (
     <AccordionStyled
@@ -70,6 +65,10 @@ export const AttributeDisplay = ({
       <div>
         <PropertyRow title="Branch" value={attribute.branch} />
         <PropertyRow title="Display" value={attribute.display} />
+        <PropertyRow
+          title="Section"
+          value={<SectionLink sectionName={attribute.section} onSectionClick={onSectionClick} />}
+        />
         <PropertyRow title="Order weight" value={attribute.order_weight} />
       </div>
 

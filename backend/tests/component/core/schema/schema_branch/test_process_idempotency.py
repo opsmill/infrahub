@@ -1,13 +1,14 @@
 import pytest
 
 from infrahub.core.branch import Branch
-from infrahub.core.constants import RelationshipCardinality, RelationshipKind
+from infrahub.core.constants import HashableModelState, RelationshipCardinality, RelationshipKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.models import HashableModelDiff, SchemaDiff
 from infrahub.core.registry import registry
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.schema.section import SectionSchema
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import SchemaNotFoundError
 
@@ -29,8 +30,12 @@ NETWORK_ELEMENT_GENERIC = GenericSchema(
     namespace="Test",
     label="Network Element",
     include_in_menu=True,
+    sections=[
+        SectionSchema(name="documentation", label="Documentation", order_weight=300),
+        SectionSchema(name="lifecycle", label="Lifecycle", collapsed=True),
+    ],
     attributes=[
-        AttributeSchema(name="description", kind="Text", optional=True),
+        AttributeSchema(name="description", kind="Text", optional=True, section="documentation"),
     ],
 )
 
@@ -90,9 +95,13 @@ DEVICE_NODE = NodeSchema(
     generate_profile=True,
     generate_template=True,
     inherit_from=["TestNetworkElement"],
+    sections=[
+        SectionSchema(name="hardware", label="Hardware", order_weight=100),
+        SectionSchema(name="placement", label="Placement", description="Where the device sits", collapsed=True),
+    ],
     attributes=[
         AttributeSchema(name="name", kind="Text", unique=True),
-        AttributeSchema(name="role", kind="Text", optional=True),
+        AttributeSchema(name="role", kind="Text", optional=True, section="hardware"),
     ],
     relationships=[
         RelationshipSchema(
@@ -101,6 +110,7 @@ DEVICE_NODE = NodeSchema(
             kind=RelationshipKind.ATTRIBUTE,
             cardinality=RelationshipCardinality.ONE,
             optional=True,
+            section="placement",
         ),
         RelationshipSchema(
             name="interfaces",
@@ -254,6 +264,35 @@ def test_process_idempotency(register_core_models_schema: SchemaBranch, idempote
     assert generics_after_first == generics_after_second, "generic names changed after second process()"
     assert profiles_after_first == profiles_after_second, "profile names changed after second process()"
     assert templates_after_first == templates_after_second, "template names changed after second process()"
+    for kind in ("TestDevice", "TestInterface"):
+        node = schema_branch.get_node(name=kind, duplicate=False)
+        assert [section.name for section in node.sections if section.inherited] == [
+            "documentation",
+            "lifecycle",
+        ]
+
+
+def test_generic_dropping_a_section_removes_it_from_the_node_on_reprocess(
+    register_core_models_schema: SchemaBranch, idempotency_schema: SchemaRoot
+) -> None:
+    schema_branch = register_core_models_schema
+    schema_branch.load_schema(schema=idempotency_schema)
+    schema_branch.process()
+
+    generic = NETWORK_ELEMENT_GENERIC.duplicate()
+    generic.sections = [SectionSchema(name="lifecycle", label="Lifecycle", state=HashableModelState.ABSENT)]
+    schema_branch.load_schema(schema=SchemaRoot(generics=[generic]))
+    schema_branch.process()
+
+    device = schema_branch.get_node(name="TestDevice", duplicate=False)
+    assert [(section.name, section.inherited) for section in device.sections] == [
+        ("details", False),
+        ("documentation", True),
+        ("hardware", False),
+        ("placement", False),
+    ]
+    interface = schema_branch.get_node(name="TestInterface", duplicate=False)
+    assert [section.name for section in interface.sections] == ["details", "documentation"]
 
 
 class TestSchemaBranchDbRoundtrip:

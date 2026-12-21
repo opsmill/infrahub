@@ -10,6 +10,7 @@ from infrahub.core.schema.generic_schema import GenericSchema
 from infrahub.core.schema.node_inheritance_handler import NodeInheritanceHandler
 from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.core.schema.relationship_schema import RelationshipSchema
+from infrahub.core.schema.section import SectionSchema
 
 GENERIC_KIND = "TestingItem"
 NODE_KIND = "TestingNote"
@@ -116,6 +117,144 @@ def test_concrete_order_by_not_overridden_by_generic() -> None:
     NodeInheritanceHandler().inherit_from_interface(node=node, interface=generic)
 
     assert node.order_by == ["name__value__asc"]
+
+
+def _generic_with_sections(name: str, sections: list[SectionSchema]) -> GenericSchema:
+    return GenericSchema(
+        name=name,
+        namespace="Testing",
+        sections=sections,
+        attributes=[AttributeSchema(name="name", kind="Text", section="lacp")],
+    )
+
+
+def test_node_without_sections_receives_the_generic_sections() -> None:
+    generic = _generic_with_sections(
+        name="Item",
+        sections=[
+            SectionSchema(name="lacp", label="LACP", order_weight=100),
+            SectionSchema(name="layer2", label="Layer 2", description="Switching", collapsed=True),
+        ],
+    )
+    node = NodeSchema(name="Note", namespace="Testing")
+
+    NodeInheritanceHandler().inherit_sections(node=node, interfaces=[generic])
+
+    assert node.sections == [
+        SectionSchema(name="lacp", label="LACP", order_weight=100, inherited=True),
+        SectionSchema(name="layer2", label="Layer 2", description="Switching", collapsed=True, inherited=True),
+    ]
+
+
+def test_node_section_replaces_the_generic_section_of_the_same_name_only() -> None:
+    generic = _generic_with_sections(
+        name="Item",
+        sections=[
+            SectionSchema(name="lacp", label="LACP", order_weight=100),
+            SectionSchema(name="layer2", label="Layer 2", order_weight=200),
+        ],
+    )
+    node = NodeSchema(
+        name="Note",
+        namespace="Testing",
+        sections=[SectionSchema(name="layer2", label="Switching", collapsed=True)],
+    )
+
+    NodeInheritanceHandler().inherit_sections(node=node, interfaces=[generic])
+
+    assert node.sections == [
+        SectionSchema(name="lacp", label="LACP", order_weight=100, inherited=True),
+        SectionSchema(name="layer2", label="Switching", collapsed=True),
+    ]
+
+
+def test_first_generic_wins_when_two_generics_declare_the_same_section() -> None:
+    first = _generic_with_sections(name="Item", sections=[SectionSchema(name="lacp", label="LACP")])
+    second = _generic_with_sections(
+        name="Bundle", sections=[SectionSchema(name="lacp", label="Link aggregation", order_weight=100)]
+    )
+    node = NodeSchema(name="Note", namespace="Testing")
+
+    NodeInheritanceHandler().inherit_sections(node=node, interfaces=[first, second])
+
+    assert node.sections == [SectionSchema(name="lacp", label="LACP", inherited=True)]
+
+
+def test_inherited_sections_come_first_in_generic_order_followed_by_node_sections() -> None:
+    first = _generic_with_sections(
+        name="Item",
+        sections=[SectionSchema(name="layer2", label="Layer 2"), SectionSchema(name="lacp", label="LACP")],
+    )
+    second = _generic_with_sections(
+        name="Bundle",
+        sections=[
+            SectionSchema(name="layer3", label="Layer 3"),
+            SectionSchema(name="lacp", label="Link aggregation"),
+        ],
+    )
+    node = NodeSchema(
+        name="Note",
+        namespace="Testing",
+        sections=[
+            SectionSchema(name="monitoring", label="Monitoring"),
+            SectionSchema(name="lacp", label="Bundle settings"),
+            SectionSchema(name="cabling", label="Cabling"),
+        ],
+    )
+
+    NodeInheritanceHandler().inherit_sections(node=node, interfaces=[first, second])
+
+    assert node.sections == [
+        SectionSchema(name="layer2", label="Layer 2", inherited=True),
+        SectionSchema(name="lacp", label="Bundle settings"),
+        SectionSchema(name="layer3", label="Layer 3", inherited=True),
+        SectionSchema(name="monitoring", label="Monitoring"),
+        SectionSchema(name="cabling", label="Cabling"),
+    ]
+
+
+def test_inherited_attribute_keeps_the_generic_section() -> None:
+    generic = _generic_with_sections(name="Item", sections=[SectionSchema(name="lacp", label="LACP")])
+    node = NodeSchema(name="Note", namespace="Testing")
+
+    NodeInheritanceHandler().inherit_from_interface(node=node, interface=generic)
+
+    attribute = node.get_attribute(name="name")
+    assert attribute.inherited is True
+    assert attribute.section == "lacp"
+
+
+def test_locally_redeclared_attribute_keeps_its_own_section() -> None:
+    generic = _generic_with_sections(name="Item", sections=[SectionSchema(name="lacp", label="LACP")])
+    node = NodeSchema(
+        name="Note",
+        namespace="Testing",
+        sections=[SectionSchema(name="layer2", label="Layer 2")],
+        attributes=[AttributeSchema(name="name", kind="Text", section="layer2")],
+    )
+
+    NodeInheritanceHandler().inherit_from_interface(node=node, interface=generic)
+
+    assert [attribute.name for attribute in node.attributes] == ["name"]
+    attribute = node.get_attribute(name="name")
+    assert attribute.inherited is False
+    assert attribute.section == "layer2"
+
+
+def test_inheriting_twice_yields_the_same_sections() -> None:
+    generic = _generic_with_sections(
+        name="Item",
+        sections=[SectionSchema(name="lacp", label="LACP"), SectionSchema(name="layer2", label="Layer 2")],
+    )
+    node = NodeSchema(name="Note", namespace="Testing")
+    handler = NodeInheritanceHandler()
+
+    handler.inherit_sections(node=node, interfaces=[generic])
+    first_pass = [section.duplicate() for section in node.sections]
+    handler.inherit_sections(node=node, interfaces=[generic])
+
+    assert node.sections == first_pass
+    assert [section.name for section in node.sections] == ["lacp", "layer2"]
 
 
 def _node_value(kind: str, property_name: str, entry: str | None = None) -> SchemaValueRef:

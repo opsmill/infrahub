@@ -1,7 +1,7 @@
 import { Button, LinkButton, Tooltip } from "@infrahub/ui";
 import { parseAsNativeArrayOf, parseAsString, useQueryState } from "nuqs";
-import type { CSSProperties } from "react";
-import { TabList, Tabs } from "react-aria-components";
+import React from "react";
+import { type Key, TabList, Tabs } from "react-aria-components";
 
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
@@ -17,7 +17,10 @@ import { useAllSchemas } from "@/entities/schema/ui/hooks/use-all-schemas";
 import { AttributeDisplay } from "./attribute-display";
 import { RelationshipDisplay } from "./relationship-display";
 import { SchemaHelpMenu } from "./schema-help-menu";
+import { SectionDisplay } from "./section-display";
 import { PropertyRow, SchemaKindDisplay, TabPanelStyled, TabStyled } from "./styled";
+
+export type SchemaViewerTab = "properties" | "sections" | "attributes" | "relationships";
 
 export const SchemaViewerStack = ({ className = "" }: { className: string }) => {
   const [selectedKind, setKinds] = useQueryState(QSP.KIND, parseAsNativeArrayOf(parseAsString));
@@ -69,8 +72,8 @@ export const SchemaViewer = ({
   schema: ModelSchema;
   onKindClick?: (kind: string) => void;
   onClose: () => void;
-  style?: CSSProperties;
-  defaultTab?: "properties" | "attributes" | "relationships";
+  style?: React.CSSProperties;
+  defaultTab?: SchemaViewerTab;
   targetField?: string;
 }) => {
   return (
@@ -156,19 +159,46 @@ const SchemaViewerDetails = ({
 }: {
   schema: ModelSchema;
   onKindClick?: (kind: string) => void;
-  defaultTab: "properties" | "attributes" | "relationships";
+  defaultTab: SchemaViewerTab;
   targetField?: string;
 }) => {
+  const [selectedTab, setSelectedTab] = React.useState<Key>(defaultTab);
+  const [targetSection, setTargetSection] = React.useState<string>();
+
+  const showSection = (sectionName: string) => {
+    setTargetSection(sectionName);
+    setSelectedTab("sections");
+  };
+
   return (
-    <Tabs defaultSelectedKey={defaultTab} className="flex flex-col overflow-y-hidden">
+    <Tabs
+      selectedKey={selectedTab}
+      onSelectionChange={setSelectedTab}
+      className="flex flex-col overflow-y-hidden"
+    >
       <TabList className="flex">
         <TabStyled id="properties">Properties</TabStyled>
+        <TabStyled id="sections">Sections</TabStyled>
         <TabStyled id="attributes">Attributes</TabStyled>
         <TabStyled id="relationships">Relationships</TabStyled>
       </TabList>
 
       <TabPanelStyled id="properties">
         <Properties schema={schema} onKindClick={onKindClick} />
+      </TabPanelStyled>
+
+      <TabPanelStyled id="sections">
+        {schema.sections && schema.sections.length > 0 ? (
+          schema.sections.map((section) => (
+            <SectionDisplay
+              key={section.name}
+              section={section}
+              defaultOpen={section.name === targetSection}
+            />
+          ))
+        ) : (
+          <div className="flex h-32 items-center justify-center">No section</div>
+        )}
       </TabPanelStyled>
 
       <TabPanelStyled id="attributes">
@@ -178,6 +208,7 @@ const SchemaViewerDetails = ({
               key={attribute.name}
               attribute={attribute}
               onKindClick={onKindClick}
+              onSectionClick={showSection}
               defaultOpen={attribute.name === targetField}
             />
           ))
@@ -193,6 +224,7 @@ const SchemaViewerDetails = ({
                 key={relationship.name}
                 relationship={relationship}
                 onKindClick={onKindClick}
+                onSectionClick={showSection}
                 defaultOpen={relationship.name === targetField}
               />
             ))

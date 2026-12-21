@@ -14,8 +14,10 @@ PHASE_RECORDS_NAME = "derivations"
 
 STEPS_THAT_DERIVE_NOTHING = frozenset(
     {
+        "SectionReferenceValidator().check",
         "DisplayLabelValidator().check",
         "_reconcile_legacy_attribute_parameters",
+        "add_details_sections",
         "add_groups",
         "generate_identifiers",
         "generate_weight",
@@ -23,6 +25,7 @@ STEPS_THAT_DERIVE_NOTHING = frozenset(
         "manage_profile_schemas",
         "process_attributes_state",
         "process_branch_support",
+        "process_sections_state",
         "process_dropdown_choices_state",
         "process_labels",
         "process_nodes_state",

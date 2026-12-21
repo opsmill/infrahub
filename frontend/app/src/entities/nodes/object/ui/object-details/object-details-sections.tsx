@@ -1,0 +1,48 @@
+import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
+import { getDataDisplayFields } from "@/entities/nodes/object/domain/rules/get-data-display-fields";
+import { groupFieldsBySection } from "@/entities/nodes/object/domain/rules/group-fields-by-section";
+import { ObjectDetailsCard } from "@/entities/nodes/object/ui/object-details/object-details-card";
+import type { Permission } from "@/entities/permission/domain/model/permission";
+import type { ModelSchema } from "@/entities/schema/domain/model/schema";
+
+interface ObjectDetailsSectionsProps {
+  objectSchema: ModelSchema;
+  objectData: NodeObjectWithMetadata;
+  permission: Permission;
+  excludeRelationships?: string[];
+}
+
+export function ObjectDetailsSections({
+  objectSchema,
+  objectData,
+  permission,
+  excludeRelationships,
+}: ObjectDetailsSectionsProps) {
+  const groups = groupFieldsBySection(
+    objectSchema.sections,
+    getDataDisplayFields({ objectSchema, excludeRelationships }),
+    (field) => field.section
+  );
+
+  if (groups.length === 0) {
+    return (
+      <ObjectDetailsCard
+        objectSchema={objectSchema}
+        objectData={objectData}
+        permission={permission}
+        excludeRelationships={excludeRelationships}
+      />
+    );
+  }
+
+  return groups.map(({ section, items }) => (
+    <ObjectDetailsCard
+      key={section.name}
+      section={section}
+      fieldNames={items.map((item) => item.name)}
+      objectSchema={objectSchema}
+      objectData={objectData}
+      permission={permission}
+    />
+  ));
+}

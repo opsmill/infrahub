@@ -540,6 +540,19 @@ NODE_NAME_REGEX = r"^[A-Z][a-zA-Z0-9]+$"
 DEFAULT_NAME_MIN_LENGTH = 2
 NAME_REGEX = r"^[a-z0-9\_]+$"
 NAME_REGEX_OR_EMPTY = r"^[a-z0-9\_]*$"
+DETAILS_SECTION_NAME = "details"
+DETAILS_SECTION_LABEL = "Details"
+# Sections without an order weight come after Details, so Details needs one.
+DETAILS_SECTION_ORDER_WEIGHT = 1
+BUILTIN_SECTION_PREFIX = "builtin_"
+PROFILE_SECTION_NAME = f"{BUILTIN_SECTION_PREFIX}profile"
+PROFILE_SECTION_LABEL = "Profile"
+# Negative so that the Profile section of a generated profile renders above Details.
+PROFILE_SECTION_ORDER_WEIGHT = -100
+TEMPLATE_SECTION_NAME = f"{BUILTIN_SECTION_PREFIX}template"
+TEMPLATE_SECTION_LABEL = "Template"
+# Negative so that the Template section of a generated object template renders above Details.
+TEMPLATE_SECTION_ORDER_WEIGHT = -100
 DEFAULT_DESCRIPTION_LENGTH = 128
 
 DEFAULT_NAME_MAX_LENGTH = 32

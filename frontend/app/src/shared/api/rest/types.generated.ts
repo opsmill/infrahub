@@ -1250,6 +1250,12 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
+             */
+            section: string;
+            /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
              */
@@ -1370,6 +1376,12 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
+             */
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -1492,6 +1504,12 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
+             */
+            section: string;
+            /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
              */
@@ -1571,6 +1589,11 @@ export interface components {
              * @description List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc.
              */
             order_by?: string[] | null;
+            /**
+             * Sections
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'.
+             */
+            sections?: components["schemas"]["SectionSchemaRead"][];
             /**
              * Uniqueness Constraints
              * @description List of multi-element uniqueness constraints that can combine relationships and attributes
@@ -1704,6 +1727,11 @@ export interface components {
              */
             order_by?: string[] | null;
             /**
+             * Sections
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'.
+             */
+            sections?: components["schemas"]["SectionSchemaWrite"][];
+            /**
              * Uniqueness Constraints
              * @description List of multi-element uniqueness constraints that can combine relationships and attributes
              */
@@ -1823,6 +1851,11 @@ export interface components {
              * @description List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc.
              */
             order_by?: string[] | null;
+            /**
+             * Sections
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'.
+             */
+            sections?: components["schemas"]["SectionSchemaWrite"][];
             /**
              * Uniqueness Constraints
              * @description List of multi-element uniqueness constraints that can combine relationships and attributes
@@ -2221,6 +2254,12 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
+             */
+            section: string;
+            /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
              */
@@ -2342,6 +2381,12 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
+             */
+            section: string;
+            /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
              */
@@ -2462,6 +2507,12 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
+             */
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -2732,6 +2783,11 @@ export interface components {
              */
             order_by?: string[] | null;
             /**
+             * Sections
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'.
+             */
+            sections?: components["schemas"]["SectionSchemaRead"][];
+            /**
              * Uniqueness Constraints
              * @description List of multi-element uniqueness constraints that can combine relationships and attributes
              */
@@ -2874,6 +2930,11 @@ export interface components {
              */
             order_by?: string[] | null;
             /**
+             * Sections
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'.
+             */
+            sections?: components["schemas"]["SectionSchemaWrite"][];
+            /**
              * Uniqueness Constraints
              * @description List of multi-element uniqueness constraints that can combine relationships and attributes
              */
@@ -3003,6 +3064,11 @@ export interface components {
              * @description List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc.
              */
             order_by?: string[] | null;
+            /**
+             * Sections
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'.
+             */
+            sections?: components["schemas"]["SectionSchemaWrite"][];
             /**
              * Uniqueness Constraints
              * @description List of multi-element uniqueness constraints that can combine relationships and attributes
@@ -3217,6 +3283,12 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
+             */
+            section: string;
+            /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
              */
@@ -3338,6 +3410,12 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
+             */
+            section: string;
+            /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
              */
@@ -3458,6 +3536,12 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
+             */
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -3586,6 +3670,12 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
+             */
+            section: string;
+            /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
              */
@@ -3707,6 +3797,12 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
+             */
+            section: string;
+            /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
              */
@@ -3827,6 +3923,12 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
+             */
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -4023,6 +4125,11 @@ export interface components {
              */
             order_by?: string[] | null;
             /**
+             * Sections
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'.
+             */
+            sections?: components["schemas"]["SectionSchemaRead"][];
+            /**
              * Uniqueness Constraints
              * @description List of multi-element uniqueness constraints that can combine relationships and attributes
              */
@@ -4209,6 +4316,12 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
+             * Section
+             * @description Section that shows this relationship: a name from the node's 'sections', or 'details', the default.
+             * @default details
+             */
+            section: string;
+            /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored relationship to the relationship that lists them.
              */
@@ -4324,6 +4437,12 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Section
+             * @description Section that shows this relationship: a name from the node's 'sections', or 'details', the default.
+             * @default details
+             */
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored relationship to the relationship that lists them.
@@ -4562,6 +4681,98 @@ export interface components {
             /** Schemas */
             schemas: components["schemas"]["SchemaLoadAPI"][];
         };
+        /** SectionSchemaRead */
+        SectionSchemaRead: {
+            /**
+             * Name
+             * @description Name of the section, must be unique within the node. 'details' and names that start with 'builtin_' are reserved.
+             */
+            name: string;
+            /**
+             * Label
+             * @description Title of the section.
+             */
+            label: string;
+            /**
+             * Description
+             * @description Description shown under the title of the section.
+             */
+            description?: string | null;
+            /**
+             * Order Weight
+             * @description Position of the section among the sections of the node, lowest first. A weight below 1 places the section before Details.
+             */
+            order_weight?: number | null;
+            /**
+             * Collapsible
+             * @description Whether the section can be collapsed on the detail page.
+             * @default true
+             */
+            collapsible: boolean;
+            /**
+             * Collapsed
+             * @description Whether the section starts collapsed on the detail page. Requires collapsible.
+             * @default false
+             */
+            collapsed: boolean;
+            /**
+             * @description Expected state of the section after loading the schema
+             * @default present
+             */
+            state: components["schemas"]["SchemaState"];
+            /**
+             * Inherited
+             * @description Internal value to indicate if the section was inherited from a Generic node.
+             * @default false
+             */
+            inherited: boolean;
+            /**
+             * Builtin
+             * @description Internal value to indicate if Infrahub provides the section, such as Details.
+             * @default false
+             */
+            builtin: boolean;
+        };
+        /** SectionSchemaWrite */
+        SectionSchemaWrite: {
+            /**
+             * Name
+             * @description Name of the section, must be unique within the node. 'details' and names that start with 'builtin_' are reserved.
+             */
+            name: string;
+            /**
+             * Label
+             * @description Title of the section.
+             */
+            label: string;
+            /**
+             * Description
+             * @description Description shown under the title of the section.
+             */
+            description?: string | null;
+            /**
+             * Order Weight
+             * @description Position of the section among the sections of the node, lowest first. A weight below 1 places the section before Details.
+             */
+            order_weight?: number | null;
+            /**
+             * Collapsible
+             * @description Whether the section can be collapsed on the detail page.
+             * @default true
+             */
+            collapsible: boolean;
+            /**
+             * Collapsed
+             * @description Whether the section starts collapsed on the detail page. Requires collapsible.
+             * @default false
+             */
+            collapsed: boolean;
+            /**
+             * @description Expected state of the section after loading the schema
+             * @default present
+             */
+            state: components["schemas"]["SchemaState"];
+        };
         /** StoredObjectEntry */
         StoredObjectEntry: {
             /** Identifier */
@@ -4682,6 +4893,11 @@ export interface components {
              * @description List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc.
              */
             order_by?: string[] | null;
+            /**
+             * Sections
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'.
+             */
+            sections?: components["schemas"]["SectionSchemaRead"][];
             /**
              * Uniqueness Constraints
              * @description List of multi-element uniqueness constraints that can combine relationships and attributes
@@ -4876,6 +5092,12 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
+             */
+            section: string;
+            /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
              */
@@ -4997,6 +5219,12 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
+             */
+            section: string;
+            /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
              */
@@ -5117,6 +5345,12 @@ export interface components {
              * @default default
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
+            /**
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
+             */
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.

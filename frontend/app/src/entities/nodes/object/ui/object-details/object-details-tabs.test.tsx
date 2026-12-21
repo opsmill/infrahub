@@ -70,7 +70,7 @@ describe("ObjectDetailsTabs", () => {
     );
 
     // THEN
-    await expect.element(component.getByRole("link", { name: "Details" })).toBeVisible();
+    await expect.element(component.getByRole("link", { name: "Overview" })).toBeVisible();
     const tabs = component.getByTestId("object-details-tabs").element();
     const viewport = tabs.closest("[data-radix-scroll-area-viewport]")!;
     expect(viewport.scrollWidth).toBeGreaterThan(viewport.clientWidth);
@@ -87,9 +87,9 @@ describe("ObjectDetailsTabs", () => {
     const scrollBar = viewport.parentElement!.querySelector(
       ':scope > [data-orientation="horizontal"]'
     )!;
-    const detailsTab = component.getByRole("link", { name: "Details" }).element();
+    const overviewTab = component.getByRole("link", { name: "Overview" }).element();
     expect(scrollBar.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-      detailsTab.getBoundingClientRect().bottom
+      overviewTab.getBoundingClientRect().bottom
     );
   });
 
@@ -98,7 +98,7 @@ describe("ObjectDetailsTabs", () => {
     const component = await renderTabs("BuiltinTag", []);
 
     // THEN
-    await expect.element(component.getByRole("link", { name: "Details" })).toBeVisible();
+    await expect.element(component.getByRole("link", { name: "Overview" })).toBeVisible();
     const tabs = component.getByTestId("object-details-tabs").element();
     const viewport = tabs.closest("[data-radix-scroll-area-viewport]")!;
     expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.clientWidth);
@@ -112,7 +112,7 @@ describe("ObjectDetailsTabs", () => {
     const component = await renderTabs("BuiltinTag", []);
 
     // THEN
-    await expect.element(component.getByRole("link", { name: "Details" })).toBeVisible();
+    await expect.element(component.getByRole("link", { name: "Overview" })).toBeVisible();
     expect(component.getByRole("link", { name: /^Commits/ }).query()).toBeNull();
     expect(getRepositoryCommitsFromApi).not.toHaveBeenCalled();
   });

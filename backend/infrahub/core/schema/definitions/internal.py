@@ -17,6 +17,7 @@ from infrahub.core.constants import (
     DEFAULT_NAME_MAX_LENGTH,
     DEFAULT_NAME_MIN_LENGTH,
     DEFAULT_REL_IDENTIFIER_LENGTH,
+    DETAILS_SECTION_NAME,
     NAME_REGEX,
     NAME_REGEX_OR_EMPTY,
     NAMESPACE_REGEX,
@@ -45,6 +46,7 @@ from infrahub.core.schema.computed_attribute import ComputedAttribute
 from infrahub.core.schema.dropdown import DropdownChoice
 from infrahub.core.schema.migrate_entry import ElementMigrateEntry, KindMigrateEntry
 from infrahub.core.schema.relationship_schema import RelationshipSchema
+from infrahub.core.schema.section import SectionSchema
 from infrahub.types import ATTRIBUTE_KIND_LABELS
 
 
@@ -196,6 +198,7 @@ class SchemaAttribute(BaseModel):
             AttributeSchema: "list[AttributeSchema__VARIANT__]",
             RelationshipSchema: "list[RelationshipSchema__VARIANT__]",
             DropdownChoice: "list[DropdownChoice__VARIANT__]",
+            SectionSchema: "list[SectionSchema__VARIANT__]",
             KindMigrateEntry: "list[KindMigrateEntry__VARIANT__]",
             ElementMigrateEntry: "list[ElementMigrateEntry__VARIANT__]",
             ComputedAttribute: "ComputedAttribute__VARIANT__",
@@ -488,6 +491,19 @@ base_node_schema = SchemaNode(
             ),
             optional=True,
             ordered=True,
+            extra={"update": UpdateSupport.ALLOWED, "visibility": Visibility.WRITE},
+        ),
+        SchemaAttribute(
+            name="sections",
+            kind="List",
+            internal_kind=SectionSchema,
+            description=(
+                "Named sections that group the attributes and relationships of this node in the UI; "
+                "a field joins one through 'section'."
+            ),
+            optional=True,
+            ordered=True,
+            default_factory="list",
             extra={"update": UpdateSupport.ALLOWED, "visibility": Visibility.WRITE},
         ),
         SchemaAttribute(
@@ -876,6 +892,16 @@ attribute_schema = SchemaNode(
             extra={"update": UpdateSupport.ALLOWED, "visibility": Visibility.WRITE},
         ),
         SchemaAttribute(
+            name="section",
+            kind="Text",
+            description=(
+                "Section that shows this attribute: a name from the node's 'sections', or 'details', the default."
+            ),
+            optional=True,
+            default_value=DETAILS_SECTION_NAME,
+            extra={"update": UpdateSupport.ALLOWED, "visibility": Visibility.WRITE},
+        ),
+        SchemaAttribute(
             name="migrate",
             kind="List",
             internal_kind=ElementMigrateEntry,
@@ -1148,6 +1174,16 @@ relationship_schema = SchemaNode(
             enum_class="SchemaAttributeDisplay",
             default_value=SchemaAttributeDisplay.DEFAULT,
             optional=True,
+            extra={"update": UpdateSupport.ALLOWED, "visibility": Visibility.WRITE},
+        ),
+        SchemaAttribute(
+            name="section",
+            kind="Text",
+            description=(
+                "Section that shows this relationship: a name from the node's 'sections', or 'details', the default."
+            ),
+            optional=True,
+            default_value=DETAILS_SECTION_NAME,
             extra={"update": UpdateSupport.ALLOWED, "visibility": Visibility.WRITE},
         ),
         SchemaAttribute(

@@ -23,6 +23,7 @@ from .generic_schema import GenericSchema
 from .node_schema import NodeSchema
 from .profile_schema import ProfileSchema
 from .relationship_schema import RelationshipSchema
+from .section import SectionSchema
 from .template_schema import TemplateSchema
 
 NonGenericSchemaTypes = NodeSchema | ProfileSchema | TemplateSchema
@@ -239,6 +240,7 @@ __all__ = [
     "SchemaAttributePath",
     "SchemaAttributePathValue",
     "SchemaRoot",
+    "SectionSchema",
     "TemplateSchema",
     "core_models",
     "internal_schema",

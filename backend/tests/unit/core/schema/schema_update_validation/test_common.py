@@ -1,7 +1,7 @@
 from typing import Any
 
 from infrahub.core.constants import UpdateValidationErrorType
-from infrahub.core.schema import SchemaRoot
+from infrahub.core.schema import SchemaRoot, SectionSchema
 from infrahub.core.schema.attribute_parameters import (
     TextAttributeParameters,
 )
@@ -81,3 +81,47 @@ async def test_schema_diff_constraint_scoped_to_changed_attribute() -> None:
     assert "node.uniqueness_constraints.update" not in constraint_names
     # every emitted constraint is scoped to the single changed element
     assert all(c.path.schema_kind == "TestWidget" and c.path.field_name == "name" for c in result.constraints)
+
+
+SECTIONED_WIDGET_SCHEMA: dict[str, Any] = {
+    "version": "1.0",
+    "nodes": [
+        {
+            "name": "Widget",
+            "namespace": "Test",
+            "sections": [
+                {"name": "lacp", "label": "LACP", "order_weight": 100},
+                {"name": "layer2", "label": "Layer 2", "order_weight": 200},
+            ],
+            "attributes": [
+                {"name": "name", "kind": "Text", "unique": True},
+                {"name": "lacp_rate", "kind": "Text", "optional": True, "section": "lacp"},
+            ],
+        },
+    ],
+}
+
+
+def _build_sectioned_schema() -> SchemaBranch:
+    schema = SchemaBranch(cache={}, name="test")
+    schema.load_schema(schema=SchemaRoot(**SECTIONED_WIDGET_SCHEMA))
+    schema.process()
+    return schema
+
+
+async def test_changing_sections_and_moving_an_attribute_emits_no_migration_and_no_constraint() -> None:
+    schema = _build_sectioned_schema()
+
+    candidate = schema.duplicate()
+    widget = candidate.get_node(name="TestWidget", duplicate=True)
+    widget.sections[0].label = "Link aggregation"
+    widget.sections.append(SectionSchema(name="layer3", label="Layer 3", order_weight=300))
+    widget.get_attribute(name="lacp_rate").section = "layer2"
+    candidate.set(name="TestWidget", schema=widget)
+
+    diff = schema.diff(other=candidate)
+    result = schema.validate_update(other=candidate, diff=diff)
+
+    assert result.errors == []
+    assert result.migrations == []
+    assert result.constraints == []

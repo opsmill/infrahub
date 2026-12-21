@@ -402,12 +402,14 @@ The object views tier a node's attributes and relationships by the schema `displ
 (`default` | `extra`), a frontend-only concern the backend never acts on. Classification is pure
 `domain/rules`; the tiering is `ui/`:
 
-- `entities/nodes/object/domain/rules/` — `has-extra-fields.ts` reports whether any field is
-  `extra`; `get-attributes-visible-in-list-view.ts` and `get-relationships-visible-in-list-view.ts`
-  drop `extra` fields from list view.
-- `entities/nodes/object/ui/object-details/object-data-display/` — `object-data-display.tsx` hides
-  `extra` fields in the detail view until a `showExtra` toggle reveals them, and
-  `object-attribute-row.tsx` / `object-relationship-row.tsx` mark them with an `ExtraFieldIndicator`.
+- `entities/nodes/object/domain/rules/` — `get-data-display-fields.ts` returns the fields that a
+  detail view card shows as rows, and `has-extra-fields.ts` reports whether any of the fields it is
+  given is `extra`; `get-attributes-visible-in-list-view.ts` and
+  `get-relationships-visible-in-list-view.ts` drop `extra` fields from list view.
+- `entities/nodes/object/ui/object-details/` — each `object-details-card.tsx` shows its Extra toggle
+  only when one of its own fields is `extra`; `object-data-display/object-data-display.tsx` hides
+  `extra` fields until that toggle reveals them, and `object-attribute-row.tsx` /
+  `object-relationship-row.tsx` mark them with an `ExtraFieldIndicator`.
 
 `display` is read off the loaded schema like any other schema fact (see
 [Backend is authoritative](#backend-is-authoritative)); there is no client-side list of which fields

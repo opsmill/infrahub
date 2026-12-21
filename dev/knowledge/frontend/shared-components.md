@@ -80,6 +80,8 @@ All `.field.tsx` files in `shared/components/form/fields/` wrap a primitive in t
 
 For the Cancel and submit buttons of a form that can scroll, use `FormActions` from the same file: see [Building forms](forms.md#keep-the-buttons-in-view-with-formactions).
 
+`DynamicForm` (`shared/components/form/dynamic-form.tsx`) takes an optional `sections` prop, the schema's `sections` as the schema API returns them, Details included. With it, the form groups its fields with `groupFieldsBySection` and renders one `FormSectionPanel` per section that holds a field, in the order of the detail page; when every field is in Details it renders the flat field list. `leadingContentBySection` puts content at the top of a section panel, such as the object type selector in the Profile panel. `NodeForm` passes `schema.sections`; omit the prop for a form that is not built from a node schema.
+
 ### Tab bars
 
 | Need | Use | Location |
@@ -140,6 +142,8 @@ without hover, the button stays visible.
 | Pill that does not link, to keep it out of the Tab order (a clipped table cell) | `Pill` | `shared/components/ui/link-pill.tsx` |
 | Count in a rounded badge | `CountBadge` — `variant="raised"` (default) inside a control, such as the filter, sort or columns trigger; `variant="pill"`, smaller and flat, next to a card title or section heading. `hasMore` appends `+`. Place it next to text that names what is counted, because the badge shows only the number | `shared/components/display/count-badge.tsx` |
 | Alert | `Alert` | `shared/components/ui/alert.tsx` |
+| Titled form panel for one field section (label, optional description, always expanded) | `FormSectionPanel` | `shared/components/form/form-section-panel.tsx` |
+| Card or panel title (`h2`) with an optional description under it | `TitleWithDescription` — takes the ids that the card passes to `aria-labelledby` and `aria-describedby`; the `label` can hold a button, such as a collapse trigger, and the description stays outside it | `shared/components/display/title-with-description.tsx` |
 | Pagination (one list per page) | `Pagination` — bound to the page-global `pagination` query-string parameter (`usePagination`), so only one list per page can use it | `shared/components/ui/pagination.tsx` |
 | Paginated table footer, one per table | `TablePagination` — controlled (`page`, `onPageChange`); give each pager an `aria-label`. Pair with `useTablePagination({ urlKey })` (`shared/hooks/use-table-pagination.ts`, page in `${urlKey}_page`, one key per table) and `shared/utils/table-pagination.ts` (`PAGE_SIZE`, `getOffset`) | `shared/components/table/table-pagination.tsx` |
 | Card with a server-paged table | `PagedTableCard` — region labelled by its title, count badge, fixed-height body, `TablePagination`, and the loading, denied (`UnauthorizedScreen`), failed (`LoadFailedScreen` with "Go to first page" or "Try again"), empty (`NoDataFound`) and page-past-the-end states. Pair with `keepPreviousDataWithin(listKey, hasRows)` (`shared/api/keep-previous-data-within.ts`) as the query's `placeholderData` | `shared/components/table/paged-table-card.tsx` |
