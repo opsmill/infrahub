@@ -138,7 +138,8 @@ class TestProfiles:
 
         # Edit the profile
         await admin_page.get_by_test_id("edit-button").click()
-        await admin_page.get_by_label("Description").fill("A profile for E2E test edited")
+        sheet = admin_page.get_by_label("sheet")
+        await sheet.get_by_label("Description", exact=True).fill("A profile for E2E test edited")
         await admin_page.get_by_role("button", name="Save").click()
         await expect(admin_page.get_by_text("DescriptionA profile for E2E test edited")).to_be_visible()
 

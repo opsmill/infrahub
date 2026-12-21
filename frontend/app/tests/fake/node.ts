@@ -1,5 +1,5 @@
 import type { MetadataNodeResponse } from "../../src/entities/nodes/object/api/get-node-metadata-from-api";
-import type { FieldPermissions } from "../../src/entities/nodes/object/domain/model/node";
+import type { FieldPermissions, NodeCore } from "../../src/entities/nodes/object/domain/model/node";
 import type { DataLineage } from "../../src/entities/nodes/object/domain/model/node-metadata";
 import type { RelationshipNode } from "../../src/entities/nodes/relationships/domain/model/relationships";
 import type {
@@ -85,3 +85,23 @@ export const generateDeletedMetadataNode = (
   is_deleted: true,
   ...overrides,
 });
+
+export const generateNodeCore = (overrides?: Partial<NodeCore>): NodeCore => ({
+  id: "group-netops",
+  display_label: "NetOps",
+  __typename: "CoreAccountGroup",
+  ...overrides,
+});
+
+export const generateOwnersLineage = (
+  owners: NodeCore[],
+  overrides?: Partial<DataLineage>
+): DataLineage =>
+  generateDataLineage({
+    ownership: {
+      status: "has-owners",
+      origin: { from: "self" },
+      owners: { nodes: owners, deletedIds: [] },
+    },
+    ...overrides,
+  });

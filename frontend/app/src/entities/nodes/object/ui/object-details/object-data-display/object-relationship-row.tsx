@@ -1,3 +1,4 @@
+import type React from "react";
 import * as R from "remeda";
 
 import { Col } from "@/shared/components/container";
@@ -24,12 +25,14 @@ interface ObjectRelationshipRowProps {
   objectData: NodeObjectWithMetadata;
   relationshipSchema: RelationshipSchema;
   relationshipData: NodeRelationshipWithMetadata;
+  details?: React.ReactNode;
 }
 
 export function ObjectRelationshipRow({
   objectData,
   relationshipSchema,
   relationshipData,
+  details,
 }: ObjectRelationshipRowProps) {
   if (isNodeRelationshipOne(relationshipData)) {
     return (
@@ -37,6 +40,7 @@ export function ObjectRelationshipRow({
         objectData={objectData}
         relationshipSchema={relationshipSchema}
         relationshipData={relationshipData}
+        details={details}
       />
     );
   }
@@ -46,6 +50,7 @@ export function ObjectRelationshipRow({
       objectData={objectData}
       relationshipSchema={relationshipSchema}
       relationshipData={relationshipData}
+      details={details}
     />
   );
 }
@@ -54,12 +59,14 @@ interface RelationshipOneRowProps {
   objectData: NodeObjectWithMetadata;
   relationshipSchema: RelationshipSchema;
   relationshipData: NodeRelationshipOneWithMetadata;
+  details?: React.ReactNode;
 }
 
 function RelationshipOneRow({
   objectData,
   relationshipSchema,
   relationshipData,
+  details,
 }: RelationshipOneRowProps) {
   const relatedNode = relationshipData.node;
   const relationshipProperties = relationshipData.properties;
@@ -69,6 +76,7 @@ function RelationshipOneRow({
       className={HOVER_REVEAL_AREA}
       fieldSchema={relationshipSchema}
       objectKind={objectData.__typename}
+      details={details}
       value={
         <>
           {relatedNode ? (
@@ -100,12 +108,14 @@ interface RelationshipManyRowProps {
   objectData: NodeObjectWithMetadata;
   relationshipSchema: RelationshipSchema;
   relationshipData: NodeRelationshipManyWithMetadata;
+  details?: React.ReactNode;
 }
 
 function RelationshipManyRow({
   objectData,
   relationshipSchema,
   relationshipData,
+  details,
 }: RelationshipManyRowProps) {
   const relatedNodes = relationshipData.edges.map((edge) => edge.node).filter(R.isNonNullish);
 
@@ -114,6 +124,7 @@ function RelationshipManyRow({
       className={HOVER_REVEAL_AREA}
       fieldSchema={relationshipSchema}
       objectKind={objectData.__typename}
+      details={details}
       value={
         <>
           <RelatedNodeLinks nodes={relatedNodes} />

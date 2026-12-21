@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
+import { getTargetLineage } from "@/entities/nodes/object/domain/use-cases/get-target-lineage";
 import { ObjectDetails } from "@/entities/nodes/object/ui/object-details/object-details";
 import { getRepositoryBranchStatus } from "@/entities/repository/domain/use-cases/get-repository-branch-status";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
@@ -8,8 +9,14 @@ import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { render } from "../../../../../../tests/components/render";
 import { generateNodeAttributeWithMetadata } from "../../../../../../tests/fake/node";
 import { generatePermission } from "../../../../../../tests/fake/permission";
-import { generateAttributeSchema, generateNodeSchema } from "../../../../../../tests/fake/schema";
+import {
+  generateAttributeSchema,
+  generateNodeSchema,
+  generateProfileSchema,
+  generateTemplateSchema,
+} from "../../../../../../tests/fake/schema";
 
+vi.mock("@/entities/nodes/object/domain/use-cases/get-target-lineage");
 vi.mock("@/entities/repository/domain/use-cases/get-repository-branch-status");
 vi.mock("@/entities/repository/ui/repository-push-to-remote-card", () => ({
   RepositoryPushToRemoteCard: () => <p>Push to remote</p>,
@@ -63,6 +70,78 @@ const objectData: NodeObjectWithMetadata = {
 
 beforeEach(() => {
   branchStatusMock.mockResolvedValue({ rows: [], count: 0 });
+  vi.mocked(getTargetLineage).mockReset();
+  vi.mocked(getTargetLineage).mockResolvedValue({
+    object: { ownership: { status: "not-set" }, sources: { nodes: [], deletedIds: [] } },
+    fields: {},
+  });
+});
+
+describe("ObjectDetails target lineage gate", () => {
+  it("shows what a profile gives to its target objects", async () => {
+    // GIVEN
+    const profileSchema = generateProfileSchema({ kind: "ProfileBuiltinTag", attributes });
+
+    // WHEN
+    const component = await render(
+      <ObjectDetails
+        objectSchema={profileSchema}
+        objectData={{ ...objectData, __typename: "ProfileBuiltinTag" }}
+        permission={permission}
+      />
+    );
+
+    // THEN
+    await expect
+      .element(
+        component.getByRole("button", {
+          name: "Target object Owner inherited Source 0",
+          exact: true,
+        })
+      )
+      .toBeVisible();
+  });
+
+  it("shows what an object template gives to its target objects", async () => {
+    // GIVEN
+    const templateSchema = generateTemplateSchema({ kind: "TemplateBuiltinTag", attributes });
+
+    // WHEN
+    const component = await render(
+      <ObjectDetails
+        objectSchema={templateSchema}
+        objectData={{ ...objectData, __typename: "TemplateBuiltinTag" }}
+        permission={permission}
+      />
+    );
+
+    // THEN
+    await expect
+      .element(
+        component.getByRole("button", {
+          name: "Target object Owner inherited Source 0",
+          exact: true,
+        })
+      )
+      .toBeVisible();
+  });
+
+  it("does not request target lineage for a node of another kind", async () => {
+    // GIVEN
+    const nodeSchema = tagSchema;
+
+    // WHEN
+    const component = await render(
+      <ObjectDetails objectSchema={nodeSchema} objectData={objectData} permission={permission} />
+    );
+
+    // THEN
+    await expect.element(component.getByText("Commit", { exact: true })).toBeVisible();
+    expect(getTargetLineage).not.toHaveBeenCalled();
+    await expect
+      .element(component.getByRole("button", { name: /^Target object/ }))
+      .not.toBeInTheDocument();
+  });
 });
 
 describe("ObjectDetails repository kind gate", () => {
