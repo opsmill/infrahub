@@ -95,7 +95,7 @@ class ObjectFileFormTestCase:
     name: str
     node: str
     expected: dict[HolderKey, tuple[str, ...] | None]
-    """The lists that the graph stores after both loads, with the names of the owners and the sources."""
+    """The lists that the graph stores once the fixture has loaded its files, with the names of the owners and the sources."""
 
 
 OBJECT_FILE_FORM_TEST_CASES = [
@@ -162,7 +162,7 @@ class TestObjectFileOwners(TestInfrahubApp):
     async def dataset(
         self, db: InfrahubDatabase, default_branch: Branch, initialize_registry: None, client: InfrahubClient
     ) -> OwnersDataset:
-        """Load the forms of the object file contract, then load the same nodes again with the forms that change them."""
+        """Load the forms of the object file contract on routers, load some routers again, then load a profile and a template."""
         await load_schema(db=db, schema=ROUTER_SCHEMA, update_db=True)
         ids = await create_groups(db=db, names=GROUPS)
         ids[ACCOUNT] = (await add_node(db=db, kind=InfrahubKind.ACCOUNT, name=ACCOUNT, password="a-password")).id
