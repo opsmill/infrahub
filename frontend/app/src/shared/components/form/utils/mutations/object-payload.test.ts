@@ -1851,7 +1851,7 @@ describe("getUpdateObjectPayload - bulk relationship fields", () => {
     });
   });
 
-  it("asks to remove every peer when the user sets the relationship to empty", () => {
+  it("removes every peer through the object's own update when the user sets the relationship to empty", () => {
     // GIVEN
     const submittedValues: Record<string, FormRelationshipValue> = {
       [REMOVE_TAGS]: { source: { type: "user" }, value: null },
@@ -1865,7 +1865,7 @@ describe("getUpdateObjectPayload - bulk relationship fields", () => {
     });
 
     // THEN
-    expect(mutationData).toStrictEqual({ [REMOVE_TAGS]: null });
+    expect(mutationData).toStrictEqual({ tags: { peers: [] } });
   });
 });
 
