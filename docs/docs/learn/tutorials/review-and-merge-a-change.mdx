@@ -57,7 +57,7 @@ If you are still making changes and do not want a reviewer to make a decision ye
 
 Open the **CI Pipeline** tab and look for **Data Integrity** under **System checks**. Denver DC1 and Paris DC1 exist only on `add-locations`, so you should see no conflicts with `main`. If you connected a Git repository, review its checks here too.
 
-The pipeline also checks whether the sites meet constraints such as uniqueness. To review those checks, run the [pre-merge query](../../proposed-changes/overview.mdx#pre-merge-schema-checks) on `add-locations`. Wait until `status` is no longer `RUNNING`. If it reads `FAILED`, check `error` and run the checks again. With only the two new sites and no schema changes on either branch, expect `DONE` with no refusals, no schema steps, and no failed entries in `data_validations`.
+The pipeline also checks whether the sites meet constraints such as uniqueness. To review those checks, run the [pre-merge query](../../proposed-changes/overview.mdx#pre-merge-schema-checks) on `add-locations`. Wait until `status` is `DONE` or `FAILED`. If it reads `FAILED`, check `error` and run the checks again. With only the two new sites and no schema changes on either branch, expect `DONE` with no refusals, no schema steps, and no failed entries in `data_validations`.
 
 If a validation fails, use `failing_nodes` to identify the affected objects. Note the result's `id`, correct the data, then select **Run all** at the top of the **CI Pipeline** tab. Wait for a different result ID before reviewing the new result.
 

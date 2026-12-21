@@ -37,7 +37,7 @@ calculation on top of the same writers (spec FR-005).
 **Decision**: staging stores a `SchemaChange` with the status `staged`, no version, and its
 operations, through a new query in `core/schema_change/repository.py`. It creates no application
 and no step. In the same statement, it deletes the branch's earlier staged schema change with its
-operations and its impact, and creates the new impact with the status `running` (R5). Staging
+operations and its impact, and creates the new impact with the status `waiting` (R5). Staging
 again therefore gives the staged change a new ID, which the staged schema view needs (spec FR-018).
 
 **Reason**: the schema change record already holds operations, a summary, a source and an author,
@@ -92,7 +92,7 @@ same body as a load (`SchemaLoadAPI`) and the `branch` query parameter. In order
    a load: `if not result.diff.all`. When the diff is not empty and the candidate has no operation,
    the request is refused with `SchemaChangeWithoutOperationError` (422), whose message says that
    this is an error in Infrahub to report, and nothing is staged (owner, branch 2 review 2.2).
-7. Otherwise one statement stores the staged change and a `running` impact (R2), still under the
+7. Otherwise one statement stores the staged change and a `waiting` impact (R2), still under the
    lock.
 8. After the lock is released, the endpoint sends `SchemaChangeStagedEvent` (R20), then submits the
    calculation workflow (R5) and returns the schema change ID, the task ID, the diff and the
@@ -101,15 +101,15 @@ same body as a load (`SchemaLoadAPI`) and the `branch` query parameter. In order
    the impact to `failed` with `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR`, by the match of
    R5 step 6, and the endpoint answers `202` with the schema change ID and `task_id` null, because
    the impact reports the failure (owner, branch 2 review 2.3). When the write of the failure also
-   raises, the impact stays `running` and would report neither a task nor an error, so the endpoint
+   raises, the impact stays `waiting` and would report neither a task nor an error, so the endpoint
    raises `StagedImpactNotSubmittedError`; the schema change stays staged. Steps 5 to 8 run in
    `core/schema_change/staging/stager.py::SchemaChangeStager`, which the route resolves with
    `Depends()` (owner, branch 2 review 2.1).
    `core/schema_change/staging/calculation_submitter.py::StagedImpactCalculationSubmitter.submit`
    does the submission and the write of the failure for the endpoint and for the recalculation. It
    returns the task, or logs the error of the submission and raises `StagedImpactNotSubmittedError`
-   from it, with what became of the impact: `failed`, no longer `running` because another request
-   replaced or discarded it, or still `running` because the write of the failure raised too.
+   from it, with what became of the impact: `failed`, no longer `waiting` because another request
+   replaced or discarded it, or still `waiting` because the write of the failure raised too.
    The recalculation mutation replaces the impact and submits through
    `StagedImpactCalculationSubmitter.recalculate`, and lets that error propagate. A cancelled
    request does not stop the submission (`cancellation.py::finish_despite_cancellation`), so the
@@ -149,8 +149,8 @@ impact reads none of them.
 
 **Link from the impact to its staged change**: a new edge type
 `SCHEMA_IMPACT_HAS_SCHEMA_CHANGE`, from the impact to the schema change. The spec allows it "if the
-link from a step to its schema change is not enough". It is not enough: a `running` impact has no
-step yet, and the field `impact` of a schema change must find a running impact too.
+link from a step to its schema change is not enough". It is not enough: a `waiting` or `running` impact has no
+step yet, and the field `impact` of a schema change must find such an impact too.
 
 **Alternative rejected**: the property `schema_change_id` on the impact. Records link to each other
 with edges elsewhere (a step to its schema change), and `DETACH DELETE` of either record then
@@ -173,7 +173,7 @@ factory and returns nothing.
 2. Reads the staged schema change of the branch. When the branch holds none, it stops: the change
    was discarded or applied (spec FR-010). Otherwise it stores the ID of its own task run on the
    impact as `task_id`, by the match of step 6 (`StagedImpactStore.set_impact_task_id`); when that
-   match writes nothing, because the impact is not stored, is no longer running or is no longer
+   match writes nothing, because the impact is not stored, is neither waiting nor running or is no longer
    linked to its staged schema change, it stops. It does not read the impact by its ID. The caller
    passes the task ID to `calculate`: the flow passes the ID of its flow run, and an apply that
    calculates inline passes the apply's task ID.
@@ -230,18 +230,21 @@ work, so a calculation that still runs for a deleted impact matches nothing at s
 nothing. The lock is not what makes FR-010 hold; the delete is.
 
 **Recalculation**: the mutation `SchemaChangeStagedImpactCalculate` (spec FR-010) replaces the
-impact with a new `running` one in one statement, then submits the same workflow, and returns the
+impact with a new `waiting` one in one statement, then submits the same workflow, and returns the
 task ID. A submission that raises sets the impact to `failed`, as staging does (R3, step 8).
 
-**An impact left `running`** (owner, 2026-12-12): when the worker of a calculation stops, the impact
+**An impact left `waiting` or `running`** (owner, 2026-12-12 and 2026-12-21): an impact is `waiting`
+from its request until a worker starts its calculation, and the first stage that the worker writes
+sets it to `running`. When the worker of a calculation stops, the impact
 stays `running`. A recalculation replaces it, because a recalculation is refused only for an apply
 that runs or stopped. The calculation renews its lock while it runs, so the time to live
 `SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS` only releases the lock of a worker that stopped
 (owner, branch 2 review 1.1). The description of `status` says that an impact `running` for longer
 than that time can still be running, and that an impact whose calculation stopped before it could
-store its result (its worker stopped, it was cancelled, or the impact could not be set to `failed`)
-is also left `running`; a staging whose impact cannot be set to `failed` answers `500`. Writing the
-`running` impact inside the workflow instead was rejected: it would not cover a worker that stops,
+store its result (its worker stopped, or it was cancelled)
+is also left `running`, and that an impact whose calculation could not be submitted and that could
+not be set to `failed` is left `waiting`; a staging whose impact cannot be set to `failed` answers `500`. Writing the
+first impact inside the workflow instead was rejected: it would not cover a worker that stops,
 a queued calculation would look like none, and a queued workflow of a replaced change would need a
 check of its own before it creates an impact. It is refused when the branch has no staged change, while an apply of it runs, and when
 an apply of it stopped (R19).
@@ -473,7 +476,7 @@ schema lock and waited for the calculation lock would never end:
    (`SCHEMA_CHANGE_HAS_STEP`). The schema change stays `staged`; this application marks the apply
    in progress (R2). The application and step are those of a load, so the history query
    lists them under the schema change's `steps`.
-4. It replaces the impact with a new `running` one and calls `StagedImpactCalculator.calculate`
+4. It replaces the impact with a new `waiting` one and calls `StagedImpactCalculator.calculate`
    for it inline, which enters the calculation lock that the apply holds. A calculation
    flow still queued for the earlier impact then finds it deleted and stores nothing, and a new
    recalculation request is refused while the apply runs (R5).
@@ -525,7 +528,7 @@ repository.
 
 - `out_of_date` (spec FR-007) is calculated when it is read: true when the branch's current
   `schema_hash.main` or `branched_from` differs from the value stored on the impact. It is null
-  for a `running` or `failed` impact. A schema load, a dropdown or enum mutation, a Git repository
+  for a `waiting`, `running` or `failed` impact. A schema load, a dropdown or enum mutation, a Git repository
   sync, a merge into the branch, a rebase and the forced rebase of an upgrade all change one of
   them. A data change does not.
 - `data_changed` (spec FR-008, owner decision of 2026-12-14) is a boolean calculated when it is
@@ -542,7 +545,7 @@ repository.
   (`core/query/attribute.py::AttributeClearNodePropertyQuery`,
   `core/query/relationship.py::RelationshipUpdatePropertyQuery`). The component test
   `test_edges_of_a_change.py` runs the checker after each kind of change, on a branch and on the
-  default branch. It is null for a `running` or `failed` impact. On a user branch, changes on the
+  default branch. It is null for a `waiting`, `running` or `failed` impact. On a user branch, changes on the
   default branch are not read (spec FR-008). A kind that the schema of the branch does not hold is
   left out.
 - **The shape of the query** (owner decision of 2026-12-14, after review): the query starts from

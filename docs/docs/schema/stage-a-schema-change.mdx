@@ -177,11 +177,12 @@ Read `impact.status` to know whether the numbers are ready:
 
 | Status | Meaning | What to do |
 | --- | --- | --- |
+| `WAITING` | No worker has started the calculation yet | Query again |
 | `RUNNING` | The task `task_id` is calculating the impact | Query again |
 | `DONE` | The calculation finished | Read the rest of the impact |
 | `FAILED` | The calculation stopped on an error, or Infrahub could not start it | Read `error`, then [recalculate](#recalculate-the-impact). For most errors, `error` names the stage of the calculation that failed, and the log of the task `task_id` holds the details. Two errors name no stage: the reason Infrahub gives when it refuses to plan the staged schema change, and `The calculation could not be started.` With the second one, `task_id` is `null` |
 
-A calculation can run for longer than 30 minutes. An impact also stays `RUNNING` when its calculation stopped before it could store its result: its worker stopped, its task was cancelled, or Infrahub could not set the impact to `FAILED`, as when a staging request answered with an error instead of HTTP 202. Such an impact stays `RUNNING` until you [recalculate it](#recalculate-the-impact). When the worker stopped, the new calculation starts at most 30 minutes later.
+A calculation can run for longer than 30 minutes. An impact also stays `RUNNING` when its calculation stopped before it could store its result: its worker stopped, or its task was cancelled. An impact stays `WAITING` when no worker starts its calculation, for example when Infrahub could not submit the calculation and could not set the impact to `FAILED`, as when a staging request answered with an error instead of HTTP 202. Such an impact keeps its status until you [recalculate it](#recalculate-the-impact). When the worker stopped, the new calculation starts at most 30 minutes later.
 
 ### Read the migrations and the validations
 
@@ -259,7 +260,7 @@ To make a failed validation pass, change the failing objects on the branch, then
 
 ## Check that the impact is still current
 
-Infrahub calculates the impact once, and the branch can change afterwards. Once the impact is `DONE`, read `out_of_date` and `data_changed` in the query of [View the impact](#view-the-impact): both are `null` while the impact is `RUNNING` or `FAILED`.
+Infrahub calculates the impact once, and the branch can change afterwards. Once the impact is `DONE`, read `out_of_date` and `data_changed` in the query of [View the impact](#view-the-impact): both are `null` while the impact is `WAITING`, `RUNNING` or `FAILED`.
 
 When `out_of_date` is `true`, or `data_changed` is `true` or `null`, [recalculate the impact](#recalculate-the-impact) before you use its numbers. [When an impact is no longer current](./staged-schema-changes.mdx#when-an-impact-is-no-longer-current) explains which changes to the branch set each field.
 
@@ -334,7 +335,7 @@ mutation {
 }
 ```
 
-Infrahub deletes the stored impact, creates one with the status `RUNNING`, and returns the task that calculates it. The staged schema change and its operations stay as they are. [Wait for the calculation](#wait-for-the-calculation) as after staging.
+Infrahub deletes the stored impact, creates one with the status `WAITING`, and returns the task that calculates it. The staged schema change and its operations stay as they are. [Wait for the calculation](#wait-for-the-calculation) as after staging.
 
 Infrahub refuses the mutation on the branches that refuse a staging request: a merged branch, a branch that needs a rebase, and the branch being merged and the default branch while a merge is in progress or while a failed merge waits for its recovery. It also refuses it while an apply of the staged schema change runs or after it stopped.
 

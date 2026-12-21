@@ -105,8 +105,8 @@ Run Docker-backed suites one at a time when they share a database.
 1. Stage a second file. Expected: one staged change with a new ID, and its own impact.
 2. Stage a file equal to the branch's current schema. Expected: `schema_change_id: null`, and the
    staged change of step 1 and its impact unchanged.
-3. Run `SchemaChangeStagedImpactCalculate`. Expected: a task ID, and a new impact `RUNNING`, then
-   `DONE`. The `task_id` of the impact stays `null` until the worker starts the calculation.
+3. Run `SchemaChangeStagedImpactCalculate`. Expected: a task ID, and a new impact `WAITING`, then
+   `RUNNING`, then `DONE`. The `task_id` of the impact stays `null` until the worker starts the calculation.
 4. Stage again while that calculation runs. Expected: only the new change's impact is stored.
 5. `main` holds no device, because section 1 created them on `add-serial`: create 30 `DcimDevice`
    nodes on `main` and set a serial on each. Expected: `data_changed` stays false. Then set a serial

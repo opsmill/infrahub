@@ -273,7 +273,7 @@ correctness and for adherence to the testing, component design and Cypher guidel
 | --- | --- | --- |
 | A query-choice method in six migrations that override `execute` | The count must take the same early returns and parameters as the write | Separate count logic in the counter would drift from the write, and SC-002 requires equal numbers |
 | The impact builder takes planned steps, not a candidate | Spec FR-005 requires it, so project N reuses it | Calling `from_operations` directly would give N a second builder to write |
-| A `running` impact stored at staging | The spec lists `running` as a status a client reads (FR-004) | Storing the impact only at the end leaves a client unable to tell a running calculation from none |
+| A `waiting` impact stored at staging | The spec lists `waiting` and `running` as statuses a client reads (FR-004) | Storing the impact only at the end leaves a client unable to tell a requested calculation from none |
 | A per-worker cache of staged schemas | SC-003 requires a repeated read to cost the same as a normal read | Building the schema on every request processes the whole schema each time |
 | No end-to-end test (Principle IV) | The feature has no user interface; the spec puts front-end work out of scope | `tests/e2e/` holds browser tests, which have nothing to drive here; the functional tests cover the API scenarios |
 | No Integration Docker test (Principle IV), owner, 2026-12-12 | CI runs `backend/tests/integration_docker/` on every backend pull request and the tests take long | The stopped apply is tested by hand on a local stack (quickstart, section 8); a component test covers the recovery's writes (research R15, R19) |

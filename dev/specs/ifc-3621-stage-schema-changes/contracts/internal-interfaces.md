@@ -190,7 +190,7 @@ problems, a schema error and a schema.
 
 - `task_id` is the ID of the task that runs the calculation: the flow passes the ID of its flow run,
   and an apply passes its own. `StagedImpactStore.set_impact_task_id(*, impact_id, task_id) -> bool`
-  stores it on a `running` impact that is still linked to its staged schema change; when it returns
+  stores it on a `waiting` or `running` impact that is still linked to its staged schema change; when it returns
   false, the calculation stops and stores nothing.
 - The three collaborators that the calculator reads through are protocols of
   `core/schema_change/protocols.py`, so that a test can replace each one:
@@ -392,7 +392,7 @@ stored, it clears the staged schema of the branch from the cache of its process,
 from a cancellation of the caller, so a stored change always has its event and its submission.
 `SchemaStageResult` holds `schema_change_id`, `task_id`, `diff` and `warnings`; `task_id` is `None`
 when the submitter set the impact to `failed`, and `stage` raises `StagedImpactNotSubmittedError`
-when the impact is left `running` (spec FR-010).
+when the impact is left `waiting` (spec FR-010).
 
 ### `StagedApplyStateReader` (`apply_state.py`)
 
@@ -666,7 +666,7 @@ New methods, each one statement:
 
 | Method | Writes or reads |
 | --- | --- |
-| `stage_schema_change(*, branch, operations, at, user_id) -> StagedSchemaChange \| None` | deletes the branch's staged change with its operations and its impact; creates the staged change, its operations, and a `running` impact linked to it; `None`, and nothing written, when an apply of the replaced change is `running` |
+| `stage_schema_change(*, branch, operations, at, user_id) -> StagedSchemaChange \| None` | deletes the branch's staged change with its operations and its impact; creates the staged change, its operations, and a `waiting` impact linked to it; `None`, and nothing written, when an apply of the replaced change is `running` |
 | `get_staged_schema_change(*, branch) -> StagedSchemaChangeState \| None` | the staged change, its operations, and the `at` of a `running` `apply` application of it |
 | `get_staged_schema_version(*, branch, default_branch) -> StagedSchemaVersion` | the `schema_hash.main` that the branch stores, the one that the default branch stores, and the ID of its staged change, or `None` for the ID; a stored hash of `NULL_VALUE` gives `None`; raises `BranchNotFoundError` for a branch that is not stored or is being deleted |
 | `list_running_staged_applies(*, branch: str \| None) -> list[RunningStagedApply]` | the `running` `apply` applications, of one branch or of every branch (`None`), with the application's `at` (`started_at`, the start of the apply), the step's `at`, the stored `branch_schema_changed_at`, and whether a migration record of the step is `waiting` or `running` (`has_unfinished_migration`) |
@@ -680,13 +680,13 @@ New methods, each one statement:
 
 | Method | Writes or reads |
 | --- | --- |
-| `replace_staged_impact_for_recalculation(*, branch, schema_change_id, at, user_id) -> str \| None` | deletes the branch's `staged` impact with its step and records; creates a `running` one linked to the staged change; returns `None` and writes nothing when the branch does not hold that staged change, or when an apply of it is `running` |
+| `replace_staged_impact_for_recalculation(*, branch, schema_change_id, at, user_id) -> str \| None` | deletes the branch's `staged` impact with its step and records; creates a `waiting` one linked to the staged change; returns `None` and writes nothing when the branch does not hold that staged change, or when an apply of it is `running` |
 | `replace_staged_impact_for_apply(*, branch, schema_change_id, at, user_id) -> str \| None` | the same, also while an apply of the staged change is `running`, because the apply replaces the impact of the change it applies |
 | `get_impact(*, impact_id) -> SchemaChangeImpact \| None` | |
 | `get_schema_change_impacts(*, schema_change_ids) -> dict[str, SchemaChangeImpact]` | for the GraphQL loader |
-| `complete_impact(*, impact_id, built: BuiltImpact \| None, facts: ImpactCalculationFacts, invalid_operations, schema_error) -> bool` | the step, the planned migration records with `kind_counts` and their cause edges, the validation records with their cause edges, and the impact's fields; `built` is `None` when `invalid_operations` is not empty or `schema_error` is set, and then no step is stored; matches the `running` impact and its staged change, and writes nothing when either is gone or the impact is no longer `running`; raises `ValueError` when `built` is given together with a problem, when neither is given, or when `built` does not hold exactly one step |
-| `fail_impact(*, impact_id, error) -> bool` | sets a `running` impact to `failed` with the error; writes nothing when the impact or its staged change is gone, or the impact is no longer `running` |
-| `set_impact_task_id(*, impact_id, task_id) -> bool` | stores the ID of the task that calculates a `running` impact; writes nothing when the impact or its staged change is gone, or the impact is no longer `running` |
+| `complete_impact(*, impact_id, built: BuiltImpact \| None, facts: ImpactCalculationFacts, invalid_operations, schema_error) -> bool` | the step, the planned migration records with `kind_counts` and their cause edges, the validation records with their cause edges, and the impact's fields; `built` is `None` when `invalid_operations` is not empty or `schema_error` is set, and then no step is stored; matches the `waiting` or `running` impact and its staged change, and writes nothing when either is gone or the impact is neither; raises `ValueError` when `built` is given together with a problem, when neither is given, or when `built` does not hold exactly one step |
+| `fail_impact(*, impact_id, error) -> bool` | sets a `waiting` or `running` impact to `failed` with the error; writes nothing when the impact or its staged change is gone, or the impact is neither |
+| `set_impact_task_id(*, impact_id, task_id) -> bool` | stores the ID of the task that calculates a `waiting` or `running` impact; writes nothing when the impact or its staged change is gone, or the impact is neither |
 
 The cause edges of migration and validation records reuse the mapping of
 `SchemaChangeMigrationCreateQuery`: from the operation of the step's schema change at the cause's

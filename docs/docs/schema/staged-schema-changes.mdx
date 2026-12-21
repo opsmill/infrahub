@@ -10,7 +10,7 @@ To stage a schema file, view its impact, view the schema it would produce, recal
 
 ## When an impact is no longer current
 
-`calculated_at` is the time the calculation started reading the branch. Two fields of the impact compare the impact with the branch as it is at the time of the query. Both are `null` while the impact is `RUNNING` or `FAILED`.
+`calculated_at` is the time the calculation started reading the branch. Two fields of the impact compare the impact with the branch as it is at the time of the query. Both are `null` while the impact is `WAITING`, `RUNNING` or `FAILED`.
 
 `out_of_date` is `true` when the schema of the branch changed after the calculation read it, or when the branch was rebased after the calculation read it. The stored migrations and validations then describe a schema that the branch no longer has. A change to the data of the branch does not set `out_of_date`.
 
