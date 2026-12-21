@@ -16,6 +16,7 @@ import type { MetadataNodes } from "@/entities/nodes/object/domain/model/node-me
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { InheritedFrom } from "@/entities/nodes/object/ui/metadata/inherited-from";
 import { LEAVE_UNCHANGED_LABEL } from "@/entities/nodes/object/ui/metadata/metadata-choices";
+import { useMetadataDisclosure } from "@/entities/nodes/object/ui/metadata/metadata-disclosure-context";
 import type { MetadataGroup } from "@/entities/nodes/object/ui/metadata/metadata-group";
 import type {
   OwnersSummary,
@@ -29,17 +30,24 @@ const TOOLTIP_NAME_LIMIT = 4;
 const ICON_STYLE = "size-3.5 shrink-0";
 const CHANGED_ICON_COLOR = "text-accent/75";
 
-interface MetadataChipProps {
+interface MetadataTriggerProps {
   testId: string;
-  descriptionId: string;
-  groups: Array<MetadataGroup>;
-  disabledReason?: string;
+  label: string;
+  countedGroups: Array<MetadataGroup>;
+  className: string;
+  chevronClassName?: string;
+  children?: React.ReactNode;
 }
 
-export function MetadataChip({ testId, descriptionId, groups, disabledReason }: MetadataChipProps) {
-  const setGroups = groups.filter((group) => !isEmpty(group));
-  const isChipEmpty = setGroups.length === 0;
-  const shownGroups = isChipEmpty ? groups.slice(0, 1) : setGroups;
+function MetadataTrigger({
+  testId,
+  label,
+  countedGroups,
+  className,
+  chevronClassName,
+  children,
+}: MetadataTriggerProps) {
+  const { descriptionId, groups, disabledReason } = useMetadataDisclosure();
 
   return (
     <Tooltip
@@ -48,26 +56,25 @@ export function MetadataChip({ testId, descriptionId, groups, disabledReason }: 
     >
       <AriaButton
         slot="trigger"
-        aria-label={CHIP_LABEL}
+        aria-label={label}
         aria-describedby={descriptionId}
         aria-disabled={disabledReason ? true : undefined}
         data-testid={testId}
         className={classNames(
-          "group/chip relative flex h-5 shrink-0 items-center gap-1.5 rounded-md pr-1 pl-1.5 text-foreground-muted text-xs leading-5 outline-hidden transition-colors duration-150 ease-out before:absolute before:inset-x-0 before:-inset-y-2.5 aria-expanded:bg-border data-focus-visible:ring-2 data-focus-visible:ring-ring-halo motion-reduce:transition-none",
-          disabledReason
-            ? "cursor-not-allowed opacity-50"
-            : "cursor-pointer data-hovered:bg-content-strong data-hovered:text-foreground"
+          "group/trigger flex items-center gap-1.5 rounded-md text-foreground-muted text-xs outline-hidden transition-colors duration-150 ease-out aria-expanded:bg-border data-focus-visible:ring-2 data-focus-visible:ring-ring-halo motion-reduce:transition-none",
+          disabledReason ? "cursor-not-allowed opacity-50" : "cursor-pointer",
+          className
         )}
       >
-        {shownGroups.map((group) => (
+        {countedGroups.map((group) => (
           <GroupCounts key={group.id} group={group} />
         ))}
+        {children}
         <ChevronDownIcon
           aria-hidden
           className={classNames(
-            "-ml-0.5 size-3.5 shrink-0 transition duration-150 ease-out group-aria-expanded/chip:rotate-180 motion-reduce:transition-none",
-            isChipEmpty &&
-              "opacity-0 group-aria-expanded/chip:opacity-100 group-data-focus-visible/chip:opacity-100 group-data-hovered/chip:opacity-100"
+            "size-3.5 shrink-0 transition duration-150 ease-out group-aria-expanded/trigger:rotate-180 motion-reduce:transition-none",
+            chevronClassName
           )}
         />
       </AriaButton>
@@ -92,6 +99,51 @@ export function MetadataDescription({
     <span id={id} className="sr-only">
       {[describe({ label, groups }), disabledReason].filter(Boolean).join(". ")}
     </span>
+  );
+}
+
+interface MetadataTriggerTestIdProps {
+  testId: string;
+}
+
+export function MetadataChip({ testId }: MetadataTriggerTestIdProps) {
+  const { groups, disabledReason } = useMetadataDisclosure();
+  const setGroups = groups.filter((group) => !isEmpty(group));
+  const isChipEmpty = setGroups.length === 0;
+
+  return (
+    <MetadataTrigger
+      testId={testId}
+      label={CHIP_LABEL}
+      countedGroups={isChipEmpty ? groups.slice(0, 1) : setGroups}
+      className={classNames(
+        "relative h-5 shrink-0 pr-1 pl-1.5 leading-5 before:absolute before:inset-x-0 before:-inset-y-2.5",
+        !disabledReason && "data-hovered:bg-content-strong data-hovered:text-foreground"
+      )}
+      chevronClassName={classNames(
+        "-ml-0.5",
+        isChipEmpty &&
+          "opacity-0 group-aria-expanded/trigger:opacity-100 group-data-focus-visible/trigger:opacity-100 group-data-hovered/trigger:opacity-100"
+      )}
+    />
+  );
+}
+
+export function ObjectMetadataButton({ testId }: MetadataTriggerTestIdProps) {
+  const { label, groups, disabledReason } = useMetadataDisclosure();
+
+  return (
+    <MetadataTrigger
+      testId={testId}
+      label={label}
+      countedGroups={groups}
+      className={classNames(
+        "-ml-1.5 h-7 w-fit px-1.5 font-medium aria-expanded:text-foreground",
+        !disabledReason && "data-hovered:bg-border data-hovered:text-foreground"
+      )}
+    >
+      {label}
+    </MetadataTrigger>
   );
 }
 

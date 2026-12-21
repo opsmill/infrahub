@@ -95,6 +95,22 @@ describe("ObjectMetadataSettings in the object form", () => {
     ).toBe(true);
   });
 
+  test("the label of the object metadata line opens its owners and sources", async () => {
+    // GIVEN
+    const component = await render(<NodeForm schema={deviceSchema} />);
+
+    // WHEN
+    await component.getByText("Device metadata", { exact: true }).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("button", { name: "Owners", exact: true }))
+      .toBeVisible();
+    await expect
+      .element(component.getByRole("button", { name: "Sources", exact: true }))
+      .toBeVisible();
+  });
+
   test("an edited object counts its own owners and sources", async () => {
     // GIVEN
     const objectLineage: DataLineage = {
@@ -144,7 +160,7 @@ describe("ObjectMetadataSettings in the object form", () => {
     );
 
     // WHEN
-    await initPointerTracking(component.locator);
+    await initPointerTracking(component.getByText("Description", { exact: true }));
     await objectChipOf(component).hover();
 
     // THEN

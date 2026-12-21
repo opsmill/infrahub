@@ -90,9 +90,11 @@ class TestVerifiesObjectCreation:
         # getByRole("combobox", { name: "Kind" })).
         await expect(admin_page.get_by_role("combobox", name="Kind")).to_contain_text("Interface L3 Infra")
         await expect(admin_page.locator('button[name="connected_endpoint_parent"]')).to_contain_text("atl1-edge2")
-        await expect(admin_page.get_by_label("sheet").get_by_label("Interface L3")).to_contain_text("Ethernet1")
+        await expect(admin_page.get_by_label("sheet").locator('button[name="connected_endpoint"]')).to_contain_text(
+            "Ethernet1"
+        )
 
-        await admin_page.get_by_label("sheet").get_by_label("Interface L3").click()
+        await admin_page.get_by_label("sheet").locator('button[name="connected_endpoint"]').click()
         await expect(admin_page.get_by_role("option", name="Ethernet10")).to_be_visible()
         await expect(admin_page.get_by_role("option", name="Loopback0")).to_be_visible()
         await expect(admin_page.get_by_role("option", name="Management0")).to_be_visible()
