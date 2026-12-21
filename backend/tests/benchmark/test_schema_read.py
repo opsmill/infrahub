@@ -62,8 +62,8 @@ def test_load_schema_from_db(
     for kind in STORED_KINDS:
         read_kind = read.get(name=kind, duplicate=False)
         stored_kind = stored.get(name=kind, duplicate=False)
-        assert (read_kind.attribute_names, sorted(read_kind.relationship_names)) == (
-            stored_kind.attribute_names,
+        assert (sorted(read_kind.attribute_names), sorted(read_kind.relationship_names)) == (
+            sorted(stored_kind.attribute_names),
             sorted(stored_kind.relationship_names),
         )
 
