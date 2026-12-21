@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 import yaml
+from infrahub_sdk.exceptions import GraphQLError
 from infrahub_sdk.protocols import (
     CoreArtifactCheck,
     CoreArtifactValidator,
@@ -72,6 +73,14 @@ UNRELATED_FILE = "README.md"
 ARTIFACT_DEFINITION = "Ownership report"
 FLOW_RUN_LOGGER = "prefect.flow_runs"
 MEMBERS = ("Bob", "Jane", "John")
+
+MERGE_PROPOSED_CHANGE = """
+mutation MergeProposedChange($proposed_change: String!) {
+    CoreProposedChangeMerge(data: {id: $proposed_change}) {
+        ok
+    }
+}
+"""
 
 RUN_USER_CHECKS = """
 mutation RunUserChecks($proposed_change: String!) {
@@ -275,9 +284,16 @@ class TestSelectiveUserChecks(TestInfrahubApp):
         proposed_change_id: str,
         branch_name: str,
         files_changed: list[str],
+        pipeline_id: str | None = None,
     ) -> None:
-        """Run the user check selection with a file diff of the repository, as a branch that commits those files has."""
-        pipeline_id = await self.cache_diff_summary(db=db, client=client, branch_name=branch_name)
+        """Run the user check selection with a file diff of the repository, as a branch that commits those files has.
+
+        Args:
+            pipeline_id: Pipeline whose cached diff summary the run reads; a new one is cached when omitted.
+
+        """
+        if pipeline_id is None:
+            pipeline_id = await self.cache_diff_summary(db=db, client=client, branch_name=branch_name)
         repository = await client.get(kind=InfrahubKind.REPOSITORY, id=dataset.repository_id, branch=branch_name)
         await request_proposed_change_user_checks(
             model=RequestProposedChangeUserChecks(
@@ -727,3 +743,35 @@ class TestSelectiveUserChecks(TestInfrahubApp):
             )
             == ValidatorConclusion.FAILURE.value
         )
+
+    async def test_older_pipeline_run_finishing_last_keeps_the_failure_of_a_newer_run(
+        self, db: InfrahubDatabase, client: InfrahubClient, infrahub_context: InfrahubContext, dataset: Dataset
+    ) -> None:
+        branch = f"selective-older-run-last-{uuid.uuid4().hex[:8]}"
+        proposed_change_id = await self.new_proposed_change(db=db, client=client, branch_name=branch)
+        await self.set_person_age(client=client, branch=branch, person_id=dataset.person_ids["Jane"], age=31)
+        older_pipeline_id = await self.cache_diff_summary(db=db, client=client, branch_name=branch)
+
+        await self.set_person_age(client=client, branch=branch, person_id=dataset.person_ids["John"], age=16)
+        await self.run_user_checks(client=client, proposed_change_id=proposed_change_id)
+        assert await self.read_results(
+            client=client, proposed_change_id=proposed_change_id, definition_id=dataset.targeted_id
+        ) == {"Jane": ValidatorConclusion.SUCCESS.value, "John": ValidatorConclusion.FAILURE.value}
+
+        await self.run_user_checks_with_file_changes(
+            db=db,
+            client=client,
+            context=infrahub_context,
+            dataset=dataset,
+            proposed_change_id=proposed_change_id,
+            branch_name=branch,
+            files_changed=[],
+            pipeline_id=older_pipeline_id,
+        )
+
+        with pytest.raises(GraphQLError, match="Unable to merge proposed change containing failing checks"):
+            await client.execute_graphql(query=MERGE_PROPOSED_CHANGE, variables={"proposed_change": proposed_change_id})
+        results = await self.read_results(
+            client=client, proposed_change_id=proposed_change_id, definition_id=dataset.targeted_id
+        )
+        assert results["John"] == ValidatorConclusion.FAILURE.value
