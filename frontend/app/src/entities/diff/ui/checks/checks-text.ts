@@ -70,6 +70,7 @@ const STARTING = "Starting the requested checks…";
 /** At most one detail line, so the text fits the banner's fixed two-line height while checks run. */
 export const bannerText = ({
   hasValidators,
+  schemaStatus,
   checkCount,
   failedByCategory,
   failedToRunCount,
@@ -80,6 +81,7 @@ export const bannerText = ({
   blocked,
 }: {
   hasValidators: boolean;
+  schemaStatus?: string;
   checkCount: number;
   failedByCategory: { label: string; count: number }[];
   failedToRunCount: number;
@@ -136,6 +138,8 @@ export const bannerText = ({
       details: details([status, blocked ?? ""]),
     };
   }
+  if (schemaStatus)
+    return { tone: "none", headline: `Schema Integrity · ${schemaStatus}`, details: blocked ?? "" };
   return {
     tone: "passed",
     headline:

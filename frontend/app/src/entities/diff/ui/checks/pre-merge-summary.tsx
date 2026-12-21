@@ -13,20 +13,45 @@ import {
   OUT_OF_DATE_LOOK,
 } from "@/entities/schema-changes/ui/result-on-main.view";
 
-interface PreMergeSummaryProps {
+import type { StateTone } from "./checks-text";
+
+const STATES = {
+  NOT_CHECKED: ["none", "Not checked"],
+  CHECKING: ["running", "Running"],
+  CHECK_FAILED: ["failed", "Failed to run"],
+  REFUSED: ["failed", "Refused"],
+  WOULD_FAIL: ["failed", "Failed"],
+  PARTLY_READ: ["none", "Incomplete"],
+  PASSES: ["passed", "Passed"],
+  UNAVAILABLE: ["none", "Unavailable"],
+  STALE: ["none", "Out of date"],
+  PRIVATE: ["none", "Sign in"],
+} as const satisfies Record<string, readonly [StateTone, string]>;
+
+export type SchemaCheck = NonNullable<ReturnType<typeof useSchemaCheck>>;
+
+interface SchemaCheckProps {
+  isAuthenticated: boolean;
+  enabled: boolean;
   proposedChangeId: string;
   sourceBranch: string;
   destinationBranch: string;
 }
 
-export function PreMergeSummary({
+export function useSchemaCheck({
+  isAuthenticated,
+  enabled,
   proposedChangeId,
   sourceBranch,
   destinationBranch,
-}: PreMergeSummaryProps) {
-  const query = useGetBeforeMergeResult({ branchName: sourceBranch }, { enabled: true });
+}: SchemaCheckProps) {
+  const query = useGetBeforeMergeResult(
+    { branchName: sourceBranch },
+    { enabled: enabled && isAuthenticated }
+  );
   const run = usePreMergeRun(proposedChangeId);
   const result = query.data;
+  if (!enabled) return null;
   const details = (
     <Link
       className="whitespace-nowrap font-medium text-sm"
@@ -37,37 +62,58 @@ export function PreMergeSummary({
   );
 
   function verdict() {
+    if (!isAuthenticated)
+      return {
+        ...OUT_OF_DATE_LOOK,
+        status: STATES.PRIVATE,
+        title: "Sign in to view pre-merge checks",
+      };
     if (run?.stopped === "ineligible")
       return {
         ...OUT_OF_DATE_LOOK,
+        status: STATES.UNAVAILABLE,
         title: "Pre-merge checks unavailable",
         reason: "The source branch cannot start a check in its current state.",
       };
     if (run?.stopped === "conflict")
       return {
         ...OUT_OF_DATE_LOOK,
+        status: STATES.UNAVAILABLE,
         title: "Git conflicts blocked pre-merge checks",
         reason: "Resolve the repository conflicts and run all checks again.",
       };
     if (run?.stopped === "timeout")
       return {
         ...OUT_OF_DATE_LOOK,
+        status: STATES.UNAVAILABLE,
         title: "No new pre-merge result confirmed",
         reason: "Check the pipeline tasks or request a check in Schema migrations.",
       };
     if (run && result?.status !== SchemaChangeImpactStatus.RUNNING)
-      return { ...MERGE_CHECK_LOOK.CHECKING, title: "Waiting for pre-merge checks…", isBusy: true };
+      return {
+        ...MERGE_CHECK_LOOK.CHECKING,
+        status: STATES.CHECKING,
+        title: "Waiting for pre-merge checks…",
+        isBusy: true,
+      };
     if (query.error || query.nextStepsError || query.nextDataValidationsError)
       return {
         ...OUT_OF_DATE_LOOK,
+        status: STATES.UNAVAILABLE,
         title: "Could not load pre-merge checks",
         reason: "Open Schema migrations to retry.",
       };
     if (result === undefined)
-      return { ...MERGE_CHECK_LOOK.CHECKING, title: "Loading pre-merge checks…", isBusy: true };
+      return {
+        ...MERGE_CHECK_LOOK.CHECKING,
+        status: STATES.CHECKING,
+        title: "Loading pre-merge checks…",
+        isBusy: true,
+      };
     if (result?.out_of_date)
       return {
         ...OUT_OF_DATE_LOOK,
+        status: STATES.STALE,
         title: "Pre-merge checks are out of date",
         reason: "Run all checks again to refresh the result.",
       };
@@ -75,11 +121,13 @@ export function PreMergeSummary({
     if (state === "PARTLY_READ" && (query.isLoadingSteps || query.isLoadingValidations))
       return {
         ...MERGE_CHECK_LOOK.CHECKING,
+        status: STATES.CHECKING,
         title: "Reading the remaining merge check results…",
         isBusy: true,
       };
     return {
       ...MERGE_CHECK_LOOK[state],
+      status: STATES[state],
       title: getMergeCheckTitle(state, result, destinationBranch),
       isBusy: state === "CHECKING",
       reason:
@@ -91,24 +139,33 @@ export function PreMergeSummary({
   }
 
   const view = { isBusy: false, reason: null, ...verdict() };
-  return (
-    <section aria-label="Pre-merge checks" className="mx-4 mb-3 rounded-md bg-content px-4 py-3">
-      <h2 className="mb-2 font-medium text-foreground-muted text-xs">Pre-merge checks</h2>
-      <MergeVerdict
-        {...view}
-        aside={
-          <>
-            {!run && !query.error && result?.calculated_at && (
-              <DateDisplay
-                date={result.calculated_at}
-                fullTimestamp
-                containerClassName="text-foreground-muted text-xs"
-              />
-            )}
-            {details}
-          </>
-        }
-      />
-    </section>
-  );
+  const [tone, label] = view.status;
+  return {
+    id: "schema-integrity",
+    tone,
+    label,
+    loading: isAuthenticated && result === undefined && !query.error,
+    details: (
+      <section aria-label="Pre-merge checks" className="min-w-0 flex-1 rounded-md bg-content p-4">
+        <h2 className="mb-2 font-medium text-foreground-muted text-xs">Schema Integrity</h2>
+        <MergeVerdict
+          {...view}
+          aside={
+            isAuthenticated && (
+              <>
+                {!run && !query.error && result?.calculated_at && (
+                  <DateDisplay
+                    date={result.calculated_at}
+                    fullTimestamp
+                    containerClassName="text-foreground-muted text-xs"
+                  />
+                )}
+                {details}
+              </>
+            )
+          }
+        />
+      </section>
+    ),
+  };
 }

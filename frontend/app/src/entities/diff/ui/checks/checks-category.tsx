@@ -11,16 +11,21 @@ import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validat
 
 import { ActionsMenu, type ScopeAction, TEXT_LINK } from "./checks-actions";
 import { plural } from "./checks-text";
+import type { SchemaCheck } from "./pre-merge-summary";
 
 /** Rows a category shows before "Show all"; failed and running rows come first, so they stay in view. */
 const CATEGORY_ROWS = 5;
 
+type PipelineItem = ValidatorItem | SchemaCheck;
+export const failureCount = (item: PipelineItem) =>
+  "tone" in item ? Number(item.tone === "failed") : failedCountOf(item);
+
 interface ChecksCategoryProps {
   category: Category;
-  validators: ValidatorItem[];
+  validators: PipelineItem[];
   selectedId?: string;
   actions: ScopeAction[];
-  renderItem: (validator: ValidatorItem) => React.ReactNode;
+  renderItem: (validator: PipelineItem) => React.ReactNode;
 }
 
 /** `validators` comes sorted with the failed and running validators first. */
@@ -41,7 +46,7 @@ export function ChecksCategory({
       : validators.filter((v, i) => i < CATEGORY_ROWS || v.id === selectedId);
   const hiddenFailed = sumBy(
     validators.filter((v) => !visible.includes(v)),
-    failedCountOf
+    failureCount
   );
 
   return (

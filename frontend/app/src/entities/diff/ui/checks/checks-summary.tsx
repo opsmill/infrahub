@@ -18,6 +18,7 @@ import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validat
 
 import { GuardedButton, RunningIcon, StateIcon } from "./checks-actions";
 import { bannerText, plural } from "./checks-text";
+import type { SchemaCheck } from "./pre-merge-summary";
 import type { useCheckActions } from "./use-check-actions";
 
 type Slice = { name: string; value: number; word?: string; className?: string };
@@ -90,12 +91,35 @@ function ChecksPie({ data, label }: ChecksPieProps) {
 }
 
 interface ChecksPiesProps {
+  schema: SchemaCheck | null;
   validators: ValidatorItem[];
 }
 
-export function ChecksPies({ validators }: ChecksPiesProps) {
+export function ChecksPies({ validators, schema }: ChecksPiesProps) {
   return (
     <Row className="m-4 flex-wrap justify-center gap-0">
+      {schema && (
+        <Col className="items-center gap-0 p-2">
+          <ChecksPie
+            label={`Schema checks: ${schema.label}`}
+            data={[
+              {
+                name: schema.label,
+                value: 1,
+                className: {
+                  failed: "text-danger-strong",
+                  passed: "text-success-strong",
+                  running: "text-warning-strong",
+                  none: "text-foreground-muted",
+                }[schema.tone],
+              },
+            ]}
+          />
+          <span aria-hidden="true" className="text-xs">
+            Schema
+          </span>
+        </Col>
+      )}
       {VALIDATOR_KINDS.map((kind) => {
         const data = pieData(validators.filter((v) => v.__typename === kind));
         return (
@@ -115,25 +139,27 @@ interface ChecksSummaryProps extends ChecksPiesProps {
   actions: ReturnType<typeof useCheckActions>;
 }
 
-export function ChecksSummary({ validators, actions }: ChecksSummaryProps) {
+export function ChecksSummary({ validators, actions, schema }: ChecksSummaryProps) {
   const { summary, tracker, blocked } = actions;
   const retryingCount = sumBy(tracker.started, (run) => run.checkCount);
   const failedByCategory = CATEGORIES.map((category) => ({
     label: category.label,
-    count: sumBy(
-      validators.filter((v) => categoryOf(v.__typename) === category),
-      failedCountOf
-    ),
+    count:
+      sumBy(
+        validators.filter((v) => categoryOf(v.__typename) === category),
+        failedCountOf
+      ) + Number(category.id === "system" && schema?.tone === "failed"),
   })).filter((group) => group.count > 0);
   const banner = bannerText({
-    hasValidators: validators.length > 0,
-    checkCount: sumBy(validators, (v) => v.checks.count),
+    hasValidators: validators.length > 0 || !!schema,
+    checkCount: sumBy(validators, (v) => v.checks.count) + Number(schema?.tone === "passed"),
+    schemaStatus: schema?.tone === "none" ? schema.label : undefined,
     failedByCategory,
     failedToRunCount: validators.filter(hasFailedToRun).length,
     retryingCount,
     waitingCount: summary.failedArtifactCount - summary.retryableCount,
     isStarting: tracker.hasUnstarted,
-    isRunning: validators.some(isValidatorRunning),
+    isRunning: validators.some(isValidatorRunning) || schema?.tone === "running",
     blocked,
   });
 

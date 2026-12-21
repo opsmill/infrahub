@@ -34,6 +34,7 @@ import {
   plural,
   RUN_KIND_DESCRIPTIONS,
   runDescriptionOf,
+  type StateTone,
   targetOf,
 } from "./checks-text";
 import { type RunScope, useRunTracker } from "./use-run-tracker";
@@ -125,7 +126,11 @@ export function useCheckActions({
       entries.map(({ request }) => mutateAsync({ proposedChangeId, ...request }))
     );
     setPendingKeys((keys) => keys.filter((k) => k !== key));
-    tracker.forget(ids.filter((_, i) => results[i]?.status !== "fulfilled"));
+    tracker.forget(
+      ids.filter(
+        (_, i) => results[i]?.status !== "fulfilled" || entries[i]?.request.checkType === "SCHEMA"
+      )
+    );
     const accepted = entries.filter((_, i) => results[i]?.status === "fulfilled");
     if (accepted.length > 0) {
       toastStarted(message(accepted), proposedChangeId);
@@ -255,7 +260,11 @@ export function useCheckActions({
     ];
   };
 
-  const categoryActions = (category: Category, scope: ValidatorItem[]): ScopeAction[] => {
+  const categoryActions = (
+    category: Category,
+    scope: ValidatorItem[],
+    schemaTone?: StateTone
+  ): ScopeAction[] => {
     const runKey = `category:${category.id}:run`;
     const retryKey = `category:${category.id}:retry`;
     const label = category.label.toLowerCase();
@@ -264,11 +273,18 @@ export function useCheckActions({
       ...category.kinds.map((kind) => CHECK_TYPES[kind]),
       ...scope.filter((v) => isKnownKind(v.__typename)).map(checkTypeOf),
     ]);
+    const includeSchema = category.id === "system" && !!schemaTone;
+    if (includeSchema) checkTypes.push("SCHEMA");
     const run: ScopeAction = {
       key: "run",
       label: "Run all",
       description: CATEGORY_RUN_DESCRIPTIONS[category.id] ?? `Runs all ${label} again`,
-      reason: reasonFor(runKey, validators.some(isRunBy(checkTypes)) ? WAIT_FOR_RUN : undefined),
+      reason: reasonFor(
+        runKey,
+        (includeSchema && schemaTone === "running") || validators.some(isRunBy(checkTypes))
+          ? WAIT_FOR_RUN
+          : undefined
+      ),
       onPress: () =>
         send({
           key: runKey,

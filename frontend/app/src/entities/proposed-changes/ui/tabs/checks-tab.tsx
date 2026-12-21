@@ -4,15 +4,16 @@ import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/rout
 import { ProposedChangeTab } from "@/entities/proposed-changes/ui/tabs/proposed-change-tab";
 
 export interface ChecksTabProps {
+  showSchemaCheck: boolean;
   sourceBranch: string;
   proposedChangeId: string;
 }
 
-export function ChecksTab({ proposedChangeId, sourceBranch }: ChecksTabProps) {
+export function ChecksTab({ proposedChangeId, sourceBranch, showSchemaCheck }: ChecksTabProps) {
   const { isPending, data: validators, error } = useGetValidatorsQuery({ proposedChangeId });
 
   useWatchPreMergeRun(sourceBranch, proposedChangeId);
-  const count = !error && validators ? validators.length : undefined;
+  const count = !error && validators ? validators.length + Number(showSchemaCheck) : undefined;
 
   return (
     <ProposedChangeTab

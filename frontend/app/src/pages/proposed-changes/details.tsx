@@ -18,6 +18,7 @@ import { ObjectHelpButton } from "@/entities/nodes/object/ui/object-help-button"
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { ProposedChangeDetail } from "@/entities/proposed-changes/domain/model/proposed-change";
 import { PROPOSED_CHANGE_OBJECT } from "@/entities/proposed-changes/domain/model/proposed-change";
+import { OPEN_STATE } from "@/entities/proposed-changes/domain/model/proposed-change-state";
 import { proposedChangedState } from "@/entities/proposed-changes/stores/proposedChanges.atom";
 import { useGetProposedChangeDetails } from "@/entities/proposed-changes/ui/queries/get-proposed-change-details.query";
 import type { ProposedChangeOutletContext } from "@/entities/proposed-changes/ui/routing/use-proposed-change-outlet";
@@ -136,7 +137,13 @@ export function Component() {
         }
       />
 
-      <ProposedChangeTabs sourceBranch={sourceBranchValue} proposedChangeId={proposedChangeId} />
+      <ProposedChangeTabs
+        showSchemaCheck={Boolean(
+          pc.state?.value === OPEN_STATE && sourceBranchValue && destinationBranchValue
+        )}
+        sourceBranch={sourceBranchValue}
+        proposedChangeId={proposedChangeId}
+      />
 
       <Outlet
         context={

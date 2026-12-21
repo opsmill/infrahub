@@ -11,17 +11,18 @@ import { QSP } from "@/shared/config/qsp";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { CATEGORIES } from "@/entities/diff/domain/model/check";
-import { categoryOf, failedCountOf, needsAttentionFirst } from "@/entities/diff/domain/rules/check";
+import { categoryOf, needsAttentionFirst } from "@/entities/diff/domain/rules/check";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 import { useGetLiveValidatorsQuery } from "@/entities/diff/ui/queries/get-validators.query";
 import { useLastRunAcceptedAt } from "@/entities/diff/ui/queries/run-check.mutation";
 
-import { ChecksCategory } from "./checks-category";
+import { StateIcon } from "./checks-actions";
+import { ChecksCategory, failureCount } from "./checks-category";
 import { ChecksPies, ChecksSummary } from "./checks-summary";
 import { nameOf } from "./checks-text";
-import { PreMergeSummary } from "./pre-merge-summary";
+import { useSchemaCheck } from "./pre-merge-summary";
 import { useCheckActions } from "./use-check-actions";
-import { ValidatorListItem } from "./validator";
+import { CheckListItem, ValidatorListItem } from "./validator";
 import { ValidatorDetails } from "./validator-details";
 
 const NO_VALIDATORS: ValidatorItem[] = [];
@@ -58,22 +59,36 @@ export const Checks = ({
     },
   });
 
-  const groups = CATEGORIES.map((category) => ({
-    category,
-    validators: needsAttentionFirst(
+  const schema = useSchemaCheck({
+    proposedChangeId,
+    sourceBranch: sourceBranch ?? "",
+    destinationBranch: destinationBranch ?? "",
+    isAuthenticated,
+    enabled: Boolean(isProposedChangeOpen && sourceBranch && destinationBranch),
+  });
+  const groups = CATEGORIES.map((category) => {
+    const inCategory = needsAttentionFirst(
       validators.filter((v) => categoryOf(v.__typename) === category)
-    ),
-  })).filter((group) => group.category.alwaysShown || group.validators.length > 0);
-  const ordered = groups.flatMap((group) => group.validators);
+    );
+    const items =
+      category.id === "system" && schema
+        ? schema.tone === "failed" || schema.tone === "running"
+          ? [schema, ...inCategory]
+          : [...inCategory, schema]
+        : inCategory;
+    return { category, validators: inCategory, items };
+  }).filter((group) => group.category.alwaysShown || group.items.length > 0);
+  const ordered = groups.flatMap((group) => group.items);
   const selected =
     ordered.find((v) => v.id === selectedId) ??
-    ordered.find((v) => failedCountOf(v) > 0) ??
+    ordered.find((v) => failureCount(v) > 0) ??
     ordered[0];
 
   // The first selection is written to the URL, so a retry that clears its failures does not move the detail.
   React.useEffect(() => {
-    if (selected && selected.id !== selectedId) setSelectedId(selected.id);
-  }, [selected, selectedId, setSelectedId]);
+    if (!query.isPending && !schema?.loading && selected && selected.id !== selectedId)
+      setSelectedId(selected.id);
+  }, [query.isPending, schema?.loading, selected, selectedId, setSelectedId]);
 
   if (query.isPending) return <LoadingIndicator />;
   if (!query.data) {
@@ -101,17 +116,9 @@ export const Checks = ({
         </div>
       )}
       <div data-testid="checks-summary">
-        <ChecksPies validators={validators} />
-        <ChecksSummary validators={validators} actions={actions} />
+        <ChecksPies schema={schema} validators={validators} />
+        <ChecksSummary schema={schema} validators={validators} actions={actions} />
       </div>
-
-      {isAuthenticated && isProposedChangeOpen && sourceBranch && destinationBranch && (
-        <PreMergeSummary
-          proposedChangeId={proposedChangeId}
-          sourceBranch={sourceBranch}
-          destinationBranch={destinationBranch}
-        />
-      )}
 
       {/* Below 1024 px, or at a large zoom, the list sits above the detail so a card keeps room for its Retry. */}
       <Col className="gap-3 p-4 pt-0 lg:flex-row lg:items-start">
@@ -123,29 +130,44 @@ export const Checks = ({
             <h2 id="checks-list-heading" className="sr-only">
               Checks of this proposed change
             </h2>
-            {groups.map(({ category, validators: inCategory }) => (
+            {groups.map(({ category, validators: inCategory, items }) => (
               <ChecksCategory
                 key={category.id}
                 category={category}
-                validators={inCategory}
+                validators={items}
                 selectedId={selected?.id}
-                actions={actions.categoryActions(category, inCategory)}
-                renderItem={(v) => (
-                  <ValidatorListItem
-                    key={v.id}
-                    validator={v}
-                    isStarting={actions.isStarting(v)}
-                    selected={v.id === selected?.id}
-                    onSelect={() => setSelectedId(v.id)}
-                    actions={actions.validatorActions(v)}
-                  />
-                )}
+                actions={actions.categoryActions(category, inCategory, schema?.tone)}
+                renderItem={(v) =>
+                  "tone" in v ? (
+                    <CheckListItem
+                      key={v.id}
+                      name="Schema Integrity"
+                      selected={selected?.id === v.id}
+                      onSelect={() => setSelectedId(v.id)}
+                      icon={<StateIcon tone={v.tone} />}
+                      status={
+                        <span className="shrink-0 text-foreground-muted text-xs">{v.label}</span>
+                      }
+                    />
+                  ) : (
+                    <ValidatorListItem
+                      key={v.id}
+                      validator={v}
+                      isStarting={actions.isStarting(v)}
+                      selected={v.id === selected?.id}
+                      onSelect={() => setSelectedId(v.id)}
+                      actions={actions.validatorActions(v)}
+                    />
+                  )
+                }
               />
             ))}
           </Col>
         </nav>
 
-        {selected ? (
+        {selected && "tone" in selected ? (
+          selected.details
+        ) : selected ? (
           <ValidatorDetails
             key={selected.id}
             validator={selected}

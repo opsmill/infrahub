@@ -1084,6 +1084,50 @@ const setResult = (result: ReturnType<typeof generateBeforeMergeResultWire> | nu
   resultApi.mockResolvedValue(generateBeforeMergeResultApiResult(result));
 
 describe("pre-merge checks", () => {
+  test("selects failed Schema Integrity before passing data and counts it once", async () => {
+    givenValidators([
+      generateOtherValidator("CoreDataValidator", { display_label: "Data Integrity" }),
+    ]);
+    setResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
+    const component = await render(<Pipeline />);
+    const system = component.getByRole("region", { name: "System checks" });
+    const schema = system.getByRole("button", { name: /Schema Integrity.*Failed/ });
+    await expect.element(schema).toHaveAttribute("aria-current", "true");
+    await expect
+      .element(component.getByTestId("checks-summary"))
+      .toMatchTextContent("1 check failed");
+    await expect
+      .element(component.getByRole("img", { name: "Schema checks: Failed" }))
+      .toBeVisible();
+    await system.getByRole("button", { name: /^Data Integrity/ }).click();
+    await expect.element(schema).not.toHaveAttribute("aria-current");
+    await schema.click();
+    await expect.element(component.getByText(/Merging into production would fail/)).toBeVisible();
+  });
+  test("shows anonymous viewers where to sign in without fetching the protected result", async () => {
+    vi.mocked(useAuth).mockReturnValue({ isAuthenticated: false } as ReturnType<typeof useAuth>);
+    givenValidators([generateOtherValidator("CoreDataValidator")]);
+    const component = await render(<Pipeline />);
+    await component.getByRole("button", { name: /Schema Integrity.*Sign in/ }).click();
+    await expect.element(component.getByText("Sign in to view pre-merge checks")).toBeVisible();
+    expect(resultApi).not.toHaveBeenCalled();
+  });
+  test("includes the schema check in the passing total and System checks run", async () => {
+    givenValidators([generateOtherValidator("CoreDataValidator")]);
+    setResult(generateBeforeMergeResultWire());
+    const component = await render(<Pipeline />);
+    await expect.element(component.getByText("2 validator checks passed")).toBeVisible();
+    await component.getByRole("button", { name: "Actions for System checks" }).click();
+    await component.getByRole("menuitem", { name: /^Run all/ }).click();
+    await expect
+      .poll(() =>
+        sentRequests()
+          .map((r) => r.checkType)
+          .sort()
+      )
+      .toEqual(["DATA", "REPOSITORY", "SCHEMA"]);
+  });
+
   test.each([
     [null, "Not checked against production"],
     [generateBeforeMergeResultWire({ out_of_date: true }), "Pre-merge checks are out of date"],
@@ -1155,6 +1199,7 @@ describe("pre-merge checks", () => {
     givenValidators([repo]);
     setResult(generateBeforeMergeResultWire());
     const component = await render(<Pipeline />);
+    await component.getByRole("button", { name: /Schema Integrity.*Passed/ }).click();
     await expect.element(component.getByText("Merging into production passes")).toBeVisible();
     await component.getByRole("button", { name: "Run all checks again" }).click();
     await expect.element(component.getByText("Waiting for pre-merge checks…")).toBeVisible();

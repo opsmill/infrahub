@@ -158,7 +158,7 @@ function renderBranchDetails(path: string) {
 function ProposedChangeLayout() {
   return (
     <>
-      <ProposedChangeTabs sourceBranch={SOURCE_BRANCH} proposedChangeId="pc-1" />
+      <ProposedChangeTabs showSchemaCheck sourceBranch={SOURCE_BRANCH} proposedChangeId="pc-1" />
       <Outlet
         context={
           {
