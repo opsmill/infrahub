@@ -9807,9 +9807,6 @@ type InfrahubSchemaChangeFailingNodes {
 
 """
 What one or more schema changes would run on a branch, calculated without applying them.
-
-With the type BEFORE_MERGE, it is the before-merge result: what a merge of the branch would run on the default
-branch.
 """
 type InfrahubSchemaChangeImpact {
   """

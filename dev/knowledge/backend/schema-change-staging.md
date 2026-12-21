@@ -104,10 +104,11 @@ change", without the branch, and its `branch_name` parameter names the branch.
 
 `staging/calculator.py::StagedImpactCalculator.calculate` runs in the flow
 `schema-change-staged-impact-calculate`, and changes neither the schema nor the data of the branch.
-Read `stage` on a running impact to follow its progress. It starts at "Waiting for a worker to start
-the calculation". The calculator updates it as it reads the branch and schema, checks operations,
-plans the change, validates, counts migrations, and stores the impact. Completion and failure clear
-`stage`. A stage update that finds no running impact does not stop the staged calculation.
+The `stage` of a running impact record tells what the calculation is doing. It starts at "Waiting
+for a worker to start the calculation". The calculator updates it as it reads the branch and schema,
+checks operations, plans the change, validates, counts migrations, and stores the impact. Completion
+and failure clear `stage`. A stage update that finds no running impact does not stop the staged
+calculation.
 
 - One calculation holds the lock of a branch at a time. It holds the lock in the namespace
   `schema-change-staged-impact`, with a time to live of
@@ -372,14 +373,13 @@ that the other holds. A staging and a discard match the schema change again by i
 lock, because a status read before the wait is not read again: a statement that waited behind one
 that set the schema change to `applied` then deletes nothing.
 
-`SchemaChangeImpact.__post_init__` raises `ValueError` for the field combinations that no write
-produces, with one rule for each status and one for every impact:
+`SchemaChangeImpact.__post_init__` raises `ValueError` when the fields violate any of these rules.
 
-- A `running` impact holds no `branched_from`, `schema_hash`, `invalid_operations`, `schema_error`
-  or `error`.
-- A `done` impact holds `branched_from` and `schema_hash`, and no `error`.
-- A `failed` impact holds `error`, and no `branched_from`, `schema_hash`, `invalid_operations` or
+- A `running` or `failed` impact holds no `branched_from`, `schema_hash`, `default_branch_schema_hash`,
+  `branch_version`, `default_branch_version`, `staged_schema_change_id`, `invalid_operations`, or
   `schema_error`.
+- A `done` impact holds `branched_from` and `schema_hash`.
+- A `failed` impact requires `error`. No other status allows it.
 - No impact holds `schema_error` together with `invalid_operations`.
 
 The serializer builds the impact that it reads through these rules, so a stored impact that breaks

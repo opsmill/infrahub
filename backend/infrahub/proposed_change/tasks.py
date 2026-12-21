@@ -1450,7 +1450,10 @@ async def _request_pre_merge_checks(
         requester = build_before_merge_result_requester(
             db=db, workflow=workflow, prefect_client=prefect_client, context=context
         )
-        await requester.request(branch_name=source_branch, user_id=context.account.account_id)
+        try:
+            await requester.request(branch_name=source_branch, user_id=context.account.account_id)
+        except ValidationError as exc:
+            get_run_logger().warning(f"Skipping pre-merge checks for branch {source_branch!r}. {exc.message}")
 
 
 @flow(name="proposed-changed-pipeline", flow_run_name="Execute proposed changed pipeline")

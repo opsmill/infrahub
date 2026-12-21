@@ -799,11 +799,7 @@ class InfrahubSchemaChangeInvalidOperation(ObjectType):
 
 
 class InfrahubSchemaChangeImpact(ObjectType):
-    """What one or more schema changes would run on a branch, calculated without applying them.
-
-    With the type BEFORE_MERGE, it is the before-merge result: what a merge of the branch would run on the default
-    branch.
-    """
+    """What one or more schema changes would run on a branch, calculated without applying them."""
 
     id = String(required=True)
     impact_type = Field(SchemaChangeImpactType, required=True)

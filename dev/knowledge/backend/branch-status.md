@@ -11,10 +11,10 @@ How Infrahub enforces read-only constraints on branches based on their lifecycle
 | Value | Meaning | Mutations allowed |
 |-------|---------|-------------------|
 | `OPEN` | Active, writable | All |
-| `NEED_REBASE` | Behind main; must rebase before changes | `BranchRebase`, `BranchDelete`, `BranchCreate`, `ProposedChangeCreate`, `SchemaChangeStagedDiscard` |
+| `NEED_REBASE` | Behind main; must rebase before changes | `BranchRebase`, `BranchDelete`, `BranchCreate`, `ProposedChangeCreate`, `SchemaChangeBeforeMergeResultCalculate`, `SchemaChangeStagedDiscard` |
 | `NEED_UPGRADE_REBASE` | Graph version older than `GRAPH_VERSION`, set by an upgrade | All, except `BranchMerge` and the merge of a proposed change |
 | `DELETING` | Deletion in progress (internal) | None |
-| `MERGING` | Merge in progress; branch and default branch write-blocked | `BranchDelete` (of uninvolved branches), `SchemaChangeStagedDiscard` |
+| `MERGING` | Merge in progress; branch and default branch write-blocked | `BranchDelete` (of uninvolved branches), `SchemaChangeBeforeMergeResultCalculate` (returns the merge task when available), `SchemaChangeStagedDiscard` |
 | `MERGE_FAILED` | A merge died (worker killed mid-merge), or its in-process rollback did not complete; branch and default branch stay write-blocked until recovery | `BranchDelete` (of uninvolved branches), `SchemaChangeStagedDiscard` |
 | `MERGED` | Successfully merged; permanently read-only | `BranchDelete` only |
 
@@ -80,12 +80,20 @@ ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH = [
     "BranchDelete",
     "BranchCreate",
     "ProposedChangeCreate",
+    "SchemaChangeBeforeMergeResultCalculate",
     "SchemaChangeStagedDiscard",
 ]
 ALLOWED_MUTATIONS_ON_MERGED_BRANCH = ["BranchDelete"]
-ALLOWED_MUTATIONS_DURING_MERGE = ["BranchCreate", "BranchDelete", "SchemaChangeStagedDiscard"]
+ALLOWED_MUTATIONS_DURING_MERGE = [
+    "BranchCreate",
+    "BranchDelete",
+    "SchemaChangeBeforeMergeResultCalculate",
+    "SchemaChangeStagedDiscard",
+]
 ```
 
+`SchemaChangeBeforeMergeResultCalculate` can run checks on a branch that needs a rebase and returns
+the merge task when available on a branch that is merging.
 The branches on which the mutations of a staged schema change are refused are described with each
 mutation in [Staged Schema Changes](schema-change-staging.md#staging) and [Applying a Staged Schema
 Change](schema-change-apply.md#the-request).

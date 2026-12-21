@@ -1168,7 +1168,11 @@ INVALID_IMPACT_CASES = [
             "invalid_operations": "[]",
             "schema_hash": SCHEMA_HASH,
         },
-        error=r"^A running impact holds no branched_from, schema hash, invalid operations, schema error or error$",
+        error=(
+            r"^A running impact holds no branched_from, schema hash, default branch schema hash, "
+            r"branch version, default branch version, staged schema change ID, "
+            r"invalid operations, schema error or error$"
+        ),
     ),
 ]
 

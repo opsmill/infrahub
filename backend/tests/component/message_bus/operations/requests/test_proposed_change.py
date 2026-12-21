@@ -7,6 +7,7 @@ import pytest
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.context import InfrahubContext
+from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import CheckType, InfrahubKind, RepositoryInternalStatus
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
@@ -102,6 +103,27 @@ class TestProposedChangePipeline(TestInfrahubApp):
         assert record.status is SchemaChangeImpactStatus.RUNNING
         (request,) = recorder.get_submit_calls_for(SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE)
         assert request["parameters"] == {"branch_name": branch.name, "impact_id": record.uuid}
+
+    async def test_merge_failed_branch_still_requests_user_tests(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        context: InfrahubContext,
+        dependency_provider: Provider,
+    ) -> None:
+        branch = await create_branch(db=db, branch_name="merge-failed")
+        branch.status = BranchStatus.MERGE_FAILED
+        await branch.save(db=db)
+        model = await self._pipeline(db=db, branch=branch, default_branch=default_branch, check_type=CheckType.ALL)
+
+        with override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider) as recorder:
+            await run_proposed_change_pipeline(model=model, context=context)
+
+        assert [call["workflow"] for call in recorder.submit_calls] == [
+            REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
+            REQUEST_PROPOSED_CHANGE_USER_TESTS,
+        ]
+        assert await build_before_merge_result_repository(db=db).get(branch=branch.name) is None
 
     @pytest.mark.usefixtures("git_repos_dir")
     async def test_git_merge_conflict_stops_checks_only_for_a_synchronized_source_branch(

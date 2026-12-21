@@ -18791,12 +18791,7 @@ export type InfrahubSchemaChangeFailingNodes = {
   total: Scalars['Int']['output'];
 };
 
-/**
- * What one or more schema changes would run on a branch, calculated without applying them.
- *
- * With the type BEFORE_MERGE, it is the before-merge result: what a merge of the branch would run on the default
- * branch.
- */
+/** What one or more schema changes would run on a branch, calculated without applying them. */
 export type InfrahubSchemaChangeImpact = {
   __typename: 'InfrahubSchemaChangeImpact';
   /** The time the calculation started reading the branch, or the time it was requested while it runs. */
@@ -18830,24 +18825,14 @@ export type InfrahubSchemaChangeImpact = {
 };
 
 
-/**
- * What one or more schema changes would run on a branch, calculated without applying them.
- *
- * With the type BEFORE_MERGE, it is the before-merge result: what a merge of the branch would run on the default
- * branch.
- */
+/** What one or more schema changes would run on a branch, calculated without applying them. */
 export type InfrahubSchemaChangeImpactData_ValidationsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
-/**
- * What one or more schema changes would run on a branch, calculated without applying them.
- *
- * With the type BEFORE_MERGE, it is the before-merge result: what a merge of the branch would run on the default
- * branch.
- */
+/** What one or more schema changes would run on a branch, calculated without applying them. */
 export type InfrahubSchemaChangeImpactStepsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
