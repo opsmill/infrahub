@@ -134,7 +134,7 @@ OBJECT_FILE_FORM_TEST_CASES = [
         expected={_description(): ("network-emea",)},
     ),
     ObjectFileFormTestCase(
-        name="profile_owners_and_the_lists_it_gives",
+        name="profile_stores_its_owners_and_the_lists_it_gives",
         node="emea-routers",
         expected={
             NODE_HOLDER: ("platform-team",),
@@ -145,7 +145,7 @@ OBJECT_FILE_FORM_TEST_CASES = [
         },
     ),
     ObjectFileFormTestCase(
-        name="template_lists_it_gives",
+        name="template_stores_the_lists_it_gives",
         node="edge-router",
         expected={
             NODE_TARGET_HOLDER: ("server-emea",),
