@@ -1,19 +1,25 @@
 import logging
-from unittest.mock import patch
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 from uuid import UUID
 
 import pytest
+from git import Actor, Repo
+from infrahub_sdk import InfrahubClient
 
-from infrahub.core.constants import GLOBAL_BRANCH_NAME
+from infrahub.core.constants import GLOBAL_BRANCH_NAME, InfrahubKind
 from infrahub.core.timestamp import Timestamp
 from infrahub.events.models import EventBranchContext
 from infrahub.events.models import EventContext as SourceEventContext
+from infrahub.git.repository import InfrahubReadOnlyRepository
 from infrahub.webhook.models import (
     MASKED_HEADER_VALUE,
     CustomWebhook,
     EventContext,
     HeaderKind,
     StandardWebhook,
+    TransformWebhook,
     WebhookHeader,
     WebhookHeaderResolutionError,
 )
@@ -235,6 +241,47 @@ def test_event_context_from_event_global_branch_is_none() -> None:
     )
 
     assert context.branch is None
+
+
+async def test_transform_webhook_runs_at_latest_commit_of_read_only_repository_ref(tmp_path: Path) -> None:
+    """The local clone is one commit behind the remote, so its HEAD does not have the transform."""
+    author = Actor(name="Test", email="test@test.local")
+    origin_dir = tmp_path / "origin"
+    origin = Repo.init(origin_dir, initial_branch="main")
+    origin.index.commit("Before the transform", author=author, committer=author)
+    clone = Repo.clone_from(url=str(origin_dir), to_path=tmp_path / "clone")
+    (origin_dir / "transform.py").write_text("", encoding="utf-8")
+    origin.index.add(["transform.py"])
+    latest_commit = origin.index.commit("Add the transform", author=author, committer=author)
+
+    webhook = TransformWebhook(
+        name="test",
+        url="http://test.com",
+        event_type="test",
+        validate_certificates=True,
+        repository_id="2f6d3f0e-5a41-4c71-9a43-0a1b2c3d4e5f",
+        repository_name="read-only-repo",
+        repository_kind=InfrahubKind.READONLYREPOSITORY,
+        transform_name="transform",
+        transform_class="Transform",
+        transform_file="transform.py",
+        transform_timeout=10,
+        convert_query_response=False,
+    )
+    context = EventContext(id="event-1", branch="main", occured_at="2025-02-27T11:43:49Z", event="test")
+    client = AsyncMock(spec=InfrahubClient)
+    client.get.return_value = SimpleNamespace(ref=SimpleNamespace(value="main"))
+    run_transform = AsyncMock()
+
+    with (
+        patch.object(InfrahubReadOnlyRepository, "initialize_local", AsyncMock()),
+        patch.object(InfrahubReadOnlyRepository, "get_git_repo_main", return_value=clone),
+        patch.object(InfrahubReadOnlyRepository, "execute_python_transform") as transform,
+    ):
+        transform.with_options.return_value = run_transform
+        await webhook.compute_payload(data={}, context=context, client=client)
+
+    assert run_transform.await_args.kwargs["commit"] == latest_commit.hexsha
 
 
 def test_redact_headers_masks_environment_value_and_signature() -> None:
