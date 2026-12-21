@@ -137,9 +137,12 @@ is disabled by default, so you must enable it in Step 2.
 
 Before locking down, confirm the result in **Object management → Accounts**:
 
-- **No unexpected duplicates.** Accounts named after an **email address** indicate that
-  adoption did not match for that user, usually a name mismatch from Step 2. Fix the name and
-  have them log in again.
+- **No unexpected duplicates.** A user whose existing account name did not match their SSO
+  display name gets a new account named after the display name, and their original account
+  stays unlinked. A new account named after an **email address** means an account with the
+  display name existed but was not adopted, because it was already linked to another identity
+  or the fallback was off. Fix the cause and re-link the user as described in
+  [Re-linking a user who was missed](#re-linking-a-user-who-was-missed).
 - **Spot-check users (especially admins)** to confirm they land on their original account with
   the **same groups and permissions** as before.
 - Account totals should match your expected user count (plus your break-glass local admin).
@@ -175,8 +178,9 @@ Interpret the result:
   (adopted) accounts should all show `true` after the link-up window.
 - `is_externally_managed: false` on a `User` account means it is not linked. Expected only for
   your break-glass local admin. Any other unlinked user is a missed or mismatched migration.
-- An account whose `name` is an **email address** with `is_externally_managed: true` is a new
-  account created by a name mismatch (the original account was left unlinked).
+- A `User` account with `is_externally_managed: true` that you did not expect, often next to an
+  unlinked account for the same person, is a new account created by a missed match (the
+  original account was left unlinked).
 
 </details>
 
