@@ -284,7 +284,7 @@ class TestSelectiveUserChecks(TestInfrahubApp):
         proposed_change_id: str,
         branch_name: str,
         files_changed: list[str],
-        pipeline_id: str | None = None,
+        pipeline_id: uuid.UUID | None = None,
     ) -> None:
         """Run the user check selection with a file diff of the repository, as a branch that commits those files has.
 
