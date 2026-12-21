@@ -5,25 +5,19 @@ import {
 } from "react-aria-components";
 
 import { Separator } from "@/shared/components/aria/separator";
-import { FormFieldLabelEndProvider } from "@/shared/components/form/form-field-label-end";
 import { classNames } from "@/shared/utils/common";
 
+import { MetadataDescription } from "@/entities/nodes/object/ui/metadata/metadata-chip";
 import {
-  MetadataChip,
-  MetadataDescription,
-} from "@/entities/nodes/object/ui/metadata/metadata-chip";
-import type { MetadataGroup } from "@/entities/nodes/object/ui/metadata/metadata-group";
+  MetadataDisclosureContext,
+  type MetadataDisclosureValue,
+} from "@/entities/nodes/object/ui/metadata/metadata-disclosure-context";
 
-interface MetadataDisclosureProps {
-  testId: string;
-  label: string;
-  groups: Array<MetadataGroup>;
-  disabledReason?: string;
+interface MetadataDisclosureProps extends Omit<MetadataDisclosureValue, "descriptionId"> {
   children: React.ReactNode;
 }
 
 export function MetadataDisclosure({
-  testId,
   label,
   groups,
   disabledReason,
@@ -51,18 +45,9 @@ export function MetadataDisclosure({
           isExpanded && "bg-content shadow-card ring-1 ring-border"
         )}
       >
-        <FormFieldLabelEndProvider
-          end={
-            <MetadataChip
-              testId={testId}
-              descriptionId={descriptionId}
-              groups={groups}
-              disabledReason={disabledReason}
-            />
-          }
-        >
+        <MetadataDisclosureContext value={{ descriptionId, label, groups, disabledReason }}>
           {children}
-        </FormFieldLabelEndProvider>
+        </MetadataDisclosureContext>
         <MetadataDescription
           id={descriptionId}
           label={label}

@@ -144,7 +144,7 @@ describe("ObjectMetadataSettings in the object form", () => {
     );
 
     // WHEN
-    await initPointerTracking(component.locator);
+    await initPointerTracking(component.getByText("Description", { exact: true }));
     await objectChipOf(component).hover();
 
     // THEN
