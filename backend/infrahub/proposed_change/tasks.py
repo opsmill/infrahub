@@ -1588,11 +1588,6 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
                 parameters={"model": model_proposed_change_repo_checks},
             )
 
-        if route is PipelineRoute.WITH_PRE_MERGE:
-            await _request_pre_merge_checks(
-                db=dbs, workflow=workflow, context=context, source_branch=model.source_branch
-            )
-
         if model.check_type in {CheckType.ALL, CheckType.TEST}:
             await workflow.submit_workflow(
                 workflow=REQUEST_PROPOSED_CHANGE_USER_TESTS,
@@ -1606,6 +1601,12 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
                         branch_diff=branch_diff,
                     )
                 },
+            )
+
+        # This step reads the database and the cache before it submits, so its errors must not stop the other checks.
+        if route is PipelineRoute.WITH_PRE_MERGE:
+            await _request_pre_merge_checks(
+                db=dbs, workflow=workflow, context=context, source_branch=model.source_branch
             )
 
 

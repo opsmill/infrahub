@@ -348,6 +348,8 @@ The proposed change pipeline requests a calculation for `ALL` and `SCHEMA` even 
 unless a Git merge conflict on a synchronized branch stops the pipeline at the repository checks.
 If the requester refuses the source branch, for example when its status is `MERGE_FAILED`,
 `_request_pre_merge_checks` logs a warning and the pipeline continues without a calculation.
+For `ALL`, the request is the last step of the pipeline. Any other error from the request fails the
+pipeline run after the pipeline has submitted every other check.
 The pipeline creates no Schema Integrity validator or check. Migration 087 deletes their records.
 The deprecated kinds `CoreSchemaValidator` and `CoreSchemaCheck` remain in the schema so that
 generated SDK modules can still import their protocols.

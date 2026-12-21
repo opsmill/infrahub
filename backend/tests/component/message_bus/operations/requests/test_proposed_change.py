@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -14,7 +14,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.protocols import CoreRepository
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.schema_change.factory import build_before_merge_result_repository
-from infrahub.exceptions import ResourceNotFoundError
+from infrahub.exceptions import ResourceNotFoundError, WorkflowOrchestrationError
 from infrahub.git.repository import InfrahubRepository
 from infrahub.proposed_change.branch_diff import get_diff_summary_cache
 from infrahub.proposed_change.models import RequestProposedChangePipeline
@@ -37,9 +37,28 @@ if TYPE_CHECKING:
     from fast_depends import Provider
     from infrahub_sdk import InfrahubClient
 
+    from infrahub.context import EventContext
     from infrahub.core.branch import Branch
     from infrahub.core.protocols import CoreAccount
     from infrahub.database import InfrahubDatabase
+    from infrahub.workflows.constants import WorkflowPriority
+    from infrahub.workflows.models import WorkflowDefinition, WorkflowInfo
+
+
+class CalculationSubmissionFailure(WorkflowRecorder):
+    async def submit_workflow(
+        self,
+        workflow: WorkflowDefinition,
+        context: InfrahubContext | EventContext | None = None,
+        parameters: dict[str, Any] | None = None,
+        tags: list[str] | None = None,
+        priority: WorkflowPriority | None = None,
+    ) -> WorkflowInfo:
+        if workflow is SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE:
+            raise ConnectionError("The task manager did not answer.")
+        return await super().submit_workflow(
+            workflow=workflow, context=context, parameters=parameters, tags=tags, priority=priority
+        )
 
 
 @pytest.mark.usefixtures("client", "memory_cache")
@@ -124,6 +143,27 @@ class TestProposedChangePipeline(TestInfrahubApp):
             REQUEST_PROPOSED_CHANGE_USER_TESTS,
         ]
         assert await build_before_merge_result_repository(db=db).get(branch=branch.name) is None
+
+    async def test_calculation_that_cannot_be_submitted_still_requests_user_tests(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        context: InfrahubContext,
+        dependency_provider: Provider,
+    ) -> None:
+        branch = await create_branch(db=db, branch_name="calculation-not-submitted")
+        model = await self._pipeline(db=db, branch=branch, default_branch=default_branch, check_type=CheckType.ALL)
+
+        with (
+            override_workflow(CalculationSubmissionFailure(), dependency_provider=dependency_provider) as recorder,
+            pytest.raises(WorkflowOrchestrationError),
+        ):
+            await run_proposed_change_pipeline(model=model, context=context)
+
+        assert [call["workflow"] for call in recorder.submit_calls] == [
+            REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
+            REQUEST_PROPOSED_CHANGE_USER_TESTS,
+        ]
 
     @pytest.mark.usefixtures("git_repos_dir")
     async def test_git_merge_conflict_stops_checks_only_for_a_synchronized_source_branch(
