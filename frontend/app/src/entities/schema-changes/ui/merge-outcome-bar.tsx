@@ -69,7 +69,11 @@ export function MergeOutcomeBar({ counts, onSelect }: MergeOutcomeBarProps) {
   );
 
   return (
-    <ul ref={list} aria-label="Operations by merge outcome" className="flex w-full gap-0.5">
+    <ul
+      ref={list}
+      aria-label="Operations by merge outcome"
+      className="group/outcomes flex w-full gap-0.5"
+    >
       {shown.map((count) => {
         const words = (
           <>
@@ -101,13 +105,15 @@ export function MergeOutcomeBar({ counts, onSelect }: MergeOutcomeBarProps) {
                 onPress={() => onSelect(count)}
                 className={classNames(
                   focusVisibleStyle,
-                  "flex min-h-10 w-full cursor-pointer touch-manipulation flex-col justify-center gap-1 rounded-sm text-left"
+                  "flex min-h-10 w-full cursor-pointer touch-manipulation flex-col justify-center gap-1 rounded-sm text-left transition-opacity duration-150 ease-out motion-reduce:transition-none",
+                  "group-has-data-hovered/outcomes:not-data-hovered:not-data-focus-visible:opacity-40",
+                  "group-has-data-focus-visible/outcomes:not-data-focus-visible:not-data-hovered:opacity-40"
                 )}
               >
                 <span
                   aria-hidden="true"
                   className={classNames(
-                    "block h-2 w-full rounded-full transition-opacity duration-150 ease-out hover:opacity-80 motion-reduce:transition-none",
+                    "block h-2 w-full rounded-full",
                     MERGE_OUTCOME_FILL[count.outcome]
                   )}
                 />

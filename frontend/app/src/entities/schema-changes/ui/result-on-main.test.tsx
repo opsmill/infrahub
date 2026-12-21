@@ -754,6 +754,23 @@ describe("the result of the merge into the default branch", () => {
     expect(bar.getByRole("button").elements()).toHaveLength(3);
   });
 
+  test("fades the other outcomes only while a segment is hovered", async () => {
+    mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
+    const component = await renderBranchTab();
+    const bar = component.getByRole("list", { name: "Operations by merge outcome" });
+    const failure = bar.getByRole("button", { name: "1 operation would fail" });
+    const unchanged = bar.getByRole("button", { name: "1 operation would change no data" });
+
+    await failure.hover();
+    await expect.element(unchanged).toHaveStyle({ opacity: "0.4" });
+    await expect.element(failure).toHaveStyle({ opacity: "1" });
+    await unchanged.hover();
+    await expect.element(failure).toHaveStyle({ opacity: "0.4" });
+    await expect.element(unchanged).toHaveStyle({ opacity: "1" });
+    await component.getByRole("heading", { name: "Overall merge impact" }).hover();
+    await expect.element(failure).toHaveStyle({ opacity: "1" });
+  });
+
   test("shows the operations whose migrations the check did not count in their own section", async () => {
     // GIVEN
     mockResult(
