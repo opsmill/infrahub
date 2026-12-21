@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from infrahub import config
 from infrahub.core.branch.data_deleter import MAX_AGNOSTIC_PEER_BATCH_SIZE
-from infrahub.core.constants import GLOBAL_BRANCH_NAME, RelationshipStatus
+from infrahub.core.constants import RelationshipStatus
 from infrahub.core.migrations.shared import ArbitraryMigration, MigrationResult
 from infrahub.core.query import Query, QueryType
 
@@ -13,11 +13,8 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 
-SCHEMA_VALIDATOR_TARGETS = "MATCH (node:CoreSchemaValidator|CoreSchemaCheck|SchemaValidatorCheckPendingDeletion)"
-# Closed and deleted edges also belong to the history of these branch-agnostic kinds.
-SCHEMA_VALIDATORS_AND_CHECKS = (
-    SCHEMA_VALIDATOR_TARGETS + "\nWHERE EXISTS { MATCH (node)-[:IS_PART_OF {branch: $global_branch}]->(:Root) }"
-)
+# The label alone selects a node, so that nodes outside the root and the history of every edge are deleted too.
+SCHEMA_VALIDATORS_AND_CHECKS = "MATCH (node:CoreSchemaValidator|CoreSchemaCheck|SchemaValidatorCheckPendingDeletion)"
 
 
 class MarkSchemaValidatorChecksQuery(Query):
@@ -29,19 +26,16 @@ class MarkSchemaValidatorChecksQuery(Query):
 
     def __init__(self, batch_size: int) -> None:
         super().__init__()
-        self.params.update(
-            global_branch=GLOBAL_BRANCH_NAME, active=RelationshipStatus.ACTIVE.value, batch_size=batch_size
-        )
+        self.params.update(active=RelationshipStatus.ACTIVE.value, batch_size=batch_size)
         self.add_to_query("""
         MATCH (validator:CoreSchemaValidator)-[v:IS_RELATED]-(:Relationship {name: "validator__check"})
               -[c:IS_RELATED]-(check:CoreCheck)
         WHERE NOT check:CoreSchemaCheck
-          AND EXISTS { MATCH (validator)-[:IS_PART_OF {branch: $global_branch}]->(:Root) }
-          AND all(edge IN [v, c] WHERE edge.branch = $global_branch AND edge.status = $active AND edge.to IS NULL)
+          AND all(edge IN [v, c] WHERE edge.status = $active AND edge.to IS NULL)
           AND NOT EXISTS {
               MATCH (check)-[a:IS_RELATED]-(:Relationship {name: "validator__check"})-[b:IS_RELATED]-(other:CoreValidator)
               WHERE NOT other:CoreSchemaValidator
-                AND all(edge IN [a, b] WHERE edge.branch = $global_branch AND edge.status = $active AND edge.to IS NULL)
+                AND all(edge IN [a, b] WHERE edge.status = $active AND edge.to IS NULL)
           }
         WITH DISTINCT check
         CALL (check) {
@@ -57,10 +51,10 @@ class DeleteSchemaValidatorFieldsQuery(Query):
 
     def __init__(self, batch_size: int) -> None:
         super().__init__()
-        self.params.update(global_branch=GLOBAL_BRANCH_NAME, batch_size=batch_size)
+        self.params.update(batch_size=batch_size)
         self.add_to_query(SCHEMA_VALIDATORS_AND_CHECKS)
         self.add_to_query("""
-        MATCH (node)-[:HAS_ATTRIBUTE|IS_RELATED {branch: $global_branch}]-(field:Attribute|Relationship)
+        MATCH (node)-[:HAS_ATTRIBUTE|IS_RELATED]-(field:Attribute|Relationship)
         WITH DISTINCT field
         CALL (field) {
             DETACH DELETE field
@@ -75,7 +69,7 @@ class DeleteSchemaValidatorsQuery(Query):
 
     def __init__(self, batch_size: int) -> None:
         super().__init__()
-        self.params.update(global_branch=GLOBAL_BRANCH_NAME, batch_size=batch_size)
+        self.params.update(batch_size=batch_size)
         self.add_to_query(SCHEMA_VALIDATORS_AND_CHECKS)
         self.add_to_query("""
         CALL (node) {
@@ -90,7 +84,7 @@ class SchemaValidatorsQuery(Query):
 
     def __init__(self) -> None:
         super().__init__()
-        self.add_to_query(SCHEMA_VALIDATOR_TARGETS)
+        self.add_to_query(SCHEMA_VALIDATORS_AND_CHECKS)
         self.return_labels = ["node.uuid AS uuid"]
 
 
