@@ -116,13 +116,8 @@ class TestProfileOnGeneric:
         await expect(admin_page.get_by_text("Profile NameInterface L2")).to_be_visible()
         await expect(admin_page.get_by_text("Profile Priority2000")).to_be_visible()
         await expect(admin_page.get_by_text("MTU256")).to_be_visible()
-        await expect(
-            admin_page.get_by_role("term")
-            .filter(has_text=re.compile(r"^Enabled$"))
-            .locator("xpath=following-sibling::dd[1]")
-            .locator("svg")
-            .first
-        ).to_be_visible()
+        enabled_term = admin_page.get_by_role("term").filter(has_text=re.compile(r"^Enabled$"))
+        await expect(enabled_term.locator("xpath=following-sibling::dd[1]").locator("svg").first).to_be_visible()
         await expect(admin_page.get_by_text("Provisioning", exact=True)).to_be_visible()
 
     async def test_verify_available_profiles_in_object_form(self, admin_page: Page, branch: str) -> None:
