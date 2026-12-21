@@ -21,6 +21,14 @@ class ChangeCheck(ABC):
     A process builds one change check. An implementation must not change data.
     """
 
+    @property
+    @abstractmethod
+    def needs_previous_ownership(self) -> bool:
+        """Tell if `check` reads the owners that applied to an item before the write, in `OwnerChange`.
+
+        The update of a node reads them before it writes, inside its lock, only for a change check that needs them.
+        """
+
     @abstractmethod
     async def check(
         self, db: InfrahubDatabase, branch: Branch, permissions: PermissionManager, change_set: ChangeSet

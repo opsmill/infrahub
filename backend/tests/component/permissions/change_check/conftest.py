@@ -46,6 +46,10 @@ class RecordingChangeCheck(ChangeCheckCommunity):
     calls: list[RecordedCall] = field(default_factory=list)
 
     @property
+    def needs_previous_ownership(self) -> bool:
+        return True
+
+    @property
     def change_sets(self) -> list[ChangeSet]:
         return [call.change_set for call in self.calls]
 

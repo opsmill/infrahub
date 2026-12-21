@@ -209,10 +209,12 @@ one mutation changes, after the pipeline allowed the mutation. The code is in `p
   applied to the item before the write, as a `ResolvedOwnership`: the state that the item stored, and the owner IDs
   that applied with their origin.
   - The update mutation reads them before it writes, with one `OwnershipResolver.resolve_holders` call for the
-    holders that the user sends owners to. A request without permissions, or without owners in its input, reads
-    nothing more.
+    holders that the user sends owners to. The read runs only when the change check sets
+    `needs_previous_ownership`, which the Community check does not. A request without permissions, or without owners
+    in its input, reads nothing more either.
   - On a profile or an object template, a list that it gives holds what the profile or the template stored.
-  - It is None for an item of a node that the mutation creates.
+  - It is None for an item of a node that the mutation creates, and for a change check that does not set
+    `needs_previous_ownership`.
   - A mutation that also moves the node or changes its profiles is not covered: the value still comes from the
     parent and the profiles that the node had before the mutation.
 - When `check` returns refusals, the mutation raises `ChangeRefusedError` (`exceptions.py`), and its transaction
@@ -241,7 +243,8 @@ refusals = await ChangeCheckCommunity().check(db=db, branch=branch, permissions=
   (`api/dependencies.py`) pass `get_change_check()` to `PermissionManager.load_for_account`.
 - A test replaces the check with `override_dependency(build_change_check, ...)`
   (`backend/tests/helpers/dependency_override.py`). `RecordingChangeCheck`
-  (`backend/tests/component/permissions/change_check/conftest.py`) records the calls and refuses chosen items.
+  (`backend/tests/component/permissions/change_check/conftest.py`) records the calls and refuses chosen items. It
+  sets `needs_previous_ownership`, so its calls get `previous_ownership`.
 - A test that asserts the rules of the Community check uses the `community_change_check` fixture
   (`backend/tests/conftest.py`), so that it also passes in a process that replaces the check.
 

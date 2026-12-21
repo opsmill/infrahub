@@ -173,10 +173,11 @@ async def resolve_sent_owners(
 ) -> dict[HolderKey, ResolvedOwnership]:
     """Return the owners that apply to each holder of the node that the user sends owners for, before the write.
 
-    A request without permissions gets no change check, so nothing is read for it.
+    A request without permissions gets no change check, and a change check that does not read the previous owners
+    gets none, so nothing is read for them.
     """
     holders = [holder for holder in owner_holders if holder.holds == HolderList.OWNERS]
-    if permissions is None or not holders:
+    if permissions is None or not holders or not get_change_check().needs_previous_ownership:
         return {}
     resolver = OwnershipResolver(repository=OwnershipRepository(db=db, branch=branch, at=None))
     resolved = await resolver.resolve_holders(holders=[(node_id, holder) for holder in holders])

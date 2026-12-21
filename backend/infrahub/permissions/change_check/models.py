@@ -63,7 +63,7 @@ class OwnerChange:
 
     Its state is what the item stored, and its owner IDs and origin are the owners that applied. On a profile or an
     object template, a list that it gives holds what the profile or the template stored. None for an item of a node
-    that the mutation creates.
+    that the mutation creates, and for a change check that does not need the previous owners.
 
     A mutation that also moves the node or changes its profiles is not covered: the value still comes from the parent
     and the profiles that the node had before the mutation.

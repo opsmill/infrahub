@@ -20,6 +20,7 @@ from infrahub.core.ownership.models import (
 )
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
+from infrahub.database import InfrahubDatabase
 from infrahub.graphql.error_formatter import format_graphql_errors
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.permissions.change_check.models import (
@@ -53,7 +54,6 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.node import Node
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.database import InfrahubDatabase
 
     from .conftest import RecordingChangeCheck
 
@@ -247,6 +247,22 @@ class ParentSideAddCase:
     """The error, with `{child_id}` for the ID of the child."""
 
     marks: tuple[pytest.MarkDecorator, ...] = ()
+
+
+@dataclass
+class PreviousOwnersReadCase:
+    name: str
+    change_check_fixture: str
+    nb_owner_reads: int
+    """The owner state reads of an update that sends the owners of the node."""
+
+
+PREVIOUS_OWNERS_READ_CASES = [
+    PreviousOwnersReadCase(
+        name="check_that_needs_them", change_check_fixture="recording_change_check", nb_owner_reads=3
+    ),
+    PreviousOwnersReadCase(name="community_check", change_check_fixture="community_change_check", nb_owner_reads=2),
+]
 
 
 @dataclass
@@ -860,6 +876,31 @@ class TestChangeCheckCalls:
             OwnerChange(node_id=device.id, kind=DEVICE, previous_ownership=no_owner),
             OwnerChange(node_id=device.id, kind=DEVICE, field="name", previous_ownership=no_owner),
         }
+
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in PREVIOUS_OWNERS_READ_CASES])
+    async def test_update_reads_the_previous_owners_only_for_a_check_that_needs_them(
+        self,
+        db: InfrahubDatabase,
+        dataset: ChangeCheckDataset,
+        request: pytest.FixtureRequest,
+        monkeypatch: pytest.MonkeyPatch,
+        case: PreviousOwnersReadCase,
+    ) -> None:
+        request.getfixturevalue(case.change_check_fixture)
+        device, _ = await _device(db=db, name=f"previous-read-{case.name}")
+        names: list[str] = []
+        original = InfrahubDatabase.execute_query_with_metadata
+
+        async def record(self: InfrahubDatabase, *args: Any, **kwargs: Any) -> Any:
+            names.append(kwargs.get("name") or (args[2] if len(args) > 2 else "undefined"))
+            return await original(self, *args, **kwargs)
+
+        monkeypatch.setattr(InfrahubDatabase, "execute_query_with_metadata", record)
+
+        result = await _run(db, dataset, SET_NODE_OWNERS, {"id": device.id, "group_id": dataset.groups["network-na"]})
+
+        assert result.errors is None
+        assert names.count("ownership_node_owner_state_read") == case.nb_owner_reads
 
     async def test_owner_change_gives_the_owners_that_applied_before_the_write(
         self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
