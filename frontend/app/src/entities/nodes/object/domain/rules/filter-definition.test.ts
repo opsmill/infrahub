@@ -70,6 +70,22 @@ describe("getFilterDefinitionName", () => {
     // THEN
     expect(result).toBe("node_metadata__created_by");
   });
+
+  it("returns the name of a metadata-lineage definition", () => {
+    // GIVEN
+    const def: FilterDefinition = {
+      type: "metadata-lineage",
+      name: "node_metadata__owners",
+      label: "Owners",
+      lineageKey: "owner",
+    };
+
+    // WHEN
+    const result = getFilterDefinitionName(def);
+
+    // THEN
+    expect(result).toBe("node_metadata__owners");
+  });
 });
 
 describe("getFilterDefinitionLabel", () => {
@@ -130,5 +146,21 @@ describe("getFilterDefinitionLabel", () => {
 
     // THEN
     expect(result).toBe("Created by");
+  });
+
+  it("returns the label of a metadata-lineage definition", () => {
+    // GIVEN
+    const def: FilterDefinition = {
+      type: "metadata-lineage",
+      name: "node_metadata__sources",
+      label: "Sources",
+      lineageKey: "source",
+    };
+
+    // WHEN
+    const result = getFilterDefinitionLabel(def);
+
+    // THEN
+    expect(result).toBe("Sources");
   });
 });

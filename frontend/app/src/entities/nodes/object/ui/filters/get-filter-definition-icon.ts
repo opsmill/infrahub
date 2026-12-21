@@ -1,8 +1,14 @@
 import { warnUnexpectedType } from "@/shared/utils/common";
 
+import type { LineageFilterKey } from "@/entities/nodes/filters/domain/model/lineage-filter";
 import type { FilterDefinition } from "@/entities/nodes/object/domain/model/filter-definition";
 import type { AttributeKind } from "@/entities/schema/domain/model/schema";
 import { ATTRIBUTE_ICONS } from "@/entities/schema/ui/field-schema-icon";
+
+const LINEAGE_FILTER_ICONS: Record<LineageFilterKey, string> = {
+  owner: "mdi:account-key-outline",
+  source: "mdi:import",
+};
 
 export function getFilterDefinitionIcon(def: FilterDefinition): string {
   switch (def.type) {
@@ -16,6 +22,8 @@ export function getFilterDefinitionIcon(def: FilterDefinition): string {
       return "mdi:calendar-clock";
     case "metadata-user":
       return "mdi:account";
+    case "metadata-lineage":
+      return LINEAGE_FILTER_ICONS[def.lineageKey];
     default:
       warnUnexpectedType(def);
       return "mdi:filter-variant";

@@ -6,6 +6,10 @@ import {
   formatAttributeFilterValue,
   getFilterTagDisplay,
 } from "@/entities/nodes/filters/ui/active-filter-tags";
+import {
+  METADATA_OWNERS,
+  METADATA_SOURCES,
+} from "@/entities/nodes/object/domain/model/metadata-filter-definitions";
 import { objectPermissionDecisions } from "@/entities/role-manager/domain/model/decision";
 
 import {
@@ -106,7 +110,6 @@ describe("getFilterTagDisplay", () => {
     const result = getFilterTagDisplay({
       formatDate,
       filter,
-      fieldKey: "value",
       filterDefinition: {
         type: "attribute",
         schema: generateAttributeSchema({ name: "hostname", label: "Hostname", kind: "Text" }),
@@ -129,7 +132,6 @@ describe("getFilterTagDisplay", () => {
     const result = getFilterTagDisplay({
       formatDate,
       filter,
-      fieldKey: "value",
       filterDefinition: { type: "attribute", schema: syncStatusSchema },
     });
 
@@ -149,7 +151,6 @@ describe("getFilterTagDisplay", () => {
     const result = getFilterTagDisplay({
       formatDate,
       filter,
-      fieldKey: "value",
       filterDefinition: { type: "attribute", schema: syncStatusSchema, isExactMatch: true },
     });
 
@@ -165,7 +166,6 @@ describe("getFilterTagDisplay", () => {
     const result = getFilterTagDisplay({
       formatDate,
       filter,
-      fieldKey: "value",
       filterDefinition: {
         type: "relationship",
         schema: generateRelationshipSchema({ name: "site" }),
@@ -190,7 +190,6 @@ describe("getFilterTagDisplay", () => {
     const result = getFilterTagDisplay({
       formatDate,
       filter,
-      fieldKey: "ids",
       filterDefinition: {
         type: "relationship",
         schema: generateRelationshipSchema({ name: "site", label: "Site" }),
@@ -219,7 +218,6 @@ describe("getFilterTagDisplay", () => {
     const result = getFilterTagDisplay({
       formatDate,
       filter,
-      fieldKey: "ids",
       filterDefinition: {
         type: "metadata-user",
         name: "node_metadata__created_by",
@@ -244,7 +242,6 @@ describe("getFilterTagDisplay", () => {
     const result = getFilterTagDisplay({
       formatDate,
       filter,
-      fieldKey: "ids",
       filterDefinition: {
         type: "attribute",
         schema: generateAttributeSchema({ name: "name" }),
@@ -263,7 +260,6 @@ describe("getFilterTagDisplay", () => {
     const result = getFilterTagDisplay({
       formatDate,
       filter,
-      fieldKey: "isnull",
       filterDefinition: {
         type: "attribute",
         schema: generateAttributeSchema({ name: "description", label: "Description" }),
@@ -286,7 +282,6 @@ describe("getFilterTagDisplay", () => {
     const result = getFilterTagDisplay({
       formatDate,
       filter,
-      fieldKey: "isnull",
       filterDefinition: {
         type: "attribute",
         schema: generateAttributeSchema({ name: "description", label: "Description" }),
@@ -309,7 +304,6 @@ describe("getFilterTagDisplay", () => {
     const result = getFilterTagDisplay({
       formatDate,
       filter,
-      fieldKey: "unknown",
       filterDefinition: {
         type: "attribute",
         schema: generateAttributeSchema({ name: "name" }),
@@ -328,7 +322,6 @@ describe("getFilterTagDisplay", () => {
     const result = getFilterTagDisplay({
       formatDate,
       filter,
-      fieldKey: "value",
       filterDefinition: {
         type: "permission-decision",
         schema: generateAttributeSchema({ name: "decision", label: "Decision", kind: "Number" }),
@@ -352,7 +345,6 @@ describe("getFilterTagDisplay", () => {
     const result = getFilterTagDisplay({
       formatDate,
       filter,
-      fieldKey: "value",
       filterDefinition: {
         type: "permission-decision",
         schema: generateAttributeSchema({ name: "decision", label: "Decision", kind: "Number" }),
@@ -376,7 +368,6 @@ describe("getFilterTagDisplay", () => {
     const result = getFilterTagDisplay({
       formatDate,
       filter,
-      fieldKey: "after",
       filterDefinition: {
         type: "metadata-date",
         name: "node_metadata__created_at",
@@ -388,5 +379,161 @@ describe("getFilterTagDisplay", () => {
     expect(result).not.toBeNull();
     expect(result!.label).toBe("Created at");
     expect(result!.condition).toBe("after");
+  });
+
+  it.each([
+    { name: "hostname__owner__id", condition: "owner is" },
+    { name: "hostname__source__id", condition: "source is" },
+  ])("names the node of $name after '$condition'", ({ name, condition }) => {
+    // GIVEN
+    const filter = { name, value: { id: "group-1", display_label: "Network team" } };
+
+    // WHEN
+    const result = getFilterTagDisplay({
+      formatDate,
+      filter,
+      filterDefinition: {
+        type: "attribute",
+        schema: generateAttributeSchema({ name: "hostname", label: "Hostname", kind: "Text" }),
+        hasLineageFilters: true,
+      },
+    });
+
+    // THEN
+    expect(result).toEqual({ label: "Hostname", condition, value: "Network team" });
+  });
+
+  it("shows the id of the owner of an attribute when the filter has no label for it", () => {
+    // GIVEN
+    const filter = { name: "hostname__owner__id", value: { id: "group-1" } };
+
+    // WHEN
+    const result = getFilterTagDisplay({
+      formatDate,
+      filter,
+      filterDefinition: {
+        type: "attribute",
+        schema: generateAttributeSchema({ name: "hostname", label: "Hostname", kind: "Text" }),
+        hasLineageFilters: true,
+      },
+    });
+
+    // THEN
+    expect(result).toEqual({ label: "Hostname", condition: "owner is", value: "group-1" });
+  });
+
+  it.each([
+    {
+      case: "a column of a table that has no kind",
+      filterDefinition: {
+        type: "attribute" as const,
+        schema: generateAttributeSchema({ name: "hostname", label: "Hostname", kind: "Text" }),
+      },
+    },
+    {
+      case: "a relationship",
+      filterDefinition: {
+        type: "relationship" as const,
+        schema: generateRelationshipSchema({ name: "hostname", label: "Hostname" }),
+      },
+    },
+  ])(
+    "returns null for an owner filter on $case, which has no such filter",
+    ({ filterDefinition }) => {
+      // GIVEN
+      const filter = {
+        name: "hostname__owner__id",
+        value: { id: "group-1", display_label: "Network team" },
+      };
+
+      // WHEN
+      const result = getFilterTagDisplay({ formatDate, filter, filterDefinition });
+
+      // THEN
+      expect(result).toBeNull();
+    }
+  );
+
+  it("returns null for an owner filter whose value is not a node", () => {
+    // GIVEN
+    const filter = { name: "hostname__owner__id", value: "group-1" };
+
+    // WHEN
+    const result = getFilterTagDisplay({
+      formatDate,
+      filter,
+      filterDefinition: {
+        type: "attribute",
+        schema: generateAttributeSchema({ name: "hostname", label: "Hostname", kind: "Text" }),
+        hasLineageFilters: true,
+      },
+    });
+
+    // THEN
+    expect(result).toBeNull();
+  });
+
+  it("reads the value filter of an attribute named owner as a value filter", () => {
+    // GIVEN
+    const filter = { name: "owner__value", value: "network" };
+
+    // WHEN
+    const result = getFilterTagDisplay({
+      formatDate,
+      filter,
+      filterDefinition: {
+        type: "attribute",
+        schema: generateAttributeSchema({ name: "owner", label: "Owner", kind: "Text" }),
+      },
+    });
+
+    // THEN
+    expect(result).toEqual({ label: "Owner", condition: "contains", value: "network" });
+  });
+
+  it.each([
+    { definition: METADATA_OWNERS, label: "Owners" },
+    { definition: METADATA_SOURCES, label: "Sources" },
+  ])("names the node of the $label filter after 'is'", ({ definition, label }) => {
+    // GIVEN
+    const filter = {
+      name: `${definition.name}__ids`,
+      value: [{ id: "group-1", display_label: "Network team" }],
+    };
+
+    // WHEN
+    const result = getFilterTagDisplay({ formatDate, filter, filterDefinition: definition });
+
+    // THEN
+    expect(result).toEqual({ label, condition: "is", value: "Network team" });
+  });
+
+  it("returns null for an owners filter whose value is not a list", () => {
+    // GIVEN
+    const filter = { name: "node_metadata__owners__ids", value: "group-1" };
+
+    // WHEN
+    const result = getFilterTagDisplay({ formatDate, filter, filterDefinition: METADATA_OWNERS });
+
+    // THEN
+    expect(result).toBeNull();
+  });
+
+  it("returns null for a filter whose name has no operator", () => {
+    // GIVEN
+    const filter = { name: "hostname", value: "server01" };
+
+    // WHEN
+    const result = getFilterTagDisplay({
+      formatDate,
+      filter,
+      filterDefinition: {
+        type: "attribute",
+        schema: generateAttributeSchema({ name: "hostname", label: "Hostname", kind: "Text" }),
+      },
+    });
+
+    // THEN
+    expect(result).toBeNull();
   });
 });

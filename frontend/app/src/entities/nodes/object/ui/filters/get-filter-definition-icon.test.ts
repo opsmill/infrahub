@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { FilterDefinition } from "@/entities/nodes/object/domain/model/filter-definition";
+import {
+  METADATA_OWNERS,
+  METADATA_SOURCES,
+} from "@/entities/nodes/object/domain/model/metadata-filter-definitions";
 import { getFilterDefinitionIcon } from "@/entities/nodes/object/ui/filters/get-filter-definition-icon";
 
 import {
@@ -77,5 +81,19 @@ describe("getFilterDefinitionIcon", () => {
 
     // THEN
     expect(result).toBe("mdi:account");
+  });
+
+  it.each([
+    { definition: METADATA_OWNERS, expected: "mdi:account-key-outline" },
+    { definition: METADATA_SOURCES, expected: "mdi:import" },
+  ])("returns $expected for the $definition.label definition", ({ definition, expected }) => {
+    // GIVEN
+    const def: FilterDefinition = definition;
+
+    // WHEN
+    const result = getFilterDefinitionIcon(def);
+
+    // THEN
+    expect(result).toBe(expected);
   });
 });

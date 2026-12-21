@@ -51,9 +51,17 @@ export function mapFieldToDefinition(
 
   const decisionOptions = getDecisionOptions(schemaKind, field.name);
 
-  return decisionOptions
-    ? { type: "permission-decision", schema: field, options: decisionOptions }
-    : { type: "attribute", schema: field, isExactMatch };
+  if (decisionOptions) {
+    return { type: "permission-decision", schema: field, options: decisionOptions };
+  }
+
+  return {
+    type: "attribute",
+    schema: field,
+    isExactMatch,
+    // A table without a kind lists rows that are not nodes, so its columns have no owner and no source.
+    hasLineageFilters: Boolean(schemaKind),
+  };
 }
 
 function getOrderedFieldDefinitions(

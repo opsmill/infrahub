@@ -367,6 +367,73 @@ describe("addFiltersToRequest", () => {
     });
   });
 
+  it.each(["name__owner__id", "name__source__id"])(
+    "sends the id of the node kept under %s",
+    (name) => {
+      // GIVEN
+      const filters: Filter[] = [{ name, value: { id: "group-1", display_label: "Network team" } }];
+
+      // WHEN
+      const result = addFiltersToRequest(filters);
+
+      // THEN
+      expect(result).toEqual({ [name]: "group-1" });
+    }
+  );
+
+  it.each([
+    { case: "a string", value: "group-1" },
+    { case: "null", value: null },
+    { case: "a list of nodes", value: [{ id: "group-1" }] },
+    { case: "a node without an id", value: { display_label: "Network team" } },
+  ])("leaves out an owner filter whose value is $case", ({ value }) => {
+    // GIVEN
+    const filters: Filter[] = [{ name: "name__owner__id", value }];
+
+    // WHEN
+    const result = addFiltersToRequest(filters);
+
+    // THEN
+    expect(result).toEqual({});
+  });
+
+  it("sends the ids of the owners and of the sources of the nodes", () => {
+    // GIVEN
+    const filters: Filter[] = [
+      { name: "node_metadata__owners__ids", value: [{ id: "group-1", display_label: "Network" }] },
+      { name: "node_metadata__sources__ids", value: [{ id: "repo-1", display_label: "netbox" }] },
+    ];
+
+    // WHEN
+    const result = addFiltersToRequest(filters);
+
+    // THEN
+    expect(result).toEqual({
+      node_metadata__owners__ids: ["group-1"],
+      node_metadata__sources__ids: ["repo-1"],
+    });
+  });
+
+  it("sends a value filter with the owner and source filters of the same attribute", () => {
+    // GIVEN
+    const filters: Filter[] = [
+      { name: "name__value", value: "atl" },
+      { name: "name__owner__id", value: { id: "group-1", display_label: "Network team" } },
+      { name: "name__source__id", value: { id: "repo-1", display_label: "netbox-sync" } },
+    ];
+
+    // WHEN
+    const result = addFiltersToRequest(filters);
+
+    // THEN
+    expect(result).toEqual({
+      partial_match: true,
+      name__value: "atl",
+      name__owner__id: "group-1",
+      name__source__id: "repo-1",
+    });
+  });
+
   it("should return empty object for filters with invalid field name format", () => {
     // GIVEN
     const filters: Filter[] = [

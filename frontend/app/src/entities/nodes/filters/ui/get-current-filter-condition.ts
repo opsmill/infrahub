@@ -1,7 +1,9 @@
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
+import { parseFilterName } from "@/entities/nodes/filters/domain/rules/filter-name";
 import {
   FILTER_CONDITION,
   type FilterCondition,
+  LINEAGE_FILTER_CONDITIONS,
 } from "@/entities/nodes/object/ui/filters/filter-condition-select";
 
 /**
@@ -13,10 +15,12 @@ import {
 export function getCurrentFilterCondition(filter?: Filter): FilterCondition | undefined {
   if (!filter) return;
 
-  const parts = filter.name.split("__");
-  const condition = parts.length > 1 ? parts.at(-1) : "";
+  const parsedName = parseFilterName(filter.name);
+  if (!parsedName) return;
 
-  switch (condition) {
+  if (parsedName.lineageKey) return LINEAGE_FILTER_CONDITIONS[parsedName.lineageKey];
+
+  switch (parsedName.operator) {
     case "value":
       return FILTER_CONDITION.CONTAINS;
     case "ids":
