@@ -1,0 +1,46 @@
+docs/docs/proposed-changes/overview.mdx
+  s_f9dec4370d3d02::t_312381823304a2 58
+docs/docs/schema/stage-a-schema-change.mdx
+  s_f9dec4370d3d02::t_4e685b4ffa1497 180,185,263,338
+dev/knowledge/backend/schema-change-merge.md
+  s_f9dec4370d3d02::t_312381823304a2 358-359,361-363,366-370,382-386,389
+docs/docs/schema/staged-schema-changes.mdx
+  s_f9dec4370d3d02::t_4e685b4ffa1497 13
+docs/docs/learn/tutorials/review-and-merge-a-change.mdx
+  s_f9dec4370d3d02::t_312381823304a2 60
+dev/knowledge/backend/schema-change-staging.md
+  s_f9dec4370d3d02::t_fc981dd2574792 358-359
+  s_f9dec4370d3d02::t_4e685b4ffa1497 61,66,77,83-84,88,107-111,121-122,129,131,244,283,294,324,379
+dev/specs/ifc-3621-stage-schema-changes/contracts/internal-interfaces.md
+  s_f9dec4370d3d02::t_54425fb076d743 193,395,669,683,687-689
+dev/specs/ifc-3621-stage-schema-changes/contracts/rest-api.md
+  s_f9dec4370d3d02::t_956efb4fe67039 36
+dev/specs/ifc-3621-stage-schema-changes/data-model.md
+  s_f9dec4370d3d02::t_98c441e6dfd8d2 37,92,95,118,132,139-143
+dev/specs/ifc-3621-stage-schema-changes/plan.md
+  s_f9dec4370d3d02::t_606a2b93c6a6ca 276
+dev/specs/ifc-3621-stage-schema-changes/quickstart.md
+  s_f9dec4370d3d02::t_b3261466f28db7 108-109
+dev/specs/ifc-3621-stage-schema-changes/research.md
+  s_f9dec4370d3d02::t_51286cd5604e04 40,95,104,111-112,152-153,176,233,236-238,244-247,479,531,548
+dev/specs/ifc-3621-stage-schema-changes/spec.md
+  s_f9dec4370d3d02::t_0ddeda054af740 196,331,333,336-338
+dev/specs/ifc-3621-stage-schema-changes/tasks.md
+  s_f9dec4370d3d02::t_21fdcecdd5a843 185-186,194,198,239,241
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c88ca82c3fe19a1912552cc7db016909ccafc49c",
+  "prompts": {},
+  "sessions": {
+    "s_f9dec4370d3d02": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e7d6c9a-6819-474d-8dc3-fb60fa8f368f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
