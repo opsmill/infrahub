@@ -781,7 +781,7 @@ class NodeListGetAttributeQuery(Query):
         self.tracking_pool_attribute_names = (
             frozenset(tracking_pool_attribute_names) if tracking_pool_attribute_names is not None else None
         )
-        # Every row of the result reads these, and combining enum flags again for each row is slow.
+        # The flags are combined once here because the query reads most of them for every row of its result.
         self._include_created_at = bool(include_metadata & MetadataOptions.CREATED_AT)
         self._include_created_by = bool(include_metadata & MetadataOptions.CREATED_BY)
         self._include_updated_at = bool(include_metadata & MetadataOptions.UPDATED_AT)
