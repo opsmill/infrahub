@@ -402,6 +402,9 @@ describe("the result of the merge into the default branch", () => {
     await expect
       .element(component.getByText("The default branch renamed description to notes."))
       .toBeVisible();
+    await expect
+      .element(component.getByText("Merge refused before this step was counted"))
+      .toBeVisible();
     const summary = component.getByRole("list", { name: "Result of the schema change" });
     await expect.element(summary).toMatchTextContent("Refused on main");
     await expect.element(summary).toMatchTextContent("The default branch removed InfraPlatform.");
@@ -643,9 +646,30 @@ describe("the result of the merge into the default branch", () => {
     await expect.element(cards.getByText("From main", { exact: true })).toBeVisible();
     await expect.element(cards.getByText("From the branch", { exact: true })).toBeVisible();
     await expect
-      .element(cards.getByText(result ? "0 schema changes" : "Not checked yet").first())
+      .element(
+        cards.getByText(result ? "No schema changes from the branch" : "Not checked yet").first()
+      )
       .toBeVisible();
     await expect.element(band.getByText(message)).toBeVisible();
+  });
+
+  test("distinguishes an empty default branch from a single failing branch change", async () => {
+    mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
+    const component = await renderBranchTab();
+    const steps = component.getByRole("list", { name: "The merge runs in two steps" });
+    await expect.element(steps.getByText("No schema changes from main")).toBeVisible();
+    await expect.element(steps.getByText("1 schema change", { exact: true })).toBeVisible();
+    await expect
+      .element(steps.getByRole("list", { name: "From this branch, by status" }))
+      .toHaveTextContent("1 would fail");
+  });
+
+  test("shows both empty states when the merge has no schema changes", async () => {
+    mockResult(generateBeforeMergeResultWire({}, []));
+    const component = await renderProposedChangeTab();
+    const steps = component.getByRole("list", { name: "The merge runs in two steps" });
+    await expect.element(steps.getByText("No schema changes from main")).toBeVisible();
+    await expect.element(steps.getByText("No schema changes from the branch")).toBeVisible();
   });
 
   test("explains an empty bar when the stored check is out of date", async () => {

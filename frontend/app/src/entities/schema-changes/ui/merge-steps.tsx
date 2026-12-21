@@ -67,8 +67,7 @@ function StepCounts({
 }
 
 interface MergeStepProps {
-  number: number;
-  title: string;
+  source: string;
   where: string;
   side: MergeStepSide;
   result?: BeforeMergeResult | null;
@@ -78,8 +77,7 @@ interface MergeStepProps {
 }
 
 function MergeStep({
-  number,
-  title,
+  source,
   where,
   side,
   result,
@@ -87,6 +85,7 @@ function MergeStep({
   loadingSteps,
   action,
 }: MergeStepProps) {
+  const title = `From ${source}`;
   const summary =
     result?.status === SchemaChangeImpactStatus.DONE ? countSideStepsByStatus(result, side) : null;
   const countLabel = () => {
@@ -101,8 +100,11 @@ function MergeStep({
           ? "Loading remaining steps…"
           : "Some steps could not be loaded";
     }
-    if (result.refusals.length && !summary.total)
-      return "Merge refused before this step was counted";
+    if (!summary.total) {
+      return result.refusals.length
+        ? "Merge refused before this step was counted"
+        : `No schema changes from ${source}`;
+    }
     return `${formatNumberDisplay(summary.total)} ${plural(summary.total, "schema change")}`;
   };
   const isMain = side === "MAIN";
@@ -120,18 +122,12 @@ function MergeStep({
           className="pointer-events-none absolute top-1/2 -left-7 hidden size-5 -translate-y-1/2 text-foreground-muted md:block"
         />
       )}
-      <div className="flex flex-wrap items-center gap-x-2 text-sm">
-        <span
-          aria-hidden="true"
-          className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-content-strong font-medium text-xs tabular-nums"
-        >
-          {number}
-        </span>
+      <div className="wrap-anywhere flex flex-wrap items-center gap-x-2 text-sm">
         <span className="font-medium">{title}</span>
         <span className="text-foreground-muted">· {where}</span>
-        <span className="ml-auto text-foreground-muted tabular-nums">{countLabel()}</span>
       </div>
-      <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span className="wrap-anywhere text-foreground-muted tabular-nums">{countLabel()}</span>
         {summary && summary.total > 0 && (
           <StepCounts counts={summary.counts} side={side} label={`${title}, by status`} />
         )}
@@ -171,8 +167,7 @@ export function MergeSteps({
       className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-8"
     >
       <MergeStep
-        number={1}
-        title={`From ${mainBranchName}`}
+        source={mainBranchName}
         where={`On ${here}'s objects`}
         side="MAIN"
         checkStateLabel={checkStateLabel}
@@ -193,8 +188,7 @@ export function MergeSteps({
         }
       />
       <MergeStep
-        number={2}
-        title={`From ${here}`}
+        source={here}
         where={`On ${mainBranchName}'s objects`}
         side="BRANCH"
         checkStateLabel={checkStateLabel}

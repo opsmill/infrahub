@@ -27,20 +27,13 @@ export function MergeOverview({
       className="flex flex-col gap-3 px-4 pb-4"
     >
       {verdict}
-      <div
-        className={classNames(
-          "grid min-w-0 items-start gap-3",
-          notices && "lg:grid-cols-2 lg:gap-8"
-        )}
-      >
-        {notices}
-        <section className="flex flex-col gap-1">
-          <h3 className="font-medium text-sm">
-            Branch schema operations by outcome on {steps.mainBranchName}
-          </h3>
-          {outcomes}
-        </section>
-      </div>
+      {notices}
+      <section className="flex min-w-0 flex-col gap-1">
+        <h3 className="font-medium text-sm">
+          Branch schema operations by outcome on {steps.mainBranchName}
+        </h3>
+        {outcomes}
+      </section>
       <MergeSteps {...steps} />
       {children}
     </section>
@@ -113,14 +106,14 @@ export function MergeBandNotice({ tone, icon, text, role }: Omit<MergeNotice, "k
   return (
     <li
       role={role}
-      className="flex w-fit max-w-full items-start gap-2 rounded-md bg-content-muted px-3 py-1.5 text-sm"
+      className="flex min-w-0 items-start gap-2 rounded-md bg-content-muted px-3 py-1.5 text-sm"
     >
       <Icon
         icon={icon}
         aria-hidden="true"
         className={classNames("mt-0.5 size-4 shrink-0", NOTICE_ICON[tone])}
       />
-      <span className="min-w-0 max-w-prose text-pretty break-words">{text}</span>
+      <span className="wrap-anywhere min-w-0 text-pretty">{text}</span>
     </li>
   );
 }
