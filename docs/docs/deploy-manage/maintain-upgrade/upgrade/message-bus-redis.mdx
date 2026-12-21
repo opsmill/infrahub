@@ -59,9 +59,11 @@ These steps replace the steps of the [Community upgrade guide](./community.mdx) 
    docker inspect --format '{{range .Mounts}}{{.Name}} {{.Destination}}{{println}}{{end}}' $(docker compose ps -q message-queue)
    ```
 
-2. Stop Infrahub with the Docker Compose file that still defines RabbitMQ, so that Docker Compose removes the RabbitMQ container:
+2. Stop Infrahub with the Docker Compose file that still defines RabbitMQ, so that Docker Compose removes the RabbitMQ container. The second command deletes the `cache` container with the anonymous volume where the `redis` image kept its data:
 
    ```bash
+   docker compose stop
+   docker compose rm --force --volumes cache
    docker compose down
    ```
 

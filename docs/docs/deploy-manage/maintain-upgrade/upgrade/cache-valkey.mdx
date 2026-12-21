@@ -22,9 +22,11 @@ When you upgrade from Infrahub 1.12, the steps of [Move the message bus from Rab
 
 Otherwise, run these steps in the directory that holds your `docker-compose.yml` file and your `.env` file:
 
-1. Stop Infrahub:
+1. Stop Infrahub, and delete the `cache` container with the anonymous volume where the `redis` image kept its data:
 
    ```bash
+   docker compose stop
+   docker compose rm --force --volumes cache
    docker compose down
    ```
 
@@ -37,8 +39,6 @@ Otherwise, run these steps in the directory that holds your `docker-compose.yml`
    docker compose run infrahub-server infrahub upgrade
    docker compose up -d
    ```
-
-The `redis` image kept its data in an anonymous volume, which stays on the host after the upgrade. To delete it, note its name before step 1, next to `/data` in the output of `docker inspect --format '{{range .Mounts}}{{.Name}} {{.Destination}}{{println}}{{end}}' $(docker compose ps -q cache)`, and run `docker volume rm <volume name>` after step 3.
 
 ### Keep Redis with Docker Compose
 
