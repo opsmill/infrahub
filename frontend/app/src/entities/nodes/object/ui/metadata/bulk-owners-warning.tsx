@@ -33,11 +33,11 @@ export function BulkOwnersWarning({ objectMetadata, fields }: BulkOwnersWarningP
     },
     ...fields.flatMap((field) => {
       const ownSettings = field.metadataSettings?.own;
-      if (!ownSettings || field.disabled) return [];
+      if (!ownSettings || !field.metadataField || field.disabled) return [];
       return [
         {
-          name: `${bulkFieldMetadataPathOf(field.name)}.own`,
-          label: field.label ?? field.name,
+          name: `${bulkFieldMetadataPathOf(field.metadataField.name)}.own`,
+          label: field.metadataField.label,
           choices: ownSettings.metadataChoices.owners,
         },
       ];

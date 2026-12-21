@@ -184,17 +184,17 @@ interface DynamicFormFieldProps {
 
 function DynamicFormField({ field, isBulkMetadata }: DynamicFormFieldProps) {
   const disabledReason = useMetadataDisabledReason();
-  const { metadataSettings, ...fieldProps } = field;
+  const { metadataSettings, metadataField, ...fieldProps } = field;
 
-  if (!metadataSettings || field.disabled) {
+  if (!metadataSettings || !metadataField || field.disabled) {
     return <DynamicField {...fieldProps} />;
   }
 
   if (isBulkMetadata) {
     return (
       <BulkFieldMetadataSettings
-        fieldName={field.name}
-        fieldLabel={field.label ?? field.name}
+        fieldName={metadataField.name}
+        fieldLabel={metadataField.label}
         settings={metadataSettings}
       >
         <DynamicField {...fieldProps} />
@@ -204,8 +204,8 @@ function DynamicFormField({ field, isBulkMetadata }: DynamicFormFieldProps) {
 
   return (
     <FieldMetadataSettings
-      fieldName={field.name}
-      fieldLabel={field.label ?? field.name}
+      fieldName={metadataField.name}
+      fieldLabel={metadataField.label}
       settings={metadataSettings}
       disabledReason={disabledReason}
     >

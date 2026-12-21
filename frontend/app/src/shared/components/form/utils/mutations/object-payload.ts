@@ -407,19 +407,12 @@ export function getBulkUpdateObjectPayload({
   const valuesPayload = getUpdateObjectPayload(params);
   if (!bulkMetadata) return valuesPayload;
 
-  const fieldPayloads = Object.entries(bulkMetadata.fields).flatMap(([name, metadata]) => {
-    const fieldName = getMetadataFieldName({ objectSchema: params.objectSchema, name });
-    if (!fieldName) return [];
-
-    return [
-      {
-        fieldName,
-        valuePayload: {},
-        ownMetadataPayload: getBulkMetadataPayload(metadata.own),
-        targetMetadataPayload: getBulkMetadataPayload(metadata.target),
-      },
-    ];
-  });
+  const fieldPayloads = Object.entries(bulkMetadata.fields).map(([fieldName, metadata]) => ({
+    fieldName,
+    valuePayload: {},
+    ownMetadataPayload: getBulkMetadataPayload(metadata.own),
+    targetMetadataPayload: getBulkMetadataPayload(metadata.target),
+  }));
 
   return mergePayloads([
     valuesPayload,
@@ -439,20 +432,6 @@ function getBulkMetadataPayload(metadata: FormBulkMetadataValue | undefined): Me
     ...(owners.operation === "set" && { owners: getOwnersPayload(owners.value) }),
     ...(sources.operation === "set" && { sources: getMetadataNodesPayload(sources.value) }),
   };
-}
-
-interface GetMetadataFieldNameParams {
-  objectSchema: ModelSchema;
-  name: string;
-}
-
-function getMetadataFieldName({ objectSchema, name }: GetMetadataFieldNameParams): string | null {
-  const fieldName = getBulkRelationship(name)?.relationshipName ?? name;
-  const isSchemaField = [
-    ...(objectSchema.attributes ?? []),
-    ...(objectSchema.relationships ?? []),
-  ].some((field) => field.name === fieldName);
-  return isSchemaField ? fieldName : null;
 }
 
 interface GetUpdatedMetadataPayloadParams {

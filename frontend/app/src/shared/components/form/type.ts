@@ -331,8 +331,14 @@ export type FormFieldMetadataSettings = Partial<
   Record<FieldMetadataGroupId, FieldMetadataGroupSettings>
 >;
 
+export interface FormMetadataField {
+  name: string;
+  label: string;
+}
+
 interface FieldMetadataSettingsProps {
   metadataSettings?: FormFieldMetadataSettings;
+  metadataField?: FormMetadataField;
 }
 
 export type DynamicFieldProps = (DynamicAttributeFieldProps | DynamicRelationshipFieldProps) &

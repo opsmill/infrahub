@@ -2965,7 +2965,7 @@ describe("getBulkUpdateObjectPayload", () => {
       description: { own: UNCHANGED },
       status: { own: UNCHANGED },
       site: { own: UNCHANGED },
-      [ADD_TAGS]: { own: UNCHANGED },
+      tags: { own: UNCHANGED },
     },
     ...metadata,
   });
@@ -3124,19 +3124,6 @@ describe("getBulkUpdateObjectPayload", () => {
         description: { value: null, owners: null, sources: [] },
       });
     });
-
-    it("leaves out the metadata of a field the schema does not have", () => {
-      // GIVEN
-      const metadata = bulkMetadata({
-        fields: { unknown: { own: { owners: OWNED_BY_NETOPS, sources: SOURCED_BY_CRM } } },
-      });
-
-      // WHEN
-      const mutationData = devicePayload({ metadata });
-
-      // THEN
-      expect(mutationData).toStrictEqual({});
-    });
   });
 
   describe("relationships", () => {
@@ -3174,7 +3161,7 @@ describe("getBulkUpdateObjectPayload", () => {
     it("sends the owners of a relationship of many peers without its peers", () => {
       // GIVEN
       const metadata = bulkMetadata({
-        fields: { [ADD_TAGS]: { own: { owners: NO_OWNER, sources: SOURCED_BY_CRM } } },
+        fields: { tags: { own: { owners: NO_OWNER, sources: SOURCED_BY_CRM } } },
       });
 
       // WHEN
@@ -3189,7 +3176,7 @@ describe("getBulkUpdateObjectPayload", () => {
     it("adds peers apart from the owners of a relationship of many peers", () => {
       // GIVEN
       const metadata = bulkMetadata({
-        fields: { [ADD_TAGS]: { own: { owners: OWNED_BY_NETOPS, sources: LEAVE_UNCHANGED } } },
+        fields: { tags: { own: { owners: OWNED_BY_NETOPS, sources: LEAVE_UNCHANGED } } },
       });
 
       // WHEN
@@ -3208,7 +3195,7 @@ describe("getBulkUpdateObjectPayload", () => {
     it("removes every peer and sets the owners of a relationship of many peers in one input", () => {
       // GIVEN
       const metadata = bulkMetadata({
-        fields: { [ADD_TAGS]: { own: { owners: OWNED_BY_NETOPS, sources: LEAVE_UNCHANGED } } },
+        fields: { tags: { own: { owners: OWNED_BY_NETOPS, sources: LEAVE_UNCHANGED } } },
       });
 
       // WHEN
@@ -3243,7 +3230,7 @@ describe("getBulkUpdateObjectPayload", () => {
       target: UNCHANGED,
       fields: {
         description: { own: UNCHANGED, target: UNCHANGED },
-        [ADD_TAGS]: { own: UNCHANGED, target: UNCHANGED },
+        tags: { own: UNCHANGED, target: UNCHANGED },
       },
       ...metadata,
     });
@@ -3353,7 +3340,7 @@ describe("getBulkUpdateObjectPayload", () => {
             own: { owners: INHERIT, sources: LEAVE_UNCHANGED },
             target: { owners: OWNED_BY_NETOPS, sources: NO_SOURCE },
           },
-          [ADD_TAGS]: {
+          tags: {
             own: { owners: NO_OWNER, sources: LEAVE_UNCHANGED },
             target: { owners: LEAVE_UNCHANGED, sources: SOURCED_BY_CRM },
           },

@@ -288,9 +288,9 @@ function unchangedBulkMetadata({
     object: UNCHANGED_BULK_METADATA,
     ...(hasTarget && { target: UNCHANGED_BULK_METADATA }),
     fields: Object.fromEntries(
-      fields.flatMap(({ name, metadataSettings }) =>
-        metadataSettings
-          ? [[name, R.mapValues(metadataSettings, () => UNCHANGED_BULK_METADATA)]]
+      fields.flatMap(({ metadataField, metadataSettings }) =>
+        metadataField && metadataSettings
+          ? [[metadataField.name, R.mapValues(metadataSettings, () => UNCHANGED_BULK_METADATA)]]
           : []
       )
     ),

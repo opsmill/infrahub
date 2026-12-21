@@ -950,12 +950,17 @@ describe("getFormFieldsFromSchema - metadata of a bulk edit", () => {
     });
   });
 
-  it("gives the metadata of a relationship of many peers to the field that adds peers only", () => {
+  it("gives the metadata of a relationship of many peers, under its own name and label, to the field that adds peers only", () => {
     // GIVEN
     const schema = generateNodeSchema({
       attributes: [],
       relationships: [
-        generateRelationshipSchema({ name: "tags", cardinality: "many", optional: true }),
+        generateRelationshipSchema({
+          name: "tags",
+          label: "Tags",
+          cardinality: "many",
+          optional: true,
+        }),
       ],
     });
 
@@ -972,6 +977,7 @@ describe("getFormFieldsFromSchema - metadata of a bulk edit", () => {
     expect(addField?.metadataSettings).toStrictEqual({
       own: { ownership: null, metadataChoices: INHERITED_METADATA_CHOICES },
     });
+    expect(addField?.metadataField).toStrictEqual({ name: "tags", label: "Tags" });
     expect(removeField?.name).toBe(`${RELATIONSHIP_BULK_REMOVE_PREFIX}tags`);
     expect(removeField).not.toHaveProperty("metadataSettings");
   });

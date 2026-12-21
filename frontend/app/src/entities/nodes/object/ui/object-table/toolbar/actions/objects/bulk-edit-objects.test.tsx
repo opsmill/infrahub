@@ -338,8 +338,8 @@ describe("bulk edit of owners and sources", () => {
   test("sets the owners of a relationship of many peers from the field that adds peers, without changing its peers", async () => {
     // GIVEN
     const component = await renderBulkEdit(deviceSchema, DEVICES);
-    expect(component.getByTestId("field-metadata-__remove_tags").query()).toBeNull();
-    await component.getByTestId("field-metadata-__add_tags").click();
+    await component.getByTestId("field-metadata-tags").click();
+    expect(component.getByTestId("field-metadata-tags").elements()).toHaveLength(1);
     await pick(component, "Sources", "CRM Synchronization");
 
     // WHEN
@@ -396,7 +396,7 @@ describe("bulk edit of owners and sources", () => {
     await component.getByTestId("field-metadata-description").click();
     await pick(component, "Owners", "No owner");
     await component.getByTestId("field-metadata-description").click();
-    await component.getByTestId("field-metadata-__add_tags").click();
+    await component.getByTestId("field-metadata-tags").click();
 
     // WHEN
     await pick(component, "Owners", "NetOps");
@@ -404,7 +404,19 @@ describe("bulk edit of owners and sources", () => {
     // THEN
     await expect
       .element(component.getByRole("status"))
-      .toHaveTextContent(`${WARNING}: Description, Add Tags.`);
+      .toHaveTextContent(`${WARNING}: Description, Tags.`);
+  });
+
+  test("names a relationship of many peers by its own label in the warning, not by the field that adds peers", async () => {
+    // GIVEN
+    const component = await renderBulkEdit(deviceSchema, DEVICES);
+    await component.getByTestId("field-metadata-tags").click();
+
+    // WHEN
+    await pick(component, "Owners", "No owner");
+
+    // THEN
+    await expect.element(component.getByRole("status")).toHaveTextContent(`${WARNING}: Tags.`);
   });
 
   test.each([["Inherited"], ["Leave unchanged"]])(
