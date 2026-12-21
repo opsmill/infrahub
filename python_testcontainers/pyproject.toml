@@ -19,7 +19,6 @@ classifiers = [
 
 dependencies = [
     "testcontainers>=4.8,<4.9",
-    "psutil",
     "pytest",
     "httpx>=0.20",
     "pydantic>=2.10.6,<3",
