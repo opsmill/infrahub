@@ -12,6 +12,7 @@ from infrahub_testcontainers.otel_collector import (
     ExportCounts,
     OtelCollector,
     format_resource_attributes,
+    normalize_otlp_endpoint,
     parse_export_counts,
     render_compose_override,
     render_export_counts,
@@ -138,3 +139,26 @@ def test_the_codspeed_file_has_no_metrics_pipeline() -> None:
     metrics = yaml.safe_load((CONFIG_DIRECTORY / "metrics.yaml").read_text())
     exporters = metrics["service"]["pipelines"]["metrics"]["exporters"]
     assert exporters == ["prometheusremotewrite"]
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "expected"),
+    [
+        ("tracing.example.com:4317", ("tracing.example.com:4317", None)),
+        ("tracing.example.com", ("tracing.example.com:443", None)),
+        ("https://tracing.example.com/grpc_traces", ("tracing.example.com:443", False)),
+        ("https://tracing.example.com:4317/x", ("tracing.example.com:4317", False)),
+        ("http://tracing.example.com", ("tracing.example.com:80", True)),
+        ("tracing.example.com/grpc_traces", ("tracing.example.com:443", None)),
+    ],
+)
+def test_an_otlp_endpoint_can_be_a_url(endpoint: str, expected: tuple[str, bool | None]) -> None:
+    assert normalize_otlp_endpoint(endpoint) == expected
+
+
+def test_the_collector_gets_the_host_and_port_of_a_url_endpoint() -> None:
+    collector = OtelCollector(otlp_endpoint="https://tracing.example.com/grpc_traces")
+    assert collector.environment() == {
+        "INFRAHUB_TESTING_OTEL_OTLP_ENDPOINT": "tracing.example.com:443",
+        "INFRAHUB_TESTING_OTEL_OTLP_INSECURE": "false",
+    }

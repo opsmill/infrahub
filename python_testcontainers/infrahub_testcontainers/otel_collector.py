@@ -115,6 +115,24 @@ def render_export_counts(counts: Mapping[str, ExportCounts]) -> str:
     return "\n".join(lines)
 
 
+def normalize_otlp_endpoint(endpoint: str) -> tuple[str, bool | None]:
+    """The `host:port` of an OTLP/gRPC endpoint given as a URL or as `host[:port][/path]`, and whether it is plaintext.
+
+    The gRPC exporter of the Collector needs `host:port`. The gRPC exporter of Infrahub reads a URL by keeping
+    its host and port and dropping its path, and so does this function. A `http` scheme means no TLS, a `https`
+    scheme means TLS, and the second value is None when the endpoint says nothing about it. Without a port the
+    default port of the scheme applies (80 for `http`, 443 otherwise).
+    """
+    scheme, separator, rest = endpoint.partition("://")
+    if not separator:
+        scheme, rest = "", endpoint
+    host_port = rest.split("/", maxsplit=1)[0]
+    if ":" not in host_port:
+        host_port = f"{host_port}:{80 if scheme == 'http' else 443}"
+    insecure = None if not scheme else scheme == "http"
+    return host_port, insecure
+
+
 def format_resource_attributes(attributes: Mapping[str, str]) -> str:
     """The `key=value` pairs of OTEL_RESOURCE_ATTRIBUTES, with the values percent-encoded as its specification asks."""
     return ",".join(f"{name}={quote(str(value), safe='')}" for name, value in attributes.items() if value)
@@ -214,8 +232,10 @@ class OtelCollector:
         """The environment variables of the container, which the configuration files read."""
         environment = {}
         if self.otlp_endpoint:
-            environment["INFRAHUB_TESTING_OTEL_OTLP_ENDPOINT"] = self.otlp_endpoint
-            environment["INFRAHUB_TESTING_OTEL_OTLP_INSECURE"] = "true" if self.otlp_insecure else "false"
+            host_port, endpoint_insecure = normalize_otlp_endpoint(self.otlp_endpoint)
+            insecure = self.otlp_insecure if endpoint_insecure is None else endpoint_insecure
+            environment["INFRAHUB_TESTING_OTEL_OTLP_ENDPOINT"] = host_port
+            environment["INFRAHUB_TESTING_OTEL_OTLP_INSECURE"] = "true" if insecure else "false"
         if self.codspeed_enabled:
             environment["CODSPEED_OTEL_TOKEN"] = os.environ["CODSPEED_OTEL_TOKEN"]
         if self.metrics_remote_write_endpoint:

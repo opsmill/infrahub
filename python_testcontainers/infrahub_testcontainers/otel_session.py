@@ -62,8 +62,9 @@ def add_options(group: pytest.OptionGroup) -> None:
         action="store",
         dest="infrahub_otel_otlp_endpoint",
         default=os.environ.get(ENV_OTLP_ENDPOINT) or None,
-        metavar="HOST:PORT",
-        help="Send the traces and the logs to this OTLP/gRPC endpoint (turns the Collector on)",
+        metavar="HOST:PORT|URL",
+        help="Send the traces and the logs to this OTLP/gRPC endpoint, as host:port or as a URL whose host and port "
+        "are kept (turns the Collector on)",
     )
     group.addoption(
         "--otel-otlp-insecure",
