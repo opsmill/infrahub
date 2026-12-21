@@ -1467,144 +1467,146 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
     workflow = get_workflow()
     client = get_client()
     client.request_context = context.to_request_context()
-    async with database.start_session() as dbs:
-        repositories = await _get_proposed_change_repositories(model=model, client=client)
-        has_git_conflicts = should_check_git_conflicts(model) and await _validate_repository_merge_conflicts(
-            repositories=repositories, client=client
-        )
-        route = pipeline_route(request=model, has_git_conflicts=has_git_conflicts)
+    repositories = await _get_proposed_change_repositories(model=model, client=client)
+    has_git_conflicts = should_check_git_conflicts(model) and await _validate_repository_merge_conflicts(
+        repositories=repositories, client=client
+    )
+    route = pipeline_route(request=model, has_git_conflicts=has_git_conflicts)
 
-        if route is PipelineRoute.RETRY_ARTIFACTS:
-            await workflow.submit_workflow(
-                workflow=REQUEST_PROPOSED_CHANGE_REFRESH_ARTIFACTS,
-                parameters={
-                    "model": RequestProposedChangeRefreshArtifacts(
-                        proposed_change=model.proposed_change,
-                        source_branch=model.source_branch,
-                        source_branch_sync_with_git=model.source_branch_sync_with_git,
-                        destination_branch=model.destination_branch,
-                        branch_diff=ProposedChangeBranchDiff(pipeline_id=model.pipeline_id, repositories=repositories),
-                        retry_failed_only=True,
-                        validator_id=model.validator_id,
-                        check_ids=model.check_ids,
-                    )
-                },
-                context=context,
-            )
-            return
-
-        if route is PipelineRoute.GIT_CONFLICTS:
-            for repo in repositories:
-                trigger_repo_checks_model = TriggerRepositoryInternalChecks(
+    if route is PipelineRoute.RETRY_ARTIFACTS:
+        await workflow.submit_workflow(
+            workflow=REQUEST_PROPOSED_CHANGE_REFRESH_ARTIFACTS,
+            parameters={
+                "model": RequestProposedChangeRefreshArtifacts(
                     proposed_change=model.proposed_change,
-                    repository=repo.repository_id,
-                    source_branch=repo.source_branch,
-                    target_branch=repo.destination_branch,
-                    check_merge_conflicts=(
-                        not repo.read_only and repo.internal_status == RepositoryInternalStatus.ACTIVE.value
-                    ),
+                    source_branch=model.source_branch,
+                    source_branch_sync_with_git=model.source_branch_sync_with_git,
+                    destination_branch=model.destination_branch,
+                    branch_diff=ProposedChangeBranchDiff(pipeline_id=model.pipeline_id, repositories=repositories),
+                    retry_failed_only=True,
+                    validator_id=model.validator_id,
+                    check_ids=model.check_ids,
                 )
-                await workflow.submit_workflow(
-                    workflow=GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER,
-                    context=context,
-                    parameters={"model": trigger_repo_checks_model},
-                )
-            return
+            },
+            context=context,
+        )
+        return
 
-        if route is PipelineRoute.PRE_MERGE_ONLY:
+    if route is PipelineRoute.GIT_CONFLICTS:
+        for repo in repositories:
+            trigger_repo_checks_model = TriggerRepositoryInternalChecks(
+                proposed_change=model.proposed_change,
+                repository=repo.repository_id,
+                source_branch=repo.source_branch,
+                target_branch=repo.destination_branch,
+                check_merge_conflicts=(
+                    not repo.read_only and repo.internal_status == RepositoryInternalStatus.ACTIVE.value
+                ),
+            )
+            await workflow.submit_workflow(
+                workflow=GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER,
+                context=context,
+                parameters={"model": trigger_repo_checks_model},
+            )
+        return
+
+    if route is PipelineRoute.PRE_MERGE_ONLY:
+        async with database.start_session() as dbs:
             await _update_proposed_change_diff(db=dbs, model=model)
             await _request_pre_merge_checks(
                 db=dbs, workflow=workflow, context=context, source_branch=model.source_branch
             )
-            return
+        return
 
-        file_diff_populator = RepositoryFileDiffPopulator(differ=GitRepositoryFileDiffer(client=client))
-        await file_diff_populator.populate(repositories=repositories)
+    file_diff_populator = RepositoryFileDiffPopulator(differ=GitRepositoryFileDiffer(client=client))
+    await file_diff_populator.populate(repositories=repositories)
+    async with database.start_session() as dbs:
         await _update_proposed_change_diff(db=dbs, model=model)
 
-        diff_summary = await client.get_diff_summary(branch=model.source_branch)
-        await set_diff_summary_cache(pipeline_id=model.pipeline_id, diff_summary=diff_summary, cache=await get_cache())
-        branch_diff = ProposedChangeBranchDiff(pipeline_id=model.pipeline_id, repositories=repositories)
+    diff_summary = await client.get_diff_summary(branch=model.source_branch)
+    await set_diff_summary_cache(pipeline_id=model.pipeline_id, diff_summary=diff_summary, cache=await get_cache())
+    branch_diff = ProposedChangeBranchDiff(pipeline_id=model.pipeline_id, repositories=repositories)
 
-        if model.check_type is CheckType.ARTIFACT:
-            request_refresh_artifact_model = RequestProposedChangeRefreshArtifacts(
-                proposed_change=model.proposed_change,
-                source_branch=model.source_branch,
-                source_branch_sync_with_git=model.source_branch_sync_with_git,
-                destination_branch=model.destination_branch,
-                branch_diff=branch_diff,
-                validator_id=model.validator_id,
-                check_ids=model.check_ids,
-            )
-            await workflow.submit_workflow(
-                workflow=REQUEST_PROPOSED_CHANGE_REFRESH_ARTIFACTS,
-                parameters={"model": request_refresh_artifact_model},
-                context=context,
-            )
+    if model.check_type is CheckType.ARTIFACT:
+        request_refresh_artifact_model = RequestProposedChangeRefreshArtifacts(
+            proposed_change=model.proposed_change,
+            source_branch=model.source_branch,
+            source_branch_sync_with_git=model.source_branch_sync_with_git,
+            destination_branch=model.destination_branch,
+            branch_diff=branch_diff,
+            validator_id=model.validator_id,
+            check_ids=model.check_ids,
+        )
+        await workflow.submit_workflow(
+            workflow=REQUEST_PROPOSED_CHANGE_REFRESH_ARTIFACTS,
+            parameters={"model": request_refresh_artifact_model},
+            context=context,
+        )
 
-        if model.check_type in {CheckType.ALL, CheckType.GENERATOR}:
-            model_proposed_change_run_generator = RequestProposedChangeRunGenerators(
-                proposed_change=model.proposed_change,
-                source_branch=model.source_branch,
-                source_branch_sync_with_git=model.source_branch_sync_with_git,
-                destination_branch=model.destination_branch,
-                branch_diff=branch_diff,
-                refresh_artifacts=model.check_type is CheckType.ALL,
-                do_repository_checks=model.check_type is CheckType.ALL,
-            )
-            await workflow.submit_workflow(
-                workflow=REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
-                context=context,
-                parameters={"model": model_proposed_change_run_generator},
-            )
+    if model.check_type in {CheckType.ALL, CheckType.GENERATOR}:
+        model_proposed_change_run_generator = RequestProposedChangeRunGenerators(
+            proposed_change=model.proposed_change,
+            source_branch=model.source_branch,
+            source_branch_sync_with_git=model.source_branch_sync_with_git,
+            destination_branch=model.destination_branch,
+            branch_diff=branch_diff,
+            refresh_artifacts=model.check_type is CheckType.ALL,
+            do_repository_checks=model.check_type is CheckType.ALL,
+        )
+        await workflow.submit_workflow(
+            workflow=REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
+            context=context,
+            parameters={"model": model_proposed_change_run_generator},
+        )
 
-        if model.check_type in {CheckType.ALL, CheckType.DATA} and has_node_changes(
-            diff_summary=diff_summary, branch=model.source_branch
-        ):
-            model_proposed_change_data_integrity = RequestProposedChangeDataIntegrity(
-                proposed_change=model.proposed_change,
-                source_branch=model.source_branch,
-                source_branch_sync_with_git=model.source_branch_sync_with_git,
-                destination_branch=model.destination_branch,
-                branch_diff=branch_diff,
-            )
-            await workflow.submit_workflow(
-                workflow=REQUEST_PROPOSED_CHANGE_DATA_INTEGRITY,
-                context=context,
-                parameters={"model": model_proposed_change_data_integrity},
-            )
+    if model.check_type in {CheckType.ALL, CheckType.DATA} and has_node_changes(
+        diff_summary=diff_summary, branch=model.source_branch
+    ):
+        model_proposed_change_data_integrity = RequestProposedChangeDataIntegrity(
+            proposed_change=model.proposed_change,
+            source_branch=model.source_branch,
+            source_branch_sync_with_git=model.source_branch_sync_with_git,
+            destination_branch=model.destination_branch,
+            branch_diff=branch_diff,
+        )
+        await workflow.submit_workflow(
+            workflow=REQUEST_PROPOSED_CHANGE_DATA_INTEGRITY,
+            context=context,
+            parameters={"model": model_proposed_change_data_integrity},
+        )
 
-        if model.check_type in {CheckType.REPOSITORY, CheckType.USER}:
-            model_proposed_change_repo_checks = RequestProposedChangeRepositoryChecks(
-                proposed_change=model.proposed_change,
-                source_branch=model.source_branch,
-                source_branch_sync_with_git=model.source_branch_sync_with_git,
-                destination_branch=model.destination_branch,
-                branch_diff=branch_diff,
-            )
-            await workflow.submit_workflow(
-                workflow=REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
-                context=context,
-                parameters={"model": model_proposed_change_repo_checks},
-            )
+    if model.check_type in {CheckType.REPOSITORY, CheckType.USER}:
+        model_proposed_change_repo_checks = RequestProposedChangeRepositoryChecks(
+            proposed_change=model.proposed_change,
+            source_branch=model.source_branch,
+            source_branch_sync_with_git=model.source_branch_sync_with_git,
+            destination_branch=model.destination_branch,
+            branch_diff=branch_diff,
+        )
+        await workflow.submit_workflow(
+            workflow=REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
+            context=context,
+            parameters={"model": model_proposed_change_repo_checks},
+        )
 
-        if model.check_type in {CheckType.ALL, CheckType.TEST}:
-            await workflow.submit_workflow(
-                workflow=REQUEST_PROPOSED_CHANGE_USER_TESTS,
-                context=context,
-                parameters={
-                    "model": RequestProposedChangeUserTests(
-                        proposed_change=model.proposed_change,
-                        source_branch=model.source_branch,
-                        source_branch_sync_with_git=model.source_branch_sync_with_git,
-                        destination_branch=model.destination_branch,
-                        branch_diff=branch_diff,
-                    )
-                },
-            )
+    if model.check_type in {CheckType.ALL, CheckType.TEST}:
+        await workflow.submit_workflow(
+            workflow=REQUEST_PROPOSED_CHANGE_USER_TESTS,
+            context=context,
+            parameters={
+                "model": RequestProposedChangeUserTests(
+                    proposed_change=model.proposed_change,
+                    source_branch=model.source_branch,
+                    source_branch_sync_with_git=model.source_branch_sync_with_git,
+                    destination_branch=model.destination_branch,
+                    branch_diff=branch_diff,
+                )
+            },
+        )
 
-        # This step reads the database and the cache before it submits, so its errors must not stop the other checks.
-        if route is PipelineRoute.WITH_PRE_MERGE:
+    # This step reads the database and the cache before it submits, so its errors must not stop the other checks.
+    if route is PipelineRoute.WITH_PRE_MERGE:
+        async with database.start_session() as dbs:
             await _request_pre_merge_checks(
                 db=dbs, workflow=workflow, context=context, source_branch=model.source_branch
             )
