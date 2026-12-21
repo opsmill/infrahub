@@ -26,6 +26,15 @@ dependencies = [
     "prefect-client==3.9.8",
 ]
 
+[project.optional-dependencies]
+# The span per test and the helpers that time what a test measures (see infrahub_testcontainers/otel.py).
+otel = [
+    "opentelemetry-sdk>=1.45,<2",
+    "opentelemetry-exporter-otlp-proto-http>=1.45,<2",
+    "opentelemetry-instrumentation-httpx>=0.66b2",
+    "opentelemetry-instrumentation-logging>=0.66b2",
+]
+
 [project.urls]
 Homepage = "https://opsmill.com"
 Repository = "https://github.com/opsmill/infrahub"
@@ -38,6 +47,10 @@ dev = [
     "rich>=13.9.4,<14",
     "pytest-cov==7.0.0",
     "pytest-xdist>=3.4,<3.5",
+    "opentelemetry-sdk>=1.45,<2",
+    "opentelemetry-exporter-otlp-proto-http>=1.45,<2",
+    "opentelemetry-instrumentation-httpx>=0.66b2",
+    "opentelemetry-instrumentation-logging>=0.66b2",
 ]
 
 [tool.ruff]
@@ -83,7 +96,15 @@ ignore = [
     "TRY003",   # Avoid specifying long messages outside the exception class
 ]
 
+# The OpenTelemetry packages are an optional extra, so they are imported where they are used. Their
+# log and exporter modules that this file imports have private names in some versions of the SDK.
+"infrahub_testcontainers/otel.py" = [
+    "PLC0415",  # `import` should be at the top-level of a file
+    "PLC2701",  # Private name import from an external module
+]
+
 "tests/**.py" = [
+    "PLC0415",  # `import` should be at the top-level of a file
     # Test doubles override base methods, so the signature is dictated by the superclass
     "ARG002",   # Unused method argument
     "PLR6301",  # Method could be a function, class method, or static method

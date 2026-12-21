@@ -39,3 +39,30 @@ How it works:
 * With pytest-xdist each worker starts its own Collector, because the services of a stack have fixed names.
 
 The `otel_collector` fixture gives the started `OtelCollector`, or `None` when the session did not turn it on.
+
+### Spans for the tests
+
+Install the `otel` extra (`pip install "infrahub-testcontainers[otel]"`) to add the spans of the test process.
+They turn on with the Collector of the session, or with the standard `OTEL_EXPORTER_OTLP_ENDPOINT` variable
+when the Collector is somebody else's. Without them the helpers below do nothing, and a tracer provider that
+another component already set (the telemetry run of pytest-codspeed) is kept.
+
+* One span per test, named with the node id, with the `outcome` attribute (`passed`, `failed`, `error` or
+  `skipped`). The span status is an error when the test failed or errored.
+* The requests of the Infrahub SDK carry the W3C `traceparent` header (the OpenTelemetry `httpx`
+  instrumentation adds it), so the spans that a request causes in Infrahub belong to the test span.
+* The `logging` records at INFO and above are exported as OpenTelemetry logs.
+
+Three helpers in `infrahub_testcontainers.otel` record what a test measures. They take a name or a
+`MeasurementDefinition` (see `infrahub_testcontainers.measurements`), and their dimensions as keywords:
+
+```python
+from infrahub_testcontainers.measurements import NODE_QUERY_TIME
+from infrahub_testcontainers.otel import measure, record_span, record_value
+
+with measure(NODE_QUERY_TIME, kind="DcimDevice"):  # a child span, its duration is the measured time
+    await client.all(kind="DcimDevice")
+
+record_span("diff_create", task.created_at, task.updated_at, phase="compute")  # a time that is already known
+record_value("database_size", size, "By")  # a value that is not a duration: an event of the test span
+```

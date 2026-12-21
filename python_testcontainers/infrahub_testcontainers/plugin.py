@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from . import otel_session
+from . import otel, otel_session
 from .performance_test import DEFAULT_UPLOAD_RETRIES, InfrahubPerformanceTest
 
 if TYPE_CHECKING:
@@ -146,7 +146,7 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     pytest_sessionfinish, and a CI runner allows only a few seconds between the cancel
     signal and the kill: anything ahead of the teardown can cost the stack its shutdown.
     """
-    otel_session.stop_collector(session.config)
+    otel_session.stop_collector(session.config, before_stop=otel.shutdown)
 
     if not session.config.getoption("infrahub_performance_report"):
         return
@@ -183,7 +183,8 @@ def pytest_configure(config: pytest.Config) -> None:
     if config.getoption("infrahub_performance_result_retries") < 0:
         raise pytest.UsageError("--performance-result-retries cannot be negative")
 
-    otel_session.start_collector(config)
+    config.pluginmanager.register(otel, "infrahub-testcontainers-otel")
+    otel_session.start_collector(config, on_started=otel.setup_for_collector)
 
     config.addinivalue_line("markers", "performance_create_backup: Create a backup of the database")
     config.addinivalue_line("markers", "performance_load_backup: Load the backup of the database")
