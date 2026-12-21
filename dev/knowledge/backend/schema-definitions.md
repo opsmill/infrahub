@@ -237,7 +237,9 @@ A node, generic, attribute or relationship lists its previous names in `migrate`
 (`backend/infrahub/core/schema/migrate_entry.py`: `KindMigrateEntry` with an optional `name` and
 `namespace` for nodes and generics, `ElementMigrateEntry` with a required `name` for fields). The
 property is defined with `UpdateSupport.ALLOWED`, so changing it runs no migration and no
-constraint check. `core/schema_change/submitted_candidate.py::build_candidate_from_submitted_schemas`
+constraint check. A new schema-of-schema attribute still needs a graph migration that adds its row
+to the stored schema vertices, because `Attribute.save` writes nothing for an attribute without a
+stored row (Migration086 for `migrate`, Migration087 for `containers` and `container`). `core/schema_change/submitted_candidate.py::build_candidate_from_submitted_schemas`
 turns the entries into the stored `id` of each renamed element before `SubmittedSchemaIdResolver`
 runs, so the merge, the operations and the save see a rename by `id`:
 

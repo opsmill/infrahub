@@ -1,8 +1,9 @@
 # Data Model: Schema-defined field sections
 
 The backend container model, the three schema properties, their inheritance, validation, copy and
-reload rules, and the frontend section model. No graph migration: the properties are added to the
-internal schema definitions and stored with the schema of each branch.
+reload rules, and the frontend section model. The properties are added to the internal schema
+definitions and stored with the schema of each branch. `Migration087` adds their attribute rows to
+the schema vertices stored before this change.
 
 ## ContainerSchema
 
@@ -35,9 +36,9 @@ constraint check (FR-005).
   `internal_kind=ContainerSchema`, `ordered=True`, empty list by default. `ordered=True` makes the
   branch diff compare the list in order, so two branches that reorder the same containers
   differently conflict on merge. `BaseNodeSchema` turns a missing stored value into an empty list,
-  so a schema stored before this change loads without a migration. `ContainerSchema` is added to
-  the `fixed_types` map of `SchemaAttribute` and to `backend/templates/basenodeschema_imports.j2`
-  for the generated `base_node_schema.py`.
+  so a schema stored before `Migration087` runs loads with an empty list. `ContainerSchema` is
+  added to the `fixed_types` map of `SchemaAttribute` and to
+  `backend/templates/basenodeschema_imports.j2` for the generated `base_node_schema.py`.
 - `container` on `attribute_schema` and on `relationship_schema`: kind `Text`, optional, `None` by
   default.
 

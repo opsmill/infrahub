@@ -23,7 +23,8 @@ other clients can group fields the same way. The schema and the API use `contain
 ## Decisions
 
 - The schema-of-the-schema gains `containers` on nodes and generics and `container` on attributes
-  and relationships. No graph migration and no GraphQL change.
+  and relationships. A graph migration adds these attributes to the stored schema; no GraphQL
+  change.
 - The form uses bordered panels with the same header as the detail card (mockup option B). The
   container description is muted text under the section title.
 - Fields without a container form the Details section, which sits at order weight 0. A container

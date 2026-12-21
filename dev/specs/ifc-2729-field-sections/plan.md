@@ -83,9 +83,13 @@ includes it, together with the node containers it already copied. `ContainerVali
 templates by the `Template` namespace rather than by `TemplateSchema`, because the template
 generated for a generic is a `GenericSchema`.
 
-**No migration.** The three properties use `UpdateSupport.ALLOWED` and `Visibility.WRITE`, as
-`display` and `order_weight` do: sections only affect rendering. A schema stored before the change
-loads with an empty `containers` list and `container: null`.
+**Migration087 adds the attribute rows.** The three properties use `UpdateSupport.ALLOWED` and
+`Visibility.WRITE`, as `display` and `order_weight` do: sections only affect rendering, so changing
+them runs no schema migration. A schema vertex stored before the change has no `containers` or
+`container` attribute row, and `Attribute.save` writes nothing for an attribute without a stored
+row. `Migration087` (`backend/infrahub/core/migrations/graph/m087_add_schema_container_attrs.py`)
+adds `containers` to the stored `SchemaNode` and `SchemaGeneric` vertices and `container` to the
+stored `SchemaAttribute` and `SchemaRelationship` vertices, as `Migration086` does for `migrate`.
 
 **Profiles and templates copy containers.** The profile and template generators copy
 `node.containers` and each relationship's `container`, so references on the copies resolve. They run
