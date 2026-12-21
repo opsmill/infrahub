@@ -14,6 +14,7 @@ PHASE_RECORDS_NAME = "derivations"
 
 STEPS_THAT_DERIVE_NOTHING = frozenset(
     {
+        "ContainerReferenceValidator().check",
         "DisplayLabelValidator().check",
         "_reconcile_legacy_attribute_parameters",
         "add_groups",

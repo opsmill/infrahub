@@ -21,13 +21,11 @@ if TYPE_CHECKING:
 
 
 class ContainerValidator(SchemaBranchValidator):
-    """Refuse containers that collide or set conflicting flags, and fields that reference an unknown container."""
+    """Refuse containers that collide or set conflicting flags."""
 
     def check(self, schema_branch: SchemaBranch) -> None:
         for name in schema_branch.all_names:
-            node = schema_branch.get(name=name, duplicate=False)
-            self._validate_declarations(node=node)
-            self._validate_references(node=node)
+            self._validate_declarations(node=schema_branch.get(name=name, duplicate=False))
 
     def _validate_declarations(self, node: MainSchemaTypes) -> None:
         # An inherited copy was already checked on the generic that declares it.
@@ -58,6 +56,14 @@ class ContainerValidator(SchemaBranchValidator):
         if node.namespace == TEMPLATE_NAMESPACE:
             return {TEMPLATE_CONTAINER_NAME}
         return set()
+
+
+class ContainerReferenceValidator(SchemaBranchValidator):
+    """Refuse fields that reference a container their kind does not declare or inherit."""
+
+    def check(self, schema_branch: SchemaBranch) -> None:
+        for name in schema_branch.all_names:
+            self._validate_references(node=schema_branch.get(name=name, duplicate=False))
 
     def _validate_references(self, node: MainSchemaTypes) -> None:
         valid_names = {container.name for container in node.containers}

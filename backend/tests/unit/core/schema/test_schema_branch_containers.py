@@ -235,6 +235,23 @@ def test_container_declaration_is_accepted(case: AcceptedContainerCase) -> None:
     assert [container.name for container in node.containers] == case.container_names
 
 
+def test_reference_to_an_undeclared_container_is_kept_when_unknown_containers_are_accepted() -> None:
+    schema_branch = SchemaBranch(cache={}, name="main")
+    schema_branch.load_schema(schema=SchemaRoot(**core_models))
+    schema_branch.load_schema(
+        schema=SchemaRoot(
+            **_lag_schema_with_generic_attribute_container(attribute_name="lacp_rate", container="advanced")
+        )
+    )
+
+    schema_branch.process(accept_unknown_containers=True)
+
+    generic = schema_branch.get(name=GENERIC_KIND, duplicate=False)
+    profile = schema_branch.get(name=f"Profile{L2_KIND}", duplicate=False)
+    assert generic.get_attribute(name="lacp_rate").container == "advanced"
+    assert profile.get_attribute(name="lacp_rate").container == "advanced"
+
+
 def test_container_name_shorter_than_the_attribute_name_minimum_is_refused() -> None:
     schema = _lag_schema_with_generic_containers([{"name": "l2", "label": "Layer 2 short"}])
 

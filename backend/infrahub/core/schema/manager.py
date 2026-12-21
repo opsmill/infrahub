@@ -1133,7 +1133,8 @@ class SchemaManager(NodeManager):
                     schema=await self.convert_node_schema_to_schema(schema_node=schema_node, db=db),
                 )
 
-        schema.process(validate_schema=validate_schema)
+        # A stored field whose container is not declared must not stop the server; the UI shows that field in Details.
+        schema.process(validate_schema=validate_schema, accept_unknown_containers=True)
 
         return schema
 

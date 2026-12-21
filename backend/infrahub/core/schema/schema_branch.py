@@ -90,7 +90,7 @@ from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaE
 from infrahub.core.schema_change.enums import SchemaOperationSection
 from infrahub.core.schema_change.schema_elements import find_element
 from infrahub.core.validators import CONSTRAINT_VALIDATOR_MAP
-from infrahub.core.validators.schema_branch.container_validator import ContainerValidator
+from infrahub.core.validators.schema_branch.container_validator import ContainerReferenceValidator, ContainerValidator
 from infrahub.core.validators.schema_branch.display_label_validator import DisplayLabelValidator
 from infrahub.core.validators.schema_branch.hierarchical_nodes_restricted_words_validator import (
     HierarchicalNodesRestrictedWords,
@@ -975,16 +975,24 @@ class SchemaBranch:
             self.set(name=node_extension.kind, schema=new_item)
 
     def process(
-        self, validate_schema: bool = True, default_branch_schema: SchemaBranch | None = None
+        self,
+        validate_schema: bool = True,
+        default_branch_schema: SchemaBranch | None = None,
+        accept_unknown_containers: bool = False,
     ) -> list[SchemaDerivation]:
         """Prepare the schema and validate it unless told otherwise, and return the values that the steps derived.
 
         A newly declared allocation scope resolves against the default branch's schema when it is given, and on this
-        schema alone otherwise. The records are in the order the steps ran.
+        schema alone otherwise. With `accept_unknown_containers`, a field that references a container its kind does not
+        declare is kept rather than refused. The records are in the order the steps ran.
         """
         derivations = self.process_pre_validation()
         if validate_schema:
-            derivations.extend(self.process_validate(default_branch_schema=default_branch_schema))
+            derivations.extend(
+                self.process_validate(
+                    default_branch_schema=default_branch_schema, accept_unknown_containers=accept_unknown_containers
+                )
+            )
         derivations.extend(self.process_post_validation())
         return derivations
 
@@ -1033,9 +1041,13 @@ class SchemaBranch:
         self.process_branch_support()
         return derivations
 
-    def process_validate(self, default_branch_schema: SchemaBranch | None = None) -> list[SchemaDerivation]:
+    def process_validate(
+        self, default_branch_schema: SchemaBranch | None = None, accept_unknown_containers: bool = False
+    ) -> list[SchemaDerivation]:
         for validator in self.validators:
             validator.check(schema_branch=self)
+        if not accept_unknown_containers:
+            ContainerReferenceValidator().check(schema_branch=self)
 
         self.validate_names()
         self.validate_python_keywords()

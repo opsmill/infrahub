@@ -198,5 +198,7 @@ Demo, end-to-end and documentation:
 - The end-to-end test `tests/e2e/objects/test_object_containers.py` has not been run locally; it
   runs in CI.
 - A database that loaded the demo schema of this branch before 2026-11-10 stores `max_bundle` with
-  `container: advanced`. Schema loading validates the stored schema, so that database no longer
-  loads; recreate it. No released version stores `container`.
+  `container: advanced`. The server builds its schema from the stored schema without refusing a
+  field whose container is not declared (`SchemaManager.load_schema_from_db` passes
+  `accept_unknown_containers=True`), and the UI shows that field in Details. A schema load or a
+  branch merge validation on that branch still refuses the reference until a load fixes it.

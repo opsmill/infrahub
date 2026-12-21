@@ -3517,6 +3517,30 @@ async def test_load_schema_from_db_accepts_a_schema_stored_without_containers(
     assert generic.get_relationship(name="sub_interfaces").container is None
 
 
+async def test_load_schema_from_db_keeps_a_stored_field_whose_container_is_not_declared(
+    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
+) -> None:
+    registry.schema.register_schema(schema=SchemaRoot(**copy.deepcopy(LAG_SCHEMA)), branch=default_branch.name)
+    schema = registry.schema.get_schema_branch(name=default_branch.name)
+    await registry.schema.load_schema_to_db(schema=schema, db=db, branch=default_branch)
+    candidate = schema.duplicate()
+    generic = candidate.get_generic(name="InfraLagInterface")
+    generic.get_attribute(name="lacp_rate").container = "advanced"
+    candidate.set(name=generic.kind, schema=generic)
+    await registry.schema.update_schema_branch(
+        schema=candidate, db=db, branch=default_branch.name, diff=schema.diff(other=candidate)
+    )
+
+    loaded = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
+
+    assert loaded.get_generic(name="InfraLagInterface", duplicate=False).get_attribute(name="lacp_rate").container == (
+        "advanced"
+    )
+    assert loaded.get_node(name="InfraLagInterfaceL2", duplicate=False).get_attribute(name="lacp_rate").container == (
+        "advanced"
+    )
+
+
 async def test_load_schema_to_db_simple_01(
     db: InfrahubDatabase,
     default_branch: Branch,

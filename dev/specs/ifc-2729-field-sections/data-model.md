@@ -112,7 +112,9 @@ with:
    `relationships`. Inherited fields are skipped, so a wrong reference on a generic's field names
    the generic. `container: details` fails this rule, and so do `container: advanced` on a kind
    without a container of that name and `container: builtin_profile` or
-   `container: builtin_template` on a node or generic.
+   `container: builtin_template` on a node or generic. `ContainerReferenceValidator` runs this
+   rule; `SchemaBranch.process(accept_unknown_containers=True)` skips it, which
+   `SchemaManager.load_schema_from_db` does so that a stored reference never stops the server.
 
 `evaluate_candidate_schemas` in `backend/infrahub/api/schema.py` turns the `ValueError` into a
 422; the bodies are in [contracts/schema-api.md](contracts/schema-api.md).
