@@ -36,7 +36,6 @@ DUPLICATE_NAME = "r1"
 NAME_ATTRIBUTE = {"name": "name", "kind": "Text", "unique": True}
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 async def test_merge_is_rolled_back_when_the_branch_gives_a_device_the_hostname_of_another_device(
     db: InfrahubDatabase,
     default_branch: Branch,

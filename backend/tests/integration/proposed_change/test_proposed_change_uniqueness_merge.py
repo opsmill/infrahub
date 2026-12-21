@@ -89,7 +89,6 @@ async def _assert_tag_uniqueness_passed(db: InfrahubDatabase, branch: str) -> No
     ]
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestProposedChangeUniquenessMerge(TestInfrahubApp):
     """Two branches independently add an object with the same unique value.
 
@@ -276,7 +275,6 @@ async def _wait_for_data_integrity_failure(db: InfrahubDatabase, proposed_change
     raise AssertionError(f"Data Integrity validator for proposed change {proposed_change_id} did not fail")
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestProposedChangeDataConflictMerge(TestInfrahubApp):
     """Two branches edit the same field of the same node; the conflict only appears after one merges.
 
@@ -364,7 +362,6 @@ class TestProposedChangeDataConflictMerge(TestInfrahubApp):
         assert await _get_main_tag_description(db=db, branch=default_branch, tag_id=tag_id) == "from_one"
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestProposedChangeDataConflictMergeBackstop(TestInfrahubApp):
     """Same conflict scenario, but with the post-merge diff refresh disabled.
 

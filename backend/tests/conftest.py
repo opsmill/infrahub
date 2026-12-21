@@ -154,21 +154,6 @@ def dependency_provider_scope_class() -> Provider:
     return provider
 
 
-WORKER_START_GRACE_PERIOD_SECONDS = 180
-
-
-@pytest.fixture(scope="class")
-def pinned_merge_failure_grace_period() -> Generator[None]:
-    """Allow the inline worker to start even when the environment sets a zero grace period."""
-    settings = config.SETTINGS.main
-    original = settings.merge_failure_grace_period_seconds
-    settings.merge_failure_grace_period_seconds = WORKER_START_GRACE_PERIOD_SECONDS
-    try:
-        yield
-    finally:
-        settings.merge_failure_grace_period_seconds = original
-
-
 @pytest.fixture
 def import_every_remote_branch() -> Generator[None]:
     original = config.SETTINGS.git.import_sync_branch_names

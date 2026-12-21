@@ -40,7 +40,6 @@ class CardDataset:
     """The ID of each card that the default branch held before the branches, by its name."""
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestMergeOfAValueChangedOnAnAttributeThatTheOtherSideRenamed:
     """The default branch holds two cards, and each test merges a branch of its own.
 

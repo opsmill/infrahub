@@ -50,7 +50,6 @@ def _device_file(*, name: str, ids: dict[str, str] | None = None) -> dict[str, A
     return {"version": SCHEMA_FILE_VERSION, "nodes": [node]}
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 async def test_merge_is_refused_when_the_branch_gives_a_device_the_name_of_a_host(
     db: InfrahubDatabase,
     default_branch: Branch,

@@ -53,7 +53,6 @@ query {
 """
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestBeforeMergeResult(TestInfrahubApp):
     async def test_proposed_change_checks_and_merge_report_the_missing_serial(
         self, db: InfrahubDatabase, client: InfrahubClient

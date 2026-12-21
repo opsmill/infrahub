@@ -83,7 +83,6 @@ def _renamed_car_file(*, car_id: str) -> dict[str, Any]:
     return schema_root.model_dump(exclude_unset=True)
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 async def test_source_branch_migration(
     db: InfrahubDatabase,
     default_branch: Branch,

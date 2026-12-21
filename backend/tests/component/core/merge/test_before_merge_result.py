@@ -158,7 +158,6 @@ class MergeChecks:
         assert await build_before_merge_result_repository(db=self.db).get(branch=branch.name) == result.impact
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestBeforeMergeResult:
     @pytest.fixture(scope="class")
     async def main(

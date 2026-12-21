@@ -306,7 +306,6 @@ FIELD_CASES: list[FieldCase] = [
 ]
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestMergeOfFieldsThatBothBranchesChange:
     """Each scenario creates a branch of its own after the merge of the scenario before it, and changes only its own kinds.
 

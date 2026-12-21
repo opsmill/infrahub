@@ -29,7 +29,6 @@ DUPLICATE_NAME = "s1"
 NAME_ATTRIBUTE = {"name": "name", "kind": "Text"}
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 async def test_merge_is_refused_when_the_inherited_human_friendly_id_is_not_unique_on_the_nodes_of_the_branch(
     db: InfrahubDatabase,
     default_branch: Branch,

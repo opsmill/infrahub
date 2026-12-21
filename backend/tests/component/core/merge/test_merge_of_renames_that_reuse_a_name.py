@@ -73,7 +73,6 @@ async def _rename(db: InfrahubDatabase, branch: Branch, name: str, new_name: str
     await load_schema_file(db=db, branch=branch, schema_file=widget_file(attributes))
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestMergeOfASwapOfTwoAttributeNamesAcrossThreeLoads:
     """The branch renames `speed` to `tmp`, then `bandwidth` to `speed`, then `tmp` to `bandwidth`, one load each.
 
@@ -203,7 +202,6 @@ async def _attribute_values(
     }
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestMergeOfAttributesAddedUnderANameThatTheBranchFreed:
     """The first branch renames `vendor` to `maker`, then adds another `vendor`.
 

@@ -89,7 +89,6 @@ class GraphMergerWhoseDataMergeFails(GraphMerger):
         )
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestProposedChangePipelineConflict(TestInfrahubApp):
     @pytest.fixture(scope="class")
     def car_dealership_copy(self) -> Generator[tuple[Path, str]]:
