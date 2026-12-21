@@ -10,53 +10,52 @@ Group the attributes and relationships of a node into named sections. The detail
 
 Sections change only how the web interface arranges fields. They do not change the data, the GraphQL API or what users can read and write.
 
-## Declare sections with `containers`
+## Declare sections with `sections`
 
-Add a `containers` list to a node or a generic. Each item declares one section:
+Add a `sections` list to a node or a generic. Each item declares one section:
 
 | Property | Required | Default | Description |
 | --- | --- | --- | --- |
-| `name` | Yes | | Identifier that fields reference through `container`. Lowercase letters, digits and underscores, 3 to 64 characters. Cannot be `details` or start with `builtin_`. |
+| `name` | Yes | | Identifier that fields reference through `section`. Lowercase letters, digits and underscores, 3 to 64 characters. Cannot be `details` or start with `builtin_`. |
 | `label` | Yes | | Title of the section card and of the form panel. |
 | `description` | No | none | Text shown under the section title, in the detail page and in the form. |
-| `order_weight` | No | none | Position of the section; the lowest weight comes first. A negative weight places the section above **Details**. |
+| `order_weight` | No | none | Position of the section; the lowest weight comes first. **Details** has the weight 1, so a lower weight, such as a negative one, places the section above **Details**. |
 | `collapsible` | No | `true` | When `false`, the section card on the detail page has no collapse control and is always expanded. |
 | `collapsed` | No | `false` | When `true`, the section card starts collapsed on the detail page. Requires `collapsible: true`. The forms ignore it. |
 | `state` | No | `present` | Set `absent` to remove the section when you load the schema again. |
 
-<ReferenceLink title="Node reference" url="../reference/schema/node#containers" openInNewTab />
-<ReferenceLink title="Generic reference" url="../reference/schema/generic#containers" openInNewTab />
+<ReferenceLink title="Node reference" url="../reference/schema/node#sections" openInNewTab />
+<ReferenceLink title="Generic reference" url="../reference/schema/generic#sections" openInNewTab />
 
 A section name and an attribute name are separate: a node can have both a section named `mtu` and an attribute named `mtu`.
 
-## Assign a field to a section with `container`
+## Assign a field to a section with `section`
 
-Set `container` on an attribute or a relationship to the name of a section of the node. The value is one of:
+Set `section` on an attribute or a relationship to the name of a section of the node. The value is one of:
 
 - The name of a section that the node declares or inherits from a generic.
-- Nothing, to keep the field in the Details section.
-- An empty string (`container: ""`), to move a field that has a section back to the Details section when you load the schema again.
+- `details`, the default value, to put the field in the **Details** section. A field without `section` is in **Details**.
 
-<ReferenceLink title="Attribute reference" url="../reference/schema/attribute#container" openInNewTab />
-<ReferenceLink title="Relationship reference" url="../reference/schema/relationship#container" openInNewTab />
+<ReferenceLink title="Attribute reference" url="../reference/schema/attribute#section" openInNewTab />
+<ReferenceLink title="Relationship reference" url="../reference/schema/relationship#section" openInNewTab />
 
-Changing `containers` or `container` requires no data migration: load the new schema and the web interface arranges the fields again.
+Changing `sections` or `section` requires no data migration: load the new schema and the web interface arranges the fields again.
 
 ## The built-in Details section
 
-The **Details** section exists without being declared. It holds every field without a `container` and sits at order weight 0: it comes first unless a section has a negative `order_weight`. A node without sections shows a single **Details** card, as before. Infrahub refuses a section named `details` in `containers` and a field with `container: details`: leave `container` unset instead.
+Infrahub provides the **Details** section on every node, generic, Profile and object template. Its name is `details`, its label is "Details", its `order_weight` is 1, and it cannot be collapsed. It holds every field whose `section` is `details`, which includes every field without `section`. A node without sections shows a single **Details** card, as before.
 
-Section names that start with `builtin_` are reserved for the sections that Infrahub generates. Infrahub refuses a node or a generic that declares one.
+You cannot declare **Details** in `sections` or change its properties: Infrahub refuses a section named `details`. Section names that start with `builtin_` are reserved for the sections that Infrahub generates, and Infrahub refuses a node or a generic that declares one.
 
-A section that holds no field is not shown, including Details.
+A section that holds no field is not shown, including **Details**.
 
 ## Section order
 
 The detail page and the forms order the sections as follows:
 
-1. The sections with a negative `order_weight`, lowest weight first.
-2. **Details**.
-3. The sections with an `order_weight` of 0 or more, lowest weight first. A section with `order_weight: 0` comes after **Details**.
+1. The sections with an `order_weight` lower than 1, lowest weight first.
+2. **Details**, which has the `order_weight` 1.
+3. The sections with an `order_weight` of 1 or more, lowest weight first. A section with `order_weight: 1` comes after **Details**.
 4. The sections without an `order_weight`, in declaration order.
 
 For example, a node that declares the sections `summary` with `order_weight: -10`, `lacp` with `order_weight: 100` and `notes` without `order_weight` shows `summary`, then **Details**, then `lacp`, then `notes`.
@@ -73,7 +72,7 @@ On the **Overview** tab of the detail page of an object:
 - You can collapse and expand the card of a section with `collapsible: true`, the default. A section with `collapsed: true` starts collapsed.
 - The cards of **Details**, of the **Profile** and **Template** sections, and of a section with `collapsible: false` have no collapse control and are always expanded.
 - Each card has its own **Extra** toggle when the section contains a field with `display: extra`. Selecting **Extra** in one card shows the extra fields of that card only. A collapsed card does not show its **Extra** toggle. See [field visibility](./field-visibility).
-- A relationship that has its own tab, such as a `Component` relationship with `cardinality: many`, stays in its tab. Its `container` has no effect on the detail page.
+- A relationship of kind `Component` or `Generic` with `cardinality: many` has its own tab on the detail page and is in no section. Infrahub refuses a `section` other than `details` on such a relationship.
 
 In the create and edit forms:
 
@@ -93,7 +92,7 @@ generics:
     namespace: Infra
     description: "Generic Lag Interface"
     include_in_menu: false
-    containers:
+    sections:
       - name: lacp
         label: LACP
         description: Link aggregation settings
@@ -112,13 +111,13 @@ generics:
         label: LACP
         kind: Text
         enum: ["Active", "Passive", "Disabled"]
-        container: lacp
+        section: lacp
       - name: minimum_links
         label: Minimum links
         kind: Number
         default_value: 1
         optional: false
-        container: lacp
+        section: lacp
       - name: max_bundle
         label: MaxBundle
         kind: Number
@@ -130,7 +129,7 @@ generics:
         optional: true
         kind: Attribute
         identifier: mlag_member_lag_interface
-        container: lacp
+        section: lacp
 nodes:
   - name: LagInterfaceL2
     namespace: Infra
@@ -143,7 +142,7 @@ nodes:
         label: Layer2 Mode
         kind: Text
         enum: ["Access", "Trunk", "Trunk (ALL)"]
-        container: layer2
+        section: layer2
     relationships:
       - name: untagged_vlan
         label: Untagged VLAN
@@ -152,7 +151,7 @@ nodes:
         cardinality: one
         kind: Component
         identifier: interface_l2__untagged_vlan
-        container: layer2
+        section: layer2
       - name: tagged_vlan
         label: Tagged VLANs
         peer: InfraVLAN
@@ -160,7 +159,7 @@ nodes:
         cardinality: many
         kind: Attribute
         identifier: interface_l2__tagged_vlan
-        container: layer2
+        section: layer2
   - name: LagInterfaceL3
     namespace: Infra
     inherit_from:
@@ -172,25 +171,24 @@ nodes:
         label: MTU
         kind: Number
         default_value: 1500
-        container: layer3
+        section: layer3
     relationships:
       - name: ip_addresses
         peer: IpamIPAddress
         optional: true
         cardinality: many
         kind: Component
-        container: layer3
 ```
 
 With this schema, the detail page of an `InfraLagInterfaceL2` object shows these cards in this order:
 
-1. **Details**, with the fields that have no `container`, such as the name and the description of the interface and **MaxBundle**.
+1. **Details**, with the fields that have no `section`, such as the name and the description of the interface and **MaxBundle**.
 2. **LACP**, with **LACP**, **Minimum links** and the `mlag` relationship.
 3. **Layer 2**, with **Layer2 Mode**, **Untagged VLAN** and **Tagged VLANs**.
 
 The **Layer 3** section holds no field of `InfraLagInterfaceL2`, so the page does not show it.
 
-On an `InfraLagInterfaceL3` object, the **Layer 3** card starts collapsed and shows **MTU**. The node declares `mtu` again only to place the inherited `InfraInterface` attribute in **Layer 3**; the attribute keeps `kind: Number`. The `ip_addresses` relationship is a `Component` relationship with `cardinality: many`, so it stays in its own tab of the detail page. The **Layer 2** section holds no field of this node and is not shown.
+On an `InfraLagInterfaceL3` object, the **Layer 3** card starts collapsed and shows **MTU**. The node declares `mtu` again only to place the inherited `InfraInterface` attribute in **Layer 3**; the attribute keeps `kind: Number`. The `ip_addresses` relationship is a `Component` relationship with `cardinality: many`, so it has its own tab on the detail page and no `section`. The **Layer 2** section holds no field of this node and is not shown.
 
 ## Inheritance from generics
 
@@ -199,7 +197,8 @@ A node inherits the sections of its generics:
 - Sections merge by name. A node section with the same name as an inherited section replaces it entirely, in the position of the inherited section. Infrahub copies no property of the generic's section into it.
 - When two generics declare the same name, the section of the first generic in `inherit_from` applies, and the other is ignored.
 - The node's own sections follow the inherited ones in declaration order.
-- An inherited attribute or relationship keeps the `container` of the generic. To place it in another section, declare the field again on the node with a different `container`, as `mtu` in the example.
+- An inherited attribute or relationship keeps the `section` of the generic. To place it in another section, declare the field again on the node with a different `section`, as `mtu` in the example. When the node declares the field again without `section`, the field is in **Details** on that node.
+- When the generic sets `allow_override: none` on a field, the node cannot declare the field again, so the field stays in the section that the generic sets.
 
 When you remove a section from a generic, it disappears from every node that does not declare it. A field that still references it makes the schema load fail.
 
@@ -207,76 +206,82 @@ Profiles and object templates generated from a node get the sections of that nod
 
 ## The Profile section of a profile
 
-A Profile generated from a node also gets a **Profile** section, named `builtin_profile`, with `order_weight: -100` and `collapsible: false`. It holds the profile name and the profile priority, so the detail page and the forms of a Profile show them above **Details**. The attributes that the Profile copies from the node keep their sections. A field of a node or a generic cannot reference `builtin_profile`.
+A Profile generated from a node also gets a **Profile** section, named `builtin_profile`, with `order_weight: -100`, `collapsible: false` and `builtin: true`. It holds the profile name and the profile priority, so the detail page and the forms of a Profile show them above **Details**. The attributes that the Profile copies from the node keep their sections. A field of a node or a generic cannot reference `builtin_profile`.
 
 ## The Template section of an object template
 
-An object template generated from a node or a generic also gets a **Template** section, named `builtin_template`, with `order_weight: -100` and `collapsible: false`. It holds the template name, so the detail page and the forms of an object template show it above **Details**. The attributes and relationships that the object template copies from the node keep their sections. A field of a node or a generic cannot reference `builtin_template`.
+An object template generated from a node or a generic also gets a **Template** section, named `builtin_template`, with `order_weight: -100`, `collapsible: false` and `builtin: true`. It holds the template name, so the detail page and the forms of an object template show it above **Details**. The attributes and relationships that the object template copies from the node keep their sections. A field of a node or a generic cannot reference `builtin_template`.
 
 ## Change sections when you load the schema again
 
-When you load a schema again, Infrahub merges the `containers` of each node and generic by name:
+When you load a schema again, Infrahub merges the `sections` of each node and generic by name:
 
 - The sections of the new file come first, in the order of the file.
 - A section with a new name is added in that order.
 - A section with an existing name takes the properties of the new file. A `description` or `order_weight` that the new file leaves out keeps its previous value.
 - A section that the new file leaves out is kept, after the sections of the file.
-- A field that has a `container` in the stored schema keeps it when the new file leaves `container` out. To move the field back to **Details**, set `container: ""`.
+- A field goes back to **Details** when the new file sets `section: details` or leaves `section` out. This differs from `optional` on an attribute, which keeps its stored value when the new file leaves it out.
 
-A load that changes only the order of the sections is a schema change. When two branches order the sections of the same node differently, merging one branch into the other reports a conflict on `containers`.
+A load that changes only the order of the sections is a schema change. When two branches order the sections of the same node differently, merging one branch into the other reports a conflict on `sections`.
 
 To remove a section, set `state: absent` on it:
 
 ```yaml
-containers:
+sections:
   - name: layer3
     label: Layer 3
     state: absent
 ```
 
-In the same load, move the fields of that section to another section, or move them back to **Details** with `container: ""`. A field that still references a removed section makes the schema load fail, and leaving `container` out of the field keeps the reference:
+In the same load, move the fields of that section to another section, or move them back to **Details** with `section: details` or by removing their `section` line. A field that still references a removed section makes the schema load fail:
 
 ```yaml
 attributes:
   - name: mtu
     kind: Number
-    container: ""
+    section: details
 ```
 
 ## Errors when you load a schema
 
 Infrahub rejects a schema with a section error and returns one of these messages:
 
-- A field references a section that the node neither declares nor inherits, or references `details`, `builtin_profile` or `builtin_template`:
+- A field references a section that the node neither declares nor inherits, such as `builtin_profile` or `builtin_template` on a node:
 
   ```text
-  InfraLagInterfaceL2.attributes.mtu.container: container 'layer4' is not declared on InfraLagInterfaceL2
+  InfraLagInterfaceL2.attributes.mtu.section: section 'layer4' is not declared on InfraLagInterfaceL2
   ```
 
-  A relationship gives the same message with `relationships.<name>.container`. For a field declared on a generic, the message names the generic, not the nodes that inherit the field.
+  A relationship gives the same message with `relationships.<name>.section`. For a field declared on a generic, the message names the generic, not the nodes that inherit the field.
 
-- A node or a generic declares the same section name twice in its own `containers`:
+- A node or a generic declares the same section name twice in its own `sections`:
 
   ```text
-  InfraLagInterface.containers: container names must be unique, duplicate 'lacp'
+  InfraLagInterface.sections: section names must be unique, duplicate 'lacp'
   ```
 
 - A section is named `details`:
 
   ```text
-  InfraLagInterface.containers: 'details' is a built-in container and cannot be declared
+  InfraLagInterface.sections: 'details' is a built-in section and cannot be declared
   ```
 
 - A section name starts with `builtin_`:
 
   ```text
-  InfraLagInterface.containers: 'builtin_x' starts with the reserved prefix 'builtin_' and cannot be declared
+  InfraLagInterface.sections: 'builtin_x' starts with the reserved prefix 'builtin_' and cannot be declared
   ```
 
 - A section sets `collapsed: true` and `collapsible: false`:
 
   ```text
-  InfraLagInterface.containers.summary: collapsed requires collapsible
+  InfraLagInterface.sections.summary: collapsed requires collapsible
+  ```
+
+- A relationship of kind `Component` or `Generic` with `cardinality: many` sets a `section` other than `details`. Such a relationship has its own tab on the detail page. When you change a relationship to one of these kinds, remove its `section` in the same load:
+
+  ```text
+  InfraLagInterfaceL3.relationships.ip_addresses.section: a relationship of kind Component with cardinality many has its own tab and cannot be in section 'layer3'
   ```
 
 A section without `label`, or with a `name` that breaks the naming rules, fails the schema validation before these checks.
@@ -284,8 +289,9 @@ A section without `label`, or with a `name` that breaks the naming rules, fails 
 ## Data access and the API
 
 - The GraphQL schema and GraphQL queries do not change. Sections do not affect how you read or write data.
-- The schema REST API returns `containers` on nodes, generics, Profiles and object templates, and `container` on attributes and relationships. A Profile lists its `builtin_profile` section first, and an object template lists its `builtin_template` section first. A kind without sections returns an empty `containers` list and `container: null` on every field. Each section has `inherited: true` when the node takes it from a generic, and `infrahubctl schema export` leaves these sections out of the node.
-- In the schema viewer of the web interface, the **Containers** tab of a node lists its sections and their properties.
+- The schema REST API returns `sections` on nodes, generics, Profiles and object templates, and `section` on attributes and relationships. `sections` always lists **Details** first. A kind without sections returns only **Details** in `sections` and `section: details` on every field.
+- Each section has two read-only flags: `inherited: true` when the node takes the section from a generic, and `builtin: true` on the sections that Infrahub provides, `details`, `builtin_profile` and `builtin_template`. Infrahub does not store these sections with the node, and `infrahubctl schema export` leaves them out, so that the exported file loads again.
+- In the schema viewer of the web interface, the **Sections** tab of a node lists its sections and their properties.
 - Sections do not restrict access. To control who can view or change data, use [permissions and roles](../deploy-manage/user-management/permissions-roles/overview).
 
 ## Related concepts

@@ -151,14 +151,19 @@ renders two model families from them by filtering each field on its visibility l
 Because both families are generated from the same definitions, a field's classification is
 declared once and both the write contract and the read shape follow automatically.
 
-Item models nested in a schema list get their own family. `ContainerSchema{suffix}` (the items of
-`containers`) is built from `SdkSchemaGenerator.container_schema_fields`, not from `internal.py`:
+Item models nested in a schema list get their own family. `SectionSchema{suffix}` (the items of
+`sections`) is built from `SdkSchemaGenerator.section_schema_fields`, not from `internal.py`:
 `name`, `label`, `description`, `order_weight`, `collapsible` and `collapsed` through `_field`, and
 `state` as an explicit `SchemaAttribute` because `_field` takes no `enum_class`. Without that `state` entry the
-write contract drops `state: absent` and a reload cannot remove a container. `inherited` is in the
+write contract drops `state: absent` and a reload cannot remove a section. `inherited` is in the
 list with read visibility: the API returns it, and a payload that sends it gets a read-only warning.
-`SchemaManager` stores only the containers whose `inherited` is false, as it stores only a node's own
-attributes and relationships; processing rebuilds the inherited copies from the generics.
+`builtin` has read visibility too; it is true on the sections that Infrahub provides: `details`,
+which processing puts first on every kind, and the `builtin_profile` and `builtin_template`
+sections of generated profiles and templates. `SchemaManager` stores only the sections whose
+`inherited` and `builtin` are false (`BaseNodeSchema.local_sections`), as it stores only a node's
+own attributes and relationships; processing rebuilds the inherited copies from the generics and
+adds Details again. The node diff and the schema export leave out the built-in sections, but the
+node hash includes them, because `SchemaBranch` caches each kind by its hash.
 
 ### Reporting the fields a payload sets but the contract drops
 
@@ -239,7 +244,7 @@ A node, generic, attribute or relationship lists its previous names in `migrate`
 property is defined with `UpdateSupport.ALLOWED`, so changing it runs no migration and no
 constraint check. A new schema-of-schema attribute still needs a graph migration that adds its row
 to the stored schema vertices, because `Attribute.save` writes nothing for an attribute without a
-stored row (Migration086 for `migrate`, Migration087 for `containers` and `container`). `core/schema_change/submitted_candidate.py::build_candidate_from_submitted_schemas`
+stored row (Migration086 for `migrate`, Migration087 for `sections` and `section`). `core/schema_change/submitted_candidate.py::build_candidate_from_submitted_schemas`
 turns the entries into the stored `id` of each renamed element before `SubmittedSchemaIdResolver`
 runs, so the merge, the operations and the save see a rename by `id`:
 
@@ -329,8 +334,8 @@ an `id` skips the check.
 | AttributeSchema class | `backend/infrahub/core/schema/attribute_schema.py` |
 | GenericSchema class | `backend/infrahub/core/schema/generic_schema.py` |
 | NodeSchema class | `backend/infrahub/core/schema/node_schema.py` |
-| ContainerSchema class (a fixed-type family of `_external_internal_kind`) | `backend/infrahub/core/schema/container.py` |
-| `ContainerValidator` (plug-in registered in `SchemaBranch.validators`) | `backend/infrahub/core/validators/schema_branch/container_validator.py` |
+| SectionSchema class (a fixed-type family of `_external_internal_kind`) | `backend/infrahub/core/schema/section.py` |
+| `SectionValidator` (plug-in registered in `SchemaBranch.validators`) | `backend/infrahub/core/validators/schema_branch/section_validator.py` |
 
 ## See Also
 

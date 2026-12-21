@@ -17,7 +17,7 @@ The schema and the demo data load without error.
 
 1. Open an `InfraLagInterfaceL2` object, for example `port-channel1` of `atl1-leaf1`. The first tab
    of the detail page is named Overview and shows, in this order:
-   - Details, with the fields without a container, including MaxBundle.
+   - Details, with the fields whose section is `details`, including MaxBundle.
    - LACP (LACP, Minimum links and the `mlag` relationship), with "Link aggregation settings"
      under the title.
    - Layer 2 (Layer2 Mode, Untagged VLAN, Tagged VLANs).
@@ -31,10 +31,11 @@ The schema and the demo data load without error.
    panels. Save an object and open it: the Layer 3 card starts collapsed and shows MTU
    `1500`; no Layer 2 card is shown.
 5. Open Schema in the sidebar and select `InfraLagInterface`. The Properties tab lists no
-   containers. The Containers tab, between Properties and Attributes, lists closed accordions for
-   `lacp`, `layer2` and `layer3`; opening `layer3` shows Collapsible `true` and Collapsed `true`.
-   In the Attributes tab, the `lacp` attribute shows `Container: lacp`.
-6. Open an object of a kind without containers, such as an `InfraDevice`: the detail page shows
+   sections. The Sections tab, between Properties and Attributes, lists closed accordions for the
+   sections the schema API returns: the built-in `details`, then `lacp`, `layer2` and `layer3`;
+   opening `layer3` shows Collapsible `true` and Collapsed `true`. In the Attributes tab, the
+   `lacp` attribute shows `Section: lacp` and the `max_bundle` attribute `Section: details`.
+6. Open an object of a kind without sections, such as an `InfraDevice`: the detail page shows
    the single Details card and the edit form is a flat list.
 7. Create a profile of kind `ProfileInfraLagInterfaceL2`: the form shows a Profile panel with
    Profile Name and Profile Priority above the Details panel. Save it and open it: the Profile
@@ -50,7 +51,8 @@ uv run pytest backend/tests/unit/core/schema backend/tests/unit/api/test_schema_
 uv run pytest backend/tests/component/api/test_40_schema.py \
   backend/tests/component/core/schema_manager/test_manager_schema.py \
   backend/tests/component/core/schema/schema_branch/test_process_idempotency.py
-uv run pytest backend/tests/integration/schema_lifecycle/test_schema_containers_branch_merge.py
+uv run pytest backend/tests/integration/schema_lifecycle/test_schema_sections_branch_merge.py \
+  backend/tests/integration/schema_lifecycle/test_schema_sections_upgrade.py
 cd frontend/app && pnpm test src/entities/nodes/object src/entities/schema \
   src/shared/components/form src/pages/ipam
 ```
