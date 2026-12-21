@@ -18,6 +18,8 @@ from infrahub.core.schema_change.factory import (
 )
 from infrahub.core.schema_change.submitted_candidate import build_candidate_from_schemas
 from infrahub.core.timestamp import Timestamp
+from tests.helpers.planner_statistics import refresh_planner_statistics
+from tests.helpers.stored_schema_copy import active_stored_schema_copies
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -166,12 +168,22 @@ async def store_default_branch_schema(*, db: InfrahubDatabase, default_branch: B
     """Write the schema that the registry holds for the default branch to the database, then register it as stored.
 
     The test application keeps the core schema in memory only, and a merge reads the schema that the default branch
-    had when the branch was created from the database.
+    had when the branch was created from the database. While copies of stored schemas are kept, a later store of the
+    same schema on a graph that holds only the root and the branches writes a copy of the graph of the first store.
     """
     default_branch = default_branch or registry.get_branch_from_registry(branch=registry.default_branch)
-    await registry.schema.load_schema_to_db(
-        schema=registry.schema.get_schema_branch(name=default_branch.name), branch=default_branch, db=db, at=Timestamp()
-    )
+    schema = registry.schema.get_schema_branch(name=default_branch.name)
+
+    async def store(at: Timestamp) -> None:
+        await registry.schema.load_schema_to_db(schema=schema, branch=default_branch, db=db, at=at)
+        # The read below loads every schema vertex the write created, which a plan made for a smaller graph reads slowly.
+        await refresh_planner_statistics(db=db)
+
+    copies = active_stored_schema_copies()
+    if copies is not None:
+        await copies.store(db=db, schema_hash=schema.get_hash(), store=store)
+    else:
+        await store(Timestamp())
     registry.schema.set_schema_branch(
         name=default_branch.name, schema=await registry.schema.load_schema_from_db(db=db, branch=default_branch)
     )

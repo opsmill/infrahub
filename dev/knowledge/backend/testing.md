@@ -377,6 +377,19 @@ schema_dict = helper.schema_file("infra_simple_01.json")
 await client.schema.load(schemas=[schema_dict])
 ```
 
+### Storing the default branch schema
+
+Call `tests/helpers/schema_load.py::store_default_branch_schema` on a graph that holds only the
+root and the branches, before the class creates any other vertex: there it writes a copy of the first
+store of the same schema in the worker, in about a third of the time of a store. The copy has the same
+vertices, edges and uuids, with the time of the copy in place of the time of the first store. On any
+other graph, on Memgraph, or for a schema whose stored graph the copy cannot reproduce exactly, the
+store runs.
+
+Refresh the planner statistics (`tests/helpers/planner_statistics.py`) between a write of the whole
+schema and a read of it: Neo4j otherwise reads it with a plan made for a smaller graph, which can take
+twenty times longer.
+
 ## Prefect Testing Patterns
 
 ### Calling Flows in Unit Tests (`.fn`)

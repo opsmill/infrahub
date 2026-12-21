@@ -88,6 +88,7 @@ from tests.helpers.file_repo import FileRepo
 from tests.helpers.git import clone_repository
 from tests.helpers.prefect_services import prefect_api_target
 from tests.helpers.schema_cache import install_processed_core_schema_branch, install_processed_internal_schema_branch
+from tests.helpers.stored_schema_copy import StoredSchemaCopies, keep_stored_schema_copies
 from tests.helpers.test_client import dummy_async_request
 from tests.helpers.utils import get_exposed_port, start_neo4j_container, start_prefect_server_container
 
@@ -604,6 +605,12 @@ def prefect_class(
 @pytest.fixture(scope="session", autouse=True)
 def load_settings_before_session() -> None:
     load_and_exit()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def stored_schema_copies() -> Generator[StoredSchemaCopies]:
+    with keep_stored_schema_copies() as copies:
+        yield copies
 
 
 @pytest.fixture(scope="module", autouse=True)
