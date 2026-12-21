@@ -25,7 +25,7 @@ from infrahub.permissions.change_check.models import Refusal
 from infrahub.workers.dependencies import build_change_check
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.ownership import add_node, create_groups
-from tests.helpers.schema import load_schema
+from tests.helpers.schema import save_schema
 from tests.helpers.schema.ownership import ROUTER_SCHEMA
 from tests.helpers.test_app import TestInfrahubApp
 
@@ -194,7 +194,7 @@ class TestObjectFileOwners(TestInfrahubApp):
         self, db: InfrahubDatabase, default_branch: Branch, initialize_registry: None, client: InfrahubClient
     ) -> OwnersDataset:
         """Load the forms of the object file contract on routers, load some routers again, then load a profile and a template."""
-        await load_schema(db=db, schema=ROUTER_SCHEMA, update_db=True)
+        await save_schema(db=db, schema=ROUTER_SCHEMA)
         ids = await create_groups(db=db, names=GROUPS)
         ids[ACCOUNT] = (await add_node(db=db, kind=InfrahubKind.ACCOUNT, name=ACCOUNT, password="a-password")).id
         account = {"kind": InfrahubKind.ACCOUNT, "hfid": [ACCOUNT]}
