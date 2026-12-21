@@ -1,4 +1,4 @@
-import { LinkButton } from "@infrahub/ui";
+import { Card, LinkButton } from "@infrahub/ui";
 
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { Icon } from "@/shared/components/display/icon";
@@ -27,10 +27,10 @@ function Banner({ branchName }: { branchName: string }) {
   if (!canManage || !staged) return null;
 
   return (
-    <div
+    <Card
       role="status"
       className={classNames(
-        "flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-1.5 text-sm",
+        "shrink-0 flex-row flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 text-sm shadow-none",
         STATUS_TONE_SURFACE.info
       )}
     >
@@ -51,7 +51,7 @@ function Banner({ branchName }: { branchName: string }) {
       >
         Review the staged schema
       </LinkButton>
-    </div>
+    </Card>
   );
 }
 
