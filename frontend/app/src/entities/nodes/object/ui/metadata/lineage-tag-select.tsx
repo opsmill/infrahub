@@ -29,7 +29,7 @@ const DEFAULT_ROW_LABEL_WIDTH = "w-14";
 
 type LineageTagValue = NodeCore | { id: typeof DELETED_TAG_ID; count: number };
 
-interface LineageChoices<TChoice extends string> {
+export interface LineageChoices<TChoice extends string> {
   items: Array<{ id: TChoice; label: string }>;
   selected: TChoice | null;
   onSelect: (id: TChoice) => void;

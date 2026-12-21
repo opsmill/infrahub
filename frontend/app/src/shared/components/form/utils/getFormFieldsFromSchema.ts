@@ -6,7 +6,7 @@ import {
   RELATIONSHIP_BULK_REMOVE_PREFIX,
 } from "@/shared/components/form/constants";
 import type { ProfileData } from "@/shared/components/form/object-form";
-import type { DynamicFieldProps } from "@/shared/components/form/type";
+import type { DynamicFieldProps, FormMetadataField } from "@/shared/components/form/type";
 import type { FormContextType } from "@/shared/components/form/utils/form-context";
 import {
   type FieldMetadataGroups,
@@ -28,7 +28,9 @@ import type {
   ModelSchema,
   RelationshipSchema,
 } from "@/entities/schema/domain/model/schema";
+import { getRelationshipLabel } from "@/entities/schema/domain/rules/get-relationship-label";
 import { isRelationshipSchema } from "@/entities/schema/domain/rules/is-relationship-schema";
+import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 
 interface GetFormFieldsFromSchema extends FormContextType {
   schema: ModelSchema;
@@ -143,21 +145,62 @@ export const getFormFieldsFromSchema = ({
 
   if (!withMetadata) return fields;
 
-  return fields.map((field) =>
-    withFieldMetadata({
+  return fields.map((field) => {
+    const metadataField = metadataFieldOf(field);
+    if (!metadataField) return field;
+
+    return withFieldMetadata({
       field,
-      groups: getFieldMetadataGroups({ schema, fieldName: field.name, initialObject, target }),
-    })
-  );
+      metadataField,
+      groups: getFieldMetadataGroups({
+        schema,
+        fieldName: metadataField.name,
+        initialObject,
+        target,
+      }),
+      isBulkUpdate: !!isBulkUpdate,
+    });
+  });
 };
+
+function metadataFieldOf(field: DynamicFieldProps): FormMetadataField | null {
+  switch (field.type) {
+    case "relationship-add": {
+      const { schema: peerSchema } = getSchema(field.relationship.peer);
+      return {
+        name: field.relationship.name,
+        label: getRelationshipLabel(field.relationship, peerSchema),
+      };
+    }
+    case "relationship-remove":
+      return null;
+    default:
+      return { name: field.name, label: field.label ?? field.name };
+  }
+}
 
 interface WithFieldMetadataParams {
   field: DynamicFieldProps;
+  metadataField: FormMetadataField;
   groups: FieldMetadataGroups;
+  isBulkUpdate: boolean;
 }
 
-function withFieldMetadata({ field, groups }: WithFieldMetadataParams): DynamicFieldProps {
+function withFieldMetadata({
+  field,
+  metadataField,
+  groups,
+  isBulkUpdate,
+}: WithFieldMetadataParams): DynamicFieldProps {
   if (R.isEmpty(groups)) return field;
+
+  const metadataSettings = R.mapValues(groups, ({ labelPrefix, lineage, metadataChoices }) => ({
+    ...(labelPrefix && { labelPrefix }),
+    ownership: lineage?.ownership ?? null,
+    metadataChoices,
+  }));
+
+  if (isBulkUpdate) return { ...field, metadataSettings, metadataField };
 
   return {
     ...field,
@@ -165,10 +208,7 @@ function withFieldMetadata({ field, groups }: WithFieldMetadataParams): DynamicF
       ...(field.defaultValue ?? DEFAULT_FORM_FIELD_VALUE),
       metadata: R.mapValues(groups, ({ lineage }) => getMetadataDefaultValue(lineage)),
     },
-    metadataSettings: R.mapValues(groups, ({ labelPrefix, lineage, metadataChoices }) => ({
-      ...(labelPrefix && { labelPrefix }),
-      ownership: lineage?.ownership ?? null,
-      metadataChoices,
-    })),
+    metadataSettings,
+    metadataField,
   } as DynamicFieldProps;
 }

@@ -133,12 +133,49 @@ describe("NodeForm - metadata of each field", () => {
       .toHaveAccessibleDescription("Description: 1 owner");
   });
 
-  it("offers no owners and sources in a bulk edit form", async () => {
+  it("leaves the owners and sources of each field unchanged in a bulk edit form until they are set", async () => {
     // WHEN
     const component = await render(<NodeForm schema={deviceSchema()} isBulkUpdate />);
 
     // THEN
-    await expect.element(component.getByRole("textbox", { name: "Description" })).toBeVisible();
-    await expect.element(component.getByTestId(METADATA_CHIP)).not.toBeInTheDocument();
+    await expect
+      .element(component.getByTestId(METADATA_CHIP))
+      .toHaveAccessibleDescription("Description: owners left unchanged");
+  });
+
+  it("gives the bulk edit form the owners set on a field apart from its values", async () => {
+    // GIVEN
+    const onSubmit = vi.fn();
+    const component = await render(
+      <NodeForm schema={deviceSchema()} isBulkUpdate onSubmit={onSubmit} />
+    );
+    await component.getByTestId(METADATA_CHIP).click();
+    await component.getByRole("button", { name: "Owners", exact: true }).click();
+    await component.getByRole("option", { name: "NetOps" }).click();
+    await userEvent.keyboard("{Escape}");
+
+    // WHEN
+    await component.getByRole("button", { name: "Save" }).click();
+
+    // THEN
+    await expect
+      .poll(() => onSubmit.mock.calls[0]?.[0])
+      .toMatchObject({
+        submittedValues: { description: { value: null } },
+        bulkMetadata: {
+          fields: {
+            description: {
+              own: {
+                owners: {
+                  operation: "set",
+                  value: { status: "has-owners", owners: { nodes: [NETOPS], deletedIds: [] } },
+                },
+                sources: { operation: "leave-unchanged" },
+              },
+            },
+          },
+        },
+      });
+    expect(onSubmit.mock.calls[0]?.[0].submittedValues.description).not.toHaveProperty("metadata");
   });
 });

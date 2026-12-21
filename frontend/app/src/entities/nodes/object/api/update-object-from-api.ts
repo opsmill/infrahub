@@ -19,6 +19,19 @@ export interface UpdateObjectFromApiParams extends BranchContextParams {
   processErrorMessage?: GraphQLRequestContext["processErrorMessage"];
 }
 
+interface RelationshipPeersOfParams {
+  data: Record<string, unknown>;
+  prefix: string;
+}
+
+function relationshipPeersOf({ data, prefix }: RelationshipPeersOfParams) {
+  return Object.fromEntries(
+    Object.entries(data).flatMap(([key, value]) =>
+      key.startsWith(prefix) ? [[key.slice(prefix.length), value]] : []
+    )
+  );
+}
+
 export function updateObjectFromApi({
   data,
   objectKind,
@@ -27,54 +40,18 @@ export function updateObjectFromApi({
   file,
   processErrorMessage,
 }: UpdateObjectFromApiParams) {
-  const objectData: Record<string, unknown> = Object.entries(data).reduce((acc, [key, value]) => {
-    if (key.startsWith(RELATIONSHIP_BULK_REMOVE_PREFIX) && value === null) {
-      // When using the reset to null value, we need to use the regular mutation and not the RelationshipRemove
-      return {
-        ...acc,
-        [key.replace(RELATIONSHIP_BULK_REMOVE_PREFIX, "")]: getRelationshipManyPayload([]),
-      };
-    }
-
-    if (
-      key.startsWith(RELATIONSHIP_BULK_ADD_PREFIX) ||
-      key.startsWith(RELATIONSHIP_BULK_REMOVE_PREFIX)
-    ) {
-      return acc;
-    }
-
-    return {
-      ...acc,
-      [key]: value,
-    };
-  }, {});
-
-  const relationshipAddData = Object.entries(data).reduce((acc, [key, value]) => {
-    if (key.startsWith(RELATIONSHIP_BULK_ADD_PREFIX)) {
-      return {
-        ...acc,
-        [key.replace(RELATIONSHIP_BULK_ADD_PREFIX, "")]: value,
-      };
-    }
-
-    return acc;
-  }, {});
-
-  const relationshipRemoveData = Object.entries(data).reduce((acc, [key, value]) => {
-    if (!key.startsWith(RELATIONSHIP_BULK_REMOVE_PREFIX)) {
-      return acc;
-    }
-
-    if (value === null) {
-      // When using the reset to null value, we need to use the regular mutation and not the RelationshipRemove
-      return acc;
-    }
-
-    return {
-      ...acc,
-      [key.replace(RELATIONSHIP_BULK_REMOVE_PREFIX, "")]: value,
-    };
-  }, {});
+  const objectData = Object.fromEntries(
+    Object.entries(data).filter(
+      ([key]) =>
+        !key.startsWith(RELATIONSHIP_BULK_ADD_PREFIX) &&
+        !key.startsWith(RELATIONSHIP_BULK_REMOVE_PREFIX)
+    )
+  );
+  const relationshipAddData = relationshipPeersOf({ data, prefix: RELATIONSHIP_BULK_ADD_PREFIX });
+  const relationshipRemoveData = relationshipPeersOf({
+    data,
+    prefix: RELATIONSHIP_BULK_REMOVE_PREFIX,
+  });
 
   const objectMutation = {
     ...(file && { __variables: { file: "Upload!" } }),

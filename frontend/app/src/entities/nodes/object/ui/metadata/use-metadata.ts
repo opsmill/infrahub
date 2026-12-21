@@ -1,8 +1,11 @@
 import { useFormContext, useWatch } from "react-hook-form";
 import * as R from "remeda";
 
+import { BULK_METADATA_FIELD } from "@/shared/components/form/constants";
 import type {
   FieldMetadataGroupId,
+  FormBulkMetadataValue,
+  FormFieldBulkMetadata,
   FormFieldMetadata,
   FormMetadataValue,
   FormOwnersValue,
@@ -12,11 +15,8 @@ import type { MetadataNodes } from "@/entities/nodes/object/domain/model/node-me
 
 const metadataPathOf = (fieldName: string) => `${fieldName}.metadata`;
 
-export function isMetadataSet(metadata: FormMetadataValue | undefined): boolean {
-  if (!metadata) return false;
-  const sourceCount = metadata.sources.nodes.length + metadata.sources.deletedIds.length;
-  return metadata.owners.status !== "not-set" || sourceCount > 0;
-}
+export const bulkFieldMetadataPathOf = (fieldName: string) =>
+  `${BULK_METADATA_FIELD}.fields.${fieldName}`;
 
 export function useFieldMetadata(fieldName: string) {
   const { getValues, setValue, formState } = useFormContext();
@@ -55,6 +55,29 @@ export function useObjectMetadata(name: string) {
     setMetadata,
     changes: changesOf(startingMetadata, metadata),
   };
+}
+
+export function useBulkFieldMetadata(fieldName: string) {
+  const { getValues, setValue } = useFormContext();
+  const path = bulkFieldMetadataPathOf(fieldName);
+  const metadata: FormFieldBulkMetadata | undefined = useWatch({ name: path });
+
+  const setMetadata = (groupId: FieldMetadataGroupId, nextMetadata: FormBulkMetadataValue) => {
+    setValue(path, { ...getValues(path), [groupId]: nextMetadata }, { shouldDirty: true });
+  };
+
+  return { metadata, setMetadata };
+}
+
+export function useBulkObjectMetadata(name: string) {
+  const { setValue } = useFormContext();
+  const metadata: FormBulkMetadataValue | undefined = useWatch({ name });
+
+  const setMetadata = (nextMetadata: FormBulkMetadataValue) => {
+    setValue(name, nextMetadata, { shouldDirty: true });
+  };
+
+  return { metadata, setMetadata };
 }
 
 export interface MetadataChanges {

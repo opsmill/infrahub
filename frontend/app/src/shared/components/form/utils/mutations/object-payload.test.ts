@@ -7,14 +7,19 @@ import {
 import type {
   AttributeValueFromPool,
   AttributeValueFromProfile,
+  BulkEdit,
   FormAttributeValue,
+  FormBulkMetadata,
+  FormBulkMetadataValue,
   FormFieldMetadata,
   FormFieldValue,
   FormMetadataValue,
+  FormOwnersValue,
   FormRelationshipValue,
   RelationshipValueFromPool,
 } from "@/shared/components/form/type";
 import {
+  getBulkUpdateObjectPayload,
   getCreateObjectPayload,
   getPoolAllocationPayload,
   getUpdateObjectPayload,
@@ -1851,7 +1856,7 @@ describe("getUpdateObjectPayload - bulk relationship fields", () => {
     });
   });
 
-  it("asks to remove every peer when the user sets the relationship to empty", () => {
+  it("removes every peer through the object's own update when the user sets the relationship to empty", () => {
     // GIVEN
     const submittedValues: Record<string, FormRelationshipValue> = {
       [REMOVE_TAGS]: { source: { type: "user" }, value: null },
@@ -1865,7 +1870,7 @@ describe("getUpdateObjectPayload - bulk relationship fields", () => {
     });
 
     // THEN
-    expect(mutationData).toStrictEqual({ [REMOVE_TAGS]: null });
+    expect(mutationData).toStrictEqual({ tags: { peers: [] } });
   });
 });
 
@@ -2898,6 +2903,497 @@ describe("profile and template metadata", () => {
     // THEN
     expect(mutationData).toStrictEqual({
       description: { owners: [{ id: "group-netops" }], sources: [{ id: "repo-1" }] },
+    });
+  });
+});
+
+describe("getBulkUpdateObjectPayload", () => {
+  const NETOPS: NodeCore = {
+    id: "group-netops",
+    display_label: "NetOps",
+    __typename: "CoreAccountGroup",
+  };
+  const CRM: NodeCore = { id: "account-crm", display_label: "CRM", __typename: "CoreAccount" };
+  const SITE: NodeCore = { id: "site-1", display_label: "atl1", __typename: "LocationSite" };
+  const TAG: NodeCore = { id: "tag-1", display_label: "red", __typename: "BuiltinTag" };
+  const ADD_TAGS = `${RELATIONSHIP_BULK_ADD_PREFIX}tags`;
+  const REMOVE_TAGS = `${RELATIONSHIP_BULK_REMOVE_PREFIX}tags`;
+
+  const LEAVE_UNCHANGED = { operation: "leave-unchanged" } as const;
+  const UNCHANGED: FormBulkMetadataValue = { owners: LEAVE_UNCHANGED, sources: LEAVE_UNCHANGED };
+  const setOwners = (owners: FormOwnersValue): BulkEdit<FormOwnersValue> => ({
+    operation: "set",
+    value: owners,
+  });
+  const INHERIT = setOwners({ status: "not-set" });
+  const NO_OWNER = setOwners({ status: "no-owner" });
+  const OWNED_BY_NETOPS = setOwners({
+    status: "has-owners",
+    owners: { nodes: [NETOPS], deletedIds: [] },
+  });
+  const NO_SOURCE: FormBulkMetadataValue["sources"] = {
+    operation: "set",
+    value: { nodes: [], deletedIds: [] },
+  };
+  const SOURCED_BY_CRM: FormBulkMetadataValue["sources"] = {
+    operation: "set",
+    value: { nodes: [CRM], deletedIds: [] },
+  };
+
+  const DEVICE_SCHEMA = schemaWith({
+    attributes: [
+      generateAttributeSchema({ name: "description", kind: "Text", optional: true }),
+      generateAttributeSchema({ name: "status", kind: "Text", optional: false }),
+    ],
+    relationships: [
+      generateRelationshipSchema({ name: "site", cardinality: "one" }),
+      generateRelationshipSchema({ name: "tags", cardinality: "many" }),
+    ],
+  });
+
+  const UNCHANGED_FIELDS: Record<string, FormFieldValue> = {
+    description: { source: null, value: null },
+    status: { source: null, value: null },
+    site: { source: null, value: null },
+    [ADD_TAGS]: { source: null, value: null },
+    [REMOVE_TAGS]: { source: null, value: null },
+  };
+
+  const bulkMetadata = (metadata: Partial<FormBulkMetadata> = {}): FormBulkMetadata => ({
+    object: UNCHANGED,
+    fields: {
+      description: { own: UNCHANGED },
+      status: { own: UNCHANGED },
+      site: { own: UNCHANGED },
+      tags: { own: UNCHANGED },
+    },
+    ...metadata,
+  });
+
+  const devicePayload = ({
+    submittedValues = {},
+    metadata,
+  }: {
+    submittedValues?: Record<string, FormFieldValue>;
+    metadata: FormBulkMetadata;
+  }) =>
+    getBulkUpdateObjectPayload({
+      objectSchema: DEVICE_SCHEMA,
+      initialValues: UNCHANGED_FIELDS,
+      submittedValues: { ...UNCHANGED_FIELDS, ...submittedValues },
+      bulkMetadata: metadata,
+    });
+
+  describe("objects", () => {
+    it("sends nothing when every value and all metadata are left unchanged", () => {
+      // WHEN
+      const mutationData = devicePayload({ metadata: bulkMetadata() });
+
+      // THEN
+      expect(mutationData).toStrictEqual({});
+    });
+
+    it("keeps sending the values alone when the form holds no metadata", () => {
+      // WHEN
+      const mutationData = getBulkUpdateObjectPayload({
+        objectSchema: DEVICE_SCHEMA,
+        initialValues: UNCHANGED_FIELDS,
+        submittedValues: {
+          ...UNCHANGED_FIELDS,
+          description: { source: { type: "user" }, value: "New description" },
+        },
+      });
+
+      // THEN
+      expect(mutationData).toStrictEqual({ description: { value: "New description" } });
+    });
+
+    it.each([
+      ["inherit their owners", INHERIT, null],
+      ["have no owner", NO_OWNER, []],
+      ["have the owners set", OWNED_BY_NETOPS, [{ id: "group-netops" }]],
+    ])("makes every selected object %s, leaving their sources unchanged", (_, owners, payload) => {
+      // GIVEN
+      const metadata = bulkMetadata({ object: { owners, sources: LEAVE_UNCHANGED } });
+
+      // WHEN
+      const mutationData = devicePayload({ metadata });
+
+      // THEN
+      expect(mutationData).toStrictEqual({ node_metadata: { owners: payload } });
+    });
+
+    it.each([
+      ["no source", NO_SOURCE, []],
+      ["the sources set", SOURCED_BY_CRM, [{ id: "account-crm" }]],
+    ])("gives every selected object %s, leaving their owners unchanged", (_, sources, payload) => {
+      // GIVEN
+      const metadata = bulkMetadata({ object: { owners: LEAVE_UNCHANGED, sources } });
+
+      // WHEN
+      const mutationData = devicePayload({ metadata });
+
+      // THEN
+      expect(mutationData).toStrictEqual({ node_metadata: { sources: payload } });
+    });
+  });
+
+  describe("attributes", () => {
+    it.each([
+      ["inherit its owners", INHERIT, null],
+      ["have no owner", NO_OWNER, []],
+      ["have the owners set", OWNED_BY_NETOPS, [{ id: "group-netops" }]],
+    ])("makes an attribute %s without changing its value", (_, owners, payload) => {
+      // GIVEN
+      const metadata = bulkMetadata({
+        fields: { description: { own: { owners, sources: LEAVE_UNCHANGED } } },
+      });
+
+      // WHEN
+      const mutationData = devicePayload({ metadata });
+
+      // THEN
+      expect(mutationData).toStrictEqual({ description: { owners: payload } });
+    });
+
+    it.each([
+      ["no source", NO_SOURCE, []],
+      ["the sources set", SOURCED_BY_CRM, [{ id: "account-crm" }]],
+    ])("gives an attribute %s without changing its value", (_, sources, payload) => {
+      // GIVEN
+      const metadata = bulkMetadata({
+        fields: { description: { own: { owners: LEAVE_UNCHANGED, sources } } },
+      });
+
+      // WHEN
+      const mutationData = devicePayload({ metadata });
+
+      // THEN
+      expect(mutationData).toStrictEqual({ description: { sources: payload } });
+    });
+
+    it("sends a new value and the owners of an attribute in one input", () => {
+      // GIVEN
+      const metadata = bulkMetadata({
+        fields: { description: { own: { owners: OWNED_BY_NETOPS, sources: SOURCED_BY_CRM } } },
+      });
+
+      // WHEN
+      const mutationData = devicePayload({
+        submittedValues: { description: { source: { type: "user" }, value: "New description" } },
+        metadata,
+      });
+
+      // THEN
+      expect(mutationData).toStrictEqual({
+        description: {
+          value: "New description",
+          owners: [{ id: "group-netops" }],
+          sources: [{ id: "account-crm" }],
+        },
+      });
+    });
+
+    it("sends the owners of a required attribute without a value", () => {
+      // GIVEN
+      const metadata = bulkMetadata({
+        fields: { status: { own: { owners: NO_OWNER, sources: LEAVE_UNCHANGED } } },
+      });
+
+      // WHEN
+      const mutationData = devicePayload({ metadata });
+
+      // THEN
+      expect(mutationData).toStrictEqual({ status: { owners: [] } });
+    });
+
+    it("sends the owners of an attribute emptied on every selected object with the empty value", () => {
+      // GIVEN
+      const metadata = bulkMetadata({
+        fields: { description: { own: { owners: INHERIT, sources: NO_SOURCE } } },
+      });
+
+      // WHEN
+      const mutationData = devicePayload({
+        submittedValues: { description: { source: { type: "user" }, value: null } },
+        metadata,
+      });
+
+      // THEN
+      expect(mutationData).toStrictEqual({
+        description: { value: null, owners: null, sources: [] },
+      });
+    });
+  });
+
+  describe("relationships", () => {
+    it("sends the owners of a relationship of one peer without its peer", () => {
+      // GIVEN
+      const metadata = bulkMetadata({
+        fields: { site: { own: { owners: OWNED_BY_NETOPS, sources: NO_SOURCE } } },
+      });
+
+      // WHEN
+      const mutationData = devicePayload({ metadata });
+
+      // THEN
+      expect(mutationData).toStrictEqual({
+        site: { owners: [{ id: "group-netops" }], sources: [] },
+      });
+    });
+
+    it("sends a new peer and the owners of a relationship of one peer in one input", () => {
+      // GIVEN
+      const metadata = bulkMetadata({
+        fields: { site: { own: { owners: INHERIT, sources: LEAVE_UNCHANGED } } },
+      });
+
+      // WHEN
+      const mutationData = devicePayload({
+        submittedValues: { site: { source: { type: "user" }, value: SITE } },
+        metadata,
+      });
+
+      // THEN
+      expect(mutationData).toStrictEqual({ site: { peer: { id: "site-1" }, owners: null } });
+    });
+
+    it("sends the owners of a relationship of many peers without its peers", () => {
+      // GIVEN
+      const metadata = bulkMetadata({
+        fields: { tags: { own: { owners: NO_OWNER, sources: SOURCED_BY_CRM } } },
+      });
+
+      // WHEN
+      const mutationData = devicePayload({ metadata });
+
+      // THEN
+      expect(mutationData).toStrictEqual({
+        tags: { owners: [], sources: [{ id: "account-crm" }] },
+      });
+    });
+
+    it("adds peers apart from the owners of a relationship of many peers", () => {
+      // GIVEN
+      const metadata = bulkMetadata({
+        fields: { tags: { own: { owners: OWNED_BY_NETOPS, sources: LEAVE_UNCHANGED } } },
+      });
+
+      // WHEN
+      const mutationData = devicePayload({
+        submittedValues: { [ADD_TAGS]: { source: { type: "user" }, value: [TAG] } },
+        metadata,
+      });
+
+      // THEN
+      expect(mutationData).toStrictEqual({
+        [ADD_TAGS]: [{ id: "tag-1" }],
+        tags: { owners: [{ id: "group-netops" }] },
+      });
+    });
+
+    it("removes every peer and sets the owners of a relationship of many peers in one input", () => {
+      // GIVEN
+      const metadata = bulkMetadata({
+        fields: { tags: { own: { owners: OWNED_BY_NETOPS, sources: LEAVE_UNCHANGED } } },
+      });
+
+      // WHEN
+      const mutationData = devicePayload({
+        submittedValues: { [REMOVE_TAGS]: { source: { type: "user" }, value: null } },
+        metadata,
+      });
+
+      // THEN
+      expect(mutationData).toStrictEqual({
+        tags: { peers: [], owners: [{ id: "group-netops" }] },
+      });
+    });
+  });
+
+  describe("profiles and object templates", () => {
+    const PROFILE_SCHEMA = generateProfileSchema({
+      attributes: [
+        generateAttributeSchema({ name: "profile_priority", kind: "Number" }),
+        generateAttributeSchema({ name: "description", kind: "Text" }),
+      ],
+      relationships: [generateRelationshipSchema({ name: "tags", cardinality: "many" })],
+    });
+
+    const TEMPLATE_SCHEMA = generateTemplateSchema({
+      attributes: [generateAttributeSchema({ name: "description", kind: "Text" })],
+      relationships: [generateRelationshipSchema({ name: "site", cardinality: "one" })],
+    });
+
+    const profileMetadata = (metadata: Partial<FormBulkMetadata> = {}): FormBulkMetadata => ({
+      object: UNCHANGED,
+      target: UNCHANGED,
+      fields: {
+        description: { own: UNCHANGED, target: UNCHANGED },
+        tags: { own: UNCHANGED, target: UNCHANGED },
+      },
+      ...metadata,
+    });
+
+    const profilePayload = (metadata: FormBulkMetadata) =>
+      getBulkUpdateObjectPayload({
+        objectSchema: PROFILE_SCHEMA,
+        initialValues: { description: { source: null, value: null } },
+        submittedValues: { description: { source: null, value: null } },
+        bulkMetadata: metadata,
+      });
+
+    it("sends nothing when a profile's own metadata and what it gives are left unchanged", () => {
+      // WHEN
+      const mutationData = profilePayload(profileMetadata());
+
+      // THEN
+      expect(mutationData).toStrictEqual({});
+    });
+
+    it("sets the owners and sources of the selected profiles themselves", () => {
+      // GIVEN
+      const metadata = profileMetadata({
+        object: { owners: setOwners({ status: "not-set" }), sources: SOURCED_BY_CRM },
+      });
+
+      // WHEN
+      const mutationData = profilePayload(metadata);
+
+      // THEN
+      expect(mutationData).toStrictEqual({
+        node_metadata: { owners: null, sources: [{ id: "account-crm" }] },
+      });
+    });
+
+    it.each([
+      ["gives nothing", INHERIT, null],
+      ["gives no owner", NO_OWNER, []],
+      ["gives the owners set", OWNED_BY_NETOPS, [{ id: "group-netops" }]],
+    ])("makes every selected profile %s to its objects", (_, owners, payload) => {
+      // GIVEN
+      const metadata = profileMetadata({ target: { owners, sources: LEAVE_UNCHANGED } });
+
+      // WHEN
+      const mutationData = profilePayload(metadata);
+
+      // THEN
+      expect(mutationData).toStrictEqual({ node_metadata: { target_owners: payload } });
+    });
+
+    it.each([
+      ["no source", NO_SOURCE, []],
+      ["the sources set", SOURCED_BY_CRM, [{ id: "account-crm" }]],
+    ])("makes every selected profile give %s to its objects", (_, sources, payload) => {
+      // GIVEN
+      const metadata = profileMetadata({ target: { owners: LEAVE_UNCHANGED, sources } });
+
+      // WHEN
+      const mutationData = profilePayload(metadata);
+
+      // THEN
+      expect(mutationData).toStrictEqual({ node_metadata: { target_sources: payload } });
+    });
+
+    it.each([
+      ["gives nothing", INHERIT, null],
+      ["gives no owner", NO_OWNER, []],
+      ["gives the owners set", OWNED_BY_NETOPS, [{ id: "group-netops" }]],
+    ])("makes every selected profile %s to a field of its objects", (_, owners, payload) => {
+      // GIVEN
+      const metadata = profileMetadata({
+        fields: { description: { own: UNCHANGED, target: { owners, sources: LEAVE_UNCHANGED } } },
+      });
+
+      // WHEN
+      const mutationData = profilePayload(metadata);
+
+      // THEN
+      expect(mutationData).toStrictEqual({
+        node_metadata: { target_field_owners: [{ field: "description", owners: payload }] },
+      });
+    });
+
+    it.each([
+      ["no source", NO_SOURCE, []],
+      ["the sources set", SOURCED_BY_CRM, [{ id: "account-crm" }]],
+    ])("makes every selected profile give %s to a field of its objects", (_, sources, payload) => {
+      // GIVEN
+      const metadata = profileMetadata({
+        fields: { description: { own: UNCHANGED, target: { owners: LEAVE_UNCHANGED, sources } } },
+      });
+
+      // WHEN
+      const mutationData = profilePayload(metadata);
+
+      // THEN
+      expect(mutationData).toStrictEqual({
+        node_metadata: { target_field_sources: [{ field: "description", sources: payload }] },
+      });
+    });
+
+    it("keeps a field's own metadata in its input and what the profile gives to it in the node metadata", () => {
+      // GIVEN
+      const metadata = profileMetadata({
+        fields: {
+          description: {
+            own: { owners: INHERIT, sources: LEAVE_UNCHANGED },
+            target: { owners: OWNED_BY_NETOPS, sources: NO_SOURCE },
+          },
+          tags: {
+            own: { owners: NO_OWNER, sources: LEAVE_UNCHANGED },
+            target: { owners: LEAVE_UNCHANGED, sources: SOURCED_BY_CRM },
+          },
+        },
+      });
+
+      // WHEN
+      const mutationData = profilePayload(metadata);
+
+      // THEN
+      expect(mutationData).toStrictEqual({
+        description: { owners: null },
+        tags: { owners: [] },
+        node_metadata: {
+          target_field_owners: [{ field: "description", owners: [{ id: "group-netops" }] }],
+          target_field_sources: [
+            { field: "description", sources: [] },
+            { field: "tags", sources: [{ id: "account-crm" }] },
+          ],
+        },
+      });
+    });
+
+    it("sends the template's own metadata of a relationship and what it gives to it apart", () => {
+      // GIVEN
+      const metadata: FormBulkMetadata = {
+        object: { owners: NO_OWNER, sources: LEAVE_UNCHANGED },
+        target: { owners: LEAVE_UNCHANGED, sources: NO_SOURCE },
+        fields: {
+          site: {
+            own: { owners: OWNED_BY_NETOPS, sources: LEAVE_UNCHANGED },
+            target: { owners: INHERIT, sources: LEAVE_UNCHANGED },
+          },
+        },
+      };
+
+      // WHEN
+      const mutationData = getBulkUpdateObjectPayload({
+        objectSchema: TEMPLATE_SCHEMA,
+        initialValues: { site: { source: null, value: null } },
+        submittedValues: { site: { source: { type: "user" }, value: SITE } },
+        bulkMetadata: metadata,
+      });
+
+      // THEN
+      expect(mutationData).toStrictEqual({
+        site: { peer: { id: "site-1" }, owners: [{ id: "group-netops" }] },
+        node_metadata: {
+          owners: [],
+          target_sources: [],
+          target_field_owners: [{ field: "site", owners: null }],
+        },
+      });
     });
   });
 });

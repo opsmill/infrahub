@@ -9,33 +9,25 @@ import {
 import type React from "react";
 import { Button as AriaButton } from "react-aria-components";
 
-import type { FormOwnersValue, OwnerChoices } from "@/shared/components/form/type";
 import { classNames } from "@/shared/utils/common";
 import { pluralize } from "@/shared/utils/string";
 
-import type { MetadataNodes, Ownership } from "@/entities/nodes/object/domain/model/node-metadata";
+import type { MetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { InheritedFrom } from "@/entities/nodes/object/ui/metadata/inherited-from";
+import { LEAVE_UNCHANGED_LABEL } from "@/entities/nodes/object/ui/metadata/metadata-choices";
 import type { MetadataGroup } from "@/entities/nodes/object/ui/metadata/metadata-group";
-import {
-  isMetadataSet,
-  type MetadataChanges,
-} from "@/entities/nodes/object/ui/metadata/use-metadata";
+import type {
+  OwnersSummary,
+  SourcesSummary,
+} from "@/entities/nodes/object/ui/metadata/metadata-summary";
+import type { MetadataChanges } from "@/entities/nodes/object/ui/metadata/use-metadata";
 
 const CHIP_LABEL = "Metadata";
 const TOOLTIP_DELAY_MS = 500;
 const TOOLTIP_NAME_LIMIT = 4;
 const ICON_STYLE = "size-3.5 shrink-0";
 const CHANGED_ICON_COLOR = "text-accent/75";
-
-type OwnersSummary =
-  | { status: "none" }
-  | { status: "own"; count: number }
-  | { status: "own-no-owner" }
-  | { status: "inherited"; count: number }
-  | { status: "inherited-no-owner" };
-
-type InheritedOwnership = Exclude<Ownership, { status: "not-set" }>;
 
 interface MetadataChipProps {
   testId: string;
@@ -45,10 +37,9 @@ interface MetadataChipProps {
 }
 
 export function MetadataChip({ testId, descriptionId, groups, disabledReason }: MetadataChipProps) {
-  const summaries = groups.map(summaryOf);
-  const setSummaries = summaries.filter((summary) => !summary.isEmpty);
-  const isEmpty = setSummaries.length === 0;
-  const shownSummaries = isEmpty ? summaries.slice(0, 1) : setSummaries;
+  const setGroups = groups.filter((group) => !isEmpty(group));
+  const isChipEmpty = setGroups.length === 0;
+  const shownGroups = isChipEmpty ? groups.slice(0, 1) : setGroups;
 
   return (
     <Tooltip
@@ -68,14 +59,14 @@ export function MetadataChip({ testId, descriptionId, groups, disabledReason }: 
             : "cursor-pointer data-hovered:bg-content-strong data-hovered:text-foreground"
         )}
       >
-        {shownSummaries.map((summary) => (
-          <GroupCounts key={summary.id} summary={summary} />
+        {shownGroups.map((group) => (
+          <GroupCounts key={group.id} group={group} />
         ))}
         <ChevronDownIcon
           aria-hidden
           className={classNames(
             "-ml-0.5 size-3.5 shrink-0 transition duration-150 ease-out group-aria-expanded/chip:rotate-180 motion-reduce:transition-none",
-            isEmpty &&
+            isChipEmpty &&
               "opacity-0 group-aria-expanded/chip:opacity-100 group-data-focus-visible/chip:opacity-100 group-data-hovered/chip:opacity-100"
           )}
         />
@@ -99,62 +90,24 @@ export function MetadataDescription({
 }: MetadataDescriptionProps) {
   return (
     <span id={id} className="sr-only">
-      {[describe({ label, summaries: groups.map(summaryOf) }), disabledReason]
-        .filter(Boolean)
-        .join(". ")}
+      {[describe({ label, groups }), disabledReason].filter(Boolean).join(". ")}
     </span>
   );
 }
 
-interface GroupSummary {
-  id: string;
-  labelPrefix?: string;
-  isGivenToObjects?: boolean;
-  owners: OwnersSummary;
-  ownerChoices: OwnerChoices;
-  sourceCount: number;
+function isEmpty({ owners, sources, changes }: MetadataGroup) {
+  const isOwnersDefault =
+    (owners.status === "none" || owners.status === "unchanged") && !changes.owners;
+  return isOwnersDefault && !isSourcesShown({ sources, changes });
+}
+
+interface IsSourcesShownParams {
+  sources: SourcesSummary;
   changes: MetadataChanges;
-  isEmpty: boolean;
 }
 
-function summaryOf({
-  id,
-  labelPrefix,
-  isGivenToObjects,
-  metadata,
-  ownership,
-  metadataChoices,
-  changes,
-}: MetadataGroup): GroupSummary {
-  const owners = ownersSummaryOf(metadata?.owners, ownership);
-
-  return {
-    id,
-    labelPrefix,
-    isGivenToObjects,
-    owners,
-    ownerChoices: metadataChoices.owners,
-    sourceCount: metadata ? countOf(metadata.sources) : 0,
-    changes,
-    isEmpty: !isMetadataSet(metadata) && owners.status === "none",
-  };
-}
-
-function ownersSummaryOf(
-  owners: FormOwnersValue | undefined,
-  ownership: Ownership | null
-): OwnersSummary {
-  if (owners?.status === "has-owners") return { status: "own", count: countOf(owners.owners) };
-  if (owners?.status === "no-owner") return { status: "own-no-owner" };
-  if (!isInherited(ownership)) return { status: "none" };
-  if (ownership.status === "has-owners") {
-    return { status: "inherited", count: countOf(ownership.owners) };
-  }
-  return { status: "inherited-no-owner" };
-}
-
-function isInherited(ownership: Ownership | null): ownership is InheritedOwnership {
-  return !!ownership && ownership.status !== "not-set" && ownership.origin.from !== "self";
+function isSourcesShown({ sources, changes }: IsSourcesShownParams) {
+  return sources.status === "set" && (countOf(sources.sources) > 0 || changes.sources);
 }
 
 function countOf(nodes: MetadataNodes) {
@@ -162,12 +115,14 @@ function countOf(nodes: MetadataNodes) {
 }
 
 interface GroupCountsProps {
-  summary: GroupSummary;
+  group: MetadataGroup;
 }
 
 function GroupCounts({
-  summary: { id, isGivenToObjects, owners, sourceCount, changes },
+  group: { id, isGivenToObjects, owners, sources, changes },
 }: GroupCountsProps) {
+  const sourceCount = sources.status === "set" ? countOf(sources.sources) : 0;
+
   return (
     <span data-metadata-group={id} className="flex items-center gap-1.5">
       {isGivenToObjects && <ArrowRightIcon aria-hidden className="size-3 shrink-0" />}
@@ -175,13 +130,13 @@ function GroupCounts({
         owners={owners}
         iconClassName={classNames(ICON_STYLE, changes.owners && CHANGED_ICON_COLOR)}
       />
-      {sourceCount > 0 && (
+      {isSourcesShown({ sources, changes }) && (
         <span className="flex items-center gap-0.5">
           <ImportIcon
             aria-hidden
             className={classNames(ICON_STYLE, changes.sources && CHANGED_ICON_COLOR)}
           />
-          <span className="font-medium tabular-nums">{sourceCount}</span>
+          {sourceCount > 0 && <span className="font-medium tabular-nums">{sourceCount}</span>}
         </span>
       )}
     </span>
@@ -195,24 +150,26 @@ interface OwnersCountProps {
 
 function OwnersCount({ owners, iconClassName }: OwnersCountProps) {
   switch (owners.status) {
+    case "unchanged":
     case "none":
       return <UsersRoundIcon aria-hidden className={iconClassName} />;
     case "own-no-owner":
       return <UserRoundXIcon aria-hidden className={iconClassName} />;
-    case "inherited-no-owner":
-      return <UserRoundXIcon aria-hidden className={classNames(iconClassName, "opacity-60")} />;
     case "own":
       return (
         <span className="flex items-center gap-0.5">
           <UsersRoundIcon aria-hidden className={iconClassName} />
-          <span className="font-medium tabular-nums">{owners.count}</span>
+          <span className="font-medium tabular-nums">{countOf(owners.owners)}</span>
         </span>
       );
     case "inherited":
+      if (owners.ownership.status === "no-owner") {
+        return <UserRoundXIcon aria-hidden className={classNames(iconClassName, "opacity-60")} />;
+      }
       return (
         <span className="flex items-center gap-0.5 opacity-60">
           <UsersRoundIcon aria-hidden className={iconClassName} />
-          <span className="tabular-nums">{owners.count}</span>
+          <span className="tabular-nums">{countOf(owners.ownership.owners)}</span>
         </span>
       );
   }
@@ -220,44 +177,43 @@ function OwnersCount({ owners, iconClassName }: OwnersCountProps) {
 
 interface DescribeParams {
   label: string;
-  summaries: Array<GroupSummary>;
+  groups: Array<MetadataGroup>;
 }
 
-function describe({ label, summaries }: DescribeParams) {
-  if (summaries.every(({ labelPrefix }) => !labelPrefix)) {
-    return `${label}: ${summaries.map(describeGroup).join("; ")}`;
+function describe({ label, groups }: DescribeParams) {
+  if (groups.every(({ labelPrefix }) => !labelPrefix)) {
+    return `${label}: ${groups.map(describeGroup).join("; ")}`;
   }
 
-  return [
-    label,
-    ...summaries.map((summary) => `${summary.labelPrefix}: ${describeGroup(summary)}`),
-  ].join(". ");
+  return [label, ...groups.map((group) => `${group.labelPrefix}: ${describeGroup(group)}`)].join(
+    ". "
+  );
 }
 
-function describeGroup({ owners, ownerChoices, sourceCount, changes }: GroupSummary) {
-  const parts = [ownersDescription({ owners, ownerChoices })];
-  if (sourceCount > 0) parts.push(pluralize(sourceCount, "source"));
+function describeGroup({ owners, sources, changes }: MetadataGroup) {
+  const parts = [ownersDescription(owners)];
+  if (sources.status === "set") {
+    const sourceCount = countOf(sources.sources);
+    if (sourceCount > 0) parts.push(pluralize(sourceCount, "source"));
+    else if (changes.sources) parts.push("no source");
+  }
   if (changes.owners || changes.sources) parts.push("changed");
   return parts.join(", ");
 }
 
-interface OwnersDescriptionParams {
-  owners: OwnersSummary;
-  ownerChoices: OwnerChoices;
-}
-
-function ownersDescription({ owners, ownerChoices }: OwnersDescriptionParams) {
+function ownersDescription(owners: OwnersSummary) {
   switch (owners.status) {
+    case "unchanged":
+      return "owners left unchanged";
     case "none":
-      return ownerChoices.notSetDescription;
+      return owners.description;
     case "own":
-      return pluralize(owners.count, "owner");
+      return pluralize(countOf(owners.owners), "owner");
     case "own-no-owner":
       return "no owner";
     case "inherited":
-      return pluralize(owners.count, "inherited owner");
-    case "inherited-no-owner":
-      return "no owner, inherited";
+      if (owners.ownership.status === "no-owner") return "no owner, inherited";
+      return pluralize(countOf(owners.ownership.owners), "inherited owner");
   }
 }
 
@@ -268,19 +224,15 @@ interface MetadataTooltipProps {
 function MetadataTooltip({ groups }: MetadataTooltipProps) {
   return (
     <div className="flex max-w-64 flex-col gap-2 py-0.5">
-      {groups.map(({ id, labelPrefix, metadata, ownership, metadataChoices }) => (
+      {groups.map(({ id, labelPrefix, owners, sources }) => (
         <div key={id} className="flex flex-col gap-1">
           {labelPrefix && <span className="font-medium">{labelPrefix}</span>}
           <dl className="flex flex-col gap-1">
             <TooltipRow label="Owners">
-              <OwnersTooltipValue
-                owners={metadata?.owners}
-                ownership={ownership}
-                ownerChoices={metadataChoices.owners}
-              />
+              <OwnersTooltipValue owners={owners} />
             </TooltipRow>
             <TooltipRow label="Sources">
-              <NodesValue nodes={metadata?.sources} />
+              <SourcesTooltipValue sources={sources} />
             </TooltipRow>
           </dl>
         </div>
@@ -298,31 +250,41 @@ function TooltipRow({ label, children }: { label: string; children: React.ReactN
   );
 }
 
-interface OwnersTooltipValueProps {
-  owners: FormOwnersValue | undefined;
-  ownership: Ownership | null;
-  ownerChoices: OwnerChoices;
+function OwnersTooltipValue({ owners }: { owners: OwnersSummary }) {
+  switch (owners.status) {
+    case "unchanged":
+      return <Muted>{LEAVE_UNCHANGED_LABEL}</Muted>;
+    case "none":
+      return <Muted>{owners.label}</Muted>;
+    case "own":
+      return <NodesValue nodes={owners.owners} />;
+    case "own-no-owner":
+      return "None";
+    case "inherited":
+      return (
+        <>
+          <Muted>
+            <InheritedFrom origin={owners.ownership.origin} />
+          </Muted>
+          {owners.ownership.status === "has-owners" ? (
+            <NodesValue nodes={owners.ownership.owners} />
+          ) : (
+            "None"
+          )}
+        </>
+      );
+  }
 }
 
-function OwnersTooltipValue({ owners, ownership, ownerChoices }: OwnersTooltipValueProps) {
-  if (owners?.status === "has-owners") return <NodesValue nodes={owners.owners} />;
-  if (owners?.status === "no-owner") return "None";
-  if (!isInherited(ownership)) return <Muted>{ownerChoices.labels["not-set"]}</Muted>;
-
-  return (
-    <>
-      <Muted>
-        <InheritedFrom origin={ownership.origin} />
-      </Muted>
-      {ownership.status === "has-owners" ? <NodesValue nodes={ownership.owners} /> : "None"}
-    </>
-  );
+function SourcesTooltipValue({ sources }: { sources: SourcesSummary }) {
+  if (sources.status === "unchanged") return <Muted>{LEAVE_UNCHANGED_LABEL}</Muted>;
+  return <NodesValue nodes={sources.sources} />;
 }
 
-function NodesValue({ nodes }: { nodes: MetadataNodes | undefined }) {
-  const shownNodes = nodes?.nodes.slice(0, TOOLTIP_NAME_LIMIT) ?? [];
-  const hiddenCount = (nodes?.nodes.length ?? 0) - shownNodes.length;
-  const deletedCount = nodes?.deletedIds.length ?? 0;
+function NodesValue({ nodes }: { nodes: MetadataNodes }) {
+  const shownNodes = nodes.nodes.slice(0, TOOLTIP_NAME_LIMIT);
+  const hiddenCount = nodes.nodes.length - shownNodes.length;
+  const deletedCount = nodes.deletedIds.length;
 
   if (shownNodes.length === 0 && deletedCount === 0) return <Muted>None</Muted>;
 

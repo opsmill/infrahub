@@ -2,9 +2,10 @@
 
 /objects/:objectKind - Bulk edit some rows: select three InfraDevice rows and
 apply a single set of changes (site, description, type, status, role, loopback
-pool) to all of them at once. Runs as Admin on a throwaway branch cut from main,
-hence the data_sites dependency (the first 3 device rows atl1-core1/core2/edge1,
-the den1 site option, and — transitively — the "Loopbacks pool").
+pool) to all of them at once, and set the owner of every selected device at once.
+Runs as Admin on a throwaway branch cut from main, hence the data_sites dependency
+(the first 3 device rows atl1-core1/core2/edge1, the den1 site option, and —
+transitively — the "Loopbacks pool" and the "Architecture Team" owner option).
 """
 
 from __future__ import annotations
@@ -56,7 +57,7 @@ class TestBulkEditSomeRows:
         await expect(admin_page.get_by_label("Description")).to_be_visible()
         await expect(admin_page.get_by_label("Name")).to_be_hidden()
         await expect(admin_page.get_by_label("Member of groups")).to_be_hidden()
-        await expect(admin_page.get_by_label("Edit").get_by_text("Description")).to_be_visible()
+        await expect(admin_page.get_by_label("Edit").get_by_text("Description", exact=True)).to_be_visible()
 
         # make bulk changes
         await admin_page.get_by_label("Site").click()
@@ -94,3 +95,35 @@ class TestBulkEditSomeRows:
         await new_object_form.get_by_role("button", name="Save").click()
 
         await expect(platform_field).to_contain_text("bulk-edit-platform")
+
+    async def test_owner_set_in_the_bulk_edit_form_is_saved_on_every_selected_object(
+        self, admin_page: Page, branch: str
+    ) -> None:
+        await admin_page.goto(f"/objects/InfraDevice?branch={branch}")
+        await admin_page.get_by_test_id("identifier-cell").nth(0).locator("label").click()
+        await admin_page.get_by_test_id("identifier-cell").nth(1).locator("label").click()
+        await admin_page.get_by_test_id("object-table-toolbar").get_by_role("button", name="Edit").click()
+
+        object_metadata = admin_page.get_by_test_id("object-metadata")
+        await expect(object_metadata).to_have_accessible_description("Device metadata: owners left unchanged")
+        await object_metadata.click()
+        object_owners = admin_page.get_by_role("button", name="Owners", exact=True)
+        await object_owners.click()
+        owner_search = admin_page.get_by_placeholder("Search...")
+        await owner_search.fill("Architecture Team")
+        await admin_page.get_by_role("option", name="Architecture Team").click()
+        await owner_search.press("Escape")
+        await owner_search.press("Escape")
+        await expect(object_owners).to_contain_text("Architecture Team")
+        await expect(
+            admin_page.get_by_text("Saving stops the selected objects from inheriting owners for: Device metadata.")
+        ).to_be_visible()
+
+        await admin_page.get_by_role("button", name="Save").click()
+        await expect(admin_page.get_by_text("atl1-core1success")).to_be_visible()
+        await expect(admin_page.get_by_text("atl1-core2success")).to_be_visible()
+
+        await admin_page.goto(f"/objects/InfraDevice?branch={branch}")
+        await admin_page.get_by_role("link", name="atl1-core2").click()
+        await admin_page.get_by_role("button", name="View node metadata").click()
+        await expect(admin_page.get_by_role("dialog")).to_contain_text("Architecture Team")
