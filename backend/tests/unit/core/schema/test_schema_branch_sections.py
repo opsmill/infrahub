@@ -65,6 +65,15 @@ def _lag_schema_with_unweighted_section(section: dict[str, Any]) -> dict[str, An
     return schema
 
 
+OWN_TAB_RELATIONSHIP: dict[str, Any] = {
+    "name": "members",
+    "peer": GENERIC_KIND,
+    "cardinality": "many",
+    "optional": True,
+    "identifier": "lag_members",
+}
+
+
 @dataclass(frozen=True)
 class RefusedSectionCase:
     name: str
@@ -170,6 +179,28 @@ REFUSED_SECTION_CASES = [
         ),
         message=f"{GENERIC_KIND}.sections.summary: collapsed requires collapsible",
     ),
+    RefusedSectionCase(
+        name="component_relationship_of_cardinality_many_in_a_section",
+        schema=_lag_schema_with_l2_field(
+            field_list="relationships",
+            field={**OWN_TAB_RELATIONSHIP, "kind": "Component", "section": "layer2"},
+        ),
+        message=(
+            f"{L2_KIND}.relationships.members.section: a relationship of kind Component with cardinality many "
+            "has its own tab and cannot be in section 'layer2'"
+        ),
+    ),
+    RefusedSectionCase(
+        name="generic_relationship_of_cardinality_many_in_a_section",
+        schema=_lag_schema_with_l2_field(
+            field_list="relationships",
+            field={**OWN_TAB_RELATIONSHIP, "kind": "Generic", "section": "layer2"},
+        ),
+        message=(
+            f"{L2_KIND}.relationships.members.section: a relationship of kind Generic with cardinality many "
+            "has its own tab and cannot be in section 'layer2'"
+        ),
+    ),
 ]
 
 ACCEPTED_SECTION_CASES = [
@@ -208,6 +239,24 @@ ACCEPTED_SECTION_CASES = [
         schema=_lag_schema_with_l2_field(
             field_list="attributes",
             field={"name": "mtu", "kind": "Number", "optional": True, "section": "details"},
+        ),
+        kind=L2_KIND,
+        section_names=["details", "lacp", "layer2", "layer3"],
+    ),
+    AcceptedSectionCase(
+        name="component_relationship_of_cardinality_many_in_details",
+        schema=_lag_schema_with_l2_field(
+            field_list="relationships",
+            field={**OWN_TAB_RELATIONSHIP, "kind": "Component", "section": "details"},
+        ),
+        kind=L2_KIND,
+        section_names=["details", "lacp", "layer2", "layer3"],
+    ),
+    AcceptedSectionCase(
+        name="component_relationship_of_cardinality_one_in_a_section",
+        schema=_lag_schema_with_l2_field(
+            field_list="relationships",
+            field={**OWN_TAB_RELATIONSHIP, "kind": "Component", "cardinality": "one", "section": "layer2"},
         ),
         kind=L2_KIND,
         section_names=["details", "lacp", "layer2", "layer3"],
