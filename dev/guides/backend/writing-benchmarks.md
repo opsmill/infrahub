@@ -25,7 +25,7 @@ runs it with an input that takes your path, keep it. If it runs a neighbouring p
 
 1. Reuse the fixtures in `backend/tests/benchmark/conftest.py` (`exec_async`, `aio_benchmark`) before creating data. A dataset fixture is private to the module that defines it, so move it to `conftest.py` or copy it before another module can use it. Build any other dataset in a fixture with `scope="module"`, so CodSpeed measures the operation and not the setup.
 2. Run the operation once before measuring and assert on its result. A benchmark whose input misses the changed path measures a different path and can report "no change", so check that the input reaches the changed code.
-3. Run a few warm-up calls so Neo4j plans the query text once. Use `NBR_WARMUP`, as the neighbouring benchmarks do.
+3. For a read, run a few warm-up calls so Neo4j plans the query text once. Use `NBR_WARMUP`, as the neighbouring benchmarks do. A write changes the data that the next call reads, so give each round of a write an input that no earlier round used instead of repeating it, as `backend/tests/benchmark/test_writes.py` does.
 4. Pass the coroutine function and its arguments to `aio_benchmark`.
 
 ```python
