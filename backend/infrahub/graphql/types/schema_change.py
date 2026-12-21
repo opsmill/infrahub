@@ -226,8 +226,9 @@ SchemaChangeImpactType = Enum.from_enum(
 SchemaChangeImpactStatus = Enum.from_enum(
     SchemaChangeImpactStatusEnum,
     description=(
-        "Whether the calculation is running, completed or failed. An interrupted staged impact can remain RUNNING. "
-        "A before-merge calculation that stopped or did not start in time returns FAILED."
+        "Whether the calculation is waiting, running, completed or failed. A calculation is WAITING from its "
+        "request until a worker starts it. An interrupted staged impact can remain RUNNING. "
+        "A before-merge calculation that stopped returns FAILED."
     ),
 )
 
@@ -807,11 +808,14 @@ class InfrahubSchemaChangeImpact(ObjectType):
         SchemaChangeImpactStatus,
         required=True,
         description=(
-            "RUNNING, DONE or FAILED. For BEFORE_MERGE, a calculation that stopped or did not start in time "
-            "returns FAILED. A staged impact RUNNING for longer than "
+            "WAITING, RUNNING, DONE or FAILED. A calculation is WAITING until a worker starts it, however long that "
+            "takes. For BEFORE_MERGE, a calculation that stopped returns FAILED, and a request made after the time "
+            "of the setting main.merge_failure_grace_period_seconds replaces a calculation that is still WAITING. "
+            "A staged impact RUNNING for longer than "
             f"{_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes can still be running. A staged impact stays RUNNING when "
-            "its calculation stopped before it could store its result: its worker stopped, or the impact could not "
-            "be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at "
+            "its worker stopped before it could store its result, and stays WAITING when its calculation could "
+            "not be submitted and the impact could not be set to FAILED. "
+            "Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at "
             f"most {_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes after a worker stopped."
         ),
     )

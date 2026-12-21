@@ -20,9 +20,9 @@ log = get_logger()
 
 
 class StagedImpactCalculationSubmitter:
-    """Submits the calculation of a running impact, and tries to set the impact to failed when the submission raises.
+    """Submits the calculation of a waiting impact, and tries to set the impact to failed when the submission raises.
 
-    It also replaces the staged impact of a branch with a running one before it submits its calculation.
+    It also replaces the staged impact of a branch with a waiting one before it submits its calculation.
     """
 
     def __init__(self, workflow: InfrahubWorkflow, impacts: StagedImpactStore) -> None:
@@ -30,7 +30,7 @@ class StagedImpactCalculationSubmitter:
         self.impacts = impacts
 
     async def submit(self, *, branch_name: str, impact_id: str, context: InfrahubContext) -> WorkflowInfo:
-        """Submit the calculation of a running impact, and try to set the impact to failed when the submission raises.
+        """Submit the calculation of a waiting impact, and try to set the impact to failed when the submission raises.
 
         A cancellation of the caller does not stop the submission.
 
@@ -53,7 +53,7 @@ class StagedImpactCalculationSubmitter:
     async def recalculate(
         self, *, branch_name: str, schema_change_id: str, user_id: str, context: InfrahubContext
     ) -> WorkflowInfo | None:
-        """Replace the staged impact of the branch with a running one, and submit its calculation.
+        """Replace the staged impact of the branch with a waiting one, and submit its calculation.
 
         A cancellation of the caller does not stop the submission of an impact that the database stored.
 
@@ -97,7 +97,7 @@ class StagedImpactCalculationSubmitter:
                 parameters={"branch_name": branch_name, "impact_id": impact_id},
                 tags=[WorkflowTag.BRANCH.render(identifier=branch_name)],
             )
-        # Whatever the workflow adapter raised, the impact may be left running with no task to complete it.
+        # Whatever the workflow adapter raised, the impact may be left waiting with no task to complete it.
         except Exception as error:
             log.exception("schema_change_staged_impact_not_submitted", branch=branch_name, impact_id=impact_id)
             impact_state = await self._fail_impact(branch_name=branch_name, impact_id=impact_id)
@@ -114,5 +114,5 @@ class StagedImpactCalculationSubmitter:
         # The caller must receive the error of the submission, whatever the store raised.
         except Exception:
             log.exception("schema_change_staged_impact_not_failed", branch=branch_name, impact_id=impact_id)
-            return UnsubmittedImpactState.LEFT_RUNNING
-        return UnsubmittedImpactState.FAILED if is_failed else UnsubmittedImpactState.NO_LONGER_RUNNING
+            return UnsubmittedImpactState.LEFT_WAITING
+        return UnsubmittedImpactState.FAILED if is_failed else UnsubmittedImpactState.NO_LONGER_WAITING

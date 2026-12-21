@@ -26,7 +26,7 @@ from infrahub.core.schema_change.enums import (
 )
 from infrahub.core.schema_change.factory import build_schema_replay_planner
 from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaState
-from infrahub.core.schema_change.impact_repository import build_running_staged_impact
+from infrahub.core.schema_change.impact_repository import build_waiting_staged_impact
 from infrahub.core.schema_change.models import StagedOperationProblem
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
@@ -186,7 +186,7 @@ class CalculationSetup:
 def build_calculation(*, schema: SchemaBranch, setup: CalculationSetup) -> Calculation:
     """Return a calculation on a branch whose schema and whose default branch schema are `schema`."""
     journal: list[str] = []
-    impact = build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID)
+    impact = build_waiting_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID)
     if setup.impact_status is SchemaChangeImpactStatus.DONE:
         impact = replace(
             impact, status=setup.impact_status, stage=None, branched_from=BRANCHED_FROM, schema_hash=BRANCH_SCHEMA_HASH

@@ -154,6 +154,19 @@ class RecordingSelectionReader:
         return self.selections
 
 
+def waiting_calculation(*, at: Timestamp) -> SchemaChangeImpact:
+    return SchemaChangeImpact(
+        uuid="impact",
+        impact_type=SchemaChangeImpactType.BEFORE_MERGE,
+        branch="feature",
+        status=SchemaChangeImpactStatus.WAITING,
+        calculated_at=at.to_string(),
+        calculated_by="requester",
+        resolutions_hash="",
+        refusals=(),
+    )
+
+
 def running_calculation(*, at: Timestamp, stage: str) -> SchemaChangeImpact:
     return SchemaChangeImpact(
         uuid="impact",

@@ -9,7 +9,6 @@ from infrahub.core.schema_change.before_merge.protocols import (
     BeforeMergeRequestStore,
     BeforeMergeResultStore,
 )
-from infrahub.core.schema_change.constants import SCHEMA_CHANGE_IMPACT_STAGE_WAITING
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeImpactType
 from infrahub.core.schema_change.models import SchemaChangeImpact
 from infrahub.core.schema_change.queries.before_merge import (
@@ -68,8 +67,7 @@ class BeforeMergeResultRepository(BeforeMergeResultStore, BeforeMergeCalculation
             uuid=str(UUIDT()),
             impact_type=SchemaChangeImpactType.BEFORE_MERGE,
             branch=branch,
-            status=SchemaChangeImpactStatus.RUNNING,
-            stage=SCHEMA_CHANGE_IMPACT_STAGE_WAITING,
+            status=SchemaChangeImpactStatus.WAITING,
             calculated_at=at.to_string(),
             calculated_by=user_id,
             resolutions_hash=SchemaConflictResolutions().hash(),

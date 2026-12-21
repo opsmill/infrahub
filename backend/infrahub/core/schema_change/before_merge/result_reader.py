@@ -4,10 +4,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.before_merge.state_reader import BeforeMergeCalculationState
-from infrahub.core.schema_change.constants import (
-    SCHEMA_CHANGE_BEFORE_MERGE_RESULT_NOT_STARTED_ERROR,
-    SCHEMA_CHANGE_BEFORE_MERGE_RESULT_STOPPED_ERROR,
-)
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_BEFORE_MERGE_RESULT_STOPPED_ERROR
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 
 if TYPE_CHECKING:
@@ -31,17 +28,16 @@ class BeforeMergeResultReader:
         if record is None:
             return None
 
-        state = await self.state_reader.read(record=record)
-        if state not in {BeforeMergeCalculationState.NOT_STARTED, BeforeMergeCalculationState.STOPPED}:
+        if await self.state_reader.read(record=record) is not BeforeMergeCalculationState.STOPPED:
             return record
 
         # A worker can store its result and release its lock between the first read and the lock check.
         current = await self.repository.get(branch=branch)
         if current != record:
             return current
-        error = (
-            SCHEMA_CHANGE_BEFORE_MERGE_RESULT_NOT_STARTED_ERROR
-            if state is BeforeMergeCalculationState.NOT_STARTED
-            else SCHEMA_CHANGE_BEFORE_MERGE_RESULT_STOPPED_ERROR
+        return replace(
+            record,
+            status=SchemaChangeImpactStatus.FAILED,
+            error=SCHEMA_CHANGE_BEFORE_MERGE_RESULT_STOPPED_ERROR,
+            stage=None,
         )
-        return replace(record, status=SchemaChangeImpactStatus.FAILED, error=error, stage=None)

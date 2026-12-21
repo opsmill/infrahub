@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from infrahub.core.query import Query, QueryType
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_IMPACT_UNFINISHED_STATUSES
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
@@ -230,7 +231,7 @@ class SchemaChangeImpactCompleteQuery(Query):
 
     Each step is linked to the impact and to the schema change of the impact. Each record is linked to the stored
     operation of each of its causes, among the operations of that schema change; a cause whose operation position is
-    not stored creates no edge. An impact that is not stored, that is not running or that is linked to no schema
+    not stored creates no edge. An impact that is not stored, that is neither waiting nor running or that is linked to no schema
     change gives no row, and then nothing is written.
 
     The status is read after a write took the lock of the impact, so the second of two statements on one impact reads
@@ -260,7 +261,7 @@ class SchemaChangeImpactCompleteQuery(Query):
         """
         super().__init__(**kwargs)
         self.params["impact_id"] = impact_id
-        self.params["running_status"] = SchemaChangeImpactStatus.RUNNING.value
+        self.params["unfinished_statuses"] = [status.value for status in SCHEMA_CHANGE_IMPACT_UNFINISHED_STATUSES]
         self.params["impact"] = impact_properties
         self.params["steps"] = [dict(step) for step in steps]
         # The schema change is locked before its impact, the order of every statement that writes to both.
@@ -274,7 +275,7 @@ class SchemaChangeImpactCompleteQuery(Query):
         SET impact._write_lock = true
         REMOVE impact._write_lock
         WITH impact, schema_change
-        WHERE impact.status = $running_status
+        WHERE impact.status IN $unfinished_statuses
         SET impact += $impact
         REMOVE impact.stage
         WITH impact, [planned IN $steps | {source: schema_change, planned: planned}] AS found
@@ -296,7 +297,7 @@ class SchemaChangeImpactUpdateQueryResult:
     written: bool
 
 
-class _RunningImpactQuery(Query):
+class _UnfinishedImpactQuery(Query):
     type = QueryType.WRITE
     insert_return = False
     impact_type = SchemaChangeImpactType.STAGED
@@ -304,7 +305,7 @@ class _RunningImpactQuery(Query):
     def __init__(self, *, impact_id: str, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.params["impact_id"] = impact_id
-        self.params["running_status"] = SchemaChangeImpactStatus.RUNNING.value
+        self.params["unfinished_statuses"] = [status.value for status in SCHEMA_CHANGE_IMPACT_UNFINISHED_STATUSES]
         self.params["impact_type"] = self.impact_type.value
         self.add_to_query(
             "MATCH (impact:%(impact_label)s {uuid: $impact_id, impact_type: $impact_type})" % CYPHER_NAMES
@@ -317,7 +318,7 @@ class _RunningImpactQuery(Query):
             SET impact._write_lock = true
             REMOVE impact._write_lock
             WITH impact
-            WHERE impact.status = $running_status
+            WHERE impact.status IN $unfinished_statuses
             """
         )
         self.return_labels = ["impact_id"]
@@ -326,7 +327,7 @@ class _RunningImpactQuery(Query):
         return SchemaChangeImpactUpdateQueryResult(written=self.get_result() is not None)
 
 
-class SchemaChangeImpactTaskQuery(_RunningImpactQuery):
+class SchemaChangeImpactTaskQuery(_UnfinishedImpactQuery):
     name = "schema-change-impact-task"
 
     def __init__(self, impact_id: str, task_id: str, **kwargs: Any) -> None:
@@ -335,16 +336,19 @@ class SchemaChangeImpactTaskQuery(_RunningImpactQuery):
         self.add_to_query("SET impact.task_id = $task_id RETURN impact.uuid AS impact_id")
 
 
-class SchemaChangeImpactStageQuery(_RunningImpactQuery):
+class SchemaChangeImpactStageQuery(_UnfinishedImpactQuery):
+    """Record the stage of a calculation, which also marks a waiting calculation as running."""
+
     name = "schema-change-impact-stage"
 
     def __init__(self, *, impact_id: str, stage: str) -> None:
         super().__init__(impact_id=impact_id)
         self.params["stage"] = stage
-        self.add_to_query("SET impact.stage = $stage RETURN impact.uuid AS impact_id")
+        self.params["running_status"] = SchemaChangeImpactStatus.RUNNING.value
+        self.add_to_query("SET impact.stage = $stage, impact.status = $running_status RETURN impact.uuid AS impact_id")
 
 
-class SchemaChangeImpactFailQuery(_RunningImpactQuery):
+class SchemaChangeImpactFailQuery(_UnfinishedImpactQuery):
     name = "schema-change-impact-fail"
 
     def __init__(self, impact_id: str, error: str, **kwargs: Any) -> None:

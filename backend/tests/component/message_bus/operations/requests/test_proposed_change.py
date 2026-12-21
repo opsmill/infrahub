@@ -119,7 +119,7 @@ class TestProposedChangePipeline(TestInfrahubApp):
         record = await build_before_merge_result_repository(db=db).get(branch=branch.name)
         assert record is not None
         assert record.calculated_by == context.account.account_id
-        assert record.status is SchemaChangeImpactStatus.RUNNING
+        assert record.status is SchemaChangeImpactStatus.WAITING
         (request,) = recorder.get_submit_calls_for(SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE)
         assert request["parameters"] == {"branch_name": branch.name, "impact_id": record.uuid}
 

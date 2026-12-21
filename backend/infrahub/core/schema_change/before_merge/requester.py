@@ -32,8 +32,11 @@ if TYPE_CHECKING:
 log = get_logger()
 
 
+_REUSED_STATES = frozenset({BeforeMergeCalculationState.WAITING, BeforeMergeCalculationState.RUNNING})
+
+
 class BeforeMergeResultRequester:
-    """Start a calculation unless a merge or calculation is already running on the branch."""
+    """Start a calculation unless a merge runs on the branch or a calculation waits or runs for it."""
 
     def __init__(
         self,
@@ -66,7 +69,7 @@ class BeforeMergeResultRequester:
             return merging
 
         record = await self.repository.get(branch=branch_name)
-        if record is not None and await self.state_reader.read(record=record) is BeforeMergeCalculationState.RUNNING:
+        if record is not None and await self.state_reader.read(record=record) in _REUSED_STATES:
             return RequestedCalculation(started=False, task_id=record.task_id)
 
         return await finish_despite_cancellation(

@@ -3965,7 +3965,7 @@ class TestStagedSchemaChangeQuery:
         seeded = seeded_staged_changes
         query = "{ InfrahubSchemaChange(status: [STAGED]) { edges { node { impact { status stage } } } } }"
         waiting = await self._staged_node(db=db, seeded=seeded, query=query, branch=RUNNING_IMPACT_BRANCH)
-        assert waiting == {"impact": {"status": "RUNNING", "stage": "Waiting for a worker to start the calculation"}}
+        assert waiting == {"impact": {"status": "WAITING", "stage": None}}
 
         assert await build_schema_change_impact_repository(db=db).set_impact_stage(
             impact_id=seeded.staged[RUNNING_IMPACT_BRANCH].impact_id, stage="Counting the migrations"

@@ -8,27 +8,27 @@ from infrahub.core.schema_change.before_merge.state_reader import (
     BeforeMergeCalculationState,
     BeforeMergeCalculationStateReader,
 )
-from infrahub.core.schema_change.constants import SCHEMA_CHANGE_IMPACT_STAGE_READ, SCHEMA_CHANGE_IMPACT_STAGE_WAITING
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_IMPACT_STAGE_READ
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.timestamp import Timestamp
 from infrahub.lock import InfrahubLockRegistry
 from tests.unit.core.schema_change.staging.helpers import SteppingClock
 
-from .helpers import UnexpectedLockRegistry, running_calculation
+from .helpers import UnexpectedLockRegistry, running_calculation, waiting_calculation
 
 REQUEST_TIME = Timestamp("2026-03-02T09:10:00Z")
 GRACE_PERIOD_SECONDS = 12
 
 
-async def test_waiting_calculation_runs_only_through_the_grace_period() -> None:
-    record = running_calculation(at=REQUEST_TIME, stage=SCHEMA_CHANGE_IMPACT_STAGE_WAITING)
+async def test_waiting_calculation_can_be_replaced_only_after_the_grace_period() -> None:
+    record = waiting_calculation(at=REQUEST_TIME)
     reader = BeforeMergeCalculationStateReader(
         lock_registry=UnexpectedLockRegistry(local_only=True),
         grace_period_seconds=GRACE_PERIOD_SECONDS,
         clock=SteppingClock(start=REQUEST_TIME, step_seconds=GRACE_PERIOD_SECONDS),
     )
-    assert await reader.read(record=record) is BeforeMergeCalculationState.RUNNING
-    assert await reader.read(record=record) is BeforeMergeCalculationState.RUNNING
+    assert await reader.read(record=record) is BeforeMergeCalculationState.WAITING
+    assert await reader.read(record=record) is BeforeMergeCalculationState.WAITING
     assert await reader.read(record=record) is BeforeMergeCalculationState.NOT_STARTED
 
 

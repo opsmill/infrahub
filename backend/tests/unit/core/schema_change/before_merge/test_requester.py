@@ -15,7 +15,6 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.schema_change.before_merge.models import RequestedCalculation
 from infrahub.core.schema_change.before_merge.requester import BeforeMergeResultRequester
 from infrahub.core.schema_change.before_merge.state_reader import BeforeMergeCalculationState
-from infrahub.core.schema_change.constants import SCHEMA_CHANGE_IMPACT_STAGE_WAITING
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import BranchNotFoundError, ValidationError, WorkflowOrchestrationError
@@ -23,12 +22,10 @@ from infrahub.workflows.catalogue import SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCU
 from tests.adapters.workflow import ContextRecordingWorkflow, HeldSubmissionWorkflow
 from tests.unit.core.schema_change.staging.helpers import HELD_CALL_WAIT_SECONDS, FixedBranchReader
 
-from .helpers import RequestRecorder, running_calculation
+from .helpers import RequestRecorder, waiting_calculation
 
 REQUEST_TIME = Timestamp("2026-03-02T09:10:00Z")
-WAITING = replace(
-    running_calculation(at=REQUEST_TIME, stage=SCHEMA_CHANGE_IMPACT_STAGE_WAITING), task_id="calculation-task"
-)
+WAITING = replace(waiting_calculation(at=REQUEST_TIME), task_id="calculation-task")
 CONTEXT = InfrahubContext.init(
     branch=Branch(name="main", is_default=True), account=AccountSession(account_id="reviewer", auth_type=AuthType.API)
 )
@@ -116,9 +113,12 @@ async def test_can_request_checks_before_rebasing(status: BranchStatus) -> None:
     assert result == RequestedCalculation(started=True, task_id=task_id)
 
 
+@pytest.mark.parametrize("state", [BeforeMergeCalculationState.WAITING, BeforeMergeCalculationState.RUNNING])
 @pytest.mark.parametrize("task_id", ["calculation-task", None])
-async def test_reuses_a_running_calculation_even_while_submission_is_pending(task_id: str | None) -> None:
-    recorder = RequestRecorder(record=replace(WAITING, task_id=task_id), state=BeforeMergeCalculationState.RUNNING)
+async def test_reuses_a_waiting_or_running_calculation_even_while_submission_is_pending(
+    task_id: str | None, state: BeforeMergeCalculationState
+) -> None:
+    recorder = RequestRecorder(record=replace(WAITING, task_id=task_id), state=state)
     workflow = ContextRecordingWorkflow()
     requester = build_requester(branch=Branch(name="feature"), recorder=recorder, workflow=workflow)
 
@@ -151,7 +151,7 @@ async def test_starts_a_calculation_when_none_runs(state: BeforeMergeCalculation
             default_branch_schema_hash="main",
         )
     elif state is BeforeMergeCalculationState.FAILED:
-        record = replace(WAITING, status=SchemaChangeImpactStatus.FAILED, stage=None, error="Failed")
+        record = replace(WAITING, status=SchemaChangeImpactStatus.FAILED, error="Failed")
     recorder = RequestRecorder(record=record, state=state)
     workflow = ContextRecordingWorkflow()
     requester = build_requester(branch=Branch(name="feature"), recorder=recorder, workflow=workflow)

@@ -509,7 +509,7 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
         result = await results.get(branch="failing_branch")
         assert result is not None
         assert result.uuid == pending_id
-        assert result.status is SchemaChangeImpactStatus.RUNNING
+        assert result.status is SchemaChangeImpactStatus.WAITING
 
     async def test_connectivity(self, db: InfrahubDatabase, initial_dataset: str, client: InfrahubClient) -> None:
         """Validate that the request to check connectivity to the remote repository is successful."""

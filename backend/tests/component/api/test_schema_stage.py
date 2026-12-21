@@ -127,7 +127,7 @@ async def staging_branch(db: InfrahubDatabase, default_branch: Branch, authentic
     return branch
 
 
-async def test_stage_stores_the_schema_change_with_a_running_impact_submits_its_calculation_and_sends_one_event(
+async def test_stage_stores_the_schema_change_with_a_waiting_impact_submits_its_calculation_and_sends_one_event(
     db: InfrahubDatabase, staging_branch: Branch, application: StagingApplication, admin_headers: dict[str, str]
 ) -> None:
     response = application.stage(branch_name=BRANCH_NAME, token=admin_headers["X-INFRAHUB-KEY"], nodes=[WIDGET])
@@ -142,7 +142,7 @@ async def test_stage_stores_the_schema_change_with_a_running_impact_submits_its_
         schema_change_ids=[schema_change_id]
     )
     impact = impacts[schema_change_id]
-    assert impact.status == SchemaChangeImpactStatus.RUNNING
+    assert impact.status == SchemaChangeImpactStatus.WAITING
     assert impact.branch == BRANCH_NAME
     assert [(call["workflow"], call["parameters"]) for call in application.workflow.submit_calls] == [
         (SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE, {"branch_name": BRANCH_NAME, "impact_id": impact.uuid})
@@ -168,7 +168,7 @@ async def test_stage_on_the_default_branch_stores_the_schema_change_submits_its_
         schema_change_ids=[schema_change_id]
     )
     impact = impacts[schema_change_id]
-    assert impact.status == SchemaChangeImpactStatus.RUNNING
+    assert impact.status == SchemaChangeImpactStatus.WAITING
     assert impact.branch == default_branch_name
     assert [(call["workflow"], call["parameters"]) for call in application.workflow.submit_calls] == [
         (SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE, {"branch_name": default_branch_name, "impact_id": impact.uuid})

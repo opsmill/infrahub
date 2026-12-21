@@ -19,7 +19,7 @@ class StagedImpactRecalculator:
         self.submitter = submitter
 
     async def recalculate(self, *, branch_name: str, user_id: str, context: InfrahubContext) -> WorkflowInfo:
-        """Replace the impact of the schema change staged on a branch with a running one, and return the task that calculates it.
+        """Replace the impact of the schema change staged on a branch with a waiting one, and return the task that calculates it.
 
         Raises:
             StagedSchemaChangeApplyUnfinishedError: When an apply of the staged schema change runs, or stopped with

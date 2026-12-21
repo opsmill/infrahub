@@ -414,7 +414,7 @@ class TestReplaceStagedImpact:
         assert len(replaced.replaced_record_ids) == nbr_impact_records
         assert await count_schema_change_records(db=db, uuids=replaced.replaced_record_ids) == 0
 
-    async def test_replacement_creates_a_running_impact_linked_to_the_staged_change(
+    async def test_replacement_creates_a_waiting_impact_linked_to_the_staged_change(
         self, db: InfrahubDatabase, replaced: ReplacedImpact
     ) -> None:
         records = await read_schema_change_records(db=db)
@@ -426,8 +426,7 @@ class TestReplaceStagedImpact:
             "uuid": replaced.new_impact_id,
             "impact_type": SchemaChangeImpactType.STAGED.value,
             "branch": BRANCH_NAME,
-            "status": SchemaChangeImpactStatus.RUNNING.value,
-            "stage": "Waiting for a worker to start the calculation",
+            "status": SchemaChangeImpactStatus.WAITING.value,
             "calculated_at": replaced.replaced_at.to_string(),
             "calculated_by": RECALCULATING_USER_ID,
             "resolutions_hash": NO_RESOLUTION_HASH,
@@ -569,7 +568,7 @@ async def test_completion_and_failure_write_nothing_when_the_staged_change_was_r
     assert await read_schema_change_records(db=db) == before
 
 
-async def test_failure_sets_the_running_impact_to_failed_with_the_error(
+async def test_failure_sets_the_waiting_impact_to_failed_with_the_error(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
     staged = await _stage(db=db)
@@ -582,7 +581,7 @@ async def test_failure_sets_the_running_impact_to_failed_with_the_error(
     assert failed is True
     assert before is not None
     assert impact is not None
-    assert (before.status, before.error) == (SchemaChangeImpactStatus.RUNNING, None)
+    assert (before.status, before.error) == (SchemaChangeImpactStatus.WAITING, None)
     assert (impact.status, impact.error) == (SchemaChangeImpactStatus.FAILED, CALCULATION_ERROR)
     assert (impact.calculated_at, impact.schema_hash) == (before.calculated_at, None)
 
@@ -833,7 +832,7 @@ async def test_write_of_an_impact_that_waits_for_a_staging_that_deletes_the_impa
             *records[staged_again.schema_change_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value),
         ]
     )
-    assert records[staged_again.impact_id].properties["status"] == SchemaChangeImpactStatus.RUNNING.value
+    assert records[staged_again.impact_id].properties["status"] == SchemaChangeImpactStatus.WAITING.value
     assert len(records) == len(["schema change", "impact"]) + BUILT_IMPACT_NBR_OPERATIONS
 
 

@@ -143,7 +143,7 @@ class TestBeforeMergeResultRepository:
         records: BeforeMergeRecords,
     ) -> None:
         before = await read_schema_change_records(db=db)
-        assert before[staged.impact_id].properties["status"] == "running"
+        assert before[staged.impact_id].properties["status"] == "waiting"
         assert await repository.get(branch=BRANCH_NAME) is None
         await _assert_writes_refused(repository=repository, impact_id=staged.impact_id, records=records)
         assert await read_schema_change_records(db=db) == before
@@ -199,10 +199,7 @@ class TestBeforeMergeResultRepository:
         impact = await repository.get(branch=BRANCH_NAME)
         assert impact is not None
         assert (impact.uuid, impact.calculated_at, impact.calculated_by) == (ids[-1], at.to_string(), STAGING_USER_ID)
-        assert (impact.status, impact.stage) == (
-            SchemaChangeImpactStatus.RUNNING,
-            "Waiting for a worker to start the calculation",
-        )
+        assert (impact.status, impact.stage) == (SchemaChangeImpactStatus.WAITING, None)
         assert await repository.get(branch="main") is None
 
     async def test_complete_keeps_request_id_and_task_and_stores_the_calculation(

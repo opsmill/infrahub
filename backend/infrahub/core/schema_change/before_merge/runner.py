@@ -5,12 +5,11 @@ from typing import TYPE_CHECKING
 from redis.exceptions import RedisError
 
 from infrahub.core.schema_change.before_merge.models import BeforeMergeResult, BeforeMergeValidation
-from infrahub.core.schema_change.before_merge.state_reader import calculation_lock, worker_start_expired
+from infrahub.core.schema_change.before_merge.state_reader import calculation_lock
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_BEFORE_MERGE_RESULT_DIFF_UPDATE_ERROR,
     SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_ERROR,
     SCHEMA_CHANGE_BEFORE_MERGE_RESULT_MIGRATION_COUNT_ERROR,
-    SCHEMA_CHANGE_BEFORE_MERGE_RESULT_NOT_STARTED_ERROR,
     SCHEMA_CHANGE_BEFORE_MERGE_RESULT_READ_ERROR,
     SCHEMA_CHANGE_BEFORE_MERGE_RESULT_STORE_ERROR,
     SCHEMA_CHANGE_BEFORE_MERGE_RESULT_VALIDATION_ERROR,
@@ -19,7 +18,6 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_IMPACT_STAGE_READ,
     SCHEMA_CHANGE_IMPACT_STAGE_STORE,
     SCHEMA_CHANGE_IMPACT_STAGE_VALIDATION,
-    SCHEMA_CHANGE_IMPACT_STAGE_WAITING,
 )
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.schema_change.record_errors import MERGE_RECORD_ERRORS
@@ -27,8 +25,6 @@ from infrahub.exceptions import LockError
 from infrahub.log import get_run_logger
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from infrahub.core.branch import Branch
     from infrahub.core.schema_change.before_merge.protocols import (
         BeforeMergeCalculationStore,
@@ -42,7 +38,6 @@ if TYPE_CHECKING:
     )
     from infrahub.core.schema_change.models import SchemaChangeImpact
     from infrahub.core.schema_change.protocols import BranchRegistrySchemaReader
-    from infrahub.core.timestamp import Timestamp
     from infrahub.lock import InfrahubLockRegistry
 
 
@@ -74,8 +69,6 @@ class BeforeMergeCalculationRunner:
         step_validator: BeforeMergeValidator,
         migration_counter: BeforeMergeCounter,
         record_builder: BeforeMergeRecordSource,
-        grace_period_seconds: int,
-        clock: Callable[[], Timestamp],
     ) -> None:
         self.repository = repository
         self.lock_registry = lock_registry
@@ -90,8 +83,6 @@ class BeforeMergeCalculationRunner:
         self.step_validator = step_validator
         self.migration_counter = migration_counter
         self.record_builder = record_builder
-        self.grace_period_seconds = grace_period_seconds
-        self.clock = clock
 
     async def run(self, *, branch_name: str, impact_id: str) -> None:
         if branch_name != self.source_branch.name:
@@ -117,13 +108,8 @@ class BeforeMergeCalculationRunner:
         except (*MERGE_RECORD_ERRORS, ValueError):
             await self._fail(impact_id=impact_id, error=SCHEMA_CHANGE_BEFORE_MERGE_RESULT_READ_ERROR)
             return None
-        if record is None or record.uuid != impact_id or record.status is not SchemaChangeImpactStatus.RUNNING:
-            return None
         # A retry cannot resume a stopped calculation that readers have already seen as failed.
-        if record.stage != SCHEMA_CHANGE_IMPACT_STAGE_WAITING:
-            return None
-        if worker_start_expired(record=record, grace_period_seconds=self.grace_period_seconds, now=self.clock()):
-            await self.repository.fail(impact_id=impact_id, error=SCHEMA_CHANGE_BEFORE_MERGE_RESULT_NOT_STARTED_ERROR)
+        if record is None or record.uuid != impact_id or record.status is not SchemaChangeImpactStatus.WAITING:
             return None
         return record
 

@@ -715,29 +715,29 @@ class StagedSchemaChangeReplacedError(Error):
 
 
 class UnsubmittedImpactState(StrEnum):
-    """What became of a running impact of a staged schema change after the submission of its calculation raised."""
+    """What became of a waiting impact of a staged schema change after the submission of its calculation raised."""
 
     FAILED = "failed"
     """The impact was set to failed."""
-    NO_LONGER_RUNNING = "no_longer_running"
-    """The impact was not running any more, so setting it to failed wrote nothing."""
-    LEFT_RUNNING = "left_running"
-    """Setting the impact to failed raised, so it is still running."""
+    NO_LONGER_WAITING = "no_longer_waiting"
+    """The impact was not waiting any more, so setting it to failed wrote nothing."""
+    LEFT_WAITING = "left_waiting"
+    """Setting the impact to failed raised, so it is still waiting."""
 
 
 def _unsubmitted_impact_state_sentence(impact_state: UnsubmittedImpactState) -> str:
     match impact_state:
         case UnsubmittedImpactState.FAILED:
             return "The impact is marked as failed. Try again later."
-        case UnsubmittedImpactState.NO_LONGER_RUNNING:
+        case UnsubmittedImpactState.NO_LONGER_WAITING:
             return (
                 "Another request replaced or discarded this impact meanwhile. Query the staged schema change of the "
                 "branch to read its current impact."
             )
-        case UnsubmittedImpactState.LEFT_RUNNING:
+        case UnsubmittedImpactState.LEFT_WAITING:
             return (
-                "The impact still shows as running, although no calculation runs for it. Recalculate the impact to "
-                "replace it."
+                "The impact still shows as waiting, although no calculation was submitted for it. Recalculate the "
+                "impact to replace it."
             )
         case _ as unreachable:
             assert_never(unreachable)
@@ -758,7 +758,7 @@ class StagedSchemaChangeReplacedDuringRecalculationError(Error):
 
 
 class StagedImpactNotSubmittedError(Error):
-    """The submission of the calculation of a running impact of a staged schema change raised."""
+    """The submission of the calculation of a waiting impact of a staged schema change raised."""
 
     HTTP_CODE: int = 503
 
@@ -773,8 +773,8 @@ class StagedImpactNotSubmittedError(Error):
         super().__init__(self.message)
 
     @property
-    def is_impact_left_running(self) -> bool:
-        return self.impact_state is UnsubmittedImpactState.LEFT_RUNNING
+    def is_impact_left_waiting(self) -> bool:
+        return self.impact_state is UnsubmittedImpactState.LEFT_WAITING
 
 
 class QueryError(Error):

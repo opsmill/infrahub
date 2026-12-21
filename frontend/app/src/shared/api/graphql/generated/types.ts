@@ -18817,7 +18817,7 @@ export type InfrahubSchemaChangeImpact = {
   schema_error: Maybe<Scalars['String']['output']>;
   /** What a running calculation is doing, for example "Updating the diff of the branch". Null when the calculation is not running. */
   stage: Maybe<Scalars['String']['output']>;
-  /** RUNNING, DONE or FAILED. For BEFORE_MERGE, a calculation that stopped or did not start in time returns FAILED. A staged impact RUNNING for longer than 30 minutes can still be running. A staged impact stays RUNNING when its calculation stopped before it could store its result: its worker stopped, or the impact could not be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at most 30 minutes after a worker stopped. */
+  /** WAITING, RUNNING, DONE or FAILED. A calculation is WAITING until a worker starts it, however long that takes. For BEFORE_MERGE, a calculation that stopped returns FAILED, and a request made after the time of the setting main.merge_failure_grace_period_seconds replaces a calculation that is still WAITING. A staged impact RUNNING for longer than 30 minutes can still be running. A staged impact stays RUNNING when its worker stopped before it could store its result, and stays WAITING when its calculation could not be submitted and the impact could not be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at most 30 minutes after a worker stopped. */
   status: SchemaChangeImpactStatus;
   steps: InfrahubSchemaChangeSteps;
   /** The ID of the task that calculates this impact. Its log holds the details of a failed calculation. */
@@ -40796,11 +40796,12 @@ export type SchemaChangeEvent = EventNodeInterface & {
   schema_change_id: Scalars['String']['output'];
 };
 
-/** Whether the calculation is running, completed or failed. An interrupted staged impact can remain RUNNING. A before-merge calculation that stopped or did not start in time returns FAILED. */
+/** Whether the calculation is waiting, running, completed or failed. A calculation is WAITING from its request until a worker starts it. An interrupted staged impact can remain RUNNING. A before-merge calculation that stopped returns FAILED. */
 export const SchemaChangeImpactStatus = {
   DONE: 'DONE',
   FAILED: 'FAILED',
-  RUNNING: 'RUNNING'
+  RUNNING: 'RUNNING',
+  WAITING: 'WAITING'
 } as const;
 
 export type SchemaChangeImpactStatus = typeof SchemaChangeImpactStatus[keyof typeof SchemaChangeImpactStatus];

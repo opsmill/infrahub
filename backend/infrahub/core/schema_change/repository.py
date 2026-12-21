@@ -17,7 +17,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeStepDirection,
     SchemaChangeStepStatus,
 )
-from infrahub.core.schema_change.impact_repository import build_running_staged_impact
+from infrahub.core.schema_change.impact_repository import build_waiting_staged_impact
 from infrahub.core.schema_change.models import (
     SchemaChange,
     SchemaChangeApplication,
@@ -309,7 +309,7 @@ class SchemaChangeRepository:
             updated_at=created_at,
             updated_by=user_id,
         )
-        impact = build_running_staged_impact(branch=branch, at=at, user_id=user_id)
+        impact = build_waiting_staged_impact(branch=branch, at=at, user_id=user_id)
         query = SchemaChangeStageQuery(
             branch_name=branch,
             schema_change_properties=self.serializer.schema_change_to_properties(record=schema_change),

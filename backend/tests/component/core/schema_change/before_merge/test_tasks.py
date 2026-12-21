@@ -33,12 +33,11 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 
-async def test_calculation_completes_with_a_failing_validation(
+async def test_calculation_requested_an_hour_ago_completes_with_a_failing_validation(
     db: InfrahubDatabase,
     default_branch: Branch,
     register_core_models_schema: SchemaBranch,
     dependency_provider: Provider,
-    pinned_merge_failure_grace_period: None,
 ) -> None:
     await store_default_branch_schema(db=db, default_branch=default_branch)
     await load_schema_file(db=db, branch=default_branch, schema_file=widget_file([WIDGET_NAME, WIDGET_COLOR]))
@@ -65,7 +64,10 @@ async def test_calculation_completes_with_a_failing_validation(
     )
     async with components_of_a_merge(db=db, dependency_provider=dependency_provider):
         impact_id = await repository.start(
-            branch=branch.name, at=Timestamp(), user_id=context.account.account_id, expected_impact_id=None
+            branch=branch.name,
+            at=Timestamp().subtract(hours=1),
+            user_id=context.account.account_id,
+            expected_impact_id=None,
         )
         assert impact_id is not None
         calculate = SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE.load_function()

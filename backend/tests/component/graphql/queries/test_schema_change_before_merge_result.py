@@ -838,15 +838,12 @@ class TestBeforeMergeResult:
         return branch
 
     @pytest.mark.parametrize(
-        ("branch_name", "expected_error"),
+        ("branch_name", "expected_status", "expected_error"),
         [
-            ("waiting", None),
-            (
-                "expired",
-                "No worker started the calculation within the time set by main.merge_failure_grace_period_seconds.",
-            ),
-            ("stopped", "The calculation stopped before it finished."),
-            ("failed", "The calculation failed to read the branch."),
+            ("waiting", "WAITING", None),
+            ("expired", "WAITING", None),
+            ("stopped", "FAILED", "The calculation stopped before it finished."),
+            ("failed", "FAILED", "The calculation failed to read the branch."),
         ],
         scope="class",
     )
@@ -855,6 +852,7 @@ class TestBeforeMergeResult:
         db: InfrahubDatabase,
         stored: StoredResult,
         calculation_branch: Branch,
+        expected_status: str,
         expected_error: str | None,
     ) -> None:
         viewer = stored.sessions[PermissionDecision.ALLOW_ALL]
@@ -866,8 +864,8 @@ class TestBeforeMergeResult:
         assert result.errors is None
         assert result.data == {
             RESULT: {
-                "status": "RUNNING" if expected_error is None else "FAILED",
-                "stage": "Waiting for a worker to start the calculation" if expected_error is None else None,
+                "status": expected_status,
+                "stage": None,
                 "error": expected_error,
                 "refusals": [],
                 "steps": {"count": 0, "edges": []},

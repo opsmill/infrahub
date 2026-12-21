@@ -95,6 +95,7 @@ class SchemaChangeImpactType(InfrahubStringEnum):
 
 
 class SchemaChangeImpactStatus(InfrahubStringEnum):
+    WAITING = "waiting"
     RUNNING = "running"
     DONE = "done"
     FAILED = "failed"
