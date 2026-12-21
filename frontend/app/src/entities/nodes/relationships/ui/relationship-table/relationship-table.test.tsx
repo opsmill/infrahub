@@ -220,6 +220,7 @@ describe("RelationshipTable pagination", () => {
 
     // THEN
     await expect.element(component.getByRole("link", { name: "Ethernet100" })).toBeInTheDocument();
+    expect(getRequestedOffsets()).toEqual([0, 40, 80]);
   });
 
   test("requests a page once when the user scrolls past its placeholder rows", async () => {
@@ -255,5 +256,10 @@ describe("RelationshipTable pagination", () => {
 
     // THEN
     await expect.element(component.getByRole("link", { name: "Ethernet100" })).toBeInTheDocument();
+    const renderedLabels = component
+      .getByRole("link", { name: /^Ethernet\d+$/ })
+      .elements()
+      .map((link) => link.textContent);
+    expect(renderedLabels).toEqual(threePagesOfPeers.map(({ display_label }) => display_label));
   });
 });
