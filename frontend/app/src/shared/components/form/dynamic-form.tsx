@@ -39,6 +39,8 @@ export interface DynamicFormProps extends Omit<FormProps, "onSubmit"> {
   isBulkUpdate?: boolean;
   fields: Array<DynamicFieldProps>;
   sections?: SectionSchema[];
+  /** Content shown at the top of a section panel, keyed by section name; a form without panels shows none. */
+  leadingContentBySection?: Partial<Record<string, React.ReactNode>>;
   submitLabel?: string;
   onSubmit?: (data: Record<string, FormFieldValue>) => void;
   ref?: React.Ref<FormRef>;
@@ -47,6 +49,7 @@ export interface DynamicFormProps extends Omit<FormProps, "onSubmit"> {
 const DynamicForm = ({
   fields,
   sections,
+  leadingContentBySection,
   onCancel,
   submitLabel,
   isBulkUpdate,
@@ -60,7 +63,11 @@ const DynamicForm = ({
 
   return (
     <Form ref={ref} {...props} onCancel={onCancel} defaultValues={formDefaultValues}>
-      <DynamicFields fields={fields} sections={sections} />
+      <DynamicFields
+        fields={fields}
+        sections={sections}
+        leadingContentBySection={leadingContentBySection}
+      />
 
       <FormActions>
         {onCancel && (
@@ -83,7 +90,11 @@ function DynamicFieldList({ fields }: { fields: Array<DynamicFieldProps> }) {
   return fields.map((field) => <DynamicField key={`${field.type}_${field.name}`} {...field} />);
 }
 
-export function DynamicFields({ fields, sections }: Pick<DynamicFormProps, "fields" | "sections">) {
+export function DynamicFields({
+  fields,
+  sections,
+  leadingContentBySection,
+}: Pick<DynamicFormProps, "fields" | "sections" | "leadingContentBySection">) {
   const groups = groupFieldsBySection(sections, fields, getFieldSectionName);
 
   if (groups.every(({ section }) => section.name === DETAILS_SECTION_NAME)) {
@@ -98,6 +109,7 @@ export function DynamicFields({ fields, sections }: Pick<DynamicFormProps, "fiel
           label={section.label}
           description={section.description}
         >
+          {leadingContentBySection?.[section.name]}
           <DynamicFieldList fields={items} />
         </FormSectionPanel>
       ))}

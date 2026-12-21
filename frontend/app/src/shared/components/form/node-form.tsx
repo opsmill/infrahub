@@ -1,6 +1,6 @@
 import { toast } from "react-toastify";
 
-import DynamicForm from "@/shared/components/form/dynamic-form";
+import DynamicForm, { type DynamicFormProps } from "@/shared/components/form/dynamic-form";
 import type { ProfileData } from "@/shared/components/form/object-form";
 import type { DynamicFieldProps, FormFieldValue } from "@/shared/components/form/type";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
@@ -40,6 +40,7 @@ export type NodeFormProps = {
   onSubmit?: (data: NodeFormSubmitParams) => void;
   onSuccess?: (newObject: NodeCore) => void;
   onCancel?: () => void;
+  leadingContentBySection?: DynamicFormProps["leadingContentBySection"];
 };
 
 export const NodeForm = ({
@@ -53,6 +54,7 @@ export const NodeForm = ({
   onSubmit,
   isUpdate,
   isBulkUpdate,
+  leadingContentBySection,
   ...props
 }: NodeFormProps) => {
   const auth = useAuth();
@@ -123,6 +125,7 @@ export const NodeForm = ({
       isBulkUpdate={isBulkUpdate}
       fields={fields}
       sections={schema.sections}
+      leadingContentBySection={leadingContentBySection}
       onSubmit={(formData: Record<string, FormFieldValue>) =>
         onSubmit ? onSubmit({ formData, fields, profiles }) : onSubmitCreate(formData)
       }
