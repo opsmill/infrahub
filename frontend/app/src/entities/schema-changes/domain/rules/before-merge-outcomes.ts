@@ -1,17 +1,17 @@
-import { SchemaChangeStepDirection } from "@/shared/api/graphql/generated/types";
-
 import type {
   BeforeMergeResult,
   BeforeMergeStep,
 } from "@/entities/schema-changes/domain/model/before-merge-result";
 import type { SchemaChangeOperation } from "@/entities/schema-changes/domain/model/schema-change";
 import {
+  getStepSide,
   indexStepOperations,
+  type MergeStepSide,
   type OperationOnMain,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { getDataEffect } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 
-/** The outcomes of the operations of a merge on the default branch, from the worst to the mildest. */
+/** The outcomes of the operations in both directions, from the worst to the mildest. */
 export const MERGE_OUTCOMES = [
   "WOULD_FAIL",
   "WOULD_DELETE_DATA",
@@ -25,7 +25,7 @@ export type MergeOutcome = (typeof MERGE_OUTCOMES)[number];
 
 /**
  * What the merge would do with one operation. A left-out operation counts as not checked, because
- * the merge does not run it on the default branch.
+ * the merge does not run it.
  */
 export function getOperationOutcome(onMain: OperationOnMain): MergeOutcome {
   switch (onMain.state) {
@@ -73,23 +73,25 @@ interface OutcomeBucket {
   stepIds: Set<string>;
 }
 
+export interface SideOperations {
+  total: number;
+  counts: Partial<Record<MergeOutcome, number>>;
+  uncountedStepCount: number;
+}
+
 export interface MergeOutcomes {
+  bySide: Record<MergeStepSide, SideOperations>;
   /** One count per outcome, in the order of the outcomes, with zero for an outcome no operation has. */
   counts: MergeOutcomeCount[];
   /** Every operation that the counts hold. */
   total: number;
   /** Whether the result holds schema changes on a page the view did not read, whose operations are not counted. */
   isPartial: boolean;
-  /** The schema changes of the branch whose number of operations is not known, so their operations are not counted. */
+  /** The schema changes whose number of operations is not known, so their operations are not counted. */
   uncountedStepCount: number;
 }
 
-/**
- * The operations of every schema change of the branch that the merge would apply, by their outcome
- * on the default branch. The counts add up to the operations of the steps of the branch that the
- * view read and whose number of operations is known; a step that runs a schema change of the
- * default branch on the branch is not counted.
- */
+/** Each operation contributes once to the merge and once to its direction. */
 export function countMergeOutcomes(
   result: BeforeMergeResult,
   getOperationCount: (step: BeforeMergeStep) => number | undefined
@@ -107,15 +109,15 @@ export function countMergeOutcomes(
       },
     ])
   );
-  let uncountedStepCount = 0;
-
-  const branchSteps = result.steps.items.filter(
-    (step) => step.direction === SchemaChangeStepDirection.BRANCH_ON_DEFAULT
-  );
-  for (const step of branchSteps) {
+  const bySide: MergeOutcomes["bySide"] = {
+    MAIN: { total: 0, counts: {}, uncountedStepCount: 0 },
+    BRANCH: { total: 0, counts: {}, uncountedStepCount: 0 },
+  };
+  for (const step of result.steps.items) {
+    const side = bySide[getStepSide(step)];
     const count = getOperationCount(step);
     if (count === undefined) {
-      uncountedStepCount += 1;
+      side.uncountedStepCount += 1;
       continue;
     }
     const operationAt = indexStepOperations(step);
@@ -124,6 +126,8 @@ export function countMergeOutcomes(
       const outcome = getOperationOutcome(onMain);
       const bucket = buckets.get(outcome);
       if (!bucket) throw new Error(`Unknown merge outcome: ${outcome}`);
+      side.total++;
+      side.counts[outcome] = (side.counts[outcome] ?? 0) + 1;
       bucket.operationCount++;
       bucket.firstOperation ??= { step, position };
       bucket.stepIds.add(step.id);
@@ -151,9 +155,10 @@ export function countMergeOutcomes(
 
   return {
     counts,
-    total: counts.reduce((sum, group) => sum + group.operationCount, 0),
+    bySide,
+    total: bySide.MAIN.total + bySide.BRANCH.total,
     isPartial: result.steps.items.length < result.steps.count,
-    uncountedStepCount,
+    uncountedStepCount: bySide.MAIN.uncountedStepCount + bySide.BRANCH.uncountedStepCount,
   };
 }
 

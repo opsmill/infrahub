@@ -122,7 +122,12 @@ export function SchemaChangeOperations(
       ) : (
         <>
           {"fromMain" in props ? (
-            <MainChangeOperationGroups operations={data.items} location={props.fromMain} />
+            <MainChangeOperationGroups
+              openPosition={openPosition}
+              setOpenPosition={setOpenPosition}
+              operations={data.items}
+              location={props.fromMain}
+            />
           ) : (
             groups.map(({ effect, operations }) => {
               const isCollapsed =

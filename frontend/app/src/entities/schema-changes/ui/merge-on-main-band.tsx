@@ -35,7 +35,6 @@ import {
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 
 import { useStartMergeCheck } from "./hooks/use-start-merge-check";
-import { MergeOutcomes } from "./merge-outcomes";
 import { MergeBandNotice, type MergeNotice, MergeOverview, MergeVerdict } from "./merge-overview";
 import { MergeStopsLine } from "./merge-stops-line";
 import { useMergeCheck } from "./result-on-main";
@@ -106,11 +105,12 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
     }
     return (
       <MergeOverview
+        branchName={branchName}
         mainBranchName={main}
         here={here}
         checkStateLabel={label}
         verdict={verdict}
-        outcomes={<EmptyMergeOutcomeBar message={message} />}
+        fallback={<EmptyMergeOutcomeBar message={message} />}
       >
         {attempt}
       </MergeOverview>
@@ -219,6 +219,7 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
 
   return (
     <MergeOverview
+      branchName={branchName}
       result={result}
       loadingSteps={isLoadingSteps}
       mainBranchName={main}
@@ -268,27 +269,18 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
           </ul>
         )
       }
-      outcomes={
-        result && isDone ? (
-          <MergeOutcomes
-            loadingSteps={isLoadingSteps}
-            result={result}
-            branchName={branchName}
-            mainBranchName={main}
-          />
-        ) : (
-          <EmptyMergeOutcomeBar
-            message={
-              isChecking
-                ? "Operation counts appear when the check finishes."
-                : result
-                  ? "The check failed. A completed check shows the operations grouped by outcome."
-                  : !merge.canStartCheck
-                    ? "This branch cannot start a merge check in its current state."
-                    : "Check the merge to see how the branch’s schema operations would affect data."
-            }
-          />
-        )
+      fallback={
+        <EmptyMergeOutcomeBar
+          message={
+            isChecking
+              ? "Operation counts appear when the check finishes."
+              : result
+                ? "The check failed. A completed check shows the operations grouped by outcome."
+                : !merge.canStartCheck
+                  ? "This branch cannot start a merge check in its current state."
+                  : "Check the merge to see how the schema operations would affect data."
+          }
+        />
       }
     >
       {error && (

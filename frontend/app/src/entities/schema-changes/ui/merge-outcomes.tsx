@@ -22,35 +22,45 @@ import { Count } from "@/entities/schema-changes/ui/schema-change-summary-parts"
 interface OutcomesProps {
   result: BeforeMergeResult;
   loadingSteps: boolean;
-  branchName: string;
-  mainBranchName: string;
+  outcomes: ReturnType<typeof useMergeOutcomes>;
 }
 
-/** The operations of the merge by their outcome on the default branch, each section leading to its first operation. */
-export function MergeOutcomes({ loadingSteps, result, branchName, mainBranchName }: OutcomesProps) {
+export function useMergeOutcomes(
+  result: BeforeMergeResult | null,
+  branchName: string,
+  mainBranchName: string
+) {
+  const changes = useLoadedSchemaChanges();
+  const steps = result?.steps.items ?? [];
+  const branch = useGetSchemaChangeOperationCounts({
+    branchName,
+    schemaChangeIds: steps.flatMap((step) =>
+      getStepSide(step) === "BRANCH" && step.schema_change ? [step.schema_change.id] : []
+    ),
+  });
+  const main = useGetSchemaChangeOperationCounts({
+    branchName: mainBranchName,
+    schemaChangeIds: steps.flatMap((step) =>
+      getStepSide(step) === "MAIN" && step.schema_change ? [step.schema_change.id] : []
+    ),
+  });
+  if (!result || branch.isLoading || main.isLoading) return null;
+  const countsById = new Map(changes.map((change) => [change.id, change.operation_count]));
+  for (const [id, count] of branch.data ?? []) countsById.set(id, count);
+  return countMergeOutcomes(result, (step) => {
+    const counts = getStepSide(step) === "MAIN" ? main.data : countsById;
+    return step.schema_change ? counts?.get(step.schema_change.id) : undefined;
+  });
+}
+
+export function MergeOutcomes({ result, loadingSteps, outcomes }: OutcomesProps) {
   const [, setSelectedId] = useSelectedSchemaChangeId();
   const { setTarget } = useOperationTarget();
-  const changes = useLoadedSchemaChanges();
-  const schemaChangeIds = result.steps.items.flatMap(({ schema_change: change }) =>
-    change?.branch === branchName ? [change.id] : []
-  );
-  const operationCounts = useGetSchemaChangeOperationCounts({ branchName, schemaChangeIds });
-  // The counts wait for the operation counts, so that the sections do not change size once they arrive.
-  if (operationCounts.isPending && schemaChangeIds.length > 0) {
-    return <EmptyMergeOutcomeBar message="Loading operation counts…" />;
-  }
-
-  const countsById = new Map(changes.map((change) => [change.id, change.operation_count]));
-  for (const [id, count] of operationCounts.data ?? []) countsById.set(id, count);
-  const outcomes = countMergeOutcomes(result, (step) =>
-    step.schema_change ? countsById.get(step.schema_change.id) : undefined
-  );
+  if (!outcomes) return <EmptyMergeOutcomeBar message="Loading operation counts…" />;
   if (outcomes.total === 0) {
     if (loadingSteps) return <EmptyMergeOutcomeBar message="Loading remaining merge steps…" />;
     if (outcomes.isPartial || outcomes.uncountedStepCount > 0) {
-      return (
-        <EmptyMergeOutcomeBar message="Could not load all branch operations for this check." />
-      );
+      return <EmptyMergeOutcomeBar message="Could not load all operations for this check." />;
     }
     if (result.out_of_date)
       return (
@@ -58,13 +68,9 @@ export function MergeOutcomes({ loadingSteps, result, branchName, mainBranchName
       );
     if (result.refusals.length > 0)
       return (
-        <EmptyMergeOutcomeBar message="The merge was refused before any branch operations were counted." />
+        <EmptyMergeOutcomeBar message="The merge was refused before any operations were counted." />
       );
-    return (
-      <EmptyMergeOutcomeBar
-        message={`The last check found no branch schema operations to apply to ${mainBranchName}.`}
-      />
-    );
+    return <EmptyMergeOutcomeBar message="The last check found no schema operations to apply." />;
   }
 
   const select = ({ firstOperation }: MergeOutcomeCount) => {
@@ -76,21 +82,20 @@ export function MergeOutcomes({ loadingSteps, result, branchName, mainBranchName
     setSelectedId(schemaChangeId);
   };
 
-  const branchSteps = result.steps.items.filter((step) => getStepSide(step) === "BRANCH");
-  const migrationCount = branchSteps
+  const migrationCount = result.steps.items
     .filter(isStepChecked)
     .reduce((total, step) => total + step.migrations.count, 0);
 
   return (
     <div className="flex flex-col gap-1.5">
       <p className="text-foreground-muted text-sm">
-        <Count count={branchSteps.length} word="schema change" />
+        <Count count={result.steps.items.length} word="schema change" />
         {" → "}
         <Count count={outcomes.total} word="operation" />
         {" → "}
         <Count count={migrationCount} word="migration" />
       </p>
-      <MergeOutcomeBar counts={outcomes.counts} mainBranchName={mainBranchName} onSelect={select} />
+      <MergeOutcomeBar counts={outcomes.counts} onSelect={select} />
       {outcomes.isPartial && (
         <p className="text-foreground-muted text-xs">
           Counts the operations of the first {result.steps.items.length} of the {result.steps.count}{" "}

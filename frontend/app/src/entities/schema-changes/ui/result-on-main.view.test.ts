@@ -112,15 +112,11 @@ describe("the words of a section of the bar of outcomes", () => {
     stepCount: 2,
   };
 
-  test("name its operations and their outcome on the default branch", () => {
-    // GIVEN
-    const defaultBranch = "trunk";
-
-    // WHEN
-    const name = getSectionName(COUNT, defaultBranch);
+  test("name the operations and their outcome across both directions", () => {
+    const name = getSectionName(COUNT);
 
     // THEN
-    expect(name).toBe("2 operations would fail on trunk");
+    expect(name).toBe("2 operations would fail");
   });
 
   test("give the failed validations, the migrations and the schema changes, without the ones it has none of", () => {

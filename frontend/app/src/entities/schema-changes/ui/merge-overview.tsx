@@ -1,26 +1,33 @@
 import { Spinner } from "@infrahub/ui";
 import type React from "react";
 
+import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 
 import { MergeSteps } from "@/entities/schema-changes/ui/merge-steps";
 import { STATUS_TONE_TEXT, type StatusTone } from "@/entities/schema-changes/ui/schema-change.view";
 
+import { MergeOutcomes, useMergeOutcomes } from "./merge-outcomes";
+
 interface MergeOverviewProps extends React.ComponentProps<typeof MergeSteps> {
   verdict: React.ReactNode;
   notices?: React.ReactNode;
-  outcomes: React.ReactNode;
+  branchName: string;
+  fallback?: React.ReactNode;
   children?: React.ReactNode;
 }
 
 export function MergeOverview({
   verdict,
   notices,
-  outcomes,
+  branchName,
+  fallback,
   children,
   ...steps
 }: MergeOverviewProps) {
+  const result = steps.result?.status === SchemaChangeImpactStatus.DONE ? steps.result : null;
+  const outcomes = useMergeOutcomes(result, branchName, steps.mainBranchName);
   return (
     <section
       aria-label={`Merge into ${steps.mainBranchName}`}
@@ -29,10 +36,14 @@ export function MergeOverview({
       {verdict}
       {notices}
       <section className="flex min-w-0 flex-col gap-1">
-        <h3 className="font-medium text-sm">Operations by impact on {steps.mainBranchName}</h3>
-        {outcomes}
+        <h3 className="font-medium text-sm">Overall merge impact</h3>
+        {result ? (
+          <MergeOutcomes result={result} loadingSteps={!!steps.loadingSteps} outcomes={outcomes} />
+        ) : (
+          fallback
+        )}
       </section>
-      <MergeSteps {...steps} />
+      <MergeSteps {...steps} operations={outcomes?.bySide} />
       {children}
     </section>
   );

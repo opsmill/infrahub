@@ -191,7 +191,7 @@ describe("countMergeOutcomes", () => {
     expect(countsOf(outcomes)).toMatchObject({ DATA_NOT_COUNTED: 1, NO_DATA_CHANGE: 0 });
   });
 
-  test("leaves out the steps that run a schema change of the default branch on the branch", () => {
+  test("counts both directions and reconciles each side with the overall bar", () => {
     // GIVEN
     const withDefaultBranchStep = result({}, [
       generateBeforeMergeStepWire({ id: "step-1" }),
@@ -207,10 +207,14 @@ describe("countMergeOutcomes", () => {
     const outcomes = countMergeOutcomes(withDefaultBranchStep, () => 2);
 
     // THEN
-    expect(outcomes.total).toBe(2);
-    expect(outcomes.counts.map(({ firstOperation }) => firstOperation?.step.id)).not.toContain(
-      "step-2"
-    );
+    expect(outcomes.total).toBe(4);
+    expect(outcomes.bySide.MAIN.total).toBe(2);
+    expect(outcomes.bySide.BRANCH.total).toBe(2);
+    for (const { outcome, operationCount } of outcomes.counts) {
+      expect(
+        (outcomes.bySide.MAIN.counts[outcome] ?? 0) + (outcomes.bySide.BRANCH.counts[outcome] ?? 0)
+      ).toBe(operationCount);
+    }
   });
 
   test("says when steps on a page the view did not read are left out of the counts", () => {

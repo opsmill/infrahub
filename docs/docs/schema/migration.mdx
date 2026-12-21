@@ -28,7 +28,7 @@ Select **Check again** to refresh a stored result. The **?** next to an out-of-d
 
 ## Read the operation bar and failures
 
-The bar groups branch operations by their expected outcome on the default branch. Select a segment to open its first matching operation. The summary reports how many revisions have unread operations when that count is available. If a page of results fails to load, use **Try again** in the affected section.
+The **Overall merge impact** bar groups operations from both branches by their expected effect. Each schema change can contain several operations, and each operation can start several migrations. The segments count operations. Select a segment to open its first matching operation. The summary reports how many revisions have unread operations when that count is available. If a page of results fails to load, use **Try again** in the affected section.
 
 A failure count tells you how many validations failed. Expand a schema operation to see which objects failed its validations. Several validations can identify the same object. **Details** on the data validations row shows constraints such as uniqueness checked on data changed outside any schema revision. Objects in the check have no links because the result does not identify which branch holds each object.
 
@@ -36,7 +36,7 @@ For a failed or refused revision, select its version to see where the merge stop
 
 ## Follow the merge through history
 
-The merge first runs outstanding default-branch schema changes on objects created or changed by the branch. These are the changes made since the branch was created or last rebased. It then applies the branch's schema changes to the default branch. The two direction cards count revisions by status.
+The merge first runs outstanding default-branch schema changes on objects created or changed by the branch. These are the changes made since the branch was created or last rebased. It then applies the branch's schema changes to the default branch. Each direction card shows schema changes by status and operations by impact. Add the operation counts from both cards to get the total in the bar. A schema change can pass its checks and still delete data.
 
 Select **View in the history** to open the first default-branch revision. The **From main** group uses the name of the default branch and lists its revisions, statuses and migration counts. Select a revision to see errors, planned migrations and their effect on branch objects. Expand an operation to see its schema diff and migrations. An operation left out of the merge shows the reason. **Open on main** opens the original revision.
 

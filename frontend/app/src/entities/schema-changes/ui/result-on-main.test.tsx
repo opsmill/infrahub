@@ -113,10 +113,10 @@ function mockHistory(summaries = [NEWEST, OLDEST]) {
     ])
   );
   vi.mocked(getSchemaChangeOperationCountsFromApi).mockImplementation(
-    async ({ schemaChangeIds }) => ({
+    async ({ schemaChangeIds, branchName }) => ({
       data: {
         InfrahubSchemaChange: {
-          edges: summaries
+          edges: (branchName === SOURCE_BRANCH ? summaries : schemaChangeIds.map((id) => ({ id })))
             .filter(({ id }) => schemaChangeIds.includes(id))
             .map(({ id }) => ({ node: { id, operations: { count: 2 } } })),
         },
@@ -177,6 +177,47 @@ describe("the result of the merge into the default branch", () => {
     await history.getByRole("button", { name: /^From main/ }).click();
     await expect
       .element(history.getByRole("button", { name: /Add role to InfraDevice/ }))
+      .toBeVisible();
+  });
+
+  test("opens and focuses a default-branch operation from the overall bar on a branch with no revisions", async () => {
+    mockHistory([]);
+    mockResult(generateBeforeMergeResultWire({}, [generateMainOnBranchStepWire()]));
+    const component = await renderProposedChangeTab();
+    const band = component.getByRole("region", { name: "Merge into main" });
+    await expect
+      .element(band.getByText("1 schema change → 2 operations → 1 migration"))
+      .toBeVisible();
+    await band.getByRole("button", { name: "1 operation would change data" }).click();
+    const row = component
+      .getByRole("article")
+      .getByRole("button", { name: new RegExp(OPERATION_TITLE) });
+    await expect.element(row).toHaveAttribute("aria-expanded", "true");
+    await expect.element(row).toHaveFocus();
+  });
+
+  test("marks unread operations on the affected side without losing the other side", async () => {
+    mockResult(
+      generateBeforeMergeResultWire({}, [
+        generateMainOnBranchStepWire(),
+        generateBeforeMergeStepWire({ position: 1 }),
+      ])
+    );
+    vi.mocked(getSchemaChangeOperationCountsFromApi).mockResolvedValue({
+      data: { InfrahubSchemaChange: { edges: [] } },
+    });
+    const component = await renderBranchTab();
+    const band = component.getByRole("region", { name: "Merge into main" });
+    await expect.element(band.getByText("Operation counts unavailable")).toBeVisible();
+    await expect
+      .element(
+        band.getByText(
+          "Leaves out the operations of 1 schema change whose operations could not be read."
+        )
+      )
+      .toBeVisible();
+    await expect
+      .element(band.getByRole("list", { name: "From this branch, operations by impact" }))
       .toBeVisible();
   });
 
@@ -624,24 +665,19 @@ describe("the result of the merge into the default branch", () => {
     const band = component.getByRole("region", { name: "Merge into trunk" });
     await expect.element(band).toBeVisible();
     await expect
-      .element(component.getByRole("list", { name: "Operations of the merge by outcome on trunk" }))
+      .element(component.getByRole("list", { name: "Operations by merge outcome" }))
       .toBeVisible();
     expect(document.body.textContent).not.toMatch(/\bmain\b/);
   });
 
   test.each([
-    [null, "Check the merge to see how the branch’s schema operations would affect data."],
-    [
-      generateBeforeMergeResultWire({}, [generateMainOnBranchStepWire()]),
-      "The last check found no branch schema operations to apply to main.",
-    ],
+    [null, "Check the merge to see how the schema operations would affect data."],
+    [generateBeforeMergeResultWire({}, []), "The last check found no schema operations to apply."],
   ] as const)("keeps the empty outcome bar visible: %s", async (result, message) => {
     mockResult(result);
     const component = await renderProposedChangeTab();
     const band = component.getByRole("region", { name: "Merge into main" });
-    await expect
-      .element(band.getByRole("heading", { name: "Operations by impact on main" }))
-      .toBeVisible();
+    await expect.element(band.getByRole("heading", { name: "Overall merge impact" })).toBeVisible();
     const cards = band.getByRole("list", { name: "The merge runs in two steps" });
     await expect.element(cards.getByText("From main", { exact: true })).toBeVisible();
     await expect.element(cards.getByText("From the branch", { exact: true })).toBeVisible();
@@ -707,15 +743,13 @@ describe("the result of the merge into the default branch", () => {
     const component = await renderBranchTab();
 
     // THEN
-    const bar = component.getByRole("list", { name: "Operations of the merge by outcome on main" });
+    const bar = component.getByRole("list", { name: "Operations by merge outcome" });
+    await expect.element(bar.getByRole("button", { name: "1 operation would fail" })).toBeVisible();
     await expect
-      .element(bar.getByRole("button", { name: "1 operation would fail on main" }))
+      .element(bar.getByRole("button", { name: "2 operations would change no data" }))
       .toBeVisible();
     await expect
-      .element(bar.getByRole("button", { name: "2 operations would change no data on main" }))
-      .toBeVisible();
-    await expect
-      .element(bar.getByRole("button", { name: "1 operation not checked or left out on main" }))
+      .element(bar.getByRole("button", { name: "1 operation not checked or left out" }))
       .toBeVisible();
     expect(bar.getByRole("button").elements()).toHaveLength(3);
   });
@@ -737,9 +771,9 @@ describe("the result of the merge into the default branch", () => {
     const component = await renderBranchTab();
 
     // THEN
-    const bar = component.getByRole("list", { name: "Operations of the merge by outcome on main" });
+    const bar = component.getByRole("list", { name: "Operations by merge outcome" });
     await expect
-      .element(bar.getByRole("button", { name: "1 operation not counted on main" }))
+      .element(bar.getByRole("button", { name: "1 operation not counted" }))
       .toBeVisible();
   });
 
@@ -764,9 +798,7 @@ describe("the result of the merge into the default branch", () => {
     const component = await renderBranchTab();
 
     // WHEN
-    await component
-      .getByRole("button", { name: "1 operation not checked or left out on main" })
-      .click();
+    await component.getByRole("button", { name: "1 operation not checked or left out" }).click();
 
     // THEN
     await expect
@@ -1202,9 +1234,7 @@ describe("the result of the merge into the default branch", () => {
     await expect
       .element(band.getByText("Reading the remaining merge check results…"))
       .toBeVisible();
-    await expect
-      .element(band.getByRole("heading", { name: "Operations by impact on main" }))
-      .toBeVisible();
+    await expect.element(band.getByRole("heading", { name: "Overall merge impact" })).toBeVisible();
     await expect.element(band.getByText("From main", { exact: true })).toBeVisible();
     await expect.element(band.getByText("From the branch", { exact: true })).toBeVisible();
     rejectPage(new Error("The server is unavailable"));
@@ -1275,10 +1305,10 @@ describe("the result of the merge into the default branch", () => {
     // THEN
     const band = component.getByRole("region", { name: "Merge into trunk" });
     await expect
-      .element(band.getByText("1 schema change → 2 operations → 1 migration"))
+      .element(band.getByText("4 schema changes → 8 operations → 2 migrations"))
       .toBeVisible();
     await expect
-      .element(band.getByRole("list", { name: "Operations of the merge by outcome on trunk" }))
+      .element(band.getByRole("list", { name: "Operations by merge outcome" }))
       .toBeVisible();
     const steps = band.getByRole("list", { name: "The merge runs in two steps" });
     await expect
@@ -1288,6 +1318,15 @@ describe("the result of the merge into the default branch", () => {
       .element(steps.getByRole("list", { name: "From this branch, by status" }))
       .toHaveTextContent("1 passes");
     await expect.element(steps.getByText("3 schema changes")).toBeVisible();
+    await expect.element(steps.getByText("6 operations", { exact: true })).toBeVisible();
+    await expect.element(steps.getByText("2 operations", { exact: true })).toBeVisible();
+    await expect
+      .element(steps.getByRole("list", { name: "From trunk, operations by impact" }))
+      .toMatchTextContent("4 not checked or left out");
+    expect(getSchemaChangeOperationCountsFromApi).toHaveBeenCalledWith({
+      branchName: "trunk",
+      schemaChangeIds: ["trunk-change-0", "trunk-change-1", "trunk-change-2"],
+    });
     await expect.element(steps.getByText("1 schema change", { exact: true })).toBeVisible();
   });
 

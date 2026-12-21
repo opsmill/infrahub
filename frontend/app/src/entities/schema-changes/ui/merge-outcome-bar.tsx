@@ -21,7 +21,6 @@ import {
 
 interface MergeOutcomeBarProps {
   counts: MergeOutcomeCount[];
-  mainBranchName: string;
   /** Opens the first schema change that holds an operation with this outcome, at that operation. */
   onSelect: (count: MergeOutcomeCount) => void;
 }
@@ -63,18 +62,14 @@ function useNarrowOutcomes(key: string) {
  * never narrower than a 40-pixel target, named under it in its colour. A section too narrow for its
  * words shows its number, and its tooltip gives the rest.
  */
-export function MergeOutcomeBar({ counts, mainBranchName, onSelect }: MergeOutcomeBarProps) {
+export function MergeOutcomeBar({ counts, onSelect }: MergeOutcomeBarProps) {
   const shown = counts.filter(({ operationCount }) => operationCount > 0);
   const { list, narrow } = useNarrowOutcomes(
     shown.map(({ outcome, operationCount }) => `${outcome}${operationCount}`).join()
   );
 
   return (
-    <ul
-      ref={list}
-      aria-label={`Operations of the merge by outcome on ${mainBranchName}`}
-      className="flex w-full gap-0.5"
-    >
+    <ul ref={list} aria-label="Operations by merge outcome" className="flex w-full gap-0.5">
       {shown.map((count) => {
         const words = (
           <>
@@ -96,13 +91,13 @@ export function MergeOutcomeBar({ counts, mainBranchName, onSelect }: MergeOutco
               placement="bottom"
               message={
                 <span className="flex flex-col">
-                  <span>{getSectionName(count, mainBranchName)}</span>
+                  <span>{getSectionName(count)}</span>
                   <span className="text-stone-300 tabular-nums">{getSectionDetail(count)}</span>
                 </span>
               }
             >
               <AriaButton
-                aria-label={getSectionName(count, mainBranchName)}
+                aria-label={getSectionName(count)}
                 onPress={() => onSelect(count)}
                 className={classNames(
                   focusVisibleStyle,

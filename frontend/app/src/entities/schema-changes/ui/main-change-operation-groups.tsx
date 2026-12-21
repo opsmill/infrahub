@@ -1,5 +1,3 @@
-import React from "react";
-
 import { pluralize } from "@/shared/utils/string";
 
 import type { SchemaChangeOperation } from "@/entities/schema-changes/domain/model/schema-change";
@@ -22,13 +20,16 @@ import { formatEnumValue } from "@/entities/schema-changes/ui/schema-change.view
 import { OperationRowFrame } from "@/entities/schema-changes/ui/schema-change-operation-row";
 
 export function MainChangeOperationGroups({
+  openPosition,
+  setOpenPosition,
   operations,
   location,
 }: {
+  openPosition: number | null | undefined;
+  setOpenPosition: (position: number | null) => void;
   operations: SchemaChangeOperation[];
   location: MergeOperationLocation;
 }) {
-  const [openPosition, setOpenPosition] = React.useState<number | null>();
   const incomplete = isStepResultIncomplete(location.step);
   const groups = groupMergeOperations(location.step, operations);
   const firstFailure = groups.find((group) => group.outcome === "WOULD_FAIL")?.rows[0];

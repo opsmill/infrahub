@@ -11,11 +11,17 @@ import { formatNumberDisplay } from "@/shared/utils/number";
 
 import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
 import {
+  MERGE_OUTCOMES,
+  type SideOperations,
+} from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
+import {
   countSideStepsByStatus,
   type MergeStepSide,
   type StepStatusCount,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { formatEnumValue, plural } from "@/entities/schema-changes/ui/schema-change.view";
+
+import { MERGE_OUTCOME_FILL, MERGE_OUTCOME_LABEL } from "./result-on-main.view";
 
 const STATUS_DOT: Partial<Record<SchemaChangeStepStatus, string>> = {
   [SchemaChangeStepStatus.PASSES]: "bg-success",
@@ -66,8 +72,49 @@ function StepCounts({
   );
 }
 
+function OperationCounts({
+  operations,
+  title,
+  partial,
+}: {
+  operations: SideOperations;
+  title: string;
+  partial: boolean;
+}) {
+  const incomplete = partial || operations.uncountedStepCount > 0;
+  if (incomplete && !operations.total)
+    return <p className="text-foreground-muted text-sm">Operation counts unavailable</p>;
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+      <span className="text-foreground-muted tabular-nums">
+        {incomplete && "At least "}
+        {formatNumberDisplay(operations.total)} {plural(operations.total, "operation")}
+      </span>
+      <ul aria-label={`${title}, operations by impact`} className="flex flex-wrap gap-x-3 gap-y-1">
+        {MERGE_OUTCOMES.map((outcome) => {
+          const count = operations.counts[outcome];
+          if (!count) return null;
+          return (
+            <li key={outcome} className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className={classNames("size-2 shrink-0 rounded-full", MERGE_OUTCOME_FILL[outcome])}
+              />
+              <span>
+                <span className="font-semibold tabular-nums">{formatNumberDisplay(count)}</span>{" "}
+                {MERGE_OUTCOME_LABEL[outcome]}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 interface MergeStepProps {
   source: string;
+  operations?: SideOperations;
   where: string;
   side: MergeStepSide;
   result?: BeforeMergeResult | null;
@@ -78,6 +125,7 @@ interface MergeStepProps {
 
 function MergeStep({
   source,
+  operations,
   where,
   side,
   result,
@@ -133,11 +181,19 @@ function MergeStep({
         )}
         {action}
       </div>
+      {summary && summary.total > 0 && operations && result && (
+        <OperationCounts
+          operations={operations}
+          title={title}
+          partial={result.steps.items.length < result.steps.count}
+        />
+      )}
     </li>
   );
 }
 
 interface MergeStepsProps {
+  operations?: Record<MergeStepSide, SideOperations>;
   result?: BeforeMergeResult | null;
   checkStateLabel?: string;
   loadingSteps?: boolean;
@@ -154,6 +210,7 @@ interface MergeStepsProps {
  * default branch. Each step counts its schema changes by status.
  */
 export function MergeSteps({
+  operations,
   result,
   checkStateLabel,
   loadingSteps,
@@ -169,6 +226,7 @@ export function MergeSteps({
       <MergeStep
         source={mainBranchName}
         where={`On ${here}'s objects`}
+        operations={operations?.MAIN}
         side="MAIN"
         checkStateLabel={checkStateLabel}
         loadingSteps={loadingSteps}
@@ -190,6 +248,7 @@ export function MergeSteps({
       <MergeStep
         source={here}
         where={`On ${mainBranchName}'s objects`}
+        operations={operations?.BRANCH}
         side="BRANCH"
         checkStateLabel={checkStateLabel}
         loadingSteps={loadingSteps}

@@ -199,7 +199,7 @@ export function MainChangeOnBranch({
       </SchemaChangesBranchProvider>
 
       {step.left_out_operations.length > 0 && (
-        <LeftOutOperations leftOut={step.left_out_operations} />
+        <LeftOutOperations focusable leftOut={step.left_out_operations} />
       )}
 
       {isChecked && (notRead > 0 || unassigned.length > 0) && (
