@@ -1,0 +1,210 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { store } from "@/shared/stores";
+
+import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
+import type { NodePermissionData, Permission } from "@/entities/permission/domain/model/permission";
+import { getPermission } from "@/entities/permission/domain/rules/get-permission";
+import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
+
+import { render } from "../../../../../../tests/components/render";
+import { initPointerTracking } from "../../../../../../tests/components/utils";
+import {
+  generateNodePermissionData,
+  generatePermission,
+} from "../../../../../../tests/fake/permission";
+import { generateNodeSchema } from "../../../../../../tests/fake/schema";
+import { DetailsButtons } from "./action-buttons/details-buttons";
+import { ObjectDetailsMenu } from "./object-details-menu";
+
+const deviceSchema = generateNodeSchema({
+  kind: "TestDevice",
+  namespace: "Test",
+  name: "Device",
+  label: "Device",
+});
+
+const device = {
+  id: "device-1",
+  __typename: "TestDevice",
+  display_label: "atl1-edge",
+} as NodeObject;
+
+const UPDATE_DENIED = "You don't have permission to update this object.";
+const DELETE_DENIED = "You don't have permission to delete this object.";
+
+const permissionForNode = (node: Partial<NodePermissionData>): Permission =>
+  getPermission(undefined, { node: generateNodePermissionData(node) });
+
+const initialNodeSchemas = store.get(nodeSchemasAtom);
+
+beforeAll(() => {
+  store.set(nodeSchemasAtom, [deviceSchema]);
+});
+
+afterAll(() => {
+  store.set(nodeSchemasAtom, initialNodeSchemas);
+});
+
+async function openMenu(permission: Permission) {
+  const component = await render(
+    <ObjectDetailsMenu objectSchema={deviceSchema} objectData={device} permission={permission} />
+  );
+  await initPointerTracking(component.locator);
+  await component.getByTestId("object-details-menu").click();
+  return component;
+}
+
+describe("ObjectDetailsMenu", () => {
+  it("offers every change of a node that allows it", async () => {
+    // WHEN
+    const component = await openMenu(permissionForNode({}));
+
+    // THEN
+    for (const name of ["Edit", "Groups", "Convert object type", "Delete"]) {
+      await expect
+        .element(component.getByRole("menuitem", { name }))
+        .not.toHaveAttribute("aria-disabled");
+    }
+  });
+
+  it("explains on Edit that the user cannot update this node", async () => {
+    // GIVEN
+    const component = await openMenu(permissionForNode({ update: "DENY" }));
+
+    // WHEN
+    await component.getByRole("menuitem", { name: "Edit" }).hover();
+
+    // THEN
+    await expect
+      .element(component.getByRole("menuitem", { name: "Edit" }))
+      .toHaveAttribute("aria-disabled", "true");
+    await expect.element(component.getByRole("tooltip", { name: UPDATE_DENIED })).toBeVisible();
+  });
+
+  it("explains on Delete that the user cannot delete this node", async () => {
+    // GIVEN
+    const component = await openMenu(permissionForNode({ delete: "DENY" }));
+
+    // WHEN
+    await component.getByRole("menuitem", { name: "Delete" }).hover();
+
+    // THEN
+    await expect
+      .element(component.getByRole("menuitem", { name: "Delete" }))
+      .toHaveAttribute("aria-disabled", "true");
+    await expect.element(component.getByRole("tooltip", { name: DELETE_DENIED })).toBeVisible();
+    await expect
+      .element(component.getByRole("menuitem", { name: "Edit" }))
+      .not.toHaveAttribute("aria-disabled");
+  });
+
+  it("refuses converting a node the user can update but not delete", async () => {
+    // GIVEN
+    const component = await openMenu(permissionForNode({ delete: "DENY" }));
+
+    // WHEN
+    await component.getByRole("menuitem", { name: "Convert object type" }).hover();
+
+    // THEN
+    await expect
+      .element(component.getByRole("menuitem", { name: "Convert object type" }))
+      .toHaveAttribute("aria-disabled", "true");
+    await expect.element(component.getByRole("tooltip", { name: DELETE_DENIED })).toBeVisible();
+  });
+
+  it("explains the update refusal on Convert when the user can neither update nor delete the node", async () => {
+    // GIVEN
+    const component = await openMenu(permissionForNode({ update: "DENY", delete: "DENY" }));
+
+    // WHEN
+    await component.getByRole("menuitem", { name: "Convert object type" }).hover();
+
+    // THEN
+    await expect.element(component.getByRole("tooltip", { name: UPDATE_DENIED })).toBeVisible();
+  });
+
+  it("follows the groups of the node, not its update decision, for Groups", async () => {
+    // WHEN
+    const component = await openMenu(
+      permissionForNode({
+        update: "DENY",
+        fields: [{ field: "member_of_groups", update: "ALLOW" }],
+      })
+    );
+
+    // THEN
+    await expect
+      .element(component.getByRole("menuitem", { name: "Groups" }))
+      .not.toHaveAttribute("aria-disabled");
+  });
+
+  it("refuses Groups when the user cannot change the groups of a node they can update", async () => {
+    // WHEN
+    const component = await openMenu(
+      permissionForNode({ fields: [{ field: "member_of_groups", update: "DENY" }] })
+    );
+
+    // THEN
+    await expect
+      .element(component.getByRole("menuitem", { name: "Groups" }))
+      .toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(component.getByRole("menuitem", { name: "Edit" }))
+      .not.toHaveAttribute("aria-disabled");
+  });
+
+  it("follows the kind decisions when Infrahub returned none for the node", async () => {
+    // WHEN
+    const component = await openMenu(generatePermission({ delete: false }));
+
+    // THEN
+    for (const name of ["Edit", "Groups"]) {
+      await expect
+        .element(component.getByRole("menuitem", { name }))
+        .not.toHaveAttribute("aria-disabled");
+    }
+    for (const name of ["Convert object type", "Delete"]) {
+      await expect
+        .element(component.getByRole("menuitem", { name }))
+        .toHaveAttribute("aria-disabled", "true");
+    }
+  });
+});
+
+describe("DetailsButtons", () => {
+  it("explains on the Edit button that the user cannot update this node", async () => {
+    // GIVEN
+    const component = await render(
+      <DetailsButtons
+        schema={deviceSchema}
+        objectDetailsData={device}
+        permission={permissionForNode({ update: "DENY" })}
+      />
+    );
+    await initPointerTracking(component.locator);
+
+    // WHEN
+    await component.getByTestId("edit-button").hover();
+
+    // THEN
+    await expect
+      .element(component.getByTestId("edit-button"))
+      .toHaveAttribute("aria-disabled", "true");
+    await expect.element(component.getByRole("tooltip", { name: UPDATE_DENIED })).toBeVisible();
+  });
+
+  it("lets the user edit a node that allows it", async () => {
+    // WHEN
+    const component = await render(
+      <DetailsButtons
+        schema={deviceSchema}
+        objectDetailsData={device}
+        permission={permissionForNode({})}
+      />
+    );
+
+    // THEN
+    await expect.element(component.getByTestId("edit-button")).not.toHaveAttribute("aria-disabled");
+  });
+});

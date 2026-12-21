@@ -8,10 +8,11 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/shared/components/ui/p
 
 import { ObjectEditSheet } from "@/entities/nodes/object/ui/object-edit/object-edit-sheet";
 import { StickyRightCell } from "@/entities/nodes/object/ui/object-table/cells/style";
-import { canDissociateRelationship } from "@/entities/nodes/relationships/domain/rules/can-dissociate-relationship";
+import { isDissociableRelationship } from "@/entities/nodes/relationships/domain/rules/is-dissociable-relationship";
 import { DissociateRelationshipsModal } from "@/entities/nodes/relationships/ui/dissociate-relationships-modal";
 import { RelationshipProperties } from "@/entities/nodes/relationships/ui/relationship-properties";
 import type { Permission } from "@/entities/permission/domain/model/permission";
+import { getFieldDecision } from "@/entities/permission/domain/rules/get-field-decision";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 export interface ActionsCellProps {
@@ -46,7 +47,8 @@ export function RelationshipActionsCell({
   }
 
   const { isAllowed: isEditAllowed, message: editTooltipMessage } = permission.update;
-  const isDissociateAllowed = canDissociateRelationship({
+  const dissociateDecision = getFieldDecision({ permission, fieldName: relationshipName });
+  const isDissociable = isDissociableRelationship({
     parentSchema,
     relationshipName,
     relationshipsCount,
@@ -83,10 +85,10 @@ export function RelationshipActionsCell({
                 <span>Edit</span>
               </MenuItem>
 
-              {isDissociateAllowed && (
+              {isDissociable && (
                 <MenuItem
-                  isDisabled={!isEditAllowed}
-                  tooltip={editTooltipMessage}
+                  isDisabled={!dissociateDecision.isAllowed}
+                  tooltip={dissociateDecision.message}
                   onAction={() => setShowDissociateModal(true)}
                 >
                   <Icon icon="mdi:link-variant-remove" />

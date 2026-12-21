@@ -30,7 +30,11 @@ function ObjectDetailsPage() {
 
   return (
     <Content.Card className="grow">
-      <RequireObjectPermissions objectKind={schema.kind!} loadingClassName="h-full">
+      <RequireObjectPermissions
+        objectKind={schema.kind!}
+        objectId={objectId}
+        loadingClassName="h-full"
+      >
         {({ permission }) => (
           <>
             <ObjectDetailsHeader

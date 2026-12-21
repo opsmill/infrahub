@@ -2,7 +2,7 @@ import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 
-export function canDissociateRelationship({
+export function isDissociableRelationship({
   relationshipName,
   parentSchema,
   relationshipsCount,

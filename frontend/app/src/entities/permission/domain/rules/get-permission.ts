@@ -1,6 +1,8 @@
 import { BranchStatus } from "@/shared/api/graphql/generated/types";
 
 import type {
+  NodePermission,
+  NodePermissionData,
   Permission,
   PermissionAction,
   PermissionData,
@@ -11,6 +13,7 @@ import { PERMISSION_ALLOW_ALL } from "@/entities/permission/domain/model/permiss
 
 export interface GetPermissionOptions {
   branch?: { status: BranchStatus };
+  node?: NodePermissionData | null;
 }
 
 const getMessage = (action: string, decision?: PermissionDecisionData): string => {
@@ -25,6 +28,47 @@ const getMessage = (action: string, decision?: PermissionDecisionData): string =
       return `Unable to determine permission to ${action} this object. Please contact your administrator.`;
   }
 };
+
+interface GetDecisionParams {
+  action: PermissionAction;
+  decision?: PermissionDecisionData;
+}
+
+function getDecision({ action, decision }: GetDecisionParams): PermissionDecision {
+  if (decision === "ALLOW") return { isAllowed: true };
+
+  return { isAllowed: false, message: getMessage(action, decision) };
+}
+
+function getNodePermission(node: NodePermissionData): NodePermission {
+  return {
+    update: getDecision({ action: "update", decision: node.update }),
+    delete: getDecision({ action: "delete", decision: node.delete }),
+    fields: Object.fromEntries(
+      node.fields.map(({ field, update }) => [
+        field,
+        getDecision({ action: "update", decision: update }),
+      ])
+    ),
+  };
+}
+
+function getKindPermission(permission: Array<{ node: PermissionData }>): Permission {
+  const createPermissionAction = (action: PermissionAction): PermissionDecision => {
+    if (permission.some(({ node: kindPermission }) => kindPermission[action] === "ALLOW")) {
+      return { isAllowed: true };
+    }
+
+    return getDecision({ action, decision: permission[0]?.node?.[action] });
+  };
+
+  return {
+    view: createPermissionAction("view"),
+    create: createPermissionAction("create"),
+    update: createPermissionAction("update"),
+    delete: createPermissionAction("delete"),
+  };
+}
 
 function getPermissionWithBranchStatus(
   permission: Permission,
@@ -49,27 +93,12 @@ export function getPermission(
   permission?: Array<{ node: PermissionData }>,
   options?: GetPermissionOptions
 ): Permission {
-  if (!Array.isArray(permission)) {
-    return getPermissionWithBranchStatus(PERMISSION_ALLOW_ALL, options);
-  }
+  const kindPermission = Array.isArray(permission)
+    ? getKindPermission(permission)
+    : PERMISSION_ALLOW_ALL;
+  const permissionWithNode = options?.node
+    ? { ...kindPermission, node: getNodePermission(options.node) }
+    : kindPermission;
 
-  const createPermissionAction = (action: PermissionAction): PermissionDecision => {
-    if (permission.some(({ node }) => node[action] === "ALLOW")) {
-      return { isAllowed: true };
-    }
-
-    return {
-      isAllowed: false,
-      message: getMessage(action, permission[0]?.node?.[action]),
-    };
-  };
-
-  const basePermission: Permission = {
-    view: createPermissionAction("view"),
-    create: createPermissionAction("create"),
-    update: createPermissionAction("update"),
-    delete: createPermissionAction("delete"),
-  };
-
-  return getPermissionWithBranchStatus(basePermission, options);
+  return getPermissionWithBranchStatus(permissionWithNode, options);
 }

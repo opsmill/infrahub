@@ -7,8 +7,11 @@ import {
   getPermission,
 } from "@/entities/permission/domain/rules/get-permission";
 
-export interface GetObjectPermissionsArgs extends ContextParams, GetPermissionOptions {
+export interface GetObjectPermissionsArgs
+  extends ContextParams,
+    Pick<GetPermissionOptions, "branch"> {
   kind: string;
+  objectId?: string;
 }
 
 export type GetObjectPermissions = (args: GetObjectPermissionsArgs) => Promise<Permission>;
@@ -18,10 +21,12 @@ export const getObjectPermissions: GetObjectPermissions = async ({
   atDate,
   branch,
   kind,
+  objectId,
 }) => {
-  const { data } = await getPermissionsFromApi({ kind, branchName, atDate });
+  const { data } = await getPermissionsFromApi({ kind, objectId, branchName, atDate });
 
   const permissionData = data[kind]?.permissions?.edges ?? [];
+  const nodePermissionData = data[kind]?.edges?.[0]?.node_metadata?.permissions;
 
-  return getPermission(permissionData, { branch });
+  return getPermission(permissionData, { branch, node: nodePermissionData });
 };

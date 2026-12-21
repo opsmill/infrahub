@@ -21,7 +21,9 @@ export const ProposedChangeEditTrigger = ({
   const { schema: proposedChangeSchema } = useSchema(PROPOSED_CHANGE_OBJECT);
   const [showEditDrawer, setShowEditDrawer] = useState(false);
 
-  const { isPending, data: permission } = useGetObjectPermissions(PROPOSED_CHANGE_OBJECT);
+  const { isPending, data: permission } = useGetObjectPermissions({
+    objectKind: PROPOSED_CHANGE_OBJECT,
+  });
 
   return (
     <>
