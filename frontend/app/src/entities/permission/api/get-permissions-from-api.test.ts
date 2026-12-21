@@ -22,10 +22,11 @@ describe("getPermissionsFromApi", () => {
     await getPermissionsFromApi({ kind: "InfraDevice", branchName: "main", atDate: null });
 
     // THEN
-    const { query, variables } = mockQuery.mock.calls[0]![0];
+    const { query, variables, context } = mockQuery.mock.calls[0]![0];
     expect(String(query)).toMatch(/InfraDevice\s*\{\s*permissions\s*\{/);
     expect(String(query)).not.toMatch(/node_metadata/);
     expect(variables).toBeUndefined();
+    expect(context).toEqual({ branch: "main", date: null });
   });
 
   it("asks for the decisions of the kind and of the node in the same request", async () => {
@@ -38,11 +39,13 @@ describe("getPermissionsFromApi", () => {
     });
 
     // THEN
-    const { query, variables } = mockQuery.mock.calls[0]![0];
+    const { query, variables, context } = mockQuery.mock.calls[0]![0];
+    expect(String(query)).toMatch(/query\s+getNodePermissions_InfraDevice\s*\(\$ids:\s*\[ID\]\)/);
     expect(String(query)).toMatch(/InfraDevice\s*\(ids:\s*\$ids\)\s*\{\s*permissions\s*\{/);
     expect(String(query)).toMatch(
       /edges\s*\{\s*node_metadata\s*\{\s*permissions\s*\{\s*update\s+delete\s+fields\s*\{\s*field\s+update\s*\}/
     );
     expect(variables).toEqual({ ids: ["device-1"] });
+    expect(context).toEqual({ branch: "main", date: null });
   });
 });

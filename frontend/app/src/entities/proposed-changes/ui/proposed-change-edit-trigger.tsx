@@ -6,6 +6,7 @@ import { Icon } from "@/shared/components/display/icon";
 
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { ObjectHelpButton } from "@/entities/nodes/object/ui/object-help-button";
+import { getNodeDecision } from "@/entities/permission/domain/rules/get-node-decision";
 import { useGetObjectPermissions } from "@/entities/permission/ui/queries/get-object-permissions.query";
 import { PROPOSED_CHANGE_OBJECT } from "@/entities/proposed-changes/domain/model/proposed-change";
 import { PROPOSED_CHANGES_EDITABLE_STATE } from "@/entities/proposed-changes/domain/model/proposed-change-state";
@@ -23,14 +24,14 @@ export const ProposedChangeEditTrigger = ({
 
   const { isPending, data: permission } = useGetObjectPermissions({
     objectKind: PROPOSED_CHANGE_OBJECT,
+    objectId: proposedChangesDetails?.id,
   });
+  const updateDecision = permission && getNodeDecision({ permission, action: "update" });
 
   return (
     <>
       <Tooltip
-        message={
-          !permission?.update.isAllowed ? (permission?.update.message ?? undefined) : undefined
-        }
+        message={!updateDecision?.isAllowed ? (updateDecision?.message ?? undefined) : undefined}
       >
         <Button
           variant="outline"
@@ -38,10 +39,9 @@ export const ProposedChangeEditTrigger = ({
           shape="circle"
           isDisabled={
             isPending ||
-            !permission?.update.isAllowed ||
             !PROPOSED_CHANGES_EDITABLE_STATE.includes(proposedChangesDetails?.state?.value)
           }
-          isDisabledAndFocusable={!permission?.update.isAllowed}
+          isDisabledAndFocusable={!updateDecision?.isAllowed}
           onPress={() => setShowEditDrawer(true)}
           data-testid="edit-button"
         >
