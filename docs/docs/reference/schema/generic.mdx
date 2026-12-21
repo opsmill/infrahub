@@ -15,7 +15,6 @@ Below is the list of all available options to define a Generic in the schema
 | Name | Type | Description | Mandatory |
 | ---- | ---- | ---- | --------- |
 | [**branch**](#branch) | Attribute | Type of branch support for the model. | False |
-| [**containers**](#containers) | Attribute | Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'. | False |
 | [**default_filter**](#default_filter) | Attribute | Default filter used to search for a node in addition to its ID. (deprecated: please use human_friendly_id instead) | False |
 | [**description**](#description) | Attribute | Short description of the model, will be visible in the frontend. | False |
 | [**display_label**](#display_label) | Attribute | Attribute or Jinja2 template to use to generate the display label | False |
@@ -33,6 +32,7 @@ Below is the list of all available options to define a Generic in the schema
 | [**namespace**](#namespace) | Attribute | Node Namespace, Namespaces are used to organize models into logical groups and to prevent name collisions. | True |
 | [**order_by**](#order_by) | Attribute | List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc. | False |
 | [**restricted_namespaces**](#restricted_namespaces) | Attribute | Nodes inheriting from this Generic schema must belong to one of the listed namespaces | False |
+| [**sections**](#sections) | Attribute | Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'. | False |
 | [**state**](#state) | Attribute | Expected state of the node/generic after loading the schema | False |
 | [**uniqueness_constraints**](#uniqueness_constraints) | Attribute | List of multi-element uniqueness constraints that can combine relationships and attributes | False |
 | [**used_by**](#used_by) | Attribute | List of Nodes that are referencing this Generic | False |
@@ -52,17 +52,6 @@ Below is the list of all available options to define a Generic in the schema
 | **Default Value** | aware |
 | **Constraints** |  |
 | **Accepted Values** | `aware` `agnostic` `local`  |
-
-### containers
-
-| Key | Value |
-| ---- | --------------- |
-| **Name** | containers |
-| **Kind** | `List` |
-| **Description** | Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'. |
-| **Optional** | True |
-| **Default Value** |  |
-| **Constraints** |  |
 
 ### default_filter
 
@@ -247,6 +236,17 @@ Below is the list of all available options to define a Generic in the schema
 | **Name** | restricted_namespaces |
 | **Kind** | `List` |
 | **Description** | Nodes inheriting from this Generic schema must belong to one of the listed namespaces |
+| **Optional** | True |
+| **Default Value** |  |
+| **Constraints** |  |
+
+### sections
+
+| Key | Value |
+| ---- | --------------- |
+| **Name** | sections |
+| **Kind** | `List` |
+| **Description** | Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'. |
 | **Optional** | True |
 | **Default Value** |  |
 | **Constraints** |  |

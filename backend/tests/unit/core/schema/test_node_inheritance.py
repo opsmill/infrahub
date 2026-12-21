@@ -5,12 +5,12 @@ import pytest
 
 from infrahub.core.constants import RelationshipCardinality, SchemaPathType
 from infrahub.core.schema.attribute_schema import AttributeSchema
-from infrahub.core.schema.container import ContainerSchema
 from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.generic_schema import GenericSchema
 from infrahub.core.schema.node_inheritance_handler import NodeInheritanceHandler
 from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.core.schema.relationship_schema import RelationshipSchema
+from infrahub.core.schema.section import SectionSchema
 
 GENERIC_KIND = "TestingItem"
 NODE_KIND = "TestingNote"
@@ -119,118 +119,118 @@ def test_concrete_order_by_not_overridden_by_generic() -> None:
     assert node.order_by == ["name__value__asc"]
 
 
-def _generic_with_containers(name: str, containers: list[ContainerSchema]) -> GenericSchema:
+def _generic_with_sections(name: str, sections: list[SectionSchema]) -> GenericSchema:
     return GenericSchema(
         name=name,
         namespace="Testing",
-        containers=containers,
-        attributes=[AttributeSchema(name="name", kind="Text", container="lacp")],
+        sections=sections,
+        attributes=[AttributeSchema(name="name", kind="Text", section="lacp")],
     )
 
 
-def test_node_without_containers_receives_the_generic_containers() -> None:
-    generic = _generic_with_containers(
+def test_node_without_sections_receives_the_generic_sections() -> None:
+    generic = _generic_with_sections(
         name="Item",
-        containers=[
-            ContainerSchema(name="lacp", label="LACP", order_weight=100),
-            ContainerSchema(name="layer2", label="Layer 2", description="Switching", collapsed=True),
+        sections=[
+            SectionSchema(name="lacp", label="LACP", order_weight=100),
+            SectionSchema(name="layer2", label="Layer 2", description="Switching", collapsed=True),
         ],
     )
     node = NodeSchema(name="Note", namespace="Testing")
 
-    NodeInheritanceHandler().inherit_containers(node=node, interfaces=[generic])
+    NodeInheritanceHandler().inherit_sections(node=node, interfaces=[generic])
 
-    assert node.containers == [
-        ContainerSchema(name="lacp", label="LACP", order_weight=100, inherited=True),
-        ContainerSchema(name="layer2", label="Layer 2", description="Switching", collapsed=True, inherited=True),
+    assert node.sections == [
+        SectionSchema(name="lacp", label="LACP", order_weight=100, inherited=True),
+        SectionSchema(name="layer2", label="Layer 2", description="Switching", collapsed=True, inherited=True),
     ]
 
 
-def test_node_container_replaces_the_generic_container_of_the_same_name_only() -> None:
-    generic = _generic_with_containers(
+def test_node_section_replaces_the_generic_section_of_the_same_name_only() -> None:
+    generic = _generic_with_sections(
         name="Item",
-        containers=[
-            ContainerSchema(name="lacp", label="LACP", order_weight=100),
-            ContainerSchema(name="layer2", label="Layer 2", order_weight=200),
+        sections=[
+            SectionSchema(name="lacp", label="LACP", order_weight=100),
+            SectionSchema(name="layer2", label="Layer 2", order_weight=200),
         ],
     )
     node = NodeSchema(
         name="Note",
         namespace="Testing",
-        containers=[ContainerSchema(name="layer2", label="Switching", collapsed=True)],
+        sections=[SectionSchema(name="layer2", label="Switching", collapsed=True)],
     )
 
-    NodeInheritanceHandler().inherit_containers(node=node, interfaces=[generic])
+    NodeInheritanceHandler().inherit_sections(node=node, interfaces=[generic])
 
-    assert node.containers == [
-        ContainerSchema(name="lacp", label="LACP", order_weight=100, inherited=True),
-        ContainerSchema(name="layer2", label="Switching", collapsed=True),
+    assert node.sections == [
+        SectionSchema(name="lacp", label="LACP", order_weight=100, inherited=True),
+        SectionSchema(name="layer2", label="Switching", collapsed=True),
     ]
 
 
-def test_first_generic_wins_when_two_generics_declare_the_same_container() -> None:
-    first = _generic_with_containers(name="Item", containers=[ContainerSchema(name="lacp", label="LACP")])
-    second = _generic_with_containers(
-        name="Bundle", containers=[ContainerSchema(name="lacp", label="Link aggregation", order_weight=100)]
+def test_first_generic_wins_when_two_generics_declare_the_same_section() -> None:
+    first = _generic_with_sections(name="Item", sections=[SectionSchema(name="lacp", label="LACP")])
+    second = _generic_with_sections(
+        name="Bundle", sections=[SectionSchema(name="lacp", label="Link aggregation", order_weight=100)]
     )
     node = NodeSchema(name="Note", namespace="Testing")
 
-    NodeInheritanceHandler().inherit_containers(node=node, interfaces=[first, second])
+    NodeInheritanceHandler().inherit_sections(node=node, interfaces=[first, second])
 
-    assert node.containers == [ContainerSchema(name="lacp", label="LACP", inherited=True)]
+    assert node.sections == [SectionSchema(name="lacp", label="LACP", inherited=True)]
 
 
-def test_inherited_containers_come_first_in_generic_order_followed_by_node_containers() -> None:
-    first = _generic_with_containers(
+def test_inherited_sections_come_first_in_generic_order_followed_by_node_sections() -> None:
+    first = _generic_with_sections(
         name="Item",
-        containers=[ContainerSchema(name="layer2", label="Layer 2"), ContainerSchema(name="lacp", label="LACP")],
+        sections=[SectionSchema(name="layer2", label="Layer 2"), SectionSchema(name="lacp", label="LACP")],
     )
-    second = _generic_with_containers(
+    second = _generic_with_sections(
         name="Bundle",
-        containers=[
-            ContainerSchema(name="layer3", label="Layer 3"),
-            ContainerSchema(name="lacp", label="Link aggregation"),
+        sections=[
+            SectionSchema(name="layer3", label="Layer 3"),
+            SectionSchema(name="lacp", label="Link aggregation"),
         ],
     )
     node = NodeSchema(
         name="Note",
         namespace="Testing",
-        containers=[
-            ContainerSchema(name="monitoring", label="Monitoring"),
-            ContainerSchema(name="lacp", label="Bundle settings"),
-            ContainerSchema(name="cabling", label="Cabling"),
+        sections=[
+            SectionSchema(name="monitoring", label="Monitoring"),
+            SectionSchema(name="lacp", label="Bundle settings"),
+            SectionSchema(name="cabling", label="Cabling"),
         ],
     )
 
-    NodeInheritanceHandler().inherit_containers(node=node, interfaces=[first, second])
+    NodeInheritanceHandler().inherit_sections(node=node, interfaces=[first, second])
 
-    assert node.containers == [
-        ContainerSchema(name="layer2", label="Layer 2", inherited=True),
-        ContainerSchema(name="lacp", label="Bundle settings"),
-        ContainerSchema(name="layer3", label="Layer 3", inherited=True),
-        ContainerSchema(name="monitoring", label="Monitoring"),
-        ContainerSchema(name="cabling", label="Cabling"),
+    assert node.sections == [
+        SectionSchema(name="layer2", label="Layer 2", inherited=True),
+        SectionSchema(name="lacp", label="Bundle settings"),
+        SectionSchema(name="layer3", label="Layer 3", inherited=True),
+        SectionSchema(name="monitoring", label="Monitoring"),
+        SectionSchema(name="cabling", label="Cabling"),
     ]
 
 
-def test_inherited_attribute_keeps_the_generic_container() -> None:
-    generic = _generic_with_containers(name="Item", containers=[ContainerSchema(name="lacp", label="LACP")])
+def test_inherited_attribute_keeps_the_generic_section() -> None:
+    generic = _generic_with_sections(name="Item", sections=[SectionSchema(name="lacp", label="LACP")])
     node = NodeSchema(name="Note", namespace="Testing")
 
     NodeInheritanceHandler().inherit_from_interface(node=node, interface=generic)
 
     attribute = node.get_attribute(name="name")
     assert attribute.inherited is True
-    assert attribute.container == "lacp"
+    assert attribute.section == "lacp"
 
 
-def test_locally_redeclared_attribute_keeps_its_own_container() -> None:
-    generic = _generic_with_containers(name="Item", containers=[ContainerSchema(name="lacp", label="LACP")])
+def test_locally_redeclared_attribute_keeps_its_own_section() -> None:
+    generic = _generic_with_sections(name="Item", sections=[SectionSchema(name="lacp", label="LACP")])
     node = NodeSchema(
         name="Note",
         namespace="Testing",
-        containers=[ContainerSchema(name="layer2", label="Layer 2")],
-        attributes=[AttributeSchema(name="name", kind="Text", container="layer2")],
+        sections=[SectionSchema(name="layer2", label="Layer 2")],
+        attributes=[AttributeSchema(name="name", kind="Text", section="layer2")],
     )
 
     NodeInheritanceHandler().inherit_from_interface(node=node, interface=generic)
@@ -238,23 +238,23 @@ def test_locally_redeclared_attribute_keeps_its_own_container() -> None:
     assert [attribute.name for attribute in node.attributes] == ["name"]
     attribute = node.get_attribute(name="name")
     assert attribute.inherited is False
-    assert attribute.container == "layer2"
+    assert attribute.section == "layer2"
 
 
-def test_inheriting_twice_yields_the_same_containers() -> None:
-    generic = _generic_with_containers(
+def test_inheriting_twice_yields_the_same_sections() -> None:
+    generic = _generic_with_sections(
         name="Item",
-        containers=[ContainerSchema(name="lacp", label="LACP"), ContainerSchema(name="layer2", label="Layer 2")],
+        sections=[SectionSchema(name="lacp", label="LACP"), SectionSchema(name="layer2", label="Layer 2")],
     )
     node = NodeSchema(name="Note", namespace="Testing")
     handler = NodeInheritanceHandler()
 
-    handler.inherit_containers(node=node, interfaces=[generic])
-    first_pass = [container.duplicate() for container in node.containers]
-    handler.inherit_containers(node=node, interfaces=[generic])
+    handler.inherit_sections(node=node, interfaces=[generic])
+    first_pass = [section.duplicate() for section in node.sections]
+    handler.inherit_sections(node=node, interfaces=[generic])
 
-    assert node.containers == first_pass
-    assert [container.name for container in node.containers] == ["lacp", "layer2"]
+    assert node.sections == first_pass
+    assert [section.name for section in node.sections] == ["lacp", "layer2"]
 
 
 def _node_value(kind: str, property_name: str, entry: str | None = None) -> SchemaValueRef:

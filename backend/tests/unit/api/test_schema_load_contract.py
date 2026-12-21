@@ -34,20 +34,20 @@ class LoadContractCase:
     """Exact contract warnings an accepted payload must produce; None leaves them unchecked."""
 
 
-def _node_with_containers(containers: list[dict[str, Any]]) -> dict[str, Any]:
+def _node_with_sections(sections: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "version": "1.0",
         "nodes": [
             {
                 "namespace": "Test",
                 "name": "Widget",
-                "containers": containers,
+                "sections": sections,
                 "attributes": [
-                    {"name": "field_one", "kind": "Text", "container": "lacp"},
-                    {"name": "field_two", "kind": "Text", "optional": True, "container": "layer2"},
+                    {"name": "field_one", "kind": "Text", "section": "lacp"},
+                    {"name": "field_two", "kind": "Text", "optional": True, "section": "layer2"},
                 ],
                 "relationships": [
-                    {"name": "gadgets", "peer": "TestGadget", "cardinality": "many", "container": "layer2"}
+                    {"name": "gadgets", "peer": "TestGadget", "cardinality": "many", "section": "layer2"}
                 ],
             }
         ],
@@ -214,8 +214,8 @@ LOAD_CONTRACT_CASES = [
         accepted=False,
     ),
     LoadContractCase(
-        name="containers-and-container-accepted",
-        payload=_node_with_containers(
+        name="sections-and-section-accepted",
+        payload=_node_with_sections(
             [
                 {"name": "lacp", "label": "LACP", "order_weight": 100},
                 {"name": "layer2", "label": "Layer 2", "description": "Switching settings", "collapsed": True},
@@ -225,42 +225,40 @@ LOAD_CONTRACT_CASES = [
         warning_messages=[],
     ),
     LoadContractCase(
-        name="unknown-field-inside-container-rejected",
-        payload=_node_with_containers(
+        name="unknown-field-inside-section-rejected",
+        payload=_node_with_sections(
             [{"name": "lacp", "label": "LACP", "not_a_field": 1}, {"name": "layer2", "label": "Layer 2"}]
         ),
         accepted=False,
     ),
     LoadContractCase(
-        name="container-missing-label-rejected",
-        payload=_node_with_containers([{"name": "lacp"}, {"name": "layer2", "label": "Layer 2"}]),
+        name="section-missing-label-rejected",
+        payload=_node_with_sections([{"name": "lacp"}, {"name": "layer2", "label": "Layer 2"}]),
         accepted=False,
     ),
     LoadContractCase(
-        name="container-name-outside-format-rejected",
-        payload=_node_with_containers([{"name": "lacp", "label": "LACP"}, {"name": "Layer-2", "label": "Layer 2"}]),
+        name="section-name-outside-format-rejected",
+        payload=_node_with_sections([{"name": "lacp", "label": "LACP"}, {"name": "Layer-2", "label": "Layer 2"}]),
         accepted=False,
     ),
     LoadContractCase(
-        name="container-state-absent-accepted-without-warning",
-        payload=_node_with_containers(
+        name="section-state-absent-accepted-without-warning",
+        payload=_node_with_sections(
             [{"name": "lacp", "label": "LACP"}, {"name": "layer2", "label": "Layer 2", "state": "absent"}]
         ),
         accepted=True,
         warning_messages=[],
     ),
     LoadContractCase(
-        name="empty-container-on-a-field-accepted",
+        name="empty-section-on-a-field-accepted",
         payload={
             "version": "1.0",
             "nodes": [
                 {
                     "namespace": "Test",
                     "name": "Widget",
-                    "attributes": [{"name": "field_one", "kind": "Text", "container": ""}],
-                    "relationships": [
-                        {"name": "gadgets", "peer": "TestGadget", "cardinality": "many", "container": ""}
-                    ],
+                    "attributes": [{"name": "field_one", "kind": "Text", "section": ""}],
+                    "relationships": [{"name": "gadgets", "peer": "TestGadget", "cardinality": "many", "section": ""}],
                 }
             ],
         },
@@ -268,12 +266,12 @@ LOAD_CONTRACT_CASES = [
         warning_messages=[],
     ),
     LoadContractCase(
-        name="inherited-flag-inside-container-is-read-only",
-        payload=_node_with_containers(
+        name="inherited-flag-inside-section-is-read-only",
+        payload=_node_with_sections(
             [{"name": "lacp", "label": "LACP", "inherited": True}, {"name": "layer2", "label": "Layer 2"}]
         ),
         accepted=True,
-        warning_messages=["'containers.inherited' is a read-only field, the submitted value is ignored"],
+        warning_messages=["'sections.inherited' is a read-only field, the submitted value is ignored"],
     ),
 ]
 
@@ -330,14 +328,14 @@ def test_read_only_fields_do_not_reach_the_internal_schema() -> None:
     assert loaded.internal_schema.nodes[0].hierarchy is None
 
 
-def test_inherited_flag_inside_container_does_not_reach_the_internal_schema() -> None:
-    payload = _node_with_containers(
+def test_inherited_flag_inside_section_does_not_reach_the_internal_schema() -> None:
+    payload = _node_with_sections(
         [{"name": "lacp", "label": "LACP", "inherited": True}, {"name": "layer2", "label": "Layer 2"}]
     )
 
     loaded = SchemaLoadAPI.model_validate(payload)
 
-    assert [(container.name, container.inherited) for container in loaded.internal_schema.nodes[0].containers] == [
+    assert [(section.name, section.inherited) for section in loaded.internal_schema.nodes[0].sections] == [
         ("lacp", False),
         ("layer2", False),
     ]

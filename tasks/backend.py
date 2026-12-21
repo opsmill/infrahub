@@ -997,7 +997,7 @@ class SdkSchemaGenerator:
             ),
             self._field("label", "Text", "Human friendly representation of the choice.", optional=True),
         ]
-        self.container_schema_fields = [
+        self.section_schema_fields = [
             self._field(
                 "name",
                 "Text",
@@ -1013,7 +1013,7 @@ class SdkSchemaGenerator:
                 "order_weight",
                 "Number",
                 "Position of the section among the sections of the node, lowest first. "
-                "A negative weight places the section above Details.",
+                "A weight below 1 places the section before Details.",
                 optional=True,
             ),
             self._field(
@@ -1034,7 +1034,7 @@ class SdkSchemaGenerator:
                 name="state",
                 kind="Text",
                 internal_kind=HashableModelState,
-                description="Expected state of the container after loading the schema",
+                description="Expected state of the section after loading the schema",
                 default_value=HashableModelState.PRESENT,
                 enum=HashableModelState.available_types(),
                 enum_class="SchemaState",
@@ -1044,7 +1044,15 @@ class SdkSchemaGenerator:
             SchemaAttribute(
                 name="inherited",
                 kind="Boolean",
-                description="Internal value to indicate if the container was inherited from a Generic node.",
+                description="Internal value to indicate if the section was inherited from a Generic node.",
+                default_value=False,
+                optional=True,
+                extra={"update": UpdateSupport.NOT_APPLICABLE, "visibility": Visibility.READ},
+            ),
+            SchemaAttribute(
+                name="builtin",
+                kind="Boolean",
+                description="Internal value to indicate if Infrahub provides the section, such as Details.",
                 default_value=False,
                 optional=True,
                 extra={"update": UpdateSupport.NOT_APPLICABLE, "visibility": Visibility.READ},
@@ -1395,10 +1403,10 @@ class SdkSchemaGenerator:
                 "attributes": self.element_migrate_entry_fields,
             },
             {
-                "class_name": f"ContainerSchema{suffix}",
+                "class_name": f"SectionSchema{suffix}",
                 "parent": "BaseModel",
                 "attributes": [
-                    attribute for attribute in self.container_schema_fields if attribute.visibility >= minimum
+                    attribute for attribute in self.section_schema_fields if attribute.visibility >= minimum
                 ],
             },
             {
@@ -1505,14 +1513,14 @@ class SdkSchemaGenerator:
         from infrahub.core.schema import NodeExtensionSchema, SchemaExtension
         from infrahub.core.schema import attribute_parameters as parameters_module
         from infrahub.core.schema.computed_attribute import ComputedAttribute
-        from infrahub.core.schema.container import ContainerSchema
         from infrahub.core.schema.dropdown import DropdownChoice
         from infrahub.core.schema.migrate_entry import ElementMigrateEntry, KindMigrateEntry
+        from infrahub.core.schema.section import SectionSchema
 
         suffix = "Write"
         internal_counterparts: dict[str, Any] = {
             f"DropdownChoice{suffix}": DropdownChoice,
-            f"ContainerSchema{suffix}": ContainerSchema,
+            f"SectionSchema{suffix}": SectionSchema,
             f"KindMigrateEntry{suffix}": KindMigrateEntry,
             f"ElementMigrateEntry{suffix}": ElementMigrateEntry,
             f"NumberPoolRange{suffix}": parameters_module.NumberPoolRangeParameters,

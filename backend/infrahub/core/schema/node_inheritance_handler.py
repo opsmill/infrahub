@@ -37,7 +37,7 @@ PROPERTIES_INHERITED_FROM_GENERIC: tuple[str, ...] = (
 )
 
 if TYPE_CHECKING:
-    from .container import ContainerSchema
+    from .section import SectionSchema
 
 
 class NodeInheritanceHandler:
@@ -151,30 +151,31 @@ class NodeInheritanceHandler:
             )
         return derivations
 
-    def inherit_containers(self, node: NodeSchema, interfaces: Sequence[GenericSchema]) -> None:
-        """Rebuild the node's containers: the generics' containers in `inherit_from` order, then the node's own.
+    def inherit_sections(self, node: NodeSchema, interfaces: Sequence[GenericSchema]) -> None:
+        """Rebuild the node's sections: the built-in ones, the generics' in `inherit_from` order, then the node's own.
 
-        A node container named like a generic container replaces it in place; the first generic declaring a name wins.
-        An inherited container that no generic declares any more stays while an inherited field of the node references
+        A node section named like a generic section replaces it in place; the first generic declaring a name wins.
+        An inherited section that no generic declares any more stays while an inherited field of the node references
         it, as the fields of a generic removed from `inherit_from` stay on the node.
         """
-        own_containers = node.local_containers
-        inherited_containers: dict[str, ContainerSchema] = {}
+        own_sections = node.local_sections
+        inherited_sections: dict[str, SectionSchema] = {}
         for interface in interfaces:
-            for container in interface.containers:
-                inherited_containers.setdefault(container.name, container.model_copy(update={"inherited": True}))
+            for section in interface.local_sections:
+                inherited_sections.setdefault(section.name, section.model_copy(update={"inherited": True}))
         referenced_by_inherited_fields = {
-            field.container for field in [*node.attributes, *node.relationships] if field.inherited
+            field.section for field in [*node.attributes, *node.relationships] if field.inherited
         }
-        for container in node.containers:
-            if container.inherited and container.name in referenced_by_inherited_fields:
-                inherited_containers.setdefault(container.name, container)
-        for name in inherited_containers:
+        for section in node.sections:
+            if section.inherited and section.name in referenced_by_inherited_fields:
+                inherited_sections.setdefault(section.name, section)
+        for name in inherited_sections:
             # Only the first own declaration moves, so a duplicate stays in the list and is refused on validation.
-            own_index = next((index for index, own in enumerate(own_containers) if own.name == name), None)
+            own_index = next((index for index, own in enumerate(own_sections) if own.name == name), None)
             if own_index is not None:
-                inherited_containers[name] = own_containers.pop(own_index)
-        node.containers = [*inherited_containers.values(), *own_containers]
+                inherited_sections[name] = own_sections.pop(own_index)
+        builtin_sections = [section for section in node.sections if section.builtin]
+        node.sections = [*builtin_sections, *inherited_sections.values(), *own_sections]
 
     def _rewrite_paths_for_renamed_attributes(
         self, node: NodeSchema, renamed_attrs: dict[str, str]

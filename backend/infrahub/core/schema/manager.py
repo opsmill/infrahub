@@ -540,9 +540,9 @@ class SchemaManager(NodeManager):
 
     @staticmethod
     def _dump_node_properties(node: NodeSchema | GenericSchema) -> dict[str, Any]:
-        """Return the properties stored on the schema node; inherited containers are rebuilt on load, like inherited fields."""
+        """Return the properties stored on the schema node; inherited sections are rebuilt on load, like inherited fields."""
         properties = node.model_dump(exclude=IGNORE_FOR_NODE)
-        properties["containers"] = [container.model_dump() for container in node.local_containers]
+        properties["sections"] = [section.model_dump() for section in node.local_sections]
         return properties
 
     async def _create_node_in_db(
@@ -1133,8 +1133,8 @@ class SchemaManager(NodeManager):
                     schema=await self.convert_node_schema_to_schema(schema_node=schema_node, db=db),
                 )
 
-        # A stored field whose container is not declared must not stop the server; the UI shows that field in Details.
-        schema.process(validate_schema=validate_schema, accept_unknown_containers=True)
+        # A stored field whose section is not declared must not stop the server; the UI shows that field in Details.
+        schema.process(validate_schema=validate_schema, accept_unknown_sections=True)
 
         return schema
 

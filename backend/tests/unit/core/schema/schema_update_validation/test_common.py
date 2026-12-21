@@ -1,7 +1,7 @@
 from typing import Any
 
 from infrahub.core.constants import UpdateValidationErrorType
-from infrahub.core.schema import ContainerSchema, SchemaRoot
+from infrahub.core.schema import SchemaRoot, SectionSchema
 from infrahub.core.schema.attribute_parameters import (
     TextAttributeParameters,
 )
@@ -89,13 +89,13 @@ SECTIONED_WIDGET_SCHEMA: dict[str, Any] = {
         {
             "name": "Widget",
             "namespace": "Test",
-            "containers": [
+            "sections": [
                 {"name": "lacp", "label": "LACP", "order_weight": 100},
                 {"name": "layer2", "label": "Layer 2", "order_weight": 200},
             ],
             "attributes": [
                 {"name": "name", "kind": "Text", "unique": True},
-                {"name": "lacp_rate", "kind": "Text", "optional": True, "container": "lacp"},
+                {"name": "lacp_rate", "kind": "Text", "optional": True, "section": "lacp"},
             ],
         },
     ],
@@ -109,14 +109,14 @@ def _build_sectioned_schema() -> SchemaBranch:
     return schema
 
 
-async def test_changing_containers_and_moving_an_attribute_emits_no_migration_and_no_constraint() -> None:
+async def test_changing_sections_and_moving_an_attribute_emits_no_migration_and_no_constraint() -> None:
     schema = _build_sectioned_schema()
 
     candidate = schema.duplicate()
     widget = candidate.get_node(name="TestWidget", duplicate=True)
-    widget.containers[0].label = "Link aggregation"
-    widget.containers.append(ContainerSchema(name="layer3", label="Layer 3", order_weight=300))
-    widget.get_attribute(name="lacp_rate").container = "layer2"
+    widget.sections[0].label = "Link aggregation"
+    widget.sections.append(SectionSchema(name="layer3", label="Layer 3", order_weight=300))
+    widget.get_attribute(name="lacp_rate").section = "layer2"
     candidate.set(name="TestWidget", schema=widget)
 
     diff = schema.diff(other=candidate)

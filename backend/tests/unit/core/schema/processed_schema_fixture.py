@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from infrahub import config
-from infrahub.core.schema import SchemaRoot, core_models, internal_schema
+from infrahub.core.schema import MainSchemaTypes, SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.generic_schema import GenericSchema
 from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -34,14 +34,18 @@ def stored_schema(schema: SchemaBranch) -> StoredSchema:
     """Return the generics and the nodes of a schema, which are what a branch stores, without their default values."""
     return {
         "generics": [
-            schema.get(name=kind, duplicate=False).model_dump(mode="json", exclude_defaults=True)
+            _stored_kind(schema.get(name=kind, duplicate=False))
             for kind in sorted(schema.generic_names_without_templates)
         ],
-        "nodes": [
-            schema.get(name=kind, duplicate=False).model_dump(mode="json", exclude_defaults=True)
-            for kind in sorted(schema.node_names)
-        ],
+        "nodes": [_stored_kind(schema.get(name=kind, duplicate=False)) for kind in sorted(schema.node_names)],
     }
+
+
+def _stored_kind(kind_schema: MainSchemaTypes) -> dict[str, Any]:
+    stored = kind_schema.model_dump(mode="json", exclude_defaults=True, exclude={"sections"})
+    if sections := [section.model_dump(mode="json", exclude_defaults=True) for section in kind_schema.local_sections]:
+        stored["sections"] = sections
+    return stored
 
 
 def schema_from_stored(stored: StoredSchema) -> SchemaBranch:

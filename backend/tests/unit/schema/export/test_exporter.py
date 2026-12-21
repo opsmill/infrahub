@@ -238,6 +238,7 @@ ORDER_WEIGHT_CASES = [
             "allow_override": "any",
             "read_only": False,
             "display": "default",
+            "section": "details",
             "order_weight": 500,
         },
     ),

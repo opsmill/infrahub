@@ -146,9 +146,9 @@ class GeneratedRelationshipSchema(HashableModel):
         description="Controls where the relationship is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
         json_schema_extra={"update": "allowed"},
     )
-    container: str | None = Field(
-        default=None,
-        description="Section that shows this relationship: a name from the node's 'containers'. Unset, it shows in the main section.",
+    section: str = Field(
+        default="details",
+        description="Section that shows this relationship: a name from the node's 'sections', or 'details', the default.",
         json_schema_extra={"update": "allowed"},
     )
     migrate: list[ElementMigrateEntry] | None = Field(

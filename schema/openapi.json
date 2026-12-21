@@ -3805,140 +3805,6 @@
                 ],
                 "title": "ConfigAPI"
             },
-            "ContainerSchemaRead": {
-                "properties": {
-                    "name": {
-                        "type": "string",
-                        "maxLength": 64,
-                        "minLength": 3,
-                        "pattern": "^[a-z0-9\\_]+$",
-                        "title": "Name",
-                        "description": "Name of the section, must be unique within the node. 'details' and names that start with 'builtin_' are reserved."
-                    },
-                    "label": {
-                        "type": "string",
-                        "title": "Label",
-                        "description": "Title of the section."
-                    },
-                    "description": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Description",
-                        "description": "Description shown under the title of the section."
-                    },
-                    "order_weight": {
-                        "anyOf": [
-                            {
-                                "type": "integer"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Order Weight",
-                        "description": "Position of the section among the sections of the node, lowest first. A negative weight places the section above Details."
-                    },
-                    "collapsible": {
-                        "type": "boolean",
-                        "title": "Collapsible",
-                        "description": "Whether the section can be collapsed on the detail page.",
-                        "default": true
-                    },
-                    "collapsed": {
-                        "type": "boolean",
-                        "title": "Collapsed",
-                        "description": "Whether the section starts collapsed on the detail page. Requires collapsible.",
-                        "default": false
-                    },
-                    "state": {
-                        "$ref": "#/components/schemas/SchemaState",
-                        "description": "Expected state of the container after loading the schema",
-                        "default": "present"
-                    },
-                    "inherited": {
-                        "type": "boolean",
-                        "title": "Inherited",
-                        "description": "Internal value to indicate if the container was inherited from a Generic node.",
-                        "default": false
-                    }
-                },
-                "type": "object",
-                "required": [
-                    "name",
-                    "label"
-                ],
-                "title": "ContainerSchemaRead"
-            },
-            "ContainerSchemaWrite": {
-                "properties": {
-                    "name": {
-                        "type": "string",
-                        "maxLength": 64,
-                        "minLength": 3,
-                        "pattern": "^[a-z0-9\\_]+$",
-                        "title": "Name",
-                        "description": "Name of the section, must be unique within the node. 'details' and names that start with 'builtin_' are reserved."
-                    },
-                    "label": {
-                        "type": "string",
-                        "title": "Label",
-                        "description": "Title of the section."
-                    },
-                    "description": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Description",
-                        "description": "Description shown under the title of the section."
-                    },
-                    "order_weight": {
-                        "anyOf": [
-                            {
-                                "type": "integer"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Order Weight",
-                        "description": "Position of the section among the sections of the node, lowest first. A negative weight places the section above Details."
-                    },
-                    "collapsible": {
-                        "type": "boolean",
-                        "title": "Collapsible",
-                        "description": "Whether the section can be collapsed on the detail page.",
-                        "default": true
-                    },
-                    "collapsed": {
-                        "type": "boolean",
-                        "title": "Collapsed",
-                        "description": "Whether the section starts collapsed on the detail page. Requires collapsible.",
-                        "default": false
-                    },
-                    "state": {
-                        "$ref": "#/components/schemas/SchemaState",
-                        "description": "Expected state of the container after loading the schema",
-                        "default": "present"
-                    }
-                },
-                "type": "object",
-                "required": [
-                    "name",
-                    "label"
-                ],
-                "title": "ContainerSchemaWrite"
-            },
             "DiffAction": {
                 "type": "string",
                 "enum": [
@@ -4475,17 +4341,11 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
-                    "container": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Container",
-                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    "section": {
+                        "type": "string",
+                        "title": "Section",
+                        "description": "Section that shows this attribute: a name from the node's 'sections', or 'details', the default.",
+                        "default": "details"
                     },
                     "migrate": {
                         "anyOf": [
@@ -4773,17 +4633,11 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
-                    "container": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Container",
-                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    "section": {
+                        "type": "string",
+                        "title": "Section",
+                        "description": "Section that shows this attribute: a name from the node's 'sections', or 'details', the default.",
+                        "default": "details"
                     },
                     "migrate": {
                         "anyOf": [
@@ -5071,17 +4925,11 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
-                    "container": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Container",
-                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    "section": {
+                        "type": "string",
+                        "title": "Section",
+                        "description": "Section that shows this attribute: a name from the node's 'sections', or 'details', the default.",
+                        "default": "details"
                     },
                     "migrate": {
                         "anyOf": [
@@ -5284,13 +5132,13 @@
                         "title": "Order By",
                         "description": "List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc."
                     },
-                    "containers": {
+                    "sections": {
                         "items": {
-                            "$ref": "#/components/schemas/ContainerSchemaRead"
+                            "$ref": "#/components/schemas/SectionSchemaRead"
                         },
                         "type": "array",
-                        "title": "Containers",
-                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'."
+                        "title": "Sections",
+                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'."
                     },
                     "uniqueness_constraints": {
                         "anyOf": [
@@ -5630,13 +5478,13 @@
                         "title": "Order By",
                         "description": "List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc."
                     },
-                    "containers": {
+                    "sections": {
                         "items": {
-                            "$ref": "#/components/schemas/ContainerSchemaWrite"
+                            "$ref": "#/components/schemas/SectionSchemaWrite"
                         },
                         "type": "array",
-                        "title": "Containers",
-                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'."
+                        "title": "Sections",
+                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'."
                     },
                     "uniqueness_constraints": {
                         "anyOf": [
@@ -5950,13 +5798,13 @@
                         "title": "Order By",
                         "description": "List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc."
                     },
-                    "containers": {
+                    "sections": {
                         "items": {
-                            "$ref": "#/components/schemas/ContainerSchemaWrite"
+                            "$ref": "#/components/schemas/SectionSchemaWrite"
                         },
                         "type": "array",
-                        "title": "Containers",
-                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'."
+                        "title": "Sections",
+                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'."
                     },
                     "uniqueness_constraints": {
                         "anyOf": [
@@ -6877,17 +6725,11 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
-                    "container": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Container",
-                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    "section": {
+                        "type": "string",
+                        "title": "Section",
+                        "description": "Section that shows this attribute: a name from the node's 'sections', or 'details', the default.",
+                        "default": "details"
                     },
                     "migrate": {
                         "anyOf": [
@@ -7156,17 +6998,11 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
-                    "container": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Container",
-                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    "section": {
+                        "type": "string",
+                        "title": "Section",
+                        "description": "Section that shows this attribute: a name from the node's 'sections', or 'details', the default.",
+                        "default": "details"
                     },
                     "migrate": {
                         "anyOf": [
@@ -7435,17 +7271,11 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
-                    "container": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Container",
-                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    "section": {
+                        "type": "string",
+                        "title": "Section",
+                        "description": "Section that shows this attribute: a name from the node's 'sections', or 'details', the default.",
+                        "default": "details"
                     },
                     "migrate": {
                         "anyOf": [
@@ -7964,13 +7794,13 @@
                         "title": "Order By",
                         "description": "List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc."
                     },
-                    "containers": {
+                    "sections": {
                         "items": {
-                            "$ref": "#/components/schemas/ContainerSchemaRead"
+                            "$ref": "#/components/schemas/SectionSchemaRead"
                         },
                         "type": "array",
-                        "title": "Containers",
-                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'."
+                        "title": "Sections",
+                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'."
                     },
                     "uniqueness_constraints": {
                         "anyOf": [
@@ -8331,13 +8161,13 @@
                         "title": "Order By",
                         "description": "List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc."
                     },
-                    "containers": {
+                    "sections": {
                         "items": {
-                            "$ref": "#/components/schemas/ContainerSchemaWrite"
+                            "$ref": "#/components/schemas/SectionSchemaWrite"
                         },
                         "type": "array",
-                        "title": "Containers",
-                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'."
+                        "title": "Sections",
+                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'."
                     },
                     "uniqueness_constraints": {
                         "anyOf": [
@@ -8668,13 +8498,13 @@
                         "title": "Order By",
                         "description": "List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc."
                     },
-                    "containers": {
+                    "sections": {
                         "items": {
-                            "$ref": "#/components/schemas/ContainerSchemaWrite"
+                            "$ref": "#/components/schemas/SectionSchemaWrite"
                         },
                         "type": "array",
-                        "title": "Containers",
-                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'."
+                        "title": "Sections",
+                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'."
                     },
                     "uniqueness_constraints": {
                         "anyOf": [
@@ -9163,17 +8993,11 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
-                    "container": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Container",
-                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    "section": {
+                        "type": "string",
+                        "title": "Section",
+                        "description": "Section that shows this attribute: a name from the node's 'sections', or 'details', the default.",
+                        "default": "details"
                     },
                     "migrate": {
                         "anyOf": [
@@ -9442,17 +9266,11 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
-                    "container": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Container",
-                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    "section": {
+                        "type": "string",
+                        "title": "Section",
+                        "description": "Section that shows this attribute: a name from the node's 'sections', or 'details', the default.",
+                        "default": "details"
                     },
                     "migrate": {
                         "anyOf": [
@@ -9721,17 +9539,11 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
-                    "container": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Container",
-                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    "section": {
+                        "type": "string",
+                        "title": "Section",
+                        "description": "Section that shows this attribute: a name from the node's 'sections', or 'details', the default.",
+                        "default": "details"
                     },
                     "migrate": {
                         "anyOf": [
@@ -10006,17 +9818,11 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
-                    "container": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Container",
-                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    "section": {
+                        "type": "string",
+                        "title": "Section",
+                        "description": "Section that shows this attribute: a name from the node's 'sections', or 'details', the default.",
+                        "default": "details"
                     },
                     "migrate": {
                         "anyOf": [
@@ -10285,17 +10091,11 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
-                    "container": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Container",
-                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    "section": {
+                        "type": "string",
+                        "title": "Section",
+                        "description": "Section that shows this attribute: a name from the node's 'sections', or 'details', the default.",
+                        "default": "details"
                     },
                     "migrate": {
                         "anyOf": [
@@ -10564,17 +10364,11 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
-                    "container": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Container",
-                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    "section": {
+                        "type": "string",
+                        "title": "Section",
+                        "description": "Section that shows this attribute: a name from the node's 'sections', or 'details', the default.",
+                        "default": "details"
                     },
                     "migrate": {
                         "anyOf": [
@@ -11033,13 +10827,13 @@
                         "title": "Order By",
                         "description": "List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc."
                     },
-                    "containers": {
+                    "sections": {
                         "items": {
-                            "$ref": "#/components/schemas/ContainerSchemaRead"
+                            "$ref": "#/components/schemas/SectionSchemaRead"
                         },
                         "type": "array",
-                        "title": "Containers",
-                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'."
+                        "title": "Sections",
+                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'."
                     },
                     "uniqueness_constraints": {
                         "anyOf": [
@@ -11434,17 +11228,11 @@
                         "description": "Controls where the relationship is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
-                    "container": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Container",
-                        "description": "Section that shows this relationship: a name from the node's 'containers'. Unset, it shows in the main section."
+                    "section": {
+                        "type": "string",
+                        "title": "Section",
+                        "description": "Section that shows this relationship: a name from the node's 'sections', or 'details', the default.",
+                        "default": "details"
                     },
                     "migrate": {
                         "anyOf": [
@@ -11665,17 +11453,11 @@
                         "description": "Controls where the relationship is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
-                    "container": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Container",
-                        "description": "Section that shows this relationship: a name from the node's 'containers'. Unset, it shows in the main section."
+                    "section": {
+                        "type": "string",
+                        "title": "Section",
+                        "description": "Section that shows this relationship: a name from the node's 'sections', or 'details', the default.",
+                        "default": "details"
                     },
                     "migrate": {
                         "anyOf": [
@@ -12242,6 +12024,146 @@
                 ],
                 "title": "SchemasLoadAPI"
             },
+            "SectionSchemaRead": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "minLength": 3,
+                        "pattern": "^[a-z0-9\\_]+$",
+                        "title": "Name",
+                        "description": "Name of the section, must be unique within the node. 'details' and names that start with 'builtin_' are reserved."
+                    },
+                    "label": {
+                        "type": "string",
+                        "title": "Label",
+                        "description": "Title of the section."
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description",
+                        "description": "Description shown under the title of the section."
+                    },
+                    "order_weight": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Order Weight",
+                        "description": "Position of the section among the sections of the node, lowest first. A weight below 1 places the section before Details."
+                    },
+                    "collapsible": {
+                        "type": "boolean",
+                        "title": "Collapsible",
+                        "description": "Whether the section can be collapsed on the detail page.",
+                        "default": true
+                    },
+                    "collapsed": {
+                        "type": "boolean",
+                        "title": "Collapsed",
+                        "description": "Whether the section starts collapsed on the detail page. Requires collapsible.",
+                        "default": false
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/SchemaState",
+                        "description": "Expected state of the section after loading the schema",
+                        "default": "present"
+                    },
+                    "inherited": {
+                        "type": "boolean",
+                        "title": "Inherited",
+                        "description": "Internal value to indicate if the section was inherited from a Generic node.",
+                        "default": false
+                    },
+                    "builtin": {
+                        "type": "boolean",
+                        "title": "Builtin",
+                        "description": "Internal value to indicate if Infrahub provides the section, such as Details.",
+                        "default": false
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name",
+                    "label"
+                ],
+                "title": "SectionSchemaRead"
+            },
+            "SectionSchemaWrite": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "minLength": 3,
+                        "pattern": "^[a-z0-9\\_]+$",
+                        "title": "Name",
+                        "description": "Name of the section, must be unique within the node. 'details' and names that start with 'builtin_' are reserved."
+                    },
+                    "label": {
+                        "type": "string",
+                        "title": "Label",
+                        "description": "Title of the section."
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description",
+                        "description": "Description shown under the title of the section."
+                    },
+                    "order_weight": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Order Weight",
+                        "description": "Position of the section among the sections of the node, lowest first. A weight below 1 places the section before Details."
+                    },
+                    "collapsible": {
+                        "type": "boolean",
+                        "title": "Collapsible",
+                        "description": "Whether the section can be collapsed on the detail page.",
+                        "default": true
+                    },
+                    "collapsed": {
+                        "type": "boolean",
+                        "title": "Collapsed",
+                        "description": "Whether the section starts collapsed on the detail page. Requires collapsible.",
+                        "default": false
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/SchemaState",
+                        "description": "Expected state of the section after loading the schema",
+                        "default": "present"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name",
+                    "label"
+                ],
+                "title": "SectionSchemaWrite"
+            },
             "StoredObjectEntry": {
                 "properties": {
                     "identifier": {
@@ -12535,13 +12457,13 @@
                         "title": "Order By",
                         "description": "List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc."
                     },
-                    "containers": {
+                    "sections": {
                         "items": {
-                            "$ref": "#/components/schemas/ContainerSchemaRead"
+                            "$ref": "#/components/schemas/SectionSchemaRead"
                         },
                         "type": "array",
-                        "title": "Containers",
-                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'."
+                        "title": "Sections",
+                        "description": "Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'."
                     },
                     "uniqueness_constraints": {
                         "anyOf": [
@@ -12998,17 +12920,11 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
-                    "container": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Container",
-                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    "section": {
+                        "type": "string",
+                        "title": "Section",
+                        "description": "Section that shows this attribute: a name from the node's 'sections', or 'details', the default.",
+                        "default": "details"
                     },
                     "migrate": {
                         "anyOf": [
@@ -13280,17 +13196,11 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
-                    "container": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Container",
-                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    "section": {
+                        "type": "string",
+                        "title": "Section",
+                        "description": "Section that shows this attribute: a name from the node's 'sections', or 'details', the default.",
+                        "default": "details"
                     },
                     "migrate": {
                         "anyOf": [
@@ -13562,17 +13472,11 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
-                    "container": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Container",
-                        "description": "Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section."
+                    "section": {
+                        "type": "string",
+                        "title": "Section",
+                        "description": "Section that shows this attribute: a name from the node's 'sections', or 'details', the default.",
+                        "default": "details"
                     },
                     "migrate": {
                         "anyOf": [

@@ -1002,92 +1002,6 @@ export interface components {
             /** @description Instance identity set by the deployment configuration, used for a field with no saved value */
             instance_defaults: components["schemas"]["InstanceIdentityAPI"];
         };
-        /** ContainerSchemaRead */
-        ContainerSchemaRead: {
-            /**
-             * Name
-             * @description Name of the section, must be unique within the node. 'details' and names that start with 'builtin_' are reserved.
-             */
-            name: string;
-            /**
-             * Label
-             * @description Title of the section.
-             */
-            label: string;
-            /**
-             * Description
-             * @description Description shown under the title of the section.
-             */
-            description?: string | null;
-            /**
-             * Order Weight
-             * @description Position of the section among the sections of the node, lowest first. A negative weight places the section above Details.
-             */
-            order_weight?: number | null;
-            /**
-             * Collapsible
-             * @description Whether the section can be collapsed on the detail page.
-             * @default true
-             */
-            collapsible: boolean;
-            /**
-             * Collapsed
-             * @description Whether the section starts collapsed on the detail page. Requires collapsible.
-             * @default false
-             */
-            collapsed: boolean;
-            /**
-             * @description Expected state of the container after loading the schema
-             * @default present
-             */
-            state: components["schemas"]["SchemaState"];
-            /**
-             * Inherited
-             * @description Internal value to indicate if the container was inherited from a Generic node.
-             * @default false
-             */
-            inherited: boolean;
-        };
-        /** ContainerSchemaWrite */
-        ContainerSchemaWrite: {
-            /**
-             * Name
-             * @description Name of the section, must be unique within the node. 'details' and names that start with 'builtin_' are reserved.
-             */
-            name: string;
-            /**
-             * Label
-             * @description Title of the section.
-             */
-            label: string;
-            /**
-             * Description
-             * @description Description shown under the title of the section.
-             */
-            description?: string | null;
-            /**
-             * Order Weight
-             * @description Position of the section among the sections of the node, lowest first. A negative weight places the section above Details.
-             */
-            order_weight?: number | null;
-            /**
-             * Collapsible
-             * @description Whether the section can be collapsed on the detail page.
-             * @default true
-             */
-            collapsible: boolean;
-            /**
-             * Collapsed
-             * @description Whether the section starts collapsed on the detail page. Requires collapsible.
-             * @default false
-             */
-            collapsed: boolean;
-            /**
-             * @description Expected state of the container after loading the schema
-             * @default present
-             */
-            state: components["schemas"]["SchemaState"];
-        };
         /**
          * DiffAction
          * @enum {string}
@@ -1336,10 +1250,11 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
-             * Container
-             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
              */
-            container?: string | null;
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -1462,10 +1377,11 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
-             * Container
-             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
              */
-            container?: string | null;
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -1588,10 +1504,11 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
-             * Container
-             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
              */
-            container?: string | null;
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -1673,10 +1590,10 @@ export interface components {
              */
             order_by?: string[] | null;
             /**
-             * Containers
-             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'.
+             * Sections
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'.
              */
-            containers?: components["schemas"]["ContainerSchemaRead"][];
+            sections?: components["schemas"]["SectionSchemaRead"][];
             /**
              * Uniqueness Constraints
              * @description List of multi-element uniqueness constraints that can combine relationships and attributes
@@ -1810,10 +1727,10 @@ export interface components {
              */
             order_by?: string[] | null;
             /**
-             * Containers
-             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'.
+             * Sections
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'.
              */
-            containers?: components["schemas"]["ContainerSchemaWrite"][];
+            sections?: components["schemas"]["SectionSchemaWrite"][];
             /**
              * Uniqueness Constraints
              * @description List of multi-element uniqueness constraints that can combine relationships and attributes
@@ -1935,10 +1852,10 @@ export interface components {
              */
             order_by?: string[] | null;
             /**
-             * Containers
-             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'.
+             * Sections
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'.
              */
-            containers?: components["schemas"]["ContainerSchemaWrite"][];
+            sections?: components["schemas"]["SectionSchemaWrite"][];
             /**
              * Uniqueness Constraints
              * @description List of multi-element uniqueness constraints that can combine relationships and attributes
@@ -2337,10 +2254,11 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
-             * Container
-             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
              */
-            container?: string | null;
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -2463,10 +2381,11 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
-             * Container
-             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
              */
-            container?: string | null;
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -2589,10 +2508,11 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
-             * Container
-             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
              */
-            container?: string | null;
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -2863,10 +2783,10 @@ export interface components {
              */
             order_by?: string[] | null;
             /**
-             * Containers
-             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'.
+             * Sections
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'.
              */
-            containers?: components["schemas"]["ContainerSchemaRead"][];
+            sections?: components["schemas"]["SectionSchemaRead"][];
             /**
              * Uniqueness Constraints
              * @description List of multi-element uniqueness constraints that can combine relationships and attributes
@@ -3010,10 +2930,10 @@ export interface components {
              */
             order_by?: string[] | null;
             /**
-             * Containers
-             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'.
+             * Sections
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'.
              */
-            containers?: components["schemas"]["ContainerSchemaWrite"][];
+            sections?: components["schemas"]["SectionSchemaWrite"][];
             /**
              * Uniqueness Constraints
              * @description List of multi-element uniqueness constraints that can combine relationships and attributes
@@ -3145,10 +3065,10 @@ export interface components {
              */
             order_by?: string[] | null;
             /**
-             * Containers
-             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'.
+             * Sections
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'.
              */
-            containers?: components["schemas"]["ContainerSchemaWrite"][];
+            sections?: components["schemas"]["SectionSchemaWrite"][];
             /**
              * Uniqueness Constraints
              * @description List of multi-element uniqueness constraints that can combine relationships and attributes
@@ -3363,10 +3283,11 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
-             * Container
-             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
              */
-            container?: string | null;
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -3489,10 +3410,11 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
-             * Container
-             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
              */
-            container?: string | null;
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -3615,10 +3537,11 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
-             * Container
-             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
              */
-            container?: string | null;
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -3747,10 +3670,11 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
-             * Container
-             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
              */
-            container?: string | null;
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -3873,10 +3797,11 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
-             * Container
-             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
              */
-            container?: string | null;
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -3999,10 +3924,11 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
-             * Container
-             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
              */
-            container?: string | null;
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -4199,10 +4125,10 @@ export interface components {
              */
             order_by?: string[] | null;
             /**
-             * Containers
-             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'.
+             * Sections
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'.
              */
-            containers?: components["schemas"]["ContainerSchemaRead"][];
+            sections?: components["schemas"]["SectionSchemaRead"][];
             /**
              * Uniqueness Constraints
              * @description List of multi-element uniqueness constraints that can combine relationships and attributes
@@ -4390,10 +4316,11 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
-             * Container
-             * @description Section that shows this relationship: a name from the node's 'containers'. Unset, it shows in the main section.
+             * Section
+             * @description Section that shows this relationship: a name from the node's 'sections', or 'details', the default.
+             * @default details
              */
-            container?: string | null;
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored relationship to the relationship that lists them.
@@ -4511,10 +4438,11 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
-             * Container
-             * @description Section that shows this relationship: a name from the node's 'containers'. Unset, it shows in the main section.
+             * Section
+             * @description Section that shows this relationship: a name from the node's 'sections', or 'details', the default.
+             * @default details
              */
-            container?: string | null;
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored relationship to the relationship that lists them.
@@ -4753,6 +4681,98 @@ export interface components {
             /** Schemas */
             schemas: components["schemas"]["SchemaLoadAPI"][];
         };
+        /** SectionSchemaRead */
+        SectionSchemaRead: {
+            /**
+             * Name
+             * @description Name of the section, must be unique within the node. 'details' and names that start with 'builtin_' are reserved.
+             */
+            name: string;
+            /**
+             * Label
+             * @description Title of the section.
+             */
+            label: string;
+            /**
+             * Description
+             * @description Description shown under the title of the section.
+             */
+            description?: string | null;
+            /**
+             * Order Weight
+             * @description Position of the section among the sections of the node, lowest first. A weight below 1 places the section before Details.
+             */
+            order_weight?: number | null;
+            /**
+             * Collapsible
+             * @description Whether the section can be collapsed on the detail page.
+             * @default true
+             */
+            collapsible: boolean;
+            /**
+             * Collapsed
+             * @description Whether the section starts collapsed on the detail page. Requires collapsible.
+             * @default false
+             */
+            collapsed: boolean;
+            /**
+             * @description Expected state of the section after loading the schema
+             * @default present
+             */
+            state: components["schemas"]["SchemaState"];
+            /**
+             * Inherited
+             * @description Internal value to indicate if the section was inherited from a Generic node.
+             * @default false
+             */
+            inherited: boolean;
+            /**
+             * Builtin
+             * @description Internal value to indicate if Infrahub provides the section, such as Details.
+             * @default false
+             */
+            builtin: boolean;
+        };
+        /** SectionSchemaWrite */
+        SectionSchemaWrite: {
+            /**
+             * Name
+             * @description Name of the section, must be unique within the node. 'details' and names that start with 'builtin_' are reserved.
+             */
+            name: string;
+            /**
+             * Label
+             * @description Title of the section.
+             */
+            label: string;
+            /**
+             * Description
+             * @description Description shown under the title of the section.
+             */
+            description?: string | null;
+            /**
+             * Order Weight
+             * @description Position of the section among the sections of the node, lowest first. A weight below 1 places the section before Details.
+             */
+            order_weight?: number | null;
+            /**
+             * Collapsible
+             * @description Whether the section can be collapsed on the detail page.
+             * @default true
+             */
+            collapsible: boolean;
+            /**
+             * Collapsed
+             * @description Whether the section starts collapsed on the detail page. Requires collapsible.
+             * @default false
+             */
+            collapsed: boolean;
+            /**
+             * @description Expected state of the section after loading the schema
+             * @default present
+             */
+            state: components["schemas"]["SchemaState"];
+        };
         /** StoredObjectEntry */
         StoredObjectEntry: {
             /** Identifier */
@@ -4874,10 +4894,10 @@ export interface components {
              */
             order_by?: string[] | null;
             /**
-             * Containers
-             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'.
+             * Sections
+             * @description Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'.
              */
-            containers?: components["schemas"]["ContainerSchemaRead"][];
+            sections?: components["schemas"]["SectionSchemaRead"][];
             /**
              * Uniqueness Constraints
              * @description List of multi-element uniqueness constraints that can combine relationships and attributes
@@ -5072,10 +5092,11 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
-             * Container
-             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
              */
-            container?: string | null;
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -5198,10 +5219,11 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
-             * Container
-             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
              */
-            container?: string | null;
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.
@@ -5324,10 +5346,11 @@ export interface components {
              */
             display: components["schemas"]["SchemaAttributeDisplay"];
             /**
-             * Container
-             * @description Section that shows this attribute: a name from the node's 'containers'. Unset, it shows in the main section.
+             * Section
+             * @description Section that shows this attribute: a name from the node's 'sections', or 'details', the default.
+             * @default details
              */
-            container?: string | null;
+            section: string;
             /**
              * Migrate
              * @description Previous names; a schema load renames the matching stored attribute to the attribute that lists them.

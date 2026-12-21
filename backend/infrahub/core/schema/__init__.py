@@ -16,7 +16,6 @@ from infrahub.exceptions import SchemaNotFoundError
 from .attribute_parameters import NumberPoolParameters
 from .attribute_schema import AttributeSchema
 from .basenode_schema import AttributePathParsingError, BaseNodeSchema, SchemaAttributePath, SchemaAttributePathValue
-from .container import ContainerSchema
 from .definitions.core import core_models
 from .definitions.internal import internal
 from .dropdown import DropdownChoice
@@ -24,6 +23,7 @@ from .generic_schema import GenericSchema
 from .node_schema import NodeSchema
 from .profile_schema import ProfileSchema
 from .relationship_schema import RelationshipSchema
+from .section import SectionSchema
 from .template_schema import TemplateSchema
 
 NonGenericSchemaTypes = NodeSchema | ProfileSchema | TemplateSchema
@@ -231,7 +231,6 @@ __all__ = [
     "AttributePathParsingError",
     "AttributeSchema",
     "BaseNodeSchema",
-    "ContainerSchema",
     "DropdownChoice",
     "GenericSchema",
     "MainSchemaTypes",
@@ -241,6 +240,7 @@ __all__ = [
     "SchemaAttributePath",
     "SchemaAttributePathValue",
     "SchemaRoot",
+    "SectionSchema",
     "TemplateSchema",
     "core_models",
     "internal_schema",

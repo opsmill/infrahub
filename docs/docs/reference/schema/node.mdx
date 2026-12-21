@@ -16,7 +16,6 @@ Below is the list of all available options to define a Node in the schema
 | ---- | ---- | ----------- | --------- |
 | [**branch**](#branch) | Attribute | Type of branch support for the model. | False |
 | [**children**](#children) | Attribute | Expected Kind for the children nodes in a Hierarchy, default to the main generic defined if not defined. | False |
-| [**containers**](#containers) | Attribute | Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'. | False |
 | [**default_filter**](#default_filter) | Attribute | Default filter used to search for a node in addition to its ID. (deprecated: please use human_friendly_id instead) | False |
 | [**description**](#description) | Attribute | Short description of the model, will be visible in the frontend. | False |
 | [**display_label**](#display_label) | Attribute | Attribute or Jinja2 template to use to generate the display label | False |
@@ -36,6 +35,7 @@ Below is the list of all available options to define a Node in the schema
 | [**namespace**](#namespace) | Attribute | Node Namespace, Namespaces are used to organize models into logical groups and to prevent name collisions. | True |
 | [**order_by**](#order_by) | Attribute | List of entries to order results by. Supports attributes, relationship attributes, and node_metadata with __asc/__desc. | False |
 | [**parent**](#parent) | Attribute | Expected Kind for the parent node in a Hierarchy, default to the main generic defined if not defined. | False |
+| [**sections**](#sections) | Attribute | Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'. | False |
 | [**state**](#state) | Attribute | Expected state of the node/generic after loading the schema | False |
 | [**uniqueness_constraints**](#uniqueness_constraints) | Attribute | List of multi-element uniqueness constraints that can combine relationships and attributes | False |
 | [**attributes**](#attributes) | Relationship | List of supported Attributes for the Node. | False |
@@ -62,17 +62,6 @@ Below is the list of all available options to define a Node in the schema
 | **Name** | children |
 | **Kind** | `Text` |
 | **Description** | Expected Kind for the children nodes in a Hierarchy, default to the main generic defined if not defined. |
-| **Optional**  | True |
-| **Default Value** |  |
-| **Constraints** |  |
-
-### containers
-
-| Key | Value |
-| ---- | --------------- |
-| **Name** | containers |
-| **Kind** | `List` |
-| **Description** | Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'container'. |
 | **Optional**  | True |
 | **Default Value** |  |
 | **Constraints** |  |
@@ -282,6 +271,17 @@ Below is the list of all available options to define a Node in the schema
 | **Name** | parent |
 | **Kind** | `Text` |
 | **Description** | Expected Kind for the parent node in a Hierarchy, default to the main generic defined if not defined. |
+| **Optional**  | True |
+| **Default Value** |  |
+| **Constraints** |  |
+
+### sections
+
+| Key | Value |
+| ---- | --------------- |
+| **Name** | sections |
+| **Kind** | `List` |
+| **Description** | Named sections that group the attributes and relationships of this node in the UI; a field joins one through 'section'. |
 | **Optional**  | True |
 | **Default Value** |  |
 | **Constraints** |  |

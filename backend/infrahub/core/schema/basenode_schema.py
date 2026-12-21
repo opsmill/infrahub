@@ -37,8 +37,8 @@ if TYPE_CHECKING:
     from pydantic.config import JsonDict
 
     from infrahub.core.schema import GenericSchema, NodeSchema
-    from infrahub.core.schema.container import ContainerSchema
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema.section import SectionSchema
 
 
 NODE_METADATA_ATTRIBUTES = ["_source", "_owner"]
@@ -199,7 +199,8 @@ def _json_schema_extra(schema: JsonDict) -> None:
 
 
 class BaseNodeSchema(GeneratedBaseNodeSchema):
-    _exclude_from_hash: list[str] = ["attributes", "relationships"]
+    # The hash and the diff read the sections in their declared order, which the base hash would sort.
+    _exclude_from_hash: list[str] = ["attributes", "relationships", "sections"]
     _sort_by: list[str] = ["namespace", "name"]
 
     model_config = ConfigDict(extra="forbid", json_schema_extra=_json_schema_extra)
@@ -285,11 +286,11 @@ class BaseNodeSchema(GeneratedBaseNodeSchema):
         """
         return hash(self.get_hash())
 
-    @field_validator("containers", mode="before")
+    @field_validator("sections", mode="before")
     @classmethod
-    def set_missing_containers_to_empty(cls, raw_containers: Any) -> Any:
-        """Accept a node stored before containers existed, which has no value for them."""
-        return [] if raw_containers is None else raw_containers
+    def set_missing_sections_to_empty(cls, raw_sections: Any) -> Any:
+        """Accept a node stored before sections existed, which has no value for them."""
+        return [] if raw_sections is None else raw_sections
 
     @field_validator("attributes", mode="before")
     @classmethod
@@ -345,8 +346,8 @@ class BaseNodeSchema(GeneratedBaseNodeSchema):
         for rel_name in sorted(self.relationship_names):
             md5hash.update(self.get_relationship(name=rel_name).get_hash(display_values=display_values).encode())
 
-        # The base hash sorts list items, but the order of containers is part of the schema.
-        md5hash.update(",".join(self.container_names).encode())
+        for section in self.sections:
+            md5hash.update(section.get_hash().encode())
 
         return md5hash.hexdigest()
 
@@ -369,8 +370,9 @@ class BaseNodeSchema(GeneratedBaseNodeSchema):
             obj_type=RelationshipSchema,
         )
 
-        if "containers" not in node_diff.changed and self.container_names != other.container_names:
-            node_diff.changed["containers"] = None
+        # Infrahub provides the built-in sections, so a schema load never changes them.
+        if self._declared_section_hashes() != other._declared_section_hashes():
+            node_diff.changed["sections"] = None
         if attrs_diff.has_diff:
             node_diff.changed["attributes"] = attrs_diff
         if rels_diff.has_diff:
@@ -915,28 +917,34 @@ class BaseNodeSchema(GeneratedBaseNodeSchema):
         return None if after == self.default_filter else DefaultFilterChange(before=self.default_filter, after=after)
 
     @property
-    def container_names(self) -> list[str]:
-        return [container.name for container in self.containers]
+    def section_names(self) -> list[str]:
+        return [section.name for section in self.sections]
 
     @property
-    def local_containers(self) -> list[ContainerSchema]:
-        return [container for container in self.containers if not container.inherited]
+    def local_sections(self) -> list[SectionSchema]:
+        """Return the sections that the node declares itself, which are the ones stored and exported."""
+        return [section for section in self.sections if not section.inherited and not section.builtin]
+
+    def _declared_section_hashes(self) -> list[str]:
+        return [section.get_hash() for section in self.sections if not section.builtin]
 
     def _get_updated_list_value(self, field_name: str, attr_local: list[Any], attr_other: list[Any]) -> list[Any]:
-        if field_name == "containers":
-            return self._merge_containers(local=attr_local, incoming=attr_other)
+        if field_name == "sections":
+            return self._merge_sections(local=attr_local, incoming=attr_other)
         return super()._get_updated_list_value(field_name=field_name, attr_local=attr_local, attr_other=attr_other)
 
     @staticmethod
-    def _merge_containers(local: list[ContainerSchema], incoming: list[ContainerSchema]) -> list[ContainerSchema]:
-        """Merge the containers of a reload: the incoming order first, then the kept containers in their previous order."""
-        kept = {container.name: container for container in local}
-        merged: list[ContainerSchema] = []
-        for container in incoming:
-            existing = kept.pop(container.name, None)
-            if container.state == HashableModelState.ABSENT:
+    def _merge_sections(local: list[SectionSchema], incoming: list[SectionSchema]) -> list[SectionSchema]:
+        """Merge the sections of a reload: the incoming order first, then the kept sections in their previous order."""
+        kept = {section.name: section for section in local}
+        merged: list[SectionSchema] = []
+        for section in incoming:
+            existing = kept.pop(section.name, None)
+            if section.state == HashableModelState.ABSENT:
                 continue
-            merged.append(existing.update(container) if existing and not existing.inherited else container)
+            merged.append(
+                existing.update(section) if existing and not (existing.inherited or existing.builtin) else section
+            )
         return [*merged, *kept.values()]
 
     def update(self, other: HashableModel) -> Self:

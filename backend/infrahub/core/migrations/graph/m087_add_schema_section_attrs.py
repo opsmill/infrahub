@@ -14,20 +14,20 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 SCHEMA_ATTRIBUTES_BY_KIND = (
-    ("SchemaNode", "containers"),
-    ("SchemaGeneric", "containers"),
-    ("SchemaAttribute", "container"),
-    ("SchemaRelationship", "container"),
+    ("SchemaNode", "sections"),
+    ("SchemaGeneric", "sections"),
+    ("SchemaAttribute", "section"),
+    ("SchemaRelationship", "section"),
 )
 
 
 class Migration087(InternalSchemaMigration):
-    """Add `containers` to the stored schema nodes and generics, and `container` to their attributes and relationships."""
+    """Add `sections` to the stored schema nodes and generics, and `section` to their attributes and relationships."""
 
-    name: str = "087_add_schema_container_attrs"
+    name: str = "087_add_schema_section_attrs"
     description: str = (
-        "Add the containers attribute to the stored schema nodes and generics, "
-        "and the container attribute to the stored schema attributes and relationships"
+        "Add the sections attribute to the stored schema nodes and generics, "
+        "and the section attribute to the stored schema attributes and relationships"
     )
     minimum_version: int = 86
 

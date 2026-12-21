@@ -36,28 +36,38 @@ from tests.helpers.schema.lag_interface import LAG_SCHEMA
 from tests.helpers.schema_change import read_staged_id, refusal_blocks_with_sorted_messages, stage_seeded_change
 from tests.helpers.schema_lock import ActingLockRegistry, SchemaLockAction
 
-CONTAINER_DEFAULTS = {
+SECTION_DEFAULTS = {
     "description": None,
     "collapsible": True,
     "collapsed": False,
     "state": "present",
     "inherited": False,
+    "builtin": False,
 }
-LAG_GENERIC_CONTAINERS: list[dict[str, Any]] = [
-    {**CONTAINER_DEFAULTS, "name": "lacp", "label": "LACP", "order_weight": 100},
+DETAILS_SECTION = {
+    **SECTION_DEFAULTS,
+    "name": "details",
+    "label": "Details",
+    "order_weight": 1,
+    "collapsible": False,
+    "builtin": True,
+}
+LAG_DECLARED_SECTIONS: list[dict[str, Any]] = [
+    {**SECTION_DEFAULTS, "name": "lacp", "label": "LACP", "order_weight": 100},
     {
-        **CONTAINER_DEFAULTS,
+        **SECTION_DEFAULTS,
         "name": "layer2",
         "label": "Layer 2",
         "description": "Switching settings of the bundle",
         "order_weight": 200,
     },
-    {**CONTAINER_DEFAULTS, "name": "layer3", "label": "Layer 3", "order_weight": 300, "collapsed": True},
+    {**SECTION_DEFAULTS, "name": "layer3", "label": "Layer 3", "order_weight": 300, "collapsed": True},
 ]
-LAG_L2_CONTAINERS = [{**container, "inherited": True} for container in LAG_GENERIC_CONTAINERS]
-LAG_ATTRIBUTE_CONTAINERS = {
-    "name": None,
-    "description": None,
+LAG_GENERIC_SECTIONS = [DETAILS_SECTION, *LAG_DECLARED_SECTIONS]
+LAG_L2_SECTIONS = [DETAILS_SECTION, *({**section, "inherited": True} for section in LAG_DECLARED_SECTIONS)]
+LAG_ATTRIBUTE_SECTIONS = {
+    "name": "details",
+    "description": "details",
     "lacp_rate": "lacp",
     "lacp_mode": "lacp",
     "l2_mode": "layer2",
@@ -66,9 +76,9 @@ LAG_ATTRIBUTE_CONTAINERS = {
 }
 
 
-def _register_lag_schema(default_branch: Branch, extra_generic_containers: list[dict[str, Any]] | None = None) -> None:
+def _register_lag_schema(default_branch: Branch, extra_generic_sections: list[dict[str, Any]] | None = None) -> None:
     schema = copy.deepcopy(LAG_SCHEMA)
-    schema["generics"][0]["containers"].extend(extra_generic_containers or [])
+    schema["generics"][0]["sections"].extend(extra_generic_sections or [])
     registry.schema.register_schema(schema=SchemaRoot(**schema), branch=default_branch.name)
 
 
@@ -146,7 +156,7 @@ async def test_schema_read_endpoint_visibility(
             assert not unexpected, f"attribute leaked non-read fields: {unexpected}"
             assert "inherited" in attribute  # read-level field is visible on read-back
             assert "node" not in attribute  # internal parent back-reference is never returned
-            assert "container" in attribute
+            assert "section" in attribute
             saw_inherited = saw_inherited or bool(attribute["inherited"])
         for relationship in node["relationships"]:
             unexpected = set(relationship) - relationship_fields
@@ -154,10 +164,10 @@ async def test_schema_read_endpoint_visibility(
             assert "inherited" in relationship
             assert "hierarchical" in relationship  # derived read-level field
             assert "node" not in relationship
-            assert "container" in relationship
-        assert isinstance(node["containers"], list)
-        for container in node["containers"]:
-            assert set(container) == {
+            assert "section" in relationship
+        assert isinstance(node["sections"], list)
+        for section in node["sections"]:
+            assert set(section) == {
                 "name",
                 "label",
                 "description",
@@ -166,6 +176,7 @@ async def test_schema_read_endpoint_visibility(
                 "collapsed",
                 "state",
                 "inherited",
+                "builtin",
             }
         return saw_inherited
 
@@ -759,14 +770,14 @@ async def test_schema_check_refusal_names_the_change_that_caused_each_failed_val
 
 
 @pytest.mark.parametrize(
-    ("kind", "branch_name", "expected_containers"),
+    ("kind", "branch_name", "expected_sections"),
     [
-        pytest.param("InfraLagInterfaceL2", None, LAG_L2_CONTAINERS, id="node_on_the_default_branch"),
-        pytest.param("InfraLagInterface", None, LAG_GENERIC_CONTAINERS, id="generic_declaring_the_containers"),
-        pytest.param("InfraLagInterfaceL2", "branch1", LAG_L2_CONTAINERS, id="node_on_another_branch"),
+        pytest.param("InfraLagInterfaceL2", None, LAG_L2_SECTIONS, id="node_on_the_default_branch"),
+        pytest.param("InfraLagInterface", None, LAG_GENERIC_SECTIONS, id="generic_declaring_the_sections"),
+        pytest.param("InfraLagInterfaceL2", "branch1", LAG_L2_SECTIONS, id="node_on_another_branch"),
     ],
 )
-async def test_schema_kind_endpoint_returns_containers_and_field_containers(
+async def test_schema_kind_endpoint_returns_sections_and_field_sections(
     db: InfrahubDatabase,
     client: TestClient,
     client_headers: dict[str, str],
@@ -774,7 +785,7 @@ async def test_schema_kind_endpoint_returns_containers_and_field_containers(
     register_core_models_schema: SchemaBranch,
     kind: str,
     branch_name: str | None,
-    expected_containers: list[dict[str, Any]],
+    expected_sections: list[dict[str, Any]],
 ) -> None:
     _register_lag_schema(default_branch=default_branch)
     if branch_name:
@@ -787,15 +798,13 @@ async def test_schema_kind_endpoint_returns_containers_and_field_containers(
 
     assert response.status_code == 200
     schema = response.json()
-    assert schema["containers"] == expected_containers
-    assert {attribute["name"]: attribute["container"] for attribute in schema["attributes"]} == LAG_ATTRIBUTE_CONTAINERS
-    relationship_containers = {
-        relationship["name"]: relationship["container"] for relationship in schema["relationships"]
-    }
-    assert relationship_containers == dict.fromkeys(relationship_containers) | {"sub_interfaces": "layer2"}
+    assert schema["sections"] == expected_sections
+    assert {attribute["name"]: attribute["section"] for attribute in schema["attributes"]} == LAG_ATTRIBUTE_SECTIONS
+    relationship_sections = {relationship["name"]: relationship["section"] for relationship in schema["relationships"]}
+    assert relationship_sections == dict.fromkeys(relationship_sections, "details") | {"sub_interfaces": "layer2"}
 
 
-async def test_schema_kind_endpoint_returns_empty_containers_for_a_node_without_sections(
+async def test_schema_kind_endpoint_returns_only_details_for_a_node_without_sections(
     db: InfrahubDatabase,
     client: TestClient,
     client_headers: dict[str, str],
@@ -807,12 +816,12 @@ async def test_schema_kind_endpoint_returns_empty_containers_for_a_node_without_
 
     assert response.status_code == 200
     schema = response.json()
-    assert schema["containers"] == []
-    assert {attribute["container"] for attribute in schema["attributes"]} == {None}
-    assert {relationship["container"] for relationship in schema["relationships"]} == {None}
+    assert schema["sections"] == [DETAILS_SECTION]
+    assert {attribute["section"] for attribute in schema["attributes"]} == {"details"}
+    assert {relationship["section"] for relationship in schema["relationships"]} == {"details"}
 
 
-async def test_schema_load_endpoint_undeclared_container(
+async def test_schema_load_endpoint_undeclared_section(
     db: InfrahubDatabase,
     client: TestClient,
     admin_headers: dict[str, str],
@@ -824,7 +833,7 @@ async def test_schema_load_endpoint_undeclared_container(
         response = client.post(
             "/api/schema/load",
             headers=admin_headers,
-            json={"schemas": [helper.schema_file("not_valid_container_01.json")]},
+            json={"schemas": [helper.schema_file("not_valid_section_01.json")]},
         )
 
     assert response.status_code == 422
@@ -832,14 +841,14 @@ async def test_schema_load_endpoint_undeclared_container(
         "data": None,
         "errors": [
             {
-                "message": "InfraLagInterfaceL2.attributes.mtu.container: container 'layer4' is not declared on InfraLagInterfaceL2",
+                "message": "InfraLagInterfaceL2.attributes.mtu.section: section 'layer4' is not declared on InfraLagInterfaceL2",
                 "extensions": {"code": 422},
             }
         ],
     }
 
 
-async def test_schema_load_endpoint_removes_a_container_marked_absent(
+async def test_schema_load_endpoint_removes_a_section_marked_absent(
     db: InfrahubDatabase,
     client: TestClient,
     admin_headers: dict[str, str],
@@ -850,12 +859,12 @@ async def test_schema_load_endpoint_removes_a_container_marked_absent(
     authentication_base: Node,
 ) -> None:
     monitoring = {"name": "monitoring", "label": "Monitoring", "order_weight": 400}
-    _register_lag_schema(default_branch=default_branch, extra_generic_containers=[monitoring])
+    _register_lag_schema(default_branch=default_branch, extra_generic_sections=[monitoring])
     schema = registry.schema.get_schema_branch(name=default_branch.name)
     await registry.schema.load_schema_to_db(schema=schema, branch=default_branch, db=db)
 
     payload = copy.deepcopy(LAG_SCHEMA)
-    payload["generics"][0]["containers"].append({**monitoring, "state": "absent"})
+    payload["generics"][0]["sections"].append({**monitoring, "state": "absent"})
 
     with client:
         load_response = client.post("/api/schema/load", headers=admin_headers, json={"schemas": [payload]})
@@ -863,7 +872,58 @@ async def test_schema_load_endpoint_removes_a_container_marked_absent(
 
     assert load_response.status_code == 200, load_response.text
     assert not [warning for warning in load_response.json()["warnings"] if "read-only field" in warning["message"]]
-    assert [container["name"] for container in read_response.json()["containers"]] == ["lacp", "layer2", "layer3"]
+    assert [section["name"] for section in read_response.json()["sections"]] == ["details", "lacp", "layer2", "layer3"]
+
+
+def _without_lacp_rate_section_and_optional(payload: dict[str, Any]) -> dict[str, Any]:
+    lacp_rate = next(
+        attribute for attribute in payload["generics"][0]["attributes"] if attribute["name"] == "lacp_rate"
+    )
+    del lacp_rate["section"], lacp_rate["optional"]
+    return payload
+
+
+def _l2_redeclaring_lacp_rate_without_section_and_optional(payload: dict[str, Any]) -> dict[str, Any]:
+    payload["nodes"][0]["attributes"] = [{"name": "lacp_rate", "kind": "Text"}]
+    return payload
+
+
+@pytest.mark.parametrize(
+    ("reload_payload", "kind"),
+    [
+        pytest.param(_without_lacp_rate_section_and_optional, "InfraLagInterface", id="generic_field_reloaded"),
+        pytest.param(
+            _l2_redeclaring_lacp_rate_without_section_and_optional,
+            "InfraLagInterfaceL2",
+            id="node_redeclaring_the_inherited_field",
+        ),
+    ],
+)
+async def test_schema_reload_without_the_section_line_moves_the_field_to_details_and_keeps_optional(
+    db: InfrahubDatabase,
+    client: TestClient,
+    admin_headers: dict[str, str],
+    rpc_bus: BusRPCMock,
+    default_branch: Branch,
+    prefect_test_fixture: None,
+    workflow_local: WorkflowLocalExecution,
+    authentication_base: Node,
+    reload_payload: Callable[[dict[str, Any]], dict[str, Any]],
+    kind: str,
+) -> None:
+    _register_lag_schema(default_branch=default_branch)
+    schema = registry.schema.get_schema_branch(name=default_branch.name)
+    await registry.schema.load_schema_to_db(schema=schema, branch=default_branch, db=db)
+
+    with client:
+        load_response = client.post(
+            "/api/schema/load", headers=admin_headers, json={"schemas": [reload_payload(copy.deepcopy(LAG_SCHEMA))]}
+        )
+        read_response = client.get(f"/api/schema/{kind}", headers=admin_headers)
+
+    assert load_response.status_code == 200, load_response.text
+    lacp_rate = next(attribute for attribute in read_response.json()["attributes"] if attribute["name"] == "lacp_rate")
+    assert (lacp_rate["section"], lacp_rate["optional"]) == ("details", True)
 
 
 @pytest.mark.parametrize("allow_anonymous_access", [False, True])

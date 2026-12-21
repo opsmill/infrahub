@@ -5,10 +5,10 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from infrahub_sdk.schema.generated.write import (
     AttributeSchemaWrite,
-    ContainerSchemaWrite,
     GenericSchemaWrite,
     NodeSchemaWrite,
     RelationshipSchemaWrite,
+    SectionSchemaWrite,
 )
 from pydantic import BaseModel, TypeAdapter
 from structlog.testing import capture_logs
@@ -84,19 +84,17 @@ def _values_missing_from_export(stored_element: NodeSchema | GenericSchema, expo
     is_node = isinstance(stored_element, NodeSchema)
     write_model = NodeSchemaWrite if is_node else GenericSchemaWrite
     stored = stored_element.model_dump()
-    missing = _missing_values(
-        exported, _valued_fields(write_model, stored, skipped=NOT_EXPORTED_FIELDS | {"containers"})
-    )
+    missing = _missing_values(exported, _valued_fields(write_model, stored, skipped=NOT_EXPORTED_FIELDS | {"sections"}))
 
-    exported_containers = {container["name"]: container for container in exported.get("containers", [])}
-    for container in stored["containers"]:
-        if is_node and container["inherited"]:
+    exported_sections = {section["name"]: section for section in exported.get("sections", [])}
+    for section in stored["sections"]:
+        if section["inherited"] or section["builtin"]:
             continue
-        expected = _valued_fields(ContainerSchemaWrite, container, skipped=NOT_EXPORTED_FIELDS)
+        expected = _valued_fields(SectionSchemaWrite, section, skipped=NOT_EXPORTED_FIELDS)
         missing.update(
             {
-                f"containers.{container['name']}.{name}": value
-                for name, value in _missing_values(exported_containers.get(container["name"], {}), expected).items()
+                f"sections.{section['name']}.{name}": value
+                for name, value in _missing_values(exported_sections.get(section["name"], {}), expected).items()
             }
         )
 

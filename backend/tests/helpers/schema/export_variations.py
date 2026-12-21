@@ -754,15 +754,15 @@ MIGRATE_ENTRIES_ON_AN_OVERRIDE = VariationSchema(
 )
 """A node attribute that overrides the generic's attribute of the same name, both with previous names in `migrate`."""
 
-CONTAINERS = VariationSchema(
-    name="containers",
+SECTIONS = VariationSchema(
+    name="sections",
     schema={
         "version": SCHEMA_FILE_VERSION,
         "generics": [
             {
                 "name": "Bundle",
                 "namespace": "Sectioned",
-                "containers": [
+                "sections": [
                     {
                         "name": "lacp",
                         "label": "LACP",
@@ -775,15 +775,16 @@ CONTAINERS = VariationSchema(
                 ],
                 "attributes": [
                     {"name": "name", "kind": "Text", "unique": True},
-                    {"name": "lacp_rate", "kind": "Text", "optional": True, "container": "lacp"},
+                    {"name": "lacp_rate", "kind": "Text", "optional": True, "section": "lacp"},
                 ],
                 "relationships": [
                     {
                         "name": "members",
                         "peer": "SectionedPort",
+                        "kind": "Attribute",
                         "cardinality": "many",
                         "optional": True,
-                        "container": "layer2",
+                        "section": "layer2",
                     }
                 ],
             }
@@ -798,16 +799,16 @@ CONTAINERS = VariationSchema(
                 "name": "Lag",
                 "namespace": "Sectioned",
                 "inherit_from": ["SectionedBundle"],
-                "containers": [
+                "sections": [
                     {"name": "layer2", "label": "Switching", "order_weight": 200},
                     {"name": "layer3", "label": "Layer 3", "order_weight": 300, "collapsed": True},
                 ],
-                "attributes": [{"name": "mtu", "kind": "Number", "optional": True, "container": "layer3"}],
+                "attributes": [{"name": "mtu", "kind": "Number", "optional": True, "section": "layer3"}],
             },
         ],
     },
 )
-"""A generic that declares containers and a node that inherits them, replaces one and declares another."""
+"""A generic that declares sections and a node that inherits them, replaces one and declares another."""
 
 VARIATION_SCHEMAS: tuple[VariationSchema, ...] = (
     INHERITED_PROPERTIES,
@@ -828,7 +829,7 @@ VARIATION_SCHEMAS: tuple[VariationSchema, ...] = (
     RELATIONSHIP_SETTINGS,
     MIGRATE_ENTRIES,
     MIGRATE_ENTRIES_ON_AN_OVERRIDE,
-    CONTAINERS,
+    SECTIONS,
 )
 
 LOADABLE_VARIATION_SCHEMAS: tuple[VariationSchema, ...] = tuple(

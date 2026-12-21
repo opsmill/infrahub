@@ -12,7 +12,6 @@ from infrahub_sdk.schema.generated.write import (
     ComputedAttributeJinja2Write,
     ComputedAttributeTransformPythonWrite,
     ComputedAttributeUserWrite,
-    ContainerSchemaWrite,
     DropdownChoiceWrite,
     ElementMigrateEntryWrite,
     GenericAttributeWrite,
@@ -28,6 +27,7 @@ from infrahub_sdk.schema.generated.write import (
     NumberPoolParametersWrite,
     NumberPoolRangeWrite,
     RelationshipSchemaWrite,
+    SectionSchemaWrite,
     TextAttributeParametersWrite,
     TextAttributeWrite,
 )
@@ -36,7 +36,6 @@ from pydantic import BaseModel
 from tests.helpers.schema.export_variations import (
     ATTRIBUTE_SETTINGS,
     BRANCH_OVERRIDE,
-    CONTAINERS,
     DEPRECATED_DISPLAY_FIELDS,
     DEPRECATED_VALIDATION_FIELDS,
     DERIVED_FROM_UNIQUE_ATTRIBUTE,
@@ -46,6 +45,7 @@ from tests.helpers.schema.export_variations import (
     NUMBER_POOL_RANGES,
     PROFILE_AND_TEMPLATE,
     RELATIONSHIP_SETTINGS,
+    SECTIONS,
     VariationSchema,
 )
 
@@ -92,7 +92,7 @@ TEXT_ATTRIBUTE_COVERAGE: dict[str, Coverage] = {
     "display": CoveredBy(variation=ATTRIBUTE_SETTINGS),
     "parameters": CoveredBy(variation=ATTRIBUTE_SETTINGS),
     "migrate": CoveredBy(variation=MIGRATE_ENTRIES),
-    "container": CoveredBy(variation=CONTAINERS),
+    "section": CoveredBy(variation=SECTIONS),
 }
 
 
@@ -123,7 +123,7 @@ NODE_AND_GENERIC_COVERAGE: dict[str, Coverage] = {
     "attributes": CoveredBy(variation=ATTRIBUTE_SETTINGS),
     "relationships": CoveredBy(variation=RELATIONSHIP_SETTINGS),
     "migrate": CoveredBy(variation=MIGRATE_ENTRIES),
-    "containers": CoveredBy(variation=CONTAINERS),
+    "sections": CoveredBy(variation=SECTIONS),
 }
 
 FIELD_COVERAGE: dict[type[BaseModel], dict[str, Coverage]] = {
@@ -196,7 +196,7 @@ FIELD_COVERAGE: dict[type[BaseModel], dict[str, Coverage]] = {
         "deprecation": CoveredBy(variation=RELATIONSHIP_SETTINGS),
         "display": CoveredBy(variation=RELATIONSHIP_SETTINGS),
         "migrate": CoveredBy(variation=MIGRATE_ENTRIES),
-        "container": CoveredBy(variation=CONTAINERS),
+        "section": CoveredBy(variation=SECTIONS),
     },
     AttributeParametersWrite: {},
     TextAttributeParametersWrite: {
@@ -233,14 +233,14 @@ FIELD_COVERAGE: dict[type[BaseModel], dict[str, Coverage]] = {
         "namespace": CoveredBy(variation=MIGRATE_ENTRIES),
     },
     ElementMigrateEntryWrite: {"name": CoveredBy(variation=MIGRATE_ENTRIES)},
-    ContainerSchemaWrite: {
-        "name": CoveredBy(variation=CONTAINERS),
-        "label": CoveredBy(variation=CONTAINERS),
-        "description": CoveredBy(variation=CONTAINERS),
-        "order_weight": CoveredBy(variation=CONTAINERS),
-        "collapsible": CoveredBy(variation=CONTAINERS),
-        "collapsed": CoveredBy(variation=CONTAINERS),
-        "state": CoveredBy(variation=CONTAINERS),
+    SectionSchemaWrite: {
+        "name": CoveredBy(variation=SECTIONS),
+        "label": CoveredBy(variation=SECTIONS),
+        "description": CoveredBy(variation=SECTIONS),
+        "order_weight": CoveredBy(variation=SECTIONS),
+        "collapsible": CoveredBy(variation=SECTIONS),
+        "collapsed": CoveredBy(variation=SECTIONS),
+        "state": CoveredBy(variation=SECTIONS),
     },
     ComputedAttributeUserWrite: {"kind": CoveredBy(variation=ATTRIBUTE_SETTINGS)},
     ComputedAttributeJinja2Write: {

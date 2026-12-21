@@ -110,7 +110,7 @@ generics:
     namespace: Infra
     description: "Generic Lag Interface"
     include_in_menu: false
-    containers:
+    sections:
       - name: lacp
         label: LACP
         description: Link aggregation settings
@@ -129,13 +129,13 @@ generics:
         label: LACP
         kind: Text
         enum: ["Active", "Passive", "Disabled"]
-        container: lacp
+        section: lacp
       - name: minimum_links
         label: Minimum links
         kind: Number
         default_value: 1
         optional: false
-        container: lacp
+        section: lacp
       - name: max_bundle
         label: MaxBundle
         kind: Number
@@ -147,7 +147,7 @@ generics:
         optional: true
         kind: Attribute
         identifier: mlag_member_lag_interface
-        container: lacp
+        section: lacp
   - name: Endpoint
     namespace: Infra
     description: "Generic Endpoint to connect two objects together"
@@ -359,7 +359,7 @@ nodes:
         label: MTU
         kind: Number
         default_value: 1500
-        container: layer3
+        section: layer3
     relationships:
       - name: members
         label: Members
@@ -373,7 +373,6 @@ nodes:
         optional: true
         cardinality: many
         kind: Component
-        container: layer3
   - name: InterfaceL2
     namespace: Infra
     description: "Network Layer 2 Interface"
@@ -441,7 +440,7 @@ nodes:
         label: Layer2 Mode
         kind: Text
         enum: ["Access", "Trunk", "Trunk (ALL)"]
-        container: layer2
+        section: layer2
     relationships:
       - name: members
         label: Members
@@ -457,7 +456,7 @@ nodes:
         cardinality: one
         kind: Component
         identifier: interface_l2__untagged_vlan
-        container: layer2
+        section: layer2
       - name: tagged_vlan
         label: Tagged VLANs
         peer: InfraVLAN
@@ -465,7 +464,7 @@ nodes:
         cardinality: many
         kind: Attribute
         identifier: interface_l2__tagged_vlan
-        container: layer2
+        section: layer2
   - name: Platform
     namespace: Infra
     description: "A Platform represents the type of software running on a device"
