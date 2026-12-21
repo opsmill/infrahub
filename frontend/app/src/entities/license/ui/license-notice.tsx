@@ -6,6 +6,11 @@ import { classNames } from "@/shared/utils/common";
 
 import type { LicenseNotice as LicenseNoticeContent } from "@/entities/license/domain/rules/license-banner";
 
+const TONE_CLASSES = {
+  warning: { box: "border-warning-border bg-warning-surface", icon: "text-warning" },
+  danger: { box: "border-danger/30 bg-danger-surface", icon: "text-danger" },
+} as const;
+
 interface LicenseNoticeProps {
   notice: LicenseNoticeContent;
   className?: string;
@@ -13,18 +18,23 @@ interface LicenseNoticeProps {
 }
 
 export function LicenseNotice({ notice, className, ref }: LicenseNoticeProps) {
-  const { message, link } = notice;
+  const { message, link, tone } = notice;
+  const colors = TONE_CLASSES[tone];
 
   return (
     <section
       ref={ref}
       aria-label="License notice"
       className={classNames(
-        "flex items-start gap-2 border border-warning-border bg-warning-surface px-3 py-2 text-foreground text-sm",
+        "flex items-start gap-2 border px-3 py-2 text-foreground text-sm",
+        colors.box,
         className
       )}
     >
-      <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+      <TriangleAlertIcon
+        className={classNames("mt-0.5 size-4 shrink-0", colors.icon)}
+        aria-hidden="true"
+      />
 
       <p>
         {message}

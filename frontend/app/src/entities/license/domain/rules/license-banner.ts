@@ -5,6 +5,7 @@ const ENDS_AT_PLACEHOLDER = "{ends_at}";
 export interface LicenseNotice {
   message: string;
   link: { label: string; href: string } | null;
+  tone: "warning" | "danger";
 }
 
 type FormatDay = (date: string) => string;
@@ -19,8 +20,9 @@ export function licenseNotice(license: LicenseInfo, formatDay: FormatDay): Licen
     return null;
   }
 
+  const tone = license.status === "invalid" ? "danger" : "warning";
   if (!message.includes(ENDS_AT_PLACEHOLDER)) {
-    return { message, link };
+    return { message, link, tone };
   }
 
   // A message that names an end date the API does not return cannot be shown as written.
@@ -28,5 +30,9 @@ export function licenseNotice(license: LicenseInfo, formatDay: FormatDay): Licen
     return null;
   }
 
-  return { message: message.replaceAll(ENDS_AT_PLACEHOLDER, formatDay(license.ends_at)), link };
+  return {
+    message: message.replaceAll(ENDS_AT_PLACEHOLDER, formatDay(license.ends_at)),
+    link,
+    tone,
+  };
 }

@@ -21,6 +21,7 @@ describe("licenseNotice", () => {
     expect(notice).toEqual({
       message: "The evaluation ended on 2026-12-31. A license is required.",
       link: CONTACT_LINK,
+      tone: "danger",
     });
   });
 
@@ -48,7 +49,11 @@ describe("licenseNotice", () => {
     const notice = licenseNotice(license, formatDay);
 
     // THEN
-    expect(notice).toEqual({ message: "The license could not be read.", link: null });
+    expect(notice).toEqual({
+      message: "The license could not be read.",
+      link: null,
+      tone: "warning",
+    });
   });
 
   test("returns no notice when the message names an end date the API does not return", () => {
