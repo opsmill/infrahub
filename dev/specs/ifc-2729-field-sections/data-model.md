@@ -12,7 +12,7 @@ the schema vertices stored before this change.
 
 | Field | Type | Default | Rule |
 |---|---|---|---|
-| `name` | `str` | required | `NAME_REGEX`, `DEFAULT_NAME_MIN_LENGTH` to `DEFAULT_NAME_MAX_LENGTH` characters; unique among the containers a kind declares; never `details`; never starts with `builtin_`, except the `builtin_profile` container of a generated profile and the `builtin_template` container of a generated template |
+| `name` | `str` | required | `NAME_REGEX`, `DEFAULT_KIND_MIN_LENGTH` to `DEFAULT_KIND_MAX_LENGTH` characters (the attribute name rule); unique among the containers a kind declares; never `details`; never starts with `builtin_`, except the `builtin_profile` container of a generated profile and the `builtin_template` container of a generated template |
 | `label` | `str` | required | Section title |
 | `description` | `str \| None` | `None` | Muted text under the title |
 | `order_weight` | `int \| None` | `None` | Lowest first; Details sits at 0, so a negative weight places the container above Details and 0 or more below it; containers without a weight follow the weighted ones, in declaration order; no lower bound; the backend does not fill it |

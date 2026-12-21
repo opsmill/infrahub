@@ -943,8 +943,8 @@ class SdkSchemaGenerator:
         from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
         from infrahub.core.constants import (
-            DEFAULT_NAME_MAX_LENGTH,
-            DEFAULT_NAME_MIN_LENGTH,
+            DEFAULT_KIND_MAX_LENGTH,
+            DEFAULT_KIND_MIN_LENGTH,
             NAME_REGEX,
             NAMESPACE_REGEX,
             NODE_NAME_REGEX,
@@ -1004,8 +1004,8 @@ class SdkSchemaGenerator:
                 "Name of the section, must be unique within the node. "
                 "'details' and names that start with 'builtin_' are reserved.",
                 regex=NAME_REGEX,
-                min_length=DEFAULT_NAME_MIN_LENGTH,
-                max_length=DEFAULT_NAME_MAX_LENGTH,
+                min_length=DEFAULT_KIND_MIN_LENGTH,
+                max_length=DEFAULT_KIND_MAX_LENGTH,
             ),
             self._field("label", "Text", "Title of the section."),
             self._field("description", "Text", "Description shown under the title of the section.", optional=True),

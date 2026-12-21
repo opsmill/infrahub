@@ -16,7 +16,7 @@ Add a `containers` list to a node or a generic. Each item declares one section:
 
 | Property | Required | Default | Description |
 | --- | --- | --- | --- |
-| `name` | Yes | | Identifier that fields reference through `container`. Lowercase letters, digits and underscores, 2 to 32 characters. Cannot be `details` or start with `builtin_`. |
+| `name` | Yes | | Identifier that fields reference through `container`. Lowercase letters, digits and underscores, 3 to 64 characters. Cannot be `details` or start with `builtin_`. |
 | `label` | Yes | | Title of the section card and of the form panel. |
 | `description` | No | none | Text shown under the section title, in the detail page and in the form. |
 | `order_weight` | No | none | Position of the section; the lowest weight comes first. A negative weight places the section above **Details**. |

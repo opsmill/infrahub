@@ -6,8 +6,9 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
-from infrahub.core.constants import HashableModelState
+from infrahub.core.constants import DEFAULT_KIND_MAX_LENGTH, DEFAULT_KIND_MIN_LENGTH, HashableModelState
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.definitions.internal import base_node_schema
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -209,6 +210,14 @@ ACCEPTED_CONTAINER_CASES = [
         kind=GENERIC_KIND,
         container_names=["lacp", "layer2", "layer3", "monitoring"],
     ),
+    AcceptedContainerCase(
+        name="container_name_of_the_attribute_name_maximum_length",
+        schema=_lag_schema_with_generic_containers(
+            [{"name": "a" * DEFAULT_KIND_MAX_LENGTH, "label": "Long", "order_weight": 400}]
+        ),
+        kind=L2_KIND,
+        container_names=["lacp", "layer2", "layer3", "a" * DEFAULT_KIND_MAX_LENGTH],
+    ),
 ]
 
 
@@ -224,6 +233,13 @@ def test_container_declaration_is_accepted(case: AcceptedContainerCase) -> None:
 
     node = schema_branch.get(name=case.kind, duplicate=False)
     assert [container.name for container in node.containers] == case.container_names
+
+
+def test_container_name_shorter_than_the_attribute_name_minimum_is_refused() -> None:
+    schema = _lag_schema_with_generic_containers([{"name": "l2", "label": "Layer 2 short"}])
+
+    with pytest.raises(ValidationError, match=f"String should have at least {DEFAULT_KIND_MIN_LENGTH} characters"):
+        _processed_branch(schema=schema)
 
 
 def _processed_branch_with_l2_template() -> SchemaBranch:

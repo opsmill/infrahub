@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from infrahub.core.constants import DEFAULT_NAME_MAX_LENGTH, DEFAULT_NAME_MIN_LENGTH, NAME_REGEX
+from infrahub.core.constants import DEFAULT_KIND_MAX_LENGTH, DEFAULT_KIND_MIN_LENGTH, NAME_REGEX
 from infrahub.core.models import HashableModel
 
 
 class ContainerSchema(HashableModel):
-    name: str = Field(..., pattern=NAME_REGEX, min_length=DEFAULT_NAME_MIN_LENGTH, max_length=DEFAULT_NAME_MAX_LENGTH)
+    name: str = Field(..., pattern=NAME_REGEX, min_length=DEFAULT_KIND_MIN_LENGTH, max_length=DEFAULT_KIND_MAX_LENGTH)
     label: str
     description: str | None = None
     order_weight: int | None = None

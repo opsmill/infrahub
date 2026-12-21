@@ -3809,8 +3809,8 @@
                 "properties": {
                     "name": {
                         "type": "string",
-                        "maxLength": 32,
-                        "minLength": 2,
+                        "maxLength": 64,
+                        "minLength": 3,
                         "pattern": "^[a-z0-9\\_]+$",
                         "title": "Name",
                         "description": "Name of the section, must be unique within the node. 'details' and names that start with 'builtin_' are reserved."
@@ -3879,8 +3879,8 @@
                 "properties": {
                     "name": {
                         "type": "string",
-                        "maxLength": 32,
-                        "minLength": 2,
+                        "maxLength": 64,
+                        "minLength": 3,
                         "pattern": "^[a-z0-9\\_]+$",
                         "title": "Name",
                         "description": "Name of the section, must be unique within the node. 'details' and names that start with 'builtin_' are reserved."
