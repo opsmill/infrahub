@@ -88,6 +88,8 @@ Infrahub maps the following claims from identity providers to its internal user 
 | Display label | `name` | `name` | Synced on every login. |
 | Group memberships | `groups` | `groups` | Read from the `groups` claim by default; override per provider with `groups_claim` when your provider emits memberships under a different key (e.g., `roles`). Applied on every login, additively — memberships are never removed automatically. See [group mapping](../deploy-manage/user-management/sso/advanced-sso.mdx#group-mapping). |
 
+A first SSO login does not link the user to an account that already exists. To link accounts created before SSO, follow [How to migrate off the SSO account-name fallback](../release-notes/deprecation-guides/sso-account-name-fallback.mdx); its steps work only on Infrahub 1.12 or earlier.
+
 ## Examples
 
 ### OIDC configuration example
