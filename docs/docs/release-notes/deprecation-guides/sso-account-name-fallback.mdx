@@ -6,9 +6,12 @@ an existing local account whose name matches the SSO display name. This is conve
 migrating pre-existing local accounts to SSO, but it is also the behavior behind a known
 account-takeover vulnerability.
 
-This fallback is **deprecated** and will be **removed entirely in Infrahub 1.13**. This guide
-explains why, who is affected, and the steps to link your existing accounts and then disable
-the fallback before it is removed.
+The fallback is **removed in Infrahub 1.13**. The migration below needs the fallback, so you can
+run it only on Infrahub 1.12 or earlier. If some SSO users still have local accounts that are not
+linked to their SSO identity, complete the migration on 1.12 or earlier before you upgrade to
+1.13. From 1.13, the first SSO login of such a user creates a separate account, and the existing
+account stays unlinked. This guide explains why the fallback was removed, who is affected, and
+the steps to link your existing accounts and then disable the fallback.
 
 :::warning
 From Infrahub 1.12 the fallback defaults to disabled (`false`). On 1.8.7+, 1.9.7+, 1.10.x and
@@ -28,8 +31,8 @@ first login, take that account over.
 
 This was identified as a security vulnerability and partially fixed in 1.8.6. The fix removed
 the exposure for **new** setups but, to avoid breaking **existing** SSO deployments
-mid-migration, kept the old behavior available behind this flag. Disabling the flag (and, from
-1.13, its removal) closes the exposure completely.
+mid-migration, kept the old behavior available behind this flag. Disabling the flag, or
+upgrading to 1.13, which removes it, closes the exposure completely.
 
 The change is implemented in [PR #8774](https://github.com/opsmill/infrahub/pull/8774).
 
@@ -191,9 +194,18 @@ name. It gets a separate account instead, or fails as described in
 [How linking works](#how-linking-works), and existing links are unaffected. This closes the
 account-takeover window while keeping every link you already made intact.
 
+When you upgrade to 1.13, delete the `sso_account_name_fallback` line from the `[security]`
+section of `infrahub.toml` in the same change. From 1.13, Infrahub rejects the key as an unknown
+setting and does not start while it is there. Do not delete it earlier: on 1.8.7+, 1.9.7+,
+1.10.x and 1.11.x the fallback is enabled when the key is missing. From 1.13, Infrahub ignores
+the `INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK` environment variable, so leaving it set has
+no effect.
+
 ## Re-linking a user who was missed
 
-If a user ended up with a new duplicate account instead of their original (name mismatch):
+If a user ended up with a new duplicate account instead of their original (name mismatch),
+re-link them while you still run 1.12 or earlier. The procedure needs the fallback, which is
+removed in 1.13.
 
 1. Temporarily set `sso_account_name_fallback = true` and restart.
 2. Remove the duplicate account, ensure the original account's **name** matches the user's SSO
@@ -210,12 +222,13 @@ Keep this window short and prefer doing all link-ups in the single Step 3 window
 | 1.8.6 | Vulnerability fixed for new setups; old behavior kept for existing setups. |
 | 1.8.7, 1.9.7, all 1.10.x and 1.11.x | Behavior placed behind the `sso_account_name_fallback` flag (default enabled). **Migrate during this window.** |
 | 1.12 | Flag default changed to disabled. Infrahub logs a warning when it loads its configuration with the flag enabled. |
-| 1.13 | Flag and fallback behavior **removed**. A first SSO login never adopts an existing account. |
+| 1.13 | Flag and fallback behavior **removed**. A first SSO login never adopts an existing account. Infrahub does not start while `sso_account_name_fallback` is set in `infrahub.toml`. |
 
 :::success
 Once `sso_account_name_fallback` is set to `false` and all your users log in to their correct
-accounts, your instance is ready for 1.13 and no longer exposed to display-name account
-takeover.
+accounts, your instance is no longer exposed to display-name account takeover and you can
+upgrade to 1.13. Delete the setting from `infrahub.toml` as part of that upgrade, as described
+in [Step 5](#step-5-disable-the-fallback).
 :::
 
 ## Related resources
