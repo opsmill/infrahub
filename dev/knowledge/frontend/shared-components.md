@@ -147,6 +147,27 @@ The content of these popovers, in the same folder:
 | `RelationshipMetadataList` | The owners and the sources of a relationship | Relationship rows, both cardinalities |
 | `RelationshipPropertiesList` | The `properties` of one link to a peer: source, update time, owner, protected status | Profiles and Groups card |
 
+### Owners and sources that a profile or an object template gives
+
+On the details page of a profile or an object template, `TargetLineageDetailsCard`
+(`entities/nodes/object/ui/object-details/`) loads the target lineage with `useGetTargetLineage` and
+fills two slots of `ObjectDetailsCard`:
+
+| Slot | Content | Shown |
+| --- | --- | --- |
+| `summary`, between the card title and the fields | `TargetObjectLineage`: what each target node gets | Always, also when nothing is given; hidden only where owners do not apply |
+| `renderFieldDetails`, under the value of a field | `TargetFieldLineage`: what that field of each target node gets | Under each field that the profile or the template sets on its target nodes (`isFieldSetOnObjects`, the rule of the form's target group), also when nothing is given |
+
+Both render `GivenLineageDisclosure` (`entities/nodes/object/ui/metadata/`): the counts in the
+trigger, and when open the owners and the sources in one column, or in two columns from the `sm`
+breakpoint; a long list scrolls. Given owners have three states
+(inherited, none, set). Given sources have two (none, set), because the API has no inherited state for
+a list of given sources.
+
+The two slots are generic: `ObjectDetailsCard` and `ObjectDataDisplay` pass `renderFieldDetails` down
+to each field row, and `ObjectDataRow` renders the result in its `details` slot. Use them for any
+content that belongs to one field of a details card, instead of a new row.
+
 ### Layout
 
 | Need | Use | Location |
@@ -172,6 +193,7 @@ The content of these popovers, in the same folder:
 | Page header row (title, actions) | `HeaderContainer` | `shared/components/layout/header-container.tsx` |
 | Refresh button with "Last data refresh" tooltip | `RefreshButton` — pass the `queryKeys` it invalidates | `shared/components/buttons/refresh-button.tsx` |
 | Control shown only on hover or focus of its row or card | `HoverReveal` — put `HOVER_REVEAL_AREA` on the row or card; the content also shows while its menu or popover is open. `showOnTouch` shows it on screens without hover, or else hides it and ignores taps; `isShown` shows it without a hover | `shared/components/display/hover-reveal.tsx` |
+| Disclosure in a row of text, whose trigger is as wide as its text | `TrayDisclosure` — the `trigger` text is always visible, and its pill background shows on hover; open, the pill widens into a tray that holds `children` in a card. It adds the chevron, and its negative side margin puts the trigger text in line with the text above it | `shared/components/display/tray-disclosure.tsx` |
 | Value on a schema colour, with an optional tooltip | `ColorDisplay` — `className` adjusts its size | `shared/components/display/color-display.tsx` |
 | Keyboard shortcut display | `Kbd` | `shared/components/ui/kbd.tsx` |
 | Card surface | `Card`, `CardHeader`, `CardContent` | `@infrahub/ui` (see `design-system.md`) |

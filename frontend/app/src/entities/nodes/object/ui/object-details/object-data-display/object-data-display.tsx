@@ -1,3 +1,5 @@
+import type React from "react";
+
 import { sortByOrderWeight } from "@/shared/utils/common";
 
 import type {
@@ -11,14 +13,24 @@ import { resolveRelationshipData } from "@/entities/nodes/object/domain/rules/re
 import { ObjectAttributeRow } from "@/entities/nodes/object/ui/object-details/object-data-display/object-attribute-row";
 import { ObjectRelationshipRow } from "@/entities/nodes/object/ui/object-details/object-data-display/object-relationship-row";
 import { FROM_RESOURCE_POOL_SUFFIX } from "@/entities/resource-manager/domain/model/pool";
-import type { ModelSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
+import type {
+  AttributeSchema,
+  ModelSchema,
+  RelationshipSchema,
+} from "@/entities/schema/domain/model/schema";
 import { isRelationshipSchema } from "@/entities/schema/domain/rules/is-relationship-schema";
+
+export type RenderFieldDetails = (
+  fieldSchema: AttributeSchema | RelationshipSchema
+) => React.ReactNode;
 
 interface ObjectDataDisplayProps {
   objectSchema: ModelSchema;
   objectData: NodeObjectWithMetadata;
   showExtra?: boolean;
   excludeRelationships?: string[];
+  /** Returns what a field shows under its value. */
+  renderFieldDetails?: RenderFieldDetails;
 }
 
 export function ObjectDataDisplay({
@@ -26,6 +38,7 @@ export function ObjectDataDisplay({
   objectData,
   showExtra = false,
   excludeRelationships,
+  renderFieldDetails,
 }: ObjectDataDisplayProps) {
   const attributes = getAttributesVisibleInDetailedView(objectSchema.attributes ?? []);
   const relationships = getRelationshipsVisibleInDataDisplay(
@@ -42,6 +55,8 @@ export function ObjectDataDisplay({
         const fieldData = objectData[fieldName];
         if (!fieldData) return null;
 
+        const details = renderFieldDetails?.(field);
+
         if (isRelationshipSchema(field)) {
           const relationshipData = resolveRelationshipData({
             relationshipName: fieldName,
@@ -55,6 +70,7 @@ export function ObjectDataDisplay({
               relationshipSchema={field}
               relationshipData={relationshipData}
               objectData={objectData}
+              details={details}
             />
           );
         }
@@ -74,6 +90,7 @@ export function ObjectDataDisplay({
               relationshipSchema={{ ...fromResourcePoolRelationship, label: field.label }}
               relationshipData={poolRelData}
               objectData={objectData}
+              details={details}
             />
           );
         }
@@ -84,6 +101,7 @@ export function ObjectDataDisplay({
             attributeSchema={field}
             attributeData={fieldData as NodeAttributeWithMetadata}
             objectData={objectData}
+            details={details}
           />
         );
       })}

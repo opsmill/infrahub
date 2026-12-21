@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { store } from "@/shared/stores";
@@ -580,6 +580,138 @@ describe("ObjectDataDisplay - showExtra filtering", () => {
     // THEN
     await expect.element(component.getByText("Name")).toBeVisible();
     await expect.element(component.baseElement).not.toMatchTextContent("Missing");
+  });
+});
+
+describe("ObjectDataDisplay - field details", () => {
+  const schema = generateNodeSchema({
+    attributes: [
+      generateAttributeSchema({ name: "description", label: "Description", order_weight: 1000 }),
+      generateAttributeSchema({ name: "vlan_id", label: "VLAN ID", order_weight: 2000 }),
+    ],
+    relationships: [
+      generateRelationshipSchema({
+        name: "site",
+        label: "Site",
+        cardinality: "one",
+        order_weight: 3000,
+      }),
+      generateRelationshipSchema({
+        name: "tags",
+        label: "Tags",
+        cardinality: "many",
+        order_weight: 4000,
+      }),
+      generateRelationshipSchema({
+        name: "vlan_id_from_resource_pool",
+        label: "VLAN ID pool",
+        cardinality: "one",
+        kind: "Hidden",
+        order_weight: 5000,
+      }),
+    ],
+  });
+
+  const objectData: NodeObjectWithMetadata = {
+    id: "test-1",
+    display_label: "Test",
+    __typename: "BuiltinTag",
+    description: generateNodeAttributeWithMetadata({ value: "a desc" }),
+    vlan_id: generateNodeAttributeWithMetadata({ value: 120 }),
+    site: generateRelationshipNodeWithMetadata({
+      node: { id: "site-1", display_label: "atl1", __typename: "LocationSite" },
+    }),
+    tags: {
+      edges: [
+        {
+          node: { id: "tag-1", display_label: "blue", __typename: "BuiltinTag" },
+          properties: { updated_at: null, source: null, owner: null },
+        },
+      ],
+      ...generateFieldMetadata(),
+    },
+    vlan_id_from_resource_pool: generateRelationshipNodeWithMetadata({
+      node: { id: "pool-1", display_label: "VLAN pool", __typename: "CoreNumberPool" },
+    }),
+  };
+
+  const initialNodeSchemas = store.get(nodeSchemasAtom);
+
+  beforeAll(() => {
+    store.set(nodeSchemasAtom, [
+      generateNodeSchema({ kind: "LocationSite", name: "Site", namespace: "Location" }),
+      generateNodeSchema({ kind: "BuiltinTag", name: "Tag", namespace: "Builtin" }),
+      generateNodeSchema({ kind: "CoreNumberPool", name: "NumberPool", namespace: "Core" }),
+    ]);
+  });
+
+  afterAll(() => store.set(nodeSchemasAtom, initialNodeSchemas));
+
+  it("shows the details of each field in the row of that field", async () => {
+    // GIVEN
+    const renderFieldDetails = vi.fn((fieldSchema: { name: string }) => (
+      <p>Details of {fieldSchema.name}</p>
+    ));
+
+    // WHEN
+    const component = await render(
+      <ObjectDataDisplay
+        objectSchema={schema}
+        objectData={objectData}
+        renderFieldDetails={renderFieldDetails}
+      />
+    );
+
+    // THEN
+    const valueCell = (value: string) =>
+      component.getByRole("definition").filter({ hasText: value });
+    await expect
+      .element(valueCell("a desc").getByText("Details of description", { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(valueCell("atl1").getByText("Details of site", { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(valueCell("blue").getByText("Details of tags", { exact: true }))
+      .toBeVisible();
+  });
+
+  it("shows the details of an attribute whose value comes from a resource pool", async () => {
+    // GIVEN
+    const renderFieldDetails = vi.fn((fieldSchema: { name: string }) => (
+      <p>Details of {fieldSchema.name}</p>
+    ));
+
+    // WHEN
+    const component = await render(
+      <ObjectDataDisplay
+        objectSchema={schema}
+        objectData={objectData}
+        renderFieldDetails={renderFieldDetails}
+      />
+    );
+
+    // THEN
+    await expect
+      .element(
+        component
+          .getByRole("definition")
+          .filter({ hasText: "VLAN pool" })
+          .getByText("Details of vlan_id", { exact: true })
+      )
+      .toBeVisible();
+  });
+
+  it("shows no details when none is asked for", async () => {
+    // GIVEN
+    const fieldsWithoutDetails = { objectSchema: schema, objectData };
+
+    // WHEN
+    const component = await render(<ObjectDataDisplay {...fieldsWithoutDetails} />);
+
+    // THEN
+    await expect.element(component.getByText("a desc")).toBeVisible();
+    await expect.element(component.getByText(/^Details of/)).not.toBeInTheDocument();
   });
 });
 
