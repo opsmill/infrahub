@@ -246,14 +246,14 @@ async def _account_from_existing_identity(
 
 
 async def _create_account_for_new_identity(*, db: InfrahubDatabase, external_identity: ExternalIdentity) -> CoreAccount:
-    """Resolve or create the account for a never-before-seen external identity.
+    """Create the account for a never-before-seen external identity.
 
     Serialized through the `external-identity-account` lock so concurrent first-logins for the
     same identity cannot produce duplicate rows. Two outcomes:
 
     - An account with that `display_name` already exists, whether or not it is linked to an
-      identity → create a new account using `email` as the unique `name`. If `email` is also
-      already taken as a `name`, raise.
+      identity → create a new account using `email` as the unique `name`. If there is no `email`,
+      or it is also already taken as a `name`, raise.
     - No account by that name → create a new account with `display_name` as its `name`.
     """
     lock_key = f"{external_identity.protocol}:{external_identity.provider_name}:{external_identity.sub}"
