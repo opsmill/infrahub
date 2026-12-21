@@ -78,7 +78,9 @@ An infinite query keeps its loaded pages when `fetchNextPage` fails. Read `isFet
 that case, not `error`, which a failed background refetch also sets.
 
 - After a failed `fetchNextPage`, render the loaded rows and return the empty or error state only when
-  no row is loaded. A failed refetch follows the section above.
+  no row is loaded. A failed refetch also keeps the loaded rows: show them with a notice driven by
+  `isRefetchError`, as the repository Commits tab does (see
+  [repository-commits.md](repository-commits.md#a-failed-refresh-keeps-the-loaded-rows)).
 - Stop the scroll trigger while `isFetchNextPageError` is set, or it requests the failed page again
   on every scroll.
 
