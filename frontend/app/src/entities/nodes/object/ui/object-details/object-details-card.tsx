@@ -23,7 +23,7 @@ interface ObjectDetailsCardProps {
   excludeRelationships?: string[];
   fieldNames?: string[];
   title?: React.ReactNode;
-  section?: FieldSection<unknown>["container"];
+  section?: FieldSection<unknown>["section"];
 }
 
 export function ObjectDetailsCard({

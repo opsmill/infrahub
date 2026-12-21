@@ -184,7 +184,7 @@ export function CoreFileForm({
         onFileSelect={setSelectedFile}
       />
 
-      <DynamicFields fields={fields} sections={schema.containers} />
+      <DynamicFields fields={fields} sections={schema.sections} />
 
       <FormActions>
         {onCancel && (

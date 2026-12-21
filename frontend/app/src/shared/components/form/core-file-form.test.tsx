@@ -5,8 +5,8 @@ import { CoreFileForm } from "@/shared/components/form/core-file-form";
 import { render } from "../../../../tests/components/render";
 import {
   generateAttributeSchema,
-  generateContainerSchema,
   generateNodeSchema,
+  generateSectionSchema,
 } from "../../../../tests/fake/schema";
 
 vi.mock("@/entities/resource-manager/ui/queries/get-number-pools.query", () => ({
@@ -14,14 +14,14 @@ vi.mock("@/entities/resource-manager/ui/queries/get-number-pools.query", () => (
 }));
 
 describe("CoreFileForm", () => {
-  test("renders one panel per container of the kind", async () => {
+  test("renders one panel per section of the kind", async () => {
     const schema = generateNodeSchema({
       kind: "TestContract",
       inherit_from: ["CoreFileObject"],
-      containers: [generateContainerSchema({ name: "legal", label: "Legal" })],
+      sections: [generateSectionSchema({ name: "legal", label: "Legal" })],
       attributes: [
         generateAttributeSchema({ name: "name", label: "Name" }),
-        generateAttributeSchema({ name: "signatory", label: "Signatory", container: "legal" }),
+        generateAttributeSchema({ name: "signatory", label: "Signatory", section: "legal" }),
       ],
       relationships: [],
     });

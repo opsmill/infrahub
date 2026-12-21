@@ -11,7 +11,7 @@ export type ModelSchema = GenericSchema | NodeSchema | ProfileSchema | TemplateS
 
 export type RelationshipSchema = components["schemas"]["RelationshipSchemaRead"];
 
-export type ContainerSchema = components["schemas"]["ContainerSchemaRead"];
+export type SectionSchema = components["schemas"]["SectionSchemaRead"];
 
 export type AttributeSchema =
   | components["schemas"]["TextAttributeRead"]

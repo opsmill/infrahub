@@ -1,10 +1,10 @@
 import type {
   AttributeSchema,
-  ContainerSchema,
   GenericSchema,
   NodeSchema,
   ProfileSchema,
   RelationshipSchema,
+  SectionSchema,
   TemplateSchema,
 } from "@/entities/schema/types";
 
@@ -26,7 +26,7 @@ export const generateNodeSchema = (
     menu_placement: null,
     icon: "mdi:tag-multiple",
     order_by: ["name__value"],
-    containers: [],
+    sections: [],
     uniqueness_constraints: [["name__value"]],
     documentation: null,
     attributes: [
@@ -193,7 +193,7 @@ export const generateGenericSchema = (overrides?: Partial<GenericSchema>): Gener
     menu_placement: null,
     icon: "mdi:ethernet",
     order_by: ["name__value"],
-    containers: [],
+    sections: [],
     uniqueness_constraints: [["device", "name__value"]],
     documentation: null,
     attributes: [
@@ -627,7 +627,7 @@ export const generateProfileSchema = (overrides?: Partial<ProfileSchema>): Profi
     menu_placement: null,
     icon: null,
     order_by: null,
-    containers: [],
+    sections: [],
     uniqueness_constraints: null,
     documentation: null,
     attributes: [
@@ -801,7 +801,7 @@ export const generateTemplateSchema = (overrides?: Partial<TemplateSchema>): Tem
     menu_placement: null,
     icon: null,
     order_by: null,
-    containers: [],
+    sections: [],
     uniqueness_constraints: null,
     documentation: null,
     attributes: [
@@ -954,7 +954,7 @@ export const generateAttributeSchema = (overrides?: Partial<AttributeSchema>): A
     inherited: false,
     read_only: false,
     display: "default",
-    container: null,
+    section: null,
     deprecation: null,
     parameters: {
       id: null,
@@ -988,12 +988,12 @@ export const generateRelationshipSchema = (
   allow_override: "any",
   read_only: false,
   display: "default",
-  container: null,
+  section: null,
   deprecation: null,
   ...overrides,
 });
 
-export const generateContainerSchema = (overrides?: Partial<ContainerSchema>): ContainerSchema => ({
+export const generateSectionSchema = (overrides?: Partial<SectionSchema>): SectionSchema => ({
   name: "lacp",
   label: "LACP",
   description: null,
@@ -1002,5 +1002,6 @@ export const generateContainerSchema = (overrides?: Partial<ContainerSchema>): C
   collapsed: false,
   state: "present",
   inherited: false,
+  builtin: false,
   ...overrides,
 });

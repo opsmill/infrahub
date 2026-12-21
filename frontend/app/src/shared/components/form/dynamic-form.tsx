@@ -31,14 +31,14 @@ import { warnUnexpectedType } from "@/shared/utils/common";
 import { DETAILS_SECTION } from "@/entities/nodes/object/domain/model/field-section";
 import { groupFieldsBySection } from "@/entities/nodes/object/domain/rules/group-fields-by-section";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
-import type { ContainerSchema } from "@/entities/schema/domain/model/schema";
+import type { SectionSchema } from "@/entities/schema/domain/model/schema";
 import { isHierarchicalSchema } from "@/entities/schema/domain/rules/is-hierarchical-schema";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 
 export interface DynamicFormProps extends Omit<FormProps, "onSubmit"> {
   isBulkUpdate?: boolean;
   fields: Array<DynamicFieldProps>;
-  sections?: ContainerSchema[];
+  sections?: SectionSchema[];
   submitLabel?: string;
   onSubmit?: (data: Record<string, FormFieldValue>) => void;
   ref?: React.Ref<FormRef>;
@@ -75,8 +75,8 @@ const DynamicForm = ({
   );
 };
 
-function getFieldContainer(field: DynamicFieldProps) {
-  return "relationship" in field ? field.relationship.container : field.attribute?.container;
+function getFieldSection(field: DynamicFieldProps) {
+  return "relationship" in field ? field.relationship.section : field.attribute?.section;
 }
 
 function DynamicFieldList({ fields }: { fields: Array<DynamicFieldProps> }) {
@@ -84,9 +84,9 @@ function DynamicFieldList({ fields }: { fields: Array<DynamicFieldProps> }) {
 }
 
 export function DynamicFields({ fields, sections }: Pick<DynamicFormProps, "fields" | "sections">) {
-  const fieldSections = sections ? groupFieldsBySection(sections, fields, getFieldContainer) : [];
+  const fieldSections = sections ? groupFieldsBySection(sections, fields, getFieldSection) : [];
 
-  if (fieldSections.every((section) => section.container.name === DETAILS_SECTION.name)) {
+  if (fieldSections.every((section) => section.section.name === DETAILS_SECTION.name)) {
     return <DynamicFieldList fields={fields} />;
   }
 
@@ -94,9 +94,9 @@ export function DynamicFields({ fields, sections }: Pick<DynamicFormProps, "fiel
     <div className="flex flex-col gap-3">
       {fieldSections.map((section) => (
         <FormSectionPanel
-          key={section.container.name}
-          label={section.container.label}
-          description={section.container.description}
+          key={section.section.name}
+          label={section.section.label}
+          description={section.section.description}
         >
           <DynamicFieldList fields={section.items} />
         </FormSectionPanel>

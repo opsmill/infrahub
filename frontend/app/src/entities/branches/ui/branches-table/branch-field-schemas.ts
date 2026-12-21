@@ -2,6 +2,7 @@ import { BranchStatus } from "@/shared/api/graphql/generated/types";
 
 import type { FilterDefinition } from "@/entities/nodes/object/domain/model/filter-definition";
 import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
+import { DETAILS_SECTION_NAME } from "@/entities/schema/domain/model/section";
 
 function buildDisplayColumnSchema(name: string, label: string): AttributeSchema {
   return {
@@ -16,6 +17,7 @@ function buildDisplayColumnSchema(name: string, label: string): AttributeSchema 
     state: "present",
     allow_override: "none",
     display: "default",
+    section: DETAILS_SECTION_NAME,
   };
 }
 

@@ -26,14 +26,14 @@ if TYPE_CHECKING:
     from playwright.async_api import Page
 
 
-class TestObjectContainers:
+class TestObjectSections:
     @pytest.fixture
     async def branch(
         self,
         branch_api: BranchAPI,
         data_sites: SitesHandle,
     ) -> AsyncGenerator[str]:
-        name = generate_random_branch_name("object-containers")
+        name = generate_random_branch_name("object-sections")
         await branch_api.create(name)
         yield name
         with contextlib.suppress(Exception):

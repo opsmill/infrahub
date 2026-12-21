@@ -208,7 +208,7 @@ describe("getFormFieldsFromSchema", () => {
           id: null,
           state: "present",
           name: "prefix",
-          description: "Prefix serves as container for other prefixes",
+          description: "Prefix serves as section for other prefixes",
           color: "#ed6a5a",
           label: "Prefix",
         },
@@ -249,7 +249,7 @@ describe("getFormFieldsFromSchema", () => {
         {
           value: "prefix",
           label: "Prefix",
-          description: "Prefix serves as container for other prefixes",
+          description: "Prefix serves as section for other prefixes",
           color: "#ed6a5a",
         },
         {
@@ -740,22 +740,22 @@ describe("getFormFieldsFromSchema", () => {
   it("attaches its attribute schema to every attribute field", () => {
     const schema = {
       attributes: [
-        generateAttributeSchema({ name: "mode", container: "lacp", order_weight: 1 }),
-        generateAttributeSchema({ name: "rate", container: "layer2", order_weight: 2 }),
+        generateAttributeSchema({ name: "mode", section: "lacp", order_weight: 1 }),
+        generateAttributeSchema({ name: "rate", section: "layer2", order_weight: 2 }),
       ],
     } as ModelSchema;
 
     const fields = getFormFieldsFromSchema({ schema });
 
-    expect(
-      fields.map((field) => ("attribute" in field ? field.attribute?.container : null))
-    ).toEqual(["lacp", "layer2"]);
+    expect(fields.map((field) => ("attribute" in field ? field.attribute?.section : null))).toEqual(
+      ["lacp", "layer2"]
+    );
   });
 
   it("attaches its relationship schema to both fields of a bulk relationship pair", () => {
     const schema = {
       relationships: [
-        generateRelationshipSchema({ name: "members", cardinality: "many", container: "lacp" }),
+        generateRelationshipSchema({ name: "members", cardinality: "many", section: "lacp" }),
       ],
     } as ModelSchema;
 
@@ -763,7 +763,7 @@ describe("getFormFieldsFromSchema", () => {
 
     expect(fields).toHaveLength(2);
     for (const field of fields) {
-      expect("relationship" in field && field.relationship.container).toEqual("lacp");
+      expect("relationship" in field && field.relationship.section).toEqual("lacp");
     }
   });
 });

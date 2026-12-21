@@ -13,10 +13,10 @@ import {
 import { generatePermission } from "../../../../../../tests/fake/permission";
 import {
   generateAttributeSchema,
-  generateContainerSchema,
   generateNodeSchema,
   generateProfileSchema,
   generateRelationshipSchema,
+  generateSectionSchema,
   generateTemplateSchema,
 } from "../../../../../../tests/fake/schema";
 
@@ -127,26 +127,26 @@ const sectionedAttributes = [
     name: "lag_mode",
     label: "LAG mode",
     order_weight: 2000,
-    container: "lacp",
+    section: "lacp",
   }),
   generateAttributeSchema({
     name: "lacp_rate",
     label: "LACP rate",
     order_weight: 3000,
-    container: "lacp",
+    section: "lacp",
     display: "extra",
   }),
   generateAttributeSchema({
     name: "ip_address",
     label: "IP address",
     order_weight: 4000,
-    container: "addressing",
+    section: "addressing",
   }),
   generateAttributeSchema({
     name: "internal_id",
     label: "Internal ID",
     order_weight: 5000,
-    container: "management",
+    section: "management",
   }),
 ];
 
@@ -158,7 +158,7 @@ const sectionedRelationships = [
     kind: "Attribute",
     cardinality: "one",
     order_weight: 6000,
-    container: "addressing",
+    section: "addressing",
   }),
   generateRelationshipSchema({
     name: "member_of_groups",
@@ -167,20 +167,20 @@ const sectionedRelationships = [
     kind: "Group",
     cardinality: "many",
     order_weight: 7000,
-    container: "membership",
+    section: "membership",
   }),
 ];
 
-const sectionContainers = [
-  generateContainerSchema({ name: "lacp", label: "LACP", order_weight: 2000 }),
-  generateContainerSchema({
+const sectionSections = [
+  generateSectionSchema({ name: "lacp", label: "LACP", order_weight: 2000 }),
+  generateSectionSchema({
     name: "addressing",
     label: "Addressing",
     order_weight: 1000,
     description: "Where the interface sits on the network",
   }),
-  generateContainerSchema({ name: "membership", label: "Membership", order_weight: 3000 }),
-  generateContainerSchema({
+  generateSectionSchema({ name: "membership", label: "Membership", order_weight: 3000 }),
+  generateSectionSchema({
     name: "management",
     label: "Management",
     order_weight: 4000,
@@ -194,7 +194,7 @@ const sectionedSchema: ModelSchema = generateNodeSchema({
   namespace: "Infra",
   label: "Interface",
   inherit_from: [],
-  containers: sectionContainers,
+  sections: sectionSections,
   attributes: sectionedAttributes,
   relationships: sectionedRelationships,
 });
@@ -239,7 +239,7 @@ async function expectSectionsInOrder(component: Awaited<ReturnType<typeof render
 }
 
 describe("ObjectDetails sections", () => {
-  it("renders Details then the containers by order weight", async () => {
+  it("renders Details then the sections by order weight", async () => {
     const component = await render(
       <ObjectDetails
         objectSchema={sectionedSchema}
@@ -296,7 +296,7 @@ describe("ObjectDetails sections", () => {
     await expect.element(lacp.getByText("LACP rate", { exact: true })).toBeVisible();
   });
 
-  it("starts a card collapsed when its container is collapsed", async () => {
+  it("starts a card collapsed when its section is collapsed", async () => {
     const component = await render(
       <ObjectDetails
         objectSchema={sectionedSchema}
@@ -314,20 +314,20 @@ describe("ObjectDetails sections", () => {
     await expect.element(component.getByText("Internal ID", { exact: true })).not.toBeVisible();
   });
 
-  it("renders a single Details region for a schema without containers", async () => {
-    const schemaWithoutContainers = generateNodeSchema({
+  it("renders a single Details region for a schema without sections", async () => {
+    const schemaWithoutSections = generateNodeSchema({
       ...sectionedSchema,
-      containers: [],
-      attributes: sectionedAttributes.map((attribute) => ({ ...attribute, container: null })),
+      sections: [],
+      attributes: sectionedAttributes.map((attribute) => ({ ...attribute, section: null })),
       relationships: sectionedRelationships.map((relationship) => ({
         ...relationship,
-        container: null,
+        section: null,
       })),
     });
 
     const component = await render(
       <ObjectDetails
-        objectSchema={schemaWithoutContainers}
+        objectSchema={schemaWithoutSections}
         objectData={sectionedData}
         permission={permission}
       />
@@ -348,7 +348,7 @@ describe("ObjectDetails sections", () => {
           label: "VLAN ID",
           kind: "Number",
           order_weight: 2500,
-          container: "lacp",
+          section: "lacp",
         }),
       ],
       relationships: [
@@ -359,7 +359,7 @@ describe("ObjectDetails sections", () => {
           peer: "CoreNumberPool",
           kind: "Attribute",
           cardinality: "one",
-          container: null,
+          section: null,
         }),
       ],
     });
@@ -385,32 +385,32 @@ describe("ObjectDetails sections", () => {
     expect(component.getByText("VLAN ID from pool").elements()).toHaveLength(0);
   });
 
-  it("renders the Profile container of a profile above Details", async () => {
+  it("renders the Profile section of a profile above Details", async () => {
     const component = await render(
       <ObjectDetails
         objectSchema={generateProfileSchema({
-          containers: [
-            generateContainerSchema({
+          sections: [
+            generateSectionSchema({
               name: "builtin_profile",
               label: "Profile",
               order_weight: -100,
               collapsible: false,
             }),
-            ...sectionContainers,
+            ...sectionSections,
           ],
           attributes: [
             generateAttributeSchema({
               name: "profile_name",
               label: "Profile Name",
               order_weight: 100,
-              container: "builtin_profile",
+              section: "builtin_profile",
             }),
             generateAttributeSchema({
               name: "profile_priority",
               label: "Profile Priority",
               kind: "Number",
               order_weight: 200,
-              container: "builtin_profile",
+              section: "builtin_profile",
             }),
             ...sectionedAttributes,
           ],
@@ -446,25 +446,25 @@ describe("ObjectDetails sections", () => {
     ).toEqual(["builtin_profile", "addressing", "lacp", "management"]);
   });
 
-  it("renders the Template container of an object template above Details", async () => {
+  it("renders the Template section of an object template above Details", async () => {
     const component = await render(
       <ObjectDetails
         objectSchema={generateTemplateSchema({
-          containers: [
-            generateContainerSchema({
+          sections: [
+            generateSectionSchema({
               name: "builtin_template",
               label: "Template",
               order_weight: -100,
               collapsible: false,
             }),
-            ...sectionContainers,
+            ...sectionSections,
           ],
           attributes: [
             generateAttributeSchema({
               name: "template_name",
               label: "Template Name",
               order_weight: 100,
-              container: "builtin_template",
+              section: "builtin_template",
             }),
             ...sectionedAttributes,
           ],
@@ -505,7 +505,7 @@ describe("ObjectDetails sections", () => {
     const component = await render(
       <ObjectDetails
         objectSchema={generateSchema({
-          containers: sectionContainers,
+          sections: sectionSections,
           attributes: sectionedAttributes,
           relationships: sectionedRelationships,
         })}

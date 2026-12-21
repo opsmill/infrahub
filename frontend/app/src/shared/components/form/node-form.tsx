@@ -122,7 +122,7 @@ export const NodeForm = ({
     <DynamicForm
       isBulkUpdate={isBulkUpdate}
       fields={fields}
-      sections={schema.containers}
+      sections={schema.sections}
       onSubmit={(formData: Record<string, FormFieldValue>) =>
         onSubmit ? onSubmit({ formData, fields, profiles }) : onSubmitCreate(formData)
       }

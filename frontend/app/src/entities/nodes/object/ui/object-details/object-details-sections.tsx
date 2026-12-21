@@ -20,9 +20,9 @@ export function ObjectDetailsSections({
   excludeRelationships,
 }: ObjectDetailsSectionsProps) {
   const sections = groupFieldsBySection(
-    objectSchema.containers,
+    objectSchema.sections,
     getDataDisplayFields({ objectSchema, excludeRelationships }),
-    (field) => field.container
+    (field) => field.section
   );
 
   if (sections.length === 0) {
@@ -36,11 +36,11 @@ export function ObjectDetailsSections({
     );
   }
 
-  return sections.map(({ container, items }) => (
+  return sections.map(({ section, items }) => (
     <ObjectDetailsCard
-      key={container.name}
-      title={container.label}
-      section={container.name === DETAILS_SECTION.name ? undefined : container}
+      key={section.name}
+      title={section.label}
+      section={section.name === DETAILS_SECTION.name ? undefined : section}
       fieldNames={items.map((item) => item.name)}
       objectSchema={objectSchema}
       objectData={objectData}

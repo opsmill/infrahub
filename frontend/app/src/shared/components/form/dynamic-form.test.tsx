@@ -11,8 +11,8 @@ import { render } from "../../../../tests/components/render";
 import { buildFormField } from "../../../../tests/fake/form";
 import {
   generateAttributeSchema,
-  generateContainerSchema,
   generateProfileSchema,
+  generateSectionSchema,
   generateTemplateSchema,
 } from "../../../../tests/fake/schema";
 
@@ -32,13 +32,13 @@ function buildAttributeField(
   } as Partial<DynamicFieldProps>);
 }
 
-const lacp = generateContainerSchema({ name: "lacp", label: "LACP", order_weight: 2000 });
-const layer2 = generateContainerSchema({ name: "layer2", label: "Layer 2", order_weight: 1000 });
+const lacp = generateSectionSchema({ name: "lacp", label: "LACP", order_weight: 2000 });
+const layer2 = generateSectionSchema({ name: "layer2", label: "Layer 2", order_weight: 1000 });
 
 const fields = [
-  buildAttributeField("mode", { container: "lacp" }),
+  buildAttributeField("mode", { section: "lacp" }),
   buildAttributeField("name"),
-  buildAttributeField("vlan", { container: "layer2" }),
+  buildAttributeField("vlan", { section: "layer2" }),
 ];
 
 describe("DynamicForm", () => {
@@ -49,7 +49,7 @@ describe("DynamicForm", () => {
     expect(component.getByRole("region").elements()).toHaveLength(0);
   });
 
-  test("renders the Details panel first, then one panel per container in order weight order", async () => {
+  test("renders the Details panel first, then one panel per section in order weight order", async () => {
     const component = await render(<DynamicForm fields={fields} sections={[lacp, layer2]} />);
 
     await expect.element(component.getByRole("region", { name: "LACP" })).toBeVisible();
@@ -68,8 +68,8 @@ describe("DynamicForm", () => {
 
   test("renders the Profile panel of a profile above Details", async () => {
     const profileSchema = generateProfileSchema({
-      containers: [
-        generateContainerSchema({ name: "builtin_profile", label: "Profile", order_weight: -100 }),
+      sections: [
+        generateSectionSchema({ name: "builtin_profile", label: "Profile", order_weight: -100 }),
         layer2,
       ],
       attributes: [
@@ -77,21 +77,21 @@ describe("DynamicForm", () => {
           name: "profile_name",
           label: "Profile Name",
           order_weight: 100,
-          container: "builtin_profile",
+          section: "builtin_profile",
         }),
         generateAttributeSchema({
           name: "profile_priority",
           label: "Profile Priority",
           kind: "Number",
           order_weight: 200,
-          container: "builtin_profile",
+          section: "builtin_profile",
         }),
         generateAttributeSchema({ name: "name", label: "Name", order_weight: 300 }),
         generateAttributeSchema({
           name: "vlan",
           label: "VLAN",
           order_weight: 400,
-          container: "layer2",
+          section: "layer2",
         }),
       ],
       relationships: [],
@@ -99,7 +99,7 @@ describe("DynamicForm", () => {
     const component = await render(
       <DynamicForm
         fields={getFormFieldsFromSchema({ schema: profileSchema })}
-        sections={profileSchema.containers}
+        sections={profileSchema.sections}
       />
     );
 
@@ -115,8 +115,8 @@ describe("DynamicForm", () => {
 
   test("renders the Template panel of an object template above Details", async () => {
     const templateSchema = generateTemplateSchema({
-      containers: [
-        generateContainerSchema({
+      sections: [
+        generateSectionSchema({
           name: "builtin_template",
           label: "Template",
           order_weight: -100,
@@ -128,14 +128,14 @@ describe("DynamicForm", () => {
           name: "template_name",
           label: "Template Name",
           order_weight: 100,
-          container: "builtin_template",
+          section: "builtin_template",
         }),
         generateAttributeSchema({ name: "name", label: "Name", order_weight: 300 }),
         generateAttributeSchema({
           name: "vlan",
           label: "VLAN",
           order_weight: 400,
-          container: "layer2",
+          section: "layer2",
         }),
       ],
       relationships: [],
@@ -143,7 +143,7 @@ describe("DynamicForm", () => {
     const component = await render(
       <DynamicForm
         fields={getFormFieldsFromSchema({ schema: templateSchema })}
-        sections={templateSchema.containers}
+        sections={templateSchema.sections}
       />
     );
 
@@ -168,8 +168,8 @@ describe("DynamicForm", () => {
     expect(component.getByRole("region", { name: "Layer 2" }).elements()).toHaveLength(0);
   });
 
-  test("keeps a collapsed container expanded", async () => {
-    const collapsed = generateContainerSchema({ name: "lacp", label: "LACP", collapsed: true });
+  test("keeps a collapsed section expanded", async () => {
+    const collapsed = generateSectionSchema({ name: "lacp", label: "LACP", collapsed: true });
     const component = await render(<DynamicForm fields={fields} sections={[collapsed]} />);
 
     const region = component.getByRole("region", { name: "LACP" });
@@ -180,7 +180,7 @@ describe("DynamicForm", () => {
   test("renders a display extra field inside its panel", async () => {
     const component = await render(
       <DynamicForm
-        fields={[...fields, buildAttributeField("rate", { container: "lacp", display: "extra" })]}
+        fields={[...fields, buildAttributeField("rate", { section: "lacp", display: "extra" })]}
         sections={[lacp]}
       />
     );
@@ -208,7 +208,7 @@ describe("DynamicForm", () => {
   });
 
   test("shows a validation error inside its panel", async () => {
-    const requiredField = buildAttributeField("mode", { container: "lacp" }, {
+    const requiredField = buildAttributeField("mode", { section: "lacp" }, {
       defaultValue: { source: null, value: null },
       rules: { validate: { required: isRequired } },
     } as Partial<DynamicFieldProps>);
@@ -225,14 +225,14 @@ describe("DynamicForm", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  test("puts the fields of a container named details in the Details panel", async () => {
-    // GIVEN a declared container that takes the name of the built-in Details section
-    const details = generateContainerSchema({ name: "details", label: "General" });
+  test("puts the fields of a section named details in the Details panel", async () => {
+    // GIVEN a declared section that takes the name of the built-in Details section
+    const details = generateSectionSchema({ name: "details", label: "General" });
     const component = await render(
       <DynamicForm
         fields={[
-          buildAttributeField("mode", { container: "details" }),
-          buildAttributeField("lag_mode", { container: "lacp" }),
+          buildAttributeField("mode", { section: "details" }),
+          buildAttributeField("lag_mode", { section: "lacp" }),
         ]}
         sections={[details, lacp]}
       />

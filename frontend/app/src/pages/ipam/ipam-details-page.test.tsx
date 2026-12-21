@@ -15,9 +15,9 @@ import {
 import { generatePermission } from "../../../tests/fake/permission";
 import {
   generateAttributeSchema,
-  generateContainerSchema,
   generateNodeSchema,
   generateRelationshipSchema,
+  generateSectionSchema,
 } from "../../../tests/fake/schema";
 
 vi.mock("react-router", async (importOriginal) => ({
@@ -40,14 +40,14 @@ const prefixSchema = generateNodeSchema({
   namespace: "Ipam",
   label: "IP Prefix",
   inherit_from: ["BuiltinIPPrefix"],
-  containers: [generateContainerSchema({ name: "routing", label: "Routing" })],
+  sections: [generateSectionSchema({ name: "routing", label: "Routing" })],
   attributes: [
     generateAttributeSchema({ name: "prefix", label: "Prefix", order_weight: 1000 }),
     generateAttributeSchema({
       name: "vrf_target",
       label: "VRF target",
       order_weight: 2000,
-      container: "routing",
+      section: "routing",
     }),
   ],
   relationships: [
@@ -58,7 +58,7 @@ const prefixSchema = generateNodeSchema({
       kind: "Attribute",
       cardinality: "one",
       order_weight: 4000,
-      container: "routing",
+      section: "routing",
     }),
   ],
 });

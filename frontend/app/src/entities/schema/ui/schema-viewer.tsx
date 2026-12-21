@@ -15,12 +15,12 @@ import { isProfileSchema } from "@/entities/schema/domain/rules/is-profile-schem
 import { useAllSchemas } from "@/entities/schema/ui/hooks/use-all-schemas";
 
 import { AttributeDisplay } from "./attribute-display";
-import { ContainerDisplay } from "./container-display";
 import { RelationshipDisplay } from "./relationship-display";
 import { SchemaHelpMenu } from "./schema-help-menu";
+import { SectionDisplay } from "./section-display";
 import { PropertyRow, SchemaKindDisplay, TabPanelStyled, TabStyled } from "./styled";
 
-export type SchemaViewerTab = "properties" | "containers" | "attributes" | "relationships";
+export type SchemaViewerTab = "properties" | "sections" | "attributes" | "relationships";
 
 export const SchemaViewerStack = ({ className = "" }: { className: string }) => {
   const [selectedKind, setKinds] = useQueryState(QSP.KIND, parseAsNativeArrayOf(parseAsString));
@@ -166,7 +166,7 @@ const SchemaViewerDetails = ({
     <Tabs defaultSelectedKey={defaultTab} className="flex flex-col overflow-y-hidden">
       <TabList className="flex">
         <TabStyled id="properties">Properties</TabStyled>
-        <TabStyled id="containers">Containers</TabStyled>
+        <TabStyled id="sections">Sections</TabStyled>
         <TabStyled id="attributes">Attributes</TabStyled>
         <TabStyled id="relationships">Relationships</TabStyled>
       </TabList>
@@ -175,13 +175,11 @@ const SchemaViewerDetails = ({
         <Properties schema={schema} onKindClick={onKindClick} />
       </TabPanelStyled>
 
-      <TabPanelStyled id="containers">
-        {schema.containers && schema.containers.length > 0 ? (
-          schema.containers.map((container) => (
-            <ContainerDisplay key={container.name} container={container} />
-          ))
+      <TabPanelStyled id="sections">
+        {schema.sections && schema.sections.length > 0 ? (
+          schema.sections.map((section) => <SectionDisplay key={section.name} section={section} />)
         ) : (
-          <div className="flex h-32 items-center justify-center">No container</div>
+          <div className="flex h-32 items-center justify-center">No section</div>
         )}
       </TabPanelStyled>
 

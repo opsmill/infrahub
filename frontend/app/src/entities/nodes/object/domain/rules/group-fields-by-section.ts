@@ -3,53 +3,52 @@ import {
   DETAILS_SECTION_ORDER_WEIGHT,
   type FieldSection,
 } from "@/entities/nodes/object/domain/model/field-section";
-import type { ContainerSchema } from "@/entities/schema/domain/model/schema";
+import type { SectionSchema } from "@/entities/schema/domain/model/schema";
 
-function orderContainers(containers: ContainerSchema[]): ContainerSchema[] {
-  const weightOf = (container: ContainerSchema) =>
-    container.order_weight ?? Number.MAX_SAFE_INTEGER;
+function orderSections(sections: SectionSchema[]): SectionSchema[] {
+  const weightOf = (section: SectionSchema) => section.order_weight ?? Number.MAX_SAFE_INTEGER;
 
-  return [...containers].sort((a, b) => weightOf(a) - weightOf(b));
+  return [...sections].sort((a, b) => weightOf(a) - weightOf(b));
 }
 
-function isAboveDetails(container: ContainerSchema): boolean {
-  return container.order_weight != null && container.order_weight < DETAILS_SECTION_ORDER_WEIGHT;
+function isAboveDetails(section: SectionSchema): boolean {
+  return section.order_weight != null && section.order_weight < DETAILS_SECTION_ORDER_WEIGHT;
 }
 
 export function groupFieldsBySection<T>(
-  containers: ContainerSchema[] | null | undefined,
+  sections: SectionSchema[] | null | undefined,
   items: T[],
-  getContainer: (item: T) => string | null | undefined
+  getSection: (item: T) => string | null | undefined
 ): FieldSection<T>[] {
-  const declaredContainers = orderContainers(
-    (containers ?? []).filter((container) => container.name !== DETAILS_SECTION.name)
+  const declaredSections = orderSections(
+    (sections ?? []).filter((section) => section.name !== DETAILS_SECTION.name)
   );
-  const itemsByContainer = new Map<string, T[]>();
-  const declaredNames = new Set(declaredContainers.map((container) => container.name));
+  const itemsBySection = new Map<string, T[]>();
+  const declaredNames = new Set(declaredSections.map((section) => section.name));
   const detailsItems: T[] = [];
 
   for (const item of items) {
-    const containerName = getContainer(item);
+    const sectionName = getSection(item);
 
-    if (containerName && declaredNames.has(containerName)) {
-      const containerItems = itemsByContainer.get(containerName) ?? [];
-      containerItems.push(item);
-      itemsByContainer.set(containerName, containerItems);
+    if (sectionName && declaredNames.has(sectionName)) {
+      const sectionItems = itemsBySection.get(sectionName) ?? [];
+      sectionItems.push(item);
+      itemsBySection.set(sectionName, sectionItems);
     } else {
       detailsItems.push(item);
     }
   }
 
-  const toSection = (container: ContainerSchema): FieldSection<T> => ({
-    container,
-    items: itemsByContainer.get(container.name) ?? [],
+  const toSection = (section: SectionSchema): FieldSection<T> => ({
+    section,
+    items: itemsBySection.get(section.name) ?? [],
   });
 
-  const sections: FieldSection<T>[] = [
-    ...declaredContainers.filter(isAboveDetails).map(toSection),
-    { container: DETAILS_SECTION, items: detailsItems },
-    ...declaredContainers.filter((container) => !isAboveDetails(container)).map(toSection),
+  const grouped: FieldSection<T>[] = [
+    ...declaredSections.filter(isAboveDetails).map(toSection),
+    { section: DETAILS_SECTION, items: detailsItems },
+    ...declaredSections.filter((section) => !isAboveDetails(section)).map(toSection),
   ];
 
-  return sections.filter((section) => section.items.length > 0);
+  return grouped.filter((group) => group.items.length > 0);
 }

@@ -70,7 +70,7 @@ export const AttributeDisplay = ({
       <div>
         <PropertyRow title="Branch" value={attribute.branch} />
         <PropertyRow title="Display" value={attribute.display} />
-        <PropertyRow title="Container" value={attribute.container ?? "-"} />
+        <PropertyRow title="Section" value={attribute.section ?? "-"} />
         <PropertyRow title="Order weight" value={attribute.order_weight} />
       </div>
 
