@@ -36,7 +36,7 @@ For a failed or refused revision, select its version to see where the merge stop
 
 ## Follow the merge through history
 
-The merge first runs outstanding default-branch schema changes on objects created or changed by the branch. These are the changes made since the branch was created or last rebased. It then applies the branch's schema changes to the default branch. Each direction card shows schema changes by status and operations by impact. Add the operation counts from both cards to get the total in the bar. A schema change can pass its checks and still delete data.
+The merge first runs outstanding default-branch schema changes on objects created or changed by the branch. These are the changes made since the branch was created or last rebased. It then applies the branch's schema changes to the default branch. Each direction card shows the totals for schema changes, operations, and migrations, followed by the expected impact of the operations. Add the operation counts from both cards to get the total in the bar. A schema change can pass its checks and still delete data.
 
 Select **View in the history** to open the first default-branch revision. The **From main** group uses the name of the default branch and lists its revisions, statuses and migration counts. Select a revision to see errors, planned migrations and their effect on branch objects. Expand an operation to see its schema diff and migrations. An operation left out of the merge shows the reason. **Open on main** opens the original revision.
 

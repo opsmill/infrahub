@@ -6,8 +6,8 @@ import {
   type MergeOutcomeCount,
 } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
 import {
+  countMergeMigrations,
   getStepSide,
-  isStepChecked,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/use-selected-schema-change-id";
 import {
@@ -82,19 +82,13 @@ export function MergeOutcomes({ result, loadingSteps, outcomes }: OutcomesProps)
     setSelectedId(schemaChangeId);
   };
 
-  const migrationCount = result.steps.items
-    .filter(isStepChecked)
-    .reduce((total, step) => total + step.migrations.count, 0);
-
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="text-foreground-muted text-sm">
-        <Count count={result.steps.items.length} word="schema change" />
-        {" → "}
-        <Count count={outcomes.total} word="operation" />
-        {" → "}
-        <Count count={migrationCount} word="migration" />
-      </p>
+      <MergeTotals
+        changes={result.steps.items.length}
+        operations={outcomes.total}
+        migrations={countMergeMigrations(result.steps.items)}
+      />
       <MergeOutcomeBar counts={outcomes.counts} onSelect={select} />
       {outcomes.isPartial && (
         <p className="text-foreground-muted text-xs">
@@ -109,5 +103,37 @@ export function MergeOutcomes({ result, loadingSteps, outcomes }: OutcomesProps)
         </p>
       )}
     </div>
+  );
+}
+
+export function MergeTotals({
+  changes,
+  operations,
+  migrations,
+  partial = false,
+  incomplete = false,
+}: {
+  changes: number;
+  operations: number;
+  migrations: number;
+  partial?: boolean;
+  incomplete?: boolean;
+}) {
+  return (
+    <p className="text-foreground-muted text-sm">
+      {partial && "At least "}
+      <Count count={changes} word="schema change" />
+      {" → "}
+      {incomplete && !operations ? (
+        <span>Operation counts unavailable</span>
+      ) : (
+        <>
+          {incomplete && "at least "}
+          <Count count={operations} word="operation" />
+        </>
+      )}
+      {" → "}
+      <Count count={migrations} word="migration" />
+    </p>
   );
 }

@@ -186,7 +186,7 @@ describe("the result of the merge into the default branch", () => {
     const component = await renderProposedChangeTab();
     const band = component.getByRole("region", { name: "Merge into main" });
     await expect
-      .element(band.getByText("1 schema change → 2 operations → 1 migration"))
+      .element(band.getByText("1 schema change → 2 operations → 1 migration").first())
       .toBeVisible();
     await band.getByRole("button", { name: "1 operation would change data" }).click();
     const row = component
@@ -696,8 +696,8 @@ describe("the result of the merge into the default branch", () => {
     await expect.element(steps.getByText("No schema changes from main")).toBeVisible();
     await expect.element(steps.getByText("1 schema change", { exact: true })).toBeVisible();
     await expect
-      .element(steps.getByRole("list", { name: "From this branch, by status" }))
-      .toHaveTextContent("1 would fail");
+      .element(steps.getByRole("list", { name: "From this branch, operations by impact" }))
+      .toMatchTextContent("1 would fail");
   });
 
   test("shows both empty states when the merge has no schema changes", async () => {
@@ -1275,7 +1275,7 @@ describe("the result of the merge into the default branch", () => {
     expect(resultApiMock).toHaveBeenCalledTimes(1);
   });
 
-  test("counts the operations and migrations of the merge over one bar, and the schema changes of each step by status", async () => {
+  test("shows the same units in the combined bar and each direction, with only operation outcomes", async () => {
     // GIVEN
     vi.mocked(useDefaultBranch).mockReturnValue(
       generateBranch({ name: "trunk", is_default: true })
@@ -1312,14 +1312,12 @@ describe("the result of the merge into the default branch", () => {
       .toBeVisible();
     const steps = band.getByRole("list", { name: "The merge runs in two steps" });
     await expect
-      .element(steps.getByRole("list", { name: "From trunk, by status" }))
-      .toHaveTextContent("1 passes1 conflict1 not checked");
+      .element(steps.getByText("3 schema changes → 6 operations → 1 migration"))
+      .toBeVisible();
     await expect
-      .element(steps.getByRole("list", { name: "From this branch, by status" }))
-      .toHaveTextContent("1 passes");
-    await expect.element(steps.getByText("3 schema changes")).toBeVisible();
-    await expect.element(steps.getByText("6 operations", { exact: true })).toBeVisible();
-    await expect.element(steps.getByText("2 operations", { exact: true })).toBeVisible();
+      .element(steps.getByText("1 schema change → 2 operations → 1 migration"))
+      .toBeVisible();
+    await expect.element(steps.getByText("1 passes")).not.toBeInTheDocument();
     await expect
       .element(steps.getByRole("list", { name: "From trunk, operations by impact" }))
       .toMatchTextContent("4 not checked or left out");

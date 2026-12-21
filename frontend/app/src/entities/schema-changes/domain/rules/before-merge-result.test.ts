@@ -17,8 +17,8 @@ import {
   generateSummaryWire,
 } from "../../../../../tests/fake/schema-change";
 import {
+  countMergeMigrations,
   countResultFailedValidations,
-  countSideStepsByStatus,
   findListedRevision,
   findMainChangeStep,
   getFailedDataValidations,
@@ -522,8 +522,8 @@ describe("findListedRevision", () => {
   });
 });
 
-describe("countSideStepsByStatus", () => {
-  test("counts the steps of each side by status, the passing ones first", () => {
+describe("countMergeMigrations", () => {
+  test("counts migrations only for checked steps across both sides", () => {
     // GIVEN
     const refused = result({}, [
       generateMainOnBranchStepWire({ id: "main-1", position: 0, status: "NOT_CHECKED" }),
@@ -534,25 +534,10 @@ describe("countSideStepsByStatus", () => {
     ]);
 
     // WHEN
-    const main = countSideStepsByStatus(refused, "MAIN");
-    const branch = countSideStepsByStatus(refused, "BRANCH");
+    const count = countMergeMigrations(refused.steps.items);
 
     // THEN
-    expect(main).toEqual({
-      total: 3,
-      counts: [
-        { status: "PASSES", count: 1 },
-        { status: "CONFLICT", count: 1 },
-        { status: "NOT_CHECKED", count: 1 },
-      ],
-    });
-    expect(branch).toEqual({
-      total: 2,
-      counts: [
-        { status: "PASSES", count: 1 },
-        { status: "WOULD_FAIL", count: 1 },
-      ],
-    });
+    expect(count).toBe(1);
   });
 });
 
