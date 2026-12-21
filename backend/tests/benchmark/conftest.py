@@ -29,6 +29,12 @@ from tests.helpers.graphql import graphql
 NBR_WARMUP = int(os.getenv("INFRAHUB_BENCHMARK_NBR_WARMUP", "5"))
 
 
+@pytest.fixture(scope="session")
+def neo4j_min_replan_interval() -> str:
+    """Neo4j's default, so the benchmarks plan their queries again as a deployment does."""
+    return "10s"
+
+
 @pytest.fixture
 async def exec_async() -> Callable[..., Any]:
     def _wrapper(func: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:

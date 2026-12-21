@@ -170,6 +170,11 @@ def neo4j(request, load_settings_before_session) -> dict[int, int] | None:
     }
 ```
 
+The session Neo4j container keeps cached query plans for 24 hours instead of Neo4j's 10 seconds,
+and the module-scoped `db` fixture drops them when a module starts. A test that reads a graph larger than
+the one its module planned for, or that asserts on a plan, calls `refresh_planner_statistics` first. The
+benchmarks keep Neo4j's default.
+
 ### Parallel execution and database isolation
 
 Component, core, functional and integration tests run under pytest-xdist (`-n <workers>`, see

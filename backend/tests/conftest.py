@@ -53,7 +53,7 @@ from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.utils import delete_all_nodes
-from infrahub.database import InfrahubDatabase, load_signal_registry
+from infrahub.database import DatabaseType, InfrahubDatabase, load_signal_registry
 from infrahub.database.load_signal import ReferenceQueryLoadTracker
 from infrahub.git import InfrahubRepository
 from infrahub.graphql.manager import registry as graphql_registry
@@ -73,7 +73,6 @@ from tests.helpers.constants import (
     INFRAHUB_USE_TEST_CONTAINERS,
     LOCK_WAIT_TIMEOUT_SECONDS,
     NEO4J_IMAGE,
-    NEO4J_MIN_REPLAN_INTERVAL,
     PORT_BOLT_NEO4J,
     PORT_CLIENT_RABBITMQ,
     PORT_HTTP_NEO4J,
@@ -206,6 +205,9 @@ async def db(
     with override_dependency(build_database, _db, dependency_provider=provider):
         driver = await get_database()
         await add_indexes(db=driver)
+        if driver.db_type == DatabaseType.NEO4J:
+            # A module starts without the plans that an earlier module on the worker made for its own graph.
+            await driver.execute_query(query="CALL db.clearQueryCaches()", name="clear_query_caches")
         try:
             yield driver
         finally:
@@ -411,10 +413,21 @@ def neo4j_pagecache_size() -> str:
 
 
 @pytest.fixture(scope="session")
+def neo4j_min_replan_interval() -> str:
+    """Age a cached plan must reach before Neo4j plans its query again for changed statistics.
+
+    Tests refill the graph more often than Neo4j's default of 10 seconds, so the plans are kept instead, and a test that
+    needs plans for the graph it built drops the cached plans itself.
+    """
+    return "24h"
+
+
+@pytest.fixture(scope="session")
 def neo4j(
     load_settings_before_session: None,
     neo4j_heap_size: str,
     neo4j_pagecache_size: str,
+    neo4j_min_replan_interval: str,
 ) -> Generator[dict[int, int] | None]:
     if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.database.db_type == "memgraph":
         yield None
@@ -428,7 +441,7 @@ def neo4j(
             "NEO4J_server_memory_heap_initial__size": neo4j_heap_size,
             "NEO4J_server_memory_heap_max__size": neo4j_heap_size,
             "NEO4J_server_memory_pagecache_size": neo4j_pagecache_size,
-            "NEO4J_dbms_cypher_min__replan__interval": NEO4J_MIN_REPLAN_INTERVAL,
+            "NEO4J_dbms_cypher_min__replan__interval": neo4j_min_replan_interval,
         },
     )
 
