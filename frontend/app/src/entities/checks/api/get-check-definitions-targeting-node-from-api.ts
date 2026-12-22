@@ -6,6 +6,7 @@ const GET_CHECK_DEFINITIONS_TARGETING_NODE = graphql(`
     CoreCheckDefinition {
       edges {
         node {
+          __typename
           id
           display_label
           targets {

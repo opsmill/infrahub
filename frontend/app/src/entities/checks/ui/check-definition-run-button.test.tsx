@@ -25,7 +25,7 @@ vi.mock("@/entities/permission/domain/use-cases/get-object-permissions");
 vi.mock("@/entities/nodes/relationships/domain/use-cases/get-relationships");
 vi.mock("@/entities/nodes/object/domain/use-cases/get-objects-count");
 
-const DEFINITION_KIND = "CoreCheckDefinition";
+const DEFINITION_KIND = "CustomCheckDefinition";
 const DEFINITION_PATH = `/objects/${DEFINITION_KIND}/check-1`;
 
 const signedIn: AuthContextType = {
@@ -44,7 +44,7 @@ const members: RelationshipNode[] = [
 const initialPath = window.location.pathname;
 
 const renderButton = ({ groupId }: { groupId?: string } = {}) => {
-  window.history.replaceState(null, "", DEFINITION_PATH);
+  window.history.replaceState(null, "", `${DEFINITION_PATH}?at=2025-01-01T00:00:00Z`);
 
   return render(
     <AuthContext value={signedIn}>
@@ -104,6 +104,9 @@ describe("CheckDefinitionRunButton", () => {
       await expect
         .element(component.getByRole("link", { name: "View task details" }))
         .toHaveAttribute("href", expect.stringMatching(`${DEFINITION_PATH}/tasks/task-1`));
+      await expect
+        .element(component.getByRole("link", { name: "View latest instances" }))
+        .toHaveAttribute("href", `${DEFINITION_PATH}/instances?branch=test-branch`);
     });
 
     test("runs the check for the chosen members only", async () => {
@@ -193,6 +196,9 @@ describe("CheckDefinitionRunButton", () => {
       await expect
         .element(component.getByRole("link", { name: "View task details" }))
         .toHaveAttribute("href", expect.stringMatching(`${DEFINITION_PATH}/tasks/task-1`));
+      await expect
+        .element(component.getByRole("link", { name: "View latest instances" }))
+        .toHaveAttribute("href", `${DEFINITION_PATH}/instances?branch=test-branch`);
     });
   });
 

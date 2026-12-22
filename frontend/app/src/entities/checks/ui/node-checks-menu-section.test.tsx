@@ -164,6 +164,7 @@ describe("NodeChecksMenuSection", () => {
         edges: [
           {
             node: {
+              __typename: "CoreCheckDefinition",
               id: "check_device-id",
               display_label: "check_device",
               targets: {
@@ -173,6 +174,7 @@ describe("NodeChecksMenuSection", () => {
           },
           {
             node: {
+              __typename: "CoreCheckDefinition",
               id: "backbone_link_redundancy-id",
               display_label: "backbone_link_redundancy",
               targets: { node: null },
@@ -214,9 +216,9 @@ describe("NodeChecksMenuSection", () => {
       );
     });
 
-    test("confirms the start with a link to the task", async () => {
+    test("links to the task and the concrete check definition's latest instances", async () => {
       // GIVEN
-      mockCheckDefinitions([definition("check_device")]);
+      mockCheckDefinitions([definition("check_device", { kind: "CustomCheckDefinition" })]);
       vi.mocked(runCheckDefinition).mockResolvedValue({ taskId: "task-1" });
       const component = await renderSection();
 
@@ -230,6 +232,12 @@ describe("NodeChecksMenuSection", () => {
       await expect
         .element(component.getByRole("link", { name: "View task" }))
         .toHaveAttribute("href", expect.stringMatching(/\/tasks\/task-1/));
+      await expect
+        .element(component.getByRole("link", { name: "View latest instances" }))
+        .toHaveAttribute(
+          "href",
+          "/objects/CustomCheckDefinition/check_device-id/instances?branch=test-branch"
+        );
     });
 
     test("reports why the run could not start", async () => {

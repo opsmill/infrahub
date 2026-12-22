@@ -53,6 +53,18 @@ describe("TaskItems", () => {
     window.history.replaceState(null, "", window.location.pathname);
   });
 
+  test("shows a readable workflow label for a check run", async () => {
+    respondWith({
+      data: { pages: [[generateTaskListRow({ workflow: "request-check-definition-run" })]] },
+    });
+
+    const component = await render(<TaskItems />);
+
+    await expect
+      .element(component.getByRole("cell", { name: "Checks", exact: true }))
+      .toBeVisible();
+  });
+
   test("shows every filter of a scheduled task's runs as a tag", async () => {
     // GIVEN
     setUrlFilters([workflowFilter, typeFilter, afterFilter, beforeFilter]);

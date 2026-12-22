@@ -362,6 +362,31 @@ describe("CI Pipeline tab", () => {
     ]);
   });
 
+  test("names only accepted system checks when one request is refused", async () => {
+    // GIVEN
+    givenValidators([generateOtherValidator("CoreDataValidator")]);
+    vi.mocked(runCheckFromApi).mockResolvedValueOnce({
+      data: { CoreProposedChangeRunCheck: { ok: false } },
+    });
+    const component = await renderChecks();
+    await component.getByRole("button", { name: "Actions for System checks" }).click();
+
+    // WHEN
+    await component.getByRole("menuitem", { name: /^Run all system checks/ }).click();
+
+    // THEN
+    await expect.element(component.getByText(/DATA: The server did not accept/)).toBeVisible();
+    await expect
+      .element(
+        component.getByText(
+          "Running the schema integrity check again. Running all repository checks again."
+        )
+      )
+      .toBeVisible();
+    await expect.element(component.getByRole("link", { name: "View the tasks" })).toBeVisible();
+    expect(component.getByText("Running all system checks again.").query()).toBeNull();
+  });
+
   test("runs the repository tests again from their own menu with the tests check type", async () => {
     // GIVEN
     givenValidators([
@@ -724,6 +749,8 @@ describe("CI Pipeline tab", () => {
 
     // THEN
     await expect.poll(sentRequests).toHaveLength(1);
+    await expect.element(component.getByText(/Could not start checks.*refused/)).toBeVisible();
+    expect(component.getByRole("link", { name: "View the tasks" }).query()).toBeNull();
     await expect
       .element(component.getByRole("button", { name: "Retry leaf-01" }))
       .not.toHaveAttribute("aria-disabled", "true");

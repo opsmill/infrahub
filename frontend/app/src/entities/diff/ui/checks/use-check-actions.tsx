@@ -59,16 +59,25 @@ const runOfType = (checkType: CheckType): RunEntry => ({
   scope: { checkTypes: [checkType], checkCount: 0, failedOnly: false },
 });
 
-function toastStarted(message: string, proposedChangeId: string) {
+function toastRunResult(message: string, proposedChangeId: string, failures: string[]) {
+  const hasFailures = failures.length > 0;
   toast(
     <Alert
-      type={ALERT_TYPES.INFO}
+      type={hasFailures ? ALERT_TYPES.WARNING : ALERT_TYPES.INFO}
       message={
         <>
-          {message}{" "}
-          <Link to={getProposedChangeDetailsUrl(proposedChangeId, "tasks")} className="underline">
-            View the tasks
-          </Link>
+          {message && (
+            <>
+              {message}{" "}
+              <Link
+                to={getProposedChangeDetailsUrl(proposedChangeId, "tasks")}
+                className="underline"
+              >
+                View the tasks
+              </Link>
+            </>
+          )}
+          {hasFailures && <div>Could not start checks. {failures.join(" ")}</div>}
         </>
       }
     />
@@ -120,10 +129,16 @@ export function useCheckActions({
     setPendingKeys((keys) => keys.filter((k) => k !== key));
     tracker.forget(ids.filter((_, i) => results[i]?.status !== "fulfilled"));
     const accepted = entries.filter((_, i) => results[i]?.status === "fulfilled");
-    if (accepted.length > 0) {
-      toastStarted(message(accepted), proposedChangeId);
-      onRunRequested(fromCard);
-    }
+    const failures = results.flatMap((result, index) => {
+      if (result.status === "fulfilled") return [];
+      const request = entries[index]!.request;
+      const validator = validators.find((v) => v.id === request.validatorId);
+      const label = validator ? nameOf(validator) : request.checkType;
+      const reason = result.reason instanceof Error ? result.reason.message : "Request failed.";
+      return [`${label}: ${reason}`];
+    });
+    toastRunResult(accepted.length ? message(accepted) : "", proposedChangeId, failures);
+    if (accepted.length > 0) onRunRequested(fromCard);
     return accepted;
   };
 
@@ -265,7 +280,16 @@ export function useCheckActions({
         send({
           key: runKey,
           entries: checkTypes.map((checkType) => runOfType(checkType)),
-          message: () => text.notification,
+          message: (accepted) =>
+            accepted.length === checkTypes.length
+              ? text.notification
+              : accepted
+                  .map(({ request: { checkType } }) =>
+                    checkType === "ALL" || checkType === "ARTIFACT"
+                      ? text.notification
+                      : RUN_TEXTS[checkType].notification
+                  )
+                  .join(" "),
         }),
     };
     const definitions = scope.filter(isArtifactValidator);

@@ -17,6 +17,7 @@ vi.mock("@/entities/groups/api/get-target-group-kind-counts-from-api", async (im
 
 const checkDefinition = (name: string, group: { name: string; memberCount: number } | null) => ({
   node: {
+    __typename: "CustomCheckDefinition",
     id: `${name}-id`,
     display_label: name,
     targets: {
@@ -63,6 +64,7 @@ describe("getNodeCheckDefinitions", () => {
     expect(result).toEqual([
       {
         id: "check_device-id",
+        kind: "CustomCheckDefinition",
         label: "check_device",
         groupId: "core_router-id",
         groupLabel: "core_router",

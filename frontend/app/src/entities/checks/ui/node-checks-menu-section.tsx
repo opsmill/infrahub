@@ -1,4 +1,5 @@
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
+import { CheckRunStartedMessage } from "@/entities/checks/ui/check-run-started-message";
 import { useCanRunCheckDefinitions } from "@/entities/checks/ui/hooks/use-can-run-check-definitions";
 import { checksMutationKeys } from "@/entities/checks/ui/queries/check.query-keys";
 import { useGetNodeCheckDefinitions } from "@/entities/checks/ui/queries/get-node-check-definitions.query";
@@ -53,7 +54,15 @@ function RunCheckMenuItem({ definition, node }: RunCheckMenuItemProps) {
   const { mutate } = useRunCheckDefinitionMutation({
     mutationKey,
     ...getRunForNodeMutationCallbacks({
-      startedMessage: `Check ${definition.label} started for ${nodeLabel}.`,
+      startedMessage: (
+        <CheckRunStartedMessage
+          definitionId={definition.id}
+          definitionKind={definition.kind}
+          branchName={currentBranch.name}
+        >
+          {`Check ${definition.label} started for ${nodeLabel}.`}
+        </CheckRunStartedMessage>
+      ),
       runLabel: `check ${definition.label}`,
     }),
   });

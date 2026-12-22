@@ -1,6 +1,7 @@
 import type { NodeTargetingDefinition } from "@/entities/groups/domain/model/node-targeting-definition";
 
 export interface DefinitionTargetData {
+  __typename?: string;
   id: string;
   display_label?: string | null;
   targets: {
@@ -33,6 +34,7 @@ export const selectDefinitionsTargetingNode = ({
     return [
       {
         id: definition.id,
+        kind: definition.__typename,
         label: definition.display_label ?? definition.id,
         groupId: group.id,
         groupLabel: group.display_label ?? group.id,

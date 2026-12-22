@@ -1,6 +1,7 @@
 import { MenuItem } from "@infrahub/ui";
 import { type MutationKey, useIsMutating } from "@tanstack/react-query";
 import { PlayIcon } from "lucide-react";
+import type React from "react";
 
 import { showRunNotStartedAlert } from "@/entities/definition-runs/ui/run-not-started-alert";
 import { showRunForNodeStartedAlert } from "@/entities/definition-runs/ui/run-started-alert";
@@ -41,7 +42,7 @@ export function RunForNodeMenuItem({
 }
 
 export interface GetRunForNodeMutationCallbacksParams {
-  startedMessage: string;
+  startedMessage: React.ReactNode;
   runLabel: string;
 }
 

@@ -2,6 +2,7 @@ import {
   BRANCH_MERGE_WORKFLOW,
   BRANCH_REBASE_WORKFLOW,
   BRANCH_VALIDATE_WORKFLOW,
+  CHECK_DEFINITION_RUN_WORKFLOW,
 } from "@/entities/tasks/domain/model/task";
 
 export const WORKFLOW_LABELS: Record<string, string> = {
@@ -26,7 +27,7 @@ export const WORKFLOW_LABELS: Record<string, string> = {
   "git-repository-merge": "Merge",
   "create-branch": "Create branch",
   "branch-delete": "Delete branch",
-  "request-check-definition-run": "Checks",
+  [CHECK_DEFINITION_RUN_WORKFLOW]: "Checks",
   "trigger-check-definition-run": "Checks",
   "user-check-definition-validation": "Checks",
   "git-repository-run-user-check": "Checks",

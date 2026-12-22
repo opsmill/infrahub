@@ -10,7 +10,7 @@ import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-u
 import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
 
 interface RunStartedAlertProps {
-  message: string;
+  message: React.ReactNode;
   taskUrl: string;
   taskLinkLabel: React.ReactNode;
 }
@@ -36,7 +36,7 @@ function RunStartedAlert({ message, taskUrl, taskLinkLabel }: RunStartedAlertPro
 export function useShowDefinitionRunStartedAlert() {
   const { objectKind, objectId } = useParams<{ objectKind: string; objectId: string }>();
 
-  return (message: string, taskId: string) => {
+  return (message: React.ReactNode, taskId: string) => {
     const taskUrl =
       objectKind && objectId
         ? getObjectDetailsUrl(objectKind, objectId, undefined, `tasks/${taskId}`)
@@ -48,7 +48,7 @@ export function useShowDefinitionRunStartedAlert() {
   };
 }
 
-export function showRunForNodeStartedAlert(message: string, taskId: string) {
+export function showRunForNodeStartedAlert(message: React.ReactNode, taskId: string) {
   toast(
     <RunStartedAlert
       message={message}
