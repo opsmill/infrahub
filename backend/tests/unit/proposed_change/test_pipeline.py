@@ -19,14 +19,14 @@ class PipelineCase:
 
 
 CASES = [
-    PipelineCase(name="all", check_type=CheckType.ALL, expected_route=PipelineRoute.WITH_PRE_MERGE),
+    PipelineCase(name="all", check_type=CheckType.ALL, expected_route=PipelineRoute.REQUESTED_CHECKS),
     PipelineCase(name="schema", check_type=CheckType.SCHEMA, expected_route=PipelineRoute.PRE_MERGE_ONLY),
-    PipelineCase(name="artifact", check_type=CheckType.ARTIFACT, expected_route=PipelineRoute.WITHOUT_PRE_MERGE),
-    PipelineCase(name="data", check_type=CheckType.DATA, expected_route=PipelineRoute.WITHOUT_PRE_MERGE),
-    PipelineCase(name="generator", check_type=CheckType.GENERATOR, expected_route=PipelineRoute.WITHOUT_PRE_MERGE),
-    PipelineCase(name="repository", check_type=CheckType.REPOSITORY, expected_route=PipelineRoute.WITHOUT_PRE_MERGE),
-    PipelineCase(name="test", check_type=CheckType.TEST, expected_route=PipelineRoute.WITHOUT_PRE_MERGE),
-    PipelineCase(name="user", check_type=CheckType.USER, expected_route=PipelineRoute.WITHOUT_PRE_MERGE),
+    PipelineCase(name="artifact", check_type=CheckType.ARTIFACT, expected_route=PipelineRoute.REQUESTED_CHECKS),
+    PipelineCase(name="data", check_type=CheckType.DATA, expected_route=PipelineRoute.REQUESTED_CHECKS),
+    PipelineCase(name="generator", check_type=CheckType.GENERATOR, expected_route=PipelineRoute.REQUESTED_CHECKS),
+    PipelineCase(name="repository", check_type=CheckType.REPOSITORY, expected_route=PipelineRoute.REQUESTED_CHECKS),
+    PipelineCase(name="test", check_type=CheckType.TEST, expected_route=PipelineRoute.REQUESTED_CHECKS),
+    PipelineCase(name="user", check_type=CheckType.USER, expected_route=PipelineRoute.REQUESTED_CHECKS),
     PipelineCase(
         name="artifact_retry_skips_git",
         check_type=CheckType.ARTIFACT,

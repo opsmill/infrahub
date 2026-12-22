@@ -1605,7 +1605,7 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
         )
 
     # This step reads the database and the cache before it submits, so its errors must not stop the other checks.
-    if route is PipelineRoute.WITH_PRE_MERGE:
+    if model.check_type is CheckType.ALL:
         async with database.start_session() as dbs:
             await _request_pre_merge_checks(
                 db=dbs, workflow=workflow, context=context, source_branch=model.source_branch

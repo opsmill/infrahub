@@ -13,8 +13,7 @@ class PipelineRoute(Enum):
     RETRY_ARTIFACTS = auto()
     GIT_CONFLICTS = auto()
     PRE_MERGE_ONLY = auto()
-    WITH_PRE_MERGE = auto()
-    WITHOUT_PRE_MERGE = auto()
+    REQUESTED_CHECKS = auto()
 
 
 def should_check_git_conflicts(request: RequestProposedChangePipeline) -> bool:
@@ -23,13 +22,11 @@ def should_check_git_conflicts(request: RequestProposedChangePipeline) -> bool:
 
 
 def pipeline_route(*, request: RequestProposedChangePipeline, has_git_conflicts: bool) -> PipelineRoute:
-    """Choose whether to stop at a retry or Git conflict, or continue with the requested checks."""
+    """Choose whether to stop at a retry or Git conflict, request only the pre-merge checks, or run the requested checks."""
     if request.retry_failed_only:
         return PipelineRoute.RETRY_ARTIFACTS
     if has_git_conflicts:
         return PipelineRoute.GIT_CONFLICTS
     if request.check_type is CheckType.SCHEMA:
         return PipelineRoute.PRE_MERGE_ONLY
-    if request.check_type is CheckType.ALL:
-        return PipelineRoute.WITH_PRE_MERGE
-    return PipelineRoute.WITHOUT_PRE_MERGE
+    return PipelineRoute.REQUESTED_CHECKS
