@@ -689,8 +689,8 @@ generator cascade and held runs.
   `GeneratorSelector`); apply `forced_repositories` only when it is set; add the branch for a
   definition with `group_id is None` before `_map_subscribers_by_member`; add a hook for extra
   per-definition triggers next to `candidate_triggers`; add the `subscribed` input to
-  `_should_render`. `_map_subscribers_by_member` includes `subscriber_of_groups` and returns, for each
-  member, its subscriber ID and whether it is subscribed (research R10), instead of the
+  `_should_render`. `_map_subscribers_by_member` loads the selector's `subscriber_relationships`,
+  which only `CheckSelector` extends with `subscriber_of_groups`, and returns, for each member, its subscriber ID and whether it is subscribed (research R10), instead of the
   `dict[str, str]` of `core/regeneration/members.py::map_subscriber_ids_by_member`; the artifact and
   generator selectors pass `subscribed=True` to `member_run_reason`, so their behavior does not
   change.
