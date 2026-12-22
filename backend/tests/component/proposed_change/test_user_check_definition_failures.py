@@ -170,7 +170,7 @@ class TestUserCheckDefinitionFailures(CheckInstanceStoreTestBase):
             for validator in validators
         ] == [(ValidatorState.COMPLETED.value, ValidatorConclusion.FAILURE.value, True)]
 
-    async def test_a_missing_target_group_raises_and_keeps_the_validator_and_its_results(
+    async def test_a_missing_target_group_raises_and_fails_the_validator_but_keeps_its_results(
         self,
         db: InfrahubDatabase,
         default_branch: Branch,
@@ -222,8 +222,44 @@ class TestUserCheckDefinitionFailures(CheckInstanceStoreTestBase):
         results = await NodeManager.query(
             db=db, schema=InfrahubKind.STANDARDCHECK, filters={"validator__ids": [validator.id]}
         )
-        assert [node.id for node in validators] == [validator.id]
+        assert [
+            (node.id, node.state.value.value, node.conclusion.value.value, bool(node.completed_at.value))
+            for node in validators
+        ] == [(validator.id, ValidatorState.COMPLETED.value, ValidatorConclusion.FAILURE.value, True)]
         assert [node.id for node in results] == [result.id]
+
+    async def test_a_missing_target_group_without_a_validator_creates_a_failed_one(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        memory_cache: MemoryCache,
+        dataset: dict[str, Any],
+        failure_dataset: dict[str, Any],
+        workflow_recorder: WorkflowRecorder,
+        context: InfrahubContext,
+    ) -> None:
+        model = await self.build_request(
+            db=db,
+            default_branch=default_branch,
+            memory_cache=memory_cache,
+            failure_dataset=failure_dataset,
+            name="group-missing-first-run",
+            repository=dataset["repository"],
+            group_id=str(uuid.uuid4()),
+        )
+        workflow_recorder.reset()
+
+        with pytest.raises(TargetGroupNotFoundError):
+            await validate_user_check_definition(model=model, context=context)
+
+        validators = await NodeManager.query(
+            db=db, schema=CoreUserValidator, filters={"proposed_change__ids": [model.proposed_change]}
+        )
+        assert [
+            (validator.state.value.value, validator.conclusion.value.value, bool(validator.completed_at.value))
+            for validator in validators
+        ] == [(ValidatorState.COMPLETED.value, ValidatorConclusion.FAILURE.value, True)]
+        assert workflow_recorder.get_execute_calls_for(GIT_REPOSITORY_USER_CHECK_RUN) == []
 
     async def test_a_member_whose_node_cannot_be_loaded_runs_no_check_and_loses_its_earlier_result(
         self,

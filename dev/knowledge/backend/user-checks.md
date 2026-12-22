@@ -125,6 +125,10 @@ without an artifact; check definitions do.
 - A target group that does not exist on the branch is not a group without members: the definition
   flow and `request-check-definition-run` raise `TargetGroupNotFoundError`
   (`CheckMemberLoader.load_target_group_members`) and delete no instance, validator or result.
+- When the definition flow cannot select the members, for example because the target group is
+  missing or an API call fails, it completes the validator as failed, creating it when there is
+  none, and re-raises (`UserCheckDefinitionValidation.validate`). An earlier success therefore never
+  lets the proposed change merge without the checks having run.
 
 Each deletion is logged with its reason in the task that made it.
 
