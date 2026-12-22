@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from infrahub_sdk import Config, InfrahubClient
@@ -324,3 +324,23 @@ async def test_a_selected_definition_whose_target_group_is_gone_logs_it_and_runs
         f"check: the target group {GROUP_ID} does not exist on branch {TARGET_BRANCH}; "
         "no member of this check definition runs"
     ]
+
+
+async def test_check_instances_are_loaded_with_their_groups(monkeypatch: pytest.MonkeyPatch) -> None:
+    selector = CheckSelector(
+        client=InfrahubClient(config=Config(address="http://mock")),
+        gate=_FixedGate(SELECTED_FOR_IMPACTED),
+        impacted_resolver=NoImpactResolver(),
+        log=logging.getLogger("test.check_selector"),
+    )
+    filter_calls: list[dict[str, Any]] = []
+
+    async def record_filters(**kwargs: Any) -> list[Any]:
+        filter_calls.append(kwargs)
+        return []
+
+    monkeypatch.setattr(selector.client, "filters", record_filters)
+
+    await selector._map_subscribers_by_member(definition=_check_definition(), target_branch=TARGET_BRANCH)
+
+    assert [call["include"] for call in filter_calls] == [["object", "subscriber_of_groups"]]

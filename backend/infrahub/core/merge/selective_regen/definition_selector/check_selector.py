@@ -24,6 +24,7 @@ class CheckSelector(DefinitionSelectorBase[CheckDefinitionModel, RequestCheckDef
     workflow = REQUEST_CHECK_DEFINITION_RUN
     full_regeneration_workflow = TRIGGER_CHECK_DEFINITION_RUN
     follows_repository_fallback = False
+    subscriber_relationships = ("object", "subscriber_of_groups")
 
     def full_regeneration_parameters(self, *, target_branch: str) -> dict[str, Any]:
         return {"branch": target_branch, "source": CheckDefinitionRunSource.MERGE}
