@@ -130,6 +130,7 @@ export function getUpdateObjectPayload({
           defaultMetadata: field.initialValue?.metadata?.own,
         }),
         targetLineageMetadataPayload: getUpdatedLineageMetadataPayload({
+          permissions: metadataPermissions,
           metadata: fieldData.metadata?.target,
           defaultMetadata: field.initialValue?.metadata?.target,
         }),

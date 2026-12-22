@@ -25,7 +25,7 @@ interface FieldMetadataProps {
 
 export function FieldMetadata({ objectData, fieldSchema, fieldData }: FieldMetadataProps) {
   const [isEditingMetadata, setIsEditingMetadata] = React.useState(false);
-  const { currentBranch } = useCurrentBranch();
+  const { currentBranch, mergeProtection } = useCurrentBranch();
   const restriction = React.use(FieldWriteRestriction);
   const editPermission = restriction
     ? { isAllowed: false as const, message: restriction }
@@ -34,7 +34,7 @@ export function FieldMetadata({ objectData, fieldSchema, fieldData }: FieldMetad
         fieldData,
         operation: "metadata",
         isDefaultBranch: !!currentBranch.is_default,
-        branchStatus: currentBranch.status,
+        branchStatus: mergeProtection ?? currentBranch.status,
       });
 
   if (fieldSchema.read_only) {

@@ -2914,15 +2914,20 @@ describe("profile and template metadata", () => {
     (objectSchema) => {
       const data = getUpdateObjectPayload({
         objectSchema,
-        initialValues: {},
-        submittedValues: {},
+        initialValues: { description: description({ own: NOT_SET, target: NOT_SET }) },
+        submittedValues: { description: description({ own: NOT_SET, target: OWNED }) },
         metadataPermissions: {
           owners: { isAllowed: true },
           sources: { isAllowed: false, message: "Denied" },
         },
         targetLineageMetadata: { initial: NOT_SET, submitted: OWNED },
       });
-      expect(data).toStrictEqual({ node_metadata: { target_owners: [{ id: "group-netops" }] } });
+      expect(data).toStrictEqual({
+        node_metadata: {
+          target_owners: [{ id: "group-netops" }],
+          target_field_owners: [{ field: "description", owners: [{ id: "group-netops" }] }],
+        },
+      });
     }
   );
 

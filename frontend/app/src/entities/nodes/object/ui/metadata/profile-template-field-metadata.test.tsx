@@ -952,18 +952,25 @@ describe("a field's own metadata and the metadata it gives in the profile and te
       await expect.poll(sentUpdate).toEqual({ id: "profile-1", description: { owners: [] } });
     });
 
-    test("changing what the profile gives to a field does not send the field's own owners", async () => {
+    test("the field can receive sources while target ownership is read-only", async () => {
       // GIVEN
-      vi.mocked(getObjectForEditing).mockResolvedValue(
-        editedProfile({
+      vi.mocked(getObjectForEditing).mockResolvedValue({
+        metadataPermissions: {
+          owners: { isAllowed: false, message: "Cannot transfer ownership" },
+          sources: { isAllowed: true },
+        },
+        ...editedProfile({
           descriptionLineageMetadata: { ownership: ownOwners(NETOPS) },
           targetFields: {
             description: { ownership: ownOwners(ARCHITECTURE), sources: NO_SOURCE },
           },
-        })
-      );
+        }),
+      });
       const component = await renderProfileEditForm();
       await metadataButtonOf(component, "description").click();
+      await expect.element(pickerOf(component, "Profile owners")).toBeVisible();
+      await expect.element(pickerOf(component, "Target owners")).not.toBeInTheDocument();
+      await expect.element(component.getByText("Cannot transfer ownership")).toBeVisible();
       await pick(component, "Target sources", "CRM Synchronization");
 
       // WHEN

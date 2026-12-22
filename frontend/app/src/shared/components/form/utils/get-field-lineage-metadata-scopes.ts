@@ -12,6 +12,7 @@ import {
   TARGET_LINEAGE_METADATA_CHOICES,
   TEMPLATE_FIELD_LINEAGE_METADATA_CHOICES,
 } from "@/entities/nodes/object/ui/metadata/lineage-metadata-choices";
+import type { ObjectMetadataPermissions } from "@/entities/permission/domain/model/permission";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 const PROFILE_LABEL_PREFIX = "Profile";
@@ -19,11 +20,13 @@ const TEMPLATE_LABEL_PREFIX = "Template";
 const TARGET_LABEL_PREFIX = "Target";
 
 export interface FormTarget {
+  metadataPermissions?: ObjectMetadataPermissions;
   schema: ModelSchema | null;
   lineage: TargetLineageMetadata | null | undefined;
 }
 
 interface FieldLineageMetadataScope {
+  metadataPermissions?: ObjectMetadataPermissions;
   labelPrefix?: string;
   lineage: LineageMetadata | undefined;
   lineageMetadataChoices: LineageMetadataChoices;
@@ -82,6 +85,7 @@ export function getFieldLineageMetadataScopes({
     own,
     target: {
       labelPrefix: TARGET_LABEL_PREFIX,
+      ...(target?.metadataPermissions && { metadataPermissions: target.metadataPermissions }),
       lineage: target?.lineage?.fields[fieldName],
       lineageMetadataChoices: TARGET_LINEAGE_METADATA_CHOICES,
     },

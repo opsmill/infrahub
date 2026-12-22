@@ -90,6 +90,27 @@ describe("RequireObjectPermissions", () => {
     }
   );
 
+  it("blocks default branch writes during another branch's merge even with an edit grant", async () => {
+    vi.mocked(hasGlobalPermission).mockResolvedValue(true);
+    vi.mocked(getObjectPermissions).mockResolvedValue(generatePermission());
+    const component = await render(
+      <BranchContext
+        value={{
+          currentBranch: generateBranch({ is_default: true }),
+          mergeProtection: "MERGING",
+          setCurrentBranch: () => {},
+        }}
+      >
+        <RequireObjectPermissions objectKind="TestDevice">
+          {({ permission }) => <p>{permission.update.message}</p>}
+        </RequireObjectPermissions>
+      </BranchContext>
+    );
+    await expect
+      .element(component.getByText("Cannot edit objects while the branch is merging."))
+      .toBeVisible();
+  });
+
   it("gives its content the decisions of the node it shows", async () => {
     // GIVEN
     vi.mocked(getObjectPermissions).mockResolvedValue(

@@ -74,7 +74,7 @@ export function CoreFileForm({
   isFilterForm,
   isUpdate = false,
 }: CoreFileFormProps) {
-  const { currentBranch } = useCurrentBranch();
+  const { currentBranch, mergeProtection } = useCurrentBranch();
   const { parentData, parentSchema } = useCurrentFormContext();
   const createObject = useCreateObjectMutation();
   const updateObject = useUpdateObjectMutation();
@@ -94,7 +94,7 @@ export function CoreFileForm({
     currentObject,
     objectTemplate,
     isDefaultBranch: !!currentBranch.is_default,
-    branchStatus: currentBranch.status,
+    branchStatus: mergeProtection ?? currentBranch.status,
     isFilterForm,
     pools: numberPools,
     isUpdate,

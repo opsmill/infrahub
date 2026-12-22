@@ -4,8 +4,8 @@ import { getMergeRestriction } from "@/entities/permission/domain/rules/get-merg
 import { useHasGlobalPermission } from "@/entities/permission/ui/queries/has-global-permission.query";
 
 export function useObjectWriteRestriction(enabled = true) {
-  const { currentBranch } = useCurrentBranch();
-  const mergeRestriction = getMergeRestriction(currentBranch.status);
+  const { currentBranch, mergeProtection } = useCurrentBranch();
+  const mergeRestriction = getMergeRestriction(mergeProtection ?? currentBranch.status);
   const required = enabled && !mergeRestriction && !!currentBranch.is_default;
   const grant = useHasGlobalPermission(EDIT_DEFAULT_BRANCH, { enabled: required });
   if (mergeRestriction) return { isPending: false, reason: mergeRestriction };

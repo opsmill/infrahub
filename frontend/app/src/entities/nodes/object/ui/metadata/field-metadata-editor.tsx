@@ -44,6 +44,7 @@ export function FieldMetadataEditor({
           value={scopeLineageMetadata}
           onChange={(nextMetadata) => setMetadata(id, nextMetadata)}
           lineageMetadataChoices={scopeSettings.lineageMetadataChoices}
+          metadataPermissions={scopeSettings.metadataPermissions}
           labelPrefix={scopeSettings.labelPrefix}
         />
       ),

@@ -201,14 +201,11 @@ function withFieldMetadata({
 }: WithFieldMetadataParams): DynamicFieldProps {
   if (R.isEmpty(scopes)) return field;
 
-  const lineageMetadataSettings = R.mapValues(
-    scopes,
-    ({ labelPrefix, lineage, lineageMetadataChoices }) => ({
-      ...(labelPrefix && { labelPrefix }),
-      ownership: lineage?.ownership ?? null,
-      lineageMetadataChoices,
-    })
-  );
+  const lineageMetadataSettings = R.mapValues(scopes, ({ labelPrefix, lineage, ...settings }) => ({
+    ...(labelPrefix && { labelPrefix }),
+    ownership: lineage?.ownership ?? null,
+    ...settings,
+  }));
 
   if (isBulkUpdate) return { ...field, lineageMetadataSettings, metadataField };
 

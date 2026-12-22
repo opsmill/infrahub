@@ -95,7 +95,7 @@ export const NodeForm = ({
   isBulkUpdate,
   ...props
 }: NodeFormProps) => {
-  const { currentBranch } = useCurrentBranch();
+  const { currentBranch, mergeProtection } = useCurrentBranch();
   const { parentData, parentSchema } = useCurrentFormContext();
   const createObject = useCreateObjectMutation();
 
@@ -119,14 +119,14 @@ export const NodeForm = ({
     currentObject,
     objectTemplate,
     isDefaultBranch: !!currentBranch.is_default,
-    branchStatus: currentBranch.status,
+    branchStatus: mergeProtection ?? currentBranch.status,
     isFilterForm,
     pools: numberPools,
     isUpdate,
     isBulkUpdate,
     withLineageMetadata: hasLineageMetadata,
     target: hasTargetLineageMetadata
-      ? { schema: objectSchema, lineage: currentTargetLineageMetadata }
+      ? { schema: objectSchema, lineage: currentTargetLineageMetadata, metadataPermissions }
       : undefined,
     parentSchema,
     parentData,
