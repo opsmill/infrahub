@@ -37,7 +37,7 @@ export function useDiscardStagedSchemaChange({ onDiscarded }: UseDiscardStagedSc
       queryClient.removeQueries({
         queryKey: schemaChangesQueryKeys.schemaChange({ branchName, schemaChangeId }),
       });
-      await queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.all });
+      await queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.branch(branchName) });
     },
   });
 }

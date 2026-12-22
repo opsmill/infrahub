@@ -3,13 +3,13 @@ import { useEffect, useRef } from "react";
 import { Link, useLocation, useParams } from "react-router";
 
 import Accordion from "@/shared/components/display/accordion";
+import { DiffBadge } from "@/shared/components/display/diff";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 import { QSP } from "@/shared/config/qsp";
 import { classNames } from "@/shared/utils/common";
 
 import type { DiffNode as DiffNodeType, PropertyType } from "@/entities/diff/ui/node-diff/types";
-import { DiffBadge } from "@/entities/diff/ui/node-diff/utils";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 

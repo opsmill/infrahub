@@ -1,4 +1,5 @@
-import { DiffBadge, DiffRow } from "@/entities/diff/ui/node-diff/utils";
+import { DiffBadge, DiffRow } from "@/shared/components/display/diff";
+
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 import type { SchemaChangeOperation } from "@/entities/schema-changes/domain/model/schema-change";
 import {

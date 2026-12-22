@@ -22,7 +22,6 @@ import type {
   BeforeMergeValidation,
 } from "@/entities/schema-changes/domain/model/before-merge-result";
 import { BeforeMergeResultReplacedError } from "@/entities/schema-changes/domain/model/before-merge-result-replaced-error";
-import { throwOnGraphQLErrors } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 
 import { readCompleteConnection } from "./read-complete-connection";
 
@@ -38,14 +37,13 @@ async function completeStepOutcomes(
   const edges = await Promise.all(
     steps.edges.map(async ({ node }, index) => {
       const readStep = async (migrationsOffset: number, validationsOffset: number) => {
-        const { data, errors } = await getBeforeMergeStepsFromApi({
+        const { data } = await getBeforeMergeStepsFromApi({
           ...params,
           limit: 1,
           offset: params.offset + index,
           migrationsOffset,
           validationsOffset,
         });
-        throwOnGraphQLErrors(errors);
         const result = data?.InfrahubSchemaChangeBeforeMergeResult;
         const step = result?.steps.edges[0]?.node;
         if (result?.id !== resultId || step?.id !== node.id)
@@ -76,8 +74,7 @@ export type GetBeforeMergeResult = (
 ) => Promise<BeforeMergeResult | null>;
 
 export const getBeforeMergeResult: GetBeforeMergeResult = async (params) => {
-  const { data, errors } = await getBeforeMergeResultFromApi(params);
-  throwOnGraphQLErrors(errors);
+  const { data } = await getBeforeMergeResultFromApi(params);
 
   const result = data?.InfrahubSchemaChangeBeforeMergeResult;
   if (!result) return null;
@@ -110,8 +107,7 @@ export const getBeforeMergeNextSteps: GetBeforeMergeNextSteps = async ({
 }) => {
   const pages = await Promise.all(
     offsets.map(async (offset) => {
-      const { data, errors } = await getBeforeMergeStepsFromApi({ ...params, offset });
-      throwOnGraphQLErrors(errors);
+      const { data } = await getBeforeMergeStepsFromApi({ ...params, offset });
       const result = data?.InfrahubSchemaChangeBeforeMergeResult;
       if (result?.id !== resultId) throw new BeforeMergeResultReplacedError();
       const steps = await completeStepOutcomes(resultId, result.steps, { ...params, offset });
@@ -142,8 +138,7 @@ export const getBeforeMergeNextDataValidations: GetBeforeMergeNextDataValidation
 }) => {
   const pages = await Promise.all(
     offsets.map(async (offset) => {
-      const { data, errors } = await getBeforeMergeDataValidationsFromApi({ ...params, offset });
-      throwOnGraphQLErrors(errors);
+      const { data } = await getBeforeMergeDataValidationsFromApi({ ...params, offset });
       const page = data ? mapToBeforeMergeDataValidations(data) : null;
       if (page?.resultId !== resultId) throw new BeforeMergeResultReplacedError();
       return page.validations.items;

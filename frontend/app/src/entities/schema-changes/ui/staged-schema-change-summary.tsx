@@ -44,7 +44,6 @@ import {
   JumpLink,
   SummaryRow,
 } from "@/entities/schema-changes/ui/schema-change-summary-parts";
-import { RecalculateImpactButton } from "@/entities/schema-changes/ui/staged-schema-change-actions";
 
 /** The ID of the section that lists the validations of the impact, which the summary links to. */
 export const IMPACT_VALIDATIONS_ID = "schema-change-impact-validations";
@@ -353,16 +352,13 @@ export function ChangedSinceRow() {
 }
 
 /** Infrahub stopped reading the data changes made after the calculation before it found one of the kinds that the impact reads. */
-export function DataNotCheckedRow({ change, state }: StagedRowProps) {
+export function DataNotCheckedRow() {
   return (
     <SummaryRow icon="mdi:help-circle-outline">
       <span className="min-w-0 grow basis-72 text-foreground-muted">
         Infrahub couldn't check whether data changed since the calculation. Recalculate the impact
         to be sure.
       </span>
-      <RecalculateImpactButton change={change} state={state} size="xs" variant="outline">
-        Recalculate
-      </RecalculateImpactButton>
     </SummaryRow>
   );
 }

@@ -6,10 +6,7 @@ import {
 import { mapToStagedSchemaChange } from "@/entities/schema-changes/api/schema-change.mappers";
 import type { StagedSchemaChange } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import { getNextPageOffsets } from "@/entities/schema-changes/domain/rules/pages";
-import {
-  getSchemaChangeNode,
-  throwOnGraphQLErrors,
-} from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
+import { getSchemaChangeNode } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 
 export type GetStagedSchemaChangeParams = GetStagedSchemaChangeFromApiParams;
 
@@ -23,8 +20,7 @@ export type GetStagedSchemaChange = (
 ) => Promise<StagedSchemaChange | null>;
 
 export const getStagedSchemaChange: GetStagedSchemaChange = async (params) => {
-  const { data, errors } = await getStagedSchemaChangeFromApi(params);
-  throwOnGraphQLErrors(errors);
+  const { data } = await getStagedSchemaChangeFromApi(params);
 
   const node = data?.InfrahubSchemaChange.edges[0]?.node;
   if (!node) return null;
@@ -34,7 +30,6 @@ export const getStagedSchemaChange: GetStagedSchemaChange = async (params) => {
   const nextPages = await Promise.all(
     offsets.map(async (offset) => {
       const page = await getStagedAppliesFromApi({ ...location, limit: params.stepsLimit, offset });
-      throwOnGraphQLErrors(page.errors);
       return getSchemaChangeNode(page.data, location).steps.edges;
     })
   );

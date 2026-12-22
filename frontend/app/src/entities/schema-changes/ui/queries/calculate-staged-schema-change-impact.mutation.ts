@@ -8,6 +8,7 @@ export function useCalculateStagedSchemaChangeImpact() {
 
   return useMutation({
     mutationFn: calculateStagedSchemaChangeImpact,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.all }),
+    onSettled: (_data, _error, { branchName }) =>
+      queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.branch(branchName) }),
   });
 }

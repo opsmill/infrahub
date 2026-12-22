@@ -28,7 +28,7 @@ const FAILED_RESULTS: ReadonlySet<SchemaChangeValidationResult> = new Set([
  */
 export interface OperationFailures {
   /** The operations that a failed validation names as its cause. */
-  positions: number[];
+  positions: readonly number[];
 }
 
 export const NO_OPERATION_FAILURES: OperationFailures = { positions: [] };

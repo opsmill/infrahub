@@ -1,7 +1,6 @@
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import type { SchemaChangeHistoryScope } from "@/entities/schema-changes/domain/model/schema-change";
 import { SchemaChangesView } from "@/entities/schema-changes/ui/schema-changes-view";
-import { SchemaMigrationsIntro } from "@/entities/schema-changes/ui/schema-migrations-intro";
 
 interface SchemaMigrationsTabContentProps {
   branchName: string;
@@ -22,13 +21,9 @@ export function SchemaMigrationsTabContent({
         branchName={branchName}
         scope={scope}
         intro={
-          <SchemaMigrationsIntro>
-            <span>
-              {scope === "MERGE"
-                ? `Schema changes that the merge applies to ${defaultBranch?.name ?? "the default branch"}.`
-                : "Schema changes of this branch, newest first."}
-            </span>
-          </SchemaMigrationsIntro>
+          scope === "MERGE"
+            ? `Schema changes that the merge applies to ${defaultBranch?.name ?? "the default branch"}.`
+            : "Schema changes of this branch, newest first."
         }
       />
     </div>

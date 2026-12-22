@@ -21,12 +21,12 @@ exports[`fix ts error`] = {
       [87, 8, 15, "tsc: Type \'unknown\' is not assignable to type \'Date\'.", "140489382"],
       [133, 31, 4, "tsc: Type \'unknown\' is not assignable to type \'Date | null | number | string | undefined\'.", "2087377937"]
     ],
-    "src/entities/diff/ui/node-diff/node-property.tsx:3934990304": [
+    "src/entities/diff/ui/node-diff/node-property.tsx:381683787": [
       [27, 22, 17, "tsc: Property \'base_branch_label\' does not exist on type \'DiffConflict\'. Did you mean \'base_branch_value\'?", "1959743778"],
       [49, 22, 17, "tsc: Property \'diff_branch_label\' does not exist on type \'DiffConflict\'. Did you mean \'diff_branch_value\'?", "1869793242"],
       [83, 29, 12, "tsc: Cannot find name \'DataConflict\'.", "3642611779"]
     ],
-    "src/entities/diff/ui/node-diff/node.tsx:705716299": [
+    "src/entities/diff/ui/node-diff/node.tsx:3422604413": [
       [95, 21, 13, "tsc: Binding element \'property_type\' implicitly has an \'any\' type.", "324947141"],
       [103, 20, 13, "tsc: Type \'Element | null | string\' is not assignable to type \'string | undefined\'.\\n  Type \'null\' is not assignable to type \'string | undefined\'.", "1656119487"],
       [107, 20, 8, "tsc: Type \'Element | null | string\' is not assignable to type \'string | undefined\'.\\n  Type \'null\' is not assignable to type \'string | undefined\'.", "288015442"],

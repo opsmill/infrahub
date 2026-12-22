@@ -4,7 +4,6 @@ import {
 } from "@/entities/schema-changes/api/get-merge-application-from-api";
 import { mapToMergeApplication } from "@/entities/schema-changes/api/merge-application.mappers";
 import type { MergeApplication } from "@/entities/schema-changes/domain/model/merge-application";
-import { throwOnGraphQLErrors } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 
 import { readCompleteConnection } from "./read-complete-connection";
 
@@ -70,8 +69,7 @@ async function readCompleteApplication(
 }
 
 async function readPage(params: GetMergeApplicationFromApiParams) {
-  const { data, errors } = await getMergeApplicationFromApi(params);
-  throwOnGraphQLErrors(errors);
+  const { data } = await getMergeApplicationFromApi(params);
   return data?.InfrahubSchemaChangeMergeApplication;
 }
 

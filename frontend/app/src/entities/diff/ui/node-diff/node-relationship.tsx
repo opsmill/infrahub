@@ -1,11 +1,11 @@
 import { useParams } from "react-router";
 
+import { DiffRow } from "@/shared/components/display/diff";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
 import type { DiffRelationship, DiffStatus } from "@/entities/diff/ui/node-diff/types";
-import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
 
 import { DiffNodeRelationshipElement } from "./node-relationship-element";
 

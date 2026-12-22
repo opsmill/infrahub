@@ -2,7 +2,6 @@ import {
   type CalculateBeforeMergeResultFromApiParams,
   calculateBeforeMergeResultFromApi,
 } from "@/entities/schema-changes/api/calculate-before-merge-result-from-api";
-import { throwOnGraphQLErrors } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 
 export type CalculateBeforeMergeResultParams = CalculateBeforeMergeResultFromApiParams;
 
@@ -17,8 +16,7 @@ export type CalculateBeforeMergeResult = (
 ) => Promise<CalculateBeforeMergeResultResult>;
 
 export const calculateBeforeMergeResult: CalculateBeforeMergeResult = async (params) => {
-  const { data, errors } = await calculateBeforeMergeResultFromApi(params);
-  throwOnGraphQLErrors(errors);
+  const { data } = await calculateBeforeMergeResultFromApi(params);
 
   const calculation = data?.SchemaChangeBeforeMergeResultCalculate;
   if (!calculation) throw new Error("The check of the merge returned no answer.");

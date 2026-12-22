@@ -5,7 +5,10 @@ import React from "react";
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 
+import { invalidateSchemaQueries } from "@/entities/schema/ui/queries/invalidate-schema-queries";
+import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import { SchemaChangeNotFoundError } from "@/entities/schema-changes/domain/model/schema-change-not-found-error";
+import type { StagedState } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import { getRevisionOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import {
   getSchemaChangeFailures,
@@ -34,17 +37,34 @@ interface SchemaChangeDetailsProps {
   navigation: React.ReactNode;
 }
 
-/** Reads every schema change query again once a load, apply or impact calculation finishes. */
-function useRefreshWhenWorkSettles(isRunning: boolean) {
+function useRefreshOnProgress(
+  change: SchemaChangeDetail | undefined,
+  stagedState: StagedState | null
+) {
   const queryClient = useQueryClient();
-  const wasRunning = React.useRef(false);
+  const status = change?.status;
+  const branchName = change?.branch;
+  const previous = React.useRef({ status, stagedState });
 
   React.useEffect(() => {
-    if (wasRunning.current && !isRunning) {
-      queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.all });
+    const { status: lastStatus, stagedState: lastStagedState } = previous.current;
+    previous.current = { status, stagedState };
+    if (!branchName) return;
+
+    // An apply can succeed or fail between polls without a visible running step.
+    const applied =
+      status === SchemaChangeStatus.APPLIED &&
+      (lastStatus === SchemaChangeStatus.STAGED || lastStatus === SchemaChangeStatus.RUNNING);
+    const loadFinished = lastStatus === SchemaChangeStatus.RUNNING && status !== lastStatus;
+    const stagedChanged = lastStagedState !== null && lastStagedState !== stagedState;
+    const stagedFinished = stagedChanged && isStagedStateRunning(lastStagedState);
+    if (applied) invalidateSchemaQueries(queryClient);
+    if (applied || loadFinished || stagedFinished) {
+      queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.branch(branchName) });
+    } else if (stagedChanged && stagedState) {
+      queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.staged({ branchName }) });
     }
-    wasRunning.current = isRunning;
-  }, [isRunning, queryClient]);
+  }, [status, branchName, stagedState, queryClient]);
 }
 
 export function SchemaChangeDetails({
@@ -57,10 +77,7 @@ export function SchemaChangeDetails({
   const stagedState = getStagedStateOf(change);
   const resultOnMain = useResultOnMain();
   const { scope } = useSchemaChangeHistory();
-  useRefreshWhenWorkSettles(
-    change?.status === SchemaChangeStatus.RUNNING ||
-      (stagedState !== null && isStagedStateRunning(stagedState))
-  );
+  useRefreshOnProgress(change, stagedState);
 
   if (isPending) {
     return (

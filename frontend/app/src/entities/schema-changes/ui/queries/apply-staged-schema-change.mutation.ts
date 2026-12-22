@@ -8,6 +8,7 @@ export function useApplyStagedSchemaChange() {
 
   return useMutation({
     mutationFn: applyStagedSchemaChange,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.all }),
+    onSuccess: (_, { branchName }) =>
+      queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.branch(branchName) }),
   });
 }

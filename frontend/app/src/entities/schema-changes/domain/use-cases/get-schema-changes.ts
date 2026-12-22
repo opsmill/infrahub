@@ -12,12 +12,6 @@ export type GetSchemaChangesResult = SchemaChangeHistoryPage;
 
 export type GetSchemaChanges = (params: GetSchemaChangesParams) => Promise<GetSchemaChangesResult>;
 
-export function throwOnGraphQLErrors(errors: Array<{ message: string }> | undefined) {
-  if (errors?.length) {
-    throw new Error(errors.map((error) => error.message).join("; "));
-  }
-}
-
 export interface SchemaChangeLocation {
   branchName: string;
   schemaChangeId: string;
@@ -37,8 +31,7 @@ export function getSchemaChangeNode<TNode>(
 }
 
 export const getSchemaChanges: GetSchemaChanges = async (params) => {
-  const { data, errors } = await getSchemaChangesFromApi(params);
-  throwOnGraphQLErrors(errors);
+  const { data } = await getSchemaChangesFromApi(params);
 
   if (!data?.InfrahubSchemaChange) {
     throw new Error("The schema change response carried no data");

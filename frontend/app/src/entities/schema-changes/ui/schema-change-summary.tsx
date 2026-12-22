@@ -364,7 +364,7 @@ function StagedRows({
       <ImpactDataRow change={change} state={state} />
       {isImpactKnown && impact.data_changed && <ChangedSinceRow />}
       {isImpactKnown && impact.data_changed === null && state !== "OUT_OF_DATE" && (
-        <DataNotCheckedRow change={change} state={state} />
+        <DataNotCheckedRow />
       )}
       <CountsRow
         change={change}

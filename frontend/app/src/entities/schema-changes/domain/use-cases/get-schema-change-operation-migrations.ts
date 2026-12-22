@@ -7,10 +7,7 @@ import type {
   OperationMigration,
   Page,
 } from "@/entities/schema-changes/domain/model/schema-change";
-import {
-  getSchemaChangeNode,
-  throwOnGraphQLErrors,
-} from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
+import { getSchemaChangeNode } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 
 export type GetSchemaChangeOperationMigrationsParams = Omit<
   GetSchemaChangeOperationMigrationsFromApiParams,
@@ -29,12 +26,11 @@ export const getSchemaChangeOperationMigrations: GetSchemaChangeOperationMigrati
   position,
   ...params
 }) => {
-  const { data, errors } = await getSchemaChangeOperationMigrationsFromApi({
+  const { data } = await getSchemaChangeOperationMigrationsFromApi({
     ...params,
     // Operations page in the order of their position, which counts from 0.
     operationOffset: position,
   });
-  throwOnGraphQLErrors(errors);
 
   const operation = getSchemaChangeNode(data, params).operations.edges[0]?.node;
   if (operation?.position !== position) {

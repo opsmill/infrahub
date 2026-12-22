@@ -2,7 +2,6 @@ import {
   type CalculateStagedSchemaChangeImpactFromApiParams,
   calculateStagedSchemaChangeImpactFromApi,
 } from "@/entities/schema-changes/api/calculate-staged-schema-change-impact-from-api";
-import { throwOnGraphQLErrors } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 
 export type CalculateStagedSchemaChangeImpactParams =
   CalculateStagedSchemaChangeImpactFromApiParams;
@@ -15,8 +14,7 @@ export type CalculateStagedSchemaChangeImpact = (
 export const calculateStagedSchemaChangeImpact: CalculateStagedSchemaChangeImpact = async (
   params
 ) => {
-  const { data, errors } = await calculateStagedSchemaChangeImpactFromApi(params);
-  throwOnGraphQLErrors(errors);
+  const { data } = await calculateStagedSchemaChangeImpactFromApi(params);
 
   return data?.SchemaChangeStagedImpactCalculate?.task?.id ?? null;
 };

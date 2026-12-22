@@ -2,7 +2,6 @@ import {
   type ApplyStagedSchemaChangeFromApiParams,
   applyStagedSchemaChangeFromApi,
 } from "@/entities/schema-changes/api/apply-staged-schema-change-from-api";
-import { throwOnGraphQLErrors } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 
 export type ApplyStagedSchemaChangeParams = ApplyStagedSchemaChangeFromApiParams;
 
@@ -12,8 +11,7 @@ export type ApplyStagedSchemaChange = (
 ) => Promise<string | null>;
 
 export const applyStagedSchemaChange: ApplyStagedSchemaChange = async (params) => {
-  const { data, errors } = await applyStagedSchemaChangeFromApi(params);
-  throwOnGraphQLErrors(errors);
+  const { data } = await applyStagedSchemaChangeFromApi(params);
 
   return data?.SchemaChangeStagedApply?.task?.id ?? null;
 };

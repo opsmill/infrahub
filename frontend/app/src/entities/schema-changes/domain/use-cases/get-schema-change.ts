@@ -9,10 +9,7 @@ import { mapToSchemaChangeDetail } from "@/entities/schema-changes/api/schema-ch
 import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import { getNextPageOffsets } from "@/entities/schema-changes/domain/rules/pages";
 import { isFailedApplyStatus } from "@/entities/schema-changes/domain/rules/staged-schema-change";
-import {
-  getSchemaChangeNode,
-  throwOnGraphQLErrors,
-} from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
+import { getSchemaChangeNode } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 
 import { readCompleteConnection } from "./read-complete-connection";
 
@@ -31,8 +28,7 @@ export type GetSchemaChangeResult = SchemaChangeDetail;
 export type GetSchemaChange = (params: GetSchemaChangeParams) => Promise<GetSchemaChangeResult>;
 
 export const getSchemaChange: GetSchemaChange = async ({ stepsPageSize, ...params }) => {
-  const { data, errors } = await getSchemaChangeFromApi(params);
-  throwOnGraphQLErrors(errors);
+  const { data } = await getSchemaChangeFromApi(params);
 
   const node = getSchemaChangeNode(data, params);
   const offsets = getNextPageOffsets(node.steps.count, params.stepsLimit, stepsPageSize);
@@ -47,7 +43,6 @@ export const getSchemaChange: GetSchemaChange = async ({ stepsPageSize, ...param
         validationsLimit: params.validationsLimit,
         failingNodesLimit: params.failingNodesLimit,
       });
-      throwOnGraphQLErrors(page.errors);
       return getSchemaChangeNode(page.data, params).steps.edges;
     })
   );
@@ -82,7 +77,6 @@ async function readApplicationStep(
       validationsLimit: params.validationsLimit,
       failingNodesLimit: params.failingNodesLimit,
     });
-    throwOnGraphQLErrors(response.errors);
     const current = getSchemaChangeNode(response.data, params).steps.edges[0]?.node;
     if (
       current?.id !== step.id ||
@@ -135,7 +129,6 @@ async function readCompleteImpact(
       impactValidationsOffset: validationOffset,
       failingNodesLimit: params.failingNodesLimit,
     });
-    throwOnGraphQLErrors(page.errors);
     const current = getSchemaChangeNode(page.data, params).impact;
     if (!current || current.id !== impact.id || current.calculated_at !== impact.calculated_at) {
       throw new Error("The impact changed while loading its steps.");

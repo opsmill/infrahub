@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { Component as BranchSchemaMigrationsTab } from "@/pages/branches/branch-details/schema-migrations-tab";
 import { Component as BranchSchemaTab } from "@/pages/branches/branch-details/schema-tab";
+import { Component as ProposedChangeDetails } from "@/pages/proposed-changes/details";
 import { Component as ProposedChangeSchemaMigrationsTab } from "@/pages/proposed-changes/proposed-change-details/schema-migrations";
+
+import { store } from "@/shared/stores";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { BranchTabs } from "@/entities/branches/ui/branch-tabs";
@@ -16,13 +19,22 @@ import { useGetFilesDiff } from "@/entities/diff/ui/queries/get-files-diff.query
 import { useGetValidatorsQuery } from "@/entities/diff/ui/queries/get-validators.query";
 import type { ProposedChangeOutletContext } from "@/entities/proposed-changes/ui/routing/use-proposed-change-outlet";
 import { ProposedChangeTabs } from "@/entities/proposed-changes/ui/tabs/proposed-change-tabs";
+import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
+import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
 import { getSchemaChangeOperationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
 import { getSchemaChangesFromApi } from "@/entities/schema-changes/api/get-schema-changes-from-api";
 import { useGetTaskCount } from "@/entities/tasks/ui/queries/get-task-count.query";
 
 import { render } from "../../../../tests/components/render";
+import {
+  generateBeforeMergeResultApiResult,
+  generateBeforeMergeResultWire,
+  generateWouldFailStepWire,
+} from "../../../../tests/fake/before-merge-result";
 import { generateBranch } from "../../../../tests/fake/branch";
+import { generateProposedChange } from "../../../../tests/fake/proposed-change";
+import { generateNodeSchema } from "../../../../tests/fake/schema";
 import {
   generateDetailWire,
   generateOperationsApiResult,
@@ -36,6 +48,24 @@ import { getSchemaChangesQueryOptions } from "./queries/get-schema-changes.query
 import { SCHEMA_CHANGES_PAGE_SIZE } from "./queries/schema-changes.constants";
 
 vi.mock("@/entities/authentication/ui/auth-provider");
+vi.mock("@/entities/schema-changes/api/get-before-merge-result-from-api");
+vi.mock("@/entities/proposed-changes/domain/use-cases/get-proposed-change-details", () => ({
+  getProposedChangeDetails: async () => ({
+    proposedChangeData: generateProposedChange({
+      id: "pc-1",
+      source_branch: { value: SOURCE_BRANCH },
+      destination_branch: { value: "main" },
+    }),
+    metadata: { created_at: null, created_by: null, updated_at: null, updated_by: null },
+  }),
+}));
+vi.mock("@/shared/components/buttons/retry", () => ({
+  Retry: ({ onClick }: { onClick: () => void }) => (
+    <button type="button" onClick={onClick}>
+      Reload
+    </button>
+  ),
+}));
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-from-api");
@@ -46,7 +76,10 @@ vi.mock("@/entities/diff/ui/node-diff", () => ({
 vi.mock("@/entities/diff/ui/queries/get-diff-summary.query");
 vi.mock("@/entities/diff/ui/queries/get-files-diff.query");
 vi.mock("@/entities/diff/ui/queries/get-artifacts-diff.query");
-vi.mock("@/entities/diff/ui/queries/get-validators.query");
+vi.mock(import("@/entities/diff/ui/queries/get-validators.query"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useGetValidatorsQuery: vi.fn(),
+}));
 vi.mock("@/entities/tasks/ui/queries/get-task-count.query");
 
 const listApiMock = vi.mocked(getSchemaChangesFromApi);
@@ -354,6 +387,43 @@ describe("Schema migrations tab", () => {
     expect(listApiMock).not.toHaveBeenCalledWith(
       expect.objectContaining({ scope: "MERGE", branchName: "test-branch" })
     );
+  });
+
+  test("reloads the source branch history and completed verdict from the proposed change header", async ({
+    onTestFinished,
+  }) => {
+    const schemas = store.get(nodeSchemasAtom);
+    onTestFinished(() => {
+      store.set(nodeSchemasAtom, schemas);
+    });
+    store.set(nodeSchemasAtom, [generateNodeSchema({ kind: "CoreProposedChange" })]);
+    const result = vi.mocked(getBeforeMergeResultFromApi);
+    result.mockResolvedValue(generateBeforeMergeResultApiResult(generateBeforeMergeResultWire()));
+    window.history.replaceState(null, "", "/proposed-changes/pc-1/schema-migrations");
+    const component = await render(
+      <Routes>
+        <Route path="/proposed-changes/:proposedChangeId" element={<ProposedChangeDetails />}>
+          <Route path="schema-migrations" element={<ProposedChangeSchemaMigrationsTab />} />
+        </Route>
+      </Routes>
+    );
+    const check = component.getByRole("region", { name: "Merge into main" });
+    await expect.element(check).toMatchTextContent("Merging into main passes");
+    await expect.poll(() => getTabNames(component)).toContain("Schema migrations2");
+
+    listApiMock.mockResolvedValue(generateSchemaChangesApiResult([OLDEST]));
+    result.mockResolvedValue(
+      generateBeforeMergeResultApiResult(
+        generateBeforeMergeResultWire({ id: "replacement" }, [generateWouldFailStepWire()])
+      )
+    );
+    await component.getByRole("button", { name: "Reload" }).click();
+
+    await expect.poll(() => getTabNames(component)).toContain("Schema migrations1");
+    await expect.element(check).toMatchTextContent("Merging into main would fail");
+    await expect
+      .element(component.getByRole("heading", { name: "Add the kind InfraDevice" }))
+      .toBeVisible();
   });
 
   test("lists the staged schema change first in the branch tab", async () => {

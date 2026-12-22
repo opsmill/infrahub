@@ -6,7 +6,6 @@ import {
 } from "@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api";
 import { BeforeMergeResultReplacedError } from "@/entities/schema-changes/domain/model/before-merge-result-replaced-error";
 import type { FailingNodes } from "@/entities/schema-changes/domain/model/schema-change";
-import { throwOnGraphQLErrors } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 
 export interface GetBeforeMergeFailingNodesParams extends BeforeMergeFailingNodesPageParams {
   /** The result that the validation belongs to. */
@@ -27,11 +26,10 @@ export const getBeforeMergeFailingNodes: GetBeforeMergeFailingNodes = async ({
   source,
   ...params
 }) => {
-  const { data, errors } =
+  const { data } =
     source.kind === "step"
       ? await getBeforeMergeFailingNodesFromApi({ ...params, stepPosition: source.position })
       : await getBeforeMergeDataFailingNodesFromApi(params);
-  throwOnGraphQLErrors(errors);
 
   const page = data ? mapToBeforeMergeFailingNodes(data) : null;
   if (!page) {

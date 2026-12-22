@@ -1,11 +1,11 @@
 import { useLocation, useParams } from "react-router";
 
-import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
+import { BadgeConflict, DiffRow } from "@/shared/components/display/diff";
+
 import { Conflict } from "@/entities/diff/ui/node-diff/conflict";
 import { DiffNodeProperty } from "@/entities/diff/ui/node-diff/node-property";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
 import type { DiffAttribute, DiffStatus } from "@/entities/diff/ui/node-diff/types";
-import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
 
 type DiffNodeAttributeProps = {
   attribute: DiffAttribute;

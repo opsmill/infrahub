@@ -26,15 +26,7 @@ export interface SchemaChangeStepMigrationsKeyParams extends SchemaChangePageKey
   stepId: string;
 }
 
-export interface StagedSchemaChangeKeyParams {
-  branchName: string;
-}
-
-export interface BeforeMergeKeyParams {
-  branchName: string;
-}
-
-export interface BeforeMergeNextPagesKeyParams extends BeforeMergeKeyParams {
+export interface BeforeMergeNextPagesKeyParams extends BranchKeyParams {
   resultId: string | undefined;
   status: string | undefined;
   calculatedAt: string | undefined;
@@ -54,10 +46,11 @@ export interface ApplyProgressKeyParams extends SchemaChangeKeyParams {
 
 export const schemaChangesQueryKeys = {
   all: ["schema-changes"] as const,
-  staged: (params: StagedSchemaChangeKeyParams) =>
-    [...schemaChangesQueryKeys.all, "staged", params] as const,
-  beforeMerge: (params: BeforeMergeKeyParams) =>
-    [...schemaChangesQueryKeys.all, "before-merge", params] as const,
+  branch: (branchName: string) => [...schemaChangesQueryKeys.all, branchName] as const,
+  staged: ({ branchName }: BranchKeyParams) =>
+    [...schemaChangesQueryKeys.branch(branchName), "staged"] as const,
+  beforeMerge: ({ branchName }: BranchKeyParams) =>
+    [...schemaChangesQueryKeys.branch(branchName), "before-merge"] as const,
   beforeMergeNextSteps: ({ branchName, ...result }: BeforeMergeNextPagesKeyParams) =>
     [...schemaChangesQueryKeys.beforeMerge({ branchName }), "next-steps", result] as const,
   beforeMergeNextDataValidations: ({ branchName, ...result }: BeforeMergeNextPagesKeyParams) =>
@@ -66,8 +59,8 @@ export const schemaChangesQueryKeys = {
       "next-data-validations",
       result,
     ] as const,
-  mergeApplication: (params: BeforeMergeKeyParams) =>
-    [...schemaChangesQueryKeys.all, "merge-application", params] as const,
+  mergeApplication: ({ branchName }: BranchKeyParams) =>
+    [...schemaChangesQueryKeys.branch(branchName), "merge-application"] as const,
 
   beforeMergeFailingNodes: ({
     branchName,
@@ -76,16 +69,16 @@ export const schemaChangesQueryKeys = {
     [...schemaChangesQueryKeys.beforeMerge({ branchName }), "failing-nodes", page] as const,
   applyProgress: ({ stepId, ...params }: ApplyProgressKeyParams) =>
     [...schemaChangesQueryKeys.schemaChange(params), "apply-progress", { stepId }] as const,
-  operationCounts: (params: OperationCountsKeyParams) =>
-    [...schemaChangesQueryKeys.all, "operation-counts", params] as const,
-  list: (params: SchemaChangeListKeyParams) =>
-    [...schemaChangesQueryKeys.all, "list", params] as const,
-  listToMerge: (params: SchemaChangeListKeyParams) =>
-    [...schemaChangesQueryKeys.all, "list-to-merge", params] as const,
-  schemaVersion: (params: BranchKeyParams) =>
-    [...schemaChangesQueryKeys.all, "schema-version", params] as const,
-  schemaChange: (params: SchemaChangeKeyParams) =>
-    [...schemaChangesQueryKeys.all, "schema-change", params] as const,
+  operationCounts: ({ branchName, ...params }: OperationCountsKeyParams) =>
+    [...schemaChangesQueryKeys.branch(branchName), "operation-counts", params] as const,
+  list: ({ branchName, ...params }: SchemaChangeListKeyParams) =>
+    [...schemaChangesQueryKeys.branch(branchName), "list", params] as const,
+  listToMerge: ({ branchName, ...params }: SchemaChangeListKeyParams) =>
+    [...schemaChangesQueryKeys.branch(branchName), "list-to-merge", params] as const,
+  schemaVersion: ({ branchName }: BranchKeyParams) =>
+    [...schemaChangesQueryKeys.branch(branchName), "schema-version"] as const,
+  schemaChange: ({ branchName, ...params }: SchemaChangeKeyParams) =>
+    [...schemaChangesQueryKeys.branch(branchName), "schema-change", params] as const,
   detail: (params: SchemaChangeKeyParams) =>
     [...schemaChangesQueryKeys.schemaChange(params), "detail"] as const,
   operations: ({ limit, offset, ...params }: SchemaChangePageKeyParams) =>

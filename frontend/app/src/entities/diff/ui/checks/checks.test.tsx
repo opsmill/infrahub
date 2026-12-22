@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -11,6 +11,8 @@ import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-d
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 import { proposedChangeValidatorsKeys } from "@/entities/diff/ui/queries/diff.query-keys";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
+import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
+import { BEFORE_MERGE_RESULT_POLL_INTERVAL_MS } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 
 import { render } from "../../../../../tests/components/render";
 import { initPointerTracking } from "../../../../../tests/components/utils";
@@ -27,6 +29,7 @@ import {
   generateOtherValidator,
   generateValidatorDetails,
 } from "../../../../../tests/fake/check";
+import { RUN_START_WINDOW_MS } from "../queries/get-validators.query";
 import { useWatchPreMergeRun } from "../queries/pre-merge-run";
 import { Checks } from "./checks";
 
@@ -1057,7 +1060,13 @@ describe("CI Pipeline tab", () => {
   });
 });
 
-function Pipeline({ failed = false }: { failed?: boolean }) {
+function Pipeline({
+  failed = false,
+  showChecks = true,
+}: {
+  failed?: boolean;
+  showChecks?: boolean;
+}) {
   const client = useQueryClient();
   React.useEffect(() => {
     client.setQueryData(getAllBranchesQueryOptions().queryKey, [
@@ -1069,6 +1078,7 @@ function Pipeline({ failed = false }: { failed?: boolean }) {
     ]);
   }, [client, failed]);
   useWatchPreMergeRun("feature", PROPOSED_CHANGE_ID);
+  if (!showChecks) return null;
   return (
     <Checks
       proposedChangeId={PROPOSED_CHANGE_ID}
@@ -1216,6 +1226,56 @@ describe("pre-merge checks", () => {
     await expect.element(component.getByText(/Merging into production would fail/)).toBeVisible();
     expect(sentRequests()).toEqual([{ proposedChangeId: PROPOSED_CHANGE_ID, checkType: "ALL" }]);
   });
+  test("waits for a confirmed start after a failed baseline and tracks the run through a transient error", async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    givenValidators([]);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    setResult(generateBeforeMergeResultWire({ id: "cached" }));
+    const component = await render(
+      <QueryClientProvider client={client}>
+        <Pipeline />
+      </QueryClientProvider>
+    );
+    await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+
+    resultApi.mockRejectedValueOnce(new Error("Baseline unavailable"));
+    setResult(generateBeforeMergeResultWire({ id: "previous" }, [generateWouldFailStepWire()]));
+    await component.getByRole("button", { name: "Run all checks again" }).click();
+    await vi.waitFor(() => expect(sentRequests()).toHaveLength(1));
+    const queryKey = schemaChangesQueryKeys.beforeMerge({ branchName: "feature" });
+    await client.refetchQueries({ queryKey });
+    await expect.element(component.getByText("Waiting for pre-merge checks…")).toBeVisible();
+
+    setResult(
+      generateBeforeMergeResultWire(
+        { id: "new", status: "RUNNING", stage: "Checking constraints" },
+        []
+      )
+    );
+    await client.refetchQueries({ queryKey });
+    await expect.element(component.getByText("Checking constraints")).toBeVisible();
+    vi.setSystemTime(Date.now() + RUN_START_WINDOW_MS);
+    resultApi.mockRejectedValueOnce(new Error("Transient read failure"));
+    await client.refetchQueries({ queryKey });
+    await expect.element(component.getByText("Could not load pre-merge checks")).toBeVisible();
+
+    await component.rerender(
+      <QueryClientProvider client={client}>
+        <Pipeline showChecks={false} />
+      </QueryClientProvider>
+    );
+    setResult(generateBeforeMergeResultWire({ id: "new" }));
+    await vi.advanceTimersByTimeAsync(BEFORE_MERGE_RESULT_POLL_INTERVAL_MS);
+    await expect
+      .poll(() => client.getQueryData(queryKey))
+      .toMatchObject({ id: "new", status: "DONE" });
+  });
+
   test("only a newly completed Git conflict stops the wait on a synchronized branch", async () => {
     const repo = {
       ...generateOtherValidator("CoreRepositoryValidator"),

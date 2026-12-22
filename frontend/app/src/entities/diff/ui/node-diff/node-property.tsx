@@ -1,12 +1,12 @@
 import { useParams } from "react-router";
 
+import { BadgeConflict, DiffRow } from "@/shared/components/display/diff";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 import { classNames } from "@/shared/utils/common";
 
-import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
 import type { DiffProperty, DiffStatus } from "@/entities/diff/ui/node-diff/types";
-import { DiffRow, formatPropertyName, formatValue } from "@/entities/diff/ui/node-diff/utils";
+import { formatPropertyName, formatValue } from "@/entities/diff/ui/node-diff/utils";
 
 import { DiffThread } from "./thread";
 

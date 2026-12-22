@@ -7,10 +7,7 @@ import type {
   Page,
   SchemaChangeMigration,
 } from "@/entities/schema-changes/domain/model/schema-change";
-import {
-  getSchemaChangeNode,
-  throwOnGraphQLErrors,
-} from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
+import { getSchemaChangeNode } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 
 export type GetSchemaChangeStepMigrationsParams = GetSchemaChangeStepMigrationsFromApiParams & {
   stepId: string;
@@ -26,8 +23,7 @@ export const getSchemaChangeStepMigrations: GetSchemaChangeStepMigrations = asyn
   stepId,
   ...params
 }) => {
-  const { data, errors } = await getSchemaChangeStepMigrationsFromApi(params);
-  throwOnGraphQLErrors(errors);
+  const { data } = await getSchemaChangeStepMigrationsFromApi(params);
 
   const step = getSchemaChangeNode(data, params).steps.edges[0]?.node;
   if (step?.id !== stepId) {

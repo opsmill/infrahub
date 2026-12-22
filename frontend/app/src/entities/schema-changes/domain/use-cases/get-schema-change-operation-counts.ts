@@ -2,7 +2,6 @@ import {
   type GetSchemaChangeOperationCountsFromApiParams,
   getSchemaChangeOperationCountsFromApi,
 } from "@/entities/schema-changes/api/get-schema-change-operation-counts-from-api";
-import { throwOnGraphQLErrors } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 
 export interface GetSchemaChangeOperationCountsParams
   extends GetSchemaChangeOperationCountsFromApiParams {
@@ -28,8 +27,7 @@ export const getSchemaChangeOperationCounts: GetSchemaChangeOperationCounts = as
   );
 
   return new Map(
-    responses.flatMap(({ data, errors }) => {
-      throwOnGraphQLErrors(errors);
+    responses.flatMap(({ data }) => {
       return (data?.InfrahubSchemaChange.edges ?? []).map(({ node }): [string, number] => [
         node.id,
         node.operations.count,

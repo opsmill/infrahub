@@ -44,7 +44,7 @@ export async function capturePreMergeRun(
   // A failed baseline read must not prevent the other checks from running.
   const previous = await client
     .fetchQuery({ ...options, staleTime: 0, retry: false })
-    .catch(() => client.getQueryData(options.queryKey));
+    .catch(() => undefined);
   return {
     branchName,
     completed,
@@ -79,7 +79,7 @@ export function useWatchPreMergeRun(branchName: string, proposedChangeId: string
   const client = useQueryClient();
   const run = usePreMergeRun(proposedChangeId);
   const active = run?.branchName === branchName && !run.stopped;
-  const { data: result } = useQuery({
+  const { data: result, isError } = useQuery({
     ...getBeforeMergeResultQueryOptions({ branchName }),
     enabled: active,
     refetchInterval: BEFORE_MERGE_RESULT_POLL_INTERVAL_MS,
@@ -100,7 +100,7 @@ export function useWatchPreMergeRun(branchName: string, proposedChangeId: string
       client.setQueryData(key, null);
       return;
     }
-    if (isImpactPending(result?.status)) {
+    if ((run.wasRunning || !isError) && isImpactPending(result?.status)) {
       if (!run.wasRunning)
         client.setQueryData(key, { ...run, wasRunning: true, stopped: undefined });
       return;
@@ -115,5 +115,5 @@ export function useWatchPreMergeRun(branchName: string, proposedChangeId: string
       Math.max(0, run.expiresAt - Date.now())
     );
     return () => window.clearTimeout(timer);
-  }, [run, result, validators, client, branchName, proposedChangeId]);
+  }, [run, result, isError, validators, client, branchName, proposedChangeId]);
 }

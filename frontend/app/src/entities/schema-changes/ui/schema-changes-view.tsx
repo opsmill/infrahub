@@ -40,8 +40,7 @@ import { SchemaChangesBranchProvider } from "@/entities/schema-changes/ui/schema
 
 interface SchemaChangesViewProps {
   branchName: string;
-  /** The line that says what the view lists, above the overview of the merge. */
-  intro: React.ReactNode;
+  intro?: string;
   /** Which schema changes the view lists. Default every schema change of the branch. */
   scope?: SchemaChangeHistoryScope;
 }
@@ -252,10 +251,12 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
 export function SchemaChangesView({ branchName, intro, scope = "BRANCH" }: SchemaChangesViewProps) {
   const { isAuthenticated } = useAuth();
 
+  const description = intro && <p className="px-4 py-2.5 text-foreground-muted text-sm">{intro}</p>;
+
   if (!isAuthenticated) {
     return (
       <>
-        <div className="shrink-0 border-b">{intro}</div>
+        {description && <div className="shrink-0 border-b">{description}</div>}
         <UnauthorizedScreen message="Log in to view the schema changes of a branch." defaultOpen />
       </>
     );
@@ -266,8 +267,8 @@ export function SchemaChangesView({ branchName, intro, scope = "BRANCH" }: Schem
       <SchemaChangeHistoryProvider branchName={branchName} scope={scope}>
         <ResultOnMainProvider branchName={branchName} isShownWhenNotChecked={scope === "MERGE"}>
           <OperationTargetProvider>
-            <div className="shrink-0 border-b">
-              {intro}
+            <div className={intro ? "shrink-0 border-b" : "shrink-0 border-b pt-4 empty:hidden"}>
+              {description}
               <MergeOnMainBand branchName={branchName} />
             </div>
             <SchemaChangesHistory branchName={branchName} />

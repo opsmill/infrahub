@@ -24,7 +24,10 @@ export function useRefreshUntilStarted({
   const queryClient = useQueryClient();
   const [requestedFrom, setRequestedFrom] = React.useState<string | null>(null);
   const isWaiting = requestedFrom !== null && requestedFrom === mark;
-  const refreshQueries = React.useEffectEvent(() => queryClient.invalidateQueries({ queryKey }));
+  if (requestedFrom !== null && !isWaiting) setRequestedFrom(null);
+  const refreshQueries = React.useEffectEvent(() =>
+    queryClient.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false })
+  );
 
   React.useEffect(() => {
     if (!isWaiting) return;

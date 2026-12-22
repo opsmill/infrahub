@@ -48,10 +48,9 @@ describe("reading the operation counts of the schema changes of a branch", () =>
   test("fails when a request fails, so the counts are never too low", async () => {
     // GIVEN
     const ids = Array.from({ length: SCHEMA_CHANGE_COUNT }, (_, index) => `change-${index}`);
-    vi.mocked(getSchemaChangeOperationCountsFromApi).mockResolvedValue({
-      data: { InfrahubSchemaChange: { edges: [] } },
-      errors: [{ message: "limit must be <= 50" }],
-    });
+    vi.mocked(getSchemaChangeOperationCountsFromApi).mockRejectedValue(
+      new Error("limit must be <= 50")
+    );
 
     // WHEN
     const counts = getSchemaChangeOperationCounts({

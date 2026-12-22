@@ -27,6 +27,7 @@ import { isImpactPending } from "@/entities/schema-changes/domain/rules/impact-c
 import { getStepValidations } from "@/entities/schema-changes/domain/rules/schema-change-summary";
 import {
   getOperationFailures,
+  NO_OPERATION_FAILURES,
   type OperationFailures,
 } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
 
@@ -183,7 +184,7 @@ export function getApplySteps(change: SchemaChangeDetail): SchemaChangeStep[] {
 export function getSchemaChangeFailures(change: SchemaChangeDetail): OperationFailures {
   if (change.status !== SchemaChangeStatus.STAGED)
     return getOperationFailures(getStepValidations(change.steps.items));
-  if (!change.impact) return { positions: [] };
+  if (!change.impact) return NO_OPERATION_FAILURES;
 
   const impactFailures = getOperationFailures(getImpactValidations(change.impact));
   return {

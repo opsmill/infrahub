@@ -6,7 +6,7 @@ import { STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS } from "@/entities/schema-changes
 
 const STARTED_AT = "2026-12-15T10:00:00Z";
 
-const CALCULATING: StagedSchemaChange = {
+const CALCULATING = {
   id: "staged-1",
   name: "locationsite_shortname_update",
   impact: {
@@ -18,7 +18,7 @@ const CALCULATING: StagedSchemaChange = {
     steps: { items: [] },
   },
   applies: [],
-};
+} satisfies StagedSchemaChange;
 
 function getPollInterval(staged: StagedSchemaChange) {
   const { refetchInterval } = getStagedSchemaChangeQueryOptions({ branchName: "branch-1" });
@@ -44,13 +44,18 @@ describe("getStagedSchemaChangeQueryOptions", () => {
   });
 
   test("keeps polling while a worker has not started the calculation", () => {
-    if (!CALCULATING.impact) throw new Error("Missing test impact");
     expect(
       getPollInterval({ ...CALCULATING, impact: { ...CALCULATING.impact, status: "WAITING" } })
     ).toBeGreaterThan(0);
   });
 
   test("stops polling when the calculation is done", () => {
+    expect(
+      getPollInterval({ ...CALCULATING, impact: { ...CALCULATING.impact, status: "DONE" } })
+    ).toBe(false);
+  });
+
+  test("does not poll without an impact or an apply", () => {
     expect(getPollInterval({ ...CALCULATING, impact: null })).toBe(false);
   });
 

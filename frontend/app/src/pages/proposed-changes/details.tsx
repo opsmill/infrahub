@@ -1,8 +1,8 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useAtom } from "jotai";
 import { useEffect } from "react";
 import { Link, Outlet } from "react-router";
 
-import { queryClient } from "@/shared/api/rest/client";
 import { Icon } from "@/shared/components/display/icon";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
@@ -24,8 +24,10 @@ import { useGetProposedChangeDetails } from "@/entities/proposed-changes/ui/quer
 import type { ProposedChangeOutletContext } from "@/entities/proposed-changes/ui/routing/use-proposed-change-outlet";
 import { ProposedChangeTabs } from "@/entities/proposed-changes/ui/tabs/proposed-change-tabs";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
+import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 
 export function Component() {
+  const queryClient = useQueryClient();
   const { proposedChangeId } = useRequiredParams("proposedChangeId");
   const { schema } = useSchema(PROPOSED_CHANGE_OBJECT, { throwIfNotFound: true });
   const [storedProposedChange, setProposedChange] = useAtom(proposedChangedState);
@@ -123,6 +125,9 @@ export function Component() {
           </div>
         }
         reload={() => {
+          queryClient.invalidateQueries({
+            queryKey: schemaChangesQueryKeys.branch(sourceBranchValue),
+          });
           queryClient.invalidateQueries({
             predicate: (query) => query.queryKey.includes(proposedChangeId),
           });

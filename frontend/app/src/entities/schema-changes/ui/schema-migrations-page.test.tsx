@@ -215,6 +215,11 @@ describe("SchemaMigrationsPage", () => {
     const component = await render(<SchemaMigrationsPage />);
 
     // THEN
+    const header = component.getByRole("banner");
+    await expect.element(header.getByRole("heading", { name: "Schema migrations" })).toBeVisible();
+    await expect
+      .element(header)
+      .toMatchTextContent("Each schema change of test-branch, with its operations and migrations.");
     await expect.element(component.getByText("No schema changes on this branch")).toBeVisible();
     await expect
       .element(component.getByText("Changes to the schema of test-branch appear here."))
@@ -223,10 +228,9 @@ describe("SchemaMigrationsPage", () => {
 
   test("shows the error when the history cannot be read", async () => {
     // GIVEN
-    listApiMock.mockResolvedValue({
-      ...generateSchemaChangesApiResult([]),
-      errors: [{ message: "Authentication is required to perform this operation" }],
-    });
+    listApiMock.mockRejectedValue(
+      new Error("Authentication is required to perform this operation")
+    );
 
     // WHEN
     const component = await render(<SchemaMigrationsPage />);
@@ -1081,7 +1085,7 @@ describe("SchemaMigrationsPage", () => {
         return generateSchemaChangesApiResult([NEWEST, FAILED], HISTORY_PAGE_SIZE + 1);
       }
       await new Promise((resolve) => setTimeout(resolve, PAGE_READ_DELAY_MS));
-      return { ...generateSchemaChangesApiResult([]), errors: [{ message: "The server stopped" }] };
+      throw new Error("The server stopped");
     });
     window.history.replaceState(null, "", "?schema_change=change-0");
 
