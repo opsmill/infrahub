@@ -186,7 +186,7 @@ one mutation changes, after the pipeline allowed the mutation. The code is in `p
 | Method | Called by | Purpose |
 |---|---|---|
 | `check(db, branch, permissions, change_set)` | The mutations, in their transaction (see [Mutations](mutations.md#change-check-call-sites)) | Returns one `Refusal` for each item that the account cannot change, and an empty list for an allowed change |
-| `report(db, branch, permissions, nodes, fields)` | `node_metadata { permissions }`, with one call for each page (`NodePermissionsLoader` in `graphql/resolvers/ownership.py`) | Returns one `ItemPermissions` for each node: `update`, `delete`, `hand_over`, and the `update` decision for each attribute and relationship |
+| `report(db, branch, permissions, nodes, fields)` | `node_metadata { permissions }`, with one call for each page and each set of asked fields (`NodePermissionsLoader` in `graphql/resolvers/ownership.py`) | Returns one `ItemPermissions` for each node: `update`, `delete`, `hand_over`, and the `update` decision for each attribute and relationship |
 | `validate_permission(permission)` | `CoreObjectPermission.save` and `CoreGlobalPermission.save` (`core/node/permissions.py`) | Raises `EnterpriseRequiredError` for a permission with a value that the edition does not support |
 | `counted_permissions(permissions)` | `PermissionManager.load_for_account` | Returns the loaded permissions that count in the edition |
 
@@ -197,6 +197,13 @@ one mutation changes, after the pipeline allowed the mutation. The code is in `p
 - An implementation must not change data. `check` runs in the transaction of the mutation, so it reads the state
   after a create, an update or a relationship change, and the state before a delete.
 - `report` and `check` must apply the same decisions, so that the report matches the result of the mutation.
+- `report` gets in `fields` only the attributes and relationships that the query asks for under `permissions`
+  (`_asked_permission_fields` in `graphql/resolvers/ownership.py`):
+  - an empty list when the query does not select `fields`
+  - the names of `fields(fields: [...])`, with the names of all aliases together
+  - None, for every field, when one selection of `fields` has no argument or has null
+- Selections that ask for different fields in one request get one report each. The loader keeps from the report only
+  the names that the kind of the node has, in the order of its schema, so an implementation can get an unknown name.
 - `ChangeSet` (`models.py`) holds only what the user sent and what the write changed: `items`, `links`,
   `owner_changes`, `moves`, `created_node_ids` and `cascade_node_ids`. `ChangeSetCollector` (`collector.py`) builds
   it from the changelog of the node and the names of the input. So the values that a write derives (profile values,
