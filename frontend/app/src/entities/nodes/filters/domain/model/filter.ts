@@ -15,3 +15,11 @@ export type Filter = z.infer<typeof FilterSchema>[number];
 
 /** Full-text "search any field" filter name. */
 export const SEARCH_ANY_FILTER = "any__value";
+
+export const FilterNodeSchema = z.object({
+  id: z.string().min(1),
+  display_label: z.string().nullish(),
+});
+
+/** A node kept as a filter value: the request takes its id and the filter tag shows its label. */
+export type FilterNode = { id: string; display_label: string };

@@ -29,6 +29,7 @@ export interface PoolActionsMenuProps {
   poolKind: string;
   schema: ModelSchema;
   updateDecision: PermissionDecision;
+  groupsDecision: PermissionDecision;
   deleteDecision: PermissionDecision;
   onDeleted: () => void;
 }
@@ -38,6 +39,7 @@ export function PoolActionsMenu({
   poolKind,
   schema,
   updateDecision,
+  groupsDecision,
   deleteDecision,
   onDeleted,
 }: PoolActionsMenuProps) {
@@ -108,8 +110,8 @@ export function PoolActionsMenu({
                 <span>Edit</span>
               </MenuItem>
               <MenuItem
-                isDisabled={!updateDecision.isAllowed}
-                tooltip={updateDecision.message}
+                isDisabled={!groupsDecision.isAllowed}
+                tooltip={groupsDecision.message}
                 textValue="Groups"
                 onAction={() => setIsGroupsOpen(true)}
               >

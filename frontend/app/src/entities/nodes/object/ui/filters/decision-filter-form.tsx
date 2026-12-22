@@ -8,8 +8,10 @@ import { isFieldFiltered } from "@/entities/nodes/filters/domain/rules/is-field-
 import { getCurrentFilterCondition } from "@/entities/nodes/filters/ui/get-current-filter-condition";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import {
+  EXACT_MATCH_FILTER_CONDITION_OPTIONS,
   FILTER_CONDITION,
   type FilterCondition,
+  FilterConditionSelect,
 } from "@/entities/nodes/object/ui/filters/filter-condition-select";
 import { FilterFormLayout } from "@/entities/nodes/object/ui/filters/filter-form-layout";
 import type { DecisionOption } from "@/entities/role-manager/domain/use-cases/get-decision-options";
@@ -68,10 +70,14 @@ export function DecisionFilterForm({
 
   return (
     <FilterFormLayout
-      filterType="permission-decision"
       label={attributeSchema.label}
-      condition={condition}
-      onConditionChange={setCondition}
+      condition={
+        <FilterConditionSelect
+          options={EXACT_MATCH_FILTER_CONDITION_OPTIONS}
+          value={condition}
+          onChange={setCondition}
+        />
+      }
       testId="decision-filter-form"
       onSubmit={(formData) => {
         handleSubmit(formData);

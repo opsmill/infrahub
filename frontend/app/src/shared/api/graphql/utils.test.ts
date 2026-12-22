@@ -54,7 +54,7 @@ describe("addAttributesToRequest", () => {
     });
   });
 
-  it("should add metadata fields when withMetadata is true", () => {
+  it("selects the update account, owners and sources of an attribute, next to the deprecated owner and source, when withMetadata is true", () => {
     // GIVEN
     const attributes: Array<AttributeSchema> = [
       generateAttributeSchema({ name: "test", kind: "Text" }),
@@ -71,7 +71,6 @@ describe("addAttributesToRequest", () => {
         updated_at: true,
         is_default: true,
         is_from_profile: true,
-        is_protected: true,
         source: {
           id: true,
           hfid: true,
@@ -84,66 +83,35 @@ describe("addAttributesToRequest", () => {
           display_label: true,
           __typename: true,
         },
-      },
-    });
-  });
-
-  it("should add permissions fields when withPermissions is true", () => {
-    // GIVEN
-    const attributes: Array<AttributeSchema> = [
-      generateAttributeSchema({ name: "test", kind: "Text" }),
-    ];
-
-    // WHEN
-    const result = addAttributesToRequest(attributes, { withPermissions: true });
-
-    // THEN
-    expect(result).toEqual({
-      test: {
-        id: true,
-        value: true,
-        permissions: {
-          update_value: true,
-        },
-      },
-    });
-  });
-
-  it("should add both metadata and permissions fields when both flags are true", () => {
-    // GIVEN
-    const attributes: Array<AttributeSchema> = [
-      generateAttributeSchema({ name: "test", kind: "Text" }),
-    ];
-
-    // WHEN
-    const result = addAttributesToRequest(attributes, {
-      withMetadata: true,
-      withPermissions: true,
-    });
-
-    // THEN
-    expect(result).toEqual({
-      test: {
-        id: true,
-        value: true,
-        updated_at: true,
-        is_default: true,
-        is_from_profile: true,
-        is_protected: true,
-        source: {
+        updated_by: {
           id: true,
-          hfid: true,
           display_label: true,
+          hfid: true,
           __typename: true,
         },
-        owner: {
-          id: true,
-          hfid: true,
-          display_label: true,
-          __typename: true,
+        ownership: {
+          origin: true,
+          origin_node: {
+            id: true,
+            kind: true,
+            display_label: true,
+            hfid: true,
+            is_deleted: true,
+          },
+          owners: {
+            id: true,
+            kind: true,
+            display_label: true,
+            hfid: true,
+            is_deleted: true,
+          },
         },
-        permissions: {
-          update_value: true,
+        sources: {
+          id: true,
+          kind: true,
+          display_label: true,
+          hfid: true,
+          is_deleted: true,
         },
       },
     });
@@ -195,40 +163,57 @@ describe("addRelationshipsToRequest", () => {
     });
   });
 
-  it("should add metadata when withMetadata is true", () => {
+  it("selects the owners and sources of each relationship once, next to its peers, and the metadata of each link, when withMetadata is true", () => {
     // GIVEN
     const relationships: Array<RelationshipSchema> = [
-      generateRelationshipSchema({ name: "test", cardinality: "one" }),
+      generateRelationshipSchema({ name: "site", cardinality: "one" }),
+      generateRelationshipSchema({ name: "tags", cardinality: "many" }),
     ];
 
     // WHEN
     const result = addRelationshipsToRequest(relationships, { withMetadata: true });
 
     // THEN
-    expect(result).toEqual({
-      test: {
-        node: {
+    const peerWithLinkMetadata = {
+      node: {
+        id: true,
+        hfid: true,
+        display_label: true,
+      },
+      properties: {
+        updated_at: true,
+        source: {
           id: true,
           hfid: true,
           display_label: true,
+          __typename: true,
         },
-        properties: {
-          is_protected: true,
-          updated_at: true,
-          source: {
-            id: true,
-            hfid: true,
-            display_label: true,
-            __typename: true,
-          },
-          owner: {
-            id: true,
-            hfid: true,
-            display_label: true,
-            __typename: true,
-          },
+        owner: {
+          id: true,
+          hfid: true,
+          display_label: true,
+          __typename: true,
         },
       },
+    };
+    const metadataNode = {
+      id: true,
+      kind: true,
+      display_label: true,
+      hfid: true,
+      is_deleted: true,
+    };
+    const lineageMetadata = {
+      ownership: {
+        origin: true,
+        origin_node: metadataNode,
+        owners: metadataNode,
+      },
+      sources: metadataNode,
+    };
+    expect(result).toEqual({
+      site: { ...peerWithLinkMetadata, ...lineageMetadata },
+      tags: { edges: peerWithLinkMetadata, ...lineageMetadata },
     });
   });
 
@@ -379,6 +364,73 @@ describe("addFiltersToRequest", () => {
     expect(result).toEqual({
       node_metadata__created_at__after: "2025-01-01T00:00:00Z",
       node_metadata__created_by__ids: ["user-1", "user-2"],
+    });
+  });
+
+  it.each(["name__owner__id", "name__source__id"])(
+    "sends the id of the node kept under %s",
+    (name) => {
+      // GIVEN
+      const filters: Filter[] = [{ name, value: { id: "group-1", display_label: "Network team" } }];
+
+      // WHEN
+      const result = addFiltersToRequest(filters);
+
+      // THEN
+      expect(result).toEqual({ [name]: "group-1" });
+    }
+  );
+
+  it.each([
+    { case: "a string", value: "group-1" },
+    { case: "null", value: null },
+    { case: "a list of nodes", value: [{ id: "group-1" }] },
+    { case: "a node without an id", value: { display_label: "Network team" } },
+  ])("leaves out an owner filter whose value is $case", ({ value }) => {
+    // GIVEN
+    const filters: Filter[] = [{ name: "name__owner__id", value }];
+
+    // WHEN
+    const result = addFiltersToRequest(filters);
+
+    // THEN
+    expect(result).toEqual({});
+  });
+
+  it("sends the ids of the owners and of the sources of the nodes", () => {
+    // GIVEN
+    const filters: Filter[] = [
+      { name: "node_metadata__owners__ids", value: [{ id: "group-1", display_label: "Network" }] },
+      { name: "node_metadata__sources__ids", value: [{ id: "repo-1", display_label: "netbox" }] },
+    ];
+
+    // WHEN
+    const result = addFiltersToRequest(filters);
+
+    // THEN
+    expect(result).toEqual({
+      node_metadata__owners__ids: ["group-1"],
+      node_metadata__sources__ids: ["repo-1"],
+    });
+  });
+
+  it("sends a value filter with the owner and source filters of the same attribute", () => {
+    // GIVEN
+    const filters: Filter[] = [
+      { name: "name__value", value: "atl" },
+      { name: "name__owner__id", value: { id: "group-1", display_label: "Network team" } },
+      { name: "name__source__id", value: { id: "repo-1", display_label: "netbox-sync" } },
+    ];
+
+    // WHEN
+    const result = addFiltersToRequest(filters);
+
+    // THEN
+    expect(result).toEqual({
+      partial_match: true,
+      name__value: "atl",
+      name__owner__id: "group-1",
+      name__source__id: "repo-1",
     });
   });
 

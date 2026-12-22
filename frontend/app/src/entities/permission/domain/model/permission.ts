@@ -40,7 +40,31 @@ export type PermissionDecision =
   | { isAllowed: true; message?: string }
   | { isAllowed: false; message: string };
 
-export type Permission = Record<PermissionAction, PermissionDecision>;
+export interface ObjectMetadataPermissions {
+  owners: PermissionDecision;
+  sources: PermissionDecision;
+}
+
+export type NodePermissionAction = Extract<PermissionAction, "update" | "delete">;
+
+export interface FieldPermissionData {
+  field: string;
+  update: PermissionDecisionData;
+}
+
+export interface NodePermissionData extends Record<NodePermissionAction, PermissionDecisionData> {
+  hand_over: PermissionDecisionData;
+  fields: Array<FieldPermissionData>;
+}
+
+export interface NodePermission extends Record<NodePermissionAction, PermissionDecision> {
+  handOver: PermissionDecision;
+  fields: Record<string, PermissionDecision>;
+}
+
+export type Permission = Record<PermissionAction, PermissionDecision> & {
+  node?: NodePermission;
+};
 
 export const PERMISSION_ALLOW_ALL: Permission = {
   create: { isAllowed: true },

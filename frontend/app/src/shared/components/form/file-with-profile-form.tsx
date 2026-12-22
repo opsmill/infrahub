@@ -11,6 +11,7 @@ export const FileWithProfileForm = ({ schema, profiles, ...props }: CoreFileForm
   return (
     <>
       <ProfilesSelector
+        profilesDecision={props.profilesDecision}
         schema={schema}
         defaultValue={profiles}
         value={selectedProfiles}

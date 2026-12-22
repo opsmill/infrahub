@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import { getFormFieldFromRelationship } from "@/shared/components/form/utils/getFormFieldFromRelationship";
 
+import { generateFieldMetadata } from "../../../../../tests/fake/node";
 import { generateNodeSchema, generateRelationshipSchema } from "../../../../../tests/fake/schema";
 
 describe("getFormFieldFromRelationship", () => {
@@ -14,10 +15,10 @@ describe("getFormFieldFromRelationship", () => {
 
     // WHEN
     const fields = getFormFieldFromRelationship({
-      auth: undefined,
       relationshipSchema,
       objectData: undefined,
       objectTemplate: undefined,
+      isDefaultBranch: true,
       isFilterForm: false,
       schema,
       parentSchema: null,
@@ -40,4 +41,40 @@ describe("getFormFieldFromRelationship", () => {
       },
     });
   });
+
+  it.each([
+    { decision: "DENY", isDefaultBranch: true, disabled: true },
+    { decision: "ALLOW_OTHER", isDefaultBranch: true, disabled: true },
+    { decision: "ALLOW_OTHER", isDefaultBranch: false, disabled: false },
+    { decision: "ALLOW_DEFAULT", isDefaultBranch: false, disabled: true },
+  ] as const)(
+    "disables the field when $decision refuses the edit (default branch: $isDefaultBranch)",
+    ({ decision, isDefaultBranch, disabled }) => {
+      // GIVEN
+      const relationshipSchema = generateRelationshipSchema({ name: "site", cardinality: "one" });
+      const objectData = {
+        site: {
+          node: null,
+          properties: { updated_at: null, source: null, owner: null },
+          ...generateFieldMetadata({ permissions: { edit: decision } }),
+        },
+      };
+
+      // WHEN
+      const field = getFormFieldFromRelationship({
+        relationshipSchema,
+        objectData,
+        objectTemplate: undefined,
+        isFilterForm: false,
+        isDefaultBranch,
+        schema,
+        parentSchema: null,
+        parentData: undefined,
+        isBulkUpdate: false,
+      });
+
+      // THEN
+      expect(field.disabled).toBe(disabled);
+    }
+  );
 });

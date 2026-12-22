@@ -42,7 +42,9 @@ const DIFF_TREE_QUERY = graphql(`
               }
               last_changed_at
               new_value
+              new_label
               previous_value
+              previous_label
               property_type
               status
               path_identifier
@@ -98,7 +100,9 @@ const DIFF_TREE_QUERY = graphql(`
             }
             last_changed_at
             new_value
+            new_label
             previous_value
+            previous_label
             property_type
             status
             path_identifier

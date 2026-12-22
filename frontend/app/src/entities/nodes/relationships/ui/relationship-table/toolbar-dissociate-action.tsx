@@ -7,6 +7,7 @@ import {
   type DissociateRelationshipModalProps,
   DissociateRelationshipsModal,
 } from "@/entities/nodes/relationships/ui/dissociate-relationships-modal";
+import { getFieldDecision } from "@/entities/permission/domain/rules/get-field-decision";
 import { useGetObjectPermissions } from "@/entities/permission/ui/queries/get-object-permissions.query";
 
 export interface ToolBarRemoveFromGroupActionProps
@@ -22,8 +23,10 @@ export function ToolbarDissociateAction({
   parentKind,
 }: ToolBarRemoveFromGroupActionProps) {
   const [isOpen, setIsOpen] = React.useState(false);
-  const { data: permission } = useGetObjectPermissions(parentKind);
-  const { isAllowed, message } = permission?.update ?? { isAllowed: false };
+  const { data: permission } = useGetObjectPermissions({ objectKind: parentKind, objectId });
+  const { isAllowed, message } = permission
+    ? getFieldDecision({ permission, fieldName: relationshipName })
+    : { isAllowed: false };
 
   if (!isAllowed) {
     return (

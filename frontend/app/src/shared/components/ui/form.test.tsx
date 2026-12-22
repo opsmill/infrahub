@@ -1,8 +1,15 @@
 import type React from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { Form, FormActions, FormSubmit, findErrorMessage } from "@/shared/components/ui/form";
+import {
+  Form,
+  FormActions,
+  FormField,
+  type FormProps,
+  FormSubmit,
+  findErrorMessage,
+} from "@/shared/components/ui/form";
 import { classNames } from "@/shared/utils/common";
 
 import { render } from "../../../../tests/components/render";
@@ -34,6 +41,52 @@ describe("findErrorMessage", () => {
 
   it("returns undefined when no message exists anywhere in the tree", () => {
     expect(findErrorMessage({ value: { from_pool: { id: { ref: {} } } } })).toBeUndefined();
+  });
+});
+
+interface NameFormProps {
+  onSubmit: FormProps<{ name: string }>["onSubmit"];
+}
+
+const NameForm = ({ onSubmit }: NameFormProps) => (
+  <Form defaultValues={{ name: "Router" }} onSubmit={onSubmit}>
+    <FormField name="name" render={({ field }) => <input aria-label="Name" {...field} />} />
+    <FormSubmit>Save</FormSubmit>
+  </Form>
+);
+
+describe("Form", () => {
+  it("gives the submit handler the values the form started from", async () => {
+    // GIVEN
+    const onSubmit = vi.fn();
+    const component = await render(<NameForm onSubmit={onSubmit} />);
+
+    // WHEN
+    await component.getByRole("textbox", { name: "Name" }).fill("Switch");
+    await component.getByRole("button", { name: "Save" }).click();
+
+    // THEN
+    await expect
+      .poll(() => onSubmit.mock.calls[0])
+      .toEqual([{ name: "Switch" }, { initialValues: { name: "Router" } }]);
+  });
+
+  it("starts the next submit from the values of the last successful submit", async () => {
+    // GIVEN
+    const onSubmit = vi.fn();
+    const component = await render(<NameForm onSubmit={onSubmit} />);
+    await component.getByRole("textbox", { name: "Name" }).fill("Switch");
+    await component.getByRole("button", { name: "Save" }).click();
+    await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+
+    // WHEN
+    await component.getByRole("textbox", { name: "Name" }).fill("Firewall");
+    await component.getByRole("button", { name: "Save" }).click();
+
+    // THEN
+    await expect
+      .poll(() => onSubmit.mock.calls[1])
+      .toEqual([{ name: "Firewall" }, { initialValues: { name: "Switch" } }]);
   });
 });
 

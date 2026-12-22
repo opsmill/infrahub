@@ -285,7 +285,7 @@ class TestNumberPool:
         # Verify pool assignment
         await admin_page.get_by_role("searchbox", name="Search").fill("interface with pool")
         await admin_page.get_by_role("link", name="test interface with pool").click()
-        await admin_page.get_by_text("Speed1").get_by_test_id("view-metadata-button").click()
+        await admin_page.get_by_text("Speed1").get_by_role("button", name="View metadata").click()
         await expect(
             admin_page.get_by_test_id("metadata-tooltip").get_by_role("link", name="number pool test for generic")
         ).to_be_visible()
@@ -357,7 +357,7 @@ class TestNumberPool:
         await admin_page.get_by_role("searchbox", name="Search").fill("typed pool number")
         await admin_page.get_by_role("link", name="test interface with typed pool number").click()
         await expect(admin_page.get_by_text("Speed5")).to_be_visible()
-        await admin_page.get_by_text("Speed5").get_by_test_id("view-metadata-button").click()
+        await admin_page.get_by_text("Speed5").get_by_role("button", name="View metadata").click()
         await expect(
             admin_page.get_by_test_id("metadata-tooltip").get_by_role("link", name="number pool test for generic")
         ).to_be_visible()

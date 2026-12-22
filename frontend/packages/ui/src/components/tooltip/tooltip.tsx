@@ -18,7 +18,10 @@ export interface TooltipProps extends Omit<AriaTooltipProps, "children"> {
    * element that accepts a ref and DOM props.
    */
   nonInteractiveTrigger?: boolean;
+  delay?: number;
 }
+
+const DEFAULT_OPEN_DELAY_MS = 200;
 
 const tooltipStyles = tv({
   base: "group box-border rounded-xl border border-stone-700 bg-stone-800 px-2 py-1 font-sans text-white text-xs drop-shadow-lg will-change-transform",
@@ -39,6 +42,7 @@ export function Tooltip({
   onOpenChange,
   className,
   nonInteractiveTrigger,
+  delay = DEFAULT_OPEN_DELAY_MS,
   ...props
 }: TooltipProps) {
   const hasMessage = !!message || message === 0;
@@ -48,7 +52,7 @@ export function Tooltip({
 
   return (
     <TooltipTrigger
-      delay={200}
+      delay={delay}
       closeDelay={300}
       shouldCloseOnPress={false}
       isDisabled={!hasMessage}
