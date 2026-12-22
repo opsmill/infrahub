@@ -422,7 +422,7 @@ def neo4j_pagecache_size() -> str:
 
 @pytest.fixture(scope="session")
 def neo4j_query_planning_settings() -> dict[str, str]:
-    """Settings that make Neo4j plan a query once per session and run the plan without generating code for it.
+    """Settings that make Neo4j keep the plan of a query for the whole session.
 
     Tests empty and fill the graph many times a minute, so with its defaults Neo4j spends more time on planning
     the same queries again than on running them.
@@ -430,8 +430,6 @@ def neo4j_query_planning_settings() -> dict[str, str]:
     return {
         "NEO4J_dbms_cypher_min__replan__interval": "24h",
         "NEO4J_internal_cypher_expression__recompilation__limit": "0",
-        "NEO4J_internal_cypher_pipelined_operator__engine": "interpreted",
-        "NEO4J_internal_cypher_expression__engine": "interpreted",
     }
 
 
