@@ -720,6 +720,20 @@ class TestBeforeMergeResult:
         (edge,) = result.data["InfrahubSchemaChange"]["edges"]
         assert edge["node"]["impact"] == {"merge_application": None, "data_validations": {"count": 0, "edges": []}}
 
+    async def test_data_change_on_the_default_branch_marks_the_result_data_changed_and_not_out_of_date(
+        self, db: InfrahubDatabase, stored: StoredResult, default_branch_scope_class: Branch
+    ) -> None:
+        viewer = stored.sessions[PermissionDecision.ALLOW_ALL]
+        query = "{ InfrahubSchemaChangeBeforeMergeResult { data_changed out_of_date } }"
+        before = await graphql_query(db=db, branch=stored.branch, account_session=viewer, query=query)
+        assert before.errors is None
+        assert before.data == {RESULT: {"data_changed": False, "out_of_date": False}}
+
+        await create_named_node(db=db, branch=default_branch_scope_class, kind=DEVICE, name="later-router")
+        after = await graphql_query(db=db, branch=stored.branch, account_session=viewer, query=query)
+        assert after.errors is None
+        assert after.data == {RESULT: {"data_changed": True, "out_of_date": False}}
+
     async def test_schema_change_on_the_branch_marks_the_result_out_of_date(
         self, db: InfrahubDatabase, stored: StoredResult
     ) -> None:
@@ -838,15 +852,12 @@ class TestBeforeMergeResult:
         return branch
 
     @pytest.mark.parametrize(
-        ("branch_name", "expected_error"),
+        ("branch_name", "expected_status", "expected_error"),
         [
-            ("waiting", None),
-            (
-                "expired",
-                "No worker started the calculation within the time set by main.merge_failure_grace_period_seconds.",
-            ),
-            ("stopped", "The calculation stopped before it finished."),
-            ("failed", "The calculation failed to read the branch."),
+            ("waiting", "WAITING", None),
+            ("expired", "WAITING", None),
+            ("stopped", "FAILED", "The calculation stopped before it finished."),
+            ("failed", "FAILED", "The calculation failed to read the branch."),
         ],
         scope="class",
     )
@@ -855,6 +866,7 @@ class TestBeforeMergeResult:
         db: InfrahubDatabase,
         stored: StoredResult,
         calculation_branch: Branch,
+        expected_status: str,
         expected_error: str | None,
     ) -> None:
         viewer = stored.sessions[PermissionDecision.ALLOW_ALL]
@@ -866,8 +878,8 @@ class TestBeforeMergeResult:
         assert result.errors is None
         assert result.data == {
             RESULT: {
-                "status": "RUNNING" if expected_error is None else "FAILED",
-                "stage": "Waiting for a worker to start the calculation" if expected_error is None else None,
+                "status": expected_status,
+                "stage": None,
                 "error": expected_error,
                 "refusals": [],
                 "steps": {"count": 0, "edges": []},

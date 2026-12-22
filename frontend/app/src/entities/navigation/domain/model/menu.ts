@@ -33,6 +33,8 @@ export const MENU_EXCLUDELIST = [
   "CoreThread",
   "CoreDataCheck",
   "CoreFileCheck",
+  "CoreSchemaCheck",
+  "CoreSchemaValidator",
   "CoreDataValidator",
   "CoreRepositoryValidator",
   "CoreArtifactValidator",

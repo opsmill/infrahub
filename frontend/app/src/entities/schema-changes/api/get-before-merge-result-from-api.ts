@@ -72,6 +72,7 @@ const BEFORE_MERGE_RESULT = graphql(
       stage
       calculated_at
       out_of_date
+      data_changed
       error
       task_id
       refusals

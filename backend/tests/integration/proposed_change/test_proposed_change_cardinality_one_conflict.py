@@ -28,7 +28,6 @@ if TYPE_CHECKING:
 DATA_INTEGRITY_LABEL = "Data Integrity"
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestProposedChangeCardinalityOneConflict(TestInfrahubApp):
     @pytest.fixture(scope="class")
     async def initial_dataset(

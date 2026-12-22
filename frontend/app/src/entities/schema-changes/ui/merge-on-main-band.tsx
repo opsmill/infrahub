@@ -25,6 +25,7 @@ import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/g
 import {
   getCheckNotStartedReason,
   getMergeCheckTitle,
+  getMergeDataNotice,
   MERGE_CHECK_LOOK,
   OUT_OF_DATE_LOOK,
 } from "@/entities/schema-changes/ui/result-on-main.view";
@@ -157,6 +158,7 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
   );
 
   const refusals = result?.refusals ?? [];
+  const dataNotice = getMergeDataNotice(result);
   const notices: MergeNotice[] = [
     ...refusals.map((refusal) => ({
       key: refusal,
@@ -182,6 +184,16 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
             tone: OUT_OF_DATE_LOOK.tone,
             icon: OUT_OF_DATE_LOOK.icon,
             text: <OutOfDateText here={here} mainBranchName={main} />,
+          },
+        ]
+      : []),
+    ...(dataNotice
+      ? [
+          {
+            key: "data-changed",
+            tone: OUT_OF_DATE_LOOK.tone,
+            icon: OUT_OF_DATE_LOOK.icon,
+            text: dataNotice,
           },
         ]
       : []),
@@ -238,7 +250,11 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
             <>
               {result && (
                 <span className="inline-flex items-center gap-1 text-foreground-muted text-xs">
-                  {isChecking ? "Started" : "Checked"}
+                  {result.status === SchemaChangeImpactStatus.WAITING
+                    ? "Requested"
+                    : isChecking
+                      ? "Started"
+                      : "Checked"}
                   <DateDisplay
                     date={result.calculated_at}
                     fullTimestamp

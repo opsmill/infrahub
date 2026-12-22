@@ -14,7 +14,7 @@ from infrahub.core.branch import Branch
 from infrahub.core.schema import SchemaRoot, SchemaWarning, SchemaWarningType
 from infrahub.core.schema.cleared_fields import SchemaFieldClears
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
-from infrahub.core.schema_change.impact_repository import build_running_staged_impact
+from infrahub.core.schema_change.impact_repository import build_waiting_staged_impact
 from infrahub.core.schema_change.repository import StagedSchemaChange, StagedSchemaChangeState
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.apply_state import StagedApplyState
@@ -75,9 +75,9 @@ STAGED = StagedSchemaChange(schema_change_id=SCHEMA_CHANGE_ID, impact_id=IMPACT_
 NOT_STARTED_ERROR = "The calculation could not be started."
 TASK_SERVER_ERROR = "The task server did not answer"
 DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
-LEFT_RUNNING_ERROR = (
+LEFT_WAITING_ERROR = (
     f"Could not submit the impact calculation of the schema change staged on the branch '{BRANCH_NAME}'. The impact "
-    "still shows as running, although no calculation runs for it. Recalculate the impact to replace it."
+    "still shows as waiting, although no calculation was submitted for it. Recalculate the impact to replace it."
 )
 NO_OPERATION_ERROR = (
     f"The schema files change the schema of the branch {BRANCH_NAME}, but their changes gave no operation, so "
@@ -199,7 +199,7 @@ def build_staging(candidate: SchemaCandidate, setup: StagingSetup = DEFAULT_STAG
     refusal = setup.refusal
     branch = Branch(name=BRANCH_NAME)
     impact = replace(
-        build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID), uuid=IMPACT_ID
+        build_waiting_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID), uuid=IMPACT_ID
     )
     reader = FixedStagingCandidateReader(
         reading=StagingCandidate(branch=branch, candidate=candidate, warnings=[CANDIDATE_WARNING]),
@@ -372,10 +372,10 @@ async def test_stage_whose_submission_raises_raises_its_error_when_the_impact_ca
     )
     staging.workflow.failures.append(RuntimeError(TASK_SERVER_ERROR))
 
-    with pytest.raises(StagedImpactNotSubmittedError, match=rf"^{re.escape(LEFT_RUNNING_ERROR)}$") as raised:
+    with pytest.raises(StagedImpactNotSubmittedError, match=rf"^{re.escape(LEFT_WAITING_ERROR)}$") as raised:
         await staging.run(schemas=[relabel_manufacturer()])
 
-    assert raised.value.impact_state is UnsubmittedImpactState.LEFT_RUNNING
+    assert raised.value.impact_state is UnsubmittedImpactState.LEFT_WAITING
     assert str(raised.value.__cause__) == TASK_SERVER_ERROR
     assert len(staging.writer.calls) == 1
     assert staging.staged_events() == [(BRANCH_NAME, SCHEMA_CHANGE_ID, USER_ID, REQUEST_ID)]
@@ -477,7 +477,7 @@ async def test_stage_reads_and_stores_under_the_global_schema_lock_then_sends_an
     candidate = build_candidate(schema=equivalence_base_schema, schema_root=relabel_manufacturer())
     timeline = LockTimeline()
     branch = Branch(name=BRANCH_NAME)
-    impact = build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID)
+    impact = build_waiting_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID)
     stager = SchemaChangeStager(
         lock_registry=RecordingLockRegistry(timeline=timeline),
         apply_gate=build_gate_without_apply(),

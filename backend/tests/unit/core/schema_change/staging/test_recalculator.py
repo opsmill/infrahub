@@ -10,7 +10,7 @@ from infrahub.auth.types import AuthType
 from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeStatus
-from infrahub.core.schema_change.impact_repository import build_running_staged_impact
+from infrahub.core.schema_change.impact_repository import build_waiting_staged_impact
 from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
@@ -91,7 +91,7 @@ class Recalculation:
 def build_recalculation(*, reads: list[StagedSchemaChangeState | None], replaces: bool) -> Recalculation:
     """Build a recalculation whose reads of the staged change return `reads` in order, and whose impact replacement writes when `replaces`."""
     store = RecordingImpactStore(
-        impact=build_running_staged_impact(branch=BRANCH_NAME, at=NOW, user_id=USER_ID) if replaces else None,
+        impact=build_waiting_staged_impact(branch=BRANCH_NAME, at=NOW, user_id=USER_ID) if replaces else None,
         journal=[],
     )
     workflow = ContextRecordingWorkflow()

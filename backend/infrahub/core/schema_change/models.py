@@ -321,10 +321,10 @@ class SchemaChangeImpact:
             or self.schema_error is not None
         )
         match self.status:
-            case SchemaChangeImpactStatus.RUNNING:
+            case SchemaChangeImpactStatus.WAITING | SchemaChangeImpactStatus.RUNNING:
                 if holds_calculation or self.error is not None:
                     raise ValueError(
-                        "A running impact holds no branched_from, schema hash, default branch schema hash, "
+                        f"A {self.status.value} impact holds no branched_from, schema hash, default branch schema hash, "
                         "branch version, default branch version, staged schema change ID, "
                         "invalid operations, schema error or error"
                     )

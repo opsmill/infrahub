@@ -103,6 +103,7 @@ export const generateBeforeMergeResultWire = (
   stage: null,
   calculated_at: "2026-12-15T09:00:00Z",
   out_of_date: false,
+  data_changed: false,
   error: null,
   task_id: "before-merge-task-1",
   refusals: [],

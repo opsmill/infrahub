@@ -2,11 +2,12 @@ import React from "react";
 import { toast } from "react-toastify";
 import { sumBy } from "remeda";
 
-import type { CheckType } from "@/shared/api/graphql/generated/types";
+import { BranchStatus, type CheckType } from "@/shared/api/graphql/generated/types";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Link } from "@/shared/components/ui/link";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
+import { useBranchStatus } from "@/entities/branches/ui/hooks/use-branch-status";
 import { type Category, CHECK_TYPES } from "@/entities/diff/domain/model/check";
 import {
   canRetry,
@@ -106,7 +107,14 @@ export function useCheckActions({
   const { mutateAsync } = useRunCheckMutation(sourceBranch);
   const [pendingKeys, setPendingKeys] = React.useState<string[]>([]);
   const [confirmRunAll, setConfirmRunAll] = React.useState<ValidatorItem>();
-  const blocked = isAuthenticated ? (isProposedChangeOpen ? undefined : NOT_OPEN) : SIGNED_OUT;
+  const sourceStatus = useBranchStatus(sourceBranch ?? "");
+  const blocked = !isAuthenticated
+    ? SIGNED_OUT
+    : !isProposedChangeOpen
+      ? NOT_OPEN
+      : sourceStatus === BranchStatus.MERGE_FAILED
+        ? "Recover the failed merge on the source branch before running checks."
+        : undefined;
 
   /** Tracks the runs from the press, so the screen changes at once, and returns the entries the backend accepted. */
   const send = async ({

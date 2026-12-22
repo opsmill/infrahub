@@ -124,7 +124,6 @@ async def _fail_a_unique_default_value_that_the_default_branch_added(
     return message, modules
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestMergeWhoseFinalCheckFails:
     """Each scenario creates a branch of its own from the default branch, and its merge is rolled back.
 

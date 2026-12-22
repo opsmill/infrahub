@@ -247,6 +247,11 @@ describe("the staged schema change", () => {
       /Applying would fail1 operation would make 1 validation fail\..*View the failing objects/,
     ],
     [
+      "waiting",
+      { impact: impactWith({ status: "WAITING" }) },
+      /Waiting for a worker to calculate the impact…/,
+    ],
+    [
       "calculating",
       { impact: impactWith({ status: "RUNNING" }) },
       /Calculating the impact…Nothing changes until it ends\./,

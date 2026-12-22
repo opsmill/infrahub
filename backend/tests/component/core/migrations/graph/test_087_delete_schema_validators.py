@@ -122,3 +122,54 @@ async def test_delete_schema_validators_and_checks(
     second = await migration.execute(migration_input=MigrationInput(db=db))
     assert second.errors == []
     assert await snapshotter.snapshot() == expected
+
+
+async def test_delete_schema_validators_and_checks_outside_the_global_branch(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+) -> None:
+    change = await create_and_save(
+        db=db, schema=InfrahubKind.PROPOSEDCHANGE, name="example", source_branch="example", destination_branch="main"
+    )
+    data_validator = await create_and_save(
+        db=db, schema=InfrahubKind.DATAVALIDATOR, proposed_change=change, conclusion=ValidatorConclusion.FAILURE.value
+    )
+    await create_and_save(
+        db=db, schema=InfrahubKind.DATACHECK, origin="diff", kind="Device", conflicts=[], validator=data_validator
+    )
+    snapshotter = DbSnapshotter(db=db)
+    expected = await snapshotter.snapshot()
+
+    validator = await create_and_save(
+        db=db,
+        schema=InfrahubKind.SCHEMAVALIDATOR,
+        proposed_change=change,
+        conclusion=ValidatorConclusion.FAILURE.value,
+    )
+    check = await create_and_save(
+        db=db, schema=InfrahubKind.SCHEMACHECK, origin="diff", kind="Device", conflicts=[], validator=validator
+    )
+    await create_and_save(db=db, schema=InfrahubKind.STANDARDCHECK, origin="diff", kind="Device", validator=validator)
+    # A legacy graph can hold a node that is no longer part of the root, or whose edges are on another branch.
+    await db.execute_query(
+        query="""
+        MATCH (validator:CoreSchemaValidator {uuid: $validator})-[part:IS_PART_OF]->(:Root)
+        DELETE part
+        WITH validator
+        MATCH (validator)-[edge:HAS_ATTRIBUTE|IS_RELATED]-(:Attribute|Relationship)
+        SET edge.branch = $branch
+        WITH DISTINCT 1 AS done
+        MATCH (:CoreSchemaCheck {uuid: $check})-[part:IS_PART_OF]->(:Root)
+        SET part.branch = $branch
+        """,
+        params={"validator": validator.id, "check": check.id, "branch": default_branch.name},
+    )
+
+    migration = get_migration_by_number(87)
+    assert (await migration.validate_migration(db=db)).errors == ["2 schema validator or check nodes remain."]
+    result = await migration.execute(migration_input=MigrationInput(db=db))
+    assert result.errors == []
+    assert (await migration.validate_migration(db=db)).errors == []
+    assert await snapshotter.snapshot() == expected
+    await verify_graph(db=db)

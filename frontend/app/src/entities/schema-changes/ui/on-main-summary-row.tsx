@@ -12,6 +12,7 @@ import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rule
 import { CalculationStage } from "@/entities/schema-changes/ui/impact-calculation";
 import { OutOfDateText } from "@/entities/schema-changes/ui/out-of-date-text";
 import {
+  getMergeDataNotice,
   getRevisionOnMainText,
   OUT_OF_DATE_LOOK,
   REVISION_ON_MAIN_LOOK,
@@ -31,15 +32,14 @@ function CheckState({
   mainBranchName: string;
 }) {
   const here = useBranchReference();
+  const dataNotice = getMergeDataNotice(result);
   return (
     <>
       <CalculationStage calculation={result} />
-      {result.out_of_date && (
+      {(result.out_of_date || dataNotice) && (
         <span className="inline-flex items-start gap-1 text-warning text-xs">
           <Icon icon={OUT_OF_DATE_LOOK.icon} aria-hidden="true" className="mt-0.5 shrink-0" />
-          <span>
-            <OutOfDateText here={here} mainBranchName={mainBranchName} />
-          </span>
+          <span>{dataNotice ?? <OutOfDateText here={here} mainBranchName={mainBranchName} />}</span>
         </span>
       )}
     </>

@@ -43,6 +43,13 @@ describe("getStagedSchemaChangeQueryOptions", () => {
     expect(interval).toBe(STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS);
   });
 
+  test("keeps polling while a worker has not started the calculation", () => {
+    if (!CALCULATING.impact) throw new Error("Missing test impact");
+    expect(
+      getPollInterval({ ...CALCULATING, impact: { ...CALCULATING.impact, status: "WAITING" } })
+    ).toBeGreaterThan(0);
+  });
+
   test("stops polling when the calculation is done", () => {
     expect(getPollInterval({ ...CALCULATING, impact: null })).toBe(false);
   });

@@ -15,6 +15,7 @@ import type {
   SchemaChangeMigration,
   SchemaChangeSummary,
 } from "@/entities/schema-changes/domain/model/schema-change";
+import { isImpactPending } from "@/entities/schema-changes/domain/rules/impact-calculation";
 import type { MigrationItem } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { isFailedValidation } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 
@@ -39,7 +40,7 @@ export function isEveryItemRead(result: BeforeMergeResult): boolean {
 /** Where the check stands; a result that the view did not read in full never passes, because an unread page can hold a failure. */
 export function getMergeCheckState(result: BeforeMergeResult | null): MergeCheckState {
   if (!result) return "NOT_CHECKED";
-  if (result.status === SchemaChangeImpactStatus.RUNNING) return "CHECKING";
+  if (isImpactPending(result.status)) return "CHECKING";
   if (result.status === SchemaChangeImpactStatus.FAILED) return "CHECK_FAILED";
 
   const statuses = result.steps.items.map((step) => step.status);
@@ -221,7 +222,7 @@ export function getRevisionOnMain(
 
   const notChecked: RevisionOnMain = { state: "NOT_CHECKED", step: null, failedValidations: 0 };
   if (!result || result.status === SchemaChangeImpactStatus.FAILED) return notChecked;
-  if (result.status === SchemaChangeImpactStatus.RUNNING) {
+  if (isImpactPending(result.status)) {
     return { ...notChecked, state: "CHECKING" };
   }
 

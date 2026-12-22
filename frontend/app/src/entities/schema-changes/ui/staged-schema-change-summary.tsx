@@ -1,7 +1,10 @@
 import { buttonVariants } from "@infrahub/ui";
 import type React from "react";
 
-import { SchemaChangeApplicationStatus } from "@/shared/api/graphql/generated/types";
+import {
+  SchemaChangeApplicationStatus,
+  SchemaChangeImpactStatus,
+} from "@/shared/api/graphql/generated/types";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import MultipleProgressBar from "@/shared/components/stats/multiple-progress-bar";
 import { formatNumberDisplay } from "@/shared/utils/number";
@@ -90,7 +93,8 @@ interface StatusContent {
 /** Where a staged schema change stands, in the words of the title of its status row. */
 export function getStagedStateTitle(
   state: StagedState,
-  lastApplyStatus: SchemaChangeApplicationStatus | null
+  lastApplyStatus: SchemaChangeApplicationStatus | null,
+  impactStatus?: SchemaChangeImpactStatus
 ): string {
   switch (state) {
     case "APPLYING":
@@ -102,7 +106,9 @@ export function getStagedStateTitle(
     case "NOT_CALCULATED":
       return "The impact is not calculated";
     case "CALCULATING":
-      return "Calculating the impact…";
+      return impactStatus === SchemaChangeImpactStatus.WAITING
+        ? "Waiting for a worker to calculate the impact…"
+        : "Calculating the impact…";
     case "IMPACT_FAILED":
       return "The impact could not be calculated";
     case "INVALID":
@@ -128,7 +134,7 @@ function getStatusContent(
   );
   const impact = change.impact;
   const lastApply = getApplySteps(change).at(-1);
-  const title = getStagedStateTitle(state, lastApply?.application.status ?? null);
+  const title = getStagedStateTitle(state, lastApply?.application.status ?? null, impact?.status);
 
   switch (state) {
     case "APPLYING":
@@ -286,7 +292,12 @@ export function ImpactDataRow({ change, state }: StagedRowProps) {
   if (state === "CALCULATING") {
     return (
       <SummaryRow id={IMPACT_DATA_ROW_ID} icon="mdi:database-outline">
-        <span>Calculating the impact on {branch}</span>
+        <span>
+          {impact?.status === SchemaChangeImpactStatus.WAITING
+            ? "Impact calculation queued for"
+            : "Calculating the impact on"}{" "}
+          {branch}
+        </span>
       </SummaryRow>
     );
   }

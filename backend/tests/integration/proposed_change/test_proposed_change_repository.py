@@ -24,7 +24,6 @@ if TYPE_CHECKING:
     from tests.adapters.message_bus import BusSimulator
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestProposedChangePipelineRepository(TestInfrahubApp):
     @pytest.fixture(scope="class")
     async def initial_dataset(

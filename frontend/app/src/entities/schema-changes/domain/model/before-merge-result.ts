@@ -43,6 +43,7 @@ export interface BeforeMergeStep {
 
 /** What a merge of the branch into the default branch would do, as last checked. */
 export interface BeforeMergeResult extends ImpactCalculation {
+  data_changed: boolean | null;
   /** Why the merge as a whole would be refused; empty when it would not. */
   refusals: string[];
   steps: Page<BeforeMergeStep>;

@@ -5,10 +5,12 @@ import { Link } from "@/shared/components/ui/link";
 import { usePreMergeRun } from "@/entities/diff/ui/queries/pre-merge-run";
 import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { getMergeCheckState } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import { isImpactPending } from "@/entities/schema-changes/domain/rules/impact-calculation";
 import { MergeVerdict } from "@/entities/schema-changes/ui/merge-overview";
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
 import {
   getMergeCheckTitle,
+  getMergeDataNotice,
   MERGE_CHECK_LOOK,
   OUT_OF_DATE_LOOK,
 } from "@/entities/schema-changes/ui/result-on-main.view";
@@ -89,7 +91,7 @@ export function useSchemaCheck({
         title: "No new pre-merge result confirmed",
         reason: "Check the pipeline tasks or request a check in Schema migrations.",
       };
-    if (run && result?.status !== SchemaChangeImpactStatus.RUNNING)
+    if (run && !isImpactPending(result?.status))
       return {
         ...MERGE_CHECK_LOOK.CHECKING,
         status: STATES.CHECKING,
@@ -110,12 +112,20 @@ export function useSchemaCheck({
         title: "Loading pre-merge checks…",
         isBusy: true,
       };
-    if (result?.out_of_date)
+    const dataNotice = getMergeDataNotice(result);
+    if (dataNotice && result?.data_changed === null)
+      return {
+        ...OUT_OF_DATE_LOOK,
+        status: STATES.UNAVAILABLE,
+        title: "Pre-merge checks need refreshing",
+        reason: dataNotice,
+      };
+    if (result?.out_of_date || dataNotice)
       return {
         ...OUT_OF_DATE_LOOK,
         status: STATES.STALE,
         title: "Pre-merge checks are out of date",
-        reason: "Run all checks again to refresh the result.",
+        reason: dataNotice ?? "Run all checks again to refresh the result.",
       };
     const state = getMergeCheckState(result);
     if (state === "PARTLY_READ" && (query.isLoadingSteps || query.isLoadingValidations))
@@ -127,7 +137,10 @@ export function useSchemaCheck({
       };
     return {
       ...MERGE_CHECK_LOOK[state],
-      status: STATES[state],
+      status:
+        result?.status === SchemaChangeImpactStatus.WAITING
+          ? (["running", "Waiting"] as const)
+          : STATES[state],
       title: getMergeCheckTitle(state, result, destinationBranch),
       isBusy: state === "CHECKING",
       reason:

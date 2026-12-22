@@ -723,6 +723,40 @@ class TestTriggerProposedChange(TestInfrahubApp):
             ]
         assert recorder.submit_calls == []
 
+    async def test_run_check_is_refused_from_any_branch_after_the_merge_of_the_source_branch_failed(
+        self,
+        db: InfrahubDatabase,
+        create_test_admin: Node,
+    ) -> None:
+        source_branch = await create_branch(db=db, branch_name="run-check-merge-failed")
+        unrelated_branch = await create_branch(db=db, branch_name="run-check-unrelated")
+        proposed_change = await Node.init(db=db, schema=InfrahubKind.PROPOSEDCHANGE)
+        await proposed_change.new(
+            db=db, name="merge-failed", destination_branch="main", source_branch=source_branch.name
+        )
+        await proposed_change.save(db=db)
+        source_branch.status = BranchStatus.MERGE_FAILED
+        await source_branch.save(db=db)
+        recorder = WorkflowRecorder()
+        service = await InfrahubServices.new(database=db, workflow=recorder)
+
+        result = await graphql_mutation(
+            query=RUN_CHECK,
+            db=db,
+            branch=unrelated_branch,
+            variables={"proposed_change": proposed_change.id, "check_type": "ALL"},
+            service=service,
+            account_session=AccountSession(
+                authenticated=True, account_id=create_test_admin.id, session_id=None, auth_type=AuthType.API
+            ),
+        )
+
+        assert [error.message for error in result.errors or []] == [
+            "A previous merge failed and left the default branch protected. Writes stay blocked until an "
+            "administrator runs `infrahub recover merge`. Please contact an administrator."
+        ]
+        assert recorder.submit_calls == []
+
     async def test_failed_only_artifact_retry_is_forwarded_to_pipeline(
         self,
         db: InfrahubDatabase,

@@ -1,3 +1,4 @@
+import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
 import { pluralize } from "@/shared/utils/string";
 
 import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
@@ -131,7 +132,9 @@ export function getMergeCheckTitle(
     case "NOT_CHECKED":
       return `Not checked against ${main}`;
     case "CHECKING":
-      return `Checking the merge into ${main}…`;
+      return result?.status === SchemaChangeImpactStatus.WAITING
+        ? `Waiting for a worker to check the merge into ${main}…`
+        : `Checking the merge into ${main}…`;
     case "CHECK_FAILED":
       return `The check of the merge into ${main} could not finish`;
     case "REFUSED":
@@ -244,4 +247,13 @@ export function getDataEffectText(
     uncounted > 0 && `${pluralize(uncounted, "migration")} not counted`,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+export function getMergeDataNotice(result: BeforeMergeResult | null) {
+  if (result?.status !== SchemaChangeImpactStatus.DONE || result.out_of_date) return null;
+  if (result.data_changed === null)
+    return "Could not confirm whether data changed after this check.";
+  return result.data_changed
+    ? "Data changed on the source or default branch after this check."
+    : null;
 }

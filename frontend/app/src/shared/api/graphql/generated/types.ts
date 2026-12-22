@@ -18794,10 +18794,10 @@ export type InfrahubSchemaChangeFailingNodes = {
 /** What one or more schema changes would run on a branch, calculated without applying them. */
 export type InfrahubSchemaChangeImpact = {
   __typename: 'InfrahubSchemaChangeImpact';
-  /** The time the calculation started reading the branch, or the time it was requested while it runs. */
+  /** The time the calculation started reading the branch, or the time it was requested while it runs. For a completed BEFORE_MERGE result, the time up to which its diff holds the changes of both branches. */
   calculated_at: Scalars['DateTime']['output'];
   calculated_by: Scalars['String']['output'];
-  /** True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed. The changes made on every branch after the calculation are read up to a limit, so null also when none of the changes read changes an object of these kinds and more changes were made after the calculation. Null for BEFORE_MERGE, which a data change does not mark. */
+  /** Whether data changed after the calculation. For a staged impact, true when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. For BEFORE_MERGE, true when branch-aware data of any kind was created, changed or deleted on this branch or on the default branch. Branch-agnostic and branch-local data is not read, and a schema change counts, because it also changes objects. Null while the calculation waits or runs, or when it failed. The changes made on every branch after the calculation are read up to a limit, so null also when none of the changes read is such a change and more changes were made after the calculation. */
   data_changed: Maybe<Scalars['Boolean']['output']>;
   /** For BEFORE_MERGE, the validations of constraints raised by data changes on the branch that belong to no schema change. The result is refused when any validation did not pass. Empty for a staged impact. */
   data_validations: InfrahubSchemaChangeValidations;
@@ -18817,7 +18817,7 @@ export type InfrahubSchemaChangeImpact = {
   schema_error: Maybe<Scalars['String']['output']>;
   /** What a running calculation is doing, for example "Updating the diff of the branch". Null when the calculation is not running. */
   stage: Maybe<Scalars['String']['output']>;
-  /** RUNNING, DONE or FAILED. For BEFORE_MERGE, a calculation that stopped or did not start in time returns FAILED. A staged impact RUNNING for longer than 30 minutes can still be running. A staged impact stays RUNNING when its calculation stopped before it could store its result: its worker stopped, or the impact could not be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at most 30 minutes after a worker stopped. */
+  /** WAITING, RUNNING, DONE or FAILED. A calculation is WAITING until a worker starts it, however long that takes. For BEFORE_MERGE, a calculation that stopped returns FAILED. A request returns a calculation that is still WAITING when it is made at most main.merge_failure_grace_period_seconds seconds after the request of that calculation, and replaces it when it is made later. A staged impact RUNNING for longer than 30 minutes can still be running. A staged impact stays RUNNING when its worker stopped before it could store its result, and stays WAITING when its calculation could not be submitted and the impact could not be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at most 30 minutes after a worker stopped. */
   status: SchemaChangeImpactStatus;
   steps: InfrahubSchemaChangeSteps;
   /** The ID of the task that calculates this impact. Its log holds the details of a failed calculation. */
@@ -40796,11 +40796,12 @@ export type SchemaChangeEvent = EventNodeInterface & {
   schema_change_id: Scalars['String']['output'];
 };
 
-/** Whether the calculation is running, completed or failed. An interrupted staged impact can remain RUNNING. A before-merge calculation that stopped or did not start in time returns FAILED. */
+/** Whether the calculation is waiting, running, completed or failed. A calculation is WAITING from its request until a worker starts it. An interrupted staged impact can remain RUNNING. A before-merge calculation that stopped returns FAILED. */
 export const SchemaChangeImpactStatus = {
   DONE: 'DONE',
   FAILED: 'FAILED',
-  RUNNING: 'RUNNING'
+  RUNNING: 'RUNNING',
+  WAITING: 'WAITING'
 } as const;
 
 export type SchemaChangeImpactStatus = typeof SchemaChangeImpactStatus[keyof typeof SchemaChangeImpactStatus];

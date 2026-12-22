@@ -423,7 +423,6 @@ class TestKindNodeChangeRepository:
         ] == [], plan_operators
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 async def test_merge_is_refused_before_any_write(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -459,7 +458,6 @@ async def test_merge_is_refused_before_any_write(
 
 
 @pytest.mark.parametrize("case", MERGED_CASES, ids=lambda case: case.name)
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 async def test_merge_keeps_the_change(
     case: MergedCase,
     db: InfrahubDatabase,
@@ -487,7 +485,6 @@ async def test_merge_keeps_the_change(
     await verify_graph(db=db, kinds=[TAG, LABEL, OWNER, *INTERNAL_SCHEMA_NODE_KINDS])
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 async def test_merge_keeps_an_attribute_that_the_default_branch_removed_off_the_nodes_of_the_kind_that_the_branch_renamed(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -530,7 +527,6 @@ async def test_merge_keeps_an_attribute_that_the_default_branch_removed_off_the_
     await verify_graph(db=db, kinds=[TAG, LABEL, OWNER, *INTERNAL_SCHEMA_NODE_KINDS])
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 async def test_merge_is_refused_when_the_default_branch_changed_a_node_of_a_kind_inheriting_from_a_generic_that_the_branch_renamed(
     db: InfrahubDatabase,
     default_branch: Branch,

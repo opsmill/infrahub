@@ -1,12 +1,11 @@
 import { type QueryClient, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import React from "react";
 
-import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
-
 import { getAllBranchesQueryOptions } from "@/entities/branches/ui/queries/get-branches.query";
 import { isValidatorRunning } from "@/entities/diff/domain/rules/check";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 import { canStartMergeCheck } from "@/entities/schema-changes/domain/rules/can-start-merge-check";
+import { isImpactPending } from "@/entities/schema-changes/domain/rules/impact-calculation";
 import { getBeforeMergeResultQueryOptions } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
 import { BEFORE_MERGE_RESULT_POLL_INTERVAL_MS } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 
@@ -52,7 +51,7 @@ export async function capturePreMergeRun(
     synced: branch?.sync_with_git,
     stopped: branch && !canStartMergeCheck(branch.status) ? "ineligible" : undefined,
     previousId: previous?.id,
-    wasRunning: previous?.status === SchemaChangeImpactStatus.RUNNING,
+    wasRunning: isImpactPending(previous?.status),
     unavailable: previous === undefined,
   };
 }
@@ -95,13 +94,13 @@ export function useWatchPreMergeRun(branchName: string, proposedChangeId: string
     const key = requestedRunsKeys.preMerge(proposedChangeId);
     if (
       result &&
-      result.status !== SchemaChangeImpactStatus.RUNNING &&
+      !isImpactPending(result.status) &&
       (run.wasRunning || (!run.unavailable && result.id !== run.previousId))
     ) {
       client.setQueryData(key, null);
       return;
     }
-    if (result?.status === SchemaChangeImpactStatus.RUNNING) {
+    if (isImpactPending(result?.status)) {
       if (!run.wasRunning)
         client.setQueryData(key, { ...run, wasRunning: true, stopped: undefined });
       return;

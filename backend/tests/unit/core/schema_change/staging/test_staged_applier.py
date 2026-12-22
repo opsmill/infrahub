@@ -32,7 +32,7 @@ from infrahub.core.schema_change.enums import (
 )
 from infrahub.core.schema_change.factory import build_schema_replay_planner
 from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaState
-from infrahub.core.schema_change.impact_repository import build_running_staged_impact
+from infrahub.core.schema_change.impact_repository import build_waiting_staged_impact
 from infrahub.core.schema_change.models import StagedOperationProblem
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
@@ -351,7 +351,7 @@ class Apply:
 def build_apply(*, schema: SchemaBranch, setup: ApplySetup) -> Apply:
     journal: list[str] = []
     branch = build_branch()
-    impact = build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID)
+    impact = build_waiting_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID)
     step = None if setup.operations is None else plan_step(schema=schema, operations=setup.operations)
     outcome = setup.outcome
     if outcome is None:
@@ -1166,13 +1166,13 @@ async def test_apply_and_a_calculation_of_the_impact_of_its_branch_that_runs_bes
 ) -> None:
     lock_registry = InfrahubLockRegistry(local_only=True)
     background_impacts = RecordingImpactStore(
-        impact=build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID), journal=[]
+        impact=build_waiting_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID), journal=[]
     )
     background, background_reader = build_calculator(
         schema=equivalence_base_schema, impacts=background_impacts, lock_registry=lock_registry, is_gated=True
     )
     apply_impacts = RecordingImpactStore(
-        impact=build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID), journal=[]
+        impact=build_waiting_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID), journal=[]
     )
     apply_calculator, _ = build_calculator(
         schema=equivalence_base_schema, impacts=apply_impacts, lock_registry=lock_registry, is_gated=False

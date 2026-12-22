@@ -22,9 +22,11 @@ To view the migrations that each schema change ran on a branch, open **Object Ma
 
 ## Check a merge
 
-Open **Schema migrations** on the branch or proposed change, or open the **Schema Migrations** page. Select **Check the merge** to run the [pre-merge schema checks](../proposed-changes/overview.mdx#pre-merge-schema-checks). The result shows when the check ran, where the merge would stop, and whether it would pass, fail or be refused. A running check shows its current activity.
+Open **Schema migrations** on the branch or proposed change, or open the **Schema Migrations** page. Select **Check the merge** to run the [pre-merge schema checks](../proposed-changes/overview.mdx#pre-merge-schema-checks). The result shows when the check ran, where the merge would stop, and whether it would pass, fail or be refused. A queued check waits for a worker. Once the worker starts, the check shows its current activity.
 
-Select **Check again** to refresh a stored result. The **?** next to an out-of-date notice explains which changes invalidate a check, including changes to either schema, a rebase, staging or discarding a schema, and changing the resolution of a schema conflict. The check controls are available when viewing the branch history. An active check or merge prevents another check from starting. On a merged branch, the view explains that the branch has already merged. The default branch has no merge to check.
+Select **Check again** to refresh a stored result. The **?** next to an out-of-date notice explains which changes invalidate a check, including changes to either schema, a rebase, staging or discarding a schema, and changing the resolution of a schema conflict. The check controls are available when viewing the branch history. A running check or merge prevents another check from starting. If the check stays queued, select **Check again**. Infrahub reuses a recent request and replaces one that has waited beyond the configured grace period. On a merged branch, the view explains that the branch has already merged. The default branch has no merge to check.
+
+The result also warns when data changed on either branch after the check or when Infrahub could not confirm whether it changed. Select **Check again** to refresh the result.
 
 ## Read the operation bar and failures
 

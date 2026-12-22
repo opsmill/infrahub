@@ -57,9 +57,9 @@ Infrahub keeps one result per source branch. To read it through the API, sign in
 
 On an open proposed change, open **CI Pipeline** and select **Schema Integrity** under **System checks**. Sign in to see the result. The pipeline counts Schema Integrity as one check, even when several validations fail. A calculation can finish even when the merge would fail. Select **Schema migrations** to review the [operations, migrations and failing validations](../schema/migration.mdx). **Check again** in that tab requests the checks without running the rest of the pipeline.
 
-After you select **Run all**, the tab waits for a new result or follows a calculation already in progress. If no new result appears, check **Tasks** and the repository checks. After a failed merge, the pipeline can run other checks while the source branch cannot start a pre-merge check.
+After you select **Run all**, the tab waits for a new result or follows a calculation already in progress. If no new result appears, check **Tasks** and the repository checks. The **Tasks** tab lists the pre-merge calculation on each proposed change open on the source branch when the checks start. After a failed merge, recover the source branch before running checks again.
 
-When polling through the API, before selecting **Run all**, note the result's `id` and `status`. If the result was `DONE` or `FAILED`, wait for a different `id`. The pipeline can reuse a calculation that was already `RUNNING`. Repeat the query until the calculation finishes. If no new result appears, check the pipeline for errors or Git conflicts.
+When polling through the API, before selecting **Run all**, note the result's `id` and `status`. If the result was `DONE` or `FAILED`, wait for a different `id`. The pipeline can reuse a calculation that was already `WAITING` or `RUNNING`. A calculation is `WAITING` until a worker starts it. Repeat the query until the `status` is `DONE` or `FAILED`. If no new result appears, check the pipeline for errors or Git conflicts.
 
 ```graphql
 query PreMergeChecks {
@@ -70,6 +70,7 @@ query PreMergeChecks {
     error
     calculated_at
     out_of_date
+    data_changed
     refusals
     steps {
       count
@@ -114,7 +115,13 @@ To see an object in `failing_nodes`, you need permission to view its kind on bot
 
 A passing result does not cover [data conflicts](#conflict-management). Check **Data Integrity** separately.
 
-Run the checks again when `out_of_date` is true or after editing objects. Changes to data alone leave this flag unchanged. Send the following mutation to the source branch's GraphQL endpoint, for example `/graphql/add-locations`, to request the checks without running the rest of the pipeline.
+`data_changed` is `true` when an object was created, changed, or deleted on the source branch or on the default branch after `calculated_at`. For example, a result lists no failing object for the uniqueness of device names. A device whose name the default branch already uses is then created on the source branch. `data_changed` becomes `true`, and the result still lists no failing object until the checks run again. A change to data alone leaves `out_of_date` unchanged.
+
+`data_changed` does not read a change to [branch-agnostic or branch-local data](../schema/branch-awareness.mdx), which a merge does not copy. A schema change sets `data_changed` together with `out_of_date`, because Infrahub stores the schema as objects.
+
+Infrahub reads at most 200,000 of the changes stored after `calculated_at`, on all branches. When more than 200,000 changes were stored and none that Infrahub read is such a change, `data_changed` is `null`: Infrahub cannot tell whether the data changed.
+
+Run the checks again when `out_of_date` is `true`, or when `data_changed` is `true` or `null`. Send the following mutation to the source branch's GraphQL endpoint, for example `/graphql/add-locations`, to request the checks without running the rest of the pipeline.
 
 ```graphql
 mutation RecheckBranch {
@@ -126,7 +133,7 @@ mutation RecheckBranch {
 }
 ```
 
-The mutation requires a signed-in account. If a calculation is already queued or running, or the branch is merging, `started` is false. Read the result on the source branch with the query above.
+The mutation requires a signed-in account. If a calculation is running or the branch is merging, `started` is false. A queued calculation also returns `started: false` until the grace period expires. A later request replaces the queued calculation. Read the result on the source branch with the query above.
 
 :::warning
 The upgrade removes the legacy schema validator and deletes its records from every proposed change, including merged and closed ones. The `CoreSchemaValidator` and `CoreSchemaCheck` kinds are deprecated. Their GraphQL queries and mutations remain available until a later release removes the kinds. Update your queries to read `InfrahubSchemaChangeBeforeMergeResult` on the source branch.
@@ -160,7 +167,7 @@ To run checks again:
 - To rerun only Schema Integrity, select **Schema migrations** and then **Check again**. The menu next to a group or a validator lists **Run all** for that group or validator. The menu of the group named **Artifacts**, and of each artifact definition, also lists **Retry N failed**, which renders again only their artifacts whose check failed or has no result. For an artifact definition, **Run all** asks for confirmation, then Infrahub renders again the artifacts of that definition that the branch changes, including those that passed. For the group named **Artifacts**, **Run all** renders again, without confirmation, the artifacts of every definition that the branch changes. For the other check types, **Run all** runs the checks of that type again, and user-defined checks and repository checks run together. The repository tests, listed as **Repository Tests Validator**, run again with their own **Run all**, the **Run all** of **System checks** or the **Run all** at the top of the tab, not with the **Run all** of another repository check. **Run all** of **System checks** sends one request for each check type it lists. When the source branch syncs with Git and a repository of the proposed change has merge conflicts, each request runs only the repository checks, so they run once for each request, at the same time.
 - An artifact whose check failed or has no result has a **Retry** button that renders that artifact again. A passed artifact shows an icon button, **Render again**, when you hover over its card or move the keyboard focus to it; Infrahub renders the artifact again only while the branch still changes it.
 
-These actions are available only when you are signed in and the proposed change is open. **Run all** of a group or a validator, and the **Retry** and **Render again** buttons of an artifact, are also unavailable while a validator that they would run is running, and from when you start a run of that validator until the run starts. **Retry N failed** leaves out the artifact definitions that are running or waiting for a run you started, so it is unavailable when no other definition has a check that failed or has no result. **Run all** at the top of the tab stays available while validators run. After you start a run, and while a validator runs, the tab refreshes, including after you leave the tab and come back. When a refresh fails, the tab keeps the last results, says that they can be out of date and shows **Refresh**; the actions are unavailable until a refresh succeeds.
+These actions require a signed-in account and an open proposed change. If the source branch has status `MERGE_FAILED`, [recover the failed merge](../branches/merge.mdx#recovering-the-failed-merge) before running checks. **Run all** of a group or a validator, and the **Retry** and **Render again** buttons of an artifact, are also unavailable while a validator that they would run is running, and from when you start a run of that validator until the run starts. **Retry N failed** leaves out the artifact definitions that are running or waiting for a run you started, so it is unavailable when no other definition has a check that failed or has no result. **Run all** at the top of the tab stays available while validators run. After you start a run, and while a validator runs, the tab refreshes, including after you leave the tab and come back. When a refresh fails, the tab keeps the last results, says that they can be out of date and shows **Refresh**; the actions are unavailable until a refresh succeeds.
 
 ### Understanding artifact regeneration
 

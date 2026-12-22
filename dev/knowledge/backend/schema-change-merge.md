@@ -348,23 +348,33 @@ The proposed change pipeline requests a calculation for `ALL` and `SCHEMA` even 
 unless a Git merge conflict on a synchronized branch stops the pipeline at the repository checks.
 If the requester refuses the source branch, for example when its status is `MERGE_FAILED`,
 `_request_pre_merge_checks` logs a warning and the pipeline continues without a calculation.
+For `ALL`, the request is the last step of the pipeline. Any other error from the request fails the
+pipeline run after the pipeline has submitted every other check.
 The pipeline creates no Schema Integrity validator or check. Migration 087 deletes their records.
 The deprecated kinds `CoreSchemaValidator` and `CoreSchemaCheck` remain in the schema so that
 generated SDK modules can still import their protocols.
 
 The pipeline and `SchemaChangeBeforeMergeResultCalculate` call `BeforeMergeResultRequester`. The
-mutation uses the branch of the GraphQL request. A branch that is merging or already has a running
-calculation gets no new task. Only open branches and branches awaiting a rebase can start a calculation.
+mutation uses the branch of the GraphQL request. A branch that is merging, or whose calculation
+waits or runs, gets no new task. Only open branches and branches awaiting a rebase can start a calculation.
 The request locks the branch, checks its status and verifies that the result ID still matches what
-it read, including the case where no result exists. Only the request that reserves the new running
-record submits `calculate_before_merge_result`. A concurrent request that loses the reservation
-reads the winning record. Its task ID can still be null during submission.
+it read, including the case where no result exists. Only the request that reserves the new record,
+stored with the status `waiting`, submits `calculate_before_merge_result`. A concurrent request that
+loses the reservation reads the winning record. Its task ID can still be null during submission.
+
+The request submits the run with the tag of the branch and the node tag of each proposed change that
+is open on the branch (`proposed_change/open_reader.py::OpenProposedChangeReader`), so
+`InfrahubTask(related_node__ids: ...)` returns the run for those proposed changes. Both are creation
+tags, and the calculation never updates the tags of its run. The request reads the proposed changes
+before it reserves the record. A calculation that a request reuses keeps the tags of its
+submission, so a proposed change opened after the submission is not related to it.
 
 `BeforeMergeCalculationRunner` holds a renewable lock named for the branch in
-`schema-change-before-merge-result`. It writes `stage` before updating the diff, reading the branch
-and its schema, validating, counting migrations, and storing the impact. Each write matches only
-the original running ID. If the merge or a later request replaces it, the next stage write returns
-false and the runner stops. Completion and failure clear `stage`.
+`schema-change-before-merge-result`. It starts only a record that is still `waiting`. It writes
+`stage` before updating the diff, reading the branch and its schema, validating, counting
+migrations, and storing the impact. The first stage write sets the status to `running`. Each write
+matches only the original ID. If the merge or a later request replaces it, the next stage write
+returns false and the runner stops. Completion and failure clear `stage`.
 
 The runner refreshes both schemas before updating the diff so the parser recognizes new
 relationships. The update takes its own lock. The runner then holds the diff lock while it reads
@@ -376,12 +386,14 @@ with the read stage message. A validation that raises does the same with the val
 The diff lock has no expiry. If a worker stops while holding it, `clean_up_deadlocks` can remove
 it once the worker is inactive and the lock is older than `cache.clean_up_deadlocks_interval_mins`.
 
-While the record waits for a worker, `BeforeMergeCalculationStateReader` allows
-`main.merge_failure_grace_period_seconds` from the request. A late worker records failure and stops.
-After the waiting stage, the calculation runs while its lock is held. The lock expires after
+A record stays `waiting` until a worker starts it, however long that takes, and the query returns
+it as `WAITING`. A request made within `main.merge_failure_grace_period_seconds` of the first
+request starts nothing. A later request replaces the waiting record and submits a new task, and the
+worker that later starts the replaced task finds another ID and stops. A `running` calculation runs
+while its lock is held. The lock expires after
 `SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_TTL_SECONDS` without renewal.
 
-When polling suggests a missed start or a stopped worker, `BeforeMergeResultReader` reads the
+When polling suggests a stopped worker, `BeforeMergeResultReader` reads the
 record again through the same repository and read-only session. A worker can finish and release
 the lock between the first read and the lock check. The query returns the latest record if it
 changed, including a new stage or a replacement, and null if it disappeared. Only an unchanged
@@ -400,3 +412,9 @@ validations. A rollback leaves the pre-merge result intact.
 `branched_from` and the staged schema change ID. If those still match, it compares the hash of
 the selected sides of schema conflicts. Data changes alone leave it unchanged,
 so a result with `out_of_date` set to false can still have stale counts.
+
+`data_changed` tells whether the source branch or the default branch changed branch-aware data
+after `calculated_at`, so a request that reuses a `waiting` or `running` calculation still
+shows a later data change. `calculated_at` of a completed result is the end time of the diff
+that the calculation updated, so a change that the diff does not hold also sets it
+([Data changes after a pre-merge result](schema-change-data-changed.md#data-changes-after-a-pre-merge-result)).

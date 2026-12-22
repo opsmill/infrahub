@@ -81,6 +81,7 @@ export function mapToBeforeMergeResult(wire: ResultWire): BeforeMergeResult {
     status: wire.status,
     stage: wire.stage ?? null,
     calculated_at: toDateTime(wire.calculated_at),
+    data_changed: wire.data_changed ?? null,
     out_of_date: wire.out_of_date ?? null,
     error: wire.error ?? null,
     task_id: wire.task_id ?? null,

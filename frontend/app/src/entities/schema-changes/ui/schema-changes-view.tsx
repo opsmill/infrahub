@@ -54,6 +54,8 @@ function getMainHistoryMessage(
   if (!canStartCheck && (!result || result.out_of_date))
     return `No current check confirms which changes from ${mainBranchName} apply.`;
   if (!result) return `Check the merge to see which changes from ${mainBranchName} apply.`;
+  if (result.status === SchemaChangeImpactStatus.WAITING)
+    return "Waiting for a worker to start the merge check…";
   if (result.status === SchemaChangeImpactStatus.RUNNING)
     return `Checking for changes from ${mainBranchName}…`;
   if (result.status === SchemaChangeImpactStatus.FAILED)

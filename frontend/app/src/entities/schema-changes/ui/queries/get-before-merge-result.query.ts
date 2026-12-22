@@ -1,9 +1,8 @@
 import { queryOptions, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
-
 import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
 import { BeforeMergeResultReplacedError } from "@/entities/schema-changes/domain/model/before-merge-result-replaced-error";
+import { isImpactPending } from "@/entities/schema-changes/domain/rules/impact-calculation";
 import { getNextPageOffsets } from "@/entities/schema-changes/domain/rules/pages";
 import {
   getBeforeMergeNextDataValidations,
@@ -26,9 +25,7 @@ const STEP_LIMITS = {
 };
 
 function getPollInterval(result: BeforeMergeResult | null | undefined): number | false {
-  return result?.status === SchemaChangeImpactStatus.RUNNING
-    ? BEFORE_MERGE_RESULT_POLL_INTERVAL_MS
-    : false;
+  return isImpactPending(result?.status) ? BEFORE_MERGE_RESULT_POLL_INTERVAL_MS : false;
 }
 
 /** The result with the first page of its steps and of its data validations. */

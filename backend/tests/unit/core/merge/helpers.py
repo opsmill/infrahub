@@ -246,7 +246,9 @@ class FixedBeforeMergeReader(BeforeMergeReadingSource):
         self.requests: list[tuple[Branch, Branch]] = []
 
     @override
-    async def read(self, *, source_branch: Branch, destination_branch: Branch) -> BeforeMergeReading:
+    async def read(
+        self, *, source_branch: Branch, destination_branch: Branch, at: Timestamp | None = None
+    ) -> BeforeMergeReading:
         self.order.append(READ_BEFORE_MERGE)
         self.requests.append((source_branch, destination_branch))
         return self.reading

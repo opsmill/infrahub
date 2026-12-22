@@ -1130,6 +1130,15 @@ describe("pre-merge checks", () => {
 
   test.each([
     [null, "Not checked against production"],
+    [
+      generateBeforeMergeResultWire({ status: "WAITING", data_changed: null }, []),
+      "Waiting for a worker to check the merge into production…",
+    ],
+    [generateBeforeMergeResultWire({ data_changed: true }), "Pre-merge checks are out of date"],
+    [
+      generateBeforeMergeResultWire({ data_changed: null }),
+      "Could not confirm whether data changed after this check.",
+    ],
     [generateBeforeMergeResultWire({ out_of_date: true }), "Pre-merge checks are out of date"],
     [
       generateBeforeMergeResultWire({ status: "FAILED", error: "Calculation stopped" }, []),
@@ -1157,28 +1166,44 @@ describe("pre-merge checks", () => {
       );
     expect(resultApi).toHaveBeenCalledWith(expect.objectContaining({ branchName: "feature" }));
   });
-  test("does not wait for a new check when the source branch has a failed merge", async () => {
+  test("blocks running checks when the source branch has a failed merge", async () => {
     givenValidators([]);
     setResult(generateBeforeMergeResultWire());
     const component = await render(<Pipeline failed />);
     await expect.element(component.getByText("Merging into production passes")).toBeVisible();
-    await component.getByRole("button", { name: "Run all checks again" }).click();
-    await expect.element(component.getByText("Pre-merge checks unavailable")).toBeVisible();
-    expect(sentRequests()).toHaveLength(1);
+    await expect
+      .element(component.getByRole("button", { name: "Run all checks again" }))
+      .toBeDisabled();
+    expect(sentRequests()).toHaveLength(0);
   });
 
-  test("follows a calculation that the pipeline reuses until the same ID finishes", async () => {
-    givenValidators([]);
-    setResult(
-      generateBeforeMergeResultWire({ status: "RUNNING", stage: "Checking constraints" }, [])
-    );
-    const component = await render(<Pipeline />);
-    await expect.element(component.getByText("Checking constraints")).toBeVisible();
-    await component.getByRole("button", { name: "Run all checks again" }).click();
-    await vi.waitFor(() => expect(sentRequests()).toHaveLength(1));
-    setResult(generateBeforeMergeResultWire());
-    await expect.element(component.getByText("Merging into production passes")).toBeVisible();
-  });
+  test.each(["WAITING", "RUNNING"] as const)(
+    "follows a %s calculation that the pipeline reuses until the same ID finishes",
+    async (status) => {
+      givenValidators([]);
+      const waiting = status === "WAITING";
+      setResult(
+        generateBeforeMergeResultWire(
+          { status, stage: waiting ? null : "Checking constraints", data_changed: null },
+          []
+        )
+      );
+      const component = await render(<Pipeline />);
+      await expect
+        .element(
+          component.getByText(
+            waiting
+              ? "Waiting for a worker to check the merge into production…"
+              : "Checking constraints"
+          )
+        )
+        .toBeVisible();
+      await component.getByRole("button", { name: "Run all checks again" }).click();
+      await vi.waitFor(() => expect(sentRequests()).toHaveLength(1));
+      setResult(generateBeforeMergeResultWire());
+      await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+    }
+  );
 
   test("keeps waiting through the previous completed result and accepts a replacement between polls", async () => {
     givenValidators([]);

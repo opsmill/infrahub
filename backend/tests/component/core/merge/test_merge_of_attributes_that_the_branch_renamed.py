@@ -61,7 +61,6 @@ async def _store_the_device_and_the_slot_kinds(db: InfrahubDatabase, default_bra
     return device.id
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestMergeOfAKindChangeOfTheDefaultBranchToAnAttributeThatTheBranchRenamed:
     """The branch renames `model` to `hardware_model` and creates `b2`, then the default branch changes the kind of `model` to `TextArea`."""
 
@@ -134,7 +133,6 @@ class TestMergeOfAKindChangeOfTheDefaultBranchToAnAttributeThatTheBranchRenamed:
         } == {"d1": [["AttributeValue"]], "b2": [["AttributeValue"]]}
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestMergeOfARenameOnAGenericToAKindThatOnlyTheDefaultBranchAdded:
     """The branch renames `serial` of the slot generic to `serial_number`.
 
@@ -205,7 +203,6 @@ class TestMergeOfARenameOnAGenericToAKindThatOnlyTheDefaultBranchAdded:
         assert data_slot.get_attribute("serial_number").value == "S3"
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 async def test_human_friendly_id_that_names_an_attribute_added_on_both_branches_takes_its_name_on_the_branch(
     db: InfrahubDatabase,
     default_branch: Branch,

@@ -23,6 +23,7 @@ import type {
   StagedState,
   StagedStateInput,
 } from "@/entities/schema-changes/domain/model/staged-schema-change";
+import { isImpactPending } from "@/entities/schema-changes/domain/rules/impact-calculation";
 import { getStepValidations } from "@/entities/schema-changes/domain/rules/schema-change-summary";
 import {
   getOperationFailures,
@@ -78,7 +79,7 @@ export function getStagedState(input: StagedStateInput): StagedState {
   if (applies.at(-1)?.status === SchemaChangeApplicationStatus.RUNNING) return "APPLYING";
   if (getFailedApply(input)) return "APPLY_FAILED";
   if (!impact) return "NOT_CALCULATED";
-  if (impact.status === SchemaChangeImpactStatus.RUNNING) return "CALCULATING";
+  if (isImpactPending(impact.status)) return "CALCULATING";
   if (impact.status === SchemaChangeImpactStatus.FAILED) return "IMPACT_FAILED";
   if (impact.invalid_operations.length > 0 || impact.schema_error) return "INVALID";
   if (impact.out_of_date) return "OUT_OF_DATE";

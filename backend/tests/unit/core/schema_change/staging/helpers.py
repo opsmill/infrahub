@@ -255,7 +255,8 @@ class ImpactStoreErrors:
 class RecordingImpactStore(StagedImpactStore):
     """Holds one impact, or none, and keeps what a calculation writes to it.
 
-    A write to an impact that it does not hold, or that is not running, writes nothing. With an error for a
+    A write to an impact that it does not hold, or that is neither waiting nor running, writes nothing. The first
+    stage sets a waiting impact to running. With an error for a
     replacement, a task, a completion, a failure or a read, that call raises it instead.
     """
 
@@ -278,11 +279,11 @@ class RecordingImpactStore(StagedImpactStore):
         self.failures: list[ImpactFailure] = []
         self.reads = 0
 
-    def _is_running(self, impact_id: str) -> bool:
+    def _is_unfinished(self, impact_id: str) -> bool:
         return (
             self.impact is not None
             and self.impact.uuid == impact_id
-            and self.impact.status is SchemaChangeImpactStatus.RUNNING
+            and self.impact.status in {SchemaChangeImpactStatus.WAITING, SchemaChangeImpactStatus.RUNNING}
             and not self.completions
             and not self.failures
         )
@@ -330,7 +331,7 @@ class RecordingImpactStore(StagedImpactStore):
     async def set_impact_task_id(self, *, impact_id: str, task_id: str) -> bool:
         if self.errors.task is not None:
             raise self.errors.task
-        if not self._is_running(impact_id=impact_id):
+        if not self._is_unfinished(impact_id=impact_id):
             return False
         self.journal.append(STORE_TASK_ID)
         self.task_ids.append(task_id)
@@ -339,8 +340,9 @@ class RecordingImpactStore(StagedImpactStore):
     async def set_impact_stage(self, *, impact_id: str, stage: str) -> bool:
         if stage == self.replace_on_stage:
             self.impact = None
-        if not self._is_running(impact_id=impact_id):
+        if self.impact is None or not self._is_unfinished(impact_id=impact_id):
             return False
+        self.impact = replace(self.impact, status=SchemaChangeImpactStatus.RUNNING)
         self.stages.append(stage)
         return True
 
@@ -358,7 +360,7 @@ class RecordingImpactStore(StagedImpactStore):
     ) -> bool:
         if self.errors.completion is not None:
             raise self.errors.completion
-        if not self._is_running(impact_id=impact_id):
+        if not self._is_unfinished(impact_id=impact_id):
             return False
         self.completions.append(
             ImpactCompletion(
@@ -374,7 +376,7 @@ class RecordingImpactStore(StagedImpactStore):
     async def fail_impact(self, *, impact_id: str, error: str) -> bool:
         if self.errors.failure is not None:
             raise self.errors.failure
-        if not self._is_running(impact_id=impact_id):
+        if not self._is_unfinished(impact_id=impact_id):
             return False
         self.failures.append(ImpactFailure(impact_id=impact_id, error=error))
         return True

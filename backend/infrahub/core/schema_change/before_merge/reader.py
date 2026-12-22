@@ -41,8 +41,17 @@ class BeforeMergeReader:
         self.scope_resolver = scope_resolver
         self.clock = clock
 
-    async def read(self, *, source_branch: Branch, destination_branch: Branch) -> BeforeMergeReading:
-        calculated_at = self.clock()
+    async def read(
+        self, *, source_branch: Branch, destination_branch: Branch, at: Timestamp | None = None
+    ) -> BeforeMergeReading:
+        """Read what a merge of the source branch would check.
+
+        Args:
+            at: The time of the reading, which a caller gives when its diff ends before the current time. The current
+                time when not given.
+
+        """
+        calculated_at = at or self.clock()
         plan = await self.plan_builder.build(source_branch=source_branch, destination_branch=destination_branch)
         staged = await self.schema_changes.get_staged_schema_change(branch=source_branch.name)
         facts = BeforeMergeFacts(

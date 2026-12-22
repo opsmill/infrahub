@@ -405,6 +405,30 @@ describe("the result of the merge into the default branch", () => {
     await vi.waitFor(() => expect(resultApiMock).toHaveBeenCalledTimes(2));
   });
 
+  test.each([
+    [true, "Data changed on the source or default branch after this check."],
+    [null, "Could not confirm whether data changed after this check."],
+  ] as const)(
+    "warns about the stored result when data_changed is %s",
+    async (data_changed, text) => {
+      mockResult(generateBeforeMergeResultWire({ data_changed }));
+      const component = await renderBranchTab();
+      await expect
+        .element(component.getByRole("region", { name: "Merge into main" }).getByText(text))
+        .toBeVisible();
+    }
+  );
+
+  test("shows a queued check and allows a replacement request", async () => {
+    mockResult(generateBeforeMergeResultWire({ status: "WAITING", data_changed: null }, []));
+    const component = await renderBranchTab();
+    const band = component.getByRole("region", { name: "Merge into main" });
+    await expect
+      .element(band)
+      .toMatchTextContent("Waiting for a worker to check the merge into main…");
+    await expect.element(band.getByRole("button", { name: "Check again" })).toBeEnabled();
+  });
+
   test("says that the merge would pass", async () => {
     // GIVEN
     mockResult(generateBeforeMergeResultWire());
