@@ -1,4 +1,6 @@
-from collections.abc import Awaitable, Callable, Sequence
+from collections import defaultdict
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import TYPE_CHECKING
 
 from prefect import get_run_logger, task
@@ -10,6 +12,7 @@ from prefect.events.schemas.automations import Automation
 from prefect.exceptions import PrefectHTTPStatusError
 
 from infrahub import lock
+from infrahub.core.template_fingerprint.models import TemplateFamily
 from infrahub.database import InfrahubDatabase
 from infrahub.trigger.models import TriggerDefinition
 
@@ -46,15 +49,31 @@ def compare_automations(
     return TriggerComparison.UPDATE
 
 
+def trigger_configuration_lock(trigger_type: TriggerType) -> lock.InfrahubLock:
+    return lock.registry.get(
+        name=f"configure-action-rules-{trigger_type.value}", namespace="trigger-rules", local=False
+    )
+
+
+@asynccontextmanager
+async def template_fingerprint_locks() -> AsyncIterator[None]:
+    """Hold the configuration lock of every family whose template fingerprints are recorded.
+
+    The locks are always taken in the same order, so two holders cannot deadlock.
+    """
+    async with AsyncExitStack() as stack:
+        for family in TemplateFamily:
+            await stack.enter_async_context(trigger_configuration_lock(trigger_type=TriggerType(family.value)))
+        yield
+
+
 @task(name="trigger-setup-specific", task_run_name="Setup triggers of a specific kind", cache_policy=NONE)
 async def setup_triggers_specific(
     gatherer: Callable[[InfrahubDatabase | None], Awaitable[Sequence[TriggerDefinition]]],
     trigger_type: TriggerType,
     db: InfrahubDatabase | None = None,
 ) -> TriggerSetupReport:
-    async with lock.registry.get(
-        name=f"configure-action-rules-{trigger_type.value}", namespace="trigger-rules", local=False
-    ):
+    async with trigger_configuration_lock(trigger_type=trigger_type):
         triggers = await gatherer(db)
         async with get_client(sync_client=False) as prefect_client:
             return await setup_triggers(
@@ -90,7 +109,10 @@ async def setup_triggers(
     }
     deployments_mapping: dict[str, UUID] = {name: item.id for name, item in deployments.items()}
 
-    existing_automations = {item.name: item for item in await gather_all_automations(client=client)}
+    # A task manager upgraded from an older version can hold two automations with one name.
+    existing_automations: dict[str, list[Automation]] = defaultdict(list)
+    for item in await gather_all_automations(client=client):
+        existing_automations[item.name].append(item)
     if trigger_type:
         # If a trigger type is provided, narrow down the list of existing triggers to know which one to delete
         existing_automations = {
@@ -107,6 +129,7 @@ async def setup_triggers(
 
     to_delete = set(automation_names) - set(trigger_names)
     log.debug(f"{len(to_delete)} triggers to delete ({to_delete})")
+    stale_automations = [automation for name in to_delete for automation in existing_automations[name]]
 
     # -------------------------------------------------------------
     # Create or Update all triggers
@@ -120,7 +143,17 @@ async def setup_triggers(
             actions=[action.get_prefect(deployments_mapping) for action in trigger.actions],
         )
 
-        existing_automation = existing_automations.get(trigger.generate_name())
+        candidates = existing_automations.get(trigger.generate_name(), [])
+        existing_automation = next(
+            (
+                candidate
+                for candidate in candidates
+                if compare_automations(target=automation, existing=candidate, trigger_type=trigger_type)
+                == TriggerComparison.MATCH
+            ),
+            candidates[0] if candidates else None,
+        )
+        stale_automations.extend(candidate for candidate in candidates if candidate is not existing_automation)
 
         if existing_automation:
             trigger_comparison = compare_automations(
@@ -138,19 +171,14 @@ async def setup_triggers(
     # -------------------------------------------------------------
     # Delete Triggers that shouldn't be there
     # -------------------------------------------------------------
-    for item_to_delete in to_delete:
-        existing_automation = existing_automations.get(item_to_delete)
-
-        if not existing_automation:
-            continue
-
-        report.deleted.append(existing_automation)
+    for stale_automation in stale_automations:
+        report.deleted.append(stale_automation)
         try:
-            await client.delete_automation(automation_id=existing_automation.id)
-            log.info(f"{item_to_delete} Deleted")
+            await client.delete_automation(automation_id=stale_automation.id)
+            log.info(f"{stale_automation.name} Deleted")
         except PrefectHTTPStatusError as exc:
             if exc.response.status_code == 404:
-                log.info(f"{item_to_delete} was already deleted")
+                log.info(f"{stale_automation.name} was already deleted")
             else:
                 raise
 

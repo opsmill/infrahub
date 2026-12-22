@@ -2,7 +2,9 @@ import copy
 from collections.abc import AsyncGenerator, Generator
 
 import pytest
+from prefect.automations import AutomationCore
 from prefect.client.orchestration import PrefectClient, get_client
+from prefect.events.schemas.automations import EventTrigger as PrefectEventTrigger
 
 from infrahub.trigger.catalogue import builtin_triggers
 from infrahub.trigger.models import EventTrigger, TriggerType
@@ -71,3 +73,35 @@ async def test_setup_triggers(prefect_client: PrefectClient, init_prefect: None,
     assert len(report_force.updated) == len(builtin_triggers) - 2
     assert len(report_force.unchanged) == 0
     assert len(report_force.created) == 0
+
+
+async def test_setup_triggers_keeps_one_automation_per_name(
+    prefect_client: PrefectClient, init_prefect: None, cleanup_automation: None
+) -> None:
+    kept_trigger, removed_trigger = builtin_triggers[:2]
+    await setup_triggers(
+        client=prefect_client, triggers=[kept_trigger, removed_trigger], trigger_type=TriggerType.BUILTIN
+    )
+    [matching] = [
+        item
+        for item in await gather_all_automations(client=prefect_client)
+        if item.name == kept_trigger.generate_name()
+    ]
+    stale_ids = {
+        await prefect_client.create_automation(
+            automation=AutomationCore(
+                name=trigger.generate_name(), trigger=PrefectEventTrigger(expect={"stale.event"}), actions=[]
+            )
+        )
+        for trigger in (kept_trigger, removed_trigger)
+    }
+    removed_ids = {
+        item.id
+        for item in await gather_all_automations(client=prefect_client)
+        if item.name == removed_trigger.generate_name()
+    }
+
+    report = await setup_triggers(client=prefect_client, triggers=[kept_trigger], trigger_type=TriggerType.BUILTIN)
+
+    assert {item.id for item in report.deleted} == stale_ids | removed_ids
+    assert [item.id for item in await gather_all_automations(client=prefect_client)] == [matching.id]

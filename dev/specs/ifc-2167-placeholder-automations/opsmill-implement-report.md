@@ -250,3 +250,103 @@ No important findings.
 
 - The branch `ifc-2167-d` starts from `ifc-2167-c`, as the phase base "C" states.
 - The component test of the combined branch is replaced by a test that does not run the setup flows, to keep them out of this pull request.
+
+# Implementation report: PR E — Upgrade and initialization
+
+- **Status**: DONE
+- **Branch**: `ifc-2167-e`, stacked on `ifc-2167-d`
+- **Base commit**: `0a905c894c`
+- **Head commit**: `aaa2cd0b96` before this report
+- **Backend diff**: 10 files, 489 insertions, 23 deletions
+- **Source of the combined implementation**: branch `claude/friendly-goodall-b7a3eu`
+
+## Chunk-by-chunk ledger
+
+| Chunk | Tasks | ✅ | ⚠️ | ❌ | Commits |
+|-------|-------|----|----|----|---------|
+| Phase 5: PR E — Upgrade and initialization | 2 (T056, T053) | 2 | 0 | 0 | `7a5d341ddc`, `948cb5f270`, `449509373b` |
+| Review fixes | — | — | — | — | `b14af875b4`, `1886df705c`, `aaa2cd0b96` |
+
+Decisions:
+
+- `trigger_configure_all` loads the stored schemas with `StoredSchemaLoader`, gathers the other triggers, then calls `TriggerConfigurator.configure_all`. The configurator holds the display label and HFID configuration locks, always taken in the same order by `template_fingerprint_locks()`, while it does these steps in order:
+  - reloads the stored schemas and takes the schema branches in scope that the loader returns;
+  - reads the display label and HFID trigger definitions (`TemplateTriggerGatherer`) and the live automations (`PrefectAutomationStore`);
+  - records the missing fingerprints of both families in one `record_missing` call, which commits;
+  - configures the triggers, the display label and HFID ones first.
+- `StoredSchemaLoader` (`schema/storage/loader.py`) refreshes the branches of the registry, reloads with `DatabaseStoredSchemaReader` each migrated branch that owns its schema when the registry holds another schema, and returns the schema branches that `RegistrySchemaBranches.in_scope()` reads: the default branch, then each branch that owns its schema and whose `graph_version` equals `GRAPH_VERSION`. A branch waiting for its upgrade rebase is left out: `infrahub upgrade --rebase-branches` from 1.8.0 failed with `CoreIPPrefixPool Unable to find the generic CoreIPPool` when its stored schema was cached before the rebase. `TemplateFingerprintCollector` takes these schema branches instead of the schema manager.
+- The first-start seed is `TemplateFingerprintSeeder` in `core/template_fingerprint/seeder.py`. `WorkflowWorkerExecution.initialize` builds `TaskManagerInitializer` with `PrefectTaskManagerSetup` and the seeder; on initial setup, the initializer sets up the task manager, then runs the identifier setup and the seed under both locks. The seed runs at API server startup, outside a flow, with the database of the startup.
+- The interruption test removes the `display-label-process-jinja2` deployment, so `setup_triggers` raises a `KeyError` after the records commit and before any automation is deleted. No mock is used.
+- Assertions that hold only once PR F stops creating the self placeholders and switches the setup flows are moved to PR F and listed in tasks.md Phase 5:
+  - no placeholder automation remains after `trigger_configure_all` (T026, T056);
+  - the setup flows submit nothing on the unchanged schema (T024, T026, T056).
+  This PR checks instead that a placeholder of a branch out of scope survives the interrupted run and is deleted by the retry, and that `TemplateFingerprintPlanner` recomputes nothing for the copied kinds except the kind whose placeholder was deleted by hand.
+- `SchemaFingerprints.as_records()` is added. `tests/helpers/template_fingerprint.py` is a shorter copy of the helper of the combined branch.
+
+## Tasks not completed
+
+None for phase 5.
+
+## Local-pass evidence
+
+Environment: local Linux, Python 3.14, Neo4j and the Prefect test server through testcontainers. Commands run from `backend/`.
+
+| Test id | Type | Run command | Passed at (UTC) | Verbatim pass line |
+|---------|------|-------------|-----------------|--------------------|
+| `tests/functional/trigger/test_global_upgrade.py::TestGlobalUpgrade::test_interrupted_upgrade_records_each_live_placeholder_and_retry_finishes` | functional | `uv run pytest tests/functional/trigger/test_global_upgrade.py tests/component/trigger/test_placeholder_fingerprint_recorder.py tests/unit/trigger -q` | 2026-12-22T11:34:52Z | `50 passed` |
+| `tests/unit/trigger/test_placeholder_fingerprint_recorder.py::test_parse_automation_built_from_trigger_definition` (4 cases) | unit | same run | 2026-12-22T11:34:52Z | `50 passed` |
+| `tests/component/schema/storage/test_loader.py::test_loader_loads_the_stored_schemas_that_the_process_holds_older_or_not_at_all` | component | `uv run pytest tests/component/schema/storage/test_loader.py -v` | 2026-12-21T16:37:27Z | `PASSED` |
+| `tests/unit/schema/storage/test_loader.py::test_load_refreshes_then_reads_only_the_outdated_branch_under_the_local_schema_lock` | unit | `uv run pytest tests/unit/schema/storage -q` | 2026-12-21T16:37:27Z | `3 passed` |
+| `tests/unit/schema/storage/test_loader.py::test_load_keeps_a_branch_cached_while_its_stored_schema_is_read` | unit | same | 2026-12-21T16:37:27Z | `3 passed` |
+| `tests/unit/schema/storage/test_branches.py::test_in_scope_returns_the_default_branch_first_then_the_migrated_branches_that_own_their_schema` | unit | `uv run pytest tests/unit/schema/storage -q` | 2026-12-21T20:15:19Z | `4 passed` |
+| `tests/unit/schema/storage/test_loader.py::test_load_leaves_a_branch_waiting_for_its_upgrade_rebase_out_of_the_registry` | unit | `uv run pytest tests/unit/schema/storage -q` | 2026-12-21T20:15:19Z | `4 passed` |
+| `tests/component/core/template_fingerprint/test_seeder.py::test_seed_records_every_template_so_the_next_update_changes_nothing` | component | `uv run pytest tests/component/core/template_fingerprint/test_seeder.py` | 2026-12-21T15:13:10Z | `1 passed` |
+| `tests/unit/trigger/test_configurator.py::test_reloads_reads_records_and_configures_in_order_under_both_family_locks` | unit | `uv run pytest tests/unit/trigger/test_configurator.py tests/unit/services/adapters/workflow/test_initializer.py -v` | 2026-12-18T21:58:25Z | `PASSED` |
+| `tests/unit/trigger/test_configurator.py::test_records_the_branches_that_the_reload_brings_in_scope` | unit | same | 2026-12-18T21:58:25Z | `PASSED` |
+| `tests/unit/trigger/test_configurator.py::test_releases_the_family_locks_when_configuring_fails` | unit | same | 2026-12-18T21:58:25Z | `PASSED` |
+| `tests/unit/services/adapters/workflow/test_initializer.py::test_initialize` | unit | same | 2026-12-18T21:58:25Z | `PASSED` |
+
+The rows of 2026-12-18 ran on macOS; the four `test_initialize` cases passed. The component run ended with `11 passed`, and the unit run with `537 passed`. Before the review fixes, the suites of the touched code (`tests/component/trigger/`, `tests/unit/trigger/`, the `template_fingerprint` tests, `tests/component/branch/test_template_fingerprint_cleanup.py`, `tests/unit/workflows`, `tests/unit/services`) ended with `576 passed` at 2026-12-17T14:39:38Z.
+
+Checks that the tests fail when the code is broken:
+
+- with `setup_triggers` before `record_missing`, the interruption test fails with `AssertionError: assert [] == [(Fingerprint...`, because no record exists after the interrupted run;
+- when one more automation is deleted before the interruption, the interruption test fails on the exact set of automation names;
+- with the reads outside the locks, the unit test fails with `assert {'gather_all_automations'} == {...}`.
+
+## Review findings
+
+Review mode: command (/code-review), at the xhigh level.
+
+| Severity | File | Finding | Handling |
+|----------|------|---------|----------|
+| high | `backend/infrahub/trigger/tasks.py` | The global upgrade read the display label and HFID trigger definitions and the branches in scope before it took the family locks, so a setup flow for a newer schema could write in between and the forced update then restored the older automations. | Fixed in `b14af875b4`, with a unit test. |
+| medium | `backend/infrahub/services/adapters/workflow/worker.py` | The first start and `infrahub upgrade` now wait for the two `configure-action-rules-<family>` locks, which have no TTL and no acquire timeout. If a worker dies while it holds one, both wait forever without a log line. The setup flows already wait on these locks the same way. | Deferred: question for the maintainers. |
+| medium | `backend/infrahub/trigger/tasks.py` | Both locks are held during `setup_triggers` for every trigger type, which blocks the display label and HFID setup flows for that whole time. | Deferred. Applying only the two families under the locks changes which automations `setup_triggers` deletes. |
+| medium | `backend/infrahub/services/adapters/workflow/worker.py` | The seed runs only on the first start, after `setup_task_manager_identifiers`. If that flow fails, no later start runs the seed or the flow again. | Deferred. The flow already had this limit before this PR. |
+| medium | `backend/infrahub/services/adapters/workflow/worker.py` | The seeding of the database and the order of the locks are in the Prefect workflow adapter, which takes `database` only for this. A function in `workflows/initialization.py` called from `server.py` would keep the adapter free of database code. | Deferred: same placement as the combined branch, question for the maintainers. |
+| medium | `backend/tests/component/core/test_initialization.py` | The first-start test copied the body of `WorkflowWorkerExecution.initialize` and computed its expected kinds with the API the collector uses. | Fixed in `1886df705c`: the test calls `initialize` (with `_setup_task_manager` replaced by `setup_task_manager_once`) and pins the `TestingFp*` kinds. |
+| medium | `backend/tests/component/trigger/test_placeholder_fingerprint_recorder.py` | Subset check on the automation names after the interrupted run. | Fixed in `1886df705c`: exact set. |
+| low | `backend/infrahub/trigger/tasks.py` | The automation list is read twice while the locks are held: once for the records and once by `setup_triggers`. | Deferred. |
+| low | `backend/infrahub/workflows/initialization.py` | The collector is built from the registry in three places, and both families are collected the same way in each. | Fixed: `RegistrySchemaBranches.in_scope()` reads the schema branches in scope, and the collector collects both families with `collect_all`. |
+| low | `backend/infrahub/core/template_fingerprint/models.py` | `SchemaFingerprints.as_records` repeats `TemplateFingerprintPlanner._records`. | Deferred. |
+| low | `backend/tests/helpers/template_fingerprint.py` | `Any` annotation, and a base class that repeats `TestInfrahubApp`. | Fixed in `1886df705c`. |
+| low | `dev/specs/.../tasks.md`, `contracts/fingerprint-store.md`, `research.md` | Missing blank line after a list, and the docs said the workflow worker runs the seed. | Fixed in `aaa2cd0b96`. |
+
+## Autonomous decisions
+
+- The branch `ifc-2167-e` starts from `ifc-2167-d`, as the phase base "D" states.
+- The assertions that need PR F are moved to PR F rather than brought here with PR F's changes.
+- The lock TTL finding is deferred because giving these locks a TTL also changes the setup flows that take them.
+- `TestGlobalUpgrade` is a functional test: it starts the application and the Prefect test server. It runs one scenario that removes a placeholder by hand, interrupts the upgrade and retries it. The parser reads automations built from real trigger definitions in a unit test, which fails when the description format that the definitions write changes. With the display label description written as `hash=` instead of `| hash:`, both display label cases fail.
+- `TestGlobalUpgrade` does not repeat the upgrade: `test_record_missing_creates_missing_records_once` already asserts, against the database, that a second copy creates no record and never overwrites an existing one, so a second full upgrade on the application would start the same assertions again.
+
+## Questions for the maintainers
+
+- Should the `configure-action-rules-<family>` locks get a TTL or an acquire timeout, now that the first start and `infrahub upgrade` wait on them?
+- Should the first-start seed move out of the workflow adapter to a function called from `server.py`?
+
+## Suggested next steps
+
+1. Run `/pre-ci`, then push `ifc-2167-e` and open the PR on `ifc-2167-d`.
+2. Answer the two questions above in the review of this PR.

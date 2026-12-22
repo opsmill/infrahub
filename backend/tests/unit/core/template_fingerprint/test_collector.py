@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import pytest
 
-from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema.schema_branch_display import DisplayLabels, TemplateLabel
 from infrahub.core.schema.schema_branch_display import RelationshipIdentifier as LabelRelationshipIdentifier
@@ -59,12 +58,9 @@ def _schema_branch(name: str, car_label: str = CAR_LABEL, car_hfid: list[str] | 
 
 
 def _collector(*schema_branches: SchemaBranch) -> TemplateFingerprintCollector:
-    """Build a collector whose first schema branch is the default branch and the others are altered."""
-    schema_manager = SchemaManager()
-    for schema_branch in schema_branches:
-        schema_manager.set_schema_branch(name=schema_branch.name, schema=schema_branch)
-    default, *altered = (schema_branch.name for schema_branch in schema_branches)
-    return TemplateFingerprintCollector(schema_manager=schema_manager, default_branch=default, altered_branches=altered)
+    return TemplateFingerprintCollector(
+        schema_branches={schema_branch.name: schema_branch for schema_branch in schema_branches}
+    )
 
 
 def test_families_match_the_trigger_types_of_the_automations() -> None:
@@ -130,12 +126,7 @@ def test_fingerprints_equal_the_hashes_in_the_automations() -> None:
 
 @pytest.fixture
 def collector() -> TemplateFingerprintCollector:
-    schema_manager = SchemaManager()
-    for name, car_label in [("main", CAR_LABEL), ("same", CAR_LABEL), ("altered", PERSON_LABEL)]:
-        schema_manager.set_schema_branch(name=name, schema=_schema_branch(name, car_label=car_label))
-    return TemplateFingerprintCollector(
-        schema_manager=schema_manager, default_branch="main", altered_branches=["altered"]
-    )
+    return _collector(_schema_branch("main"), _schema_branch("altered", car_label=PERSON_LABEL))
 
 
 def test_collect_reads_default_branch_and_altered_branches(collector: TemplateFingerprintCollector) -> None:
@@ -148,6 +139,13 @@ def test_collect_reads_default_branch_and_altered_branches(collector: TemplateFi
             "altered": {"TestCar": PERSON_LABEL_HASH, "TestPerson": PERSON_LABEL_HASH},
         },
     )
+
+
+def test_collect_all_returns_each_family_once(collector: TemplateFingerprintCollector) -> None:
+    assert [schema.family for schema in collector.collect_all()] == [
+        TemplateFamily.DISPLAY_LABEL_JINJA2,
+        TemplateFamily.HUMAN_FRIENDLY_ID,
+    ]
 
 
 def test_collect_hfid_reads_default_branch_and_altered_branches(collector: TemplateFingerprintCollector) -> None:

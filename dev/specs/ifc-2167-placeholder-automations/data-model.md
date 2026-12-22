@@ -64,7 +64,7 @@ The values match the `TriggerType` values of the two families so that the carry-
 Two other ways to create a record, both without a recompute:
 
 - **Carry-over** from live placeholders before global upgrade cleanup, or from deleted placeholders in a schema-event worker’s setup report, only when no record exists.
-- **First-start seed** (`setup_task_manager_identifiers` on initial setup), only when no record exists.
+- **First-start seed** (`TemplateFingerprintSeeder`, after `setup_task_manager_identifiers` on initial setup), only when no record exists.
 
 ## Relationship with the remaining automations
 

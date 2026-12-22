@@ -9,26 +9,29 @@ from prefect.context import AsyncClientContext
 from prefect.deployments import arun_deployment
 from prefect.exceptions import ObjectNotFound
 
-from infrahub import config, lock
+from infrahub import config
+from infrahub.core.registry import registry
+from infrahub.core.template_fingerprint.seeder import TemplateFingerprintSeeder
 from infrahub.exceptions import WorkflowOrchestrationError
+from infrahub.schema.storage.branches import RegistrySchemaBranches
+from infrahub.trigger.setup import template_fingerprint_locks
 from infrahub.workers.submission import SUBMISSION_WINDOW_CAPACITY
 from infrahub.workers.utils import inject_context_parameter
-from infrahub.workflows.initialization import (
-    setup_task_manager,  # noqa: TID251 - worker startup owns the setup
-    setup_task_manager_identifiers,
-)
 from infrahub.workflows.models import WorkflowInfo
 
 from . import InfrahubWorkflow, Return
 from .creation_slots import RunCreationSlots
+from .initializer import TaskManagerInitializer
 from .priority import prepare_dispatch
 from .run_follower import FlowRunFollower
+from .task_manager_setup import PrefectTaskManagerSetup
 
 if TYPE_CHECKING:
     from prefect.client.orchestration import PrefectClient
     from prefect.client.schemas.objects import FlowRun
 
     from infrahub.context import InfrahubContext
+    from infrahub.database import InfrahubDatabase
     from infrahub.events.models import EventContext
     from infrahub.tls.registry import TlsContextRegistry
     from infrahub.workflows.constants import WorkflowPriority
@@ -55,17 +58,15 @@ class WorkflowWorkerExecution(InfrahubWorkflow):
         return follower
 
     @staticmethod
-    async def initialize(component_is_primary_server: bool, is_initial_setup: bool = False) -> None:
-        if is_initial_setup:
-            await WorkflowWorkerExecution._setup_task_manager()
-            await setup_task_manager_identifiers()
-        elif component_is_primary_server:
-            await WorkflowWorkerExecution._setup_task_manager()
-
-    @staticmethod
-    async def _setup_task_manager() -> None:
-        async with lock.registry.get(name=lock.GLOBAL_WORKER_TASKMGR_INIT_LOCK):
-            await setup_task_manager()
+    async def initialize(
+        database: InfrahubDatabase, component_is_primary_server: bool, is_initial_setup: bool = False
+    ) -> None:
+        initializer = TaskManagerInitializer(
+            locks=template_fingerprint_locks,
+            task_manager=PrefectTaskManagerSetup(),
+            seeder=TemplateFingerprintSeeder(db=database, schema_branches=RegistrySchemaBranches(registry=registry)),
+        )
+        await initializer.initialize(is_initial_setup=is_initial_setup, is_primary_server=component_is_primary_server)
 
     @overload
     async def execute_workflow(
