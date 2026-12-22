@@ -15,6 +15,7 @@ from infrahub.core.ownership.models import (
     NODE_HOLDER,
     NODE_TARGET_HOLDER,
     HolderKey,
+    Owner,
     OwnerOrigin,
     OwnerState,
     ResolvedOwnership,
@@ -28,7 +29,13 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.database.validation import verify_graph
-from tests.helpers.ownership import TARGET_OWNERS_FIELD, USER_ID, add_node, assert_filter_agrees_with_resolver
+from tests.helpers.ownership import (
+    TARGET_OWNERS_FIELD,
+    USER_ID,
+    add_node,
+    assert_filter_agrees_with_resolver,
+    live_owners,
+)
 from tests.helpers.schema.ownership import OWNERSHIP_SCHEMA
 
 DEFAULT_BRANCH = "main"
@@ -510,7 +517,10 @@ class TestProfileOwnersRead:
         assert resolved == {
             node_id: ResolvedOwnership(
                 state=test_case.state,
-                owner_ids=tuple(sorted(dataset.ids[group] for group in test_case.owners)),
+                owners=tuple(
+                    Owner(id=owner_id, is_live=owner_id != dataset.ids["deleted-group"])
+                    for owner_id in sorted(dataset.ids[group] for group in test_case.owners)
+                ),
                 origin=test_case.origin,
                 origin_node_id=dataset.ids[test_case.origin_node] if test_case.origin_node else None,
             )
@@ -672,7 +682,7 @@ class TestProfileOwnerChanges:
             device_ids,
             ResolvedOwnership(
                 state=OwnerState.INHERIT,
-                owner_ids=(dataset.groups["dc-emea"],),
+                owners=live_owners(dataset.groups["dc-emea"]),
                 origin=OwnerOrigin.PROFILE,
                 origin_node_id=profile.id,
             ),
@@ -681,7 +691,7 @@ class TestProfileOwnerChanges:
             device_ids,
             ResolvedOwnership(
                 state=OwnerState.INHERIT,
-                owner_ids=(first_id, second_id),
+                owners=live_owners(first_id, second_id),
                 origin=OwnerOrigin.PROFILE,
                 origin_node_id=profile.id,
             ),
@@ -733,7 +743,7 @@ class TestProfileOwnerChanges:
         assert await _resolve(db=db, branch=dataset.branch, node_ids=[site.id]) == {
             site.id: ResolvedOwnership(
                 state=OwnerState.OWNERS,
-                owner_ids=(dataset.groups["network-emea"],),
+                owners=live_owners(dataset.groups["network-emea"]),
                 origin=OwnerOrigin.SELF,
                 origin_node_id=site.id,
             )
@@ -752,7 +762,10 @@ class TestProfileOwnerChanges:
         assert stored[device.id].profiles == ((profile.id, 100),)
         assert await _resolve(db=db, branch=dataset.branch, node_ids=[device.id]) == {
             device.id: ResolvedOwnership(
-                state=OwnerState.NO_OWNER, owner_ids=(), origin=OwnerOrigin.SELF, origin_node_id=device.id
+                state=OwnerState.NO_OWNER,
+                owners=(),
+                origin=OwnerOrigin.SELF,
+                origin_node_id=device.id,
             )
         }
 
@@ -784,13 +797,13 @@ class TestProfileOwnerChanges:
         assert resolved[device.id] == before[device.id]
         assert resolved[device.id] == ResolvedOwnership(
             state=OwnerState.INHERIT,
-            owner_ids=(dataset.groups["dc-emea"],),
+            owners=live_owners(dataset.groups["dc-emea"]),
             origin=OwnerOrigin.PROFILE,
             origin_node_id=profile.id,
         )
         assert resolved[profile.id] == ResolvedOwnership(
             state=OwnerState.OWNERS,
-            owner_ids=(dataset.groups["dc-security"],),
+            owners=live_owners(dataset.groups["dc-security"]),
             origin=OwnerOrigin.SELF,
             origin_node_id=profile.id,
         )
@@ -808,7 +821,7 @@ class TestProfileOwnerChanges:
         assert await _resolve(db=db, branch=dataset.branch, node_ids=[device.id]) == {
             device.id: ResolvedOwnership(
                 state=OwnerState.INHERIT,
-                owner_ids=(dataset.groups["network-emea"],),
+                owners=live_owners(dataset.groups["network-emea"]),
                 origin=OwnerOrigin.PARENT,
                 origin_node_id=dataset.tenant.id,
             )
@@ -834,7 +847,7 @@ class TestProfileOwnerChanges:
         assert await _resolve(db=db, branch=dataset.branch, node_ids=[device.id]) == {
             device.id: ResolvedOwnership(
                 state=OwnerState.INHERIT,
-                owner_ids=(dataset.groups["network-emea"],),
+                owners=live_owners(dataset.groups["network-emea"]),
                 origin=OwnerOrigin.PARENT,
                 origin_node_id=dataset.tenant.id,
             )

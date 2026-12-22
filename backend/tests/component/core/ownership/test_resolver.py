@@ -17,7 +17,7 @@ from infrahub.core.ownership.writer import OwnershipWriter
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
-from tests.helpers.ownership import GROUP_NAMES, USER_ID, add_node, set_owners
+from tests.helpers.ownership import GROUP_NAMES, USER_ID, add_node, live_owners, set_owners
 from tests.helpers.schema.ownership import OWNERSHIP_SCHEMA
 
 SITE_AT_DEPTH_LIMIT = f"site-{MAX_INHERITANCE_DEPTH}"
@@ -171,7 +171,7 @@ class TestOwnershipResolver:
         assert resolved == {
             node_id: ResolvedOwnership(
                 state=test_case.state,
-                owner_ids=tuple(sorted(dataset.ids[group] for group in test_case.owners)),
+                owners=live_owners(*tuple(sorted(dataset.ids[group] for group in test_case.owners))),
                 origin=test_case.origin,
                 origin_node_id=dataset.ids[test_case.origin_node] if test_case.origin_node else None,
             )
@@ -234,7 +234,7 @@ class TestOwnershipResolver:
         )
         expected = ResolvedOwnership(
             state=OwnerState.INHERIT,
-            owner_ids=(dataset.ids["security"],),
+            owners=live_owners(dataset.ids["security"]),
             origin=OwnerOrigin.TEMPLATE,
             origin_node_id=template.id,
         )

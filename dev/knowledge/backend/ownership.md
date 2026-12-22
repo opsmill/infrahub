@@ -275,7 +275,15 @@ them.
 
 - The walk stops after `MAX_INHERITANCE_DEPTH` parents. A node with more parents and no state below the limit
   gets no inherited owner, and the resolver logs a warning with the ID of the node.
-- A deleted owner stays in the list.
+- A deleted owner stays in `ResolvedOwnership.owners`, where each `Owner` has the mark `is_live`. `owner_ids`
+  gives the IDs of all owners, and `live_owner_ids` the IDs of the active ones, in the same order. So a caller that
+  ignores deleted owners needs no other query.
+  - `NodeOwnerStateReadQuery` reads them with the stored states: an owner is active when its latest `IS_PART_OF` edge,
+    as the branch of the read has it at the read time, is active. `OwnershipRepository.read_labels` uses the same rule.
+  - The query looks for the owner by its UUID, because a kind migration leaves several vertices with one UUID.
+  - Accounts and account groups are branch-agnostic, so a delete on one branch makes the owner deleted on all branches.
+  - `StoredNodeOwnership.owners` holds one `Owner` for each owner of the node and of its fields, by ID. The query does
+    not check the sources, so they are not in it.
 - `state` is always what the item itself stores, whatever the origin of the owners that apply.
 
 ## Diff and Merge

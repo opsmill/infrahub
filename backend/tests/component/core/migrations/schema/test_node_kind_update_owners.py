@@ -33,7 +33,7 @@ from infrahub.database import InfrahubDatabase
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
 from tests.component.core.diff.merge._ownership import merge, update_diff
-from tests.helpers.ownership import create_groups, read_owners, set_owners
+from tests.helpers.ownership import create_groups, live_owners_by_id, read_owners, set_owners
 
 PREVIOUS_KIND = "TestPerson"
 NEW_KIND = "Test2NewPerson"
@@ -65,7 +65,10 @@ async def _change_kind(db: InfrahubDatabase, branch: Branch) -> None:
 def _stored(node_id: str, kind: str, owner_ids: tuple[str, ...]) -> dict[str, StoredNodeOwnership]:
     return {
         node_id: StoredNodeOwnership(
-            node_id=node_id, kind=kind, holders={NODE_HOLDER: StoredOwnerState(owner_ids=tuple(sorted(owner_ids)))}
+            node_id=node_id,
+            kind=kind,
+            holders={NODE_HOLDER: StoredOwnerState(owner_ids=tuple(sorted(owner_ids)))},
+            owners=live_owners_by_id(*owner_ids),
         )
     }
 

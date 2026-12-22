@@ -6,7 +6,7 @@ from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.query.node import NodeGetByHFIDQuery, NodeUpdateMetadataQuery
 
 from .constants import NO_OWNER_VERTEX_UUID
-from .models import NODE_HOLDER, HolderKey, HolderList, StoredNodeOwnership, StoredOwnerState
+from .models import NODE_HOLDER, HolderKey, HolderList, Owner, StoredNodeOwnership, StoredOwnerState
 from .queries import (
     NodeLabelsReadQuery,
     NodeOwnerEdgesCloseQuery,
@@ -93,7 +93,17 @@ class OwnershipRepository:
                 if any(edge_type != DatabaseEdgeType.HAS_OWNER_SOURCE.value for edge_type, _ in owner_held):
                     holders[holder] = _stored_state(held=tuple(owner_held), known=holders.get(holder))
             stored[row.node_id] = StoredNodeOwnership(
-                node_id=row.node_id, kind=row.kind, holders=holders, parent_id=row.parent_id, profiles=row.profiles
+                node_id=row.node_id,
+                kind=row.kind,
+                holders=holders,
+                owners={
+                    owner_id: Owner(id=owner_id, is_live=owner_id in row.live_owner_ids)
+                    for holder, state in holders.items()
+                    if holder.holds == HolderList.OWNERS
+                    for owner_id in state.owner_ids or ()
+                },
+                parent_id=row.parent_id,
+                profiles=row.profiles,
             )
         return stored
 

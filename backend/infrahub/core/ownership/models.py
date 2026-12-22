@@ -175,6 +175,13 @@ INHERIT = StoredOwnerState(owner_ids=None)
 
 
 @dataclass(frozen=True)
+class Owner:
+    id: str
+    is_live: bool
+    """True when the owner is an active node at the read time."""
+
+
+@dataclass(frozen=True)
 class StoredNodeOwnership:
     """The owner states that the graph stores for one node, with the links that the owner inheritance follows."""
 
@@ -183,6 +190,9 @@ class StoredNodeOwnership:
     holders: Mapping[HolderKey, StoredOwnerState] = field(default_factory=dict)
     """Only the holders that do not inherit, and the holder of the sources when the node has sources."""
 
+    owners: Mapping[str, Owner] = field(default_factory=dict)
+    """Each owner in `holders`, by ID. The sources are not included."""
+
     parent_id: str | None = None
     profiles: tuple[tuple[str, int | None], ...] = ()
     """The ID and the priority of each profile of the node."""
@@ -190,13 +200,22 @@ class StoredNodeOwnership:
     def get(self, key: HolderKey) -> StoredOwnerState:
         return self.holders.get(key, INHERIT)
 
+    def resolve_owners(self, owner_ids: tuple[str, ...]) -> tuple[Owner, ...]:
+        """Return the owners with these IDs, in the same order.
+
+        Raises:
+            KeyError: When the node does not store one of the owners.
+
+        """
+        return tuple(self.owners[owner_id] for owner_id in owner_ids)
+
 
 @dataclass(frozen=True)
 class ResolvedOwnership:
     state: OwnerState
     """What a user set on the item itself, whatever the origin of the owners that apply."""
 
-    owner_ids: tuple[str, ...]
+    owners: tuple[Owner, ...]
     """The owners that apply, live or deleted."""
 
     origin: OwnerOrigin | None
@@ -204,6 +223,16 @@ class ResolvedOwnership:
 
     origin_node_id: str | None
     """The profile, the template, the parent or the node that holds the owners."""
+
+    @property
+    def owner_ids(self) -> tuple[str, ...]:
+        """The owners that apply, live or deleted."""
+        return tuple(owner.id for owner in self.owners)
+
+    @property
+    def live_owner_ids(self) -> tuple[str, ...]:
+        """The owners of `owner_ids` that are active nodes at the read time, in the same order."""
+        return tuple(owner.id for owner in self.owners if owner.is_live)
 
 
 @dataclass(frozen=True)

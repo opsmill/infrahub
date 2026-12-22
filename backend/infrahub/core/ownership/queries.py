@@ -180,6 +180,9 @@ class NodeOwnerStateReadQueryResult:
     field_holders: tuple[tuple[HolderKey, tuple[tuple[str, str], ...]], ...]
     """The active owner edges and source edges of each `LineageSet` and of each attribute of the node."""
 
+    live_owner_ids: frozenset[str]
+    """The peers of the `HAS_OWNER` edges in `held` and `field_holders` that are active nodes at the read time."""
+
     parent_id: str | None
     profiles: tuple[tuple[str, int | None], ...]
 
@@ -188,7 +191,7 @@ class NodeOwnerStateReadQuery(Query):
     """Read the owner states and the sources that each active node stores, with its parent and its profiles.
 
     The states are the one of the node vertex and the one of each `LineageSet` of the node, each with the object
-    template that it is a copy from.
+    template that it is a copy from. The query also tells which of the owners are active nodes.
     """
 
     name = "ownership_node_owner_state_read"
@@ -293,6 +296,23 @@ CALL (n) {
     WITH a, collect([edge_type, peer.uuid]) AS held
     RETURN collect({set_type: NULL, attribute: a.name, identifier: NULL, direction: NULL, held: held}) AS attributes
 }
+CALL (held, sets, attributes) {
+    UNWIND held + reduce(edges = [], holder IN sets + attributes | edges + holder.held) AS edge
+    WITH edge
+    WHERE edge[0] = "HAS_OWNER"
+    WITH DISTINCT edge[1] AS owner_id
+    // A kind migration leaves several vertices with one UUID, so the owner is looked up by its UUID
+    CALL (owner_id) {
+        MATCH (:Node {uuid: owner_id})-[r:IS_PART_OF]->(:Root)
+        WHERE %(branch_filter)s
+        RETURN r.status AS status
+        ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
+        LIMIT 1
+    }
+    WITH owner_id, status
+    WHERE status = "active"
+    RETURN collect(owner_id) AS live_owner_ids
+}
 CALL (n) {
     MATCH (n)-[r1:IS_RELATED]-(rel:Relationship {name: $profile_identifier})-[r2:IS_RELATED]-(profile:%(profile_label)s)
     WHERE all(r IN [r1, r2] WHERE %(branch_filter)s)
@@ -323,6 +343,7 @@ CALL (n) {
             "n.kind AS kind",
             "held",
             "sets + attributes AS field_holders",
+            "live_owner_ids",
             "parent_id",
             "profiles",
         ]
@@ -338,6 +359,7 @@ CALL (n) {
                     (_holder_key(item), _edges(item["held"]))
                     for item in result.get_as_list_of_type("field_holders", HeldEdges)
                 ),
+                live_owner_ids=frozenset(result.get_as_list_of_type("live_owner_ids", str)),
                 parent_id=result.get_as_optional_type("parent_id", str),
                 profiles=tuple(
                     (profile["profile_id"], profile["priority"])
