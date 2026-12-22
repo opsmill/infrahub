@@ -1,0 +1,45 @@
+schema/schema.graphql
+  s_f9dec4370d3d02::t_006016e9d013d2 9813
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_f9dec4370d3d02::t_006016e9d013d2 18797
+backend/tests/unit/core/schema_change/before_merge/helpers.py
+  s_f9dec4370d3d02::t_ccd78685f7edb4 3,286-293,308,351,353,355-357,359
+backend/infrahub/core/schema_change/before_merge/protocols.py
+  s_f9dec4370d3d02::t_f1ac46ccc2df4d 114,119-120,122,132-134
+  s_f9dec4370d3d02::t_ae9bc4fea2da97 115-118
+backend/tests/unit/core/schema_change/before_merge/test_runner.py
+  s_f9dec4370d3d02::t_07a768e2710a15 18
+  s_f9dec4370d3d02::t_ccd78685f7edb4 89-94
+backend/tests/unit/core/merge/helpers.py
+  s_f9dec4370d3d02::t_ae9bc4fea2da97 249-251
+dev/knowledge/backend/schema-change-merge.md
+  s_f9dec4370d3d02::t_006016e9d013d2 418-419
+backend/infrahub/core/schema_change/before_merge/reader.py
+  s_f9dec4370d3d02::t_f1ac46ccc2df4d 44-54
+dev/knowledge/backend/schema-change-data-changed.md
+  s_f9dec4370d3d02::t_006016e9d013d2 86-89
+backend/tests/component/core/merge/test_merge_holds_the_graph_lock.py
+  s_f9dec4370d3d02::t_ae9bc4fea2da97 59-61,63
+backend/infrahub/core/schema_change/before_merge/runner.py
+  s_f9dec4370d3d02::t_f1ac46ccc2df4d 124,136,138
+backend/infrahub/graphql/types/schema_change.py
+  s_f9dec4370d3d02::t_006016e9d013d2 832-833
+backend/tests/component/core/schema_change/before_merge/test_data_change_during_the_diff_update.py
+  s_f9dec4370d3d02::t_bde9ca2df7e348 1-100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d5edeb742caabc1e17c9ba20be2a67fcbc1272d9",
+  "prompts": {},
+  "sessions": {
+    "s_f9dec4370d3d02": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e7d6c9a-6819-474d-8dc3-fb60fa8f368f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
