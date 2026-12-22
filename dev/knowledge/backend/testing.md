@@ -94,7 +94,8 @@ class TestComputedAttributes(TestInfrahubDockerClient):
 longer than its tests. A class that extends `TestInfrahubSharedStack`
 (`backend/tests/integration_docker/shared_stack.py`) runs on one stack with the other classes that
 extend it, if it meets the conditions in the docstring of that class. Keep a class on its own stack
-when it counts tasks, events or nodes of the whole instance, or when it stops or reconfigures a service.
+when it asserts on a count of tasks, events or nodes of the whole instance, or when it stops or
+reconfigures a service.
 
 - Classes run in any order, so give schema kinds, branches, repositories and groups names that no
   other class on the shared stack uses

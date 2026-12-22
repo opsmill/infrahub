@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.integration_docker.shared_stack import SharedStack, TestInfrahubSharedStack
+from tests.integration_docker.shared_stack import SharedStack, TestInfrahubSharedStack, create_compose
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -65,9 +65,11 @@ def uses_shared_stack(item: pytest.Item) -> bool:
 
 @pytest.fixture(scope="session")
 def shared_stack(tmp_path_factory: pytest.TempPathFactory, pytestconfig: pytest.Config) -> Iterator[SharedStack]:
+    deployment_type = pytestconfig.getoption(name="infrahub_deployment_type", default=None)
     stack = SharedStack(
-        create_directory=lambda: tmp_path_factory.mktemp("shared_stack"),
-        deployment_type=pytestconfig.getoption(name="infrahub_deployment_type", default=None),
+        create_compose=lambda: create_compose(
+            directory=tmp_path_factory.mktemp("shared_stack"), deployment_type=deployment_type
+        )
     )
     yield stack
     stack.discard()
