@@ -8,9 +8,12 @@ on:
       - develop
       - stable
       - release-*
+  # Lets a workflow start CI on an event that is not listed above.
+  workflow_call:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/stable') && github.run_id || 'latest' }}
+  # no-ci-label.yml uses the pull request form of this name to cancel a run: keep the two in sync.
+  group: CI-${{ github.ref }}-${{ github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/stable') && github.run_id || 'latest' }}
   cancel-in-progress: true
 
 env:
@@ -29,11 +32,15 @@ env:
   METRICS_ENDPOINT: ${{ secrets.METRICS_ENDPOINT }}
 
 jobs:
+  # Jobs without needs check for the ci/no-ci label. The others are skipped with the jobs they need, except
+  # huge-runner-gate, which runs on always() and so checks files-changed.
   prepare-environment:
+    if: ${{ !(github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ci/no-ci')) }}
     uses: ./.github/workflows/define-versions.yml
   # ------------------------------------------ Check Files Changes  ------------------------------------------
   files-changed:
     name: Detect which file has changed
+    if: ${{ !(github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ci/no-ci')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -100,6 +107,7 @@ jobs:
         run: "uv run invoke ci.validate-huge-runner-gate"
 
   frontend-lint:
+    if: ${{ !(github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ci/no-ci')) }}
     defaults:
       run:
         working-directory: ./frontend/app
@@ -510,6 +518,7 @@ jobs:
     # Skipped below the top of a stack, which skips every huge-runner job: the top level covers the whole stack.
     if: |
       always() && !cancelled() &&
+      needs.files-changed.result != 'skipped' &&
       (
         github.event.pull_request.stack == null ||
         github.event.pull_request.stack.position == github.event.pull_request.stack.size ||

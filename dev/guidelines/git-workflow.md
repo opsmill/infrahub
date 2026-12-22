@@ -158,6 +158,21 @@ annotating, don't fix the bug in the same PR — keep the diff limited to the an
 the bug separately. The justification comment may record what you found (see
 [Exception Handling](backend/exceptions.md)), but the fix belongs in its own PR.
 
+## Skipping CI on a Draft
+
+CI runs on every pull request, drafts included. To keep a draft from using runners while you iterate,
+add the `ci/no-ci` label:
+
+```bash
+gh pr create --draft --label ci/no-ci
+```
+
+- **Effect:** the `CI` workflow skips all its jobs, and a run already in progress is cancelled. The
+  cancelled checks stay on the commit until the next push.
+- **Getting CI back:** mark the pull request as ready for review, or remove the label. Both start a run
+  without a new commit. The label has no effect on a pull request that is not a draft.
+- **Scope:** the other pull request workflows (Trivy, Chromatic, keyword scan) still run.
+
 ## Stacked Pull Requests
 
 When a change ships as a

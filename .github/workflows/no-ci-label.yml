@@ -1,0 +1,39 @@
+---
+# yamllint disable rule:truthy rule:line-length
+name: "ci/no-ci label"
+on:
+  pull_request:
+    types:
+      - labeled
+      - unlabeled
+      - ready_for_review
+
+jobs:
+  # `gh pr create --label` adds the label after the pull request is opened, so CI has already started.
+  stop-ci:
+    name: Stop the CI run in progress
+    if: |
+      github.event.pull_request.state == 'open' &&
+      github.event.action == 'labeled' &&
+      github.event.label.name == 'ci/no-ci' &&
+      github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    concurrency:
+      # Joining the concurrency group of ci.yml is what cancels its run.
+      group: CI-${{ github.ref }}-latest
+      cancel-in-progress: true
+    steps:
+      - run: echo "CI stays off while this draft pull request has the ci/no-ci label."
+
+  start-ci:
+    name: CI
+    if: |
+      github.event.pull_request.state == 'open' &&
+      (
+        (github.event.action == 'ready_for_review' && contains(github.event.pull_request.labels.*.name, 'ci/no-ci')) ||
+        (github.event.action == 'unlabeled' && github.event.label.name == 'ci/no-ci' && github.event.pull_request.draft)
+      )
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
