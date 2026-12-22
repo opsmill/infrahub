@@ -76,13 +76,14 @@ async def _write_and_read_back_schema(
 ) -> None:
     """Persist the schema and install the copy read back from the database, as a schema update that writes does.
 
-    The planner statistics are refreshed between the write and the read, because the read loads
-    every schema node the write has just created.
+    The planner statistics are refreshed only after a write of the full schema, because the refresh drops every
+    cached plan and only a full schema makes the graph large enough for the plans of an empty graph to be slow.
     """
     branch = await registry.get_branch(db=db, branch=branch_name)
     at = Timestamp()
     await registry.schema.load_schema_to_db(schema=schema, db=db, branch=branch, limit=limit, at=at)
-    await refresh_planner_statistics(db=db)
+    if limit is None:
+        await refresh_planner_statistics(db=db)
 
     schema_diff = None
     if limit:
