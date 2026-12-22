@@ -5,8 +5,10 @@ import { userEvent } from "vitest/browser";
 import { SchemaMigrationsPage } from "@/pages/schema-migrations/schema-migrations-page";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import { getBranchActionState } from "@/entities/branches/domain/use-cases/get-branch-action-state";
 import { BranchContext } from "@/entities/branches/ui/branches-provider";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
+import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
 import { getMergeApplicationFromApi } from "@/entities/schema-changes/api/get-merge-application-from-api";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
@@ -30,6 +32,8 @@ import {
   generateSummaryWire,
 } from "../../../../tests/fake/schema-change";
 
+vi.mock("@/entities/permission/domain/use-cases/has-global-permission");
+vi.mock("@/entities/branches/domain/use-cases/get-branch-action-state");
 vi.mock("@/entities/schema-changes/api/get-merge-application-from-api");
 vi.mock("@/entities/schema-changes/api/get-staged-schema-change-from-api");
 vi.mock("@/entities/authentication/ui/auth-provider");
@@ -176,6 +180,9 @@ function mockHistory() {
 
 describe("SchemaMigrationsPage", () => {
   beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(hasGlobalPermission).mockResolvedValue(true);
+    vi.mocked(getBranchActionState).mockResolvedValue({ ongoingTaskCount: 0 });
     vi.mocked(getMergeApplicationFromApi).mockResolvedValue({
       data: { InfrahubSchemaChangeMergeApplication: null },
     });
@@ -190,7 +197,6 @@ describe("SchemaMigrationsPage", () => {
   });
 
   afterEach(() => {
-    vi.resetAllMocks();
     window.history.replaceState(null, "", window.location.pathname);
   });
 

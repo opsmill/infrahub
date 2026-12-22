@@ -223,6 +223,7 @@ describe("Schema Migrations tab", () => {
   const initialPath = window.location.pathname;
 
   beforeEach(() => {
+    vi.resetAllMocks();
     vi.mocked(getBranchActionState).mockResolvedValue({ ongoingTaskCount: 0 });
     vi.mocked(hasGlobalPermission).mockResolvedValue(true);
     vi.mocked(getSchemaChangeOperationCountsFromApi).mockResolvedValue({
@@ -246,7 +247,6 @@ describe("Schema Migrations tab", () => {
   });
 
   afterEach(() => {
-    vi.resetAllMocks();
     window.history.replaceState(null, "", initialPath);
   });
 

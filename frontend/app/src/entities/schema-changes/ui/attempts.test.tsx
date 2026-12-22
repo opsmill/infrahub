@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SchemaMigrationsTabContent } from "@/pages/schema-migrations/schema-migrations-tab-content";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import { getBranchActionState } from "@/entities/branches/domain/use-cases/get-branch-action-state";
 import { BranchContext } from "@/entities/branches/ui/branches-provider";
 import { useBranchStatus } from "@/entities/branches/ui/hooks/use-branch-status";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
+import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
 import { getMergeApplicationFromApi } from "@/entities/schema-changes/api/get-merge-application-from-api";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
@@ -41,6 +43,8 @@ import {
 } from "../../../../tests/fake/schema-change";
 import { StagedSchemaPage } from "./staged-schema-page";
 
+vi.mock("@/entities/permission/domain/use-cases/has-global-permission");
+vi.mock("@/entities/branches/domain/use-cases/get-branch-action-state");
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
 vi.mock("@/entities/branches/ui/hooks/use-branch-status");
@@ -136,6 +140,9 @@ describe("the attempts that did not change the schema", () => {
   const initialPath = window.location.pathname;
 
   beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(hasGlobalPermission).mockResolvedValue(true);
+    vi.mocked(getBranchActionState).mockResolvedValue({ ongoingTaskCount: 0 });
     vi.mocked(useAuth).mockReturnValue({
       accessToken: "token",
       isAuthenticated: true,
@@ -150,7 +157,6 @@ describe("the attempts that did not change the schema", () => {
   });
 
   afterEach(() => {
-    vi.resetAllMocks();
     window.history.replaceState(null, "", initialPath);
   });
 

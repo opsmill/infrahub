@@ -202,6 +202,7 @@ function summaryRows(component: Awaited<ReturnType<typeof render>>) {
 describe("the staged schema change", () => {
   const initialPath = window.location.pathname;
   beforeEach(() => {
+    vi.resetAllMocks();
     window.history.replaceState(null, "", "/staged-schema?branch=test-branch");
     vi.mocked(getStagedSchemaChangeFromApi).mockResolvedValue({
       data: { InfrahubSchemaChange: { edges: [] } },
@@ -218,7 +219,6 @@ describe("the staged schema change", () => {
   });
 
   afterEach(() => {
-    vi.resetAllMocks();
     window.history.replaceState(null, "", initialPath);
   });
 

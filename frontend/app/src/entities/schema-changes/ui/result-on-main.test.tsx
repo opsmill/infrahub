@@ -143,6 +143,7 @@ describe("the result of the merge into the default branch", () => {
   const initialPath = window.location.pathname;
 
   beforeEach(() => {
+    vi.resetAllMocks();
     vi.mocked(hasGlobalPermission).mockResolvedValue(true);
     vi.mocked(getBranchActionState).mockResolvedValue({ ongoingTaskCount: 0 });
     vi.mocked(getMergeApplicationFromApi).mockResolvedValue({
@@ -166,7 +167,6 @@ describe("the result of the merge into the default branch", () => {
   });
 
   afterEach(() => {
-    vi.resetAllMocks();
     window.history.replaceState(null, "", initialPath);
   });
 
