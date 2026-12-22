@@ -15,12 +15,8 @@ from prefect import settings as prefect_settings
 from prefect.client.orchestration import PrefectClient
 from prefect.client.schemas.objects import Flow as FlowSchema
 from prefect.client.schemas.objects import FlowRun
-<<<<<<< HEAD
-from prefect.context import AsyncClientContext, tags
-=======
 from prefect.client.schemas.responses import DeploymentResponse
-from prefect.context import AsyncClientContext
->>>>>>> origin/stable
+from prefect.context import AsyncClientContext, tags
 from prefect.flow_engine import run_flow_async
 from prefect.logging.handlers import APILogHandler
 from prefect.workers.base import BaseJobConfiguration, BaseVariables, BaseWorker, BaseWorkerResult
