@@ -7,18 +7,21 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from infrahub.core import registry
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
-from infrahub.core.relationship import Relationship
+from infrahub.core.ownership.models import HolderKey
 from infrahub.core.schema_change.factory import build_staged_data_change_checker
 from infrahub.core.timestamp import Timestamp
 from tests.component.core.schema_change.helpers import RegistrySchemaReader
+from tests.helpers.ownership import create_groups, set_owners
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from infrahub.core.branch import Branch
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
 DEFAULT_BRANCH_NAME = "main"
@@ -32,6 +35,7 @@ ATTRIBUTE_OWNER_CLEAR = "attribute_owner_clear"
 RELATIONSHIP_ADD = "relationship_add"
 RELATIONSHIP_REMOVE = "relationship_remove"
 RELATIONSHIP_OWNER_CLEAR = "relationship_owner_clear"
+NODE_OWNER_CLEAR = "node_owner_clear"
 DELETE = "delete"
 PERSON_UPDATE = "person_update"
 CHANGES_OF_A_CAR = (
@@ -41,6 +45,7 @@ CHANGES_OF_A_CAR = (
     RELATIONSHIP_ADD,
     RELATIONSHIP_REMOVE,
     RELATIONSHIP_OWNER_CLEAR,
+    NODE_OWNER_CLEAR,
     DELETE,
 )
 """The changes of a car that exists before the branch, one car for each change on each branch."""
@@ -93,10 +98,19 @@ class TestEdgesOfAChange:
 
     @pytest.fixture(scope="class")
     async def checked_changes(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, generic_car_person_schema_scope_class: None
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+        generic_car_person_schema_scope_class: None,
     ) -> CheckedChanges:
         main = default_branch_scope_class
         owner = await _create(db=db, branch=main, kind=PERSON_KIND, name="owner")
+        (group_id,) = (await create_groups(db=db, names=("car-owners",))).values()
+        relationship_owners = HolderKey.for_field(
+            schema=registry.schema.get(name=CAR_KIND, branch=main, duplicate=False), field_name="owner"
+        )
+        assert relationship_owners is not None
         people = {
             branch_name: await _create(db=db, branch=main, kind=PERSON_KIND, name=f"{branch_name}-person")
             for branch_name in (BRANCH_NAME, DEFAULT_BRANCH_NAME)
@@ -107,14 +121,17 @@ class TestEdgesOfAChange:
                 branch=main,
                 kind=CAR_KIND,
                 name=f"{branch_name}-{change}",
-                color={"value": "white", "source": owner.id, "owner": owner.id},
-                owner={"id": owner.id, "_relation__owner": owner.id}
-                if change in {RELATIONSHIP_REMOVE, RELATIONSHIP_OWNER_CLEAR}
-                else None,
+                color={"value": "white", "source": owner.id, "owner": group_id},
+                owner=owner.id if change in {RELATIONSHIP_REMOVE, RELATIONSHIP_OWNER_CLEAR} else None,
             )
             for branch_name in (BRANCH_NAME, DEFAULT_BRANCH_NAME)
             for change in CHANGES_OF_A_CAR
         }
+        for (_, change), car in cars.items():
+            if change == RELATIONSHIP_OWNER_CLEAR:
+                await set_owners(db=db, branch=main, node_id=car.id, owner_ids=(group_id,), holder=relationship_owners)
+            if change == NODE_OWNER_CLEAR:
+                await set_owners(db=db, branch=main, node_id=car.id, owner_ids=(group_id,))
         branch = await create_branch(db=db, branch_name=BRANCH_NAME)
         checker = build_staged_data_change_checker(db=db, schema_reader=RegistrySchemaReader())
 
@@ -156,11 +173,11 @@ class TestEdgesOfAChange:
 
             async def clear_relationship_owner(node: Node | None, on: Branch = changed_branch) -> None:
                 assert node is not None
-                car = await _on_branch(db=db, branch=on, node=node)
-                (relationship,) = await car.get_relationship(name="owner").get_relationships(db=db)
-                assert isinstance(relationship, Relationship)
-                relationship.clear_owner()
-                await car.save(db=db)
+                await set_owners(db=db, branch=on, node_id=node.id, owner_ids=None, holder=relationship_owners)
+
+            async def clear_node_owner(node: Node | None, on: Branch = changed_branch) -> None:
+                assert node is not None
+                await set_owners(db=db, branch=on, node_id=node.id, owner_ids=None)
 
             async def delete(node: Node | None, on: Branch = changed_branch) -> None:
                 assert node is not None
@@ -180,6 +197,7 @@ class TestEdgesOfAChange:
                 RELATIONSHIP_ADD: add_relationship,
                 RELATIONSHIP_REMOVE: remove_relationship,
                 RELATIONSHIP_OWNER_CLEAR: clear_relationship_owner,
+                NODE_OWNER_CLEAR: clear_node_owner,
                 DELETE: delete,
                 PERSON_UPDATE: update_person,
             }

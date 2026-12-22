@@ -23,7 +23,16 @@ if TYPE_CHECKING:
     from uuid import UUID
 
 PROFILE_KIND = "ProfileTestServer"
-TRIGGER_FIELDS = {PROFILE_KIND: ["profile_priority", "rack", "role", "room"]}
+TRIGGER_FIELDS = {
+    PROFILE_KIND: [
+        "node_metadata__target_sources",
+        "profile_priority",
+        "rack",
+        "role",
+        "role__target_sources",
+        "room",
+    ]
+}
 
 
 def _changelog(
@@ -70,6 +79,18 @@ FIND_TEST_CASES = [
         changelogs=[
             (DiffAction.UPDATED, _changelog("profile-1", attributes={"role": "role-2"}, relationships=["room"]))
         ],
+        expected=[ReplayedProfile(profile_id="profile-1", profile_kind=PROFILE_KIND, attribute_names=None)],
+    ),
+    FindTestCase(
+        name="given_sources_change",
+        changelogs=[
+            (DiffAction.UPDATED, _changelog("profile-1", attributes={"role": "role-2", "role__target_sources": "[]"}))
+        ],
+        expected=[ReplayedProfile(profile_id="profile-1", profile_kind=PROFILE_KIND, attribute_names=None)],
+    ),
+    FindTestCase(
+        name="node_sources_change",
+        changelogs=[(DiffAction.UPDATED, _changelog("profile-1", attributes={"node_metadata__target_sources": "[]"}))],
         expected=[ReplayedProfile(profile_id="profile-1", profile_kind=PROFILE_KIND, attribute_names=None)],
     ),
     FindTestCase(

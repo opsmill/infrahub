@@ -7,6 +7,7 @@ export function getFilterDefinitionName(def: FilterDefinition): string {
     case "attribute":
     case "relationship":
     case "permission-decision":
+    case "permission-applies-to":
       return def.schema.name;
     case "metadata-date":
     case "metadata-user":
@@ -22,6 +23,7 @@ export function getFilterDefinitionLabel(def: FilterDefinition): string {
     case "attribute":
     case "relationship":
     case "permission-decision":
+    case "permission-applies-to":
       return def.schema.label ?? def.schema.name;
     case "metadata-date":
     case "metadata-user":

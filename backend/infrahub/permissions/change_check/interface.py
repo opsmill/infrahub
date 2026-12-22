@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from infrahub.core.account import GlobalPermission, ObjectPermission
+    from infrahub.core.branch import Branch
+    from infrahub.database import InfrahubDatabase
+    from infrahub.permissions.manager import PermissionManager
+    from infrahub.permissions.types import AssignedPermissions
+
+    from .models import ChangeSet, ItemPermissions, Refusal
+
+
+class ChangeCheck(ABC):
+    """Decide what an account can change, beyond the permissions on a kind.
+
+    A process builds one change check. An implementation must not change data.
+    """
+
+    @abstractmethod
+    async def check(
+        self, db: InfrahubDatabase, branch: Branch, permissions: PermissionManager, change_set: ChangeSet
+    ) -> list[Refusal]:
+        """Return one refusal for each item of the change that the account cannot make, and none for an allowed change.
+
+        The call comes in the transaction of the mutation. A create, an update and a relationship change are
+        written before the call, so the owners that apply after the change can be read. A delete is not written yet.
+
+        Args:
+            db: The transaction of the mutation.
+            branch: The branch of the mutation.
+            permissions: The permissions of the request, which hold the account session.
+            change_set: What the mutation changes.
+
+        """
+
+    @abstractmethod
+    async def report(
+        self,
+        db: InfrahubDatabase,
+        branch: Branch,
+        permissions: PermissionManager,
+        nodes: Mapping[str, str],
+        fields: Sequence[str] | None = None,
+    ) -> list[ItemPermissions]:
+        """Return what the account can do to each node, with the decisions that `check` applies.
+
+        Args:
+            db: The database handle of the request.
+            branch: The branch of the request.
+            permissions: The permissions of the request, which hold the account session.
+            nodes: The kind of each node, by node ID.
+            fields: The attributes and relationships to report. None reports every one of the kind.
+
+        """
+
+    @abstractmethod
+    def validate_permission(self, permission: GlobalPermission | ObjectPermission) -> None:
+        """Refuse a permission that a user saves with a value that this edition does not support.
+
+        Raises:
+            EnterpriseRequiredError: When the permission holds a value that needs Infrahub Enterprise.
+
+        """
+
+    @abstractmethod
+    def counted_permissions(self, permissions: AssignedPermissions) -> AssignedPermissions:
+        """Return the permissions of an account that count in this edition.
+
+        A permission that the edition does not support must never give a right: drop it when it allows, and keep or
+        widen it when it denies.
+        """

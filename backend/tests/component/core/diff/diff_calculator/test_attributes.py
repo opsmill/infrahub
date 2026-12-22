@@ -8,6 +8,7 @@ from infrahub.core.diff.model.path import DiffRoot
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.ownership.fields import owner_list_value
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
@@ -490,9 +491,9 @@ async def test_diff_attribute_single_source_property_change(
     assert DatabaseEdgeType.HAS_SOURCE in props_by_type
     source_prop = props_by_type[DatabaseEdgeType.HAS_SOURCE]
     assert source_prop.action is expected_action
-    assert source_prop.previous_value == person_alfred_main.get_id()
+    assert source_prop.previous_value == owner_list_value(owner_ids=(person_alfred_main.get_id(),))
     if new_source:
-        assert source_prop.new_value == person_jane_main.get_id()
+        assert source_prop.new_value == owner_list_value(owner_ids=(person_jane_main.get_id(),))
     else:
         assert source_prop.new_value is None
 
@@ -544,7 +545,9 @@ async def test_attribute_property_new_value_differs_per_branch_on_multi_change_n
     base_new = _name_source_new_value(calculated_diffs.base_branch_diff)
     branch_new = _name_source_new_value(calculated_diffs.diff_branch_diff)
 
-    assert base_new == person_john_main.id, f"base-branch diff should report name.source.new_value=john, got {base_new}"
-    assert branch_new == person_alfred_main.id, (
+    assert base_new == owner_list_value(owner_ids=(person_john_main.id,)), (
+        f"base-branch diff should report name.source.new_value=john, got {base_new}"
+    )
+    assert branch_new == owner_list_value(owner_ids=(person_alfred_main.id,)), (
         f"diff-branch diff should report name.source.new_value=alfred, got {branch_new}"
     )

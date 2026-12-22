@@ -13,6 +13,7 @@ from infrahub.core.diff.data_check_synchronizer import DiffDataCheckSynchronizer
 from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.dependencies.registry import get_component_registry
+from tests.helpers.ownership import OwnerDataset, load_owner_dataset
 
 from ._main_data import (
     car_person_schema_with_manufacturer,
@@ -35,6 +36,12 @@ if TYPE_CHECKING:
 async def diff_repository(db: InfrahubDatabase, default_branch: Branch) -> DiffRepository:
     component_registry = get_component_registry()
     return await component_registry.get_component(DiffRepository, db=db, branch=default_branch)
+
+
+@pytest.fixture
+async def dataset(db: InfrahubDatabase, default_branch: Branch) -> OwnerDataset:
+    """The account groups, the tenant, the racks and the device of the owner tests."""
+    return await load_owner_dataset(db=db, default_branch=default_branch)
 
 
 async def get_diff_coordinator(db: InfrahubDatabase, branch: Branch) -> DiffCoordinator:

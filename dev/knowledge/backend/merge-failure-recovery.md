@@ -87,9 +87,11 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
    for the nodes whose deletion it carried over
    (`DiffMerger._retire_agnostic_fields_of_deleted_nodes`), at the merge `$at`, and an agnostic-field
    removal migration of a step (`AttributeRemoveQuery`, `node_relationship_remove`), at the timestamp
-   of that step. The rollback receives the merge timestamp and the timestamp of each step that
-   started: a range from `merge_started_at` over the target branch, plus an exact-timestamp query
-   for each of them over the global branch, reverses exactly the merge's edges.
+   of that step. After the bulk owner merge, `DiffMerger._apply_owner_diff_resolutions` writes the
+   owner state that each conflict resolution selects, through `OwnershipRepository.write`, on the
+   target branch and at the merge `$at`. The rollback receives the merge timestamp and the timestamp
+   of each step that started: a range from `merge_started_at` over the target branch, plus an
+   exact-timestamp query for each of them over the global branch, reverses exactly the merge's edges.
 
    The in-process rollback takes the step timestamps from `MergeSchemaStepFailedError` or
    `MergeFinalCheckFailedError`, and otherwise from the stored steps of the application. When it
@@ -133,8 +135,9 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
    timestamps). The rollback's `ats` must include every timestamp that the operation's writers
    received in `operation_ats`: rolling back only some of them restores a vertex to its value from
    before the whole operation while the edges of the earlier steps remain. The diff-merge write path
-   co-writes those `previous_*` fields (`core/diff/query/merge.py`, `DiffMergeMetadataQuery`), and
-   the schema-migration queries that bump vertex metadata do the same (e.g.
+   co-writes those `previous_*` fields (`core/diff/query/merge.py`, `DiffMergeMetadataQuery`), the
+   owner write of the conflict resolutions co-writes them on the attribute vertex that holds the
+   owners (`core/ownership/queries.py`, `OwnerStateWriteQuery`), and the schema-migration queries that bump vertex metadata do the same (e.g.
    `core/migrations/schema/attribute_kind_update.py`, `core/migrations/query/attribute_add.py`,
    `node_duplicate.py`, `node_remove.py`).
 

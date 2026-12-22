@@ -176,11 +176,9 @@ async def test_create_object_with_single_relationship_node_property(
     assert result.data["TestCarCreate"]["ok"] is True
     assert len(result.data["TestCarCreate"]["object"]["id"]) == 36
 
-    car = await NodeManager.get_one(db=db, id=result.data["TestCarCreate"]["object"]["id"])
-    rm = await car.owner.get(db=db)
-    owner = await rm.get_owner(db=db)
-    assert isinstance(owner, Node)
-    assert owner.id == first_account.id
+    # A link has no owner, so the create stores none.
+    result = await db.execute_query(query="MATCH (:Relationship)-[edge:HAS_OWNER]->() RETURN count(edge) AS edges")
+    assert result[0]["edges"] == 0
 
 
 async def test_create_object_with_multiple_relationships(
@@ -293,22 +291,17 @@ async def test_create_object_with_multiple_relationships_with_node_property(
     assert len(tags) == 3
 
     t1_source = await tags[t1.id].get_source(db=db)
-    t1_owner = await tags[t1.id].get_owner(db=db)
     t2_source = await tags[t2.id].get_source(db=db)
-    t2_owner = await tags[t2.id].get_owner(db=db)
     t3_source = await tags[t3.id].get_source(db=db)
-    t3_owner = await tags[t3.id].get_owner(db=db)
 
     assert isinstance(t1_source, Node)
     assert t1_source.id == first_account.id
-    assert t1_owner is None
     assert t2_source is None
-    assert isinstance(t2_owner, Node)
-    assert t3_owner.id == second_account.id
     assert isinstance(t3_source, Node)
     assert t3_source.id == first_account.id
-    assert isinstance(t3_owner, Node)
-    assert t3_owner.id == second_account.id
+    # A link has no owner, so the create stores none.
+    result = await db.execute_query(query="MATCH (:Relationship)-[edge:HAS_OWNER]->() RETURN count(edge) AS edges")
+    assert result[0]["edges"] == 0
 
 
 async def test_create_object_with_multiple_relationships_flag_property(
