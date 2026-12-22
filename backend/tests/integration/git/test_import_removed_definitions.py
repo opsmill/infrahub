@@ -203,7 +203,7 @@ class TestImportRemovedDefinitions(TestInfrahubApp):
         assert repository.sync_status.value == RepositorySyncStatus.IN_SYNC.value
 
     async def _import_last_commit(self, service: InfrahubServices, repository_id: str) -> None:
-        await service.workflow.execute_workflow(
+        await service.workflow.submit_workflow(
             workflow=GIT_READ_ONLY_REPOSITORY_IMPORT_LAST_COMMIT,
             parameters={
                 "model": GitReadOnlyRepositoryImportCommit(
