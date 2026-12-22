@@ -23,7 +23,7 @@ def read_relationship_inputs(data: InputObjectTypeContainer, schema: MainSchemaT
     """Return the input with the peers of each relationship in place of its object.
 
     A relationship input that leaves out its peers changes no peer, so its name leaves the input. The owners and the
-    sources of the relationships go to `node_metadata`, under the key that the owner input parser reads.
+    sources of the relationships go to `node_metadata`, under `RELATIONSHIP_LISTS_KEY`.
 
     Raises:
         ValidationError: When a relationship input is null, when `peers` is null, or when a peer gives a link owner.

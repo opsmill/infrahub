@@ -39,7 +39,7 @@ TARGET_FIELD_SOURCES_PATH = f"node_metadata.{TARGET_FIELD_SOURCES_KEY}"
 RELATIONSHIP_LISTS_KEY = "relationship_lists"
 """The key of `node_metadata` that holds the `owners` and the `sources` of each relationship input, by name.
 
-The GraphQL input has no such key: the mutation moves the lists of the relationship inputs there.
+The GraphQL input type does not define this key, so a request cannot set it.
 """
 OWNER_KINDS = frozenset({InfrahubKind.GENERICACCOUNT, InfrahubKind.ACCOUNTGROUP})
 SOURCE_KINDS = OWNER_KINDS | {
