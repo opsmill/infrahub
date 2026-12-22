@@ -58,10 +58,10 @@ hierarchy when its peer accepts the parent node's kind.
 
 Without `onSubmit`, `NodeForm` creates the node and shows a success toast. On that path, submitting a
 form with no values and no profiles does nothing, unless every attribute and relationship of the
-schema is read-only. With `onSubmit`, `NodeForm` calls it with the submitted values, the values the
-form started from, and the profiles; the edit form uses this to send an update with only the fields
-that differ from their starting values
-(`entities/nodes/object/ui/object-edit/object-item-edit-paginated.tsx`).
+schema is read-only. A custom `onSubmit` receives `submittedValues`, `initialValues`, and `profiles`.
+Forward the optional metadata values to the payload builder so it can include owner and source
+changes. `objectLineageMetadata` and `targetLineageMetadata` each hold `initial` and `submitted` values
+for the object and its targets respectively. Bulk edits supply `bulkLineageMetadata` instead.
 
 The payload builders in `shared/components/form/utils/mutations/object-payload.ts` take the schema,
 the initial values and the submitted values. They read each field's type and cardinality from the

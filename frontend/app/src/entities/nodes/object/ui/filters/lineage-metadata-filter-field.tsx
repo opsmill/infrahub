@@ -1,3 +1,6 @@
+import { Button } from "@infrahub/ui";
+
+import { Row } from "@/shared/components/container";
 import { FormField } from "@/shared/components/ui/form";
 
 import type { FilterNode } from "@/entities/nodes/filters/domain/model/filter";
@@ -20,13 +23,31 @@ export function LineageMetadataFilterField({
     <FormField
       name={name}
       defaultValue={defaultValue ?? undefined}
-      render={({ field }) => (
-        <LineageMetadataFilterList
-          lineageMetadataKey={lineageMetadataKey}
-          selectedId={parseFilterNode(field.value)?.id ?? null}
-          onSelect={field.onChange}
-        />
-      )}
+      render={({ field }) => {
+        const selected = parseFilterNode(field.value);
+        return (
+          <>
+            <LineageMetadataFilterList
+              lineageMetadataKey={lineageMetadataKey}
+              selectedId={selected?.id ?? null}
+              onSelect={field.onChange}
+            />
+            {selected && (
+              <Row className="w-80 shrink-0 items-center justify-between">
+                <span className="truncate text-sm">{selected.display_label}</span>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  aria-label={`Clear ${lineageMetadataKey}`}
+                  onPress={() => field.onChange(null)}
+                >
+                  Clear
+                </Button>
+              </Row>
+            )}
+          </>
+        );
+      }}
     />
   );
 }

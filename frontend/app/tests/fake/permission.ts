@@ -23,6 +23,7 @@ export const generateNodePermissionData = (
 ): NodePermissionData => ({
   update: "ALLOW",
   delete: "ALLOW",
+  hand_over: "ALLOW",
   fields: [],
   ...overrides,
 });

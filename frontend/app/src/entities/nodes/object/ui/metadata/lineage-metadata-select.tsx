@@ -58,8 +58,10 @@ export function LineageMetadataSelect<TChoice extends string>(
   if (!props.disabledReason) return <EditableLineageMetadataSelect {...props} />;
   return (
     <div className="flex items-start gap-2 px-1 py-1 text-foreground-muted text-xs">
-      <span className={props.rowLabelClassName ?? DEFAULT_ROW_LABEL_WIDTH}>{props.label}</span>
-      <div>
+      <span className={classNames("shrink-0", props.rowLabelClassName ?? DEFAULT_ROW_LABEL_WIDTH)}>
+        {props.label}
+      </span>
+      <div className="wrap-anywhere min-w-0 flex-1">
         <LineageMetadataNodeNames
           nodes={props.value}
           itemName={props.itemName}
@@ -297,7 +299,7 @@ function LineageMetadataNodeNames({ nodes, itemName, placeholder }: LineageMetad
   return (
     <span className="flex flex-col items-start gap-1 text-foreground">
       {nodes.nodes.map((node) => (
-        <span key={node.id} className="inline-flex items-center gap-1">
+        <span key={node.id} className="inline-flex max-w-full items-center gap-1">
           <NodeKindIcon node={node} />
           {getNodeLabel(node)}
         </span>

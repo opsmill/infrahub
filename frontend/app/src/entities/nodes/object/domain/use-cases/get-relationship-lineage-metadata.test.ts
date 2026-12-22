@@ -88,9 +88,12 @@ describe("getRelationshipLineageMetadata", () => {
     });
   });
 
-  it("fails when the node is not found", async () => {
+  it.each([
+    { case: "missing kind", data: {} },
+    { case: "null node", data: { InfraDevice: { edges: [{ node: null }] } } },
+  ])("reports a missing node for a $case", async ({ data }) => {
     // GIVEN
-    vi.mocked(getRelationshipLineageMetadataFromApi).mockResolvedValue({ data: {} });
+    vi.mocked(getRelationshipLineageMetadataFromApi).mockResolvedValue({ data });
 
     // WHEN
     const lineage = getRelationshipLineageMetadata(PARAMS);

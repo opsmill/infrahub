@@ -53,10 +53,12 @@ export interface FieldPermissionData {
 }
 
 export interface NodePermissionData extends Record<NodePermissionAction, PermissionDecisionData> {
+  hand_over: PermissionDecisionData;
   fields: Array<FieldPermissionData>;
 }
 
 export interface NodePermission extends Record<NodePermissionAction, PermissionDecision> {
+  handOver: PermissionDecision;
   fields: Record<string, PermissionDecision>;
 }
 

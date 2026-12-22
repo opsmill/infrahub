@@ -43,7 +43,7 @@ describe("getPermissionsFromApi", () => {
     expect(String(query)).toMatch(/query\s+getNodePermissions_InfraDevice\s*\(\$ids:\s*\[ID\]\)/);
     expect(String(query)).toMatch(/InfraDevice\s*\(ids:\s*\$ids\)\s*\{\s*permissions\s*\{/);
     expect(String(query)).toMatch(
-      /edges\s*\{\s*node_metadata\s*\{\s*permissions\s*\{\s*update\s+delete\s+fields\s*\{\s*field\s+update\s*\}/
+      /edges\s*\{\s*node_metadata\s*\{\s*permissions\s*\{\s*hand_over\s+fields\s*\{\s*field\s+update\s*\}\s+update\s+delete/
     );
     expect(variables).toEqual({ ids: ["device-1"] });
     expect(context).toEqual({ branch: "main", date: null });

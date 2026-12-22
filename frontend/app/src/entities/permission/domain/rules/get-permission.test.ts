@@ -138,6 +138,7 @@ describe("getPermission", () => {
       const result = getPermission([createPermissionNode()], {
         node: {
           update: "DENY",
+          hand_over: "ALLOW",
           delete: "ALLOW_OTHER",
           fields: [
             { field: "member_of_groups", update: "ALLOW" },
@@ -148,6 +149,7 @@ describe("getPermission", () => {
 
       expect(result.update).toEqual({ isAllowed: true });
       expect(result.node).toEqual({
+        handOver: { isAllowed: true },
         update: { isAllowed: false, message: "You don't have permission to update this object." },
         delete: {
           isAllowed: false,
@@ -177,6 +179,7 @@ describe("getPermission", () => {
         node: {
           update: "ALLOW",
           delete: "ALLOW",
+          hand_over: "ALLOW",
           fields: [{ field: "member_of_groups", update: "ALLOW" }],
         },
       });

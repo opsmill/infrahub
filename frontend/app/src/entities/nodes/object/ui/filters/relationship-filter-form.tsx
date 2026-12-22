@@ -41,9 +41,14 @@ export function RelationshipFilterForm({
   const currentFilter = filters.find((filter) =>
     isFieldValueFilter(filter, relationshipSchema.name)
   );
+  const availableConditions = getAvailableFilterConditions("relationship", filterConditions);
+  const currentCondition = getCurrentFilterCondition(currentFilter);
+  const visibleCondition = availableConditions.find(({ key }) => key === currentCondition)?.key;
   const [condition, setCondition] = useState<FilterCondition>(
-    getCurrentFilterCondition(currentFilter) ?? FILTER_CONDITION.IS_ANY_OF
+    visibleCondition ?? availableConditions[0]?.key ?? FILTER_CONDITION.IS_ANY_OF
   );
+
+  if (!availableConditions.length) return null;
 
   const handleSubmit = (data: FormData) => {
     if (condition === FILTER_CONDITION.IS_EMPTY) {
@@ -70,6 +75,7 @@ export function RelationshipFilterForm({
       const { relationships } = data;
 
       if (!relationships?.length) {
+        if (!visibleCondition) return;
         return setFilters(filters.filter((f) => !isFieldValueFilter(f, relationshipSchema.name)));
       }
 
@@ -89,7 +95,7 @@ export function RelationshipFilterForm({
       label={getRelationshipLabel(relationshipSchema, peerSchema)}
       condition={
         <FilterConditionSelect
-          options={getAvailableFilterConditions("relationship", filterConditions)}
+          options={availableConditions}
           value={condition}
           onChange={setCondition}
         />
@@ -104,7 +110,7 @@ export function RelationshipFilterForm({
         <FormField
           name="relationships"
           defaultValue={
-            currentFilter && getCurrentFilterCondition(currentFilter) === FILTER_CONDITION.IS_ANY_OF
+            currentFilter && currentCondition === FILTER_CONDITION.IS_ANY_OF
               ? currentFilter.value
               : undefined
           }

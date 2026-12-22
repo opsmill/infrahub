@@ -9,6 +9,7 @@ const permissionWithNode: Permission = {
   node: {
     update: { isAllowed: false, message: "Not your node" },
     delete: { isAllowed: true },
+    handOver: { isAllowed: true },
     fields: { member_of_groups: { isAllowed: true } },
   },
 };
@@ -20,12 +21,15 @@ describe("getFieldDecision", () => {
     ).toEqual({ isAllowed: true });
   });
 
-  test("uses the update decision of the node for a field without its own decision", () => {
-    expect(getFieldDecision({ permission: permissionWithNode, fieldName: "profiles" })).toEqual({
-      isAllowed: false,
-      message: "Not your node",
-    });
-  });
+  test.each(["profiles", "constructor"])(
+    "falls back to the node update decision for omitted field %s",
+    (fieldName) => {
+      expect(getFieldDecision({ permission: permissionWithNode, fieldName })).toEqual({
+        isAllowed: false,
+        message: "Not your node",
+      });
+    }
+  );
 
   test("uses the update decision of the kind when there are no node decisions", () => {
     expect(

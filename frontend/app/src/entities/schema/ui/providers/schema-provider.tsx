@@ -1,7 +1,7 @@
 import { keepPreviousData } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import type React from "react";
-import { useEffect, useState } from "react";
+import { createContext, useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import * as R from "remeda";
 
@@ -31,8 +31,14 @@ import { schemaKindNameState } from "@/entities/schema/stores/schemaKindName.ato
 import { useGetSchemaHash } from "@/entities/schema/ui/queries/get-schema-hash.query";
 import { useLoadSchema } from "@/entities/schema/ui/queries/load-schema.query";
 
+export const SchemaReadyContext = createContext(true);
+
 export const SchemaProvider = ({ children }: { children?: React.ReactNode }) => {
-  const { data: schemaHash, error: errorHash } = useGetSchemaHash({
+  const {
+    data: schemaHash,
+    error: errorHash,
+    isPlaceholderData,
+  } = useGetSchemaHash({
     placeholderData: keepPreviousData,
   });
   const { data: schemaData, error: errorSchema } = useLoadSchema(schemaHash, {
@@ -145,5 +151,5 @@ export const SchemaProvider = ({ children }: { children?: React.ReactNode }) => 
     return <InfrahubLoading>Loading schemas...</InfrahubLoading>;
   }
 
-  return children;
+  return <SchemaReadyContext value={!isPlaceholderData}>{children}</SchemaReadyContext>;
 };

@@ -146,6 +146,7 @@ export function getUpdateObjectPayload({
     targetLineageMetadataPayload:
       targetLineageMetadata &&
       getUpdatedLineageMetadataPayload({
+        permissions: metadataPermissions,
         metadata: targetLineageMetadata.submitted,
         defaultMetadata: targetLineageMetadata.initial,
       }),

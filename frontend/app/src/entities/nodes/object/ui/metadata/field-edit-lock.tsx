@@ -23,6 +23,7 @@ import type { PermissionDecisionData } from "@/entities/permission/domain/model/
 import { allowsEditInDefaultBranch } from "@/entities/permission/domain/rules/allows-edit-in-default-branch";
 import { allowsEditInOtherBranches } from "@/entities/permission/domain/rules/allows-edit-in-other-branches";
 import { canEditField } from "@/entities/permission/domain/rules/can-edit-field";
+import { getMergeRestriction } from "@/entities/permission/domain/rules/get-merge-restriction";
 import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
 import { useFieldLabel } from "@/entities/schema/ui/hooks/use-field-label";
 
@@ -35,7 +36,7 @@ export function FieldEditLock({ fieldSchema, fieldData }: FieldEditLockProps) {
   const { currentBranch } = useCurrentBranch();
   const fieldLabel = useFieldLabel(fieldSchema);
   const { permissions } = fieldData;
-  const restriction = use(FieldWriteRestriction);
+  const restriction = use(FieldWriteRestriction) ?? getMergeRestriction(currentBranch.status);
 
   if (fieldSchema.read_only || !permissions) return null;
 

@@ -54,7 +54,11 @@ function mockObjectResponse({
   nodeMetadata,
 }: {
   kind: string;
-  nodeMetadata: typeof NODE_METADATA | null;
+  nodeMetadata:
+    | (Omit<typeof NODE_METADATA, "permissions"> & {
+        permissions: typeof NODE_METADATA.permissions | null;
+      })
+    | null;
 }) {
   vi.mocked(getObjectForEditingFromApi).mockResolvedValue({
     data: {
@@ -95,6 +99,15 @@ describe("getObjectForEditing", () => {
     expect(result.metadataPermissions?.owners.isAllowed).toBe(false);
     expect(result.metadataPermissions?.sources.isAllowed).toBe(true);
     expect(result.profilesDecision?.isAllowed).toBe(false);
+  });
+
+  it("leaves metadata permissions unspecified when the report is absent", async () => {
+    const schema = generateNodeSchema({ kind: "InfraDevice" });
+    mockObjectResponse({
+      kind: "InfraDevice",
+      nodeMetadata: { ...NODE_METADATA, permissions: null },
+    });
+    expect((await getObject(schema)).metadataPermissions).toBeUndefined();
   });
 
   it("allows owner changes with a hand-over grant", async () => {

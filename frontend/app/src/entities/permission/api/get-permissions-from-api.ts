@@ -3,6 +3,7 @@ import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 import { graphql, graphqlClient } from "@/shared/api/graphql/client";
 import type { ContextParams } from "@/shared/api/types";
 
+import { nodePermissionsFragment } from "@/entities/permission/api/node-permissions-fragment";
 import type {
   NodePermissionData,
   PermissionData,
@@ -33,14 +34,10 @@ const kindPermissionsFragment = {
   },
 };
 
-const nodePermissionsFragment = {
+const nodePermissionsSelection = {
   edges: {
     node_metadata: {
-      permissions: {
-        update: true,
-        delete: true,
-        fields: { field: true, update: true },
-      },
+      permissions: nodePermissionsFragment,
     },
   },
 };
@@ -61,7 +58,7 @@ const getNodePermissionsQuery = (kind: string) =>
       [kind]: {
         __args: { ids: new VariableType("ids") },
         ...kindPermissionsFragment,
-        ...nodePermissionsFragment,
+        ...nodePermissionsSelection,
       },
     },
   });

@@ -10,6 +10,7 @@ describe("getNodeDecision", () => {
       node: {
         update: { isAllowed: false, message: "Not your node" },
         delete: { isAllowed: true },
+        handOver: { isAllowed: true },
         fields: {},
       },
     } as const;

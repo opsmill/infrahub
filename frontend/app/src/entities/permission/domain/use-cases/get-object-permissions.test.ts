@@ -27,7 +27,11 @@ describe("getObjectPermissions", () => {
   it("adds the decisions Infrahub returns for the node", async () => {
     // GIVEN
     mockResponse([
-      { node_metadata: { permissions: { update: "DENY", delete: "ALLOW", fields: [] } } },
+      {
+        node_metadata: {
+          permissions: { update: "DENY", delete: "ALLOW", hand_over: "ALLOW", fields: [] },
+        },
+      },
     ]);
 
     // WHEN
@@ -43,6 +47,7 @@ describe("getObjectPermissions", () => {
       expect.objectContaining({ kind: "InfraDevice", objectId: "device-1" })
     );
     expect(permission.update).toEqual({ isAllowed: true });
+    expect(permission.node?.handOver).toEqual({ isAllowed: true });
     expect(permission.node?.update).toEqual({
       isAllowed: false,
       message: "You don't have permission to update this object.",

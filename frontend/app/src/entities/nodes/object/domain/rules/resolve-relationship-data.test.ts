@@ -18,8 +18,11 @@ const metadata = {
 };
 
 const nonTemplateSchema = { namespace: "Infra" } as ModelSchema;
-const relationshipSchema = generateRelationshipSchema({ name: "role" });
-const poolSchema = generateRelationshipSchema({ name: "role_from_resource_pool" });
+const relationshipSchema = generateRelationshipSchema({ name: "role", label: "Role" });
+const poolSchema = generateRelationshipSchema({
+  name: "role_from_resource_pool",
+  label: "Role pool",
+});
 const templateSchema = { namespace: "Template", relationships: [poolSchema] } as ModelSchema;
 
 describe("resolveRelationshipData", () => {
@@ -102,6 +105,10 @@ describe("resolveRelationshipData", () => {
 
     // THEN
     expect(result.relationshipData).toBe(poolData);
+    expect(result.relationshipSchema).toMatchObject({
+      name: poolSchema.name,
+      label: relationshipSchema.label,
+    });
   });
 
   it.each([undefined, { node: null }])(

@@ -8,7 +8,7 @@ import type { LineageMetadataResponse } from "@/entities/nodes/object/api/get-no
 
 type GetRelationshipLineageMetadataResponse = Record<
   string,
-  { edges: Array<{ node: Record<string, LineageMetadataResponse> }> } | undefined
+  { edges: Array<{ node: Record<string, LineageMetadataResponse> | null }> } | undefined
 >;
 
 interface GetRelationshipLineageMetadataQueryParams {

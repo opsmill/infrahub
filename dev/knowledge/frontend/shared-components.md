@@ -124,20 +124,16 @@ its discussions.
 
 ### Object field metadata
 
-`FieldMetadata` in `entities/nodes/object/ui/metadata/` is the whole metadata control of one attribute
-or cardinality-one relationship of a node: the lock icon of a protected field, the info button with
-its popover, and the edit button with the side panel it opens. It keeps the open state of the panel,
-so a row only renders it next to the value. Its popover always shows the label of the field, and only a
-field that is not read-only gets the edit button and the panel. The button is disabled when the user cannot
-update the object. The row passes the content of the popover as `children`.
+Render `FieldEditLock` and `FieldMetadata` from `entities/nodes/object/ui/metadata/` beside the value
+of an attribute or a relationship of either cardinality. `FieldEditLock` shows the lock and explains
+the restriction. `FieldMetadata` renders the info button and the metadata popover. For fields that
+are not read-only, the popover includes an edit button that opens the form in place. The button
+is disabled when the user cannot edit the field's metadata.
 
-`FieldMetadataPopover`, in the same folder, is the info button and its popover alone, for metadata that
-users cannot edit where it shows: a cardinality-many relationship row, and each profile or group in the
-Profiles and Groups card. It renders an optional `title` and `action` in its header, and its `children`
-under them. With `revealOnHover`, the button is inside a `HoverReveal`, so it appears while the pointer is
-over an enclosing element with the `HOVER_REVEAL_AREA` class, or while the keyboard focus is inside that
-element: field rows set the class on the row. An open popover also reveals the button. On devices without
-hover, the button stays visible.
+Use `FieldMetadataPopover` directly for a relationship tab or a profile or group in the Profiles
+and Groups card. It renders its `children` below a header with an optional field label and action.
+With `revealOnHover`, mark the enclosing row with `HOVER_REVEAL_AREA` to reveal the button on hover
+or keyboard focus. The button stays visible while the popover is open and on devices without hover.
 
 The content of these popovers, in the same folder:
 
@@ -145,7 +141,7 @@ The content of these popovers, in the same folder:
 | --- | --- | --- |
 | `AttributeMetadataList` | Updated, then the owners and the sources of an attribute | Attribute rows |
 | `RelationshipMetadataList` | The owners and the sources of a relationship | Relationship rows, both cardinalities |
-| `RelationshipPropertiesList` | The `properties` of one link to a peer: source, update time, owner, protected status | Profiles and Groups card |
+| `RelationshipPropertiesList` | The `properties` of one link to a peer: source, update time, owner | Profiles and Groups card |
 
 ### Owners and sources that a profile or an object template gives
 
@@ -254,6 +250,6 @@ Before adding a component or changing repeated UI behavior:
 | `<div className="flex items-center gap-2">` | `<Row>` from `shared/components/container` |
 | Hardcoding system namespace lists on the client | Backend is authoritative; surface via schema if needed |
 | Duplicating `useState` between page and selector | Single source of truth — see `dev/guidelines/frontend/page-architecture.md` |
-| Repeating the lock icon, the metadata popover, and its edit button in each attribute row or cardinality-one relationship row | `FieldMetadata` inside a `HOVER_REVEAL_AREA` element |
+| Repeating the lock and metadata controls in attribute or relationship rows | `FieldEditLock` and `FieldMetadata` inside a `HOVER_REVEAL_AREA` element |
 | Hand-rolled tab bar with manual active-state CSS | `LinkTab` + `<nav aria-label="Tabs">` — see `dev/guidelines/frontend/route-architecture.md` |
 | `useParams() as { foo: string }` for guaranteed params | `useRequiredParams("foo")` — runtime-checked, no type lie |

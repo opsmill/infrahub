@@ -10,6 +10,7 @@ import type {
   PermissionDecisionData,
 } from "@/entities/permission/domain/model/permission";
 import { PERMISSION_ALLOW_ALL } from "@/entities/permission/domain/model/permission";
+import { getMergeRestriction } from "@/entities/permission/domain/rules/get-merge-restriction";
 
 export interface GetPermissionOptions {
   branch?: { status: BranchStatus };
@@ -34,7 +35,7 @@ interface GetDecisionParams {
   decision?: PermissionDecisionData;
 }
 
-export function getDecision({ action, decision }: GetDecisionParams): PermissionDecision {
+function getDecision({ action, decision }: GetDecisionParams): PermissionDecision {
   if (decision === "ALLOW") return { isAllowed: true };
 
   return { isAllowed: false, message: getMessage(action, decision) };
@@ -42,6 +43,7 @@ export function getDecision({ action, decision }: GetDecisionParams): Permission
 
 function getNodePermission(node: NodePermissionData): NodePermission {
   return {
+    handOver: getDecision({ action: "change ownership of", decision: node.hand_over }),
     update: getDecision({ action: "update", decision: node.update }),
     delete: getDecision({ action: "delete", decision: node.delete }),
     fields: Object.fromEntries(
@@ -74,10 +76,11 @@ function getPermissionWithBranchStatus(
   permission: Permission,
   options?: GetPermissionOptions
 ): Permission {
-  if (options?.branch?.status === BranchStatus.MERGED) {
+  const restriction = getMergeRestriction(options?.branch?.status);
+  if (restriction || options?.branch?.status === BranchStatus.MERGED) {
     const mergedDenial: PermissionDecision = {
       isAllowed: false,
-      message: "Cannot edit objects on a merged branch",
+      message: restriction ?? "Cannot edit objects on a merged branch",
     };
     return {
       view: permission.view,

@@ -66,6 +66,7 @@ describe("LineageMetadataFilterForm", () => {
   it("lists the owners to pick from, after the label and the one condition 'is'", async () => {
     // GIVEN
     const definition = METADATA_OWNERS;
+    vi.mocked(getRelationships).mockResolvedValue([NETOPS, SECURITY, NETBOX]);
 
     // WHEN
     const component = await render(<LineageMetadataFilterForm definition={definition} />);
@@ -75,6 +76,9 @@ describe("LineageMetadataFilterForm", () => {
     await expect.element(component.getByText("is", { exact: true })).toBeVisible();
     await expect.element(component.getByRole("option", { name: "NetOps" })).toBeVisible();
     await expect.element(component.getByRole("option", { name: "Security" })).toBeVisible();
+    await expect
+      .element(component.getByRole("option", { name: "netbox-sync" }))
+      .not.toBeInTheDocument();
     await expect
       .element(component.getByRole("button", { name: "select a condition" }))
       .not.toBeInTheDocument();
@@ -180,6 +184,21 @@ describe("LineageMetadataFilterForm", () => {
     await expect
       .element(component.getByRole("option", { name: "NetOps" }))
       .toHaveAttribute("aria-selected", "false");
+  });
+
+  it("shows and clears the current owner even when it is outside the loaded options", async () => {
+    const ownerFilter = { name: "node_metadata__owners__ids", value: [SECURITY_VALUE] };
+    seedFilters([ownerFilter, NAME_FILTER]);
+    vi.mocked(getRelationships).mockResolvedValue([NETOPS]);
+    const component = await render(<LineageMetadataFilterForm definition={METADATA_OWNERS} />);
+
+    await expect.element(component.getByRole("option", { name: "NetOps" })).toBeVisible();
+    await expect.element(component.getByText("Security", { exact: true })).toBeVisible();
+    await component.getByRole("button", { name: "Clear owner" }).click();
+    await expect.element(component.getByText("Security", { exact: true })).not.toBeInTheDocument();
+    expect(getAppliedFilters()).toEqual([ownerFilter, NAME_FILTER]);
+    await component.getByRole("button", { name: "Apply" }).click();
+    await expect.poll(() => getAppliedFilters()).toEqual([NAME_FILTER]);
   });
 
   it("keeps the selected owner when it is clicked again", async () => {

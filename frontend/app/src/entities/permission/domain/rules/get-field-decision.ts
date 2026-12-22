@@ -10,5 +10,7 @@ export function getFieldDecision({
   permission,
   fieldName,
 }: GetFieldDecisionParams): PermissionDecision {
-  return permission.node?.fields[fieldName] ?? getNodeDecision({ permission, action: "update" });
+  const fields = permission.node?.fields;
+  if (fields && Object.hasOwn(fields, fieldName)) return fields[fieldName]!;
+  return getNodeDecision({ permission, action: "update" });
 }

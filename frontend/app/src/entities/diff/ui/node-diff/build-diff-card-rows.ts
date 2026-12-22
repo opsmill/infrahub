@@ -83,6 +83,7 @@ export function buildDiffCardRows({
     fields.delete(name);
     const element = relationship.elements[0];
     if (relationship.cardinality === "ONE" && element) {
+      const removed = element.status === "REMOVED";
       relationships.push({
         kind: "field",
         name,
@@ -92,8 +93,10 @@ export function buildDiffCardRows({
         conflict: element.conflict,
         containsConflict: relationship.contains_conflict,
         value: {
-          previous_value: element.conflict?.base_branch_label ?? null,
-          new_value: element.peer_label,
+          previous_value: removed
+            ? element.peer_label
+            : (element.conflict?.base_branch_label ?? null),
+          new_value: removed ? null : element.peer_label,
           conflict: element.conflict,
         },
         metadata: ordered([...element.metadata, ...metadata]),

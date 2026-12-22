@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { Row } from "@/shared/components/container";
 import { store } from "@/shared/stores";
 
 import type { NodeRelationshipMetadata } from "@/entities/nodes/object/domain/model/node";
@@ -72,7 +73,12 @@ describe("RelationshipPropertiesList", () => {
     };
 
     // WHEN
-    const component = await renderList(metadata);
+    const onEdit = vi.fn();
+    const component = await render(
+      <Row onClick={onEdit}>
+        <RelationshipPropertiesList properties={metadata} />
+      </Row>
+    );
 
     // THEN
     await expect
@@ -81,6 +87,9 @@ describe("RelationshipPropertiesList", () => {
     await expect
       .element(component.getByRole("link", { name: "Ops Team" }))
       .toHaveAttribute("href", "/objects/CoreAccount/account-1");
+    await component.getByRole("link", { name: "Peer One" }).click();
+    await component.getByRole("link", { name: "Ops Team" }).click();
+    expect(onEdit).not.toHaveBeenCalled();
   });
 
   it("marks a source that is a Profile with the Profile icon", async () => {

@@ -19,7 +19,7 @@ export const getRelationshipLineageMetadata: GetRelationshipLineageMetadata = as
   }
 
   const { objectKind, objectId, relationshipName } = params;
-  const lineage = data[objectKind]?.edges?.[0]?.node[relationshipName];
+  const lineage = data[objectKind]?.edges?.[0]?.node?.[relationshipName];
 
   if (!lineage) {
     throw new Error(`Cannot find ${objectKind} with id ${objectId}`);

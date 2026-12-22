@@ -9,6 +9,19 @@ describe("canEditField", () => {
   const editableField = generateAttributeSchema({ read_only: false });
   const readOnlyField = generateAttributeSchema({ read_only: true });
 
+  test.each(["MERGING", "MERGE_FAILED"] as const)(
+    "blocks field writes while the branch is %s",
+    (branchStatus) => {
+      expect(
+        canEditField({
+          fieldSchema: editableField,
+          fieldData: generateNodeAttributeWithMetadata({ permissions: { edit: "ALLOW" } }),
+          isDefaultBranch: false,
+          branchStatus,
+        })
+      ).toBe(false);
+    }
+  );
   test("never lets the user edit a field that is read only in the schema", () => {
     const fieldData = generateNodeAttributeWithMetadata({ permissions: { edit: "ALLOW" } });
 

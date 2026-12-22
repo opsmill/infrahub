@@ -42,7 +42,14 @@ export function RelationshipPropertiesList({
     },
   ];
 
-  return <PropertyList properties={items} className="w-full" valueClassName="text-right" />;
+  return (
+    <PropertyList
+      onClick={(event) => event.stopPropagation()}
+      properties={items}
+      className="w-full"
+      valueClassName="text-right"
+    />
+  );
 }
 
 function SourceValue({ source }: { source: NodeCore | null }) {

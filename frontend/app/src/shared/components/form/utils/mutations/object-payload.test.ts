@@ -2909,6 +2909,23 @@ describe("profile and template metadata", () => {
     });
   });
 
+  it.each([PROFILE_SCHEMA, TEMPLATE_SCHEMA])(
+    "applies independent owner and source decisions to $kind target metadata",
+    (objectSchema) => {
+      const data = getUpdateObjectPayload({
+        objectSchema,
+        initialValues: {},
+        submittedValues: {},
+        metadataPermissions: {
+          owners: { isAllowed: true },
+          sources: { isAllowed: false, message: "Denied" },
+        },
+        targetLineageMetadata: { initial: NOT_SET, submitted: OWNED },
+      });
+      expect(data).toStrictEqual({ node_metadata: { target_owners: [{ id: "group-netops" }] } });
+    }
+  );
+
   it("updates nothing when no metadata of a template changed", () => {
     // WHEN
     const mutationData = getUpdateObjectPayload({

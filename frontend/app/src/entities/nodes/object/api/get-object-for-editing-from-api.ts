@@ -9,6 +9,7 @@ import {
 import { addAttributesToRequest, addRelationshipsToRequest } from "@/shared/api/graphql/utils";
 import type { ContextParams } from "@/shared/api/types";
 
+import { nodePermissionsFragment } from "@/entities/permission/api/node-permissions-fragment";
 import type {
   NodeSchema,
   ProfileSchema,
@@ -66,12 +67,7 @@ export async function getObjectForEditingFromApi({
               : undefined),
           },
           node_metadata: {
-            permissions: {
-              hand_over: true,
-              fields: { field: true, update: true },
-              update: true,
-              delete: true,
-            },
+            permissions: nodePermissionsFragment,
             ...lineageMetadataFragment,
             ...(includeTargetMetadata && targetLineageMetadataFragment),
           },

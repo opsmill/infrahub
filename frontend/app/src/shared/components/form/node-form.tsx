@@ -140,7 +140,7 @@ export const NodeForm = ({
     : undefined;
   const targetLineageMetadataSettings: FormLineageMetadataSettings | undefined =
     hasTargetLineageMetadata
-      ? getTargetLineageMetadataSettings({ schema, objectSchema })
+      ? { ...getTargetLineageMetadataSettings({ schema, objectSchema }), metadataPermissions }
       : undefined;
   const [ownFields, targetFields] = R.partition(fields, (field) =>
     isProfileOrTemplateOwnAttribute({ schema, fieldName: field.name })

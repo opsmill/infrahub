@@ -167,9 +167,28 @@ describe("buildDiffCardRows", () => {
       {
         kind: "field",
         title: "Interfaces",
+        value: { previous_value: null, new_value: peer.peer_label },
         properties: [],
         metadata: [change("owners"), change("target_sources")],
       },
+    ]);
+  });
+
+  test("shows a removed single peer only in the previous column", () => {
+    // GIVEN
+    const relationship: DiffTreeRelationship = {
+      ...interfaces,
+      cardinality: "ONE",
+      elements: [{ ...peer, status: "REMOVED" }],
+    };
+    const node = { ...empty, relationships: [relationship] };
+
+    // WHEN
+    const rows = buildDiffCardRows({ node, relationshipSchemas: [] });
+
+    // THEN
+    expect(rows).toMatchObject([
+      { kind: "field", value: { previous_value: peer.peer_label, new_value: null } },
     ]);
   });
 

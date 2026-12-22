@@ -423,14 +423,15 @@ describe("NodeMetadataPopover", () => {
       expect(rowValue(component, "Source")?.textContent).toBe("-");
     });
 
-    it("links a single source without a card", async () => {
+    it("links a single source even when ownership is unavailable", async () => {
       // GIVEN
-      respondWith(nodeMetadata({ sources: [REPOSITORY] }));
+      respondWith(nodeMetadata({ ownership: null, sources: [REPOSITORY] }));
 
       // WHEN
       const component = await openPopover();
 
       // THEN
+      await expect.element(component.getByText("Owner", { exact: true })).not.toBeInTheDocument();
       await expect
         .element(component.getByRole("link", { name: "infrahub-demo" }))
         .toHaveAttribute("href", "/objects/CoreRepository/repo-1");

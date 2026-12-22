@@ -22,10 +22,9 @@ import type {
   NodePermissionData,
   ObjectMetadataPermissions,
   PermissionDecision,
-  PermissionDecisionData,
 } from "@/entities/permission/domain/model/permission";
 import { getFieldDecision } from "@/entities/permission/domain/rules/get-field-decision";
-import { getDecision, getPermission } from "@/entities/permission/domain/rules/get-permission";
+import { getPermission } from "@/entities/permission/domain/rules/get-permission";
 import type { ModelSchema, NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
 
 export interface GetObjectForEditingParams extends ContextParams {
@@ -46,7 +45,7 @@ interface ObjectForEditingResponse {
       node: ObjectForEditingNodeResponse;
       node_metadata:
         | ({
-            permissions: (NodePermissionData & { hand_over: PermissionDecisionData }) | null;
+            permissions: NodePermissionData | null;
           } & LineageMetadataResponse &
             TargetLineageMetadataResponse)
         | null;
@@ -93,25 +92,18 @@ export async function getObjectForEditing(
   const targetLineageMetadata =
     nodeMetadata && selection.includeTargetMetadata ? toTargetLineageMetadata(nodeMetadata) : null;
 
-  const profilesDecision =
-    selection.includeProfiles && nodeMetadata?.permissions
-      ? getFieldDecision({
-          permission: getPermission(undefined, { node: nodeMetadata.permissions }),
-          fieldName: "profiles",
-        })
-      : undefined;
+  const permission = getPermission(undefined, { node: nodeMetadata?.permissions });
   return {
     objectDetails,
     objectLineageMetadata,
     targetLineageMetadata,
     profiles,
-    metadataPermissions: {
-      sources: getDecision({ action: "update", decision: nodeMetadata?.permissions?.update }),
-      owners: getDecision({
-        action: "change ownership of",
-        decision: nodeMetadata?.permissions?.hand_over,
-      }),
-    },
-    profilesDecision,
+    metadataPermissions: permission.node
+      ? { sources: permission.node.update, owners: permission.node.handOver }
+      : undefined,
+    profilesDecision:
+      selection.includeProfiles && permission.node
+        ? getFieldDecision({ permission, fieldName: "profiles" })
+        : undefined,
   };
 }

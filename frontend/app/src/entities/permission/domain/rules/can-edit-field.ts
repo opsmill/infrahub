@@ -7,6 +7,7 @@ import type {
 import type { PermissionDecision } from "@/entities/permission/domain/model/permission";
 import { allowsEditInDefaultBranch } from "@/entities/permission/domain/rules/allows-edit-in-default-branch";
 import { allowsEditInOtherBranches } from "@/entities/permission/domain/rules/allows-edit-in-other-branches";
+import { getMergeRestriction } from "@/entities/permission/domain/rules/get-merge-restriction";
 import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
 
 interface CanEditFieldParams {
@@ -25,6 +26,8 @@ export function getFieldEditDecision({
   operation = "value",
 }: CanEditFieldParams): PermissionDecision {
   if (fieldSchema.read_only) return { isAllowed: false, message: "This field is read-only." };
+  const restriction = getMergeRestriction(branchStatus);
+  if (restriction) return { isAllowed: false, message: restriction };
   if (branchStatus === BranchStatus.MERGED)
     return { isAllowed: false, message: "Cannot edit objects on a merged branch" };
   if (branchStatus === BranchStatus.NEED_REBASE)

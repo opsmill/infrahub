@@ -10,6 +10,7 @@ import {
   LINEAGE_METADATA_FILTER_PEERS,
   type LineageMetadataFilterKey,
 } from "@/entities/nodes/filters/domain/model/lineage-metadata-filter";
+import { KINDS_REFUSED_AS_OWNERS } from "@/entities/nodes/object/domain/model/lineage-metadata";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { MetadataNodeName } from "@/entities/nodes/object/ui/metadata/metadata-node-link";
 import { useRelationships } from "@/entities/nodes/relationships/ui/queries/get-relationships.query";
@@ -40,7 +41,9 @@ export function LineageMetadataFilterList({
 
   if (error && !data) return <ErrorScreen message={error.message} />;
 
-  const nodes = data?.pages.flat() ?? [];
+  const nodes = (data?.pages.flat() ?? []).filter(
+    (node) => lineageMetadataKey !== "owner" || !KINDS_REFUSED_AS_OWNERS.includes(node.__typename)
+  );
 
   return (
     <div className="min-h-0 w-80 overflow-hidden rounded-md border border-border-strong bg-input">
