@@ -91,6 +91,7 @@ from tests.helpers.dependency_override import override_dependency
 from tests.helpers.file_repo import FileRepo
 from tests.helpers.git import clone_repository
 from tests.helpers.paused_branch_list import PausedBranchList
+from tests.helpers.planner_statistics import refresh_planner_statistics
 from tests.helpers.prefect_diagnostics import register_prefect_test_server, timeout_diagnostics_section
 from tests.helpers.schema import SHARED_NUMBER_TICKET, TICKET, load_schema
 from tests.helpers.schema_cache import install_processed_core_schema_branch, install_processed_internal_schema_branch
@@ -2615,6 +2616,7 @@ async def register_core_schema_db(
     await registry.schema.load_schema_to_db(
         schema=register_core_models_schema, branch=default_branch, db=db, at=Timestamp()
     )
+    await refresh_planner_statistics(db=db)
     updated_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
     registry.schema.set_schema_branch(name=default_branch.name, schema=updated_schema)
 
