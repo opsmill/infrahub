@@ -40,6 +40,12 @@ Every CA setting accepts either the path of a PEM file or the PEM text itself. I
 
 Git and Redis trust the bundle in addition to the system trust store of the container. Every other component trusts only the bundle: if one of them must reach a service with a publicly issued certificate, such as a public SSO provider or webhook endpoint, append the public root certificates to the bundle as shown in the first step.
 
+:::warning Hardened image of Infrahub Enterprise 1.12.7
+
+On the [hardened image](./container-image-variants.mdx) of Infrahub Enterprise 1.12.7, Git trusts only the bundle. If the bundle contains only your private CA, repositories on GitHub, GitLab or another Git server with a publicly issued certificate fail with `SSL verification failed`. See [Use public Git servers with the hardened image](#use-public-git-servers-with-the-hardened-image).
+
+:::
+
 | Component | Connections | Component setting |
 |-----------|-------------|-------------------|
 | Git | Clone, fetch and push over HTTPS | `INFRAHUB_GIT_TLS_CA_FILE` |
@@ -74,7 +80,9 @@ openssl crl2pkcs7 -nocrl -certfile ca-bundle.pem | openssl pkcs7 -print_certs -n
 
 ## Step 2: Mount the bundle into the containers
 
-Skip this step if you pass the PEM text through the setting itself, as shown in the next step. Otherwise mount the bundle read-only into both the `infrahub-server` and `task-worker` containers. Every Infrahub process validates the configured path at startup, so a container that reads the setting without the file mounted refuses to start.
+Skip this step if you pass the PEM text through the setting itself, as shown in the next step. If the bundle contains the public root certificates, mount the file: the bundle is too large for an environment variable, and the containers do not start.
+
+Mount the bundle read-only into both the `infrahub-server` and `task-worker` containers. Every Infrahub process validates the configured path at startup, so a container that reads the setting without the file mounted refuses to start.
 
 <Tabs groupId="installation-method" queryString>
 <TabItem value="docker-compose" label="Docker Compose" default>
@@ -88,6 +96,17 @@ services:
     volumes:
       - ./ca-bundle.pem:/opt/infrahub/tls/ca-bundle.pem:ro
   task-worker:
+    volumes:
+      - ./ca-bundle.pem:/opt/infrahub/tls/ca-bundle.pem:ro
+```
+
+The Infrahub Enterprise compose file passes the same setting to the two task manager containers. Without the mount, `task-manager` restarts in a loop. Add these lines under `services:` in the same file:
+
+```yaml title="docker-compose.override.yml"
+  task-manager:
+    volumes:
+      - ./ca-bundle.pem:/opt/infrahub/tls/ca-bundle.pem:ro
+  task-manager-background-svc:
     volumes:
       - ./ca-bundle.pem:/opt/infrahub/tls/ca-bundle.pem:ro
 ```
@@ -176,7 +195,7 @@ infrahubTaskWorker:
 </TabItem>
 </Tabs>
 
-To avoid the mount, set the variable to the PEM text instead of a path, for example from a Kubernetes Secret exposed as an environment variable:
+To avoid the mount when the bundle contains only your private CA, set the variable to the PEM text instead of a path, for example from a Kubernetes Secret exposed as an environment variable:
 
 ```shell title=".env"
 INFRAHUB_TLS_CA_BUNDLE="-----BEGIN CERTIFICATE-----
@@ -192,6 +211,25 @@ INFRAHUB_DB_TLS_CA_FILE=/opt/infrahub/tls/neo4j-ca.pem
 ```
 
 To scope the bundle to git only, leave `INFRAHUB_TLS_CA_BUNDLE` unset and set `INFRAHUB_GIT_TLS_CA_FILE` instead.
+
+### Use public Git servers with the hardened image
+
+This section applies only to the [hardened image](./container-image-variants.mdx) of Infrahub Enterprise 1.12.7, when you use a private CA and also repositories on GitHub, GitLab or another public Git server. Give Git its own bundle, which contains your private CA and the public root certificates of the image. The other components keep trusting only your private CA.
+
+Create the bundle next to `ca-bundle.pem`:
+
+```shell
+cp ca-bundle.pem git-ca-bundle.pem
+docker run --rm --entrypoint cat registry.opsmill.io/opsmill/infrahub-enterprise:1.12.7-hardened \
+  /etc/ssl/certs/ca-certificates.crt >> git-ca-bundle.pem
+```
+
+Mount `git-ca-bundle.pem` into the same containers as `ca-bundle.pem`, then set the path for Git:
+
+```shell title=".env"
+INFRAHUB_TLS_CA_BUNDLE=/opt/infrahub/tls/ca-bundle.pem
+INFRAHUB_GIT_TLS_CA_FILE=/opt/infrahub/tls/git-ca-bundle.pem
+```
 
 :::warning
 
@@ -218,7 +256,7 @@ Confirm that the containers started and search their logs:
 
 ```shell
 docker compose ps
-docker compose logs infrahub-server task-worker | grep -iE "ca_bundle|could not lock config file"
+docker compose logs infrahub-server task-worker task-manager | grep -iE "ca_bundle|could not lock config file"
 ```
 
 Read the CA setting from the task worker's git configuration file:
