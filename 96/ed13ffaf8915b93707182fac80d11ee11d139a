@@ -1,0 +1,24 @@
+backend/tests/component/display_labels/test_setup.py
+  s_ae03038a2f95ca::t_46cb44c98d72cd 41-42
+backend/tests/helpers/template_fingerprint.py
+  s_ae03038a2f95ca::t_46cb44c98d72cd 22,248,288-303
+  s_ae03038a2f95ca::t_cb8a2c00f25eae 304
+backend/tests/component/hfid/test_setup.py
+  s_ae03038a2f95ca::t_46cb44c98d72cd 35-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "96ed13ffaf8915b93707182fac80d11ee11d139a",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
