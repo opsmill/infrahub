@@ -66,9 +66,9 @@ version to the SDK before the backend, and drop one from the backend before the 
 - When a version is dropped, the code that only that version needed: dependency markers such as
   `python_version<='3.<minor>'`, and local copies of standard library functions.
 - A changelog fragment: `removed` when a version is dropped, `added` when one is added.
-- Infrahub Enterprise installs the backend in its own workspace and keeps its own range and unit
-  test matrix inside the backend's range. When you change the backend's range, announce the change to
-  the Infrahub Enterprise maintainers so they make the same change.
+
+When you change the backend's range, announce the change to the Infrahub Enterprise maintainers so they
+make the same change.
 
 To change the version that the image runs, first add it to the backend's range. Then change:
 
@@ -79,6 +79,7 @@ To change the version that the image runs, first add it to the backend's range. 
   `.github/workflows/update-sdk-compatibility-docs.yml`.
 - The base image and the `python-3.<minor>` package names in
   `docs/docs/deploy-manage/install-configure/production-deployment/container-image-variants.mdx`.
+- Announce the change to the Infrahub Enterprise maintainers so they make the same change.
 
 Then search for a copy that these lists miss:
 
