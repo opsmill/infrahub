@@ -436,6 +436,7 @@ class TestGetMissingFile(TestInfrahubApp):
         client: InfrahubClient,
         git_repo_car_dealership: FileRepo,
         test_client: InfrahubTestClient,
+        api_admin_token: str,
     ) -> None:
         # Ideally above tests would rely on `TestInfrahubApp.repo` instead of TestInfrahubClient
         # and we would reuse `TestInfrahubClient.repo` fixture here.
@@ -462,7 +463,7 @@ class TestGetMissingFile(TestInfrahubApp):
         missing_file_name = "i_do_not_exist.txt"
         response = await test_client.get(
             url=f"/api/file/{repo.id}/{missing_file_name}?commit={commit}",
-            headers={"Authorization": "Token XXXX"},
+            headers={"X-INFRAHUB-KEY": api_admin_token},
         )
         errors = response.json()["errors"]
         assert len(errors) == 1
