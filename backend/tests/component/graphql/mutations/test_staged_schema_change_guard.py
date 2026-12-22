@@ -26,13 +26,11 @@ from tests.adapters.message_bus import BusRecorder
 from tests.adapters.workflow import WorkflowRecorder
 from tests.helpers.graphql import graphql
 from tests.helpers.schema_change import read_staged_id, stage_seeded_change
-from tests.helpers.schema_load import store_default_branch_schema
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from infrahub.auth.session import AccountSession
-    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
 REFUSAL = (
@@ -48,6 +46,7 @@ PROPOSED_CHANGE_MERGE_REFUSAL = (
     "SchemaChangeStagedDiscard before you merge the proposed change."
 )
 KIND = "TestChoice"
+STORED_KINDS = ["BaseChoice", KIND]
 DROPDOWN_ATTRIBUTE = "temperature_scale"
 ENUM_ATTRIBUTE = "status"
 STAGED_BRANCH = "staged-choices"
@@ -199,18 +198,18 @@ class GuardEnvironment:
 
     async def read_lists(self, *, branch_name: str, attribute: str) -> tuple[list[str], list[str]]:
         """Return the list of the attribute in the schema registry and in the stored schema of the branch."""
-        stored_schema = await registry.schema.load_schema_from_db(db=self.db, branch=branch_name)
-        return (
-            _list_of(schema_branch=registry.schema.get_schema_branch(name=branch_name), attribute=attribute),
-            _list_of(schema_branch=stored_schema, attribute=attribute),
+        attribute_schema = registry.schema.get_schema_branch(name=branch_name).get(name=KIND).get_attribute(attribute)
+        stored_attribute = await registry.manager.get_one(
+            db=self.db, id=attribute_schema.get_id(), branch=branch_name, raise_on_error=True
         )
-
-
-def _list_of(*, schema_branch: SchemaBranch, attribute: str) -> list[str]:
-    attribute_schema = schema_branch.get(name=KIND).get_attribute(attribute)
-    if attribute == DROPDOWN_ATTRIBUTE:
-        return [choice.name for choice in attribute_schema.choices or []]
-    return list(attribute_schema.enum or [])
+        is_dropdown = attribute == DROPDOWN_ATTRIBUTE
+        stored_list = stored_attribute.get_attribute(name="choices" if is_dropdown else "enum").value
+        assert isinstance(stored_list, list)
+        if is_dropdown:
+            return [choice.name for choice in attribute_schema.choices or []], [
+                choice["name"] for choice in stored_list
+            ]
+        return list(attribute_schema.enum or []), stored_list
 
 
 @pytest.fixture(scope="class")
@@ -222,8 +221,15 @@ async def environment(
     choices_schema_scope_class: None,
     session_admin_scope_class: AccountSession,
 ) -> GuardEnvironment:
-    """Store the registered schemas, so that each test can check that a refused change is not stored."""
-    await store_default_branch_schema(db=db, default_branch=default_branch_scope_class)
+    """Store the kinds that the mutations change, so that each test can check that a refused change is not stored."""
+    await registry.schema.load_schema_to_db(
+        schema=registry.schema.get_schema_branch(name=default_branch_scope_class.name),
+        branch=default_branch_scope_class,
+        db=db,
+        limit=STORED_KINDS,
+    )
+    default_branch_scope_class.update_schema_hash()
+    await default_branch_scope_class.save(db=db)
     cache = MemoryCache()
     bus = BusRecorder()
     workflow = WorkflowRecorder()

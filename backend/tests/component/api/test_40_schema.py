@@ -360,10 +360,6 @@ async def test_schema_load_permission_failure(
     await token.new(db=db, token="unprivileged", account=first_account)
     await token.save(db=db)
 
-    # Load the schema in the database
-    schema = registry.schema.get_schema_branch(name=default_branch.name)
-    await registry.schema.load_schema_to_db(schema=schema, branch=default_branch, db=db)
-
     # Must execute in a with block to execute the startup/shutdown event
     with client:
         response = client.post(
@@ -541,10 +537,6 @@ async def test_schema_load_endpoint_constraints_not_valid(
     person_john_main: Node,
     helper: TestHelper,
 ) -> None:
-    # Load the schema in the database
-    schema = registry.schema.get_schema_branch(name=default_branch.name)
-    await registry.schema.load_schema_to_db(schema=schema, branch=default_branch, db=db)
-
     person_schema = {
         "name": "Person",
         "namespace": "Test",
@@ -592,8 +584,6 @@ async def test_schema_load_absent_choice_rejected_while_in_use(
     authentication_base: Node,
     criticality_schema: NodeSchema,
 ) -> None:
-    schema = registry.schema.get_schema_branch(name=default_branch.name)
-    await registry.schema.load_schema_to_db(schema=schema, branch=default_branch, db=db)
     criticality = await Node.init(db=db, schema=criticality_schema)
     await criticality.new(db=db, name="med", level=4, status="passive")
     await criticality.save(db=db)
@@ -652,7 +642,6 @@ async def test_schema_check_refusal_names_the_change_that_caused_each_failed_val
     person_jane_main: Node,
 ) -> None:
     schema = registry.schema.get_schema_branch(name=default_branch.name)
-    await registry.schema.load_schema_to_db(schema=schema, branch=default_branch, db=db)
     default_branch.update_schema_hash()
     await default_branch.save(db=db)
     stored_hash_before = (await Branch.get_by_name(db=db, name=default_branch.name)).active_schema_hash
