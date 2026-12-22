@@ -88,7 +88,7 @@ mutation($data: TestRouterUpdateInput!) {
 
 UPSERT_ROUTER_WITH_PROFILE = """
 mutation($name: String!, $profile: String!) {
-    TestRouterUpsert(data: {name: {value: $name}, profiles: [{hfid: [$profile]}]}) { ok }
+    TestRouterUpsert(data: {name: {value: $name}, profiles: {peers: [{hfid: [$profile]}]}}) { ok }
 }
 """
 
@@ -539,7 +539,7 @@ class TestProfileSources:
         assert (await read_router(db, branch, router_id))["sources"] == []
 
         if resend == "update":
-            await self.update_router(db, branch, session, router_id, profiles=[{"id": profile_id}])
+            await self.update_router(db, branch, session, router_id, profiles={"peers": [{"id": profile_id}]})
         elif resend == "upsert_by_hfid":
             await run(
                 db=db,
