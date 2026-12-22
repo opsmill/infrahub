@@ -24,6 +24,7 @@ async def test_session_that_is_not_authenticated_has_no_group_and_reads_nothing(
         resolver=PermissionResolver(
             permissions={"global_permissions": [], "object_permissions": []}, default_branch_name="main"
         ),
+        loaded_permissions={"global_permissions": [], "object_permissions": []},
     )
 
     assert await manager.get_group_ids(db=UnusableDatabase()) == frozenset()

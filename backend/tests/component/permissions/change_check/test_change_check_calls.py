@@ -9,9 +9,18 @@ from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.core.constants import InfrahubKind, PermissionAction, PermissionDecision
 from infrahub.core.manager import NodeManager
-from infrahub.core.ownership.models import NODE_TARGET_HOLDER, HolderKey, HolderVertex
+from infrahub.core.ownership.models import (
+    NODE_HOLDER,
+    NODE_TARGET_HOLDER,
+    HolderKey,
+    HolderVertex,
+    OwnerOrigin,
+    OwnerState,
+    ResolvedOwnership,
+)
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
+from infrahub.database import InfrahubDatabase
 from infrahub.graphql.error_formatter import format_graphql_errors
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.permissions.change_check.models import (
@@ -25,6 +34,7 @@ from infrahub.permissions.change_check.models import (
 from infrahub.pools.number_pool_repository import NumberPoolRepository
 from infrahub.services import InfrahubServices
 from tests.adapters.event import MemoryInfrahubEvent
+from tests.adapters.workflow import WorkflowRecorder
 from tests.component.graphql.resource_manager.number_pools.helpers import (
     CREATE_NUMBER_POOL,
     CREATE_NUMBER_POOL_WITH_BOUNDS,
@@ -44,7 +54,6 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.node import Node
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.database import InfrahubDatabase
 
     from .conftest import RecordingChangeCheck
 
@@ -84,6 +93,41 @@ mutation($id: String!, $group_id: String!, $group_name: String!) {
             id: $id
             name: {owner: $group_id}
             node_metadata: {owners: [{kind: "CoreAccountGroup", hfid: [$group_name]}]}
+        }
+    ) { ok }
+}
+"""
+
+REPLACE_OWNERS = """
+mutation($id: String!, $group_id: String!) {
+    TestingDeviceUpdate(
+        data: {
+            id: $id
+            manufacturer: {owners: [{id: $group_id}]}
+            node_metadata: {
+                owners: [{id: $group_id}]
+                field_owners: [{field: "interfaces", owners: [{id: $group_id}]}]
+            }
+        }
+    ) { ok }
+}
+"""
+
+SET_NODE_OWNERS = """
+mutation($id: String!, $group_id: String!) {
+    TestingDeviceUpdate(data: {id: $id, node_metadata: {owners: [{id: $group_id}]}}) { ok }
+}
+"""
+
+REPLACE_GIVEN_OWNERS = """
+mutation($id: String!, $group_id: String!) {
+    ProfileTestingDeviceUpdate(
+        data: {
+            id: $id
+            node_metadata: {
+                target_owners: [{id: $group_id}]
+                target_field_owners: [{field: "manufacturer", owners: [{id: $group_id}]}]
+            }
         }
     ) { ok }
 }
@@ -203,6 +247,35 @@ class ParentSideAddCase:
     """The error, with `{child_id}` for the ID of the child."""
 
     marks: tuple[pytest.MarkDecorator, ...] = ()
+
+
+@dataclass
+class PreviousOwnersReadCase:
+    name: str
+    change_check_fixture: str
+    nb_owner_reads: int
+    """The owner state reads of an update that sends the owners of the node."""
+
+
+PREVIOUS_OWNERS_READ_CASES = [
+    PreviousOwnersReadCase(
+        name="check_that_needs_them", change_check_fixture="recording_change_check", nb_owner_reads=3
+    ),
+    PreviousOwnersReadCase(name="community_check", change_check_fixture="community_change_check", nb_owner_reads=2),
+]
+
+
+@dataclass
+class TemplateCopyOwnerCase:
+    name: str
+    owner: str
+    """The account group that the user gives to a node whose object template copied `network-emea` to it."""
+
+
+TEMPLATE_COPY_OWNER_CASES = [
+    TemplateCopyOwnerCase(name="other_owners", owner="network-apac"),
+    TemplateCopyOwnerCase(name="same_owners", owner="network-emea"),
+]
 
 
 PARENT_SIDE_ADD_CASES = [
@@ -362,7 +435,10 @@ async def dataset(
     branch = default_branch_scope_class
     await load_schema(db=db, schema=DEVICE_SCHEMA, branch_name=branch.name)
     await load_schema(db=db, schema=CASCADE_SCHEMA, branch_name=branch.name)
-    groups = {"network-na": (await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="network-na")).id}
+    groups = {
+        name: (await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name=name)).id
+        for name in ("network-na", "network-apac")
+    }
     session = await _create_session(db=db, groups=groups)
     return ChangeCheckDataset(branch=branch, session=session, groups=groups)
 
@@ -712,20 +788,39 @@ class TestChangeCheckCalls:
         node = await add_node(db=db, kind=CASCADE_NODE, name="computed")
 
         renamed = await _run(db, dataset, RENAME_CASCADE_NODE, {"id": node.id, "name": "computed-renamed"})
-        # The update of a computed attribute sends its event itself.
-        service = await InfrahubServices.new(event=MemoryInfrahubEvent())
-        recomputed = await _run(
-            db, dataset, UPDATE_COMPUTED_ATTRIBUTE, {"id": node.id, "value": "recomputed"}, service=service
-        )
 
-        assert [renamed.errors, recomputed.errors] == [None, None]
-        stored = await NodeManager.get_one(db=db, branch=dataset.branch, id=node.id, raise_on_error=True)
-        assert stored.get_attribute("code").value == "recomputed"
+        assert renamed.errors is None
         assert recording_change_check.change_sets == [
             ChangeSet(
                 items=(ItemChange(node_id=node.id, kind=CASCADE_NODE, action=PermissionAction.UPDATE, field="name"),)
             )
         ]
+
+    async def test_update_of_a_computed_attribute_is_checked_as_an_update_of_the_attribute(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        node = await add_node(db=db, kind=CASCADE_NODE, name="computed-update")
+        # The update of a computed attribute sends its event itself.
+        service = await InfrahubServices.new(event=MemoryInfrahubEvent())
+
+        updated = await _run(
+            db, dataset, UPDATE_COMPUTED_ATTRIBUTE, {"id": node.id, "value": "updated"}, service=service
+        )
+        recording_change_check.refused_fields.add("code")
+        refused = await _run(
+            db, dataset, UPDATE_COMPUTED_ATTRIBUTE, {"id": node.id, "value": "refused"}, service=service
+        )
+
+        assert updated.errors is None
+        assert [error["message"] for error in _formatted_errors(refused)] == [
+            f"Only the owners can update the field code of {CASCADE_NODE}"
+        ]
+        stored = await NodeManager.get_one(db=db, branch=dataset.branch, id=node.id, raise_on_error=True)
+        assert stored.get_attribute("code").value == "updated"
+        code_update = ChangeSet(
+            items=(ItemChange(node_id=node.id, kind=CASCADE_NODE, action=PermissionAction.UPDATE, field="code"),)
+        )
+        assert recording_change_check.change_sets == [code_update, code_update]
 
     async def test_values_that_the_mutation_derives_from_the_input_are_not_checked(
         self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
@@ -776,10 +871,134 @@ class TestChangeCheckCalls:
         assert result.errors is None
         [change_set] = recording_change_check.change_sets
         assert (change_set.items, change_set.links, change_set.moves) == ((), (), ())
+        no_owner = ResolvedOwnership(state=OwnerState.INHERIT, owner_ids=(), origin=None, origin_node_id=None)
         assert set(change_set.owner_changes) == {
-            OwnerChange(node_id=device.id, kind=DEVICE),
-            OwnerChange(node_id=device.id, kind=DEVICE, field="name"),
+            OwnerChange(node_id=device.id, kind=DEVICE, previous_ownership=no_owner),
+            OwnerChange(node_id=device.id, kind=DEVICE, field="name", previous_ownership=no_owner),
         }
+
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in PREVIOUS_OWNERS_READ_CASES])
+    async def test_update_reads_the_previous_owners_only_for_a_check_that_needs_them(
+        self,
+        db: InfrahubDatabase,
+        dataset: ChangeCheckDataset,
+        request: pytest.FixtureRequest,
+        monkeypatch: pytest.MonkeyPatch,
+        case: PreviousOwnersReadCase,
+    ) -> None:
+        request.getfixturevalue(case.change_check_fixture)
+        device, _ = await _device(db=db, name=f"previous-read-{case.name}")
+        names: list[str] = []
+        original = InfrahubDatabase.execute_query_with_metadata
+
+        async def record(self: InfrahubDatabase, *args: Any, **kwargs: Any) -> Any:
+            names.append(kwargs.get("name") or (args[2] if len(args) > 2 else "undefined"))
+            return await original(self, *args, **kwargs)
+
+        monkeypatch.setattr(InfrahubDatabase, "execute_query_with_metadata", record)
+
+        result = await _run(db, dataset, SET_NODE_OWNERS, {"id": device.id, "group_id": dataset.groups["network-na"]})
+
+        assert result.errors is None
+        assert names.count("ownership_node_owner_state_read") == case.nb_owner_reads
+
+    async def test_owner_change_gives_the_owners_that_applied_before_the_write(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        """A device stores owners on the node, on an attribute and on a relationship, and a profile on what it gives."""
+        device, _ = await _device(db=db, name="previous-owners")
+        profile = await add_node(
+            db=db, kind=f"Profile{DEVICE}", profile_name="previous-owners-profile", profile_priority=10
+        )
+        previous = (dataset.groups["network-na"],)
+        for node, holder in (
+            (device, NODE_HOLDER),
+            (device, HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="manufacturer")),
+            (
+                device,
+                HolderKey(
+                    vertex=HolderVertex.FIELD_SET, identifier="interfaceholder__interfaces", direction="bidirectional"
+                ),
+            ),
+            (profile, NODE_TARGET_HOLDER),
+            (profile, HolderKey(vertex=HolderVertex.TARGET_SET, attribute="manufacturer")),
+        ):
+            await set_owners(db=db, branch=dataset.branch, node_id=node.id, owner_ids=previous, holder=holder)
+        group_id = dataset.groups["network-emea"]
+
+        results = [
+            await _run(db, dataset, REPLACE_OWNERS, {"id": device.id, "group_id": group_id}),
+            await _run(
+                db,
+                dataset,
+                REPLACE_GIVEN_OWNERS,
+                {"id": profile.id, "group_id": group_id},
+                service=await InfrahubServices.new(workflow=WorkflowRecorder()),
+            ),
+        ]
+
+        assert [result.errors for result in results] == [None, None]
+        own = ResolvedOwnership(
+            state=OwnerState.OWNERS, owner_ids=previous, origin=OwnerOrigin.SELF, origin_node_id=device.id
+        )
+        given = ResolvedOwnership(
+            state=OwnerState.OWNERS, owner_ids=previous, origin=OwnerOrigin.SELF, origin_node_id=profile.id
+        )
+        assert [set(change_set.owner_changes) for change_set in recording_change_check.change_sets] == [
+            {
+                OwnerChange(node_id=device.id, kind=DEVICE, previous_ownership=own),
+                OwnerChange(node_id=device.id, kind=DEVICE, field="manufacturer", previous_ownership=own),
+                OwnerChange(node_id=device.id, kind=DEVICE, field="interfaces", previous_ownership=own),
+            },
+            {
+                OwnerChange(
+                    node_id=profile.id,
+                    kind=f"Profile{DEVICE}",
+                    field="node_metadata__target_owners",
+                    previous_ownership=given,
+                ),
+                OwnerChange(
+                    node_id=profile.id,
+                    kind=f"Profile{DEVICE}",
+                    field="manufacturer__target_owners",
+                    previous_ownership=given,
+                ),
+            },
+        ]
+
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in TEMPLATE_COPY_OWNER_CASES])
+    async def test_owner_change_of_a_node_with_a_template_copy_gives_the_owners_of_its_profile(
+        self,
+        db: InfrahubDatabase,
+        dataset: ChangeCheckDataset,
+        recording_change_check: RecordingChangeCheck,
+        case: TemplateCopyOwnerCase,
+    ) -> None:
+        """The object template copies `network-emea` to the device, and its profile gives `network-na`, which applies."""
+        template, profile = await self._template_and_profile(db=db, dataset=dataset, name=f"copy-{case.name}")
+        created = await _run(
+            db,
+            dataset,
+            CREATE_DEVICE_FROM_TEMPLATE,
+            {"name": f"copy-{case.name}", "template": template.id, "profile": profile.id},
+        )
+        assert created.errors is None
+        assert created.data
+        device_id = created.data["TestingDeviceCreate"]["object"]["id"]
+        recording_change_check.calls.clear()
+
+        updated = await _run(db, dataset, SET_NODE_OWNERS, {"id": device_id, "group_id": dataset.groups[case.owner]})
+
+        assert updated.errors is None
+        from_profile = ResolvedOwnership(
+            state=OwnerState.INHERIT,
+            owner_ids=(dataset.groups["network-na"],),
+            origin=OwnerOrigin.PROFILE,
+            origin_node_id=profile.id,
+        )
+        assert recording_change_check.change_sets == [
+            ChangeSet(owner_changes=(OwnerChange(node_id=device_id, kind=DEVICE, previous_ownership=from_profile),))
+        ]
 
     async def test_null_in_the_owner_input_of_an_attribute_gives_no_owner_change(
         self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck

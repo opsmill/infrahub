@@ -27,6 +27,10 @@ OWNERSHIP_PERMISSIONS_FEATURE = "ownership_permissions"
 class ChangeCheckCommunity(ChangeCheck):
     """Allow every change that the permissions on the kind allow. Owners restrict nothing."""
 
+    @property
+    def needs_previous_ownership(self) -> bool:
+        return False
+
     async def check(
         self,
         db: InfrahubDatabase,  # noqa: ARG002

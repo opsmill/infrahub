@@ -18,6 +18,9 @@ from infrahub.core.ownership.models import (
     HolderKey,
     HolderList,
     HolderVertex,
+    OwnerOrigin,
+    OwnerState,
+    ResolvedOwnership,
 )
 from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -464,6 +467,36 @@ def test_owner_change_of_an_attribute_alone_is_no_update_of_the_attribute(collec
             OwnerChange(node_id="device-1", kind=DEVICE, field="name"),
             OwnerChange(node_id="device-1", kind=DEVICE, field="description"),
         )
+    )
+
+
+def test_owner_change_gives_the_owners_that_applied_before_the_write(collector: ChangeSetCollector) -> None:
+    """The node took its owners from a profile, and its tags took the owners of the node."""
+    tags_holder = HolderKey(vertex=HolderVertex.FIELD_SET, identifier="device__tags", direction="bidirectional")
+    from_profile = ResolvedOwnership(
+        state=OwnerState.INHERIT, owner_ids=("group-2",), origin=OwnerOrigin.PROFILE, origin_node_id="profile-1"
+    )
+    from_node = ResolvedOwnership(
+        state=OwnerState.INHERIT, owner_ids=("group-2",), origin=OwnerOrigin.OBJECT, origin_node_id="device-1"
+    )
+    changelog = _device_changelog(
+        attributes=[
+            AttributeChangelog(name="node_metadata__owners", kind="List", value='["group-1"]', value_previous=None),
+            AttributeChangelog(name="tags__owners", kind="List", value='["group-1"]', value_previous=None),
+        ]
+    )
+
+    change_set = collector.node_change(
+        changelog=changelog,
+        fields={"node_metadata"},
+        action=PermissionAction.UPDATE,
+        owner_holders=[NODE_HOLDER, tags_holder],
+        previous_ownership={NODE_HOLDER: from_profile, tags_holder: from_node},
+    )
+
+    assert change_set.owner_changes == (
+        OwnerChange(node_id="device-1", kind=DEVICE, previous_ownership=from_profile),
+        OwnerChange(node_id="device-1", kind=DEVICE, field="tags", previous_ownership=from_node),
     )
 
 

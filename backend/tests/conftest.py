@@ -64,9 +64,10 @@ from infrahub.menu.models import MenuItemDefinition, MenuSection
 from infrahub.message_bus import InfrahubMessage, InfrahubResponse
 from infrahub.message_bus.types import MessageTTL
 from infrahub.permissions import LocalPermissionBackend
+from infrahub.permissions.change_check.community import ChangeCheckCommunity
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.message_bus import InfrahubMessageBus
-from infrahub.workers.dependencies import build_database, get_database
+from infrahub.workers.dependencies import build_change_check, build_database, get_database
 from tests.adapters.lock import LockTimeline, RecordingLockRegistry, install_recording_lock_registry
 from tests.adapters.log import FakeLogger
 from tests.adapters.message_bus import BusRecorder, BusSimulator
@@ -153,6 +154,14 @@ def dependency_provider() -> Provider:
 @pytest.fixture(scope="class")
 def dependency_provider_scope_class() -> Provider:
     return provider
+
+
+@pytest.fixture
+def community_change_check(dependency_provider: Provider) -> Generator[ChangeCheckCommunity]:
+    """Use the Community change check in a test that asserts its rules, also in a process that replaces it."""
+    change_check = ChangeCheckCommunity()
+    with override_dependency(build_change_check, lambda: change_check, dependency_provider=dependency_provider):
+        yield change_check
 
 
 @pytest.fixture

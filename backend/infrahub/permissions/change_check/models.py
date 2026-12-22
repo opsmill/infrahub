@@ -7,6 +7,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from infrahub.core.constants import PermissionAction
+    from infrahub.core.ownership.models import ResolvedOwnership
     from infrahub.permissions.constants import BranchRelativePermissionDecision
 
 type LinkSide = Literal["source", "peer"]
@@ -44,7 +45,11 @@ class LinkChange:
 
 @dataclass(frozen=True)
 class OwnerChange:
-    """The user changes the owners of a node, or of the attribute or relationship that `field` names."""
+    """The user changes the owners of a node, or of the attribute or relationship that `field` names.
+
+    A change of the stored state alone counts, also when the owner IDs stay the same: for example, the user sets the
+    owners that a copy from an object template gave.
+    """
 
     node_id: str
     kind: str
@@ -52,6 +57,17 @@ class OwnerChange:
     """None for the node. On a profile or an object template, the owners that it gives to its nodes are under
     `node_metadata__target_owners`, and the owners that it gives to a field of its nodes under
     `<field>__target_owners`."""
+
+    previous_ownership: ResolvedOwnership | None = None
+    """The owners that applied to the item before the write, because the check reads the owners after it.
+
+    Its state is what the item stored, and its owner IDs and origin are the owners that applied. On a profile or an
+    object template, a list that it gives holds what the profile or the template stored. None for an item of a node
+    that the mutation creates, and for a change check that does not need the previous owners.
+
+    A mutation that also moves the node or changes its profiles is not covered: the value still comes from the parent
+    and the profiles that the node had before the mutation.
+    """
 
 
 @dataclass(frozen=True)

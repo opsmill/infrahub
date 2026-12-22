@@ -264,6 +264,7 @@ The helpers are in `graphql/mutations/main.py`:
 | Delete | `_delete_obj()` passes `check_delete()` to `NodeManager.delete()` | One delete item for each node, with the cascade nodes in `cascade_node_ids` |
 | IP prefix delete | `InfrahubIPPrefixMutation.mutate_delete()` (`ipam.py`) calls `check_delete()` before the reconciliation | The delete of the prefix |
 | `RelationshipAdd`, `RelationshipRemove` | `_check_relationship_change()` (`relationship.py`), after the links are saved | An update of the relationship, with both ends of each link that changed |
+| `InfrahubUpdateComputedAttribute` | `UpdateComputedAttribute.mutate()` (`computed_attribute.py`), after `Node.save()` | An update of the computed attribute |
 | `ConvertObjectType` | `ConvertObjectType.mutate()` (`convert_object_type.py`) passes `check_delete()` and `check_create()` to the conversion | First call, before the delete of the old node: that delete. Second call, after the save of the new node: its create, with the attributes and relationships of `fields_mapping` |
 
 - The creates of repositories, IP addresses and IP prefixes call `create_node_with_owners()`. Their updates go
@@ -280,8 +281,8 @@ The helpers are in `graphql/mutations/main.py`:
 - A new mutation that writes a node must call the check in the same way, through `run_change_check()`,
   `check_create()` or `check_delete()`.
 - `create_node()` without `change_check` runs no check, so a create outside a GraphQL mutation is not checked.
-- These mutations call no check: the updates of a computed attribute, of a display label and of a human-friendly
-  ID, the allocation from a resource pool, and the mutations of an account on its own profile and tokens.
+- These mutations call no check: the updates of a display label and of a human-friendly ID, the allocation from a
+  resource pool, and the mutations of an account on its own profile and tokens.
 
 ## Locking Strategy
 

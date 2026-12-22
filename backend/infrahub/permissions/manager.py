@@ -9,6 +9,7 @@ from infrahub.permissions.change_check.community import ChangeCheckCommunity
 from infrahub.permissions.constants import GLOBAL_PERMISSION_DENIAL_MESSAGE, PermissionDecisionFlag
 from infrahub.permissions.loader import PermissionLoader
 from infrahub.permissions.resolver import PermissionResolver
+from infrahub.permissions.types import AssignedPermissions
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -28,9 +29,16 @@ class PermissionManager:
     `account_id` stays the account that the permissions were loaded for, also when the session changes account later.
     """
 
-    def __init__(self, account_session: AccountSession, resolver: PermissionResolver) -> None:
+    def __init__(
+        self, account_session: AccountSession, resolver: PermissionResolver, loaded_permissions: AssignedPermissions
+    ) -> None:
+        """Take the permissions that count in the resolver, and all the permissions of the account as loaded.
+
+        A change check can read a loaded permission that does not count, which the resolver does not hold.
+        """
         self.account_session = account_session
         self.resolver = resolver
+        self.loaded_permissions = loaded_permissions
         self.account_id = account_session.account_id
         self._group_ids: frozenset[str] | None = None
 
@@ -47,12 +55,16 @@ class PermissionManager:
 
         Without `change_check`, the rules of Infrahub Community apply.
         """
-        loader = PermissionLoader(account_session=account_session)
+        loaded = await PermissionLoader(account_session=account_session).load(db=db, branch=branch)
+        # The change check gets its own lists, so that `loaded_permissions` keeps every permission that was loaded.
         permissions = (change_check or ChangeCheckCommunity()).counted_permissions(
-            permissions=await loader.load(db=db, branch=branch)
+            permissions=AssignedPermissions(
+                global_permissions=list(loaded["global_permissions"]),
+                object_permissions=list(loaded["object_permissions"]),
+            )
         )
         resolver = PermissionResolver(permissions=permissions, default_branch_name=default_branch_name)
-        return cls(account_session=account_session, resolver=resolver)
+        return cls(account_session=account_session, resolver=resolver, loaded_permissions=loaded)
 
     async def get_group_ids(self, db: InfrahubDatabase) -> frozenset[str]:
         """Return the IDs of the groups that give their roles to the account, read at the first call only.

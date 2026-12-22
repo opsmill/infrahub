@@ -61,6 +61,7 @@ async def test_check_refuses_nothing_and_reads_nothing() -> None:
         resolver=PermissionResolver(
             permissions=AssignedPermissions(global_permissions=[], object_permissions=[]), default_branch_name="main"
         ),
+        loaded_permissions=AssignedPermissions(global_permissions=[], object_permissions=[]),
     )
 
     refusals = await ChangeCheckCommunity().check(

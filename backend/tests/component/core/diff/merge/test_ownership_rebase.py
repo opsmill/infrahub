@@ -3,14 +3,19 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from infrahub.core.branch.data_deleter import BranchDataDeleter
+from infrahub.core.changelog.builder import build_diff_changelog_collector
 from infrahub.core.constants import DiffAction
 from infrahub.core.initialization import create_branch
+from infrahub.core.manager import NodeManager
 from infrahub.core.ownership.queries import NoOwnerVertexCreateQuery
 from infrahub.core.schema_change.factory import build_schema_change_repository
 from tests.helpers.ownership import (
+    OWNERS_FIELD,
     OwnerDataset,
     read_owners,
     set_owners,
+    site_from,
+    site_template,
 )
 
 from ._ownership import count_active_holder_edges, has_owner_change, holder_edges, merge, owner_property, update_diff
@@ -71,6 +76,88 @@ async def test_rebase_after_both_branches_set_the_same_owners(
     await merge(db=db, branch=branch)
     assert await read_owners(db=db, branch=default_branch, node_id=tenant_id) == owner_ids
     assert await count_active_holder_edges(db=db, branch=default_branch, node_id=tenant_id) == len(owner_ids)
+
+
+async def _rename(db: InfrahubDatabase, branch: Branch, node_id: str, name: str) -> None:
+    node = await NodeManager.get_one(db=db, branch=branch, id=node_id, raise_on_error=True)
+    node.get_attribute(name="name").value = name
+    await node.save(db=db)
+
+
+async def test_rebase_changelog_leaves_out_owners_that_the_branch_changed_and_set_back(
+    db: InfrahubDatabase, default_branch: Branch, diff_repository: DiffRepository, dataset: OwnerDataset
+) -> None:
+    """The renamed tenant gets its first owners back on the branch, and the rack keeps the new owners of the branch."""
+    tenant_id = dataset.ids["tenant-a"]
+    rack_id = dataset.ids["rack-a"]
+    first_owner_ids = dataset.owners(("dc-emea",))
+    for node_id in (tenant_id, rack_id):
+        await set_owners(db=db, branch=default_branch, node_id=node_id, owner_ids=first_owner_ids)
+    branch = await create_branch(db=db, branch_name="owners-set-back")
+    for node_id in (tenant_id, rack_id):
+        await set_owners(db=db, branch=branch, node_id=node_id, owner_ids=dataset.owners(("security",)))
+    await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    await set_owners(db=db, branch=branch, node_id=tenant_id, owner_ids=first_owner_ids)
+    await _rename(db=db, branch=branch, node_id=tenant_id, name="tenant-renamed")
+    diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    assert owner_property(diff=diff, node_id=tenant_id).action is DiffAction.UNCHANGED
+    await branch.rebase(db=db)
+
+    changelogs = await build_diff_changelog_collector(diff=diff, db=db, branch=branch).collect_changelogs()
+
+    assert {
+        changelog.node_id: (changelog.attributes[OWNERS_FIELD].value_previous, changelog.attributes[OWNERS_FIELD].value)
+        for _, changelog in changelogs
+        if OWNERS_FIELD in changelog.attributes
+    } == {rack_id: (dataset.owner_list(("dc-emea",)), dataset.owner_list(("security",)))}
+
+
+async def test_rebase_changelog_leaves_out_a_closed_template_mark_when_the_default_branch_has_other_owners(
+    db: InfrahubDatabase, default_branch: Branch, diff_repository: DiffRepository, dataset: OwnerDataset
+) -> None:
+    """The branch closes the mark of two sites, and the default branch gives other owners to the first one."""
+    template = await site_template(db=db, default_branch=default_branch, dataset=dataset)
+    changed_site_id = await site_from(db=db, branch=default_branch, template=template, name="site-changed")
+    other_site_id = await site_from(db=db, branch=default_branch, template=template, name="site-other")
+    branch = await create_branch(db=db, branch_name="mark-closed")
+    for site_id in (changed_site_id, other_site_id):
+        await set_owners(db=db, branch=branch, node_id=site_id, owner_ids=dataset.owners(("dc-emea",)))
+    await set_owners(db=db, branch=default_branch, node_id=changed_site_id, owner_ids=dataset.owners(("security",)))
+    diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    await branch.rebase(db=db)
+
+    changelogs = await build_diff_changelog_collector(diff=diff, db=db, branch=branch).collect_changelogs()
+
+    assert await read_owners(db=db, branch=branch, node_id=changed_site_id) == dataset.owners(("security",))
+    assert {
+        changelog.node_id: (changelog.attributes[OWNERS_FIELD].value_previous, changelog.attributes[OWNERS_FIELD].value)
+        for _, changelog in changelogs
+        if OWNERS_FIELD in changelog.attributes
+    } == {other_site_id: (dataset.owner_list(("dc-emea",)), dataset.owner_list(("dc-emea",)))}
+
+
+async def test_rebase_changelog_leaves_out_the_owners_of_a_template_that_the_branch_deleted(
+    db: InfrahubDatabase, default_branch: Branch, diff_repository: DiffRepository, dataset: OwnerDataset
+) -> None:
+    """The branch deletes the template of one site, and sets the owners that another template copied to its site."""
+    deleted_template = await site_template(db=db, default_branch=default_branch, dataset=dataset)
+    kept_template = await site_template(db=db, default_branch=default_branch, dataset=dataset, name="apac-site")
+    site_id = await site_from(db=db, branch=default_branch, template=deleted_template, name="site-deleted")
+    kept_site_id = await site_from(db=db, branch=default_branch, template=kept_template, name="site-kept")
+    branch = await create_branch(db=db, branch_name="template-deleted")
+    template = await NodeManager.get_one(db=db, branch=branch, id=deleted_template.id, raise_on_error=True)
+    await template.delete(db=db)
+    await set_owners(db=db, branch=branch, node_id=kept_site_id, owner_ids=dataset.owners(("dc-emea",)))
+    diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    await branch.rebase(db=db)
+
+    changelogs = await build_diff_changelog_collector(diff=diff, db=db, branch=branch).collect_changelogs()
+
+    assert {
+        changelog.node_id: (set(changelog.attributes), set(changelog.relationships))
+        for _, changelog in changelogs
+        if changelog.node_kind == "TestSite"
+    } == {site_id: (set(), {"object_template"}), kept_site_id: ({OWNERS_FIELD}, set())}
 
 
 async def test_rebase_keeps_the_new_global_owners_of_a_branch_agnostic_node(

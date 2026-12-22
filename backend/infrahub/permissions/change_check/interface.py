@@ -21,6 +21,15 @@ class ChangeCheck(ABC):
     A process builds one change check. An implementation must not change data.
     """
 
+    @property
+    @abstractmethod
+    def needs_previous_ownership(self) -> bool:
+        """Tell if `check` reads the owners that applied to an item before the write, in `OwnerChange`.
+
+        The update of a node reads them before it writes, only for a change check that needs them. No lock covers the
+        read, so two concurrent updates of the owners of one node can both give the owners from before the first one.
+        """
+
     @abstractmethod
     async def check(
         self, db: InfrahubDatabase, branch: Branch, permissions: PermissionManager, change_set: ChangeSet
@@ -72,5 +81,5 @@ class ChangeCheck(ABC):
         """Return the permissions of an account that count in this edition.
 
         A permission that the edition does not support must never give a right: drop it when it allows, and keep or
-        widen it when it denies.
+        widen it when it denies. A permission cannot change, so a wider deny is a new permission.
         """

@@ -110,7 +110,7 @@ Per-request facade. Holds the resolver and provides enforcement methods that rai
 It also holds who the user is, for a change check that compares the user with the owners of a node: `account_id`, and the groups that give their roles to the account. `get_group_ids(db)` reads these groups from the default branch at its first call (`fetch_group_ids` in `core/account.py`), so a request that does not ask for them runs no query for them. A session that is not authenticated has no group.
 
 Key methods:
-- `load_for_account(db, branch, default_branch_name, account_session, change_check)` (classmethod) — Factory that wires loader → resolver → manager. It keeps only the permissions that `change_check.counted_permissions()` returns. Without `change_check`, the rules of Infrahub Community apply, so a caller must pass `get_change_check()` (see [Replace the change check](#replace-the-change-check))
+- `load_for_account(db, branch, default_branch_name, account_session, change_check)` (classmethod) — Factory that wires loader → resolver → manager. The resolver gets only the permissions that `change_check.counted_permissions()` returns, and `loaded_permissions` gets all the permissions that the loader read, so a change check can read a permission that does not count. `counted_permissions()` gets its own lists, and a `GlobalPermission` or an `ObjectPermission` cannot change (`frozen=True`), so a change check cannot change `loaded_permissions`: a wider deny is a new permission. Without `change_check`, the rules of Infrahub Community apply, so a caller must pass `get_change_check()` (see [Replace the change check](#replace-the-change-check))
 - `get_group_ids(db)` — Returns the IDs of the groups of the account, with the groups above them when the group tree setting is on
 - `raise_for_permission(permission, message)` — Raises if permission is denied
 - `raise_for_permissions(permissions, message)` — Raises if any permission is denied
@@ -200,7 +200,28 @@ one mutation changes, after the pipeline allowed the mutation. The code is in `p
 - `ChangeSet` (`models.py`) holds only what the user sent and what the write changed: `items`, `links`,
   `owner_changes`, `moves`, `created_node_ids` and `cascade_node_ids`. `ChangeSetCollector` (`collector.py`) builds
   it from the changelog of the node and the names of the input. So the values that a write derives (profile values,
-  computed attributes) and the nodes that it creates on its own (template components) are not in the set.
+  the computed attributes that a save of the node computes) and the nodes that it creates on its own (template
+  components) are not in the set. The `InfrahubUpdateComputedAttribute` mutation is the exception: the caller sends
+  the value of the computed attribute, so the set holds an update of that attribute.
+- An `OwnerChange` comes for each holder that the user sends owners to and whose stored state the write changes,
+  also when the owner IDs stay the same, for example when the user sets the owners that a copy from an object
+  template gave. The collector reads these holders from the changelog of the node, which has an entry for each
+  list that the write changes (see [Writes](ownership.md#writes)).
+- `check` reads the owners after the write, so each `OwnerChange` holds in `previous_ownership` the owners that
+  applied to the item before the write, as a `ResolvedOwnership`: the state that the item stored, and the owner IDs
+  that applied with their origin.
+  - The update mutation reads them before it writes, with one `OwnershipResolver.resolve_holders` call for the
+    holders that the user sends owners to. The read runs only when the change check sets
+    `needs_previous_ownership`, which the Community check does not. A request without permissions, or without owners
+    in its input, reads nothing more either.
+  - On a profile or an object template, a list that it gives holds what the profile or the template stored.
+  - It is None for an item of a node that the mutation creates, and for a change check that does not set
+    `needs_previous_ownership`.
+  - No lock on the node covers this read: the locks of an update cover its unique values, its pools and its
+    relationships with a count constraint. So two concurrent updates of the owners of one node can both give the
+    owners from before the first one.
+  - A mutation that also moves the node or changes its profiles is not covered: the value still comes from the
+    parent and the profiles that the node had before the mutation.
 - When `check` returns refusals, the mutation raises `ChangeRefusedError` (`exceptions.py`), and its transaction
   rolls back. `format_graphql_errors` (`graphql/error_formatter.py`) gives one `PERMISSION_DENIED` error for each
   refusal, with the refused item under `extensions.refusal`.
@@ -227,7 +248,10 @@ refusals = await ChangeCheckCommunity().check(db=db, branch=branch, permissions=
   (`api/dependencies.py`) pass `get_change_check()` to `PermissionManager.load_for_account`.
 - A test replaces the check with `override_dependency(build_change_check, ...)`
   (`backend/tests/helpers/dependency_override.py`). `RecordingChangeCheck`
-  (`backend/tests/component/permissions/change_check/conftest.py`) records the calls and refuses chosen items.
+  (`backend/tests/component/permissions/change_check/conftest.py`) records the calls and refuses chosen items. It
+  sets `needs_previous_ownership`, so its calls get `previous_ownership`.
+- A test that asserts the rules of the Community check uses the `community_change_check` fixture
+  (`backend/tests/conftest.py`), so that it also passes in a process that replaces the check.
 
 ### Community Implementation
 

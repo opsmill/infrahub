@@ -158,7 +158,8 @@ class OwnershipWriter:
             previous_owner_ids=previous.owner_ids,
         )
         if change:
-            await node.add_changelog_attribute(db=self.repository.db, attribute=change)
+            # A write that clears the template mark keeps the owner IDs, and the event must still show it.
+            await node.add_changelog_attribute(db=self.repository.db, attribute=change, keep_unchanged=True)
 
 
 def owner_list_change(

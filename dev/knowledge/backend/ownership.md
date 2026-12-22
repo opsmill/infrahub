@@ -187,7 +187,9 @@ relationship.
 `OwnershipWriter` (`core/ownership/writer.py`) wraps the write of one holder of a saved node:
 
 - It writes nothing when the holder already stores the state.
-- It adds the old and the new owner IDs to the changelog of the node. The reserved field names are in
+- It adds the old and the new owner IDs to the changelog of the node, also when they stay the same, because a
+  write that sets the owners that a template copied clears the template mark. The event and the activity log then
+  show the write, with the action `unchanged`. The reserved field names are in
   [Diff Conflicts](diff-conflicts.md). For the owners of an attribute, the write and the merge use the same rule
   (`attribute_owners_change`): a change between one owner and none gives the `owner` property with the owner IDs, as
   the save of the `owner` property does. Any other change gives the `owners` property with the owner lists. The
@@ -262,10 +264,12 @@ The owners that apply to a node come from the first level that has a state:
 4. Its parent, with the same order on the parent (`PARENT`). The parent is the peer of the relationship of kind
    `Parent`, otherwise the peer of the hierarchy relationship `parent`.
 
-`OwnershipResolver.resolve_fields` gives the owners that apply to a field: its own state, its profiles by priority,
-its copy from an object template, then the owners of its node (`OBJECT`, with the node as origin node). The owners
-that a profile or an object template gives come from `resolve_target_ownership`, as the profile or the template
-stores them.
+`OwnershipResolver.resolve_holders` gives the owners that apply to a list of holders of nodes. Its first read walks
+to the parents in the query for `MAX_NODES_FOR_LINEAGE_WALK` (10) nodes or fewer, and reads the nodes alone above that.
+Each level of parents or profiles that the reads before did not return takes one more read. For the node holder, it gives the owners of the node. For a field, it gives its own state, its profiles by priority, its
+copy from an object template, then the owners of its node (`OBJECT`, with the node as origin node). The owners that
+a profile or an object template gives come from `resolve_target_ownership`, as the profile or the template stores
+them.
 
 - The walk stops after `MAX_INHERITANCE_DEPTH` parents. A node with more parents and no state below the limit
   gets no inherited owner, and the resolver logs a warning with the ID of the node.
@@ -427,8 +431,15 @@ the row of that branch, and a peer that another branch added shows in it too.
   branch keeps the source, and the diff shows it. The merge does not copy this edge, so the default branch reads the
   list without the deleted source (`test_source_of_an_attribute_added_on_a_branch_and_then_deleted_is_not_merged`).
 - The diff shows a holder that lost only its `HAS_OWNER_SOURCE` mark as an update with the same list at both ends.
-  It cannot show that the origin of the owners changed from `TEMPLATE` to `SELF`.
-  `DiffCombiner` compares only the owner IDs when it combines two diffs of one branch. So when the mark alone
+  It cannot show that the origin of the owners changed from `TEMPLATE` to `SELF`. The changelog of a merge and of a
+  rebase keeps this update (`DiffChangelogCollector`), as the write does, when the three conditions are true:
+  - The holder had the mark at the start of the diff. A list that the branch changed and then set back has the same
+    value at both ends too.
+  - The branch stores the same owners, without the mark, after the merge or the rebase. The other branch can have set
+    other owners, which gives no conflict.
+  - The template still exists. Its delete closes the mark on each of its nodes, and no write then set their owners.
+    So a branch that sets the copied owners and also deletes the template gives no entry.
+- `DiffCombiner` compares only the owner IDs when it combines two diffs of one branch. So when the mark alone
   changes between the start of the first diff and the end of the second diff, and the owner IDs end the same, the
   combined diff shows no change, while a full diff of the same time range shows an update. The merge copies the
   edges of the branch, not the values of the diff, so the merge result does not change.

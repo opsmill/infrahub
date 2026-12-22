@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator
 
     from infrahub.core.changelog.models import AttributeChangelog, NodeChangelog, RelationshipCardinalityOneChangelog
+    from infrahub.core.ownership.models import ResolvedOwnership
     from infrahub.core.schema.schema_branch import SchemaBranch
 
 OWNER_PROPERTIES = frozenset({NodeProperty.OWNER.value, ATTRIBUTE_OWNERS_PROPERTY})
@@ -44,6 +45,7 @@ class ChangeSetCollector:
         action: PermissionAction,
         owner_holders: Iterable[HolderKey] = (),
         peer_kinds: Mapping[str, str] | None = None,
+        previous_ownership: Mapping[HolderKey, ResolvedOwnership] | None = None,
     ) -> ChangeSet:
         """Return the change of a create or an update of one node.
 
@@ -58,6 +60,7 @@ class ChangeSetCollector:
                 or of the sources that a profile or an object template gives, is an update of the node.
             peer_kinds: The kind of each peer that the caller read, by node ID. The changelog gives the peer kind of
                 the relationship, which can be a generic, for a peer that the write did not read.
+            previous_ownership: The owners that applied to each holder in `owner_holders` before the write.
 
         """
         node_id, kind = changelog.node_id, changelog.node_kind
@@ -84,8 +87,10 @@ class ChangeSetCollector:
             items=tuple(items),
             links=tuple(links),
             owner_changes=tuple(
-                OwnerChange(node_id=node_id, kind=kind, field=field)
-                for field in self._owner_change_fields(changelog=changelog, owner_holders=owner_holders)
+                OwnerChange(
+                    node_id=node_id, kind=kind, field=field, previous_ownership=(previous_ownership or {}).get(holder)
+                )
+                for field, holder in self._owner_change_fields(changelog=changelog, owner_holders=owner_holders).items()
             ),
             moves=tuple(moves),
             created_node_ids=(node_id,) if created else (),
@@ -127,27 +132,26 @@ class ChangeSetCollector:
             cascade_node_ids=tuple(node_id for node_id in kinds_by_id if node_id not in requested_ids),
         )
 
-    def _owner_change_fields(self, changelog: NodeChangelog, owner_holders: Iterable[HolderKey]) -> list[str | None]:
-        """Return the item of each owner change that the user sent and that the write stored. None is the node."""
+    def _owner_change_fields(
+        self, changelog: NodeChangelog, owner_holders: Iterable[HolderKey]
+    ) -> dict[str | None, HolderKey]:
+        """Return the holder of each item whose owners the user sent and the write stored. None is the node."""
         schema = self.schema_branch.get(name=changelog.node_kind, duplicate=False)
-        changed: dict[str | None, None] = {}
+        changed: dict[str | None, HolderKey] = {}
         for holder in owner_holders:
             if holder.holds == HolderList.SOURCES:
                 continue
             if holder.vertex == HolderVertex.ATTRIBUTE:
                 attribute = changelog.attributes.get(str(holder.attribute))
                 if attribute and OWNER_PROPERTIES & attribute.properties.keys():
-                    changed[holder.attribute] = None
+                    changed[holder.attribute] = holder
                 continue
             name = stored_holder_field_name(holder=holder, schema=schema, schema_branch=self.schema_branch)
             if name is None or name not in changelog.attributes:
                 continue
-            if holder == NODE_HOLDER:
-                changed[None] = None
-            else:
-                item = name.removesuffix(FIELD_OWNERS_SUFFIX) if holder.vertex == HolderVertex.FIELD_SET else name
-                changed[item] = None
-        return list(changed)
+            item = name.removesuffix(FIELD_OWNERS_SUFFIX) if holder.vertex == HolderVertex.FIELD_SET else name
+            changed[None if holder == NODE_HOLDER else item] = holder
+        return changed
 
     def _links_and_moves(
         self, changelog: NodeChangelog, fields: Collection[str], created: bool, peer_kinds: Mapping[str, str]

@@ -331,8 +331,16 @@ class NodeChangelog(BaseModel):
                 peer_id=relationship.get_peer_id(), peer_kind=relationship.get_peer_kind()
             )
 
-    def add_attribute(self, attribute: AttributeChangelog) -> None:
-        if attribute.has_updates:
+    def add_attribute(self, attribute: AttributeChangelog, keep_unchanged: bool = False) -> None:
+        """Add the change of an attribute, and drop it when its value and its properties stay the same.
+
+        Args:
+            attribute: The change of the attribute.
+            keep_unchanged: True to add the change also when it has no update, for a write that changed what the
+                database stores without changing the value, such as the template mark of an owner list.
+
+        """
+        if attribute.has_updates or keep_unchanged:
             self.attributes[attribute.name] = attribute
 
     def add_relationship(

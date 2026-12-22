@@ -299,6 +299,7 @@ class TestNodeMetadataOwnerInput:
             db=db, branch=branch, kind="TestTenant", node_id=tenant_id, at=edge["node"]["name"]["updated_at"]
         ) == own_owner(node_id=tenant_id, group_id=groups["security"], name="security")
 
+    @pytest.mark.usefixtures("community_change_check")
     async def test_owner_change_updates_the_audit_metadata_of_the_changed_node_only(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, groups: dict[str, str]
     ) -> None:
