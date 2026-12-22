@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from graphene import Boolean, InputObjectType, List, Mutation, NonNull, String
+from graphene import Boolean, Field, InputObjectType, List, Mutation, NonNull, String
 
 from infrahub.core.account import ObjectPermission
 from infrahub.core.changelog.builder import build_relationship_changelog_getter
@@ -12,11 +12,15 @@ from infrahub.core.protocols import CoreTransformPython
 from infrahub.core.registry import registry
 from infrahub.database import retry_db_transaction
 from infrahub.events import EventMeta
+from infrahub.events.affected_nodes import AffectedNodesBuilder
 from infrahub.events.constants import NodeMutationOrigin
 from infrahub.events.node_action import NodeUpdatedEvent
 from infrahub.exceptions import NodeNotFoundError, ProcessingError, ValidationError
 from infrahub.graphql.context import apply_external_context
+from infrahub.graphql.field_extractor import extract_graphql_fields
+from infrahub.graphql.mutations.report import MutationReporter, RequestedNodeOutcome, selected_report_fields
 from infrahub.graphql.types.context import ContextInput
+from infrahub.graphql.types.mutation_report import InfrahubNodeMutationAction, report_to_payload
 from infrahub.log import get_log_data
 from infrahub.worker import WORKER_IDENTITY
 from infrahub.workers.dependencies import get_workflow
@@ -26,6 +30,8 @@ from infrahub.workflows.catalogue import (
     TRIGGER_UPDATE_JINJA_COMPUTED_ATTRIBUTES,
     TRIGGER_UPDATE_PYTHON_COMPUTED_ATTRIBUTES,
 )
+
+from .main import run_change_check
 
 if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
@@ -46,6 +52,7 @@ class UpdateComputedAttribute(Mutation):
         context = ContextInput(required=False)
 
     ok = Boolean()
+    action = Field(InfrahubNodeMutationAction)
 
     @classmethod
     @retry_db_transaction(name="update_computed_attribute")
@@ -57,6 +64,8 @@ class UpdateComputedAttribute(Mutation):
         context: ContextInput | None = None,
     ) -> UpdateComputedAttribute:
         graphql_context: GraphqlContext = info.context
+        reporter = MutationReporter(affected_nodes_source=AffectedNodesBuilder())
+        selected = selected_report_fields(fields=extract_graphql_fields(info=info))
         node_schema = registry.schema.get_node_schema(
             name=str(data.kind), branch=graphql_context.branch.name, duplicate=False
         )
@@ -101,10 +110,22 @@ class UpdateComputedAttribute(Mutation):
                 identifier=str(data.id),
                 message="The indicated node does not have the specified attribute_name",
             )
+        outcome = RequestedNodeOutcome.UNCHANGED
         if attribute_field.value != str(data.value):
+            outcome = RequestedNodeOutcome.UPDATED
             attribute_field.value = str(data.value)
             async with graphql_context.db.start_transaction() as dbt:
                 await target_node.save(db=dbt, fields=[str(data.attribute)], user_id=graphql_context.assigned_user_id)
+                await run_change_check(
+                    db=dbt,
+                    branch=graphql_context.branch,
+                    permissions=graphql_context.permissions,
+                    collect=lambda collector: collector.node_change(
+                        changelog=target_node.node_changelog,
+                        fields={target_attribute.name},
+                        action=PermissionAction.UPDATE,
+                    ),
+                )
 
             # The node is loaded without the fields its HFID reads, so the HFID is read from storage before the event is sent.
             await build_relationship_changelog_getter(db=graphql_context.db, branch=graphql_context.branch).enrich(
@@ -130,7 +151,8 @@ class UpdateComputedAttribute(Mutation):
             )
             await graphql_context.active_service.event.send(event=event)
 
-        result: dict[str, Any] = {"ok": True}
+        report = reporter.report(selected=selected, outcome=outcome, events=None, known_changelogs=[])
+        result: dict[str, Any] = {"ok": True, "action": report_to_payload(report=report)["action"]}
 
         return cls(**result)
 

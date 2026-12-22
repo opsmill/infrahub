@@ -88,12 +88,12 @@ class SchemaValidatorsQuery(Query):
         self.return_labels = ["node.uuid AS uuid"]
 
 
-class Migration087(ArbitraryMigration):
+class Migration089(ArbitraryMigration):
     """Remove schema validators and their checks from every proposed change, including their history."""
 
-    name: str = "087_delete_schema_validators"
+    name: str = "089_delete_schema_validators"
     description: str = "Delete schema validators and checks from all proposed changes"
-    minimum_version: int = 86
+    minimum_version: int = 88
 
     async def execute(self, migration_input: MigrationInput) -> MigrationResult:
         batch_size = min(config.SETTINGS.database.query_size_limit, MAX_AGNOSTIC_PEER_BATCH_SIZE)

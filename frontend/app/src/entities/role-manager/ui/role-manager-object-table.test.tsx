@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { cleanup } from "vitest-browser-react";
 
+import { QSP } from "@/shared/config/qsp";
 import { store } from "@/shared/stores";
 
 import { OBJECT_COLUMN_SURFACE } from "@/entities/nodes/columns/domain/rules/column-surfaces";
@@ -319,17 +320,47 @@ describe("RoleManagerObjectTable", () => {
     }
   );
 
-  test("opens the decision filter from the decision column header", async () => {
-    // GIVEN
-    mockObjects({ rows: [] });
-    const component = await renderTable(objectPermissionSchema, permissionTableProps);
+  test.each([
+    { schema: objectPermissionSchema, option: "Deny everywhere", value: 1 },
+    { schema: globalPermissionSchema, option: "Allow", value: 6 },
+  ])(
+    "filters the $schema.kind table by the decision chosen in the column header",
+    async ({ schema, option, value }) => {
+      // GIVEN
+      mockObjects({ rows: [] });
+      const component = await renderTable(schema, permissionTableProps);
+      await component.getByRole("button", { name: "Decision" }).click();
+      await component.getByRole("menuitem", { name: "Filter" }).click();
+      await component.getByRole("button", { name: "select a decision" }).click();
+      await component.getByRole("option", { name: option }).click();
 
-    // WHEN
-    await component.getByRole("button", { name: "Decision" }).click();
+      // WHEN
+      await component.getByRole("button", { name: "Apply" }).click();
 
-    // THEN
-    await expect.element(component.getByText("Filter by Decision")).toBeVisible();
-  });
+      // THEN
+      await expect
+        .poll(() => new URLSearchParams(window.location.search).get(QSP.FILTER))
+        .toBe(JSON.stringify([{ name: "decision__value", value }]));
+    }
+  );
+
+  test.each([objectPermissionSchema, globalPermissionSchema])(
+    "sorts the $kind table by decision from the column header",
+    async (schema) => {
+      // GIVEN
+      mockObjects({ rows: [] });
+      const component = await renderTable(schema, permissionTableProps);
+      await component.getByRole("button", { name: "Decision" }).click();
+
+      // WHEN
+      await component.getByRole("menuitem", { name: "Sort ascending" }).click();
+
+      // THEN
+      await expect
+        .poll(() => getLastObjectsQuery()?.sort)
+        .toEqual([{ field: "decision__value", direction: "ASC" }]);
+    }
+  );
 
   test.each([
     { schema: objectPermissionSchema, label: "Deny everywhere", value: 1 },

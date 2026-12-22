@@ -8,7 +8,7 @@ from infrahub import config
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, InfrahubKind, ValidatorConclusion
 from infrahub.core.manager import NodeManager
 from infrahub.core.migrations.graph import get_migration_by_number
-from infrahub.core.migrations.graph.m087_delete_schema_validators import (
+from infrahub.core.migrations.graph.m089_delete_schema_validators import (
     DeleteSchemaValidatorFieldsQuery,
     MarkSchemaValidatorChecksQuery,
 )
@@ -105,7 +105,7 @@ async def test_delete_schema_validators_and_checks(
     )
 
     monkeypatch.setattr(config.SETTINGS.database, "query_size_limit", 1)
-    migration = get_migration_by_number(87)
+    migration = get_migration_by_number(89)
     assert (await migration.validate_migration(db=db)).errors == ["3 schema validator or check nodes remain."]
     if interrupted:
         await MarkSchemaValidatorChecksQuery(batch_size=1).execute(db=db)
@@ -166,7 +166,7 @@ async def test_delete_schema_validators_and_checks_outside_the_global_branch(
         params={"validator": validator.id, "check": check.id, "branch": default_branch.name},
     )
 
-    migration = get_migration_by_number(87)
+    migration = get_migration_by_number(89)
     assert (await migration.validate_migration(db=db)).errors == ["2 schema validator or check nodes remain."]
     result = await migration.execute(migration_input=MigrationInput(db=db))
     assert result.errors == []

@@ -1492,6 +1492,14 @@ class SecuritySettings(BaseSettings):
     restrict_untrusted_jinja2_filters: bool = Field(
         default=True, description="Indicates if untrusted Jinja2 filters should be disallowed for computed attributes"
     )
+    account_group_tree: bool = Field(
+        default=False,
+        description="Indicates if a member of an account group also counts as a member of every account group "
+        "above it, for roles and for owners. A member of a parent group gets nothing from its subgroups. "
+        "A group of another kind between two account groups stops the search. "
+        "The search for parent groups stops after `database.max_depth_search_hierarchy` levels. "
+        "Run `infrahub db account-group-tree-report` before you turn it on.",
+    )
     _oauth2_settings: dict[str, SecurityOAuth2Settings] = PrivateAttr(default_factory=dict)
     _oidc_settings: dict[str, SecurityOIDCSettings] = PrivateAttr(default_factory=dict)
     sso_user_default_group: str | None = Field(
@@ -1573,27 +1581,6 @@ class SecuritySettings(BaseSettings):
     def auto_create_groups_enabled(self) -> bool:
         """True iff at least one usable filter pattern is configured."""
         return len(self._auto_create_groups_filter_patterns) > 0
-
-    sso_account_name_fallback: bool = Field(
-        default=False,
-        description=(
-            "When enabled, an SSO login that has no linked identity and matches an existing account by "
-            "display name claims that account, as long as it has not already been linked to another "
-            "identity. When disabled, such a login always provisions a separate account instead of "
-            "reusing an existing one. Deprecated: this setting will be removed in Infrahub 1.13."
-        ),
-    )
-
-    @model_validator(mode="after")
-    def warn_when_sso_account_name_fallback_enabled(self) -> Self:
-        if self.sso_account_name_fallback:
-            log.warning(
-                "INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK (security.sso_account_name_fallback) is enabled: "
-                "a first SSO login can claim an existing "
-                "unlinked account whose name matches the display name sent by the identity provider. "
-                "This setting is deprecated and will be removed in Infrahub 1.13."
-            )
-        return self
 
     @model_validator(mode="after")
     def check_oauth2_provider_settings(self) -> Self:
@@ -2448,7 +2435,7 @@ class Settings(BaseSettings):
     analytics: AnalyticsSettings = AnalyticsSettings()
     initial: InitialSettings = InitialSettings()
     policy: PolicySettings = PolicySettings()
-    # A factory so the account-name fallback warning reflects the loaded settings rather than the environment at import.
+    # A factory so the security environment variables are read when the settings load rather than on import.
     security: SecuritySettings = Field(default_factory=SecuritySettings)
     ldap: LDAPSettings = LDAPSettings()
     storage: StorageSettings = StorageSettings()

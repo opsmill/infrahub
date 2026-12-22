@@ -3,7 +3,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import TYPE_CHECKING, Self
 
-from graphene import Boolean, InputField, InputObjectType, List, Mutation, String
+from graphene import Boolean, Field, InputField, InputObjectType, List, Mutation, NonNull, String
 from infrahub_sdk.utils import compare_lists
 from opentelemetry import trace
 
@@ -27,27 +27,36 @@ from infrahub.core.query.relationship import (
 from infrahub.core.relationship import Relationship
 from infrahub.core.relationship.constraints.profiles_removal import RelationshipProfileRemovalConstraint
 from infrahub.core.schema import NodeSchema, ProfileSchema
+from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase, retry_db_transaction
 from infrahub.dependencies.registry import get_component_registry
-from infrahub.events import EventMeta
+from infrahub.events import EventMeta, InfrahubEvent
+from infrahub.events.affected_nodes import AffectedNodesBuilder
 from infrahub.events.group_action import GroupMemberAddedEvent, GroupMemberRemovedEvent
 from infrahub.events.models import EventNode
 from infrahub.events.node_action import NodeUpdatedEvent
 from infrahub.exceptions import NodeNotFoundError, ValidationError
 from infrahub.graphql.context import apply_external_context
+from infrahub.graphql.field_extractor import extract_graphql_fields
+from infrahub.graphql.mutations.main import send_mutation_events
+from infrahub.graphql.mutations.report import MutationReporter, RequestedNodeOutcome, selected_report_fields
 from infrahub.graphql.types.context import ContextInput
+from infrahub.graphql.types.mutation_report import InfrahubAffectedNode, InfrahubNodeMutationAction, report_to_payload
 from infrahub.groups.ancestors import collect_ancestors
 from infrahub.log import get_logger
 from infrahub.permissions import get_global_permission_for_kind
 from infrahub.profiles.data_reader import ProfileDataReader
-from infrahub.profiles.node_applier import NodeProfilesApplier
+from infrahub.profiles.node_applier import NodeProfilesApplier, clear_profile_sources
 from infrahub.profiles.submission import submit_profile_refresh
 from infrahub.utils import log_exception_guard
 
 from ..types import RelatedNodeInput
+from .main import run_change_check
 from .profile import PROFILE_PEER_RELATIONSHIP_NAMES
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from graphql import GraphQLResolveInfo
 
     from infrahub.core.branch import Branch
@@ -77,32 +86,29 @@ class RelationshipNodesInput(InputObjectType):
     )
 
 
-async def _emit_relationship_add_events(
+async def _build_relationship_add_events(
     *,
     graphql_context: GraphqlContext,
     group_event_type: GroupUpdateType,
     source: Node,
     peers: list[EventNode],
     node_changelog: NodeChangelog,
-) -> None:
-    """Schedule background events for an add-relationship mutation.
+) -> list[InfrahubEvent] | None:
+    """Build the events of an add-relationship mutation.
 
-    Dispatches a single event shape based on ``group_event_type``:
-    - ``MEMBERS``: one ``GroupMemberAddedEvent`` for the source group.
-    - ``MEMBER_OF_GROUPS``: one ``GroupMemberAddedEvent`` per peer group.
-    - otherwise: a ``NodeUpdatedEvent`` for the source plus one per
+    Builds a single event shape based on ``group_event_type``:
+    - ``MEMBERS``: one group member added event for the source group.
+    - ``MEMBER_OF_GROUPS``: one group member added event per peer group.
+    - otherwise: a node updated event for the source plus one per
       downstream relationship changelog.
 
-    No-op when the GraphQL context lacks background/service/account_session
-    or when ``node_changelog`` has no changes.
+    Returns None when the GraphQL context lacks background/service/account_session,
+    so the request cannot send events, and an empty list when ``node_changelog`` has no changes.
     """
-    if not (
-        graphql_context.background
-        and graphql_context.account_session
-        and graphql_context.service
-        and node_changelog.has_changes
-    ):
-        return
+    if not (graphql_context.background and graphql_context.account_session and graphql_context.service):
+        return None
+    if not node_changelog.has_changes:
+        return []
 
     event_context = graphql_context.to_event_context()
 
@@ -113,17 +119,18 @@ async def _emit_relationship_add_events(
             node_kind=source.get_schema().kind,
             node_id=source.id,
         )
-        group_add_event = GroupMemberAddedEvent(
-            node_id=source.id,
-            kind=source.get_schema().kind,
-            members=peers,
-            ancestors=ancestors,
-            meta=EventMeta(branch=graphql_context.branch, context=event_context),
-        )
-        graphql_context.background.add_task(graphql_context.active_service.event.send, group_add_event)
-        return
+        return [
+            GroupMemberAddedEvent(
+                node_id=source.id,
+                kind=source.get_schema().kind,
+                members=peers,
+                ancestors=ancestors,
+                meta=EventMeta(branch=graphql_context.branch, context=event_context),
+            )
+        ]
 
     if group_event_type == GroupUpdateType.MEMBER_OF_GROUPS:
+        group_events: list[InfrahubEvent] = []
         group_ids = [node.id for node in peers]
         async with graphql_context.db.start_session() as db:
             node_kind_query = await NodeGetKindQuery.init(db=db, branch=graphql_context.branch, ids=group_ids)
@@ -134,27 +141,107 @@ async def _emit_relationship_add_events(
                 ancestors = await collect_ancestors(
                     db=graphql_context.db, branch=graphql_context.branch, node_kind=node_kind, node_id=node_id
                 )
-                group_add_event = GroupMemberAddedEvent(
-                    node_id=node_id,
-                    kind=node_kind,
-                    ancestors=ancestors,
-                    members=[EventNode(id=source.get_id(), kind=source.get_kind())],
-                    meta=EventMeta(branch=graphql_context.branch, context=event_context),
+                group_events.append(
+                    GroupMemberAddedEvent(
+                        node_id=node_id,
+                        kind=node_kind,
+                        ancestors=ancestors,
+                        members=[EventNode(id=source.get_id(), kind=source.get_kind())],
+                        meta=EventMeta(branch=graphql_context.branch, context=event_context),
+                    )
                 )
-                graphql_context.background.add_task(graphql_context.active_service.event.send, group_add_event)
-        return
+        return group_events
 
+    return await _build_source_updated_events(
+        graphql_context=graphql_context, source=source, node_changelog=node_changelog
+    )
+
+
+async def _build_relationship_remove_events(
+    *,
+    graphql_context: GraphqlContext,
+    group_event_type: GroupUpdateType,
+    source: Node,
+    peers: list[EventNode],
+    node_changelog: NodeChangelog,
+) -> list[InfrahubEvent] | None:
+    """Build the events of a remove-relationship mutation.
+
+    Builds a single event shape based on ``group_event_type``:
+    - ``MEMBERS``: one group member removed event for the source group.
+    - ``MEMBER_OF_GROUPS``: one group member removed event per peer group.
+    - otherwise: a node updated event for the source plus one per
+      downstream relationship changelog.
+
+    Returns None when the GraphQL context lacks background/service/account_session,
+    so the request cannot send events, and an empty list when ``node_changelog`` has no changes.
+    """
+    if not (graphql_context.background and graphql_context.account_session and graphql_context.service):
+        return None
+    if not node_changelog.has_changes:
+        return []
+
+    event_context = graphql_context.to_event_context()
+
+    if group_event_type == GroupUpdateType.MEMBERS:
+        ancestors = await collect_ancestors(
+            db=graphql_context.db,
+            branch=graphql_context.branch,
+            node_kind=source.get_schema().kind,
+            node_id=source.id,
+        )
+        return [
+            GroupMemberRemovedEvent(
+                node_id=source.id,
+                kind=source.get_schema().kind,
+                members=peers,
+                ancestors=ancestors,
+                meta=EventMeta(branch=graphql_context.branch, context=event_context),
+            )
+        ]
+
+    if group_event_type == GroupUpdateType.MEMBER_OF_GROUPS:
+        group_events: list[InfrahubEvent] = []
+        group_ids = [node.id for node in peers]
+        async with graphql_context.db.start_session() as db:
+            node_kind_query = await NodeGetKindQuery.init(db=db, branch=graphql_context.branch, ids=group_ids)
+            await node_kind_query.execute(db=db)
+            node_kind_map = await node_kind_query.get_node_kind_map()
+
+            for node_id, node_kind in node_kind_map.items():
+                await collect_ancestors(
+                    db=graphql_context.db, branch=graphql_context.branch, node_kind=node_kind, node_id=node_id
+                )
+                group_events.append(
+                    GroupMemberRemovedEvent(
+                        node_id=node_id,
+                        kind=node_kind,
+                        members=[EventNode(id=source.get_id(), kind=source.get_kind())],
+                        meta=EventMeta(branch=graphql_context.branch, context=event_context),
+                    )
+                )
+        return group_events
+
+    return await _build_source_updated_events(
+        graphql_context=graphql_context, source=source, node_changelog=node_changelog
+    )
+
+
+async def _build_source_updated_events(
+    graphql_context: GraphqlContext, source: Node, node_changelog: NodeChangelog
+) -> list[InfrahubEvent]:
+    """Build the updated event of the source node and one updated event per downstream relationship changelog."""
     main_event = NodeUpdatedEvent(
         kind=source.get_schema().kind,
         node_id=source.id,
         changelog=node_changelog,
         fields=node_changelog.updated_fields,
-        meta=EventMeta(branch=graphql_context.branch, context=event_context),
+        meta=EventMeta(branch=graphql_context.branch, context=graphql_context.to_event_context()),
     )
     relationship_changelogs = build_relationship_changelog_getter(db=graphql_context.db, branch=graphql_context.branch)
-    node_changelogs = await relationship_changelogs.get_changelogs(primary_changelog=node_changelog)
+    downstream_changelogs = await relationship_changelogs.get_changelogs(primary_changelog=node_changelog)
 
-    events: list[NodeUpdatedEvent] = [main_event]
+    events: list[InfrahubEvent] = [main_event]
     events.extend(
         NodeUpdatedEvent(
             kind=downstream_changelog.node_kind,
@@ -163,11 +250,25 @@ async def _emit_relationship_add_events(
             fields=downstream_changelog.updated_fields,
             meta=EventMeta.from_parent(parent=main_event),
         )
-        for downstream_changelog in node_changelogs
+        for downstream_changelog in downstream_changelogs
     )
+    return events
 
-    for event in events:
-        graphql_context.background.add_task(graphql_context.active_service.event.send, event)
+
+def _relationship_outcome(node_changelog: NodeChangelog) -> RequestedNodeOutcome:
+    return RequestedNodeOutcome.UPDATED if node_changelog.has_changes else RequestedNodeOutcome.UNCHANGED
+
+
+def _label_group_source_changelog(
+    group_event_type: GroupUpdateType, node_changelog: NodeChangelog, source: Node
+) -> NodeChangelog:
+    """Return a copy of the source changelog with the HFID the loaded source node holds, in a group mutation.
+
+    A group mutation sends no node event, so this copy labels the source node; a copy leaves the queued events as sent.
+    """
+    if group_event_type == GroupUpdateType.NONE:
+        return node_changelog
+    return node_changelog.model_copy(update={"hfid": source.get_materialized_hfid()})
 
 
 async def _enrich_emitted_changelog(
@@ -225,12 +326,40 @@ async def _enrich_source_changelog(
         node_changelog.hfid = source.get_materialized_hfid()
 
 
+async def _check_relationship_change(
+    db: InfrahubDatabase,
+    graphql_context: GraphqlContext,
+    node_changelog: NodeChangelog,
+    relationship_name: str,
+    peers: dict[str, Node],
+) -> None:
+    """Refuse the links that the mutation added or removed when the change check refuses one of them.
+
+    Raises:
+        ChangeRefusedError: When the change check refuses one item or more.
+
+    """
+    await run_change_check(
+        db=db,
+        branch=graphql_context.branch,
+        permissions=graphql_context.permissions,
+        collect=lambda collector: collector.node_change(
+            changelog=node_changelog,
+            fields=[relationship_name],
+            action=PermissionAction.UPDATE,
+            peer_kinds={peer_id: peer.get_kind() for peer_id, peer in peers.items()},
+        ),
+    )
+
+
 class RelationshipAdd(Mutation):
     class Arguments:
         data = RelationshipNodesInput(required=True)
         context = ContextInput(required=False)
 
     ok = Boolean()
+    action = Field(InfrahubNodeMutationAction)
+    affected_nodes = NonNull(List(NonNull(InfrahubAffectedNode)))
 
     @classmethod
     @retry_db_transaction(name="relationship_add")
@@ -242,6 +371,8 @@ class RelationshipAdd(Mutation):
         context: ContextInput | None = None,
     ) -> Self:
         graphql_context: GraphqlContext = info.context
+        reporter = MutationReporter(affected_nodes_source=AffectedNodesBuilder())
+        selected = selected_report_fields(fields=extract_graphql_fields(info=info))
         relationship_name = str(data.name)
 
         source = await _validate_node(info=info, data=data)
@@ -295,6 +426,13 @@ class RelationshipAdd(Mutation):
                         )
                     added_peer_ids.add(rel.get_peer_id())
                     relationship_modified = True
+            await _check_relationship_change(
+                db=db,
+                graphql_context=graphql_context,
+                node_changelog=node_changelog,
+                relationship_name=relationship_name,
+                peers=nodes,
+            )
 
             # peers that need to have their profile source cleared
             profile_sourced_peers = [peer for peer in existing_peers.values() if peer.is_from_profile]
@@ -306,7 +444,9 @@ class RelationshipAdd(Mutation):
                 rel_schema=rel_schema,
                 relationship_modified=relationship_modified,
                 profile_sourced_peers=profile_sourced_peers,
+                profile_ids=_profile_ids(peers=existing_peers.values()),
                 user_id=graphql_context.assigned_user_id,
+                node_changelog=node_changelog,
             )
             _add_profile_changes(node_changelog=node_changelog, profile_changelog=profile_changelog)
 
@@ -318,13 +458,14 @@ class RelationshipAdd(Mutation):
             graphql_context=graphql_context,
         )
 
-        await _emit_relationship_add_events(
+        events = await _build_relationship_add_events(
             graphql_context=graphql_context,
             group_event_type=group_event_type,
             source=source,
             peers=peers,
             node_changelog=node_changelog,
         )
+        send_mutation_events(graphql_context=graphql_context, events=events)
         await _submit_profile_peers_refresh(
             graphql_context=graphql_context,
             source=source,
@@ -332,7 +473,20 @@ class RelationshipAdd(Mutation):
             peer_ids=added_peer_ids,
         )
 
-        return cls(ok=True)
+        known_changelog = (
+            _label_group_source_changelog(
+                group_event_type=group_event_type, node_changelog=node_changelog, source=source
+            )
+            if selected.affected_nodes
+            else node_changelog
+        )
+        report = reporter.report(
+            selected=selected,
+            outcome=_relationship_outcome(node_changelog=node_changelog),
+            events=events,
+            known_changelogs=[known_changelog],
+        )
+        return cls(ok=True, **report_to_payload(report=report))
 
 
 class RelationshipRemove(Mutation):
@@ -341,6 +495,8 @@ class RelationshipRemove(Mutation):
         context = ContextInput(required=False)
 
     ok = Boolean()
+    action = Field(InfrahubNodeMutationAction)
+    affected_nodes = NonNull(List(NonNull(InfrahubAffectedNode)))
 
     @classmethod
     @retry_db_transaction(name="relationship_remove")
@@ -352,6 +508,8 @@ class RelationshipRemove(Mutation):
         context: ContextInput | None = None,
     ) -> Self:
         graphql_context: GraphqlContext = info.context
+        reporter = MutationReporter(affected_nodes_source=AffectedNodesBuilder())
+        selected = selected_report_fields(fields=extract_graphql_fields(info=info))
         relationship_name = str(data.name)
 
         source = await _validate_node(info=info, data=data)
@@ -402,6 +560,13 @@ class RelationshipRemove(Mutation):
                     node_changelog.delete_relationship(relationship=rel)
                     await rel.delete(db=db, user_id=graphql_context.assigned_user_id)
                     relationship_modified = True
+            await _check_relationship_change(
+                db=db,
+                graphql_context=graphql_context,
+                node_changelog=node_changelog,
+                relationship_name=relationship_name,
+                peers=nodes,
+            )
 
             # remaining peers that need to have their profile source cleared
             profile_sourced_peers = [
@@ -417,7 +582,10 @@ class RelationshipRemove(Mutation):
                 rel_schema=rel_schema,
                 relationship_modified=relationship_modified,
                 profile_sourced_peers=profile_sourced_peers,
+                # The removed peers also name the profiles whose list the relationship holds.
+                profile_ids=_profile_ids(peers=existing_peers.values()),
                 user_id=graphql_context.assigned_user_id,
+                node_changelog=node_changelog,
             )
             _add_profile_changes(node_changelog=node_changelog, profile_changelog=profile_changelog)
 
@@ -429,77 +597,14 @@ class RelationshipRemove(Mutation):
             graphql_context=graphql_context,
         )
 
-        if (
-            graphql_context.background
-            and graphql_context.account_session
-            and graphql_context.service
-            and node_changelog.has_changes
-        ):
-            event_context = graphql_context.to_event_context()
-            if group_event_type == GroupUpdateType.MEMBERS:
-                ancestors = await collect_ancestors(
-                    db=graphql_context.db,
-                    branch=graphql_context.branch,
-                    node_kind=source.get_schema().kind,
-                    node_id=source.id,
-                )
-                group_remove_event = GroupMemberRemovedEvent(
-                    node_id=source.id,
-                    kind=source.get_schema().kind,
-                    members=peers,
-                    ancestors=ancestors,
-                    meta=EventMeta(branch=graphql_context.branch, context=event_context),
-                )
-                graphql_context.background.add_task(graphql_context.active_service.event.send, group_remove_event)
-            elif group_event_type == GroupUpdateType.MEMBER_OF_GROUPS:
-                group_ids = [node.id for node in peers]
-                async with graphql_context.db.start_session() as db:
-                    node_kind_query = await NodeGetKindQuery.init(db=db, branch=graphql_context.branch, ids=group_ids)
-                    await node_kind_query.execute(db=db)
-                    node_kind_map = await node_kind_query.get_node_kind_map()
-
-                    for node_id, node_kind in node_kind_map.items():
-                        ancestors = await collect_ancestors(
-                            db=graphql_context.db, branch=graphql_context.branch, node_kind=node_kind, node_id=node_id
-                        )
-                        group_remove_event = GroupMemberRemovedEvent(
-                            node_id=node_id,
-                            kind=node_kind,
-                            members=[EventNode(id=source.get_id(), kind=source.get_kind())],
-                            meta=EventMeta(branch=graphql_context.branch, context=event_context),
-                        )
-                        graphql_context.background.add_task(
-                            graphql_context.active_service.event.send, group_remove_event
-                        )
-            else:
-                main_event = NodeUpdatedEvent(
-                    kind=source.get_schema().kind,
-                    node_id=source.id,
-                    changelog=node_changelog,
-                    fields=node_changelog.updated_fields,
-                    meta=EventMeta(branch=graphql_context.branch, context=event_context),
-                )
-
-                relationship_changelogs = build_relationship_changelog_getter(
-                    db=graphql_context.db, branch=graphql_context.branch
-                )
-                node_changelogs = await relationship_changelogs.get_changelogs(primary_changelog=node_changelog)
-
-                events = [main_event]
-
-                for node_changelog in node_changelogs:
-                    meta = EventMeta.from_parent(parent=main_event)
-                    event = NodeUpdatedEvent(
-                        kind=node_changelog.node_kind,
-                        node_id=node_changelog.node_id,
-                        changelog=node_changelog,
-                        fields=node_changelog.updated_fields,
-                        meta=meta,
-                    )
-                    events.append(event)
-
-                for event in events:
-                    graphql_context.background.add_task(graphql_context.active_service.event.send, event)
+        events = await _build_relationship_remove_events(
+            graphql_context=graphql_context,
+            group_event_type=group_event_type,
+            source=source,
+            peers=peers,
+            node_changelog=node_changelog,
+        )
+        send_mutation_events(graphql_context=graphql_context, events=events)
 
         await _submit_profile_peers_refresh(
             graphql_context=graphql_context,
@@ -507,7 +612,21 @@ class RelationshipRemove(Mutation):
             relationship_name=relationship_name,
             peer_ids=removed_peer_ids,
         )
-        return cls(ok=True)
+
+        known_changelog = (
+            _label_group_source_changelog(
+                group_event_type=group_event_type, node_changelog=node_changelog, source=source
+            )
+            if selected.affected_nodes
+            else node_changelog
+        )
+        report = reporter.report(
+            selected=selected,
+            outcome=_relationship_outcome(node_changelog=node_changelog),
+            events=events,
+            known_changelogs=[known_changelog],
+        )
+        return cls(ok=True, **report_to_payload(report=report))
 
 
 async def _validate_node(info: GraphQLResolveInfo, data: RelationshipNodesInput) -> Node:
@@ -732,17 +851,21 @@ def _get_group_event_type(
     return group_event_type
 
 
-async def _apply_profiles(node: Node, db: InfrahubDatabase, branch: Branch, user_id: str) -> NodeChangelog | None:
+async def _apply_profiles(
+    node: Node, db: InfrahubDatabase, branch: Branch, user_id: str, profiles_changed: bool
+) -> NodeChangelog | None:
     refreshed_node = await NodeManager.get_one(
         db=db, id=node.get_id(), branch=branch, include_metadata=MetadataOptions.SOURCE, raise_on_error=True
     )
     node_profiles_applier = NodeProfilesApplier(
         db=db, branch=branch, profile_data_reader=ProfileDataReader(db=db, branch=branch)
     )
-    updated_fields = await node_profiles_applier.apply_profiles(node=refreshed_node)
+    updated_fields = await node_profiles_applier.apply_profiles(node=refreshed_node, profiles_changed=profiles_changed)
     if not updated_fields:
         return None
-    await refreshed_node.save(db=db, fields=updated_fields, user_id=user_id)
+    at = Timestamp()
+    await refreshed_node.save(db=db, fields=updated_fields, user_id=user_id, at=at)
+    await node_profiles_applier.store_sources(node=refreshed_node, user_id=user_id, at=at)
     return refreshed_node.node_changelog
 
 
@@ -763,7 +886,9 @@ async def _detach_relationship_from_profiles(
     source: Node,
     rel_schema: RelationshipSchema,
     profile_sourced_peers: list[RelationshipPeerData],
+    profile_ids: set[str],
     user_id: str,
+    node_changelog: NodeChangelog,
 ) -> None:
     """Detach a relationship from its profile by clearing the source from its profile-sourced peers.
 
@@ -779,6 +904,19 @@ async def _detach_relationship_from_profiles(
         rel.load(db=db, data=peer_data)
         rel.clear_source()
         await rel.update(db=db, properties_to_update=["source"], data=peer_data, user_id=user_id)
+    await clear_profile_sources(
+        db=db,
+        branch=branch,
+        node=source,
+        field_name=rel_schema.name,
+        profile_ids=profile_ids,
+        user_id=user_id,
+        changelog=node_changelog,
+    )
+
+
+def _profile_ids(peers: Iterable[RelationshipPeerData]) -> set[str]:
+    return {str(peer.profile_id) for peer in peers if peer.is_from_profile and peer.profile_id}
 
 
 async def _validate_profile_removal(
@@ -842,7 +980,9 @@ async def _update_source_profile_values(
     rel_schema: RelationshipSchema,
     relationship_modified: bool,
     profile_sourced_peers: list[RelationshipPeerData],
+    profile_ids: set[str],
     user_id: str,
+    node_changelog: NodeChangelog,
 ) -> NodeChangelog | None:
     """Keep the profile values of ``source`` in line with a change to one of its relationships.
 
@@ -851,7 +991,9 @@ async def _update_source_profile_values(
     When the relationship is the profiles of ``source``, return the changes that the profiles made to it.
     """
     if relationship_name == "profiles":
-        return await _apply_profiles(node=source, db=db, branch=branch, user_id=user_id)
+        return await _apply_profiles(
+            node=source, db=db, branch=branch, user_id=user_id, profiles_changed=relationship_modified
+        )
     if relationship_modified and rel_schema.support_profiles:
         await _detach_relationship_from_profiles(
             db=db,
@@ -859,6 +1001,8 @@ async def _update_source_profile_values(
             source=source,
             rel_schema=rel_schema,
             profile_sourced_peers=profile_sourced_peers,
+            profile_ids=profile_ids,
             user_id=user_id,
+            node_changelog=node_changelog,
         )
     return None
