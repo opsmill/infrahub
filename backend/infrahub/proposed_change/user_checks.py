@@ -582,36 +582,29 @@ class UserCheckDefinitionValidation:
     async def validate(self, model: RequestUserCheckDefinitionCheck) -> None:
         """Run the selected members of the definition, or delete its validator when no member runs.
 
+        When the members cannot be selected, the validator completes as failed, created if there is none, and no
+        validator, result or check instance is deleted.
+
         Raises:
-            TargetGroupNotFoundError: when the target group does not exist on the branch; nothing is deleted then.
+            TargetGroupNotFoundError: when the target group does not exist on the branch.
 
         """
         definition = model.check_definition
         for reason in model.selection_reasons:
             self.log.info(reason.detail)
 
-        loaded = await self.instance_store.load(definition_ids=[definition.definition_id])
-        instances = loaded[definition.definition_id]
-        members: list[GroupMember] = []
-        added_member_ids: frozenset[str] = frozenset()
-        if definition.group_id is not None:
-            members = await self.member_loader.load_target_group_members(group_id=definition.group_id)
-            added = await self.addition_reader.added_members(
-                members_by_group={definition.group_id: members}, diff_summary=self.diff_summary
-            )
-            added_member_ids = added.get(definition.group_id, frozenset())
-
-        selection = await self.member_planner.plan(
-            definition=definition,
-            member_ids=[member.member_id for member in members],
-            instances=instances,
-            added_member_ids=added_member_ids,
-        )
-        self.log.info(describe_member_decisions(selection.decisions))
-
         previous = await self.validators.find(
             proposed_change_id=model.proposed_change, check_definition_id=definition.definition_id
         )
+        try:
+            members, selection = await self._select_members(definition=definition)
+        # The selection reads through the API and the database and analyzes the query, so no narrower type covers it.
+        except Exception:
+            self.log.exception(f"The members of {definition.definition_name} could not be selected")
+            await self._fail_without_run(previous=previous, model=model)
+            raise
+        self.log.info(describe_member_decisions(selection.decisions))
+
         decisions = [decision for decision in selection.decisions if decision.runs]
         if not decisions:
             if previous is not None:
@@ -644,6 +637,42 @@ class UserCheckDefinitionValidation:
             event_service=self.event_service,
             proposed_change_id=model.proposed_change,
         )
+
+    async def _select_members(
+        self, *, definition: ProposedChangeCheckDefinitionModel
+    ) -> tuple[list[GroupMember], MemberSelection]:
+        loaded = await self.instance_store.load(definition_ids=[definition.definition_id])
+        instances = loaded[definition.definition_id]
+        members: list[GroupMember] = []
+        added_member_ids: frozenset[str] = frozenset()
+        if definition.group_id is not None:
+            members = await self.member_loader.load_target_group_members(group_id=definition.group_id)
+            added = await self.addition_reader.added_members(
+                members_by_group={definition.group_id: members}, diff_summary=self.diff_summary
+            )
+            added_member_ids = added.get(definition.group_id, frozenset())
+
+        selection = await self.member_planner.plan(
+            definition=definition,
+            member_ids=[member.member_id for member in members],
+            instances=instances,
+            added_member_ids=added_member_ids,
+        )
+        return members, selection
+
+    async def _fail_without_run(
+        self, *, previous: CoreUserValidator | None, model: RequestUserCheckDefinitionCheck
+    ) -> None:
+        """Start the validator and complete it as failed, so that an earlier success does not let the change merge."""
+        try:
+            validator = await self.validators.start(
+                previous=previous, definition=model.check_definition, proposed_change_id=model.proposed_change
+            )
+        # The save goes through the API and the event through the configured event adapter, whose errors are not knowable.
+        except Exception:
+            self.log.exception(f"Failed to start the validator of {model.check_definition.definition_name}")
+            return
+        await self._fail_validator(validator=validator, proposed_change_id=model.proposed_change)
 
     async def _prepare_checks(
         self,

@@ -51,6 +51,8 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
     """The workflow that runs this selector's requests."""
     full_regeneration_workflow: WorkflowDefinition
     """The workflow that regenerates every definition of this kind, ignoring selective narrowing."""
+    subscriber_relationships: tuple[str, ...] = ("object",)
+    """The relationships loaded with each subscriber; a selector that reads whether one is subscribed adds its groups."""
 
     def __init__(
         self,
@@ -197,7 +199,7 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
         existing = await self.client.filters(
             kind=self.subscriber_kind,
             definition__ids=[definition.definition_id],
-            include=["object", "subscriber_of_groups"],
+            include=list(self.subscriber_relationships),
             branch=target_branch,
         )
         return map_subscribers_by_member(

@@ -53,6 +53,8 @@ Infrahub runs a check definition in a proposed change when the branch changes on
 
 When the branch changes the Python file, a `watch` file, the query or the check definition, every member runs. When the branch changes data, the members whose data changed run, if Infrahub can match the changed data to members; if it cannot, every member runs.
 
+Infrahub can match changed data to members only when each top-level node of the query filters on a unique value through a required variable, such as `InfraDevice(name__value: $name)` with `$name: String!`. A query without such a filter can return many nodes, so when the branch changes data that the query reads, every member runs and the task log records `the query does not guarantee unique targets`. [Single-target queries](../development-resources/graphql/single-target-queries) lists the filters that qualify.
+
 Some members run whatever the branch changes:
 
 - **A member without a check instance on the branch.** Infrahub finds the members that a change affects through their check instances, so it cannot rule out a member that has none. A branch starts with the check instances that the default branch had when the branch was created or last rebased, and Infrahub creates the default branch's check instances in the runs described in [On the default branch](#on-the-default-branch). When a member has no check instance on the branch, the first run of the proposed change runs it and creates its check instance on the branch, so later runs of the same proposed change run it only when the branch affects it. To avoid that first run on every new branch for a check definition that no merge or import has run yet, [run the check definition](./run-check-definition.mdx) once on the default branch.

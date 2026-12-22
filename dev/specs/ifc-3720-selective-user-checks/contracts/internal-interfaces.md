@@ -147,8 +147,9 @@ class CheckSelector(DefinitionSelectorBase[CheckDefinitionModel, RequestCheckDef
   of a selected definition runs (research R10).
 - `CheckSelector.load_definitions` leaves check definitions without a query out and logs one line for
   each; no request is made for them after a merge (research R9).
-- `_map_subscribers_by_member` includes `subscriber_of_groups` and returns, for each member, its
-  subscriber ID and whether it is subscribed; the artifact and generator selectors pass
+- `_map_subscribers_by_member` loads the relationships in the selector's `subscriber_relationships`
+  and returns, for each member, its subscriber ID and whether it is subscribed. Only `CheckSelector`
+  adds `subscriber_of_groups`; the artifact and generator selectors load `object` only and pass
   `subscribed=True`.
 - `DefinitionSelectorBase` subclasses in the tests (`tests/helpers/selective_regen.py` and the stubs in
   the selector unit tests) set `follows_repository_fallback`.

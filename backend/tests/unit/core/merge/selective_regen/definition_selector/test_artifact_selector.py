@@ -1,11 +1,13 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from infrahub.git.models import RequestArtifactDefinitionGenerate
 from infrahub.message_bus.types import ProposedChangeArtifactDefinition
 
 if TYPE_CHECKING:
+    import pytest
+
     from infrahub.core.merge.selective_regen.definition_selector.artifact_selector import ArtifactSelector
 
 TARGET_BRANCH = "main"
@@ -57,3 +59,19 @@ def test_consolidate_merges_requests_for_the_same_definition(artifact_selector: 
     assert len(consolidated) == 2
     assert sorted(by_def["ad1"].members) == ["m1", "m2"]
     assert by_def["ad2"].members == []
+
+
+async def test_subscribers_are_loaded_without_their_groups(
+    artifact_selector: ArtifactSelector, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    filter_calls: list[dict[str, Any]] = []
+
+    async def record_filters(**kwargs: Any) -> list[Any]:
+        filter_calls.append(kwargs)
+        return []
+
+    monkeypatch.setattr(artifact_selector.client, "filters", record_filters)
+
+    await artifact_selector._map_subscribers_by_member(definition=_artifact_definition(), target_branch=TARGET_BRANCH)
+
+    assert [call["include"] for call in filter_calls] == [["object"]]
