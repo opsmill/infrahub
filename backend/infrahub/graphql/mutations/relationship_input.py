@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from infrahub.core.constants import NODE_METADATA_PREFIX, RelationshipCardinality
+from infrahub.core.constants import LINK_OWNER_KEY, NODE_METADATA_PREFIX, RelationshipCardinality
 from infrahub.core.ownership.input import OWNERS_KEY, RELATIONSHIP_LISTS_KEY, SOURCES_KEY
 from infrahub.exceptions import ValidationError
 
@@ -14,7 +14,6 @@ if TYPE_CHECKING:
 
 PEER_KEY = "peer"
 PEERS_KEY = "peers"
-LINK_OWNER_KEY = "_relation__owner"
 LINK_OWNER_REFUSAL = (
     "Links have no owners. Use `owners` on the relationship input to set the owners of the relationship"
 )

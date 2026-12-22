@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from infrahub.core import registry
 from infrahub.core.changelog.relationship_mapper import ChangelogRelationshipMapper
 from infrahub.core.constants import (
+    LINK_PROPERTY_PREFIX,
     SYSTEM_USER_ID,
     BranchSupportType,
     InfrahubKind,
@@ -60,7 +61,6 @@ if TYPE_CHECKING:
 
 PeerType = TypeVar("PeerType")
 
-PREFIX_PROPERTY = "_relation__"
 INDEX_DEFAULT_STOP = sys.maxsize
 
 
@@ -273,10 +273,14 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
                 self.set_peer(value=value)
             elif key == "hfid" and self.peer_id is None:
                 self.peer_hfid = value
-            elif key.startswith(PREFIX_PROPERTY) and key.replace(PREFIX_PROPERTY, "") in self._flag_properties:
-                setattr(self, key.replace(PREFIX_PROPERTY, ""), value)
-            elif key.startswith(PREFIX_PROPERTY) and key.replace(PREFIX_PROPERTY, "") in self._node_properties:
-                setattr(self, key.replace(PREFIX_PROPERTY, ""), value)
+            elif (
+                key.startswith(LINK_PROPERTY_PREFIX) and key.replace(LINK_PROPERTY_PREFIX, "") in self._flag_properties
+            ):
+                setattr(self, key.replace(LINK_PROPERTY_PREFIX, ""), value)
+            elif (
+                key.startswith(LINK_PROPERTY_PREFIX) and key.replace(LINK_PROPERTY_PREFIX, "") in self._node_properties
+            ):
+                setattr(self, key.replace(LINK_PROPERTY_PREFIX, ""), value)
             elif key == "from_pool":
                 self.from_pool = value
             elif key == "created_at" and value:
@@ -655,12 +659,12 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
             peer_fields = {
                 key: value
                 for key, value in fields.items()
-                if not key.startswith(PREFIX_PROPERTY) or key != "__typename"
+                if not key.startswith(LINK_PROPERTY_PREFIX) or key != "__typename"
             }
             rel_fields = {
-                key.replace(PREFIX_PROPERTY, ""): value
+                key.replace(LINK_PROPERTY_PREFIX, ""): value
                 for key, value in fields.items()
-                if key.startswith(PREFIX_PROPERTY)
+                if key.startswith(LINK_PROPERTY_PREFIX)
             }
 
         peer = await self.get_peer(db=db)
@@ -671,23 +675,23 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
                 node_prop_getter = getattr(self, f"get_{field_name}")
                 node_prop = await node_prop_getter(db=db)
                 if not node_prop:
-                    response[f"{PREFIX_PROPERTY}{field_name}"] = None
+                    response[f"{LINK_PROPERTY_PREFIX}{field_name}"] = None
                 else:
-                    response[f"{PREFIX_PROPERTY}{field_name}"] = await node_prop.to_graphql(
+                    response[f"{LINK_PROPERTY_PREFIX}{field_name}"] = await node_prop.to_graphql(
                         db=db, fields=rel_fields[field_name], related_node_ids=related_node_ids
                     )
             if field_name in self._flag_properties:
-                response[f"{PREFIX_PROPERTY}{field_name}"] = getattr(self, field_name)
+                response[f"{LINK_PROPERTY_PREFIX}{field_name}"] = getattr(self, field_name)
             if field_name == "created_at":
                 created_at = self._get_created_at()
-                response[f"{PREFIX_PROPERTY}{field_name}"] = await created_at.to_graphql() if created_at else None
+                response[f"{LINK_PROPERTY_PREFIX}{field_name}"] = await created_at.to_graphql() if created_at else None
             elif field_name == "created_by":
-                response[f"{PREFIX_PROPERTY}{field_name}"] = self._get_created_by()
+                response[f"{LINK_PROPERTY_PREFIX}{field_name}"] = self._get_created_by()
             elif field_name == "updated_at":
                 updated_at = self._get_updated_at()
-                response[f"{PREFIX_PROPERTY}{field_name}"] = await updated_at.to_graphql() if updated_at else None
+                response[f"{LINK_PROPERTY_PREFIX}{field_name}"] = await updated_at.to_graphql() if updated_at else None
             elif field_name == "updated_by":
-                response[f"{PREFIX_PROPERTY}{field_name}"] = self._get_updated_by()
+                response[f"{LINK_PROPERTY_PREFIX}{field_name}"] = self._get_updated_by()
 
         if fields and "__typename" in fields:
             response["__typename"] = f"Related{peer.get_kind()}"
