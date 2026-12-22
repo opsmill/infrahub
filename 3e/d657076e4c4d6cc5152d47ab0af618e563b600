@@ -1,6 +1,45 @@
 backend/tests/functional/trigger/test_template_family_setup.py
   s_ae03038a2f95ca::t_f8c4429c02cb32 88-90,116-120,129,131-135,137,140-141
   s_ae03038a2f95ca::t_7fcbf6b27dc8e2 139
+  s_ae03038a2f95ca::t_cd3e68cd0af20e 1-87,91-115,121-128,130,136,138,142-158
+backend/tests/adapters/template_fingerprint_store.py
+  s_ae03038a2f95ca::t_cd3e68cd0af20e 1-41
+backend/infrahub/core/template_fingerprint/refresher.py
+  s_ae03038a2f95ca::t_cd3e68cd0af20e 3,8,14-19,25
+  s_ae03038a2f95ca::t_e76524346abe4a 1-2,4-7,9-13,20-24,26-47
+backend/infrahub/display_labels/tasks.py
+  s_ae03038a2f95ca::t_e76524346abe4a 14-16,22,25-28,37,121,124,143-147
+  s_ae03038a2f95ca::t_cd3e68cd0af20e 3-4,17,23-24,29-30,122-123,125-139,141
+backend/infrahub/hfid/tasks.py
+  s_ae03038a2f95ca::t_e76524346abe4a 12-14,19,22-25,35,109,112,129-133
+  s_ae03038a2f95ca::t_cd3e68cd0af20e 3-4,15,20-21,26-27,110-111,113-125,127
+backend/tests/adapters/workflow.py
+  s_ae03038a2f95ca::t_cd3e68cd0af20e 189-211
+backend/tests/unit/trigger/test_template_family_setup.py
+  s_ae03038a2f95ca::t_cd3e68cd0af20e 1-393
+backend/tests/functional/trigger/test_global_upgrade.py
+  s_ae03038a2f95ca::t_7354a31dd45db4 23,29-31,95-96,98-106,152,178,180-208
+backend/tests/helpers/template_fingerprint.py
+  s_ae03038a2f95ca::t_cd3e68cd0af20e 41
+  s_ae03038a2f95ca::t_e76524346abe4a 1,9,11-13,19,21-22,24-26,29,32-35,37,39-40,76-83,85,88-93,118-134,139-203
+backend/tests/component/core/template_fingerprint/test_seeder.py
+  s_ae03038a2f95ca::t_e76524346abe4a 14-19
+backend/infrahub/trigger/placeholder_fingerprint_recorder.py
+  s_ae03038a2f95ca::t_cd3e68cd0af20e 3,16-21,100
+backend/tests/component/display_labels/test_gather.py
+  s_ae03038a2f95ca::t_e76524346abe4a 13,23-28,30-34,91,94
+backend/tests/functional/branch/test_template_fingerprint_cleanup.py
+  s_ae03038a2f95ca::t_cd3e68cd0af20e 1-77
+backend/infrahub/trigger/template_family_setup.py
+  s_ae03038a2f95ca::t_cd3e68cd0af20e 1-89
+backend/infrahub/core/template_fingerprint/schema_reader.py
+  s_ae03038a2f95ca::t_cd3e68cd0af20e 1-19
+backend/infrahub/trigger/family_trigger_configurer.py
+  s_ae03038a2f95ca::t_cd3e68cd0af20e 1-27
+backend/infrahub/display_labels/models.py
+  s_ae03038a2f95ca::t_e76524346abe4a 14
+backend/infrahub/hfid/models.py
+  s_ae03038a2f95ca::t_e76524346abe4a 14
 ---
 {
   "schema_version": "authorship/3.0.0",
