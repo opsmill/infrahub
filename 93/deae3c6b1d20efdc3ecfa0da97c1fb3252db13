@@ -1,0 +1,1118 @@
+backend/tests/component/graphql/metadata/test_graphql_target_sources.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-393
+docs/docs/branches/resolve-conflicts.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 84-85,96-98
+backend/infrahub/core/convert_object_type/repository_conversion.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-2,4,7,20-30,40-42,47-49,107-109
+docs/docs/deploy-manage/install-configure/production-deployment/high-availability.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 10,23,44,47-49,71,74,76,79-80,84,91,94,100,149,272,311,313,315,320-327,330-332,336-337,340,342-343,345,347,350-353,355-356,358-359,391,405,410,415,421-422,428,433,436,443,446-447,450,452,454,456,459-460,463
+  s_4308b2d9bc940a::t_e23187952a1613 464
+backend/tests/query_benchmark/ownership/conftest.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-201
+frontend/packages/graph/package.json
+  s_4308b2d9bc940a::t_c0acfba08b1af3 38-39,44-45,49,52
+backend/tests/unit/core/test_account.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-36
+backend/infrahub/permissions/change_check/collector.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-244
+backend/tests/component/graphql/profiles/test_mutation_update.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 226,236
+dev/specs/infp-753-rbac-owners-option-e/contracts/object-file.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-78
+backend/tests/unit/core/ownership/test_resolution.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-378
+backend/infrahub/cli/db.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 44,87,90,717-776,1352-1357
+backend/infrahub/graphql/mutations/resource_manager/number_pools/pool.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 38,54,71-72,126-132,144-146,217-265,305,308,310,467,474-480,505,524-527,530-532,654,656-658,660-671
+dev/README.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 79-81
+backend/infrahub/core/diff/query/ownership.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-192
+backend/infrahub/core/query/node_get_list_filters.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 11,211-212
+frontend/app/src/entities/config/ui/about-modal.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 6,19,21-23,41,43,45
+backend/tests/functional/profiles/test_profile_refresh_batching.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 117-121
+docs/docs/reference/infrahub-cli/infrahub-db.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 27-28,220-265
+  s_4308b2d9bc940a::t_0af897a4159269 266
+dev/specs/infp-753-rbac-owners-option-e/tasks.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-629
+backend/tests/component/core/changelog/test_relationship_mapper.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 19
+backend/tests/component/core/graph/test_graph_constraints.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 201-228,476-601,741-768,850-852,861-862,887-902,910-925,939-974,1049-1052
+backend/tests/query_benchmark/utils.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 4-10,30
+frontend/app/src/entities/license/ui/enterprise-features.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-88
+backend/infrahub/graphql/mutations/report.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-73
+backend/tests/component/graphql/metadata/test_update_response_profile_mark.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-89
+dev/specs/infp-753-rbac-owners-option-e/measurements.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-890
+backend/infrahub/core/constants/__init__.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 139,153-162,436-439
+  s_4308b2d9bc940a::t_3351ad42148d06 440-441
+backend/tests/component/graphql/mutations/report_changes/test_affected_nodes_relationship.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-325
+backend/tests/component/permissions/test_applies_to.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-632
+changelog/+compose-valkey-cache.changed.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1
+frontend/app/src/entities/license/ui/license-banner.test.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-204
+frontend/app/src/entities/license/ui/license-notice.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-46
+docs/docs/overview/architecture.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 86-87,264,277,289,322
+backend/infrahub/graphql/error_formatter.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 6,47,50,53-54,58-59,183-203,205,212-216
+  s_4308b2d9bc940a::t_b433c50c6fb706 217
+CHANGELOG.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 14-21
+backend/infrahub/pools/number_pool_repository.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 28,292-298,301-302,314-316
+backend/tests/component/core/schema_change/staging/test_edges_of_a_change.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 10,14,18,24,38,48,101-105,109-113,124-125,130-134,176-180,200
+backend/tests/component/core/diff/query/test_owner_holders_query_plan.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-90
+backend/infrahub/core/ownership/report.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-249
+backend/tests/component/core/migrations/schema/test_migration_node_scope.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 27,63,88,1029-1156
+backend/tests/component/graphql/queries/test_event_owner_changes.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-437
+dev/specs/infp-753-rbac-owners-option-e/upgrade-note.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-28
+frontend/app/src/entities/license/domain/rules/license-banner.test.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-94
+.agents/rules/python-naming.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-15
+backend/tests/unit/graphql/test_error_formatter.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 9,39-40,326-404
+  s_4308b2d9bc940a::t_9724e6365a8b88 405-406
+backend/tests/component/graphql/metadata/test_node_metadata_owner_input.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-369
+backend/tests/unit/graphql/helpers.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-29
+backend/tests/component/core/diff/merge/test_ownership_kind_migration.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-75
+backend/tests/unit/core/diff/merger/test_exclusion_plan.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 13,85-87
+dev/specs/infp-717-report-mutation-changes/opsmill-implement-report.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-199
+frontend/app/src/shared/api/graphql/generated/graphql-env.d.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 19,44-45,47-48,50-51,53-59,61-63,71-73,75-81,83-93,95-96,99-107,109-116,118-119,121-131,133-139,141-142,144-150,152-158,161-169,171-172,174-175,177-183,185-191,193-199,201-207,209-215,217-218,220-226,228-234,236-242,244-250,252-258,260-266,268-274,276-282,284-285,287-288,290-296,298-300,302-312,315-321,323-331,333-339,341-342,344-350,352-353,356-364,367-373,375-376,378-384,386-394,396-398,400-410,412-421,423-424,426-432,434-440,442-443,445-451,453-459,461-463,465-475,477-483,485-486,488-494,496-502,504-510,512-518,520-526,528-534,536-537,540-548,550-556,558-564,566-567,569-570,572-578,580-581,583-584,586-587,603,710-711,729,734-735,753,760-762,764,767,769-771,817-826,829-833,836-1029,1033,1038-1040,1059-1060,1175-1181,1183-1189,1191-1197,1199-1205,1235,1241,1326-1331
+backend/tests/component/core/ownership/test_relationship_sources.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-187
+backend/infrahub/core/query/node_get_list_builder.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 5,38-44
+dev/specs/infp-717-report-mutation-changes/checklists/requirements.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-43
+backend/tests/component/core/diff/test_diff_combiner.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1027-1065
+backend/infrahub/permissions/change_check/interface.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-85
+backend/tests/component/permissions/change_check/test_community_report.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-98
+backend/infrahub/core/manager.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 51,58-59,1523,1525-1529,1541-1542
+backend/tests/unit/permissions/change_check/test_community.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-222
+backend/tests/component/cli/test_selected_export.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 8-9,11-16,86-107
+backend/tests/helpers/schema/ownership.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-107
+dev/specs/infp-753-rbac-owners-option-e/contracts/change-check.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-128
+dev/specs/infp-753-rbac-owners-option-e/data-model.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-170
+backend/tests/component/graphql/mutations/report_changes/test_type_names.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-44
+dev/knowledge/backend/database-schema.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 109-122,150-154,181-189,406-407,415-420,432,551
+python_testcontainers/infrahub_testcontainers/container.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 45
+backend/infrahub/core/query/delete.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 43-44
+development/deploy.tf
+  s_4308b2d9bc940a::t_c0acfba08b1af3 36,57-58,93-94,121,146,150,278-280,288-302,305-313
+backend/tests/component/core/diff/diff_calculator/test_attributes.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 11,494,496,548-551
+dev/specs/infp-753-rbac-owners-option-e/opsmill-implement-report.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-225
+backend/infrahub/core/migrations/graph/m062_recompute_permission_display_labels.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 12,336
+frontend/app/src/pages/license.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-26
+backend/tests/unit/core/diff/test_labels_enricher.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-37
+backend/tests/benchmark/test_writes.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-222
+backend/tests/component/graphql/auth/query_permission_checker/test_merge_operation_checker.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 25,166
+docs/docs/media/overview.excalidraw.svg
+  s_4308b2d9bc940a::t_c0acfba08b1af3 3,21
+frontend/app/src/entities/role-manager/ui/role-manager-object-table.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 21,27,123,133-135,137-139,141-147
+backend/tests/component/graphql/test_manager.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 116,130,178,181,203,206,232-234
+backend/tests/component/core/migrations/schema/test_owner_field_migrations.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-964
+backend/infrahub/profiles/data_reader.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 6-7,14,39,84-98
+backend/tests/test_data/dataset04.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 72,77,99-102,113-115,117,126,129
+backend/infrahub/graphql/types/ownership.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-126
+frontend/app/src/entities/nodes/object/domain/model/filter-definition.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 35-39,44
+backend/infrahub/graphql/mutations/ipam.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-2,11,15,27-34,37-41,43-44,110-120,140,181-183,185,190-192,196-200,214-216,220-224,237-244,322,327-332,334,336-339,384-386,388,393-395,397,400-402,415-417,423-429,500,505-510,512,514-517,560
+backend/tests/component/core/diff/test_ordered_attribute_conflicts.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 20,185-195
+backend/tests/unit/profiles/test_replay.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 26-35,84-95
+frontend/app/src/entities/role-manager/ui/object-permissions-form.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 20-27,50-51,62-67,134,141-150
+  s_4308b2d9bc940a::t_41bc32928af4d1 151
+backend/tests/component/query/test_node_agnostic_retirement_query.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 291,300
+backend/tests/benchmark/README.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 13-15
+backend/tests/unit/permissions/change_check/test_collector.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-559
+changelog/+infp-717-report-mutation-changes.added.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1
+backend/tests/component/graphql/mutations/report_changes/test_affected_nodes_delete.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-458
+docs/docs/release-notes/deprecation-guides/sso-account-name-fallback.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 9-16,19,22-24,37-38,76-77,84,140-145,181-183,189,205-211,214-216,233,237-239
+backend/infrahub/core/diff/query/bulk_merge.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 7-8,12-20,30,215,218-244,295-312,355,771,780,785,868,888-890,897,901,1040,1071-1072,1076-1293
+  s_4308b2d9bc940a::t_0135991b667357 1294
+docs/docs/release-notes/infrahub/release-1_12_7.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-28
+backend/tests/component/core/ownership/test_attribute_owners_and_sources.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-447
+backend/infrahub/permissions/resolver.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 7,30,81,87
+backend/tests/component/core/diff/merge/test_ownership_diff.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-371
+docs/docs/deploy-manage/maintain-upgrade/upgrade/message-bus-redis.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 12-13,22,31,54,62,65-66,144,156,163,199,206-208
+frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts
+  s_4308b2d9bc940a::t_c70cc13ba3fe89 29,32,35,38,41,44,47,50,53,56,59,62,65,68,71,74,77,80,83,86,89,92,95,98,101,104,107,110,113,116,119,122,125,128,131,134,137,140,143,146,149,152,155,158,161,164,167,170,173,176,179,182,185,188,191,194,197,200,203,206,209,212,215,218,221,224,227,230,233,236,239,242,245,248,251,254,257,260,263,266,269,272,275,278,281,284,287,290,293,296,299,302,305,308
+dev/knowledge/backend/ownership.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-509
+backend/infrahub/core/diff/calculator.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 25,258-271,273-277,324-334,339
+backend/infrahub/pools/number_pool_range_reconciler.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 11,101,107-110,116-117
+backend/infrahub/core/graph/__init__.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1
+backend/infrahub/graphql/mutations/resource_manager/number_pools/pool_range.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 14,28-29,104,124-130,158-162
+dev/specs/infp-753-rbac-owners-option-e/quickstart.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-144
+dev/specs/infp-753-rbac-owners-option-e/opsmill-implement-report-pr4.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-110
+backend/tests/component/conftest.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 53,2427,3484
+backend/infrahub/core/query/rollback.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 169-170
+backend/tests/component/core/diff/diff_calculator/test_base_updates.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 942,951
+dev/knowledge/backend/permissions.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 3,30,44,48,50,68-69,71,84,110-111,113-114,179-314,321-322,324,328-329
+  s_4308b2d9bc940a::t_4201689598eba3 330
+dev/guidelines/backend/python.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 378-379
+backend/infrahub/graphql/initialization.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 21,25,56,143-147,167
+.github/CODEOWNERS
+  s_4308b2d9bc940a::t_c0acfba08b1af3 5-6,8-10
+docs/docs/deploy-manage/install-configure/install/enterprise.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 132,144,159,178-181,184-186,281,283,291,294,304,312
+frontend/app/src/entities/repository/ui/branch-repositories/repository-error-band.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 4,7-10,13,27,30-32,47
+.agents/rules/performance-benchmarks.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-17
+backend/infrahub/database/validation.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 9,24-25,145-149,235,237-239,252,258,270,293,298-302,610-655,672-673
+dev/knowledge/frontend/shared-components.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 142-143,157
+backend/tests/component/graphql/mutations/report_changes/test_query_counts.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-330
+backend/tests/component/core/ownership/test_profile_owners.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-872
+backend/infrahub/core/query/relationship.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 636,1116-1117,1124
+backend/infrahub/graphql/mutations/graphql_query.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1,79-80,83-85,90,95-98,100-111
+docs/docs/media/high_level_architecture_ha.excalidraw.svg
+  s_4308b2d9bc940a::t_c0acfba08b1af3 3,21
+backend/tests/component/graphql/metadata/test_graphql_owner_upgrade.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-230
+frontend/app/src/entities/config/ui/hooks/use-is-enterprise.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-6
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 214,216,218-219,221,223-224,267,611-612,625,824-825,838,1200-1201,1216,1332-1333,1343,1351,1358-1359,1370,1378-1379,1390,1414,1416,1418-1419,1421,1423-1424,1432,1434,1436-1438,1440-1441,1447,1449,1451-1453,1455-1456,1593-1594,1607,1616,1787-1788,1802,1811,1818-1819,1834,1843-1844,1859,2008-2009,2019,2027,2034-2035,2046,2054-2055,2066,2074-2075,2089,2098-2099,2113,2237-2238,2251,2457-2458,2484,2498,2505-2506,2533,2547-2548,2575,2589-2590,2604,2797-2798,2815,2827,2834-2835,2853,2865-2866,2884,2896,3029-3030,3040,3154-3155,3170,3181,3188-3189,3205,3216-3217,3233,3244-3245,3260,3273-3274,3289,3446-3447,3462,3474,3481-3482,3498,3510-3511,3527,3638-3639,3649,3738-3739,3748,3757,3764-3765,3775,3784-3785,3795,3905-3906,3917,3926,3933-3934,3946,3955-3956,3968,4225-4226,4240,4256,4263-4264,4279,4295-4296,4311,4327-4328,4347,4438-4439,4448,4537-4538,4550,4686-4687,4707,4721,4728-4729,4750,4764-4765,4786,4899-4900,4924,4936,4943-4944,4969,4981-4982,5007,5162-5163,5177,5189,5196-5197,5212,5224-5225,5240,5338-5339,5353,5362,5369-5370,5385,5394-5395,5410,5516-5517,5539,5551,5558-5559,5582,5594-5595,5618,5717-5718,5727,5842-5843,5860,5870,5877-5878,5896,5906-5907,5925,6052-6053,6067,6076,6083-6084,6099,6108-6109,6124,6275-6276,6290,6298,6305-6306,6321,6329-6330,6345,6448-6449,6469,6481,6488-6489,6510,6522-6523,6544,6722-6723,6750,6763,6770-6771,6799,6812-6813,6841,6996-6997,7011,7019,7026-7027,7042,7050-7051,7066,7158-7159,7169,7178,7185-7186,7197,7206-7207,7218,7371-7372,7387,7399,7406-7407,7423,7435-7436,7452,7550-7551,7565,7958-7959,7988,8108-8109,8122,8130,8137-8138,8152,8160-8161,8175,8343-8344,8356,8368,8520-8521,8535,8546,8553-8554,8569,8580-8581,8596,8607-8608,8621,8633-8634,8647,8919-8920,8936,8945,8952-8953,8970,8979-8980,8997,9096-9097,9119,9126,9133-9134,9157,9164-9165,9188,9195-9196,9211,9368-9369,9384,9392,9399-9400,9416,9424-9425,9441,9526-9527,9536,9694-9695,9712,9720,9727-9728,9746,9754-9755,9773,9866-9867,9882,10538-10539,10559,10575,10582-10583,10604,10620-10621,10642,10658-10659,10680,10860-10861,10871,10886,10893-10894,10905,10920-10921,10932,11025-11026,11035,11129-11130,11140,11153,11160-11161,11172,11185-11186,11197,11312-11313,11337,11344,11351-11352,11377,11384-11385,11410,11417-11418,11427,11561-11562,11583,11596,11688-11689,11701,11711,11718-11719,11732,11742-11743,11756,11766-11767,11789,11802-11803,11825,11917-11918,11927,11938-11939,12046-12047,12055-12056,12065,12073,12080-12081,12089-12090,12100,12108-12109,12117-12118,12128,12215-12216,12225,12337-12338,12349,12360,12367-12368,12380,12391-12392,12404,12500-12501,12512,12521,12528-12529,12541,12550-12551,12563,12653-12654,12663,12977-12978,12993,13007,13014-13015,13031,13045-13046,13062,13463-13464,13492,13510,13517-13518,13547,13565-13566,13595,14018-14019,14049,14065,14217-14218,14234,14243,14250-14251,14268,14277-14278,14295,14304-14305,14336,14352-14353,14384,14544-14545,14559,14572,14579-14580,14595,14608-14609,14624,14716-14717,14728,14832-14833,14855,14867,14874-14875,14898,14910-14911,14934,15089-15090,15104,15116,15123-15124,15139,15151-15152,15167,15272-15273,15291,15303,15310-15311,15330,15342-15343,15362,15516-15517,15531,15539,15546-15547,15562,15570-15571,15586,15722-15723,15743,15756,15763-15764,15785,15798-15799,15820,15919-15920,15934,15943,15950-15951,15966,15975-15976,15991,16077-16078,16087,16275-16276,16284,16294,16301-16302,16311,16321-16322,16331,16341-16342,16354,16524-16525,16543,16557,16564-16565,16584,16598-16599,16618,16797-16798,16822,16834,16841-16842,16867,16879-16880,16905,17075-17076,17095,17193-17194,17213,17365-17366,17381,17394,17401-17402,17418,17431-17432,17448,17603-17604,17619,17756-17757,17778,17868-17869,17880,18055,18058,18060-18061,18063,18065-18066,18843-18856,19066,19068,19070-19071,19073,19075-19076,19126,19129,19131-19132,19135,19137-19138,19156,19160,19162-19163,19166,19168-19169,19301-19310,19368-19385,19392-19401,19423-19436,19441-19452,19460-19498,20917-20918,20930,20938,20945-20946,20959,20967-20968,20981,20992,20994,20996-20997,20999,21001-21002,21010,21012,21014-21016,21018-21019,21025,21027,21029-21031,21033-21034,21062,21064,21066-21067,21069,21071-21072,21080,21082,21084-21086,21088-21089,21095,21097,21099-21101,21103-21104,21122,21125,21127-21128,21132,21134-21135,21145-21151,23667-23668,23671-23672,23680-23681,23684-23685,23693-23694,23697-23698,23706-23707,23710-23711,23719-23720,23723-23724,23732-23733,23736-23737,23745-23746,23749-23750,23758-23759,23762-23763,23771-23772,23775-23776,23784-23785,23788-23789,23797-23798,23801-23802,23810-23811,23814-23815,23823-23824,23827-23828,23836-23837,23840-23841,23849-23850,23853-23854,23862-23863,23866-23867,23875-23876,23879-23880,23888-23889,23892-23893,23901-23902,23905-23906,23914-23915,23918-23919,23927-23928,23931-23932,23940-23941,23944-23945,23953-23954,23957-23958,23966-23967,23970-23971,23979-23980,23983-23984,23992-23993,23996-23997,24005-24006,24009-24010,24018-24019,24022-24023,24031-24032,24035-24036,24044-24045,24048-24049,24057-24058,24061-24062,24070-24071,24074-24075,24083-24084,24087-24088,24096-24097,24100-24101,24109-24110,24113-24114,24122-24123,24126-24127,24135-24136,24139-24140,24148-24149,24152-24153,24161-24162,24165-24166,24174-24175,24178-24179,24187-24188,24191-24192,24200-24201,24204-24205,24213-24214,24217-24218,24226-24227,24230-24231,24239-24240,24243-24244,24252-24253,24256-24257,24265-24266,24269-24270,24278-24279,24282-24283,24291-24292,24295-24296,24304-24305,24308-24309,24317-24318,24321-24322,24330-24331,24334-24335,24343-24344,24347-24348,24356-24357,24360-24361,24369-24370,24373-24374,24382-24383,24386-24387,24395-24396,24399-24400,24408-24409,24412-24413,24421-24422,24425-24426,24434-24435,24438-24439,24447-24448,24451-24452,24460-24461,24464-24465,24473-24474,24477-24478,24486-24487,24490-24491,24499-24500,24503-24504,24512-24513,24516-24517,24525-24526,24529-24530,24538-24539,24542-24543,24551-24552,24555-24556,24564-24565,24568-24569,24577-24578,24581-24582,24590-24591,24594-24595,24603-24604,24607-24608,24616-24617,24620-24621,24629-24630,24633-24634,24642-24643,24646-24647,24655-24656,24659-24660,24668-24669,24672-24673,24681-24682,24685-24686,24694-24695,24698-24699,24707-24708,24711-24712,24720-24721,24724-24725,24733-24734,24737-24738,24746-24747,24750-24751,24759-24760,24763-24764,24772-24773,24776-24777,24785-24786,24789-24790,24798-24799,24802-24803,24811-24812,24815-24816,24824-24825,24828-24829,24837-24838,24841-24842,24850-24851,24854-24855,24863-24864,24867-24868,24876-24877,24880-24881,24889-24890,24893-24894,24902-24903,24906-24907,24915-24916,24919-24920,24928-24931,24939-24942,24950-24953,24961-24962,24964-24965,24973-24974,24976-24977,24985-24986,24988-24989,24997-24998,25000-25001,25009-25012,25020-25021,25023-25024,25032-25033,25035-25036,25044-25045,25047-25048,25056-25059,25067-25068,25070-25071,25079-25080,25082-25083,25091-25094,25102-25103,25105-25106,25114-25115,25117-25118,25126-25129,25137-25138,25140-25141,25149-25152,25160-25163,25171-25172,25174-25175,25183-25184,25186-25187,25195-25196,25198-25199,25207-25208,25210-25211,25219-25220,25222-25223,25231-25234,25242-25243,25245-25246,25254-25255,25257-25258,25266-25267,25269-25270,25278-25279,25281-25282,25290-25291,25293-25294,25302-25303,25305-25306,25314-25315,25317-25318,25326-25327,25329-25330,25338-25341,25349-25352,25360-25361,25363-25364,25372-25373,25375-25376,25384-25385,25387-25388,25396-25399,25407-25408,25410-25411,25419-25420,25422-25423,25431-25432,25434-25435,25443-25446,25454-25455,25457-25458,25466-25469,25477-25480,25488-25489,25491-25492,25500-25503,25511-25512,25514-25515,25523-25526,25534-25535,25537-25538,25546-25547,25549-25550,25558-25559,25561-25562,25570-25571,25573-25574,25582-25585,25593-25594,25596-25597,25605-25608,25616-25617,25619-25620,25628-25629,25631-25632,25640-25643,25651-25652,25654-25655,25663-25664,25666-25667,25675-25676,25678-25679,25687-25688,25690-25691,25699-25700,25702-25703,25711-25714,25722-25723,25725-25726,25734-25735,25737-25738,25746-25747,25749-25750,25758-25759,25761-25762,25770-25771,25773-25774,25782-25783,25785-25786,25794-25797,25805-25808,25816-25817,25819-25820,25828-25829,25831-25832,25840-25841,25843-25844,25852-25855,25863-25866,25874-25875,25877-25878,25886-25889,25897-25900,25908-25911,25919-25920,25922-25923,25931-25932,25934-25935,25943-25944,25946-25947,25955-25956,25958-25959,25967-25968,25970-25971,25979-25980,25982-25983,25991-25994,26002-26005,26013-26014,26016-26017,26025-26026,26028-26029,26037-26038,26040-26041,26049-26050,26052-26053,26075-26094,26143,26145,26147-26148,26150,26152-26153,26162,26164,26166-26168,26170-26171,26178,26180,26182-26184,26186-26187,26392-26409,27464-27465,27477,27489,27496-27497,27510,27522-27523,27536,27703-27704,27718,27732,27739-27740,27755,27769-27770,27785,27907-27908,27917,27929,27936-27937,27947,27959-27960,27970,28183-28184,28195,28207,28214-28215,28227,28239-28240,28252,28761-28763,28915-28917,29121-29123,29274-29276,29370-29372,29477-29479,29600-29602,29681-29683,29821-29823,29957-29959,30132-30134,30326-30328,30447-30449,30613-30615,30730-30732,30836-30838,30951-30953,31049-31051,31172-31174,31420-31422,31501-31503,31619-31621,31802-31804,31963-31965,32090-32092,32200-32202,32319-32321,32452-32454,32697-32699,32817-32819,32929-32931,33103-33105,33369-33371,33505-33507,33692-33694,33825-33827,34087-34089,34291-34293,34394-34396,34612-34614,34777-34779,34891-34893,35043-35045,35139-35141,35247-35249,35349-35351,35479-35481,35649-35651,35908-35910,36056-36058,36119-36121,36225-36227,36323-36325,36480-36482,36573-36575,36673-36675,36780-36782,36825-36830,36885-36887,36952-36954,37067-37069,37154-37156,37223-37225,37360-37362,37745-37747,38184-38186,38408-38410,38601-38603,38782-38784,38886-38888,39047-39049,39191-39193,39328-39330,39460-39462,39553-39555,39612-39614,39721-39723,39783-39785,39929-39931,40212-40214,40471-40473,40698-40700,40852-40854,41083-41085,41253-41255,41324-41326,41674-41676,41729-41731,41756-41758,41827-41829,41944-41946,42080-42082,42240-42242,42371,42373,42382,42384,42401,42403,42425-42426,42460,42462,42470-42471,43279,43281,43283-43284,43286,43288-43289,43297,43299,43301-43303,43305-43306,43312,43314,43316-43318,43320-43321,43327,43333,43339
+backend/infrahub/core/ownership/constants.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-17
+frontend/app/src/entities/nodes/filters/ui/active-filter-tags.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 27,268-269
+  s_4308b2d9bc940a::t_bd39b36cf5d34e 270-276
+backend/infrahub/core/initialization.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 19,32,239-244,522-528,579
+frontend/app/src/entities/config/ui/hooks/use-is-enterprise.test.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-29
+backend/infrahub/core/query/attribute.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 192,203,205-209
+backend/infrahub/auth/auth.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 249,252,254-256
+backend/tests/component/core/changelog/test_diff.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1,7,11-17,26-30,35-36,43-44,69-70,87,90,103-104,110,113,164-165,192-418
+  s_4308b2d9bc940a::t_3f61516b5d7281 419-420
+backend/tests/component/core/migrations/graph/test_create_no_owner_vertex.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-35
+backend/tests/component/graphql/metadata/test_template_sources_on_a_branch.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-128
+backend/tests/component/graphql/test_mutation_create_relationships.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 179-181,302-304
+backend/infrahub/core/migrations/schema/node_relationship_remove.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 17,51,229-232,298,303-330,349-371,373-376,378-381,394-401
+backend/tests/component/permissions/change_check/conftest.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-102
+backend/infrahub/graphql/queries/event.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 3-4,9-23,26,38,44-157,298-301,304
+backend/tests/component/core/changelog/test_models.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 28,38,152,262,275,382,392,404,414,418
+backend/tests/component/graphql/metadata/test_graphql_field_sources.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-394
+docs/docs/reference/sso.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 87,91
+backend/infrahub/core/diff/combiner.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 7,150-153,167-172,207-209
+backend/tests/component/core/test_rollback.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 15,17,33,64-65,68,81-85,104-134
+  s_4308b2d9bc940a::t_62ec4fbbab4af5 135-136
+dev/specs/infp-753-rbac-owners-option-e/contracts/graphql-schema.graphql
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-266
+docs/docs/faq/faq.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 101
+backend/infrahub/core/query/node.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 37-39,744-751,812,815,817,819-823,832-833,836,838,840-853,936,940,952,985,987,989,991-992,1187,1363,1373,1380,1397,1404,1421,1428,1725,1741-1747,1925-1932,1958,1966-1967,2017-2018,2099,2115-2120,2183-2204,2241-2243
+backend/infrahub/core/ownership/resolver.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-138
+backend/tests/component/core/diff/merge/test_sources_merge.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-91
+dev/knowledge/backend/diff-conflicts.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 18-73
+backend/tests/functional/convert_object_type/test_convert_repositories.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 9
+frontend/app/src/entities/license/domain/rules/read-license.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-60
+docs/docs/development-resources/graphql/queries-and-mutations.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 5-7,211,235,245-351
+  s_4308b2d9bc940a::t_176bea977fb5a8 352
+frontend/app/src/entities/nodes/object/ui/filters/get-filter-definitions.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 17,39-42,48-51,56
+backend/tests/component/core/test_relationship.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 10,181,184,187,194-274
+  s_4308b2d9bc940a::t_ae86ef7619073b 275-276
+development/docker-compose-deps.yml
+  s_4308b2d9bc940a::t_c0acfba08b1af3 4,21
+backend/infrahub/core/ownership/filter.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-189
+backend/infrahub/core/changelog/relationship_mapper.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 85
+backend/infrahub/core/schema/definitions/core/permission.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 7,65,67-70,99-106
+  s_4308b2d9bc940a::t_9488c6c530e1a6 107
+development/k8s/infrahub-values.yaml
+  s_4308b2d9bc940a::t_c0acfba08b1af3 17-18,51-52,77,102,106
+docs/AGENTS.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 137
+backend/tests/unit/core/ownership/test_models.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-57
+backend/tests/component/core/profiles/test_node_applier.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 8,12-13,18,180-218
+  s_4308b2d9bc940a::t_b6972ff4f6030b 219-220
+backend/tests/component/patch/kind_deduplication_patches/test_patches.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 2,9-17,100-213
+backend/tests/component/core/diff/test_coordinator.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 30,558-579
+  s_4308b2d9bc940a::t_bd734abc0def27 580
+frontend/packages/ui/src/styles/theme.css
+  s_4308b2d9bc940a::t_c0acfba08b1af3 373-381
+.agents/skills/upgrading-infrastructure-dependencies/SKILL.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 4-6,199,359,439-453
+docs/package.json
+  s_4308b2d9bc940a::t_c0acfba08b1af3 24,38,40-41
+frontend/app/src/entities/role-manager/ui/get-applies-to-column.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-32
+backend/tests/component/core/ownership/test_target_sources.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-204
+dev/knowledge/backend/query-shape-from-data.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 65
+backend/tests/component/core/diff/diff_calculator/test_relationships.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 678,683-684,689,692,723,728-731,746,751-754,775,780-783,798,803-806,892,896,905,944,953,972,981
+backend/infrahub/core/diff/conflicts_enricher.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 7,189,318,326-333
+  s_4308b2d9bc940a::t_da49d4921773d4 334
+frontend/app/src/entities/repository/ui/branch-repositories/repository-error-bands.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 6,55-59,68
+backend/tests/component/core/diff/diff_calculator/test_kind_migration.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 23,1504
+dev/knowledge/frontend/react.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 10,80-93,96
+docs/docs/tutorials/getting-started/introduction-to-infrahub.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 25-26
+backend/tests/benchmark/test_graphql_reads.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-188
+backend/tests/component/core/test_reads_by_value_on_branch.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 9,123,130,194-198,202,229
+dev/guides/backend/writing-benchmarks.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-67
+backend/tests/component/core/test_signin_sso_account.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 128-129,131,133-134,200-203,207-208,210
+backend/tests/component/templates/test_template_sources.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-281
+backend/infrahub/profiles/gather.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 9,21-25,32-35
+.agents/skills/upgrading-infrastructure-dependencies/agents/openai.yaml
+  s_4308b2d9bc940a::t_c0acfba08b1af3 4
+backend/tests/component/core/diff/merge/test_target_branch_migration.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 22-26,28-29,32,36,42,128-261
+.vale/styles/Infrahub/sentence-case.yml
+  s_4308b2d9bc940a::t_c0acfba08b1af3 21
+backend/tests/component/graphql/auth/query_permission_checker/test_super_admin_checker.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 24,138
+backend/tests/component/core/migrations/graph/test_close_link_owner_edges.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-240
+backend/infrahub/graphql/resolvers/single_relationship.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 30-32,37-57,148-162
+frontend/app/src/entities/license/ui/hooks/use-license.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-49
+backend/infrahub/graphql/mutations/relationship.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 6,30,33-34,40-42,44,49,54,58-59,89,96-97,99-102,105-106,108-111,122-190,193-201,204,212,215-221,223-228,230-233,239,242,244,253,255-259,261-271,329-354,361-362,374-375,429-435,447,449,461,468,476-489,498-499,511-512,563-569,585-586,588,600-607,615-629,854-856,863,866-868,889,891,907-919,983,985,994-996,1004,1006
+frontend/app/AGENTS.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 56
+backend/infrahub/profiles/refresh.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 12,22-23,66-68,71-73,88,111-116,120-122,139-141,148-153,171,173-175,178-180
+backend/infrahub/core/changelog/builder.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 20,43,59
+docs/docs/deploy-manage/maintain-upgrade/upgrade/community.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 25-28
+frontend/app/src/entities/nodes/relationships/ui/relationship-table/relationship-table.test.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 2,7-9,13-14,22-24,30,91-100,102-104,106-107,109-110,112-117,119-137,139,141,145,148-149,151,158,161-162,164,171,174-175,177,183-184,186,189,197-259
+frontend/app/src/entities/schema/ui/providers/schema-provider.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 13-21,42,65-90,137
+backend/tests/component/graphql/mutations/report_changes/test_affected_nodes_save.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-417
+backend/tests/component/graphql/mutations/report_changes/test_action.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-440
+frontend/app/src/entities/user-profile/ui/account-menu.test.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1,3,7,13-19,26,33,162-279
+  s_4308b2d9bc940a::t_1ec4cadc610dda 280
+backend/infrahub/graphql/mutations/main.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 12-21,26-30,39,44-45,48-49,53,59-60,65,68-69,71,73-74,82,88-93,95,99,118-124,129-320,351-352,403-404,480,487-498,518,524-525,540,559-565,579,594,602-604,617,619-625,629-641,672-677,679-708,866-870
+frontend/app/src/entities/permission/domain/model/permission.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 10-13
+backend/infrahub/core/protocols.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 529
+backend/infrahub/core/diff/enricher/labels.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 7-12,124,126-131,133-134,136-141,143,145-147,149-151,153-154,156-158,160-171
+backend/tests/unit/core/ownership/test_input.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-603
+backend/tests/component/profiles/test_gather.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 54-56,78
+frontend/app/src/entities/nodes/object/ui/filters/applies-to-filter-form.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-85
+frontend/app/src/entities/role-manager/domain/model/role-manager-table-fields.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 13
+frontend/app/src/entities/license/ui/license-presentation.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-139
+dev/guides/frontend/writing-component-tests.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 72,81-84,349
+backend/infrahub/core/diff/ownership_differ.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-256
+development/k8s/valkey-values.yaml
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-29
+backend/infrahub/permissions/change_check/exceptions.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-28
+backend/tests/component/core/migrations/graph/test_048.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 6,188-190
+backend/tests/component/permissions/change_check/test_recording_change_check.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-64
+backend/tests/component/graphql/mutations/test_object_conversion.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 5,8-9,11-23,26-27,29-31,35,37,162-654
+  s_4308b2d9bc940a::t_89eee4764ff052 655-656
+backend/infrahub/core/migrations/graph/m087_prepare_owners_and_sources/migration.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-101
+backend/infrahub/core/migrations/query/attribute_remove.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 106-108,110
+dev/knowledge/backend/mutations.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 88-117,184,272-324,465,472
+backend/tests/component/core/ownership/test_filter.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-438
+docs/docs/development/backend.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 45,90
+dev/specs/infp-753-rbac-owners-option-e/opsmill-implement-report-pr3.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-102
+dev/specs/infp-753-rbac-owners-option-e/spec.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-783
+backend/infrahub/api/dependencies.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 21,147-151
+backend/tests/component/core/diff/merge/_ownership.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-140
+backend/tests/component/core/test_node_get_list_query_index_start.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 12,499-511,656-668
+  s_4308b2d9bc940a::t_3cd979e592aafc 669
+development/docker-compose.yml
+  s_4308b2d9bc940a::t_c0acfba08b1af3 127,219,286
+schema/schema.graphql
+  s_4308b2d9bc940a::t_c0acfba08b1af3 166-169,171-175,221,466-468,473-474,487,500-502,504-505,510-511,524,531,534-535,544,550,560,562,569-570,585,603,606-607,614-615,625,634,642-643,654,663-664,675,697-700,702-706,716-722,728-734,795,799,804-805,818,826,832-834,851,857-858,872,880,886-887,902,910-911,926,935,940,943-944,949-950,960,967,973-974,985,992-993,1004,1011-1012,1026,1034-1035,1049,1064,1067-1068,1073-1074,1087,1113,1123,1148,1158,1164-1165,1191,1204,1210-1211,1238,1251-1252,1279,1294-1295,1309,1325,1337,1342,1345,1352-1353,1370,1383,1391-1392,1410,1423-1424,1442,1455,1461,1467-1468,1473-1474,1484,1493,1502,1507,1512-1513,1528,1538,1544-1545,1561,1571-1572,1588,1600-1601,1616,1630-1631,1646,1659,1664,1678,1683,1689,1694,1701,1706,1723,1729,1734-1735,1750,1761,1767-1768,1784,1795-1796,1812,1831-1833,1838-1839,1849,1862-1863,1870-1871,1880,1888,1894-1895,1905,1913-1914,1924,1933,1940,1943,1948-1949,1960,1968,1974-1975,1987,1995-1996,2008,2030,2038,2055,2062-2063,2067,2072-2073,2087,2102,2108-2109,2124,2139-2140,2155,2172-2173,2192,2208-2209,2216-2217,2226,2241,2243,2248-2249,2261,2275,2280,2286,2296-2297,2317,2330,2336-2337,2358,2371-2372,2393,2424,2432,2438-2439,2463,2474,2480-2481,2506,2517-2518,2543,2555,2560,2574,2579,2585,2590,2597,2602,2618,2624,2629-2630,2644,2655,2661-2662,2677,2688-2689,2704,2726,2729,2738-2739,2753,2763,2771-2772,2787,2797-2798,2813,2837,2845,2851-2852,2874,2885,2891-2892,2915,2926-2927,2950,2974,2977,2982-2983,2992,2999,3012,3016,3021-3022,3039,3048,3054-3055,3073,3082-3083,3101,3118,3121-3122,3127-3128,3142,3152,3158-3159,3174,3184-3185,3200,3210-3212,3230-3231,3245,3252,3258-3259,3274,3281-3282,3297,3318,3326,3332-3333,3353,3364,3370-3371,3392,3403-3404,3425,3465-3466,3473,3475,3482-3483,3514,3528,3536-3537,3569,3583-3584,3616,3628-3630,3648-3649,3663,3670,3676-3677,3692,3699-3700,3715,3728,3734,3739-3740,3750,3758,3764-3765,3776,3784-3785,3796,3805,3810,3824,3829,3835,3840,3847,3852,3869,3875,3880-3881,3896,3907,3913-3914,3930,3941-3942,3958,3982,3986,3991-3992,4006,4014,4021-4022,4039,4044,4049,4052-4053,4058-4059,4090,4119-4121,4126-4127,4140,4147,4153-4154,4168,4175-4176,4190,4210,4221,4223-4224,4231-4232,4244,4255,4261-4263,4284-4285,4299,4309,4315-4316,4331,4341-4342,4357,4367-4368,4381,4392-4393,4406,4417-4419,4451,4454-4455,4462-4463,4481,4493,4501-4502,4521,4533-4534,4553,4582,4587,4594-4595,4621,4629,4637-4638,4665,4673-4674,4701,4707-4708,4723,4745,4747-4748,4753-4754,4771,4778,4784-4785,4803,4810-4811,4829,4841-4842,4847-4848,4857,4878,4880-4881,4886-4887,4906,4913,4919-4920,4940,4947-4948,4968,4986,4989,4998-4999,5014,5022-5023,5028,5040,5055,5060-5061,5066,5078,5093,5098-5099,5121,5136,5142-5143,5166,5181-5182,5205,5220-5221,5244,5264-5265,5277-5278,5292-5293,5303,5319,5325-5326,5337,5353-5354,5365,5388-5389,5397-5398,5407,5420,5429,5435-5436,5448,5460,5466-5467,5480,5492-5493,5506,5537,5544,5551-5552,5582,5590,5598-5599,5630,5638-5639,5670,5676-5677,5686,5706,5716,5721,5726-5727,5749,5760,5777,5781,5786-5787,5801,5810,5816-5817,5832,5841-5842,5857,5866-5867,5890,5901-5902,5925,5941-5942,5949-5950,5959,5970-5973,5985,5990-5991,5996-5997,6006-6009,6019,6026,6032-6033,6042-6045,6056,6063-6064,6073-6076,6087,6099-6100,6107-6108,6117,6126,6133,6138,6143-6144,6155,6165,6171-6172,6184,6194-6195,6207,6224,6228,6235-6236,6247,6255,6261-6262,6274,6282-6283,6295,6308,6315,6320-6321,6330,6342-6343,6355,6358-6359,6364-6365,6368,6373-6374,6389,6402,6408-6409,6425,6438-6439,6455,6470,6477-6478,6495,6500,6507,6510-6511,6518-6519,6549,6570,6578-6579,6610,6631-6632,6663,6682,6723-6724,6741,6746,6751,6754-6755,6760-6761,6795,6812,6818-6819,6822,6841-6842,6858,6866,6872-6873,6890,6898-6899,6916,6924-6925,6960,6977-6978,7013,7031,7036,7050,7055,7061,7066,7073,7078,7094,7101,7106-7107,7121,7133,7139-7140,7155,7167-7168,7183,7203,7205,7212-7213,7224,7246,7254,7260-7261,7283,7294,7300-7301,7324,7335-7336,7359,7371,7376,7390,7395,7401,7406,7413,7418,7434,7440,7445-7446,7460,7471,7477-7478,7493,7504-7505,7520,7543,7551,7557-7558,7576,7587,7593-7594,7613,7624-7625,7644,7655-7657,7675-7676,7690,7697,7703-7704,7719,7726-7727,7742,7757,7762,7768,7777-7778,7798,7810,7816-7817,7838,7850-7851,7872,7893,7896,7903-7904,7918,7926,7932-7933,7948,7956-7957,7972,7985-7986,7991-7992,8001,8008,8015,8018,8028-8029,8037-8038,8046,8055,8061-8062,8071,8080-8081,8090,8099-8100,8112,8120,8138,8142-8143,8152-8153,8175,8188,8194-8195,8218,8231-8232,8255,8268,8292,8296-8297,8304-8305,8333,8344,8350-8351,8380,8391-8392,8421,8432,8450,8454-8455,8462-8463,8486,8515,8518,8525-8526,8549,8557,8562,8576,8581,8587,8592,8599,8604,8620,8627,8632-8633,8648,8660,8666-8667,8683,8695-8696,8712,8725,8730,8744,8749,8755,8760,8767,8772,8788,8794,8799-8800,8815,8834,8839,8843,8852-8853,8874,8895-8896,8903-8904,8917,9088,9090-9092,9094-9098,9809-9826,10053-10056,10058-10062,10111,10113-10115,10118-10122,10141,10144-10146,10149-10153,10280-10288,10343-10357,10364-10374,10393-10412,10424-10461,11043,11046,11059,11070,11077,11080-11081,11090,11096,11106,11108,11127-11129,11142-11143,11156-11158,11160-11161,11166-11167,11179,11186,11192-11193,11206,11213-11214,11227,11237-11240,11242-11246,11256-11262,11268-11274,11301-11304,11306-11310,11320-11326,11332-11338,11355,11357-11359,11363-11367,11379-11385,12142-12145,12148-12151,12158-12161,12164-12167,12174-12177,12180-12183,12192-12195,12198-12201,12208-12211,12214-12217,12224-12227,12230-12233,12240-12243,12246-12249,12256-12259,12262-12265,12274-12277,12280-12283,12290-12293,12296-12299,12308-12311,12314-12317,12324-12327,12330-12333,12340-12343,12346-12349,12356-12359,12362-12365,12372-12375,12378-12381,12388-12391,12394-12397,12404-12407,12410-12413,12422-12425,12428-12431,12438-12441,12444-12447,12454-12457,12460-12463,12470-12473,12476-12479,12486-12489,12492-12495,12502-12505,12508-12511,12518-12521,12524-12527,12536-12539,12542-12545,12552-12555,12558-12561,12568-12571,12574-12577,12584-12587,12590-12593,12600-12603,12606-12609,12616-12619,12622-12625,12632-12635,12638-12641,12650-12653,12656-12659,12666-12669,12672-12675,12682-12685,12688-12691,12698-12701,12704-12707,12714-12717,12720-12723,12730-12733,12736-12739,12746-12749,12752-12755,12762-12765,12768-12771,12778-12781,12784-12787,12794-12797,12800-12803,12812-12815,12818-12821,12830-12833,12836-12839,12846-12849,12852-12855,12862-12865,12868-12871,12878-12881,12884-12887,12896-12899,12902-12905,12912-12915,12918-12921,12928-12931,12934-12937,12944-12947,12950-12953,12960-12963,12966-12969,12978-12981,12984-12987,12994-12997,13000-13003,13012-13015,13018-13021,13028-13031,13034-13037,13044-13047,13050-13053,13060-13063,13066-13069,13076-13079,13082-13085,13092-13095,13098-13101,13108-13111,13114-13117,13124-13127,13130-13133,13140-13143,13146-13149,13156-13159,13162-13165,13174-13177,13180-13183,13190-13193,13196-13199,13206-13209,13212-13215,13222-13225,13228-13231,13240-13243,13246-13249,13256-13259,13262-13265,13272-13275,13278-13281,13288-13291,13294-13297,13304-13307,13310-13313,13320-13323,13326-13329,13336-13339,13342-13345,13352-13355,13358-13361,13368-13371,13374-13377,13384-13387,13390-13393,13400-13403,13406-13409,13416-13419,13422-13425,13432-13435,13438-13441,13450-13453,13456-13459,13466-13469,13472-13475,13482-13485,13488-13491,13498-13501,13504-13507,13516-13519,13522-13525,13532-13535,13538-13541,13548-13551,13554-13557,13566-13569,13572-13575,13582-13585,13588-13591,13598-13601,13604-13607,13614-13617,13620-13623,13630-13633,13636-13639,13646-13649,13652-13655,13662-13665,13668-13671,13678-13681,13684-13687,13694-13697,13700-13703,13710-13713,13716-13719,13726-13733,13740-13747,13754-13761,13770-13773,13775-13778,13785-13788,13790-13793,13800-13803,13805-13808,13815-13818,13820-13823,13830-13837,13846-13849,13851-13854,13861-13864,13866-13869,13878-13881,13883-13886,13893-13900,13907-13910,13912-13915,13922-13925,13927-13930,13937-13944,13951-13954,13956-13959,13966-13969,13971-13974,13983-13990,13997-14000,14002-14005,14012-14019,14026-14033,14040-14043,14045-14048,14055-14058,14060-14063,14070-14073,14075-14078,14087-14090,14092-14095,14102-14105,14107-14110,14117-14124,14131-14134,14136-14139,14146-14149,14151-14154,14161-14164,14166-14169,14176-14179,14181-14184,14193-14196,14198-14201,14208-14211,14213-14216,14223-14226,14228-14231,14238-14241,14243-14246,14253-14260,14267-14274,14281-14284,14286-14289,14296-14299,14301-14304,14311-14314,14316-14319,14326-14333,14342-14345,14347-14350,14359-14362,14364-14367,14374-14377,14379-14382,14389-14396,14403-14406,14408-14411,14420-14427,14434-14441,14448-14451,14453-14456,14463-14470,14477-14480,14482-14485,14494-14501,14508-14511,14513-14516,14525-14528,14530-14533,14540-14543,14545-14548,14555-14558,14560-14563,14570-14577,14584-14587,14589-14592,14599-14606,14613-14616,14618-14621,14628-14631,14633-14636,14643-14650,14657-14660,14662-14665,14674-14677,14679-14682,14689-14692,14694-14697,14704-14707,14709-14712,14719-14722,14724-14727,14736-14743,14750-14753,14755-14758,14765-14768,14770-14773,14780-14783,14785-14788,14795-14798,14800-14803,14810-14813,14815-14818,14825-14828,14830-14833,14840-14847,14854-14861,14868-14871,14873-14876,14883-14886,14888-14891,14898-14901,14903-14906,14913-14920,14929-14936,14943-14946,14948-14951,14958-14965,14972-14979,14988-14995,15002-15005,15007-15010,15017-15020,15022-15025,15034-15037,15039-15042,15049-15052,15054-15057,15064-15067,15069-15072,15079-15082,15084-15087,15094-15101,15108-15115,15122-15125,15127-15130,15137-15140,15142-15145,15152-15155,15157-15160,15167-15170,15172-15175,15194-15218,15264-15267,15269-15273,15284-15290,15297-15303,15549-15564,16461,16468-16469,16474-16475,16487,16500,16506-16507,16520,16533-16534,16547,16570,16581-16582,16587-16588,16602,16617,16623-16624,16639,16654-16655,16670,16692,16699-16700,16705-16706,16715,16728,16734-16735,16745,16758-16759,16769,16789-16791,16798-16799,16804-16805,16816,16829,16835-16836,16848,16861-16862,16874,17127,17133,17138,17149,17159,17164,17169,17177,17183,17188,17194,17199,17204,17209,17214,17244-17253,17272,17277,17297,17302,17313,17318,17328,17333,17341,17347,17352,17358,17363,17368,17373,17378,17397,17413-17422,17441,17446,17466,17471,17477,17482,17490,17496,17501,17507,17512,17517,17522,17527,17532,17541,17549,17554,17564,17574,17579,17585,17606,17612,17618,17634-17643,17656,17661,17669,17675,17680,17686,17691,17696,17701,17706,17712,17723,17728,17748,17756,17761,17786,17802-17811,17830,17835,17855,17861,17866,17877,17897,17913-17922,17936,17942,17963,17968,17976,17983,17988,17993,18002,18010,18019,18035-18044,18057,18063,18071,18078,18083,18094,18103,18111,18119,18126,18131,18136,18157,18173-18182,18196,18201,18223,18228,18253,18269-18278,18305,18310,18315,18325,18332,18337,18343,18349,18354,18359,18367,18374,18379,18387,18408,18424-18433,18448,18455,18461,18482,18487,18493,18499,18505,18511,18521,18527,18534,18553,18559,18575-18584,18597,18604,18610,18629,18634,18644,18649,18654,18661,18666,18672,18677,18685,18692,18697,18702,18707,18712,18718,18727,18749,18765-18774,18787,18807,18815,18822,18827,18832,18837,18842,18850,18857,18862,18867,18872,18877,18887,18892,18897,18904,18909,18914,18922,18929,18934,18939,18944,18974-18983,19012,19017,19023,19028,19037,19043,19048,19053,19058,19068,19074,19081,19110-19119,19133,19139,19160,19165,19170,19180,19185,19190,19195,19200,19205,19210,19216,19222,19227,19232,19240,19247,19252,19261,19291-19300,19314,19319,19328,19334,19339,19344,19349,19354,19360,19381,19386,19392,19423-19432,19451,19471,19476,19481,19490,19496,19501,19506,19511,19544-19553,19580,19588,19593,19598,19607,19613,19618,19623,19628,19638,19644,19674-19683,19697,19718,19723,19729,19739,19745,19765,19771,19787-19796,19809,19816,19835,19840,19850,19855,19860,19867,19872,19878,19887,19909,19925-19934,19947,19954,19959,19967,19972,19979,19984,19989,19994,19999,20004,20009,20018,20024,20029,20034,20039,20044,20049,20054,20059,20077,20087,20092,20100,20107,20112,20117,20123,20128,20138,20143,20148,20155,20188-20197,20224,20232,20237,20248,20268,20284-20293,20322,20328,20333,20339,20348,20354,20364,20369,20374,20395,20401,20417-20426,20440,20459,20464,20469,20474,20479,20487,20492,20499,20504,20509,20514,20520,20528,20533,20539,20545,20554,20561,20567,20573,20593,20599,20615-20624,20637,20644,20663,20668,20678,20683,20688,20695,20700,20705,20715,20720,20725,20730,20735,20740,20745,20751,20761,20791-20800,20814,20819,20828,20834,20839,20844,20849,20854,20860,20881,20886,20897,20917,20933-20942,20969,20977,20982,20988,20994,21003,21010,21016,21036,21042,21058-21067,21080,21087,21106,21111,21121,21126,21131,21138,21143,21149,21155,21161,21192-21201,21215,21236,21241,21246,21255,21261,21266,21271,21276,21286,21291,21297,21304,21311,21340-21349,21363,21368,21373,21378,21383,21388,21393,21398,21403,21408,21413,21418,21427,21433,21438,21443,21448,21453,21458,21463,21468,21473,21494,21499,21508,21513,21518,21523,21528,21536,21541,21546,21551,21558,21563,21584,21600-21609,21636,21641,21646,21656,21663,21668,21676,21683,21688,21693,21702,21710,21719,21735-21744,21757,21765,21772,21777,21787,21792,21798,21808,21814,21820,21840,21846,21862-21871,21884,21891,21910,21915,21925,21930,21935,21942,21947,21953,21959,21965,21971,21980,21986,21992,21998,22011,22016,22035,22051-22060,22073,22080,22085,22093,22098,22105,22110,22115,22120,22125,22130,22135,22144,22150,22155,22160,22165,22170,22175,22180,22185,22203,22211,22218,22223,22228,22233,22243,22248,22253,22260,22265,22273,22280,22285,22290,22299,22307,22316,22332-22341,22354,22362,22369,22374,22384,22389,22394,22399,22404,22409,22417,22422,22427,22432,22439,22444,22467,22483-22492,22508,22529,22534,22539,22549,22554,22559,22564,22569,22574,22579,22585,22591,22596,22601,22606,22611,22619,22624,22629,22634,22641,22646,22655,22685-22694,22708,22713,22722,22728,22733,22738,22743,22748,22754,22775,22781,22786,22797,22817,22833-22842,22856,22862,22883,22888,22893,22901,22908,22913,22918,22923,22929,22939,22944,22949,22958,22963,22968,22973,22978,22986,22991,22996,23001,23008,23013,23018,23023,23031,23038,23043,23050,23056,23062,23068,23075,23094,23110-23119,23131,23139,23144,23152,23157,23164,23169,23174,23179,23184,23189,23208,23214,23224,23229,23234,23239,23247,23254,23259,23264,23271,23277,23282,23288,23298,23329-23338,23357,23377,23382,23388,23397,23403,23425,23431,23447-23456,23468,23476,23482,23490,23497,23502,23507,23512,23517,23526,23532,23537,23542,23547,23552,23557,23562,23567,23585,23595,23600,23608,23613,23621,23628,23633,23638,23647,23655,23664,23680-23689,23702,23708,23716,23723,23728,23734,23739,23747,23752,23759,23764,23769,23774,23779,23788,23793,23801,23808,23813,23818,23827,23835,23844,23860-23869,23882,23890,23897,23902,23912,23917,23926,23934,23941,23946,23954,23973,23989-23998,24025,24030,24035,24045,24052,24062,24067,24073,24078,24084,24093,24101,24108,24113,24134,24140,24156-24165,24194,24199,24205,24211,24222,24232,24251,24267-24276,24290,24295,24303,24309,24314,24320,24325,24330,24335,24340,24360,24390-24399,24428,24433,24439,24445,24451,24462,24472,24491,24507-24516,24530,24535,24543,24549,24554,24560,24565,24570,24575,24580,24600,24605,24616,24636,24652-24661,24688,24696,24701,24706,24714,24721,24726,24731,24736,24741,24746,24751,24756,24761,24766,24772,24782,24789,24795,24815,24821,24837-24846,24859,24865,24870,24878,24885,24890,24895,24900,24905,24910,24915,24920,24925,24931,24937,24943,24949,24970,24975,24980,24988,24995,25000,25005,25010,25015,25020,25025,25030,25035,25040,25046,25056,25063,25069,25089,25095,25111-25120,25133,25139,25144,25152,25159,25164,25169,25174,25179,25184,25189,25194,25199,25205,25211,25217,25223,25244,25274-25283,25312,25317,25352-25361,25388,25393,25398,25408,25413,25418,25423,25429,25435,25443,25473-25482,25509,25514,25519,25529,25534,25539,25546,25570,25586-25595,25609,25615,25634,25639,25644,25654,25659,25664,25671,25681,25686,25692,25697,25703,25730,25736,25742,25758-25767,25796,25802,25807,25816,25838,25844,25850,25866-25875,25889,25895,25903,25910,25915,25936,25942,25950,25981-25990,26004,26009,26017,26024,26029,26034,26039,26044,26049,26070,26103-26112,26139,26147,26153,26158-26164,26170,26180,26201,26207,26223-26232,26251,26271,26305-26314,26341,26349,26354,26359,26368,26374,26379,26384,26389,26399,26405,26435-26444,26455,26464,26485,26490,26501,26521,26537-26546,26560,26579,26587,26621-26630,26644,26650,26671,26676,26681,26691,26696,26701,26706,26716,26721,26727,26737,26757,26773-26782,26796,26801,26811,26816,26821,26826,26831,26836,26846,26851,26856,26861,26866,26872,26893,26898,26903,26909,26914,26924,26929,26934,26942,26947,26952,26960,26967,26972,26977,26982,26988,26998,27003,27008,27017,27022,27027,27032,27037,27045,27050,27055,27060,27067,27072,27077,27082,27090,27097,27102,27109,27115,27121,27127,27134,27153,27169-27178,27190,27198,27203,27211,27216,27223,27228,27233,27238,27243,27248,27254,27273,27279,27289,27294,27299,27304,27312,27319,27324,27329,27336,27341,27346,27354,27361,27366,27371,27376,27382,27392,27397,27402,27408,27414,27420,27426,27432,27438,27444,27450,27456,27462,27471,27476,27481,27486,27491,27499,27504,27509,27514,27521,27526,27531,27536,27544,27551,27556,27563,27569,27575,27581,27588,27607,27623-27632,27644,27652,27657,27665,27670,27677,27682,27687,27692,27697,27702,27721,27727,27737,27742,27747,27752,27760,27767,27772,27777,27784,27789,27797,27804,27809,27814,27820,27829,27837,27846,27862-27871,27884,27892,27899,27904,27910,27915,27924,27930,27935,27940,27945,27950,27955,27960,27965,27974,27979,27984,27994,27999,28004,28009,28014,28019,28024,28030,28040,28070-28079,28093,28098,28107,28113,28118,28123,28128,28133,28138,28147,28153,28158,28163,28168,28173,28178,28183,28188,28193,28199,28220,28225,28250,28266-28275,28304,28309,28315,28321,28330,28337,28343,28363,28369,28385-28394,28407,28414,28433,28438,28448,28453,28458,28465,28470,28475,28485,28490,28495,28500,28505,28510,28515,28521,28531,28561-28570,28584,28589,28598,28604,28609,28614,28619,28624,28630,28651,28656,28662,28672,28678,28698,28704,28720-28729,28742,28749,28768,28773,28783,28788,28793,28800,28805,28813,28820,28825,28830,28839,28847,28856,28872-28881,28894,28902,28909,28914,28924,28930,28935,28941,28950,28956,28966,28971,28976,28997,29003,29019-29028,29042,29061,29067,29075,29080,29091,29111,29127-29136,29163,29171,29201-29210,29239,29244,29249,29258,29264,29269,29274,29279,29289,29295,29325-29334,29348,29369,29402-29411,29438,29446,29451,29458,29463,29468,29473,29481,29488,29493,29498,29504,29510,29519,29527,29547,29563-29572,29586,29591,29599,29604,29611,29616,29621,29626,29631,29636,29641,29650,29656,29661,29666,29671,29676,29681,29686,29691,29709,29719,29724,29730,29738,29743,29748,29753,29761,29768,29773,29778,29784,29790,29796,29802,29811,29817,29825,29845,29861-29870,29884,29889,29897,29902,29909,29914,29919,29924,29929,29934,29939,29948,29954,29959,29964,29969,29974,29979,29984,29989,30007,30017,30022,30030,30035,30040,30045,30053,30060,30065,30070,30076,30082,30091,30099,30119,30135-30144,30158,30163,30171,30176,30183,30188,30193,30198,30203,30208,30213,30222,30228,30233,30238,30243,30248,30253,30258,30263,30281,30291,30296,30304,30314,30319,30325,30330,30336,30361,30377-30386,30415,30420,30425,30433,30440,30445,30450,30455,30460,30470,30475,30480,30485,30490,30495,30500,30506,30516,30546-30555,30569,30574,30583,30589,30594,30599,30604,30609,30614,30623,30629,30634,30639,30644,30649,30654,30659,30664,30669,30675,30696,30701,30706,30716,30721,30726,30731,30736,30741,30746,30752,30762,30792-30801,30815,30820,30829,30835,30840,30845,30850,30855,30861,30882,30888,30893,30899,30908,30914,30924,30929,30934,30955,30961,30977-30986,31013,31019,31027,31033,31063-31072,31308,31313,31319,31330,31335,31345,31350,31358,31364,31369,31375,31380,31385,31390,31395,31414,31430-31439,31458,31463,31483,31500-31509,31525,31542-31551,31567,31573,31578,31589,31599,31628-31637,31651,31657,31663,31668,31693,31698,31709,31719,31724,31744,31760-31769,31783,31789,31795,31801,31806,31814,31820,31825,31831,31836,31841,31846,31851,31871,31876,31911-31920,31934,31940,31946,31956,31976,31981,31992,31997,32007,32012,32020,32026,32031,32037,32042,32047,32052,32057,32086-32095,32109,32115,32121,32126,32136,32225-32226,32234-32235,32250-32251,32272-32273,32303-32304,32310-32311,33138-33141,33143-33147,33157-33163,33169-33175,33180,33185,33190
+backend/tests/helpers/ownership.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-299
+backend/tests/component/telemetry/test_resources.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 30,145,194,225,259,269,322,327,373
+dev/specs/infp-717-report-mutation-changes/data-model.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-112
+backend/infrahub/core/ownership/repository.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-181
+frontend/app/src/entities/nodes/relationships/ui/relationship-table/relationship-table.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 103,110
+.github/pull_request_template.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 60
+backend/tests/component/graphql/resource_manager/number_pool_attach/test_source.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 79-87,158-208
+  s_4308b2d9bc940a::t_a434b565190af0 209
+frontend/app/src/entities/license/ui/license-status.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-95
+backend/infrahub/graphql/resolvers/many_relationship.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 143-144,156-174,207,261-267
+frontend/app/src/entities/license/ui/license-status.test.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-279
+backend/infrahub/graphql/mutations/profile.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 13,26,166,176-182,259,261-263
+frontend/app/src/entities/license/ui/license-edition-card.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-26
+backend/tests/component/graphql/mutations/report_changes/_schema.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-92
+backend/tests/component/core/test_node_manager_prefetch_metadata.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 88-93,123,220,235
+dev/specs/infp-753-rbac-owners-option-e/provisional-decisions.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-428
+backend/tests/component/cli/test_ownership_report.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-287
+dev/knowledge/backend/ownership-graphql.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-153
+backend/infrahub/telemetry/tasks.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 274,297-302,306
+frontend/app/src/entities/role-manager/ui/role-manager-object-table.test.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 4,323-335,337-338,340-363
+tests/e2e/data/rbac.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 126
+backend/tests/component/graphql/auth/query_permission_checker/test_default_branch_checker.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 25,126,183,245,295,345
+backend/infrahub/core/migrations/query/node_duplicate.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 220-222,224,242-244,246,262-269
+  s_4308b2d9bc940a::t_684f5d573cf5b3 270
+dev/knowledge/backend/cypher-runtimes.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 51-94
+frontend/app/src/pages/license.test.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-79
+frontend/app/src/entities/nodes/object/ui/object-table/cells/table-column-header.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 24,26,392-396
+backend/tests/component/profiles/test_refresh.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 23-31,34,51-52,120,166,248-331,459-473,531-545
+backend/tests/benchmark/conftest.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 3,5,11-30,61-232
+backend/tests/unit/permissions/test_manager.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-30
+backend/tests/component/graphql/test_graphql_read_rel_query.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 706-707,762,845,1167,1171
+dev/knowledge/backend/templates.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 65-66
+frontend/pnpm-workspace.yaml
+  s_4308b2d9bc940a::t_c0acfba08b1af3 17-18
+backend/infrahub/types.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 13-14,94-98
+backend/tests/component/graphql/metadata/test_create_owners_without_value.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-369
+backend/infrahub/graphql/metadata.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 46-49,74-77
+changelog/+sso-account-name-fallback.removed.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1
+frontend/app/src/entities/config/ui/about-modal.test.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-2,8,17-21,26,57-76
+  s_4308b2d9bc940a::t_299e86024d0dd8 77
+backend/tests/component/core/ownership/test_owner_lookup.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-59
+dev/guidelines/backend/checklist.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 65
+backend/tests/component/core/migrations/schema/test_node_kind_update_owners.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-599
+backend/tests/component/core/migrations/graph/test_close_repository_owner_edges.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-554
+backend/tests/component/core/ownership/test_owner_kinds.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-190
+backend/tests/component/core/merge/test_orchestrator.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 69,71,74-75,84,314,1507-1551
+backend/infrahub/core/relationship/model.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 31,124-125,935-936,1421-1422
+dev/knowledge/backend/ownership-given-sources.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-84
+docs/docs/deploy-manage/user-management/sso/overview.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 16
+docs/docs/media/high_level_architecture.excalidraw.svg
+  s_4308b2d9bc940a::t_c0acfba08b1af3 3,21
+frontend/packages/plugins/template/package.json
+  s_4308b2d9bc940a::t_c0acfba08b1af3 34
+backend/tests/unit/graphql/test_mutation_report.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-227
+backend/tests/component/core/test_relationship_metadata.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 140,154,176,192,197,207,237,282,310,328,373,384,401
+backend/infrahub/core/graph/schema.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 65-66,69-88,148-149,154-157,253-309,342-343,356-358
+backend/infrahub/core/ownership/fields.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-229
+backend/infrahub/core/convert_object_type/object_conversion.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1,3,8,11-13,23-30,133-135,137-141,145-152,165-202,209-211,216-218,230-234,237-239,269-270
+backend/tests/benchmark/intensive/test_branch_merge.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-58
+backend/tests/component/graphql/mutations/report_changes/test_from_pool_upsert.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-138
+frontend/app/package.json
+  s_4308b2d9bc940a::t_c0acfba08b1af3 26-27,39-44,49,58,78,89,99,109-110,112,120
+frontend/app/src/shared/components/utils/infinite-scroll.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 7,15,26,45
+backend/infrahub/graphql/mutations/attribute.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 3,7-11,13,17-21,31-35
+backend/infrahub/core/migrations/query/update_attribute_values.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 118-123
+dev/knowledge/backend/testing.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 14,39,115-118
+  s_4308b2d9bc940a::t_05585ab42f82ba 119
+backend/infrahub/patch/queries/delete_duplicated_edges.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-2,6-13,18-19,36,50,141
+backend/tests/component/permissions/change_check/test_change_check_calls.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-1480
+backend/infrahub/core/property.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 76
+backend/tests/component/core/migrations/graph/test_hide_replaced_branch_attribute_owners.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-437
+frontend/app/src/pages/app-layout.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 3,18-19
+dev/specs/infp-717-report-mutation-changes/plan.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-180
+backend/infrahub/cli/db_commands/ownership_report.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-72
+tasks/backend.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 41-42
+docs/docs/deploy-manage/install-configure/production-deployment/container-image-variants.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 46,77,87-90
+backend/tests/component/core/diff/test_conflicts_enricher.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 10,12,1052-1126
+  s_4308b2d9bc940a::t_c426448bd62aa1 1127
+dev/knowledge/backend/merge-recompute.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 101
+backend/infrahub/core/migrations/schema/attribute_name_update.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 4,10,13-20,55-85,89-114
+backend/infrahub/menu/menu.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 405-414
+backend/tests/component/permissions/test_display_label.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 4-10,119-136
+python_testcontainers/infrahub_testcontainers/docker-compose-cluster.test.yml
+  s_4308b2d9bc940a::t_c0acfba08b1af3 35
+backend/infrahub/core/query/subquery.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 17
+docs/docs/deploy-manage/install-configure/production-deployment/private-ca.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 48-49
+backend/infrahub/graphql/mutations/convert_object_type.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 8,13,21-22,89-96,115-117,126-128
+backend/infrahub/permissions/constants.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 50
+backend/tests/functional/graphql/test_sdk_report_changes.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-293
+frontend/app/src/entities/role-manager/domain/model/applies-to.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-19
+frontend/app/src/entities/license/ui/community-license.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-34
+backend/infrahub/core/ownership/resolution.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-95
+backend/tests/conftest.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 38,67,70,174-181,257
+backend/tests/benchmark/test_nodemanager_reads.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-224
+docs/docs/development-resources/testcontainers.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 102
+frontend/app/src/pages/schema/list.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 8
+backend/infrahub/graphql/types/mutation_report.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-79
+backend/tests/benchmark/test_group_queries.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-63
+frontend/app/src/shared/config/config.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 18-19
+backend/tests/integration/services/adapters/message_bus/test_redis_sentinel.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 126-127
+dev/knowledge/backend/events.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 120-124,140-166,307-308
+tasks/shared.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 45,48
+frontend/app/src/entities/nodes/object/ui/filters/get-filter-definition-icon.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 11
+backend/tests/component/graphql/test_mutation_graphqlquery.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-2,379-422
+dev/knowledge/backend/telemetry.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 17,23-25
+  s_4308b2d9bc940a::t_e29c4671e36b52 26
+backend/tests/component/core/ownership/test_global_owner_writes.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-299
+frontend/app/src/entities/search/ui/routing/search-docs-urls.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1,4
+frontend/app/src/entities/config/ui/app-info.test.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 88-103
+changelog/+role-management-sort.fixed.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1
+changelog/+license-page.added.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1
+dev/guidelines/backend/naming.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-41
+frontend/app/src/entities/search/ui/routing/search-docs-urls.test.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-20
+backend/tests/component/core/convert_object_type/test_convert_object_type.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 6,12
+frontend/app/src/shared/config/config.test.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-36
+backend/infrahub/core/branch/tasks.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 30,39,68-69,124,128,335,339,352-359,418-420,423-425,792-847
+  s_4308b2d9bc940a::t_7dcf1745d6a2a9 848-849
+backend/infrahub/permissions/change_check/models.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-130
+backend/infrahub/profiles/submission.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 32-37
+REVIEW.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 21
+backend/infrahub/core/constants/database.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 15-17
+frontend/app/src/entities/license/ui/license-banner-height.test.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-121
+backend/tests/component/core/changelog/test_enrichment.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 103
+frontend/app/src/entities/role-manager/ui/get-decision-column.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 6-8,12-22,24
+docs/docs/development-resources/local-demo-environment.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 31
+backend/infrahub/core/diff/query_parser.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 357,528-530,635-637
+backend/infrahub/events/affected_nodes.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-140
+AGENTS.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 150,188
+backend/infrahub/graphql/resolvers/ownership.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-462
+frontend/app/src/entities/license/domain/rules/license-status.test.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-20
+backend/infrahub/computed_attribute/jinja2.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 8,65-74,78
+frontend/app/src/entities/license/ui/license-banner.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-40
+backend/infrahub/config.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1495-1502,2438
+frontend/app/src/entities/config/ui/app-info.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 22,26-27
+backend/infrahub/cli/db_commands/account_group_tree_report.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-64
+backend/infrahub/core/migrations/schema/node_attribute_remove.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 14,21,92-118,122-125
+backend/tests/benchmark/test_nodemanager_filtered_lookups.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 11-16,44
+frontend/app/.betterer.results
+  s_4308b2d9bc940a::t_c0acfba08b1af3 112-115,117-118
+.github/workflows/ci.yml
+  s_4308b2d9bc940a::t_c0acfba08b1af3 86,459,523,532,620,658,667,733,742,790,799,878,1000,1009,1023,1303
+backend/infrahub/graphql/manager.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 11-12,28-35,58-65,95,97-104,118-129,172-184,198-199,468-475,831,834,853-896,964-967,1025,1085,1148-1153,1187-1192,1220-1223,1322-1323,1356-1364,1441-1443,1524-1525
+dev/specs/infp-753-rbac-owners-option-e/checklists/requirements.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-43
+frontend/app/src/shared/components/display/info-row.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-33
+frontend/app/src/entities/nodes/object/ui/filters/active-object-filter-tags.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 13,29-30
+changelog/+compose-redis-message-bus.changed.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1
+frontend/app/src/entities/role-manager/ui/global-permissions-form.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 20-23,44,119
+backend/infrahub/core/migrations/graph/m087_prepare_owners_and_sources/queries.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-350
+backend/tests/query_benchmark/ownership/test_change_check_overhead.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-210
+dev/knowledge/backend/message-bus.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 190-191,203
+frontend/app/tests/fake/object-permission.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 43-64
+changelog/+app-info-refresh.fixed.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1
+dev/knowledge/backend/schema-change-data-changed.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 29-33,35,51-52
+dev/knowledge/backend/query-pattern.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 169,429
+backend/infrahub/core/query/diff.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 63-64,91,93-94,425,659,745,763
+frontend/app/src/entities/license/domain/rules/read-license.test.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-123
+backend/tests/component/core/ownership/test_storage.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-556
+backend/tests/component/core/diff/merge/test_ownership_scenarios.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-1139
+frontend/app/src/entities/license/ui/external-link.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-17
+frontend/app/src/entities/schema/ui/providers/schema-provider.test.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-359
+backend/tests/integration/diff/test_diff_update.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 143-148,189-190,550-555,557,560,590,598-610,614,617,635,643-654,658,661,672-673,676,679,709,715-724,728,731,941-942,960-971,983,989-999,1028-1029,1047,1053-1063,1217-1218,1221-1222,1230-1231
+dev/specs/infp-717-report-mutation-changes/contracts/graphql.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-53
+frontend/app/src/pages/role-management/object-permissions.test.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-202
+frontend/app/src/entities/license/domain/rules/license-status.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-59
+backend/tests/component/core/ownership/test_object_files.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-326
+backend/tests/unit/core/ownership/test_fields.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-159
+backend/tests/component/graphql/metadata/test_graphql_field_owners.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-342
+backend/AGENTS.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 72-73,92,117,139,154-157
+backend/tests/component/telemetry/test_tasks.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 253,285-305,373
+backend/tests/component/database/test_validation.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 85-99,114-145,378-386,396-413,485-504
+  s_4308b2d9bc940a::t_18e8ad7655eb32 505
+docs/docs/deploy-manage/maintain-upgrade/upgrade/enterprise.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 22-25
+backend/tests/benchmark/test_graphql_query.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 12,36
+frontend/app/src/entities/license/ui/license-status-menu-item.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-32
+frontend/app/src/entities/nodes/object/ui/filters/field-filter-form.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 4,37-38
+backend/infrahub/core/account.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 3,7-8,19,39,47,54-162,172,183-186,191,239,265,267,277-280,285,346-354,357,371,382,391,393,397,565-573,588,599
+dev/specs/infp-717-report-mutation-changes/quickstart.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-109
+backend/tests/unit/events/test_affected_nodes.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-279
+backend/tests/component/core/diff/merge/test_ownership_rebase.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-210
+backend/tests/component/core/diff/query/test_bulk_merge_query_plans.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 73,83
+backend/infrahub/core/migrations/schema/node_remove.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 8,82-87,94,97-99,121-123,140,172-174,235-236,238-241,278-281,329,332,377-378
+backend/tests/query_benchmark/ownership/test_no_owner_overhead.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-296
+backend/infrahub/profiles/replay.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 8,50,52-56
+backend/tests/component/graphql/mutations/test_repository.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 17,19,28,39-40,42,155-216
+  s_4308b2d9bc940a::t_e171ded4725348 217-218
+backend/infrahub/core/schema_change/staging/data_change_checker.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 27-28,54-56,123-124,126
+docs/docs/branches/rebase.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 107-108
+backend/tests/component/core/migrations/graph/test_object_permission_applies_to.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-140
+backend/tests/component/graphql/profiles/test_mutation_relationship.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 294
+backend/infrahub/core/attribute.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 29,33-36,38,62-71,192,198-201,581-582,585-597,607-614,674-681,702-790,797-802,805-806,853,856
+backend/tests/adapters/message_bus.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 11,15-18,59-76
+  s_4308b2d9bc940a::t_102d157f55537e 77-78
+backend/tests/component/graphql/metadata/test_relationship_node_metadata.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 2,164-209
+  s_4308b2d9bc940a::t_c844703f5e9b2a 210
+frontend/app/src/entities/license/domain/model/license.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-3
+backend/tests/helpers/constants.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 16
+backend/infrahub/graphql/mutations/display_label.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 5,14,19-20,22,45,57-58,101,103,133-134
+backend/tests/helpers/affected_nodes.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-103
+dev/specs/infp-753-rbac-owners-option-e/plan.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-327
+backend/tests/component/graphql/profiles/test_profile_sources.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-980
+backend/tests/unit/workers/test_dependencies.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 15-23,97-129
+  s_4308b2d9bc940a::t_603dcf3df534b0 130-131
+backend/infrahub/core/node/permissions.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 3-8,13,17-28,30-47,73-96
+docs/docs/deploy-manage/install-configure/production-deployment/overview.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 28-29,155,157,168,172,226,283,286
+  s_4308b2d9bc940a::t_acebb6584f65bf 287
+frontend/app/src/shared/components/ui/notice.test.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-57
+backend/tests/component/core/migrations/schema/test_node_remove_owners.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-266
+.github/workflows/labels.yml
+  s_4308b2d9bc940a::t_c0acfba08b1af3 17-19,24,27
+backend/infrahub/workers/dependencies.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 18-19,232-240
+  s_4308b2d9bc940a::t_2eca12987467ea 241-242
+docs/docs/deploy-manage/install-configure/install/community.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 200,215,233-236,239-241,253
+frontend/app/src/entities/license/ui/license-presentation.test.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-270
+backend/infrahub/core/ownership/models.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-215
+backend/infrahub/core/ownership/writer.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-267
+backend/infrahub/core/migrations/graph/m088_object_permission_applies_to.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-76
+backend/tests/component/core/diff/merge/test_ownership_merge.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-1508
+dev/specs/infp-717-report-mutation-changes/spec.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-257
+docker-compose.yml
+  s_4308b2d9bc940a::t_c0acfba08b1af3 178,258,260-261,291,328,372,396
+backend/tests/unit/permissions/test_resolver.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 231-283
+backend/infrahub/profiles/node_applier.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 3,8,10-22,24,27-28,31,34-35,39,53-78,93-95,144-146,157-158,317-324,331-356,358-359,361-363,366-371,381-385,388-463,470-472,474-477,479-480,488-500,503,509-510,514-519,529-534,538-749
+frontend/app/src/entities/config/domain/model/config.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 5-6
+backend/tests/component/message_bus/operations/requests/test_graphql_query_group.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 53-61
+dev/specs/infp-753-rbac-owners-option-e/opsmill-implement-report-pr2.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-124
+tests/e2e/README.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 62
+backend/infrahub/core/ownership/queries.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-789
+dev/knowledge/backend/licensing.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 42-50
+backend/tests/component/graphql/metadata/test_graphql_node_sources.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-808
+backend/tests/component/graphql/metadata/test_graphql_field_owner_inputs.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-307
+backend/infrahub/core/diff/merger/merger.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 11,17-18,100-104,111,142-145,279-309
+  s_4308b2d9bc940a::t_3d067de1bc15f9 310
+backend/infrahub/core/migrations/query/lineage_set_attribute.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-236
+backend/infrahub/graphql/types/attribute.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 9-13,30-31,50-51,59-60,80
+backend/infrahub/core/graph/index.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 77-89
+backend/infrahub/core/diff/merger/exclusion_plan.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-2,4,8-16,26-32,40-58,126-127,139-142,145-146,154,157,176-202,313-341
+backend/infrahub/core/changelog/diff.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 12-25,37,48,54-56,74,80-81,91-93,134-138,167-169,173-276,382-383,401-423
+  s_4308b2d9bc940a::t_8bf927660315b6 424-425
+models/infrastructure_edge.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 2265-2267
+backend/infrahub/core/query/branch.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 184-185,271-272
+frontend/app/src/entities/config/ui/queries/get-app-info.query.test.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-149
+backend/tests/unit/graphql/test_metadata.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 52-63
+dev/specs/infp-753-rbac-owners-option-e/research.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-343
+backend/tests/protocols.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 545
+python_testcontainers/infrahub_testcontainers/docker-compose.test.yml
+  s_4308b2d9bc940a::t_c0acfba08b1af3 14
+backend/infrahub/graphql/mutations/repository.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 19,59,62-63,106-114,125-126,161,170-176,187-193,259,268-274,284-290
+backend/tests/helpers/permissions.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 46
+backend/tests/component/core/ownership/test_resolver.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-246
+frontend/app/src/entities/license/domain/rules/license-banner.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-38
+docs/docs/reference/configuration.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 252
+backend/tests/component/core/diff/merge/conftest.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 16,41-44
+  s_4308b2d9bc940a::t_96eb5a84f74800 45-46
+backend/tests/component/permissions/test_account_group_tree.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-290
+backend/infrahub/profiles/tasks.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 50,54-56,82-86
+  s_4308b2d9bc940a::t_6388a28ee80c68 87
+frontend/app/src/shared/components/ui/notice.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-43
+frontend/packages/ui/package.json
+  s_4308b2d9bc940a::t_c0acfba08b1af3 18,26-28,35,39
+backend/infrahub/permissions/manager.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 5-6,8,12,21,27-38,41-43,47-52,54-65,67-85
+frontend/app/tests/fake/license.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-49
+docs/docs/deploy-manage/install-configure/production-deployment/non-root.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 163,197-204,207-209
+docs/docs/overview/community-vs-enterprise.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 104-105
+frontend/app/src/entities/config/ui/queries/get-app-info.query.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 7-31,37-38
+dev/guidelines/backend/component-design.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 9,53-68
+  s_4308b2d9bc940a::t_d2092ed8710fac 69
+backend/infrahub/permissions/change_check/community.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-122
+dev/specs/infp-717-report-mutation-changes/research.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-211
+dev/specs/infp-717-report-mutation-changes/tasks.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-305
+frontend/app/src/pages/app-layout.test.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 13-15,43-52
+  s_4308b2d9bc940a::t_629f4fa97ae789 53-54
+frontend/app/src/entities/user-profile/ui/account-menu.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 41,67
+  s_4308b2d9bc940a::t_5f8b317edf8e02 68
+backend/infrahub/core/ownership/sources.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-74
+backend/tests/component/templates/test_template_owners.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-559
+dev/knowledge/backend/merge-failure-recovery.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 90-94,138-140
+dev/specs/infp-717-report-mutation-changes/contracts/sdk.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-67
+frontend/app/src/app/router.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 201-203
+  s_4308b2d9bc940a::t_3679d33c05c080 200
+backend/infrahub/core/merge/orchestrator.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 93-95,132-134,260,342,444,451,470-472,476
+frontend/app/src/entities/nodes/object/ui/filters/filter-condition-select.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 74
+frontend/app/src/entities/role-manager/ui/object-permissions-form.test.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 23,47-52,205-286
+  s_4308b2d9bc940a::t_7184c4beaa5b13 287
+backend/tests/helpers/test_app.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 23,74
+changelog/+testcontainers-valkey-cache.changed.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1
+backend/tests/unit/graphql/mutations/test_task.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 36
+backend/tests/benchmark/test_query_optimization.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 29,98
+backend/tests/component/git/conftest.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 659-666
+backend/tests/component/cli/test_account_group_tree_report.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-110
+backend/infrahub/graphql/mutations/hfid.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 5,13,18-19,21,44,56-57,107,109,134-135
+backend/infrahub/core/changelog/models.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 236,334-343
+backend/tests/component/graphql/mutations/test_ipam.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 3,11,18-19,23,26-28,30,1617-1813
+backend/tests/benchmark/test_branch_lifecycle.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-83
+changelog/+license-evaluation-ended-banner.added.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1
+backend/infrahub/core/migrations/graph/m087_prepare_owners_and_sources/__init__.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-3
+backend/tests/component/core/ownership/test_lineage_sets.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-296
+dev/specs/infp-472-license-agreement/spec.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 198,213-214,276,283-290
+backend/infrahub/graphql/mutations/computed_attribute.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 5,15,20-21,23,34-35,55,67-68,113,115,119-128,154-155
+backend/infrahub/templates/node_applier.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 6,10,107-110,120,151,192-193,195,200,210,220
+backend/tests/benchmark/test_ipam.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-153
+dev/specs/infp-753-rbac-owners-option-e/qa-checklist.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-150
+frontend/app/src/entities/license/ui/contact-opsmill.tsx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-26
+backend/infrahub/core/migrations/query/attribute_rename.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 132-134,136
+backend/infrahub/core/ownership/input.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-518
+backend/tests/component/core/diff/test_count_changes.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 17,23,30,40-59,377,394,417-442
+.agents/rules/python-query-construction.md
+  s_4308b2d9bc940a::t_c0acfba08b1af3 12,15
+backend/infrahub/core/node/__init__.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 11,25,29-31,33-39,148-152,191-192,557-561,1276-1281,1321-1406,1423,1483-1501,1570-1573,1703-1716
+backend/infrahub/core/diff/query/merge.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 170-171,173,178
+docs/docs/deploy-manage/maintain-upgrade/upgrade/cache-valkey.mdx
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-84
+backend/infrahub/graphql/constants.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 5-35
+backend/tests/component/graphql/metadata/test_graphql_target_owners.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 1-356
+frontend/app/src/entities/nodes/object/domain/rules/filter-definition.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 10,26
+.vale/styles/spelling-exceptions.txt
+  s_4308b2d9bc940a::t_c0acfba08b1af3 309
+backend/infrahub/core/node/create.py
+  s_4308b2d9bc940a::t_c0acfba08b1af3 10,24-26,31,43,47-48,56-58,352,358-361,391-425,437,450,460,473,647-767,856-857,875-892,895-904,912,918-919,933-934,946-947,958-959,964-967,1020-1025,1055-1056,1084-1085
+.github/workflows/chromatic.yml
+  s_4308b2d9bc940a::t_c0acfba08b1af3 44
+docs/sidebars.ts
+  s_4308b2d9bc940a::t_c0acfba08b1af3 478
+dev/specs/ifc-3714-pre-merge-checks/checklists/requirements.md
+  s_4308b2d9bc940a::t_fac4b4e57475f9 1-46
+dev/specs/ifc-3714-pre-merge-checks/contracts/graphql.md
+  s_4308b2d9bc940a::t_2fd7fc2ee6f841 1-135
+dev/specs/ifc-3714-pre-merge-checks/critiques/critique-20261217-020144.md
+  s_4308b2d9bc940a::t_24749d2f101afb 1-182
+dev/specs/ifc-3714-pre-merge-checks/data-model.md
+  s_4308b2d9bc940a::t_4dd47c67097674 1-141
+dev/specs/ifc-3714-pre-merge-checks/plan.md
+  s_4308b2d9bc940a::t_f910fb3fd256b0 1-254
+dev/specs/ifc-3714-pre-merge-checks/quickstart.md
+  s_4308b2d9bc940a::t_8403828f4b9b0a 1-122
+dev/specs/ifc-3714-pre-merge-checks/research.md
+  s_4308b2d9bc940a::t_11253f6ae3887e 1-576
+dev/specs/ifc-3714-pre-merge-checks/spec.md
+  s_4308b2d9bc940a::t_56fd136d60359b 1-663
+dev/specs/ifc-3714-pre-merge-checks/tasks.md
+  s_4308b2d9bc940a::t_f8bbdf8c8c06e4 1-475
+docs/package-lock.json
+  s_4308b2d9bc940a::t_1e477e4a6944b9 17,31,33-34,3678-3680,3684-3685,3700-3702,3717-3719,3723-3726,3728,3741,3743-3747,3751-3753,3758-3760,3785-3787,4576-4578,4601-4603,7113-7115,7120-7123,7136,7142-7144,7148-7150,7167-7169,7173-7176,7178,7191,7193-7197,7201-7203,7207-7208,7223-7225,7240-7242,7247-7249,7264-7266,7270-7273,7275,7288,7290-7294,7298-7300,7304-7305,7320-7322,7347-7349,7387-7389,7393-7396,7412-7414,7418-7421,7423,7436,7438-7442,7446-7448,7452-7453,7468-7470,7495-7497,7525-7527,7531-7532,7543-7545,7557-7559,7563,8234-8236,10966-10968,10977,12748-12750,12756
+frontend/packages/plugins/template/package-lock.json
+  s_4308b2d9bc940a::t_fa8ef92355b01b 29,1313-1315,1347-1349,1364-1366,1381-1383,1398-1400,1415-1417,1432-1434,1449-1451,1456-1458,1469-1471,1476-1478,1489-1491,1496-1498,1509-1511,1516-1518,1529-1531,1536-1538,1549-1551,1556-1558,1569-1571,1585-1659,1661-1663,1678-1680,1695-1697,4135-4137,4141,4151-4166,4484-4486,4492-4493
+frontend/pnpm-lock.yaml
+  s_4308b2d9bc940a::t_6edfd03f1a8a55 13-14,16-17,71-72,74-75,93,110-111,113-114,116-117,119-120,122-123,125-126,129,132,140-141,144,147,159,167-168,171,180,186,189,216,222,227-228,231,246,260-261,280,285-286,289,295,301,304,313,315-316,318-319,324-325,337,343,346,348-349,352,364,367,388-389,391-392,395,398,401,404,406-407,409-410,413,421-422,428,430-431,434,461,468,477,480,483,504,507,515-516,519,525,534-535,537-538,540-541,544,547,550,553,556,561-562,573-574,583,595-596,599,658-663,688-689,716-717,845-846,857-858,863-864,906-908,918-920,1158-1159,1691-1693,1703-1704,1709-1713,1803-1804,1821-1822,1839-1840,1857-1858,1875-1876,1893-1894,1911-1912,1931-1932,1952-1953,1973-1974,1994-1995,2015-2016,2036-2037,2057-2058,2078-2079,2097-2098,2120-2121,2138-2139,2156-2157,2171-2173,2179-2180,2189-2190,2199-2200,2209-2210,2219-2220,2229-2230,2239-2240,2250-2251,2262-2263,2274-2275,2286-2287,2298-2299,2310-2311,2322-2323,2334-2335,2345-2346,2355-2357,2365-2366,2375-2376,2524-2525,2550-2564,2589-2601,2611-2619,2629-2637,2660-2668,2682-2694,2717-2725,2739-2751,2761-2771,2796-2797,2822-2834,2848-2860,2874-2886,2900-2914,2939-2953,2974-2984,3018-3026,3036-3044,3054-3062,3072-3080,3090-3098,3117-3125,3142-3158,3311-3312,3473-3474,3476,3478-3479,3481,3492-3493,3499,3506-3507,3511,3518-3519,3525,3971-3972,3988-3990,4169-4170,4199-4200,4203,4210-4211,4213,4215-4216,4218-4219,4230-4231,4234-4235,4249-4250,4266-4267,4281-4282,4284-4285,4287,4295-4296,4461-4462,4588-4589,5188-5189,5195-5197,5251-5252,5280-5283,5289-5290,5610-5611,5665-5666,6170-6171,6177-6178,6239-6247,6510-6511,6831-6832,6930-6931,6970-6971,7103-7104,7338-7339,7346-7347,7349-7351,7554,7589,7620,7639-7641,7650,7660,7662,7696,7698-7699,7846,7848,7853,7860,7871,7879,7882-7883,7885,7892-7893,7905,7966,7968,7972,7987-7991,8167,8169,8181,8183,8188,8194,8196,8202,8208,8210-8211,8216,8225,8227,8233,8235-8239,8254,8264,8268,8280,8291,8296,8298,8305,8488,8498,8537,8539,8620,8623,8704,8707,8709,8711,8713,8715-8716,8718,8720,8724,8730,8732,8734-8736,8738,8740,8742-8743,8745,8747,8752,8756,8758-8759,8761,8763,8765-8766,8768,8770,8773-8774,8776-8789,8791,8793,8795-8796,8798,8800,8802,8804,8806,8808,8811,8813,8815,8817,8819,8835,8839,8899-8900,8903,8905,8909,8913,8915,8917,8919,8921,8925,8927,8929-8933,8954,8956-8957,8961,8963-8964,9029,9038,9047,9056,9065,9074,9083,9092,9101,9110,9119,9128,9137,9146,9155,9164,9180,9189,9198,9207-9208,9212,9218,9224,9230,9236,9242,9248,9254,9260,9266,9272,9278,9284,9290,9296,9302,9312,9314-9316,9322,9328,9405-9535,9537-9541,9543,9546-9549,9553-9554,9556,9558-9562,9566-9567,9569,9572-9577,9581-9582,9584,9588,9590,9594,9596,9598-9600,9602,9604-9605,9607,9609-9611,9615-9616,9618,9620,9623,9625,9627-9634,9638-9639,9641,9644-9659,9662,9664-9688,9690,9692-9701,9703,9705-9706,9708,9710-9718,9722-9723,9725,9727-9728,9730,9732-9733,9735,9737-9738,9742-9743,9745,9747,9751-9752,9754,9756,9760-9761,9763,9765,9769-9770,9772,9774,9778-9779,9781,9783-9784,9788-9789,9791,9793-9803,9807-9844,9846,9848,9851,9853,9855-9873,9877-9878,9880,9883-9895,9899-9900,9902,9904,9907,9909,9911,9914,9916,9919-9920,9923,9925,9927-9929,9932-9935,9937,9939,9942,9944,9946,9949,9951,9955,9957,9961-9973,9975,9980,9982,9984,9987-9994,9996,9998,10002-10003,10007-10013,10038,10067,10076,10078,10136,10144,10285,10287,10290,10292,10294,10302,10306,10308-10309,10311,10313,10315-10316,10323,10325,10334,10337,10342,10344-10345,10544,10549,10551,10556,10581,10584,10587,10591,10596,10660-10661,10668,10672-10673,10677,10759,10769-10772,10775,10781-10784,10789,10802,11008,11015,11017,11020,11023,11025,11028,11030-11031,11034,11041,11043-11044,11047,11054,11057,11063,11071,11074-11076,11081,11089,11092-11094,11099,11101,11120,11122,11124,11126,11132,11134,11137,11141,11151,11173,11175,11177,11179,11183,11197,11199,11260-11272,11384,11388,11505,11558,11560-11563,11886,11966,12073,12076,12080,12083-12088,12124,12157-12160,12165,12168-12169,12179,12181-12185,12204,12210,12459,12461,12466,12505,12507-12509,12511-12512,12516,12518-12519,12646,12650,12851,12853,13138,13143,13253,13255,13257-13275,13299-13319,13405-13410,13564,13588,13610,13614,13631,13635,13654,13660,13663,13666,13669,13671,13674-13675,13677-13678,13680,13682,13687,13689,13695-13696,13699,13716,13750,13756,13793,13795,13804,14065,14085,14164,14188,14219,14226,14301,14352,14361,14378,14383,14385,14391,14426,14431,14437,14445,14456,14461,14465,14467-14468,14470,14473,14490,14494-14495,14499,14502,14511,14513,14517-14520,14622-14624,14626-14632
+python_sdk
+  s_c0dfdf01ae4c30::t_5faa567908ebf0 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "93deae3c6b1d20efdc3ecfa0da97c1fb3252db13",
+  "prompts": {},
+  "sessions": {
+    "s_4308b2d9bc940a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b79455b3-76af-4b4c-aa06-551f89921b89",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_c0dfdf01ae4c30": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28232-6dbb-7993-b2e4-1a8783698f77",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
