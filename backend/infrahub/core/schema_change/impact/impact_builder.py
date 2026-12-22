@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STEP_VALIDATION_CONCURRENCY
 from infrahub.core.schema_change.enums import (
     SchemaChangeMigrationCountUnknownReason,
     SchemaChangeStepStatus,
     SchemaChangeValidationResult,
 )
+from infrahub.core.schema_change.impact.migration_dependency import MigrationCountHistory
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -15,6 +18,8 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.migrations.query.selection import MigrationKindCount
     from infrahub.core.models import SchemaUpdateMigrationInfo
+    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.candidate import SchemaCandidate
     from infrahub.core.schema_change.impact.migration_dependency import MigrationCountDependencyDetector
     from infrahub.core.schema_change.protocols import MigrationCounter, StepValidator
     from infrahub.core.schema_change.replay.planner import PlannedStep
@@ -93,92 +98,149 @@ class ImpactValidationError(Exception):
     """The validations of a planned step could not run."""
 
 
-class SchemaChangeImpactBuilder:
-    """Builds the impact of planned steps on a branch: what each would migrate, and whether its validations pass.
+def _step_schemas(step: PlannedStep) -> tuple[SchemaBranch, SchemaCandidate]:
+    if step.candidate is None or step.origin_schema is None:
+        raise ValueError(
+            f"The step of the schema change {step.schema_change.schema_change_id} has no candidate to build an impact from"
+        )
+    return step.origin_schema, step.candidate
 
-    It reads the nodes of the branch through its validation runner and its migration counter only, and stores nothing.
-    """
 
-    def __init__(
-        self,
-        validation_runner: StepValidator,
-        migration_counter: MigrationCounter,
-        dependency_detector: MigrationCountDependencyDetector,
-    ) -> None:
+@dataclass(frozen=True)
+class PlannedStepValidation:
+    """The outcomes of one planned step in constraint order."""
+
+    validations: tuple[ValidationOutcome, ...]
+
+    @property
+    def status(self) -> SchemaChangeStepStatus:
+        if all(outcome.result is SchemaChangeValidationResult.PASSED for outcome in self.validations):
+            return SchemaChangeStepStatus.PASSES
+        return SchemaChangeStepStatus.WOULD_FAIL
+
+
+class PlannedStepValidator:
+    """Validate the constraints of each planned step against the requested branch view."""
+
+    def __init__(self, validation_runner: StepValidator) -> None:
         self.validation_runner = validation_runner
-        self.migration_counter = migration_counter
-        self.dependency_detector = dependency_detector
 
-    async def build(
-        self, *, steps: Sequence[PlannedStep], branch: Branch, is_isolated: bool, at: Timestamp
-    ) -> BuiltImpact:
-        """Return the impact of the steps on `branch`, with one built step for each, in their order.
-
-        Args:
-            is_isolated: Whether the validations read the default branch as it was when the branch was created or
-                last rebased.
-            at: The time at which the migrations are counted.
+    async def validate(
+        self, *, steps: Sequence[PlannedStep], branch: Branch, is_isolated: bool
+    ) -> tuple[PlannedStepValidation, ...]:
+        """Check candidates before starting any work and return outcomes in step order.
 
         Raises:
             ValueError: When a step has no candidate.
-            ImpactValidationError: When the validations of a step raise; the error they raised is its cause.
-            Exception: The error that the count of the migrations of a step raises, as it raised it.
+            ImpactValidationError: When the isolated validation fails.
 
         """
-        built_steps = [
-            await self._build_step(step=step, branch=branch, is_isolated=is_isolated, at=at) for step in steps
-        ]
-        return BuiltImpact(steps=tuple(built_steps))
+        candidates = [_step_schemas(step)[1] for step in steps]
 
-    async def _build_step(self, step: PlannedStep, branch: Branch, is_isolated: bool, at: Timestamp) -> BuiltImpactStep:
-        candidate = step.candidate
-        if candidate is None or step.origin_schema is None:
-            raise ValueError(
-                f"The step of the schema change {step.schema_change.schema_change_id} has no candidate to build an impact from"
-            )
-        schema_change_id = step.schema_change.schema_change_id
-
-        try:
-            validations = await self.validation_runner.run(
+        async def run(step: PlannedStep, candidate: SchemaCandidate) -> PlannedStepValidation:
+            outcomes = await self.validation_runner.run(
                 branch=branch,
                 schema=candidate.schema,
                 validation=candidate.validation,
                 skip=step.replaced_constraints,
                 is_isolated=is_isolated,
             )
-        # The validations run in a workflow and read the database, so no narrower type covers what they raise.
-        except Exception as exc:
-            raise ImpactValidationError(
-                f"The validations of the schema change {schema_change_id} could not run"
-            ) from exc
+            return PlannedStepValidation(validations=tuple(outcomes))
 
+        pairs = zip(steps, candidates, strict=True)
+        if is_isolated:
+            results = []
+            for step, candidate in pairs:
+                try:
+                    results.append(await run(step, candidate))
+                # Workflow and database failures have no narrower common exception.
+                except Exception as exc:
+                    raise ImpactValidationError(
+                        f"The validations of the schema change {step.schema_change.schema_change_id} could not run"
+                    ) from exc
+            return tuple(results)
+
+        semaphore = asyncio.Semaphore(SCHEMA_CHANGE_STEP_VALIDATION_CONCURRENCY)
+        failed = False
+
+        async def validate_one(step: PlannedStep, candidate: SchemaCandidate) -> PlannedStepValidation:
+            nonlocal failed
+            async with semaphore:
+                # A waiter can acquire the permit before the task group cancels its siblings.
+                if failed:
+                    return PlannedStepValidation(validations=())
+                try:
+                    return await run(step, candidate)
+                except Exception:
+                    failed = True
+                    raise
+
+        try:
+            async with asyncio.TaskGroup() as group:
+                tasks = [group.create_task(validate_one(step, candidate)) for step, candidate in pairs]
+        except ExceptionGroup as errors:
+            raise errors.exceptions[0] from errors
+        return tuple(task.result() for task in tasks)
+
+
+class PlannedStepMigrationCounter:
+    """Count the migrations of each step whose selections are known before the step runs."""
+
+    def __init__(
+        self, migration_counter: MigrationCounter, dependency_detector: MigrationCountDependencyDetector
+    ) -> None:
+        self.migration_counter = migration_counter
+        self.dependency_detector = dependency_detector
+
+    async def count(
+        self,
+        *,
+        steps: Sequence[PlannedStep],
+        branch: Branch,
+        at: Timestamp,
+        scopes: Sequence[Sequence[frozenset[str] | None]] | None,
+    ) -> tuple[tuple[PlannedMigration, ...], ...]:
+        """Count in step and migration order, over all nodes when no scopes are supplied."""
+        per_step = scopes if scopes is not None else [None] * len(steps)
+        history = MigrationCountHistory()
+        results = [
+            await self._count_step(step=step, branch=branch, at=at, scopes=step_scopes, history=history)
+            for step, step_scopes in zip(steps, per_step, strict=True)
+        ]
+        return tuple(results)
+
+    async def _count_step(
+        self,
+        *,
+        step: PlannedStep,
+        branch: Branch,
+        at: Timestamp,
+        scopes: Sequence[frozenset[str] | None] | None,
+        history: MigrationCountHistory,
+    ) -> tuple[PlannedMigration, ...]:
+        previous_schema, candidate = _step_schemas(step)
         migrations = candidate.validation.migrations
+        if scopes is not None and len(scopes) != len(migrations):
+            raise ValueError("A scoped step needs one scope for each migration")
         unknown_reasons = self.dependency_detector.detect(
-            migrations=migrations, previous_schema=step.origin_schema, new_schema=candidate.schema
+            migrations=migrations, previous_schema=previous_schema, new_schema=candidate.schema, history=history
         )
         counted_positions = [position for position, reason in enumerate(unknown_reasons) if reason is None]
         kind_counts = await self.migration_counter.count(
             branch=branch,
-            previous_schema=step.origin_schema,
+            previous_schema=previous_schema,
             new_schema=candidate.schema,
             migrations=[migrations[position] for position in counted_positions],
             at=at,
+            scopes=[scopes[position] for position in counted_positions] if scopes is not None else None,
         )
 
         counts_by_position = dict(zip(counted_positions, kind_counts, strict=True))
-        planned = tuple(
+        return tuple(
             PlannedMigration(
                 migration=migration,
                 kind_counts=counts_by_position.get(position),
                 kind_counts_unknown_reason=unknown_reasons[position],
             )
             for position, migration in enumerate(migrations)
-        )
-
-        has_passed = all(outcome.result is SchemaChangeValidationResult.PASSED for outcome in validations)
-        return BuiltImpactStep(
-            step=step,
-            status=SchemaChangeStepStatus.PASSES if has_passed else SchemaChangeStepStatus.WOULD_FAIL,
-            migrations=planned,
-            validations=tuple(validations),
         )

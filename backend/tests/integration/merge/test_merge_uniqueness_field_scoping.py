@@ -16,9 +16,12 @@ from infrahub_sdk.exceptions import GraphQLError
 
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.schema_change.enums import SchemaChangeValidationResult
+from infrahub.core.schema_change.factory import build_schema_change_history_reader
 from tests.constants import TestKind
 from tests.helpers.schema import CAR_SCHEMA, load_schema
 from tests.helpers.test_app import TestInfrahubApp
+from tests.integration.proposed_change.helpers import read_data_validations
 
 if TYPE_CHECKING:
     from infrahub_sdk import InfrahubClient
@@ -122,16 +125,17 @@ class TestMergeUniquenessFieldScoping(TestInfrahubApp):
         with pytest.raises(GraphQLError) as exc:
             await client.execute_graphql(query=BRANCH_MERGE_MUTATION, variables={"branch": BLOCKED_BRANCH})
 
-        message = exc.value.message
-        civic_john_branch = await _get_car(db=db, car_id=initial_dataset["civic_john"], branch=BLOCKED_BRANCH)
-        for car in (civic_jane_branch, civic_john_branch):
-            display_label = await car.get_display_label(db=db)
-            assert (
-                f"Node-level 'uniqueness_constraints' constraint violation on schema '{TestKind.CAR}'."
-                f" Node ({display_label}) is not compliant."
-            ) in message
-        # the car whose only change is a non-participating field is never implicated
-        assert await accord_branch.get_display_label(db=db) not in message
+        assert [error["message"] for error in exc.value.errors] == [
+            "Cannot merge because data constraints failed. "
+            "See the pre-merge results on the source branch for details you have permission to view."
+        ]
+        validations = await read_data_validations(db=db, branch=BLOCKED_BRANCH)
+        (failed,) = [item for item in validations if item.result is SchemaChangeValidationResult.FAILED]
+        assert failed.constraint_name == "node.uniqueness_constraints.update"
+        nodes = await build_schema_change_history_reader(db=db).get_failing_nodes(validation_ids=[failed.uuid])
+        collisions = nodes[failed.uuid]
+        assert set(collisions.node_ids) == {initial_dataset["civic_jane"], initial_dataset["civic_john"]}
+        assert set(collisions.details) == {"owner; name.value='civic'"}
 
         # main keeps both owners, so it never holds two cars named "civic" with the same owner
         civic_jane_main = await _get_car(db=db, car_id=initial_dataset["civic_jane"], branch=default_branch)

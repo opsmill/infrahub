@@ -1036,6 +1036,7 @@ def describe_schema_change(summary: str, version: int | None) -> str:
 
 
 GRAPH_MERGE_FAILED_REASON = "the merge of the branch's data failed, and the task log of the merge holds its error"
+MERGE_DETAILS_NOT_SAVED_ADVICE = "The details could not be saved. Run the pre-merge checks again."
 
 
 @suppress_traceback_in_logs
@@ -1116,10 +1117,17 @@ class MergeFinalCheckFailedError(Error):
 class MergeConstraintsViolatedError(ValidationError):
     """Raised when merging a branch would violate a schema/data constraint on the destination."""
 
-    def __init__(self, violations: list[SchemaViolation], schema_conflicts: list[SchemaConflict]) -> None:
+    def __init__(
+        self, *, violations: list[SchemaViolation], schema_conflicts: list[SchemaConflict], result_stored: bool
+    ) -> None:
         self.violations = violations
         self.schema_conflicts = schema_conflicts
-        super().__init__(",\n".join(violation.message for violation in violations) or "Merge constraints violated")
+        advice = (
+            "See the pre-merge results on the source branch for details you have permission to view."
+            if result_stored
+            else MERGE_DETAILS_NOT_SAVED_ADVICE
+        )
+        super().__init__(f"Cannot merge because data constraints failed. {advice}")
 
 
 @suppress_traceback_in_logs

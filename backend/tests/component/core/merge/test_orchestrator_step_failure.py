@@ -130,6 +130,7 @@ async def _merge_application_ids(db: InfrahubDatabase) -> list[str]:
     )
 
 
+@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestMergeThatFailsAtEachPoint:
     """A merge that fails after its first write leaves the default branch as it was, and its application rolled back.
 
@@ -259,6 +260,7 @@ class TestMergeThatFailsAtEachPoint:
         assert len(applications_before) == 1
 
         merge = await merge_with_the_components_of_a_merge(
+            compare_before_merge=True,
             db=db,
             branch=await Branch.get_by_name(db=db, name=BRANCH_NAME),
             default_branch=default_branch,

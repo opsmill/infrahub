@@ -49,6 +49,7 @@ class MigrationImpactCounter(MigrationCounter):
         new_schema: SchemaBranch,
         migrations: Sequence[SchemaUpdateMigrationInfo],
         at: Timestamp,
+        scopes: Sequence[frozenset[str] | None] | None = None,
     ) -> list[tuple[MigrationKindCount, ...]]:
         """Return, for each migration in the order given, one entry for each kind that has a node it would change.
 
@@ -59,6 +60,7 @@ class MigrationImpactCounter(MigrationCounter):
         Args:
             previous_schema: The schema of the branch before the update.
             new_schema: The schema of the branch after the update.
+            scopes: Node IDs in migration order. A missing scope counts every node, an empty scope counts none.
 
         Raises:
             ValueError: When no migration class has the name of a migration, or when `previous_schema` does not hold
@@ -67,19 +69,27 @@ class MigrationImpactCounter(MigrationCounter):
 
         """
         built = [
-            self._build(migration=migration, previous_schema=previous_schema, new_schema=new_schema)
-            for migration in migrations
+            (self._build(migration=migration, previous_schema=previous_schema, new_schema=new_schema), node_ids)
+            for migration, node_ids in zip(
+                migrations, scopes if scopes is not None else [None] * len(migrations), strict=True
+            )
         ]
         semaphore = asyncio.Semaphore(self.concurrency)
 
-        async def count_one(migration: SchemaMigration) -> tuple[MigrationKindCount, ...]:
+        async def count_one(
+            migration: SchemaMigration, node_ids: frozenset[str] | None
+        ) -> tuple[MigrationKindCount, ...]:
             async with semaphore, self.database.start_session(read_only=True) as session:
                 return await migration.count_changes(
-                    migration_input=MigrationInput(db=session, at=at, new_schema_branch=new_schema), branch=branch
+                    migration_input=MigrationInput(db=session, at=at, new_schema_branch=new_schema, node_ids=node_ids),
+                    branch=branch,
                 )
 
         async with asyncio.TaskGroup() as task_group:
-            tasks = [task_group.create_task(count_one(migration)) for migration in built]
+            tasks = [
+                task_group.create_task(count_one(migration=migration, node_ids=node_ids))
+                for migration, node_ids in built
+            ]
         return [task.result() for task in tasks]
 
     def _build(

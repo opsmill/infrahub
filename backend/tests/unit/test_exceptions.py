@@ -471,6 +471,7 @@ MERGE_REFUSAL_CASES = [
     MergeRefusalCase(
         name="constraints_violated",
         build=lambda: MergeConstraintsViolatedError(
+            result_stored=True,
             violations=[
                 SchemaViolation(
                     node_id="car-1",

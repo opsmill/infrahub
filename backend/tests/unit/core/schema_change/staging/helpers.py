@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeSource, SchemaChangeStatus
 from infrahub.core.schema_change.factory import build_schema_replay_planner, build_staged_operation_checker
-from infrahub.core.schema_change.impact.impact_builder import SchemaChangeImpactBuilder
+from infrahub.core.schema_change.impact.impact_builder import PlannedStepMigrationCounter, PlannedStepValidator
 from infrahub.core.schema_change.impact.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.protocols import (
@@ -156,6 +156,7 @@ class MigrationCountCall:
     new_schema: SchemaBranch
     migrations: list[SchemaUpdateMigrationInfo]
     at: Timestamp
+    scopes: Sequence[frozenset[str] | None] | None = None
 
 
 class RecordingMigrationCounter(MigrationCounter):
@@ -177,6 +178,7 @@ class RecordingMigrationCounter(MigrationCounter):
         self.leaves_counts_out = leaves_counts_out
         self.calls: list[MigrationCountCall] = []
 
+    @override
     async def count(
         self,
         *,
@@ -185,6 +187,7 @@ class RecordingMigrationCounter(MigrationCounter):
         new_schema: SchemaBranch,
         migrations: Sequence[SchemaUpdateMigrationInfo],
         at: Timestamp,
+        scopes: Sequence[frozenset[str] | None] | None = None,
     ) -> list[tuple[MigrationKindCount, ...]]:
         self.calls.append(
             MigrationCountCall(
@@ -193,6 +196,7 @@ class RecordingMigrationCounter(MigrationCounter):
                 new_schema=new_schema,
                 migrations=list(migrations),
                 at=at,
+                scopes=scopes,
             )
         )
         if self.error is not None:
@@ -261,8 +265,11 @@ class RecordingImpactStore(StagedImpactStore):
         impact: SchemaChangeImpact | None,
         journal: list[str],
         errors: ImpactStoreErrors | None = None,
+        replace_on_stage: str | None = None,
     ) -> None:
         self.impact = impact
+        self.replace_on_stage = replace_on_stage
+        self.stages: list[str] = []
         self.journal = journal
         self.errors = ImpactStoreErrors() if errors is None else errors
         self.replacements: list[ImpactReplacement] = []
@@ -327,6 +334,14 @@ class RecordingImpactStore(StagedImpactStore):
             return False
         self.journal.append(STORE_TASK_ID)
         self.task_ids.append(task_id)
+        return True
+
+    async def set_impact_stage(self, *, impact_id: str, stage: str) -> bool:
+        if stage == self.replace_on_stage:
+            self.impact = None
+        if not self._is_running(impact_id=impact_id):
+            return False
+        self.stages.append(stage)
         return True
 
     async def get_schema_change_impacts(self, *, schema_change_ids: Sequence[str]) -> dict[str, SchemaChangeImpact]:
@@ -1144,7 +1159,7 @@ def build_staged_impact_calculator(
     lock_registry: InfrahubLockRegistry,
     collaborators: CalculatorCollaborators = REAL_CALCULATOR_COLLABORATORS,
 ) -> StagedImpactCalculator:
-    """Return a calculator of the impact of a staged schema change, with the real checker, planner and builder unless replaced."""
+    """Return a calculator of the impact of a staged schema change, with the supplied collaborators."""
     return StagedImpactCalculator(
         impacts=impacts,
         schema_changes=schema_changes,
@@ -1153,9 +1168,11 @@ def build_staged_impact_calculator(
         if collaborators.operation_checker is None
         else collaborators.operation_checker,
         planner=build_schema_replay_planner() if collaborators.planner is None else collaborators.planner,
-        impact_builder=SchemaChangeImpactBuilder(
-            dependency_detector=MigrationCountDependencyDetector(),
+        step_validator=PlannedStepValidator(
             validation_runner=RecordingStepValidator() if collaborators.validator is None else collaborators.validator,
+        ),
+        migration_counter=PlannedStepMigrationCounter(
+            dependency_detector=MigrationCountDependencyDetector(),
             migration_counter=RecordingMigrationCounter() if collaborators.counter is None else collaborators.counter,
         ),
         lock_registry=lock_registry,

@@ -17,12 +17,12 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeStepDirection,
     SchemaChangeStepStatus,
 )
+from infrahub.core.schema_change.impact.records import build_validation_record
 from infrahub.core.schema_change.models import (
     SchemaChange,
     SchemaChangeApplication,
     SchemaChangeMigration,
     SchemaChangeStep,
-    SchemaChangeValidation,
     StoredLeftOutOperation,
 )
 from infrahub.core.schema_change.operations import build_schema_change_summary
@@ -100,13 +100,16 @@ class MergeApplicationCreateQuery(Query):
         WHERE size(found) = size($steps)
         CREATE (application:%(application_label)s $application)
         WITH application, found
-        UNWIND found AS item
-        WITH application, item.schema_change AS schema_change, item.properties AS properties
-        CREATE (step:%(step_label)s)
-        SET step = properties
-        CREATE (application)-[:%(application_has_step)s]->(step)
-        CREATE (schema_change)-[:%(schema_change_has_step)s]->(step)
-        RETURN application.uuid AS application_id, count(step) AS nbr_steps
+        CALL (application, found) {
+            UNWIND found AS item
+            WITH application, item.schema_change AS schema_change, item.properties AS properties
+            CREATE (step:%(step_label)s)
+            SET step = properties
+            CREATE (application)-[:%(application_has_step)s]->(step)
+            CREATE (schema_change)-[:%(schema_change_has_step)s]->(step)
+            RETURN count(step) AS nbr_steps
+        }
+        RETURN application.uuid AS application_id, nbr_steps
         """
             % CYPHER_NAMES
         )
@@ -694,13 +697,9 @@ class MergeApplicationRepository(MergeApplicationStore):
             source_branch: The branch that is merged.
 
         Raises:
-            ValueError: When `steps` is empty.
             QueryError: When the schema change of a step is not stored; nothing is created.
 
         """
-        if not steps:
-            raise ValueError("The application of a merge needs at least one step")
-
         created_at = Timestamp().to_string()
         application = SchemaChangeApplication(
             uuid=str(UUIDT()),
@@ -796,29 +795,14 @@ class MergeApplicationRepository(MergeApplicationStore):
             application_id=application_id,
             validations=[
                 self.serializer.validation_to_properties(
-                    record=self._validation_record(position=position, outcome=outcome, created_at=created_at)
+                    record=build_validation_record(
+                        position=position, outcome=outcome, created_at=created_at, error=outcome.error
+                    )
                 )
                 for position, outcome in enumerate(validations)
             ],
         )
         await self._write(query=query)
-
-    def _validation_record(self, position: int, outcome: ValidationOutcome, created_at: str) -> SchemaChangeValidation:
-        return SchemaChangeValidation(
-            uuid=str(UUIDT()),
-            position=position,
-            constraint_name=outcome.constraint_name,
-            path_type=outcome.schema_path.path_type,
-            schema_kind=outcome.schema_path.schema_kind,
-            field_name=outcome.schema_path.field_name,
-            property_name=outcome.schema_path.property_name,
-            result=outcome.result,
-            error=outcome.error,
-            failing_nodes_total=outcome.failing_nodes_total,
-            failing_node_ids=outcome.failing_node_ids,
-            failing_node_details=outcome.failing_node_details,
-            created_at=created_at,
-        )
 
     async def complete_merge_application(
         self,

@@ -152,7 +152,12 @@ async def _peer_ids(db: InfrahubDatabase, branch: Branch, node_id: str, relation
 
 async def _merge(db: InfrahubDatabase, branch: Branch, default_branch: Branch, dependency_provider: Provider) -> None:
     await merge_with_the_components_of_a_merge(
-        db=db, branch=branch, default_branch=default_branch, dependency_provider=dependency_provider, user_id=USER_ID
+        compare_before_merge=True,
+        db=db,
+        branch=branch,
+        default_branch=default_branch,
+        dependency_provider=dependency_provider,
+        user_id=USER_ID,
     )
 
 
@@ -301,6 +306,7 @@ FIELD_CASES: list[FieldCase] = [
 ]
 
 
+@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestMergeOfFieldsThatBothBranchesChange:
     """Each scenario creates a branch of its own after the merge of the scenario before it, and changes only its own kinds.
 

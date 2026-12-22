@@ -9,11 +9,14 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from infrahub.core.initialization import create_branch
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STEPS_MAX_LIMIT, SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT
 from infrahub.core.schema_change.enums import (
+    SchemaChangeImpactStatus,
     SchemaChangeStepDirection,
     SchemaChangeStepStatus,
     SchemaChangeValidationResult,
 )
+from infrahub.core.schema_change.factory import build_before_merge_result_repository, build_schema_change_history_reader
 from infrahub.exceptions import MergeFailedError
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.schema_load import kind_definition, renamed_attribute, schema_file, store_default_branch_schema
@@ -67,6 +70,8 @@ async def _failed_merge_message(
         ),
     ) as raised:
         await merge_with_the_components_of_a_merge(
+            compare_before_merge=True,
+            validation_depends_on_earlier_change=True,
             db=db,
             branch=branch,
             default_branch=default_branch,
@@ -119,6 +124,7 @@ async def _fail_a_unique_default_value_that_the_default_branch_added(
     return message, modules
 
 
+@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestMergeWhoseFinalCheckFails:
     """Each scenario creates a branch of its own from the default branch, and its merge is rolled back.
 
@@ -171,6 +177,29 @@ class TestMergeWhoseFinalCheckFails:
             (SchemaChangeStepDirection.BRANCH_ON_DEFAULT, SchemaChangeStepStatus.ROLLED_BACK),
         ]
 
+    @pytest.mark.usefixtures("failed_final_checks")
+    async def test_rollback_preserves_the_passing_pre_merge_result(self, db: InfrahubDatabase) -> None:
+        impact = await build_before_merge_result_repository(db=db).get(branch=RENAME_BRANCH)
+        assert impact is not None
+        assert impact.status == SchemaChangeImpactStatus.DONE
+        assert impact.calculated_by == USER_ID
+        assert impact.refusals == ()
+
+        reader = build_schema_change_history_reader(db=db)
+        pages = await reader.list_impact_steps(impact_ids=[impact.uuid], limit=SCHEMA_CHANGE_STEPS_MAX_LIMIT, offset=0)
+        steps = pages[impact.uuid].steps
+        assert [step.status for step in steps] == [SchemaChangeStepStatus.PASSES, SchemaChangeStepStatus.PASSES]
+        validations = await reader.list_validations(
+            step_ids=[step.uuid for step in steps], limit=SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT, offset=0
+        )
+        data = await reader.list_impact_validations(
+            impact_ids=[impact.uuid], limit=SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT, offset=0
+        )
+        results = {
+            item.validation.result for page in [*validations.values(), data[impact.uuid]] for item in page.validations
+        }
+        assert results == {SchemaChangeValidationResult.PASSED}
+
     async def test_final_check_validates_the_unique_attribute_under_its_new_name_on_a_node_of_each_branch(
         self, db: InfrahubDatabase, failed_final_checks: FailedFinalChecks
     ) -> None:
@@ -214,12 +243,14 @@ class TestMergeWhoseFinalCheckFails:
                 "attribute.unique.update",
                 "schema/TestingModule/asset_tag/unique",
                 0,
+                step_position=1,
             ),
             MergeMigrationCount(
                 SchemaChangeStepDirection.DEFAULT_ON_BRANCH,
                 "node.uniqueness_constraints.update",
                 "schema/TestingModule/uniqueness_constraints",
                 0,
+                step_position=1,
             ),
         ]
 

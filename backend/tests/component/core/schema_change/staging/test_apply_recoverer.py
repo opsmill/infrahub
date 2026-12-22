@@ -50,7 +50,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.lock import GLOBAL_SCHEMA_LOCK, InfrahubLockRegistry, get_lock_cache_key
 from infrahub.locks.cleaner import StaleLockCleaner
-from infrahub.tasks.registry import reload_branch_registry
+from infrahub.tasks.registry import WorkerBranchRegistryReloader
 from tests.adapters.cache import MemoryCache
 from tests.adapters.worker_liveness import StaticWorkerLiveness
 from tests.component.core.merge.helpers import WorkerStoppedError
@@ -178,7 +178,7 @@ async def _apply_until_the_worker_stops(
         db=db,
         schema_manager=registry.schema,
         lock_registry=InfrahubLockRegistry(local_only=True),
-        registry_reloader=reload_branch_registry,
+        registry_reloader=WorkerBranchRegistryReloader(db=db),
         default_branch_name=registry.default_branch,
         validation_runner=StepValidationRunner(migration_validator=WorkflowMigrationValidator()),
         migration_counter=migration_counter,

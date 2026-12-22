@@ -98,6 +98,16 @@ async def reload_branch_registry(db: InfrahubDatabase, branch: Branch) -> None:
     update_graphql_schema(branch=branch, schema_branch=schema_branch)
 
 
+class WorkerBranchRegistryReloader:
+    """Reload a branch and its schemas in this worker's registry."""
+
+    def __init__(self, db: InfrahubDatabase) -> None:
+        self.db = db
+
+    async def reload(self, *, branch: Branch) -> None:
+        await reload_branch_registry(db=self.db, branch=branch)
+
+
 async def refresh_branches(db: InfrahubDatabase) -> None:
     """Pull all the branches from the database and update the registry.
 

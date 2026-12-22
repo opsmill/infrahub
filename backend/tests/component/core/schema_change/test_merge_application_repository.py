@@ -501,6 +501,38 @@ def validation_properties(
     ]
 
 
+async def test_refused_merge_without_steps_is_stored_until_the_next_merge(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    repository = build_merge_application_repository(db=db)
+    created = await repository.create_merge_application(
+        branch=MAIN, source_branch=BRANCH, at=MERGE_AT, steps=(), user_id=USER_ID
+    )
+    assert created.step_ids == ()
+    running = await repository.get_merge_application(source_branch=BRANCH, merge_at=MERGE_AT)
+    assert running is not None
+    assert running.application.uuid == created.application_id
+    assert running.application.status == SchemaChangeApplicationStatus.RUNNING
+    assert running.steps == ()
+
+    error = "Cannot merge because data constraints failed."
+    assert await repository.close_merge_application(
+        application_id=created.application_id,
+        status=SchemaChangeApplicationStatus.REFUSED,
+        error=error,
+        user_id=USER_ID,
+    )
+    refused = await repository.get_latest_merge_application(source_branch=BRANCH)
+    assert refused is not None
+    assert refused.application.uuid == created.application_id
+    assert refused.application.status == SchemaChangeApplicationStatus.REFUSED
+    assert refused.application.error == error
+    assert refused.steps == ()
+
+    assert await repository.delete_unapplied_merge_applications(source_branch=BRANCH, batch_size=2) == 1
+    assert await repository.get_merge_application(source_branch=BRANCH, merge_at=MERGE_AT) is None
+
+
 class TestMergeApplicationOfFourSteps:
     """The writes and the refusals on one merge application whose steps have not started.
 

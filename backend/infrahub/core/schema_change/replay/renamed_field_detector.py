@@ -7,6 +7,7 @@ from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_RENAMED_FIELD_REFUSAL_MAX_LISTED_NODES
 from infrahub.core.schema_change.enums import SchemaOperationSection
 from infrahub.core.schema_change.replay.conflict_resolutions import ConflictSide
+from infrahub.core.schema_change.replay.refusals import describe_changed_nodes
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -35,7 +36,31 @@ class RenamedFieldRefusal:
     """The first nodes whose value changed, in the order of their IDs; the message lists the same ones."""
 
     nodes_total: int
-    message: str
+
+    @property
+    def message(self) -> str:
+        return self._message(node_ids=self.node_ids)
+
+    @property
+    def count_message(self) -> str:
+        """Return the refusal without node IDs for readers who might not have access to the nodes."""
+        return self._message(node_ids=None)
+
+    def _message(self, *, node_ids: tuple[str, ...] | None) -> str:
+        nodes = describe_changed_nodes(total=self.nodes_total, node_ids=node_ids)
+        match self.renamed_by:
+            case ConflictSide.DEFAULT_BRANCH:
+                return (
+                    f"The default branch renamed {self.field.description} to '{self.new_name}', and the branch changed "
+                    f"its value on {nodes}. Rebase the branch, then set the value again under the name '{self.new_name}'."
+                )
+            case ConflictSide.BRANCH:
+                return (
+                    f"The branch renamed {self.field.description} to '{self.new_name}', and the default branch changed "
+                    f"its value on {nodes}. Set the value of '{self.field.name}' on the default branch "
+                    f"back to its value when the branch was created, then set it under the name '{self.new_name}' on the "
+                    "branch."
+                )
 
 
 @dataclass(frozen=True)
@@ -181,32 +206,13 @@ class RenamedFieldChangeDetector:
         return nodes
 
     def _refusal(self, *, rename: _Rename, renamed_by: ConflictSide, node_ids: set[str]) -> RenamedFieldRefusal:
-        listed = tuple(sorted(node_ids)[:SCHEMA_CHANGE_RENAMED_FIELD_REFUSAL_MAX_LISTED_NODES])
-        new_name = self._name(key=rename.renamed)
-        nodes = f"{len(node_ids)} node" if len(node_ids) == 1 else f"{len(node_ids)} nodes"
-        first = f"the first {len(listed)}: " if len(listed) < len(node_ids) else ""
-        nodes = f"{nodes} ({first}{', '.join(listed)})"
-        match renamed_by:
-            case ConflictSide.DEFAULT_BRANCH:
-                message = (
-                    f"The default branch renamed {rename.field.description} to '{new_name}', and the branch changed "
-                    f"its value on {nodes}. Rebase the branch, then set the value again under the name '{new_name}'."
-                )
-            case ConflictSide.BRANCH:
-                message = (
-                    f"The branch renamed {rename.field.description} to '{new_name}', and the default branch changed "
-                    f"its value on {nodes}. Set the value of '{self._name(key=rename.field)}' on the default branch "
-                    f"back to its value when the branch was created, then set it under the name '{new_name}' on the "
-                    "branch."
-                )
         return RenamedFieldRefusal(
             field=rename.field,
-            new_name=new_name,
+            new_name=self._name(key=rename.renamed),
             renamed_by=renamed_by,
             schema_change=rename.schema_change,
-            node_ids=listed,
+            node_ids=tuple(sorted(node_ids)[:SCHEMA_CHANGE_RENAMED_FIELD_REFUSAL_MAX_LISTED_NODES]),
             nodes_total=len(node_ids),
-            message=message,
         )
 
     def _name(self, *, key: SchemaElementKey) -> str:

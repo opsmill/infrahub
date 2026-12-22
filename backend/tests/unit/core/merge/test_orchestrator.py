@@ -11,6 +11,7 @@ from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, Sch
 from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord
 from infrahub.core.schema_change.models import SchemaChangeApplication
 from infrahub.exceptions import (
+    MergeConflictsUnresolvedError,
     MergeConstraintsViolatedError,
     MergeRecoveryRequiredError,
     MergeRefusedError,
@@ -22,9 +23,11 @@ SCHEMA_CHANGE_REFUSAL_TEXT = (
     "Schema change 'testcar_color_add' (version 2): The default branch removed the attribute 'color' of 'TestCar', "
     "which the branch changed. Remove it on the branch as well."
 )
-REFUSED_AFTER_THE_SCHEMA_CHECKS_TEXT = (
-    "The merge was refused before its first write, after the checks of its schema changes passed."
+CONSTRAINT_REFUSAL_TEXT = (
+    "Cannot merge because data constraints failed. "
+    "See the pre-merge results on the source branch for details you have permission to view."
 )
+CONFLICT_TEXT = "Unable to merge the branch 'feature', conflict resolution missing: data/car-1/color"
 ROLLED_BACK_TEXT = (
     "Failed to merge branch 'feature'. The merge was rolled back and the default branch is unchanged. Fix the cause "
     "and merge again."
@@ -90,7 +93,7 @@ def test_a_failed_merge_of_another_branch_asks_for_recovery() -> None:
 class FailedApplicationCase:
     name: str
     error: Exception
-    refused_before_first_write: bool
+    graph_merged: bool
     expected_status: SchemaChangeApplicationStatus
     expected_reverted_error: str
     expected_failed_error: str
@@ -100,23 +103,31 @@ FAILED_APPLICATION_CASES: list[FailedApplicationCase] = [
     FailedApplicationCase(
         name="refusal_of_the_schema_changes_keeps_its_text",
         error=MergeSchemaChangesRefusedError(SCHEMA_CHANGE_REFUSAL_TEXT),
-        refused_before_first_write=True,
+        graph_merged=False,
         expected_status=SchemaChangeApplicationStatus.REFUSED,
         expected_reverted_error=SCHEMA_CHANGE_REFUSAL_TEXT,
         expected_failed_error=SCHEMA_CHANGE_REFUSAL_TEXT,
     ),
     FailedApplicationCase(
-        name="refusal_after_the_checks_of_the_schema_changes_gets_the_fixed_text",
-        error=MergeConstraintsViolatedError(violations=[], schema_conflicts=[]),
-        refused_before_first_write=True,
+        name="constraint_refusal_keeps_its_advice",
+        error=MergeConstraintsViolatedError(violations=[], schema_conflicts=[], result_stored=True),
+        graph_merged=False,
         expected_status=SchemaChangeApplicationStatus.REFUSED,
-        expected_reverted_error=REFUSED_AFTER_THE_SCHEMA_CHECKS_TEXT,
-        expected_failed_error=REFUSED_AFTER_THE_SCHEMA_CHECKS_TEXT,
+        expected_reverted_error=CONSTRAINT_REFUSAL_TEXT,
+        expected_failed_error=CONSTRAINT_REFUSAL_TEXT,
+    ),
+    FailedApplicationCase(
+        name="unresolved_conflict_keeps_its_path",
+        error=MergeConflictsUnresolvedError(conflict_paths=["data/car-1/color"], branch_name="feature"),
+        graph_merged=False,
+        expected_status=SchemaChangeApplicationStatus.REFUSED,
+        expected_reverted_error=CONFLICT_TEXT,
+        expected_failed_error=CONFLICT_TEXT,
     ),
     FailedApplicationCase(
         name="failure_after_the_first_write_gets_the_text_of_the_failed_merge",
         error=RuntimeError("connection lost"),
-        refused_before_first_write=False,
+        graph_merged=True,
         expected_status=SchemaChangeApplicationStatus.ROLLED_BACK,
         expected_reverted_error=ROLLED_BACK_TEXT,
         expected_failed_error=NOT_ROLLED_BACK_TEXT,
@@ -130,7 +141,7 @@ def test_build_failed_merge_application(test_case: FailedApplicationCase) -> Non
         application=APPLICATION,
         error=test_case.error,
         branch_name="feature",
-        refused_before_first_write=test_case.refused_before_first_write,
+        graph_merged=test_case.graph_merged,
     ) == FailedMergeApplication(
         record=APPLICATION,
         reverted_status=test_case.expected_status,

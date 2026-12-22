@@ -124,12 +124,14 @@ async def test_query_indexed_to_not_indexed(db: InfrahubDatabase, default_branch
         migration_query=AttributeKindUpdateMigrationQuery, migration_input=MigrationInput(db=db), branch=default_branch
     )
     await query.execute(db=db)
+    assert query.get_nbr_migrations_executed() == 1
 
     # Re-execute the query once to ensure that it won't change anything
     query = await migration.build_query(
         migration_query=AttributeKindUpdateMigrationQuery, migration_input=MigrationInput(db=db), branch=default_branch
     )
     await query.execute(db=db)
+    assert query.get_nbr_migrations_executed() == 0
 
     # check that a non-indexed "A nice car" AttributeValue vertex was created
     num_indexed, num_non_indexed = await check_attribute_value_vertices(db=db, value=description)

@@ -24,6 +24,9 @@ from infrahub.core.merge.graph_merger import GraphMerger
 from infrahub.core.node import Node
 from infrahub.core.protocols import CoreProposedChange as InternalCoreProposedChange
 from infrahub.core.protocols import CoreValidator
+from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
+from infrahub.core.schema_change.factory import build_before_merge_result_repository
+from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.proposed_change.constants import ProposedChangeState
 from infrahub.utils import get_fixtures_dir
@@ -41,9 +44,7 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.diff.coordinator import DiffCoordinator
     from infrahub.core.diff.diff_locker import DiffLocker
-    from infrahub.core.merge.constraints import MergeConstraintValidator
     from infrahub.core.merge.schema_gate import MergeSchemaGate
-    from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
     from infrahub.log import InfrahubLogger
     from tests.adapters.message_bus import BusSimulator
@@ -67,7 +68,6 @@ class GraphMergerWhoseDataMergeFails(GraphMerger):
         diff_merger: DiffMerger,
         diff_locker: DiffLocker,
         schema_gate: MergeSchemaGate,
-        constraint_validator: MergeConstraintValidator,
         logger: InfrahubLogger | None = None,
     ) -> None:
         super().__init__(
@@ -84,11 +84,11 @@ class GraphMergerWhoseDataMergeFails(GraphMerger):
             ),
             diff_locker=diff_locker,
             schema_gate=schema_gate,
-            constraint_validator=constraint_validator,
             logger=logger,
         )
 
 
+@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestProposedChangePipelineConflict(TestInfrahubApp):
     @pytest.fixture(scope="class")
     def car_dealership_copy(self) -> Generator[tuple[Path, str]]:
@@ -118,7 +118,7 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
     ) -> str:
         await load_schema(db, schema=CAR_SCHEMA)
         john = await Node.init(schema=TestKind.PERSON, db=db)
-        await john.new(db=db, name="John", height=175, description="The famous Joe Doe")
+        await john.new(db=db, name="John", age=25, height=175, description="The famous Joe Doe")
         await john.save(db=db)
         koenigsegg = await Node.init(schema=TestKind.MANUFACTURER, db=db)
         await koenigsegg.new(db=db, name="Koenigsegg")
@@ -477,15 +477,17 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
         failing_branch_dataset: None,
         client: InfrahubClient,
     ) -> None:
+        results = build_before_merge_result_repository(db=db)
+        pending_id = await results.start(
+            branch="failing_branch", at=Timestamp(), user_id=SYSTEM_USER_ID, expected_impact_id=None
+        )
+        assert pending_id is not None
         proposed_change_create = await client.create(
             kind=CoreProposedChange,
             data={"source_branch": "failing_branch", "destination_branch": "main", "name": "failing_branch-pr"},
         )
         await proposed_change_create.save()
 
-        # -------------------------------------------------
-        # Merge the proposed change and ensure everything looks good
-        # -------------------------------------------------
         proposed_change_create.state.value = ProposedChangeState.MERGED.value
         merge_failed = (
             "Failed to merge branch 'failing_branch': the merge of the branch's data failed, and the task log of the "
@@ -500,6 +502,10 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
             await proposed_change_create.save()
 
         assert [error["message"] for error in exc.value.errors] == [merge_failed]
+        result = await results.get(branch="failing_branch")
+        assert result is not None
+        assert result.uuid == pending_id
+        assert result.status is SchemaChangeImpactStatus.RUNNING
 
     async def test_connectivity(self, db: InfrahubDatabase, initial_dataset: str, client: InfrahubClient) -> None:
         """Validate that the request to check connectivity to the remote repository is successful."""

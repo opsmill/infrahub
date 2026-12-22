@@ -31,7 +31,7 @@ from infrahub.core.schema_change.impact.migration_counter import MigrationImpact
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
 from infrahub.core.timestamp import Timestamp
-from infrahub.tasks.registry import reload_branch_registry
+from infrahub.tasks.registry import WorkerBranchRegistryReloader
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.schema_load import schema_file, store_default_branch_schema
 
@@ -71,7 +71,7 @@ async def stage_and_calculate(
         db=db,
         schema_manager=registry.schema,
         lock_registry=lock.registry,
-        registry_reloader=reload_branch_registry,
+        registry_reloader=WorkerBranchRegistryReloader(db=db),
         default_branch_name=registry.default_branch,
         validation_runner=StepValidationRunner(migration_validator=WorkflowMigrationValidator()),
         migration_counter=MigrationImpactCounter(database=db, concurrency=SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY),

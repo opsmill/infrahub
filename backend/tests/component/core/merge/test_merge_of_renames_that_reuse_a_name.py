@@ -73,6 +73,7 @@ async def _rename(db: InfrahubDatabase, branch: Branch, name: str, new_name: str
     await load_schema_file(db=db, branch=branch, schema_file=widget_file(attributes))
 
 
+@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestMergeOfASwapOfTwoAttributeNamesAcrossThreeLoads:
     """The branch renames `speed` to `tmp`, then `bandwidth` to `speed`, then `tmp` to `bandwidth`, one load each.
 
@@ -133,6 +134,7 @@ class TestMergeOfASwapOfTwoAttributeNamesAcrossThreeLoads:
         )
 
         await merge_with_the_components_of_a_merge(
+            compare_before_merge=True,
             db=db,
             branch=branch,
             default_branch=default_branch,
@@ -201,6 +203,7 @@ async def _attribute_values(
     }
 
 
+@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestMergeOfAttributesAddedUnderANameThatTheBranchFreed:
     """The first branch renames `vendor` to `maker`, then adds another `vendor`.
 
@@ -235,6 +238,7 @@ class TestMergeOfAttributesAddedUnderANameThatTheBranchFreed:
         )
         gear = await create_and_save(db=db, branch=default_branch, schema=WIDGET_KIND, name="gear", vendor="initech")
         await merge_with_the_components_of_a_merge(
+            compare_before_merge=True,
             db=db,
             branch=vendor_branch,
             default_branch=default_branch,
@@ -255,6 +259,7 @@ class TestMergeOfAttributesAddedUnderANameThatTheBranchFreed:
         )
         pinion = await create_and_save(db=db, branch=default_branch, schema=WIDGET_KIND, name="pinion", model="X6")
         await merge_with_the_components_of_a_merge(
+            compare_before_merge=True,
             db=db,
             branch=model_branch,
             default_branch=default_branch,
