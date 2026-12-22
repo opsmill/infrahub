@@ -183,6 +183,11 @@ Two consequences worth remembering:
   releases — scopes are sorted largest-first, so which modules run concurrently can change on an
   upgrade. Tests must not depend on what else is or is not running.
 
+Each component test worker builds the core schema before its first test and calls `gc.freeze()`, so
+that Python's garbage collector does not check the schema again on each run. `gc.get_objects()` and
+`gc.get_referrers()` then leave out everything loaded before that point. Call `gc.unfreeze()` before
+you use them to look for a memory leak.
+
 ### One process, several Prefect servers
 
 A test process does not keep one Prefect server. The session-scoped `prefect_test_fixture` starts

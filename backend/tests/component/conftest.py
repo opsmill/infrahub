@@ -148,7 +148,9 @@ def load_component_dependency_registry() -> None:
 
 
 @pytest.fixture(scope="session", autouse=True)
-def exclude_core_schema_from_garbage_collection(load_settings_before_session: None) -> Generator[None]:
+def exclude_core_schema_from_garbage_collection(
+    load_settings_before_session: None,
+) -> Generator[None, None, None]:
     """Build the core schema once, then exclude it from every later run of the garbage collector.
 
     The core schema stays in memory for the whole session, so each run would check all of its objects again
