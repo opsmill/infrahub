@@ -38,8 +38,8 @@ def map_subscribers_by_member(
 ) -> dict[str, MemberSubscriber]:
     """Map each member id to its existing subscriber and whether that subscriber belongs to a group.
 
-    The subscribers must be loaded with ``subscriber_of_groups``. Subscribers whose object peer cannot be
-    resolved are skipped with a warning.
+    A subscriber loaded without ``subscriber_of_groups`` counts as not subscribed. Subscribers whose object peer
+    cannot be resolved are skipped with a warning.
     """
     subscriber_by_member: dict[str, MemberSubscriber] = {}
     for subscriber in existing_subscribers:
