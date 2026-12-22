@@ -104,10 +104,8 @@ mutation($id: String!, $group_id: String!) {
         data: {
             id: $id
             manufacturer: {owners: [{id: $group_id}]}
-            node_metadata: {
-                owners: [{id: $group_id}]
-                field_owners: [{field: "interfaces", owners: [{id: $group_id}]}]
-            }
+            interfaces: {owners: [{id: $group_id}]}
+            node_metadata: {owners: [{id: $group_id}]}
         }
     ) { ok }
 }
