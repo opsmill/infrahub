@@ -93,7 +93,7 @@ async def test_record_missing_creates_missing_records_once(db: InfrahubDatabase,
             DisplayLabelTriggerDefinition.new(
                 branch="main",
                 node_kind="TestPerson",
-                target_kind="TestPerson",
+                target_kind="TestCar",
                 template_hash="h-peer",
                 fields=["name"],
             )

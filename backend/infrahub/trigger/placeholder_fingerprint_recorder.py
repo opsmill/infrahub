@@ -1,20 +1,22 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from prefect.events.schemas.automations import EventTrigger
+from typing import TYPE_CHECKING, Protocol
 
 from infrahub.core.template_fingerprint.models import FingerprintKey, RecordedFingerprint, TemplateFamily
 from infrahub.log import get_logger
-from infrahub.trigger.constants import FIELD_NAME_LABEL, HASH_MARKER, NAME_SEPARATOR, TRIGGER_PLACEHOLDER_FIELD
+from infrahub.trigger.constants import HASH_MARKER, NAME_SEPARATOR
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from prefect.events.schemas.automations import Automation
 
-    from infrahub.core.template_fingerprint.models import SchemaFingerprints
-    from infrahub.core.template_fingerprint.repository import TemplateFingerprintRepository
+    from infrahub.core.template_fingerprint.models import InsertMissingResult, SchemaFingerprints
+
+
+class MissingFingerprintWriter(Protocol):
+    async def insert_missing(self, records: list[RecordedFingerprint]) -> InsertMissingResult: ...
+
 
 BY_SEGMENT = "by"
 # <branch>, <kind>, "by", <kind>: the branch name may itself contain the separator, so split from the right.
@@ -22,17 +24,17 @@ NAME_SEGMENT_SPLITS = 3
 
 
 class PlaceholderAutomationParser:
-    """Read the fingerprint held by a display label or HFID placeholder automation."""
+    """Read the template fingerprint held by a display label or HFID automation of a kind on itself.
+
+    A placeholder and a peer automation of a kind on itself both hold the hash of the template of that kind.
+    """
 
     def parse(
         self, automation: Automation, in_scope: Mapping[TemplateFamily, frozenset[str]]
     ) -> RecordedFingerprint | None:
-        """Return the fingerprint held by a display label or HFID placeholder automation, or None when it is not one."""
+        """Return the fingerprint held by a display label or HFID automation of a kind on itself, or None for any other."""
         family = self._family_of(automation.name)
         if family is None:
-            return None
-
-        if self._matched_fields(automation) != {TRIGGER_PLACEHOLDER_FIELD}:
             return None
 
         branch_and_kind = self._branch_and_kind(name=automation.name, family=family)
@@ -45,21 +47,6 @@ class PlaceholderAutomationParser:
             return None
 
         return RecordedFingerprint(key=FingerprintKey(family=family, branch=branch, kind=kind), fingerprint=fingerprint)
-
-    def _matched_fields(self, automation: Automation) -> set[str]:
-        """Return the field names that the trigger of the automation matches."""
-        trigger = automation.trigger
-        if not isinstance(trigger, EventTrigger):
-            return set()
-        specifications = trigger.match_related if isinstance(trigger.match_related, list) else [trigger.match_related]
-        fields: set[str] = set()
-        for specification in specifications:
-            value = specification.get(FIELD_NAME_LABEL)
-            if isinstance(value, str):
-                fields.add(value)
-            elif isinstance(value, list):
-                fields.update(value)
-        return fields
 
     def _family_of(self, name: str) -> TemplateFamily | None:
         """Return the family whose prefix starts the automation name, or None when no family matches."""
@@ -93,7 +80,7 @@ class PlaceholderFingerprintRecorder:
     Only needed while an instance may still hold placeholder automations created by an earlier release.
     """
 
-    def __init__(self, repository: TemplateFingerprintRepository, parser: PlaceholderAutomationParser) -> None:
+    def __init__(self, repository: MissingFingerprintWriter, parser: PlaceholderAutomationParser) -> None:
         self._repository = repository
         self._parser = parser
 

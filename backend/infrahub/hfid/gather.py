@@ -46,3 +46,10 @@ async def gather_trigger_hfid(
         triggers.extend(branch_triggers)
 
     return triggers
+
+
+class HFIDTriggerGatherer:
+    """Gather the human-friendly ID trigger definitions of the branches that own their schema."""
+
+    async def gather(self) -> list[HFIDTriggerDefinition]:
+        return await gather_trigger_hfid()

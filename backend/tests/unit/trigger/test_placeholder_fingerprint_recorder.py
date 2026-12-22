@@ -77,18 +77,6 @@ PARSE_CASES = [
         expected=None,
     ),
     ParseCase(
-        name="trigger-on-real-fields",
-        automation_name="display_label_jinja2::main::TestCar::by::TestCar",
-        fields=["color", "name"],
-        expected=None,
-    ),
-    ParseCase(
-        name="trigger-on-placeholder-and-real-field",
-        automation_name="display_label_jinja2::main::TestCar::by::TestCar",
-        fields=[TRIGGER_PLACEHOLDER_FIELD, "name"],
-        expected=None,
-    ),
-    ParseCase(
         name="branch-name-with-slash-and-dash",
         automation_name="display_label_jinja2::feature/a-b::TestCar::by::TestCar",
         expected=RecordedFingerprint(
@@ -220,6 +208,20 @@ DEFINITION_CASES = [
         expected=RecordedFingerprint(
             key=FingerprintKey(family=TemplateFamily.HUMAN_FRIENDLY_ID, branch="main", kind="TestCar"),
             fingerprint="h-hfid",
+        ),
+    ),
+    DefinitionCase(
+        name="display-label-peer-trigger-of-its-own-kind-holds-the-fingerprint",
+        build=lambda: DisplayLabelTriggerDefinition.new(
+            branch="main",
+            node_kind="TestCar",
+            target_kind="TestCar",
+            template_hash="h-own-peer",
+            fields=["name"],
+        ),
+        expected=RecordedFingerprint(
+            key=FingerprintKey(family=TemplateFamily.DISPLAY_LABEL_JINJA2, branch="main", kind="TestCar"),
+            fingerprint="h-own-peer",
         ),
     ),
     DefinitionCase(

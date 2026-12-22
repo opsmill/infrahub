@@ -186,3 +186,26 @@ class ExecutionRecordingWorkflow(WorkflowRecorder):
         if self.failures:
             raise self.failures.pop(0)
         return result
+
+
+class FailingWorkflow(WorkflowRecorder):
+    """Record the calls, and raise on every submission of one workflow."""
+
+    def __init__(self, failing: WorkflowDefinition) -> None:
+        super().__init__()
+        self.failing = failing
+
+    async def submit_workflow(
+        self,
+        workflow: WorkflowDefinition,
+        context: InfrahubContext | EventContext | None = None,
+        parameters: dict[str, Any] | None = None,
+        tags: list[str] | None = None,
+        priority: WorkflowPriority | None = None,
+    ) -> WorkflowInfo:
+        info = await super().submit_workflow(
+            workflow=workflow, context=context, parameters=parameters, tags=tags, priority=priority
+        )
+        if workflow == self.failing:
+            raise RuntimeError("submission refused")
+        return info
