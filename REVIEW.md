@@ -1,14 +1,13 @@
 # Review instructions
 
-These rules apply to every reviewer of this repository: Cubic (through the custom agent in
-`cubic.yaml`), the `reviewing-pull-requests` skill, Claude Code Review and Copilot. This file is the
+These rules apply to every reviewer of this repository, human or automated. This file is the
 only place for review rules: what to report and how to rate it. The `AGENTS.md` files point here for
 the changes that need agreement and the changes never to make, and `dev/guidelines/` and
 `dev/knowledge/` explain the reasons.
 
 ## Severity
 
-Use two levels. In Cubic, Important is P0 or P1, and Nit is P2 or P3.
+Use two levels.
 
 - **Important**: the change breaks behavior or data, or breaks a rule under "Never accept" below.
   Examples: incorrect logic, a migration that is not backward compatible, a GraphQL or REST change

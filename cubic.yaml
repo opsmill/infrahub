@@ -6,6 +6,9 @@
 version: 1
 reviews:
   ignore:
+    # Generated files that "Generated Files" in AGENTS.md lists. Cubic does not review them, and
+    # their lines do not count toward its reviewed-lines quota. A folder that also holds
+    # hand-written files is listed by exact file name.
     files:
       - backend/infrahub/core/schema/generated/**
       - backend/infrahub/core/protocols.py
@@ -19,6 +22,8 @@ reviews:
       - docs/docs/reference/configuration.mdx
   custom_rules:
     - name: Infrahub review rules
-      description: Apply the rules in REVIEW.md to every finding and to the review summary.
+      description: >-
+        Apply the rules in REVIEW.md to every finding and to the review summary. Rate an Important
+        finding P0 or P1, and a Nit P2 or P3.
       file_paths:
         - REVIEW.md
