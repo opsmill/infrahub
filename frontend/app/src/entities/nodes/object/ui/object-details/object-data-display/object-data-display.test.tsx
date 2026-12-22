@@ -837,22 +837,29 @@ describe("ObjectDataDisplay - metadata edition", () => {
       });
   });
 
-  it("locks metadata on the default branch even when the field grants edits", async () => {
+  it.each([
+    ["ALLOW", /permission to change data on the default branch/],
+    ["DENY", /permission to edit Role/],
+  ] as const)("explains the default branch lock for field decision %s", async (edit, reason) => {
     vi.mocked(hasGlobalPermission).mockResolvedValue(false);
     const component = await render(
       <BranchContext
         value={{ currentBranch: generateBranch({ is_default: true }), setCurrentBranch: () => {} }}
       >
-        <ObjectDataDisplay objectSchema={schema} objectData={objectData} />
+        <ObjectDataDisplay
+          objectSchema={schema}
+          objectData={{
+            ...objectData,
+            role: generateNodeAttributeWithMetadata({ value: "core", permissions: { edit } }),
+          }}
+        />
       </BranchContext>
     );
     const row = component
       .getByRole("definition")
       .filter({ has: page.getByText("core", { exact: true }) });
     await row.getByRole("button", { name: /Why can't I edit/ }).click();
-    await expect
-      .element(component.getByText(/permission to change data on the default branch/))
-      .toBeVisible();
+    await expect.element(component.getByText(reason)).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await row.getByRole("button", { name: "View metadata" }).click();
     await expect

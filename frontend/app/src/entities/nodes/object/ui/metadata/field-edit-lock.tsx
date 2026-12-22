@@ -36,8 +36,7 @@ export function FieldEditLock({ fieldSchema, fieldData }: FieldEditLockProps) {
   const { currentBranch, mergeProtection } = useCurrentBranch();
   const fieldLabel = useFieldLabel(fieldSchema);
   const { permissions } = fieldData;
-  const restriction =
-    use(FieldWriteRestriction) ?? getMergeRestriction(mergeProtection ?? currentBranch.status);
+  const writeRestriction = use(FieldWriteRestriction);
 
   if (fieldSchema.read_only || !permissions) return null;
 
@@ -47,6 +46,10 @@ export function FieldEditLock({ fieldSchema, fieldData }: FieldEditLockProps) {
     isDefaultBranch: !!currentBranch.is_default,
     branchStatus: mergeProtection ?? currentBranch.status,
   });
+
+  const restriction = canEdit
+    ? writeRestriction
+    : getMergeRestriction(mergeProtection ?? currentBranch.status);
 
   if (canEdit && !restriction) return null;
 

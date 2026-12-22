@@ -68,7 +68,12 @@ export const useGetObjectPermissions = ({
     select: (permission) => {
       if (!restriction) return permission;
       const denied = { isAllowed: false, message: restriction } as const;
-      return { view: permission.view, create: denied, update: denied, delete: denied };
+      return {
+        view: permission.view,
+        create: permission.create.isAllowed ? denied : permission.create,
+        update: permission.update.isAllowed ? denied : permission.update,
+        delete: permission.delete.isAllowed ? denied : permission.delete,
+      };
     },
     ...getObjectPermissionsQueryOptions({
       userId: auth.user?.id,

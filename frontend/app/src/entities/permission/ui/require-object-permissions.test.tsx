@@ -90,6 +90,35 @@ describe("RequireObjectPermissions", () => {
     }
   );
 
+  it("keeps the object update denial when the default branch also denies writes", async () => {
+    vi.mocked(hasGlobalPermission).mockResolvedValue(false);
+    vi.mocked(getObjectPermissions).mockResolvedValue(
+      getPermission([
+        {
+          node: {
+            kind: "CoreReadOnlyRepository",
+            view: "ALLOW",
+            create: "DENY",
+            update: "DENY",
+            delete: "DENY",
+          },
+        },
+      ])
+    );
+    const component = await render(
+      <BranchContext
+        value={{ currentBranch: generateBranch({ is_default: true }), setCurrentBranch: () => {} }}
+      >
+        <RequireObjectPermissions objectKind="CoreReadOnlyRepository" objectId="repo-1">
+          {({ permission }) => <p>{permission.update.message}</p>}
+        </RequireObjectPermissions>
+      </BranchContext>
+    );
+    await expect
+      .element(component.getByText("You don't have permission to update this object."))
+      .toBeVisible();
+  });
+
   it("blocks default branch writes during another branch's merge even with an edit grant", async () => {
     vi.mocked(hasGlobalPermission).mockResolvedValue(true);
     vi.mocked(getObjectPermissions).mockResolvedValue(generatePermission());
