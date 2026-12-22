@@ -176,13 +176,13 @@ To find a failure:
 
 Infrahub sends `infrahub.artifact.created` and `infrahub.artifact.updated` only when a generation succeeds and the content changed. A regeneration that produces the same content sends neither.
 
-To retry, click **Re-generate** on the artifact's page. To regenerate every artifact of a definition, send `POST /api/artifact/generate/<artifact_definition_id>`.
+To retry, click **Re-generate** on the artifact's page. To regenerate every artifact of a definition, send `POST /api/artifact/generate/<artifact_definition_id>`. A [retry of the failed artifact checks](#retry-failed-artifact-checks) of a Proposed Change does not repair the artifact on the default branch, because the checks render artifacts on the branch of the Proposed Change.
 
 ### Deploy the artifact that was reviewed
 
 Infrahub does not require any of these steps. Add them to your merge and deployment process where a difference between the reviewed and the deployed artifact matters:
 
-1. **Before you merge**, [rebase](../branches/rebase.mdx) the branch, then re-run the artifact checks of the Proposed Change: on the **CI Pipeline** tab, click **Run all** in the menu of the group named **Artifacts**, or send the `CoreProposedChangeRunCheck` mutation with `check_type` set to `ARTIFACT`. Review the regenerated artifacts in the Proposed Change, then merge.
+1. **Before you merge**, [rebase](../branches/rebase.mdx) the branch, then re-run the artifact checks of the Proposed Change: on the **CI Pipeline** tab, click **Run all** in the menu of the group named **Artifacts**, or send the `CoreProposedChangeRunCheck` mutation with `check_type` set to `ARTIFACT`. Review the regenerated artifacts in the Proposed Change, then merge. Run all the artifact checks here, not a [retry of the failed checks](#retry-failed-artifact-checks): a retry renders only the artifacts whose last check failed or did not finish, and the checks that passed keep the result of the run before the rebase.
 2. **In the deployment step**, compare checksums rather than reading `status`. An artifact's `checksum` is an MD5 hash of its content. Infrahub records the checksum of each artifact that a Proposed Change generated on a `CoreArtifactCheck` node, with the artifact's ID in `artifact_id`. That node does not belong to a branch, so you can still read it after the source branch is deleted. For an artifact that existed on the default branch before the branch was created, `artifact_id` is also the ID of the artifact on the default branch. Compare the two checksums before you deploy. Infrahub sends no event when the regeneration finishes, so if they differ, the regeneration may not have run yet: compare again after a delay, and stop the deployment for review if they still differ. The check contains the result of the last run of the checks, so re-run them after the last change to the branch.
 
 When several Proposed Changes change data that the same artifacts read, merge them one at a time. After each merge, wait for the regeneration to finish, then rebase the next branch and re-run its checks, so that its review includes the change merged before it.
@@ -202,6 +202,81 @@ query ArtifactState {
   }
 }
 ```
+
+### Retry failed artifact checks
+
+When rendering fails for some targets of a Proposed Change, or their checks did not finish, you can render those artifacts again without rendering every artifact that the branch changes. The retry renders the artifacts on the branch of the Proposed Change, from the data of the branch at the time it runs, and works only while the Proposed Change is open.
+
+On the **CI Pipeline** tab of the Proposed Change:
+
+- **Retry _N_ failed**, at the top of the tab or in the menu of the group named **Artifacts**, retries the failed checks of every artifact definition.
+- **Retry _N_ failed** in the menu of an artifact definition retries the failed checks of that definition.
+- **Retry** on a failed check renders the artifact of that check's target again. On a check that passed, the **Render again** button renders the artifact again only if the branch still changes that target.
+
+With GraphQL, send the `CoreProposedChangeRunCheck` mutation with `check_type` set to `ARTIFACT` and one or more of these inputs:
+
+- `retry_failed_only`: when `true`, Infrahub renders only the targets whose last check has the conclusion `failure` or `unknown`, in each artifact definition whose checks did not pass. The default is `false`.
+- `validator_id`: the ID of a `CoreArtifactValidator` of this Proposed Change. Infrahub runs only the checks of that validator's artifact definition. Without `retry_failed_only`, it renders the targets of that definition that the branch changes, including targets whose check passed.
+- `check_ids`: the IDs of `CoreArtifactCheck` nodes of the validator in `validator_id`, which is required with it. Infrahub renders only the targets of those checks: with `retry_failed_only`, the ones whose check failed or did not finish, and without it, the ones that the branch changes.
+
+To find the IDs, query the artifact validators of the Proposed Change with their failed checks:
+
+```graphql title="Artifact validators of a Proposed Change and their failed checks"
+query FailedArtifactChecks {
+  CoreArtifactValidator(proposed_change__ids: ["<proposed-change-id>"]) {
+    edges {
+      node {
+        id
+        state { value }
+        conclusion { value }
+        definition { node { name { value } } }
+        checks(conclusion__values: ["failure", "unknown"]) {
+          edges {
+            node {
+              id
+              name { value }
+              conclusion { value }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+Then send the retry:
+
+```graphql title="Retry the failed checks of one artifact definition"
+mutation RetryFailedArtifactChecks {
+  CoreProposedChangeRunCheck(
+    data: {
+      id: "<proposed-change-id>"
+      check_type: ARTIFACT
+      retry_failed_only: true
+      validator_id: "<artifact-validator-id>"
+    }
+  ) {
+    ok
+  }
+}
+```
+
+The mutation returns an error, and starts nothing, when:
+
+- `retry_failed_only`, `validator_id` or `check_ids` is set and `check_type` is not `ARTIFACT`.
+- `check_ids` is set without `validator_id`, is an empty list, or contains a blank ID.
+- `validator_id` is not an artifact validator of this Proposed Change, or a check in `check_ids` does not belong to that validator.
+- The Proposed Change is not open.
+
+Otherwise the mutation returns `ok`, and Infrahub runs the checks in a task. With `retry_failed_only`, the task renders nothing for a definition whose checks passed. The task fails with an error when:
+
+- With `retry_failed_only`, the previous run of the definition's checks has not completed. Wait for it to finish.
+- With `retry_failed_only`, the definition's checks did not pass but recorded no failed check, for example because the task failed before it rendered anything. Run all the artifact checks again instead.
+- The artifact definition of `validator_id`, or with `retry_failed_only` an artifact definition whose checks failed, no longer exists on the branch.
+- A check in `check_ids` matches no current target of the definition. Reload the **CI Pipeline** tab and select the check again.
+
+A retry does not run the other checks of the Proposed Change, and it does not update the diff of the branch. When a retry renders only some of the failed checks of a definition, the definition's validator keeps the conclusion `failure` while a failed check outside the retry remains. A retry of a whole definition also deletes the failed checks that match no current target of the definition, such as a target removed from the definition's group.
 
 ## How artifacts relate to other features
 
