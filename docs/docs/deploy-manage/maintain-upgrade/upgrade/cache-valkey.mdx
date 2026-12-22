@@ -59,7 +59,7 @@ The charts 5.0.0 refuse to install while your values have a `redis` key, or `inf
 - For a password, set `valkey.auth.enabled: true`, the `default` user and its permissions in `valkey.auth.aclUsers`, and its password under the key `default` of the Secret that `valkey.auth.usersExistingSecret` names.
 - Do not move the other Bitnami values: the Valkey chart ignores some of them, such as `architecture` and `master`, and reads others, such as `image`, `auth` and `metrics`, with another meaning.
 
-Replace `<release>-cache-master` with `<release>-cache` wherever your values name the cache, for example in the Prefect messaging host or in the Docket URL of the task manager. Then upgrade the release as the [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) show.
+Replace `<release>-cache-master` with `<release>-cache` wherever your values name the cache. The charts 5.0.0 also refuse the `prefect-server` values that named it for the Prefect messaging host and the Docket URL: the task manager now takes these connections from the Infrahub cache settings, as [Move task manager settings to the Infrahub configuration](../../../release-notes/deprecation-guides/task-manager-settings.mdx) describes. Then upgrade the release as the [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) show.
 
 If the Bitnami chart stored Redis on a persistent volume, delete the volume claim that the upgrade leaves:
 
@@ -69,10 +69,7 @@ kubectl delete pvc -n <namespace> redis-data-<release>-cache-master-0
 
 ### Keep Redis with Helm
 
-Set `valkey.enabled: false`, and point Infrahub and the task manager at your Redis 7.2 or later:
-
-- In `infrahubServer.infrahubServer.env` and `infrahubTaskWorker.infrahubTaskWorker.env`, set `INFRAHUB_CACHE_ADDRESS` and `INFRAHUB_BROKER_ADDRESS`, or `INFRAHUB_CACHE_URL` and `INFRAHUB_BROKER_URL`.
-- Set the Prefect messaging host, `prefect-server.backgroundServices.messaging.redis.host`, and the Docket URL, `prefect-server.backgroundServices.messaging.docket.url`, when your values or your sizing preset set them.
+Set `valkey.enabled: false`, and point Infrahub at your Redis 7.2 or later: in `global.env`, set `INFRAHUB_CACHE_ADDRESS` and `INFRAHUB_BROKER_ADDRESS`, or `INFRAHUB_CACHE_URL` and `INFRAHUB_BROKER_URL`. Every Infrahub pod reads these settings, including the task manager, which takes its own connections to Redis from the cache settings.
 
 ## Move a high-availability deployment to Valkey
 
@@ -80,5 +77,5 @@ The high-availability guide of Infrahub 1.12 and earlier installs Redis with Sen
 
 1. Uninstall the Redis release, `helm uninstall cache --namespace infrahub`, and delete its volume claims, which `kubectl get pvc --namespace infrahub` lists.
 2. Install Valkey with the `valkey-values.yaml` file of the [high-availability guide](../../install-configure/production-deployment/high-availability.mdx).
-3. In the Infrahub and Prefect URLs of your values and Secrets, replace `cache-redis:26379` with `cache-valkey-sentinel:26379`, and set `sentinel_username=sentinel` and `sentinel_password=<sentinel-password>`. Replace any `sentinel_password` parameter that a URL already has: Infrahub and Prefect read only the first one.
-4. In your values, replace `infrahub.redis` with `infrahub.valkey` and remove `infrahub.rabbitmq`, as the `infrahub-values.yaml` file of the guide does, then upgrade the Infrahub release to chart 5.0.0 with these values.
+3. In the Infrahub URLs of your values and Secrets, replace `cache-redis:26379` with `cache-valkey-sentinel:26379`, and set `sentinel_username=sentinel` and `sentinel_password=<sentinel-password>`. Replace any `sentinel_password` parameter that a URL already has: Infrahub and Prefect read only the first one.
+4. In your values, replace `infrahub.redis` with `infrahub.valkey`, remove `infrahub.rabbitmq`, and replace `infrahub.prefect-server`, with its Prefect messaging and Docket URLs, with `infrahub.infrahubTaskManager` and `infrahub.postgresql`, as the `infrahub-values.yaml` file of the guide does, then upgrade the Infrahub release to chart 5.0.0 with these values.
