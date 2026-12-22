@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
+CAR_PERSON_KINDS = ["TestCar", "TestPerson"]
 FINAL_STEP_ERROR = "The final step of the schema update failed"
 MISSING_CONTEXT_ERROR = "A context is required to run the migrations through the workflow service"
 
@@ -67,9 +68,11 @@ class TestSchemaUpdateAndRollback:
         assert owner is not None, "Car should have an owner"
         assert owner.id == person_john_main.id, "Owner should be John"
 
-        # Save schema to DB and reload to ensure IDs are set (fixtures may only register in memory)
+        # The core schema is already stored, and storing it again reads every field of every kind back from the database.
         current_schema = registry.schema.get_schema_branch(name=default_branch.name)
-        await registry.schema.load_schema_to_db(schema=current_schema, branch=default_branch, db=db, at=Timestamp())
+        await registry.schema.load_schema_to_db(
+            schema=current_schema, branch=default_branch, db=db, at=Timestamp(), limit=CAR_PERSON_KINDS
+        )
         # reloaded_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
         # registry.schema.set_schema_branch(name=default_branch.name, schema=reloaded_schema)
 
@@ -304,7 +307,9 @@ class TestSchemaUpdateAndRollback:
         car_accord_main: Node,
     ) -> None:
         current_schema = registry.schema.get_schema_branch(name=default_branch.name)
-        await registry.schema.load_schema_to_db(schema=current_schema, branch=default_branch, db=db, at=Timestamp())
+        await registry.schema.load_schema_to_db(
+            schema=current_schema, branch=default_branch, db=db, at=Timestamp(), limit=CAR_PERSON_KINDS
+        )
         original_schema = registry.schema.get_schema_branch(name=default_branch.name)
         original_car_attributes = {attribute.name for attribute in original_schema.get(name="TestCar").attributes}
         origin_schema = original_schema.duplicate()
@@ -362,7 +367,9 @@ class TestSchemaUpdateAndRollback:
         car_accord_main: Node,
     ) -> None:
         current_schema = registry.schema.get_schema_branch(name=default_branch.name)
-        await registry.schema.load_schema_to_db(schema=current_schema, branch=default_branch, db=db, at=Timestamp())
+        await registry.schema.load_schema_to_db(
+            schema=current_schema, branch=default_branch, db=db, at=Timestamp(), limit=CAR_PERSON_KINDS
+        )
         original_schema = registry.schema.get_schema_branch(name=default_branch.name)
         original_car_attributes = {attribute.name for attribute in original_schema.get(name="TestCar").attributes}
         origin_schema = original_schema.duplicate()
