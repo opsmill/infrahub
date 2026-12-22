@@ -247,7 +247,7 @@ Each command prints a user ID from the project's range and group ID `0`, for exa
 </TabItem>
 </Tabs>
 
-Then check the logs of the task workers for permission errors. At startup, each task worker writes its git configuration and logs `Set git config file to /opt/infrahub/.gitconfig`. A message that starts with `Failed to set git` means that the user cannot write to `/opt/infrahub`.
+Then check the logs of the task workers for permission errors. At startup, each task worker writes its git configuration to the file named by `INFRAHUB_GIT_GLOBAL_CONFIG_FILE` (default `/home/infrahub/.gitconfig`) and logs the selected path. A message that starts with `Failed to set git` means that the user cannot write to the directory containing that file.
 
 Finally, create a branch to confirm that the task workers run tasks. [`infrahubctl`]($(base_url)infrahubctl/infrahubctl) reads the address of Infrahub from `INFRAHUB_ADDRESS` and an [API token](../../user-management/managing-api-tokens.mdx) from `INFRAHUB_API_TOKEN`.
 
