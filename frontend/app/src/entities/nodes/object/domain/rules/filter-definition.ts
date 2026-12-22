@@ -11,6 +11,7 @@ export function getFilterDefinitionName(def: FilterDefinition): string {
       return def.schema.name;
     case "metadata-date":
     case "metadata-user":
+    case "lineage-metadata":
       return def.name;
     default:
       warnUnexpectedType(def);
@@ -27,6 +28,7 @@ export function getFilterDefinitionLabel(def: FilterDefinition): string {
       return def.schema.label ?? def.schema.name;
     case "metadata-date":
     case "metadata-user":
+    case "lineage-metadata":
       return def.label;
     default:
       warnUnexpectedType(def);

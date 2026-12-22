@@ -20,7 +20,7 @@ export interface PoolAllocationPanelProps
   selectedPoolId: string | null;
   value: FormFieldValue;
   disabled?: boolean;
-  onChange: (value: PoolValue | null) => void;
+  onChange: (pool: PoolValue) => void;
 }
 
 /**

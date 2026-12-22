@@ -205,7 +205,7 @@ POOL_CREATION_CASES: list[PoolCreationCase] = [
     ),
     PoolCreationCase(
         name="single_range",
-        bounds={"ranges": [{"start": 1, "end": 9}]},
+        bounds={"ranges": {"peers": [{"start": 1, "end": 9}]}},
         expected=[
             SummarizedEvent(
                 action="created",
@@ -219,7 +219,7 @@ POOL_CREATION_CASES: list[PoolCreationCase] = [
     ),
     PoolCreationCase(
         name="two_ranges",
-        bounds={"ranges": [{"start": 1, "end": 9}, {"start": 20, "end": 30}]},
+        bounds={"ranges": {"peers": [{"start": 1, "end": 9}, {"start": 20, "end": 30}]}},
         expected=[
             SummarizedEvent(
                 action="created",
@@ -278,7 +278,7 @@ POOL_WRITE_CASES: list[PoolWriteCase] = [
         name="rename_and_add_a_range",
         source=UPDATE_POOL,
         initial_ranges=[(1, 10)],
-        data={"name": {"value": "renamed"}, "ranges": [{"start": 1, "end": 10}, {"start": 20, "end": 30}]},
+        data={"name": {"value": "renamed"}, "ranges": {"peers": [{"start": 1, "end": 10}, {"start": 20, "end": 30}]}},
         expected=[
             SummarizedEvent(
                 action="updated",
@@ -294,7 +294,7 @@ POOL_WRITE_CASES: list[PoolWriteCase] = [
         name="replace_two_ranges_by_one",
         source=UPDATE_POOL,
         initial_ranges=[(1, 10), (20, 30)],
-        data={"ranges": [{"start": 1, "end": 15}]},
+        data={"ranges": {"peers": [{"start": 1, "end": 15}]}},
         expected=[
             SummarizedEvent(
                 action="updated",
@@ -313,11 +313,13 @@ POOL_WRITE_CASES: list[PoolWriteCase] = [
         source=UPDATE_POOL,
         initial_ranges=[(1, 10), (20, 30), (40, 50)],
         data={
-            "ranges": [
-                {"start": 1, "end": 10},
-                {"start": 20, "end": 30, "allocation_weight": 5},
-                {"start": 60, "end": 70},
-            ]
+            "ranges": {
+                "peers": [
+                    {"start": 1, "end": 10},
+                    {"start": 20, "end": 30, "allocation_weight": 5},
+                    {"start": 60, "end": 70},
+                ]
+            }
         },
         expected=[
             SummarizedEvent(
@@ -335,7 +337,7 @@ POOL_WRITE_CASES: list[PoolWriteCase] = [
         name="reweight_a_range_only",
         source=UPDATE_POOL,
         initial_ranges=[(1, 10), (20, 30)],
-        data={"ranges": [{"start": 1, "end": 10}, {"start": 20, "end": 30, "allocation_weight": 5}]},
+        data={"ranges": {"peers": [{"start": 1, "end": 10}, {"start": 20, "end": 30, "allocation_weight": 5}]}},
         expected=[SummarizedEvent(action="updated", node="range 20-30", fields=("allocation_weight",))],
     ),
     PoolWriteCase(
@@ -369,7 +371,9 @@ POOL_WRITE_CASES: list[PoolWriteCase] = [
         name="upsert_adds_a_range",
         source=UPSERT_POOL,
         initial_ranges=[(1, 10)],
-        data=ticket_pool_input(name="ranged", bounds={"ranges": [{"start": 1, "end": 10}, {"start": 20, "end": 30}]}),
+        data=ticket_pool_input(
+            name="ranged", bounds={"ranges": {"peers": [{"start": 1, "end": 10}, {"start": 20, "end": 30}]}}
+        ),
         expected=[
             SummarizedEvent(action="updated", node=POOL, fields=("ranges",), ranges={"range 20-30": "added"}),
             _created_range("range 20-30"),
@@ -489,7 +493,7 @@ RANGE_WRITE_CASES: list[RangeWriteCase] = [
     ),
     RangeWriteCase(
         name="delete_the_second_range",
-        pool_bounds={"ranges": [{"start": 1, "end": 9}, {"start": 20, "end": 30}]},
+        pool_bounds={"ranges": {"peers": [{"start": 1, "end": 9}, {"start": 20, "end": 30}]}},
         source=DELETE_RANGE,
         variables={"range_id": "range 20-30"},
         expected=[

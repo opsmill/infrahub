@@ -287,7 +287,7 @@ query($parent: ID!) {
 
 CREATE_ADDRESS_MUTATION = """
 mutation($address: String!, $namespace: String!) {
-    IpamIPAddressCreate(data: { address: { value: $address }, ip_namespace: { id: $namespace } }) {
+    IpamIPAddressCreate(data: { address: { value: $address }, ip_namespace: { peer: { id: $namespace } } }) {
         object { ip_prefix { node { prefix { value } utilization { value } } } }
     }
 }
@@ -295,10 +295,10 @@ mutation($address: String!, $namespace: String!) {
 
 CREATE_TWO_ADDRESSES_MUTATION = """
 mutation($first: String!, $second: String!, $namespace: String!) {
-    first: IpamIPAddressCreate(data: { address: { value: $first }, ip_namespace: { id: $namespace } }) {
+    first: IpamIPAddressCreate(data: { address: { value: $first }, ip_namespace: { peer: { id: $namespace } } }) {
         object { ip_prefix { node { utilization { value } } } }
     }
-    second: IpamIPAddressCreate(data: { address: { value: $second }, ip_namespace: { id: $namespace } }) {
+    second: IpamIPAddressCreate(data: { address: { value: $second }, ip_namespace: { peer: { id: $namespace } } }) {
         object { ip_prefix { node { utilization { value } } } }
     }
 }
@@ -307,7 +307,7 @@ mutation($first: String!, $second: String!, $namespace: String!) {
 CREATE_PREFIX_MUTATION = """
 mutation($prefix: String!, $namespace: String!) {
     IpamIPPrefixCreate(
-        data: { prefix: { value: $prefix }, member_type: { value: "prefix" }, ip_namespace: { id: $namespace } }
+        data: { prefix: { value: $prefix }, member_type: { value: "prefix" }, ip_namespace: { peer: { id: $namespace } } }
     ) {
         object { utilization { value } }
     }

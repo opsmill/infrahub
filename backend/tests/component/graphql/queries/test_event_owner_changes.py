@@ -79,7 +79,7 @@ mutation($id: String!, $sources: [MetadataNodeInput!]) {
 SET_ROUTER_OWNERS = """
 mutation($id: String!, $owners: [MetadataNodeInput!]) {
     TestRouterUpdate(
-        data: {id: $id, node_metadata: {owners: $owners, field_owners: [{field: "tags", owners: $owners}]}}
+        data: {id: $id, tags: {owners: $owners}, node_metadata: {owners: $owners}}
     ) { ok }
 }
 """

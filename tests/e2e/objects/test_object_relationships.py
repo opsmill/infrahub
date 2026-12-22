@@ -158,6 +158,18 @@ class TestObjectRelationships:
         await admin_page.get_by_role("button", name="Save").click()
         await expect(admin_page.get_by_text("Association with IpamIPAddress added")).to_be_visible()
 
+    async def test_the_tab_of_a_relationship_shows_its_owners_and_sources(self, admin_page: Page, branch: str) -> None:
+        await admin_page.goto(f"/objects/InfraPlatform?branch={branch}")
+        await admin_page.get_by_role("link", name="Cisco IOS", exact=True).click()
+        await admin_page.get_by_role("link", name="Devices 10").hover()
+
+        await admin_page.get_by_role("button", name="View Devices metadata").click()
+
+        popover = admin_page.get_by_test_id("metadata-tooltip")
+        await expect(popover.get_by_text("Devices", exact=True)).to_be_visible()
+        await expect(popover.get_by_text("Owner", exact=True)).to_be_visible()
+        await expect(popover.get_by_text("Source", exact=True)).to_be_visible()
+
     async def test_clicking_on_a_relationship_value_redirects_to_its_details_page(
         self, page: Page, branch: str
     ) -> None:

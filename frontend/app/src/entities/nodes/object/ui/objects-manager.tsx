@@ -15,7 +15,11 @@ export interface ObjectsTableManagerProps {
 }
 
 export function ObjectsManager({ schema, columnSurface }: ObjectsTableManagerProps) {
-  const { isPending, error, data: permission } = useGetObjectPermissions(schema.kind!);
+  const {
+    isPending,
+    error,
+    data: permission,
+  } = useGetObjectPermissions({ objectKind: schema.kind! });
 
   if (isPending) return <LoadingIndicator className="h-page-body" />;
 

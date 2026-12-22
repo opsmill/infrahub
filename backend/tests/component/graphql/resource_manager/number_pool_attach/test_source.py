@@ -52,7 +52,7 @@ mutation UpdateTicket($id: String!, $ticket_id: NumberAttributeUpdate) {
 
 UPDATE_TICKET_WITH_PROFILE = """
 mutation UpdateTicketProfile($id: String!, $profile_id: String!) {
-    TestingTicketUpdate(data: { id: $id, sequence: { is_default: true }, profiles: [{ id: $profile_id }] }) {
+    TestingTicketUpdate(data: { id: $id, sequence: { is_default: true }, profiles: { peers: [{ id: $profile_id }] } }) {
         ok
         object { sequence { value is_from_profile } }
     }
@@ -523,7 +523,7 @@ class TestPooledSourceRead:
 CREATE_TICKET_WITH_PROFILE = """
 mutation CreateTicketProfile($title: String!, $ticket_id: NumberAttributeCreate!, $profile_id: String!) {
     TestingTicketCreate(
-        data: { title: { value: $title }, ticket_id: $ticket_id, profiles: [{ id: $profile_id }] }
+        data: { title: { value: $title }, ticket_id: $ticket_id, profiles: { peers: [{ id: $profile_id }] } }
     ) {
         ok
         object { id sequence { value is_from_profile } }
@@ -533,7 +533,7 @@ mutation CreateTicketProfile($title: String!, $ticket_id: NumberAttributeCreate!
 
 ASSIGN_PROFILE = """
 mutation AssignProfile($id: String!, $profile_id: String!) {
-    TestingTicketUpdate(data: { id: $id, profiles: [{ id: $profile_id }] }) {
+    TestingTicketUpdate(data: { id: $id, profiles: { peers: [{ id: $profile_id }] } }) {
         ok
     }
 }

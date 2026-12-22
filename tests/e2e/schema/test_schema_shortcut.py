@@ -25,7 +25,7 @@ class TestSchemaShortcut:
         await page.get_by_role("link", name="atl1-edge1").click()
 
         # open schema modal from attribute
-        await page.get_by_test_id("object-details").get_by_role("button", name="Name").click()
+        await page.get_by_test_id("object-details").get_by_role("button", name="Name", exact=True).click()
         await expect(page.get_by_role("dialog")).to_be_visible()
         await expect(page.get_by_test_id("schema-viewer")).to_be_visible()
         await expect(page.get_by_role("heading", name="Device", exact=True)).to_be_visible()
@@ -40,7 +40,7 @@ class TestSchemaShortcut:
         await page.goto("/objects/InfraDevice")
         await page.get_by_role("link", name="atl1-edge1").click()
 
-        await page.get_by_test_id("object-details").get_by_role("button", name="Site").click()
+        await page.get_by_test_id("object-details").get_by_role("button", name="Site", exact=True).click()
         await expect(page.get_by_role("dialog")).to_be_visible()
         await expect(page.get_by_test_id("schema-viewer")).to_be_visible()
         await expect(page.get_by_role("tab", name="Relationships")).to_have_attribute("aria-selected", "true")
@@ -53,7 +53,7 @@ class TestSchemaShortcut:
         await page.goto("/objects/InfraDevice")
         await page.get_by_role("link", name="atl1-edge1").click()
 
-        await page.get_by_test_id("object-details").get_by_role("button", name="Tags").click()
+        await page.get_by_test_id("object-details").get_by_role("button", name="Tags", exact=True).click()
         await expect(page.get_by_role("dialog")).to_be_visible()
         await expect(page.get_by_test_id("schema-viewer")).to_be_visible()
         await expect(page.get_by_role("tab", name="Relationships")).to_have_attribute("aria-selected", "true")

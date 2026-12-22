@@ -10,7 +10,11 @@ import { PROPOSED_CHANGE_OBJECT } from "@/entities/proposed-changes/domain/model
 import { ProposedChangeCreateForm } from "@/entities/proposed-changes/ui/create-form";
 
 function ProposedChangeCreatePage() {
-  const { isPending, data: permission, error } = useGetObjectPermissions(PROPOSED_CHANGE_OBJECT);
+  const {
+    isPending,
+    data: permission,
+    error,
+  } = useGetObjectPermissions({ objectKind: PROPOSED_CHANGE_OBJECT });
 
   if (isPending) {
     return <LoadingIndicator className="h-full" message="checking permissions..." />;

@@ -68,9 +68,9 @@ or expand a focused change into a repository-wide refactor.
 
 Before finishing, check the diff for the same requirement implemented in several places. A
 future change to that shared behavior should have one implementation to update. For example,
-`FieldMetadataPopover` owns the metadata mapping and reveal styles for attribute and relationship
-rows, while callers supply the popover title and edit action and mark the element whose hover
-reveals the icon.
+attribute and relationship rows of either cardinality share `FieldEditLock` for the lock icon and
+`FieldMetadata` for the popover and its inline edit form. See
+[Object field metadata](../../knowledge/frontend/shared-components.md#object-field-metadata).
 
 ## Early Return Style
 

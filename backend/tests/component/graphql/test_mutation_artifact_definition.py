@@ -84,8 +84,8 @@ async def test_create_artifact_definition(
             artifact_name: { value: "myartifact"},
             parameters: { value: { name: "name__value"}},
             content_type: { value: "application/json"},
-            targets: { id: "%s"},
-            transformation: { id: "%s"},
+            targets: { peer: { id: "%s"} },
+            transformation: { peer: { id: "%s"} },
         }) {
             ok
             object {

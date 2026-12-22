@@ -1,9 +1,6 @@
 import * as R from "remeda";
 
-import {
-  DEFAULT_FORM_FIELD_VALUE,
-  FROM_RESOURCE_POOL_SUFFIX,
-} from "@/shared/components/form/constants";
+import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import type { ProfileData } from "@/shared/components/form/object-form";
 import type {
   AttributeValueFromPool,
@@ -23,7 +20,10 @@ import type {
   NodeRelationshipOne,
 } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
-import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
+import {
+  FROM_RESOURCE_POOL_SUFFIX,
+  NUMBER_POOL_KIND,
+} from "@/entities/resource-manager/domain/model/pool";
 import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
 import { isPoolSchema } from "@/entities/schema/domain/rules/is-pool-schema";
 import { isTemplateSchema } from "@/entities/schema/domain/rules/is-template-schema";

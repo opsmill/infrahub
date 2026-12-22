@@ -77,13 +77,13 @@ REPORT_FIELDS = "ok action affected_nodes { id kind action display_label hfid }"
 
 CREATE_ROUTER = f"""
 mutation CreateRouter($name: String!, $groups: [RelatedNodeInput]) {{
-    TestingRouterCreate(data: {{name: {{value: $name}}, member_of_groups: $groups}}) {{ {REPORT_FIELDS} }}
+    TestingRouterCreate(data: {{name: {{value: $name}}, member_of_groups: {{peers: $groups}}}}) {{ {REPORT_FIELDS} }}
 }}
 """
 
 UPDATE_ROUTER_SITE = f"""
 mutation UpdateRouter($id: String!, $site: String!) {{
-    TestingRouterUpdate(data: {{id: $id, site: {{id: $site}}}}) {{ {REPORT_FIELDS} }}
+    TestingRouterUpdate(data: {{id: $id, site: {{peer: {{id: $site}}}}}}) {{ {REPORT_FIELDS} }}
 }}
 """
 
@@ -102,7 +102,7 @@ mutation UpsertRouter($name: String!, $description: String!) {{
 UPSERT_ROUTER_FROM_TEMPLATE = f"""
 mutation UpsertRouter($name: String!, $template: String!, $site: String!) {{
     TestingRouterUpsert(
-        data: {{name: {{value: $name}}, object_template: {{id: $template}}, site: {{id: $site}}}}
+        data: {{name: {{value: $name}}, object_template: {{peer: {{id: $template}}}}, site: {{peer: {{id: $site}}}}}}
     ) {{ {REPORT_FIELDS} }}
 }}
 """
@@ -110,7 +110,7 @@ mutation UpsertRouter($name: String!, $template: String!, $site: String!) {{
 CREATE_TWO_ROUTERS = f"""
 mutation CreateRouters($group: String!) {{
     first: TestingRouterCreate(
-        data: {{name: {{value: "r1"}}, member_of_groups: [{{id: $group}}]}}
+        data: {{name: {{value: "r1"}}, member_of_groups: {{peers: [{{id: $group}}]}}}}
     ) {{ {REPORT_FIELDS} object {{ id }} }}
     second: TestingRouterCreate(data: {{name: {{value: "r2"}}}}) {{ {REPORT_FIELDS} object {{ id }} }}
 }}
@@ -119,7 +119,7 @@ mutation CreateRouters($group: String!) {{
 CREATE_SERVER_FROM_POOL = f"""
 mutation CreateServer($name: String!, $pool: String!) {{
     TestingServerCreate(
-        data: {{name: {{value: $name}}, primary_address: {{from_pool: {{id: $pool}}}}}}
+        data: {{name: {{value: $name}}, primary_address: {{peer: {{from_pool: {{id: $pool}}}}}}}}
     ) {{ {REPORT_FIELDS} object {{ id primary_address {{ node {{ id }} }} }} }}
 }}
 """
