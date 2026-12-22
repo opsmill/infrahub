@@ -1,5 +1,6 @@
 import ast
 import inspect
+import textwrap
 from typing import Any
 
 import pytest
@@ -7,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from infrahub_sdk import InfrahubClient
 from prefect import flow
+from prefect.workers.base import BaseWorker
 from prefect.workers.server import build_healthcheck_server
 
 from infrahub.exceptions import InitializationError
@@ -109,3 +111,19 @@ def test_worker_excludes_the_health_check_path_when_it_configures_tracing() -> N
         "frozenset",
         "PREFECT_WORKER_HEALTHCHECK_PATH",
     }
+
+
+def test_prefect_worker_polls_through_the_method_the_worker_overrides() -> None:
+    tree = ast.parse(textwrap.dedent(inspect.getsource(BaseWorker.get_and_submit_flow_runs)))
+
+    called = {
+        node.func.attr
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "self"
+    }
+
+    assert "_get_scheduled_flow_runs" in called
+    assert "_get_scheduled_flow_runs" in vars(InfrahubWorkerAsync)

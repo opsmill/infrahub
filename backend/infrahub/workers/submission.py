@@ -12,6 +12,15 @@ if TYPE_CHECKING:
 # Prefect 3.9.8 fixes that pool at 16 connections, with no setting to change it:
 # https://github.com/PrefectHQ/prefect/blob/3.9.8/src/prefect/client/orchestration/__init__.py#L388-L399
 SUBMISSION_WINDOW_CAPACITY = 8
+# A poll must hold the runs a worker starts until its next poll, so its size follows the polling interval.
+SCHEDULED_FLOW_RUNS_PER_POLLING_SECOND = 50
+# Prefect's default API limit, the largest poll a task manager with default settings accepts.
+PREFECT_DEFAULT_POLL_LIMIT = 200
+
+
+def scheduled_flow_runs_per_poll(polling_interval_seconds: int) -> int:
+    """Return how many scheduled flow runs a worker asks for in each poll."""
+    return min(PREFECT_DEFAULT_POLL_LIMIT, SCHEDULED_FLOW_RUNS_PER_POLLING_SECOND * polling_interval_seconds)
 
 
 class FlowRunReservations(Protocol):
