@@ -173,6 +173,7 @@ async def test_config_endpoint_serves_the_deployment_defaults_again_after_a_rese
     assert after_reset.json()["instance"] == {"label": "staging", "color": "AMBER"}
 
 
+@pytest.mark.usefixtures("anonymous_access_allowed")
 async def test_info_endpoint(
     db: InfrahubDatabase,
     client: TestClient,
@@ -229,6 +230,7 @@ EVALUATION_ENDED_OBJECT: dict[str, object] = {
 
 
 class TestInfoEndpointLicense:
+    @pytest.mark.usefixtures("anonymous_access_allowed")
     async def test_reports_the_state_of_the_license_service(
         self,
         db: InfrahubDatabase,
@@ -305,6 +307,7 @@ def no_search_index_path() -> Generator[None]:
     internal.search_docs_loader = old_search_docs_loader
 
 
+@pytest.mark.usefixtures("anonymous_access_allowed")
 async def test_search_docs(client: TestClient, override_search_index_path: None) -> None:
     with client:
         response = client.get("/api/search/docs?query=guid")
@@ -316,6 +319,7 @@ async def test_search_docs(client: TestClient, override_search_index_path: None)
     assert response_json[0]["title"] == "Guides"
 
 
+@pytest.mark.usefixtures("anonymous_access_allowed")
 async def test_search_docs_limit(client: TestClient, override_search_index_path: None) -> None:
     with client:
         response = client.get("/api/search/docs?query=a&limit=1")
@@ -327,6 +331,7 @@ async def test_search_docs_limit(client: TestClient, override_search_index_path:
     assert len(response_json) == 1
 
 
+@pytest.mark.usefixtures("anonymous_access_allowed")
 async def test_no_search_docs(client: TestClient, no_search_index_path: None) -> None:
     with client:
         response = client.get("/api/search/docs?query=guid")

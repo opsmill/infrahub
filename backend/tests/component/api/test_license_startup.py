@@ -71,6 +71,7 @@ class TestApiServerLicenseStartup:
         assert len(service.startup_runs) == 1
         assert service.requested_at == []
 
+    @pytest.mark.usefixtures("anonymous_access_allowed")
     async def test_api_server_starts_and_reports_unknown_when_the_license_service_fails(
         self,
         db: InfrahubDatabase,

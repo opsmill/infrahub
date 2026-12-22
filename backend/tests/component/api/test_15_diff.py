@@ -149,6 +149,7 @@ async def r1_update_01(data_diff_attribute: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+@pytest.mark.usefixtures("anonymous_access_allowed")
 async def test_diff_artifact(
     db: InfrahubDatabase,
     client: TestClient,
@@ -234,8 +235,9 @@ async def test_diff_artifact_anonymous_access(
     client_headers: dict[str, str],
     car_person_data_artifact_diff: dict[str, Any],
     allow_anonymous_access: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    config.SETTINGS.main.allow_anonymous_access = allow_anonymous_access
+    monkeypatch.setattr(config.SETTINGS.main, "allow_anonymous_access", allow_anonymous_access)
 
     with client:
         response = client.get("/api/diff/artifacts?branch=branch3")
@@ -250,8 +252,9 @@ async def test_diff_files_anonymous_access(
     client_headers: dict[str, str],
     car_person_data_artifact_diff: dict[str, Any],
     allow_anonymous_access: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    config.SETTINGS.main.allow_anonymous_access = allow_anonymous_access
+    monkeypatch.setattr(config.SETTINGS.main, "allow_anonymous_access", allow_anonymous_access)
 
     with client:
         response = client.get("/api/diff/files?branch=branch3")

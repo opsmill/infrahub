@@ -156,6 +156,7 @@ class TestSchemaReadsWithStaged:
         assert widget["hash"] != current_widget["hash"]
         assert current_schema["main"] == registry.schema.get_schema_branch(name=BRANCH_NAME).get_hash()
 
+    @pytest.mark.usefixtures("anonymous_access_allowed")
     async def test_return_the_staged_schema_to_a_reader_without_an_account(
         self, db: InfrahubDatabase, branch: Branch, client: TestClient
     ) -> None:

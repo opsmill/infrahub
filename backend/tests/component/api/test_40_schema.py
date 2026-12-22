@@ -34,6 +34,7 @@ from tests.helpers.schema_change import read_staged_id, refusal_blocks_with_sort
 from tests.helpers.schema_lock import ActingLockRegistry, SchemaLockAction
 
 
+@pytest.mark.usefixtures("anonymous_access_allowed")
 async def test_schema_read_endpoint_default_branch(
     db: InfrahubDatabase,
     client: TestClient,
@@ -67,6 +68,7 @@ async def test_schema_read_endpoint_default_branch(
     assert generics["TestCar"]["used_by"]
 
 
+@pytest.mark.usefixtures("anonymous_access_allowed")
 async def test_schema_read_endpoint_visibility(
     db: InfrahubDatabase,
     client: TestClient,
@@ -134,6 +136,7 @@ async def test_schema_read_endpoint_visibility(
     assert saw_inherited_attribute
 
 
+@pytest.mark.usefixtures("anonymous_access_allowed")
 async def test_schema_read_endpoint_branch1(
     db: InfrahubDatabase,
     client: TestClient,
@@ -235,6 +238,7 @@ async def test_schema_load_blocked_on_need_rebase_branch(
     assert "must be rebased" in response.json()["errors"][0]["message"]
 
 
+@pytest.mark.usefixtures("anonymous_access_allowed")
 async def test_schema_summary_default_branch(
     db: InfrahubDatabase,
     client: TestClient,
@@ -259,6 +263,7 @@ async def test_schema_summary_default_branch(
     assert isinstance(schema["nodes"][InfrahubKind.TAG], str)
 
 
+@pytest.mark.usefixtures("anonymous_access_allowed")
 async def test_schema_kind_default_branch(
     db: InfrahubDatabase,
     client: TestClient,
@@ -283,6 +288,7 @@ async def test_schema_kind_default_branch(
     assert "relationships" in schema
 
 
+@pytest.mark.usefixtures("anonymous_access_allowed")
 async def test_json_schema_kind_default_branch(
     db: InfrahubDatabase,
     client: TestClient,
@@ -311,6 +317,7 @@ async def test_json_schema_kind_default_branch(
     assert "prefix" in schema["properties"]["member_type"]["enum"]
 
 
+@pytest.mark.usefixtures("anonymous_access_allowed")
 async def test_json_schema_kind_with_list_attribute(
     db: InfrahubDatabase,
     client: TestClient,
@@ -328,6 +335,7 @@ async def test_json_schema_kind_with_list_attribute(
     assert operations["items"] == {}
 
 
+@pytest.mark.usefixtures("anonymous_access_allowed")
 async def test_schema_kind_not_valid(
     db: InfrahubDatabase,
     client: TestClient,

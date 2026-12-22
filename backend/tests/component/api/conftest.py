@@ -49,6 +49,12 @@ def admin_headers() -> dict[str, str]:
 
 
 @pytest.fixture
+def anonymous_access_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Allow reads without credentials, for tests that send none or an invalid token."""
+    monkeypatch.setattr(config.SETTINGS.main, "allow_anonymous_access", True)
+
+
+@pytest.fixture
 def recorder_bus(helper: TestHelper, dependency_provider: Provider) -> Generator[BusRecorder]:
     original = config.OVERRIDE.message_bus
     bus = helper.get_message_bus_recorder()

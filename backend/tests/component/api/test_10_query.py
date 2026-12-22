@@ -233,6 +233,7 @@ async def test_query_endpoint_branch1(
     assert len(result_per_name["Jane"]["node"]["cars"]["edges"]) == 1
 
 
+@pytest.mark.usefixtures("anonymous_access_allowed")
 async def test_query_endpoint_wrong_query(
     db: InfrahubDatabase,
     client: TestClient,
@@ -329,8 +330,9 @@ async def test_query_endpoint_anonymous_account(
     default_branch: Branch,
     car_person_data: dict[str, Node],
     allow_anonymous_access: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    config.SETTINGS.main.allow_anonymous_access = allow_anonymous_access
+    monkeypatch.setattr(config.SETTINGS.main, "allow_anonymous_access", allow_anonymous_access)
 
     with client:
         response = client.get("/api/query/query01")
