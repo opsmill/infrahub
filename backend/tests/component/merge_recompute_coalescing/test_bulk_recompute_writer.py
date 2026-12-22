@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from prefect import flow
 
 from infrahub import lock
+from infrahub.core.constants import ComputedAttributeKind
 from infrahub.core.constants.schema import DISPLAY_LABEL_ATTRIBUTE_NAME, HFID_ATTRIBUTE_NAME
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.recompute_coalescing import (
@@ -27,6 +28,8 @@ from infrahub.core.recompute.bulk_write import (
 )
 from infrahub.core.recompute.dispatch import BulkRecomputeDispatcher
 from infrahub.core.registry import registry
+from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
+from infrahub.core.schema.computed_attribute import ComputedAttribute
 from infrahub.events.constants import NodeMutationOrigin
 from infrahub.events.models import EventBranchContext, EventContext
 from infrahub.events.node_action import NodeUpdatedEvent
@@ -597,3 +600,53 @@ async def test_chain_bound_scales_with_the_schema_so_deep_chains_are_not_truncat
 
     assert submissions
     assert all(submission.family == COMPUTED_ATTRIBUTE for submission in submissions)
+
+
+BOOLEAN_FLAG_KIND = "TestingFlaggedDevice"
+BOOLEAN_FLAG_SCHEMA = SchemaRoot(
+    nodes=[
+        NodeSchema(
+            name="FlaggedDevice",
+            namespace="Testing",
+            attributes=[
+                AttributeSchema(name="name", kind="Text", unique=True),
+                AttributeSchema(
+                    name="has_redundant_modules",
+                    kind="Boolean",
+                    read_only=True,
+                    optional=True,
+                    computed_attribute=ComputedAttribute(
+                        kind=ComputedAttributeKind.TRANSFORM_PYTHON, transform="module_count"
+                    ),
+                ),
+            ],
+        ),
+    ]
+)
+
+
+async def test_bulk_writer_persists_a_boolean_computed_value_and_skips_an_unchanged_one(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+) -> None:
+    await load_schema(db=db, schema=BOOLEAN_FLAG_SCHEMA)
+    node = await Node.init(db=db, schema=BOOLEAN_FLAG_KIND, branch=default_branch)
+    await node.new(db=db, name="d1")
+    await node.save(db=db)
+
+    recorder = MemoryInfrahubEvent()
+    writer = BulkRecomputeWriter(db=db, event_service=recorder)
+    write = AttributeValueWrite(node_id=node.id, field="has_redundant_modules", value=True)
+
+    written = await writer.write(branch=default_branch, writes=[write], context=_event_context())
+
+    assert [w.fields for w in written] == [("has_redundant_modules",)]
+    reloaded = await NodeManager.get_one(db=db, id=node.id, branch=default_branch)
+    assert reloaded is not None
+    assert reloaded.has_redundant_modules.value is True
+
+    rewritten = await writer.write(branch=default_branch, writes=[write], context=_event_context())
+
+    assert rewritten == []
+    assert len(recorder.events) == 1

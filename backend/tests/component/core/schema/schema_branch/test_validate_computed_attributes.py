@@ -1,6 +1,6 @@
 import pytest
 
-from infrahub.computed_attribute.constants import VALID_KINDS
+from infrahub.computed_attribute.constants import VALID_KINDS, VALID_PYTHON_TRANSFORM_KINDS
 from infrahub.core.constants import ComputedAttributeKind, RelationshipCardinality
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.core.schema.computed_attribute import ComputedAttribute
@@ -388,6 +388,53 @@ from infrahub.core.schema.schema_branch import SchemaBranch
                         name="Person",
                         namespace="Testing",
                         attributes=[
+                            AttributeSchema(name="name", kind="Text"),
+                            AttributeSchema(
+                                name="computed",
+                                kind="Boolean",
+                                read_only=True,
+                                computed_attribute=ComputedAttribute(
+                                    kind=ComputedAttributeKind.JINJA2, jinja2_template="{{ name__value }}"
+                                ),
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+            f"TestingPerson: Attribute 'computed' is a computed attribute only {VALID_KINDS!r} kinds are supported.",
+            id="boolean_jinja2",
+        ),
+        pytest.param(
+            SchemaRoot(
+                nodes=[
+                    NodeSchema(
+                        name="Person",
+                        namespace="Testing",
+                        attributes=[
+                            AttributeSchema(name="name", kind="Text"),
+                            AttributeSchema(
+                                name="computed",
+                                kind="Number",
+                                read_only=True,
+                                optional=True,
+                                computed_attribute=ComputedAttribute(
+                                    kind=ComputedAttributeKind.TRANSFORM_PYTHON, transform="my_transform"
+                                ),
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+            f"TestingPerson: Attribute 'computed' is a computed attribute only {VALID_PYTHON_TRANSFORM_KINDS!r} kinds are supported.",
+            id="wrong_kind_transform",
+        ),
+        pytest.param(
+            SchemaRoot(
+                nodes=[
+                    NodeSchema(
+                        name="Person",
+                        namespace="Testing",
+                        attributes=[
                             AttributeSchema(
                                 name="name",
                                 kind="Text",
@@ -472,3 +519,34 @@ async def test_schema_computed_attribute_violations(schema_root: SchemaRoot, exp
         schema.process()
 
     assert str(exc.value) == expected_error
+
+
+@pytest.mark.parametrize("attribute_kind", ["Boolean", "Checkbox"])
+async def test_schema_accepts_a_boolean_computed_by_a_python_transform(attribute_kind: str) -> None:
+    schema = SchemaBranch(cache={}, name="test")
+    schema.load_schema(
+        schema=SchemaRoot(
+            nodes=[
+                NodeSchema(
+                    name="Device",
+                    namespace="Testing",
+                    attributes=[
+                        AttributeSchema(name="name", kind="Text"),
+                        AttributeSchema(
+                            name="has_redundant_modules",
+                            kind=attribute_kind,
+                            read_only=True,
+                            optional=True,
+                            computed_attribute=ComputedAttribute(
+                                kind=ComputedAttributeKind.TRANSFORM_PYTHON, transform="module_count"
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        )
+    )
+
+    schema.process()
+
+    assert schema.computed_attributes.get_python_transform_attribute("TestingDevice", "has_redundant_modules")

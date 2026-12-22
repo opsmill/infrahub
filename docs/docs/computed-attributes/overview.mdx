@@ -3,7 +3,7 @@ title: Computed attributes
 description: What a computed attribute is, when to use it, and how Infrahub recalculates it as your data changes.
 ---
 
-A computed attribute is a read-only `Text` or `URL` value calculated from data already modeled in Infrahub. Use a computed attribute where that value should stay synchronized with the attributes and relationships it is built from, rather than being entered and maintained separately.
+A computed attribute is a read-only `Text`, `URL`, `Boolean`, or `Checkbox` value calculated from data already modeled in Infrahub. Use a computed attribute where that value should stay synchronized with the attributes and relationships it is built from, rather than being entered and maintained separately.
 
 Define the calculation in the schema as a Jinja2 template, or reference a Python Transformation where the calculation needs cardinality-many relationships, nested relationships, or logic a template cannot express.
 
@@ -26,7 +26,7 @@ Infrahub provides several ways to represent an object using data from its attrib
 |---|---|
 | A readable representation of an object in Infrahub lists, selectors, breadcrumbs, and diffs | [`display_label`](../schema/display_label.mdx) |
 | A stable, unique way to identify or reference an object across systems | [`human_friendly_id`](../schema/nodes-and-attributes.mdx#human-friendly-identifier-hfid) |
-| A Text or URL attribute calculated from modeled data that automation, integrations, or users need to query as an attribute | Computed attribute |
+| A Text, URL, Boolean, or Checkbox attribute calculated from modeled data that automation, integrations, or users need to query as an attribute | Computed attribute |
 
 Use a computed attribute when the generated value needs to exist as part of the object and be available to queries, automation, or integrations.
 
@@ -43,13 +43,15 @@ Use Jinja2 when the value can be calculated from attributes on the same object a
 | **Use when** | The value can be calculated from attributes and direct cardinality-one relationships | The calculation needs more complex logic, cardinality-many relationships, or nested relationships |
 | **Relationship support** | Direct relationships only; cardinality `many` is not supported | No equivalent relationship restriction |
 | **Mandatory attribute support** | Supported | Not supported; the attribute must be optional |
+| **Attribute kinds** | `Text`, `URL` | `Text`, `URL`, `Boolean`, `Checkbox` |
 | **Execution** | A change on the object itself is recalculated as part of the same update; a change on a related object is processed asynchronously. Recalculation is deferred if the template reads a not-yet-allocated pool-sourced attribute | Runs asynchronously on workers |
 
 ::::info Limitations
 
 Computed attributes have some inherent restrictions due to system constraints and performance considerations. Keep these in mind when designing your schema:
 
-- Only `URL` and `Text` attribute kinds are supported for computed attributes.
+- A computed attribute that uses a Jinja2 template supports the `Text` and `URL` attribute kinds.
+- A computed attribute that uses a Python Transformation supports the `Text`, `URL`, `Boolean`, and `Checkbox` attribute kinds.
 
 ::::
 
@@ -187,7 +189,7 @@ Creating a Python computed attribute has five parts:
 
 1. Add the computed attribute to the schema and reference the Transformation.
 2. Create the GraphQL query that provides the Transformation inputs.
-3. Create the Python Transformation that returns the computed string.
+3. Create the Python Transformation that returns the computed value.
 4. Register the query and Transformation in `.infrahub.yml`.
 5. Commit the Transformation files to a Git repository connected to Infrahub.
 
@@ -336,7 +338,7 @@ class ComputedCircuitDescription(InfrahubTransform):
 
 :::note
 
-Make sure that the script returns a string!
+Make sure that the script returns a string for a `Text` or `URL` attribute, and `True` or `False` for a `Boolean` or `Checkbox` attribute. Infrahub keeps the previous value and logs a warning when the Transformation returns a value of another type.
 
 :::
 

@@ -1,0 +1,11 @@
+query TestingWidgetHeight($id: ID!) {
+  TestingWidget(ids: [$id]) {
+    edges {
+      node {
+        height {
+          value
+        }
+      }
+    }
+  }
+}

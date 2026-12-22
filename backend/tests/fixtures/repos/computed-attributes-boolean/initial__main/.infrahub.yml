@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://schema.infrahub.app/python-sdk/repository-config/develop.json
+---
+python_transforms:
+  - name: WidgetIsTall
+    class_name: WidgetIsTall
+    file_path: "transforms/widget_is_tall.py"
+  - name: GadgetIsTall
+    class_name: GadgetIsTall
+    file_path: "transforms/gadget_is_tall.py"
+
+queries:
+  - name: widget_height
+    file_path: "transforms/widget_height.gql"
+  - name: gadget_height
+    file_path: "transforms/gadget_height.gql"

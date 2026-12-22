@@ -25,12 +25,13 @@ if TYPE_CHECKING:
 class AttributeValueWrite:
     """One recomputed derived value to persist on one node.
 
-    ``value`` is a list of parts for a human-friendly id and a string otherwise.
+    ``value`` is a list of parts for a human-friendly id, a boolean for a Boolean computed
+    attribute and a string otherwise.
     """
 
     node_id: str
     field: str
-    value: str | list[str] | None
+    value: str | bool | list[str] | None
 
 
 @dataclass(frozen=True)
