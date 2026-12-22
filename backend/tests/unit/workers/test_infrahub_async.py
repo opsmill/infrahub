@@ -1,5 +1,8 @@
 import ast
 import inspect
+import logging
+import os
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -9,6 +12,7 @@ from infrahub_sdk import InfrahubClient
 from prefect import flow
 from prefect.workers.server import build_healthcheck_server
 
+from infrahub import config
 from infrahub.exceptions import InitializationError
 from infrahub.services import InfrahubServices
 from infrahub.workers import infrahub_async
@@ -109,3 +113,26 @@ def test_worker_excludes_the_health_check_path_when_it_configures_tracing() -> N
         "frozenset",
         "PREFECT_WORKER_HEALTHCHECK_PATH",
     }
+
+
+async def test_set_git_global_config_survives_a_git_config_directory_that_cannot_be_created(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A worker that cannot create the directory of its git config file starts, and changes no git configuration."""
+    user_home = tmp_path / "user"
+    user_home.mkdir()
+    regular_file = tmp_path / "regular-file"
+    regular_file.touch()
+    global_config_file = str(regular_file / "home" / ".gitconfig")
+    monkeypatch.setenv("HOME", str(user_home))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.delenv("GIT_CONFIG_GLOBAL", raising=False)
+    monkeypatch.setattr(config.SETTINGS.git, "global_config_file", global_config_file)
+    caplog.set_level(logging.ERROR, logger="prefect")
+
+    await WorkerWithoutServices(work_pool_name="infrahub-worker").set_git_global_config()
+
+    assert "GIT_CONFIG_GLOBAL" not in os.environ
+    assert list(user_home.iterdir()) == []
+    (error,) = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
+    assert error.startswith(f"Failed to create the directory of the git config file {global_config_file}, ")
