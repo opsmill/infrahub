@@ -29,6 +29,7 @@ class GeneratorSelector(DefinitionSelectorBase[ProposedChangeGeneratorDefinition
     subscriber_kind = InfrahubKind.GENERATORINSTANCE
     workflow = REQUEST_GENERATOR_DEFINITION_RUN
     full_regeneration_workflow = TRIGGER_GENERATOR_DEFINITION_RUN
+    follows_repository_fallback = True
 
     def full_regeneration_parameters(self, *, target_branch: str) -> dict[str, Any]:
         return {"branch": target_branch, "source": GeneratorDefinitionRunSource.MERGE}

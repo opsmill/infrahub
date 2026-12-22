@@ -26,6 +26,7 @@ class ArtifactSelector(DefinitionSelectorBase[ProposedChangeArtifactDefinition, 
     subscriber_kind = InfrahubKind.ARTIFACT
     workflow = REQUEST_ARTIFACT_DEFINITION_GENERATE
     full_regeneration_workflow = TRIGGER_ARTIFACT_DEFINITION_GENERATE
+    follows_repository_fallback = True
 
     def consolidate(
         self, requests: Sequence[RequestArtifactDefinitionGenerate]

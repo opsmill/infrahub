@@ -41,8 +41,10 @@ export const KIND_LABELS: Record<ValidatorKind, string> = {
   CoreUserValidator: "User-defined",
 };
 
+export type CategoryId = "artifacts" | "generators" | "user" | "system";
+
 export type Category = {
-  id: string;
+  id: CategoryId;
   label: string;
   kinds: ValidatorKind[];
   alwaysShown?: boolean;

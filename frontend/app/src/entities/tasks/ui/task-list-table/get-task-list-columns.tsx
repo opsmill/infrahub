@@ -16,6 +16,7 @@ import { TableColumnHeader } from "@/entities/nodes/object/ui/object-table/cells
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
 import { WORKFLOW_TYPE_LABELS } from "@/entities/tasks/domain/model/task";
+import { getWorkflowLabel } from "@/entities/tasks/domain/rules/get-workflow-label";
 import type { getTaskList } from "@/entities/tasks/domain/use-cases/get-task-list";
 import { getStateBadge } from "@/entities/tasks/ui/task-item-details";
 import {
@@ -95,7 +96,7 @@ export function getTaskListColumns({
       header: () => <TaskColumnHeader columnSchema={fields.workflow} hideColumn={hideColumn} />,
       cell: ({ row }) => (
         <TableCell role="cell">
-          <span className="truncate">{row.original.workflow}</span>
+          <span className="truncate">{getWorkflowLabel(row.original.workflow ?? null)}</span>
         </TableCell>
       ),
     }),

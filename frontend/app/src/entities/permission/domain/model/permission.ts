@@ -32,9 +32,11 @@ export type PermissionAction = "view" | "create" | "update" | "delete";
 
 export type PermissionData = Record<PermissionAction, PermissionDecisionData> & { kind: string };
 
+export type PermissionDenialReason = Exclude<PermissionDecisionData, "ALLOW">;
+
 export type PermissionDecision =
   | { isAllowed: true; message?: string }
-  | { isAllowed: false; message: string };
+  | { isAllowed: false; message: string; reason?: PermissionDenialReason };
 
 export type Permission = Record<PermissionAction, PermissionDecision>;
 

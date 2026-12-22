@@ -25,5 +25,10 @@ const RUN_CHECK = graphql(`
 export interface RunCheckFromApiParams extends VariablesOf<typeof RUN_CHECK> {}
 
 export const runCheckFromApi = (variables: RunCheckFromApiParams) => {
-  return graphqlClient.mutate({ mutation: RUN_CHECK, variables });
+  return graphqlClient.mutate({
+    mutation: RUN_CHECK,
+    variables,
+    // The action reports all refused requests together with the ones that started.
+    context: { processErrorMessage: () => {} },
+  });
 };

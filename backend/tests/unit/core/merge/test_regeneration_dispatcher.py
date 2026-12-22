@@ -6,22 +6,28 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
 import pytest
+from infrahub_sdk import Config, InfrahubClient
 
 from infrahub import config
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
+from infrahub.checks.models import CheckDefinitionRunSource, RequestCheckDefinitionRun
 from infrahub.context import BranchContext, InfrahubContext
 from infrahub.core.constants import FullRegenerationReason
 from infrahub.core.diff.summary_cache import DiffSummaryCache
 from infrahub.core.diff.summary_serializer import DiffSummarySerializer
 from infrahub.core.merge.regeneration_barrier import NarrowedHoldCache, RegenerationBarrier
-from infrahub.core.merge.regeneration_dispatcher import PostMergeRegenerationDispatcher
+from infrahub.core.merge.regeneration_dispatcher import PostMergeRegenerationDispatcher, submit_full_regeneration
+from infrahub.core.merge.selective_regen.definition_selector.check_selector import CheckSelector
+from infrahub.core.merge.selective_regen.gate import DefinitionGate
 from infrahub.core.merge.selective_regen.models import (
     CascadeRole,
     FullRegeneration,
     PlannedRegeneration,
     SelectiveRegenerationPlan,
 )
+from infrahub.core.merge.selective_regen.orchestrator import MergeSelectiveRegeneration
+from infrahub.core.merge.selective_regen.participant import CascadeTerminal
 from infrahub.generators.constants import GeneratorDefinitionRunSource
 from infrahub.generators.models import ProposedChangeGeneratorDefinition, RequestGeneratorDefinitionRun
 from infrahub.git.models import RequestArtifactDefinitionGenerate
@@ -29,17 +35,21 @@ from infrahub.git.writeback.constants import NARROWED_HOLD_MAX_BYTES, NARROWED_H
 from infrahub.git.writeback.models import HeldItem, HeldRegeneration, HeldWiden, PendingMerge
 from infrahub.workflows.catalogue import (
     REQUEST_ARTIFACT_DEFINITION_GENERATE,
+    REQUEST_CHECK_DEFINITION_RUN,
     REQUEST_GENERATOR_DEFINITION_RUN,
     TRIGGER_ARTIFACT_DEFINITION_GENERATE,
+    TRIGGER_CHECK_DEFINITION_RUN,
     TRIGGER_GENERATOR_DEFINITION_RUN,
 )
 from tests.adapters.cache import MemoryCache
 from tests.adapters.workflow import WorkflowRecorder
+from tests.helpers.selective_regen import NoImpactResolver, PassthroughExpander
 from tests.unit.git.writeback.fakes import FixedClock, InMemoryDeliveryState
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
+    from infrahub.core.merge.selective_regen.orchestrator import RegenerationPlanner
     from infrahub.core.timestamp import Timestamp
     from infrahub.events.models import EventContext
     from infrahub.workflows.constants import WorkflowPriority
@@ -276,7 +286,7 @@ async def _pending_delivery_state(*repository_ids: str) -> InMemoryDeliveryState
 
 
 def _dispatcher(
-    planner: _FakePlanner,
+    planner: RegenerationPlanner,
     cache: DiffSummaryCache,
     recorder: WorkflowRecorder,
     state: InMemoryDeliveryState | None = None,
@@ -318,6 +328,7 @@ def _full_regen_submitted(recorder: WorkflowRecorder) -> bool:
     return (
         len(recorder.get_submit_calls_for(TRIGGER_ARTIFACT_DEFINITION_GENERATE)) == 1
         and len(recorder.get_submit_calls_for(TRIGGER_GENERATOR_DEFINITION_RUN)) == 1
+        and len(recorder.get_submit_calls_for(TRIGGER_CHECK_DEFINITION_RUN)) == 1
     )
 
 
@@ -339,6 +350,10 @@ async def test_flag_off_submits_full_regeneration(disable_selective: None) -> No
     assert recorder.get_submit_calls_for(TRIGGER_GENERATOR_DEFINITION_RUN)[0]["parameters"] == {
         "branch": TARGET_BRANCH,
         "source": GeneratorDefinitionRunSource.MERGE,
+    }
+    assert recorder.get_submit_calls_for(TRIGGER_CHECK_DEFINITION_RUN)[0]["parameters"] == {
+        "branch": TARGET_BRANCH,
+        "source": CheckDefinitionRunSource.MERGE,
     }
     assert recorder.get_submit_calls_for(REQUEST_ARTIFACT_DEFINITION_GENERATE) == []
     assert recorder.get_submit_calls_for(REQUEST_GENERATOR_DEFINITION_RUN) == []
@@ -701,6 +716,7 @@ class FullRegenerationTestCase:
     reason: FullRegenerationReason
     expected_artifact_parameters: dict[str, Any]
     expected_generator_parameters: dict[str, Any]
+    expected_check_parameters: dict[str, Any]
     expected_calls: list[str]
     expected_held: dict[str, HeldRegeneration]
     releasing: str | None = None
@@ -716,6 +732,7 @@ FULL_REGENERATION_TEST_CASES: list[FullRegenerationTestCase] = [
         reason=FullRegenerationReason.NO_SUMMARY_CAPTURED,
         expected_artifact_parameters={"branch": TARGET_BRANCH},
         expected_generator_parameters={"branch": TARGET_BRANCH, "source": GeneratorDefinitionRunSource.MERGE},
+        expected_check_parameters={"branch": TARGET_BRANCH, "source": CheckDefinitionRunSource.MERGE},
         expected_calls=["pending_repository_ids"],
         expected_held={REPOSITORY_X: HeldRegeneration(), REPOSITORY_Y: HeldRegeneration()},
     ),
@@ -727,6 +744,11 @@ FULL_REGENERATION_TEST_CASES: list[FullRegenerationTestCase] = [
         expected_generator_parameters={
             "branch": TARGET_BRANCH,
             "source": GeneratorDefinitionRunSource.MERGE,
+            "exclude_repository_ids": [REPOSITORY_X],
+        },
+        expected_check_parameters={
+            "branch": TARGET_BRANCH,
+            "source": CheckDefinitionRunSource.MERGE,
             "exclude_repository_ids": [REPOSITORY_X],
         },
         expected_calls=["pending_repository_ids", "hold"],
@@ -747,6 +769,11 @@ FULL_REGENERATION_TEST_CASES: list[FullRegenerationTestCase] = [
             "source": GeneratorDefinitionRunSource.MERGE,
             "exclude_repository_ids": [REPOSITORY_X],
         },
+        expected_check_parameters={
+            "branch": TARGET_BRANCH,
+            "source": CheckDefinitionRunSource.MERGE,
+            "exclude_repository_ids": [REPOSITORY_X],
+        },
         expected_calls=["pending_repository_ids", "hold"],
         expected_held={
             REPOSITORY_X: _held_marker(scope="all", reason=FullRegenerationReason.SELECTION_FAILED),
@@ -765,6 +792,11 @@ FULL_REGENERATION_TEST_CASES: list[FullRegenerationTestCase] = [
             "source": GeneratorDefinitionRunSource.MERGE,
             "exclude_repository_ids": [REPOSITORY_X],
         },
+        expected_check_parameters={
+            "branch": TARGET_BRANCH,
+            "source": CheckDefinitionRunSource.MERGE,
+            "exclude_repository_ids": [REPOSITORY_X],
+        },
         expected_calls=["pending_repository_ids", "hold"],
         expected_held={
             REPOSITORY_X: _held_marker(scope="all", reason=FullRegenerationReason.FEATURE_DISABLED),
@@ -780,6 +812,11 @@ FULL_REGENERATION_TEST_CASES: list[FullRegenerationTestCase] = [
         expected_generator_parameters={
             "branch": TARGET_BRANCH,
             "source": GeneratorDefinitionRunSource.MERGE,
+            "exclude_repository_ids": [REPOSITORY_Y],
+        },
+        expected_check_parameters={
+            "branch": TARGET_BRANCH,
+            "source": CheckDefinitionRunSource.MERGE,
             "exclude_repository_ids": [REPOSITORY_Y],
         },
         expected_calls=["pending_repository_ids", "hold"],
@@ -814,6 +851,9 @@ async def test_a_full_regeneration_holds_a_marker_for_each_pending_repository_an
     ]
     assert [call["parameters"] for call in recorder.get_submit_calls_for(TRIGGER_GENERATOR_DEFINITION_RUN)] == [
         test_case.expected_generator_parameters
+    ]
+    assert [call["parameters"] for call in recorder.get_submit_calls_for(TRIGGER_CHECK_DEFINITION_RUN)] == [
+        test_case.expected_check_parameters
     ]
     assert recorder.get_submit_calls_for(REQUEST_ARTIFACT_DEFINITION_GENERATE) == []
     assert state.calls == test_case.expected_calls
@@ -867,5 +907,107 @@ async def test_a_terminal_regeneration_holds_a_terminals_marker_for_each_pending
     assert state.calls == ["pending_repository_ids", "pending_repository_ids", "hold"]
     assert _held_by_repository(state) == {
         REPOSITORY_X: _held_marker(scope="terminals", reason=FullRegenerationReason.TERMINAL_SELECTION_FAILED),
+        REPOSITORY_Y: HeldRegeneration(),
+    }
+
+
+def _check_run(
+    *, definition_id: str, target_members: list[str], repository_id: str = REPOSITORY_X
+) -> RequestCheckDefinitionRun:
+    return RequestCheckDefinitionRun(
+        branch=TARGET_BRANCH,
+        check_definition_id=definition_id,
+        repository_id=repository_id,
+        target_members=target_members,
+        source=CheckDefinitionRunSource.MERGE,
+    )
+
+
+@dataclass
+class JoinCheckRunsTestCase:
+    name: str
+    previous_members: list[str]
+    new_members: list[str]
+    expected_members: list[str]
+
+
+JOIN_CHECK_RUNS_TEST_CASES: list[JoinCheckRunsTestCase] = [
+    JoinCheckRunsTestCase(
+        name="named_members_are_joined",
+        previous_members=["m2", "m1"],
+        new_members=["m3", "m1"],
+        expected_members=["m1", "m2", "m3"],
+    ),
+    JoinCheckRunsTestCase(
+        name="a_run_of_every_member_covers_named_members",
+        previous_members=["m1"],
+        new_members=[],
+        expected_members=[],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in JOIN_CHECK_RUNS_TEST_CASES])
+def test_two_holds_of_one_check_definition_join_their_members(test_case: JoinCheckRunsTestCase) -> None:
+    log = logging.getLogger("test")
+    planner = MergeSelectiveRegeneration(
+        participants=[
+            CascadeTerminal(
+                CheckSelector(
+                    client=InfrahubClient(config=Config(address="http://mock")),
+                    gate=DefinitionGate(log=log),
+                    impacted_resolver=NoImpactResolver(),
+                    log=log,
+                )
+            )
+        ],
+        kinds_expander=PassthroughExpander(),
+    )
+    dispatcher = _dispatcher(planner, _summary_cache(MemoryCache()), WorkflowRecorder())
+
+    joined = dispatcher._join_requests(
+        _check_run(definition_id="cd-1", target_members=test_case.previous_members),
+        _check_run(definition_id="cd-1", target_members=test_case.new_members),
+    )
+
+    assert joined == _check_run(definition_id="cd-1", target_members=test_case.expected_members)
+
+
+async def test_a_full_regeneration_submits_the_check_definition_trigger_of_the_merge() -> None:
+    recorder = WorkflowRecorder()
+
+    await submit_full_regeneration(
+        workflow=recorder, context=_context(), target_branch=TARGET_BRANCH, include_repository_ids=[REPOSITORY_X]
+    )
+
+    assert [call["parameters"] for call in recorder.get_submit_calls_for(TRIGGER_CHECK_DEFINITION_RUN)] == [
+        {"branch": TARGET_BRANCH, "source": CheckDefinitionRunSource.MERGE, "include_repository_ids": [REPOSITORY_X]}
+    ]
+
+
+async def test_dispatch_requests_submits_the_check_runs_and_holds_the_one_of_a_pending_repository() -> None:
+    state = await _pending_delivery_state(REPOSITORY_X)
+    recorder = WorkflowRecorder()
+    dispatcher = _dispatcher(_FakePlanner(), _summary_cache(MemoryCache()), recorder, state=state)
+
+    await dispatcher.dispatch_requests(
+        context=_context(),
+        target_branch=TARGET_BRANCH,
+        generator_runs=[],
+        artifact_generates=[],
+        check_runs=[
+            _check_run(definition_id="cd-x", target_members=["m1"], repository_id=REPOSITORY_X),
+            _check_run(definition_id="cd-y", target_members=["m2"], repository_id=REPOSITORY_Y),
+        ],
+        releasing=None,
+        renew=None,
+    )
+
+    assert [call["parameters"] for call in recorder.get_submit_calls_for(REQUEST_CHECK_DEFINITION_RUN)] == [
+        {"model": _check_run(definition_id="cd-y", target_members=["m2"], repository_id=REPOSITORY_Y)}
+    ]
+    assert state.calls == ["pending_repository_ids", "hold"]
+    assert _held_by_repository(state) == {
+        REPOSITORY_X: HeldRegeneration(next_hold_seq=2, check_definitions=(HeldItem(id="cd-x", hold_seq=1),)),
         REPOSITORY_Y: HeldRegeneration(),
     }

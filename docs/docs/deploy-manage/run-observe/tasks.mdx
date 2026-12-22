@@ -35,8 +35,8 @@ Infrahub also runs internal background tasks for its own operation. Some run on 
 Select **Filter** above the task list and select **Type**, or open the menu of the **Type** column and select **Filter**. Then select a type and select **Apply**:
 
 * **All**: every task run, including the internal runs and the runs that have no workflow type.
-* **Core**: operations that are part of Infrahub, such as a branch merge.
-* **User**: operations that run your code, such as Transforms, Generators and checks.
+* **Core**: operations that are part of Infrahub, such as a branch merge, or the run of a check definition or a Generator definition, which starts the **User** tasks that run your code.
+* **User**: operations that run your code, such as rendering a Transformation, running a Generator for one target, or running a check definition for one member.
 * **Internal**: the background tasks that Infrahub runs for its own operation, including scheduled tasks.
 
 The type filter combines with the other filters: **Branch**, **State**, **Workflow**, which takes the exact workflow name such as `clean-up-deadlocks`, and **Expected start**. For example, set **Type** to **Internal** and **State** to **FAILED** to view the background task runs that failed. The **Type** column shows the workflow type of each run.
