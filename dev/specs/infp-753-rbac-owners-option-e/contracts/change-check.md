@@ -49,7 +49,7 @@ Rules for the content (FR-044, FR-046):
 - A create gives the new node. The check can read the owners that apply after the creation, because the call comes after the write.
 - A delete gives every node that the cascade removes, before anything is deleted.
 - A change made from the peer side of a relationship gives both ends of the link and the field on each end.
-- Profile values applied to nodes, computed attributes, template components, pool allocations and merges are never in a set.
+- Profile values applied to nodes, the computed attributes that a save computes, template components, pool allocations and merges are never in a set. An update sent through `InfrahubUpdateComputedAttribute` is in the set, as an update of the computed attribute.
 - An owner change is in the set only when the user sent owners and the stored owners changed. The copy of the owners of an object template at a create is not in the set.
 - The deprecated `owner` of an attribute counts as owners that the user sent. A change of the owners of an attribute alone gives an `OwnerChange` and no `ItemChange`. This rule is a decision of the implementation (task T091).
 - A change of the sources of a node is an update of the node (D-10). It gives one `ItemChange` for the node with the update action and no field, only when the user sent sources and the stored sources changed. It is not an `OwnerChange`. A create already gives the `ItemChange` of the new node. This rule is a decision of the implementation (task T137). No source sets it.
@@ -105,7 +105,8 @@ Call sites of the implementation that the table does not name:
 - The delete of a number pool and the delete of a number pool range do not use the generic delete. Each one gives the check to `NodeManager.delete` through the argument `before_delete`.
 - The create and the update of a number pool write ranges through a reconciliation, which the generic create and update do not see. The ranges that the reconciliation deletes are in a call before the first delete. The ranges that it creates and updates are in a call after the writes. The bounds that the pool create copies from its ranges are not in the set of the pool.
 - The object conversion makes two calls in its transaction. The first call comes before the delete of the old node, and its set holds that delete. The second call comes after the new node is saved, and its set holds the create of the new node. At the second call, the new node has the owners of the old node.
-- These mutations make no call: the update of a computed attribute, of a display label and of a human-friendly ID, the allocation from a resource pool, and the mutations of an account on its own profile and tokens.
+- `InfrahubUpdateComputedAttribute` makes one call after the save, in its transaction.
+- These mutations make no call: the update of a display label and of a human-friendly ID, the allocation from a resource pool, and the mutations of an account on its own profile and tokens.
 
 ## Selection of the implementation
 

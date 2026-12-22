@@ -217,6 +217,9 @@ one mutation changes, after the pipeline allowed the mutation. The code is in `p
   - On a profile or an object template, a list that it gives holds what the profile or the template stored.
   - It is None for an item of a node that the mutation creates, and for a change check that does not set
     `needs_previous_ownership`.
+  - No lock on the node covers this read: the locks of an update cover its unique values, its pools and its
+    relationships with a count constraint. So two concurrent updates of the owners of one node can both give the
+    owners from before the first one.
   - A mutation that also moves the node or changes its profiles is not covered: the value still comes from the
     parent and the profiles that the node had before the mutation.
 - When `check` returns refusals, the mutation raises `ChangeRefusedError` (`exceptions.py`), and its transaction

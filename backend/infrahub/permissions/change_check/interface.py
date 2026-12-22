@@ -26,7 +26,8 @@ class ChangeCheck(ABC):
     def needs_previous_ownership(self) -> bool:
         """Tell if `check` reads the owners that applied to an item before the write, in `OwnerChange`.
 
-        The update of a node reads them before it writes, inside its lock, only for a change check that needs them.
+        The update of a node reads them before it writes, only for a change check that needs them. No lock covers the
+        read, so two concurrent updates of the owners of one node can both give the owners from before the first one.
         """
 
     @abstractmethod
