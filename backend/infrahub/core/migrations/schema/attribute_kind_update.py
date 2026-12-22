@@ -167,7 +167,6 @@ class AttributeKindUpdateMigrationQuery(AttributeMigrationQuery):
     """
 
     name = "migration_attribute_kind"
-    insert_return = False
     selected_node = "n"
 
     def __init__(self, value_keys: dict[str, str], **kwargs: Any) -> None:
@@ -250,6 +249,11 @@ CALL (n, attr) {
                 "lookup": VALUE_LOOKUP % {"value": "av_value"},
             }
         )
+        self.return_labels = ["count(DISTINCT n) AS node_count"]
+
+    def get_nbr_migrations_executed(self) -> int:
+        result = self.get_result()
+        return result.get_as_type("node_count", int) if result is not None else 0
 
 
 class AttributeKindUpdateMigration(AttributeSchemaMigration):

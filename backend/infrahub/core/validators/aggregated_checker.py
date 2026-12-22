@@ -4,6 +4,7 @@ from itertools import chain
 from typing import TYPE_CHECKING
 
 from infrahub.core import registry
+from infrahub.core.constants import PathType
 from infrahub.exceptions import ValidationError
 
 from .model import SchemaViolation
@@ -93,15 +94,20 @@ class AggregatedConstraintChecker:
         else:
             error_str += f" Node ({violation.display_label})"
         error_str += " is not compliant."
-        detail = self.render_detail(data_path=data_path)
+        detail = self.render_detail(data_path=data_path, include_peer=True)
         if detail:
             error_str += f" The error relates to field {detail}."
         return error_str
 
-    def render_detail(self, data_path: DataPath) -> str:
-        """Return the value and the peer that the path reports for its field, or an empty text when it reports none."""
+    def render_detail(self, data_path: DataPath, *, include_peer: bool = False) -> str:
+        """Keep peer IDs in checker messages only. The stored detail is visible to anyone who can view the failing node."""
         if not data_path.field_name:
             return ""
+        # Full-population uniqueness checks put the peer ID or an attribute of the peer in the value alone.
+        if not include_peer and (
+            data_path.peer_id or data_path.path_type in {PathType.RELATIONSHIP_ONE, PathType.RELATIONSHIP_MANY}
+        ):
+            return data_path.field_name
         details: list[str] = []
         if data_path.value is not None:
             field = data_path.field_name

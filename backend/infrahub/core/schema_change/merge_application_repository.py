@@ -17,12 +17,12 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeStepDirection,
     SchemaChangeStepStatus,
 )
+from infrahub.core.schema_change.impact.records import build_validation_record
 from infrahub.core.schema_change.models import (
     SchemaChange,
     SchemaChangeApplication,
     SchemaChangeMigration,
     SchemaChangeStep,
-    SchemaChangeValidation,
     StoredLeftOutOperation,
 )
 from infrahub.core.schema_change.operations import build_schema_change_summary
@@ -100,13 +100,16 @@ class MergeApplicationCreateQuery(Query):
         WHERE size(found) = size($steps)
         CREATE (application:%(application_label)s $application)
         WITH application, found
-        UNWIND found AS item
-        WITH application, item.schema_change AS schema_change, item.properties AS properties
-        CREATE (step:%(step_label)s)
-        SET step = properties
-        CREATE (application)-[:%(application_has_step)s]->(step)
-        CREATE (schema_change)-[:%(schema_change_has_step)s]->(step)
-        RETURN application.uuid AS application_id, count(step) AS nbr_steps
+        CALL (application, found) {
+            UNWIND found AS item
+            WITH application, item.schema_change AS schema_change, item.properties AS properties
+            CREATE (step:%(step_label)s)
+            SET step = properties
+            CREATE (application)-[:%(application_has_step)s]->(step)
+            CREATE (schema_change)-[:%(schema_change_has_step)s]->(step)
+            RETURN count(step) AS nbr_steps
+        }
+        RETURN application.uuid AS application_id, nbr_steps
         """
             % CYPHER_NAMES
         )
@@ -535,7 +538,15 @@ class MergeApplicationQuery(Query):
     insert_return = False
     insert_limit = False
 
-    def __init__(self, source_branch: str, merge_at: str | None, not_before: str | None, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        source_branch: str,
+        merge_at: str | None,
+        not_before: str | None,
+        *,
+        include_steps: bool = True,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(**kwargs)
         self.params["source_branch"] = source_branch
         self.params["merge_type"] = SchemaChangeApplicationType.MERGE.value
@@ -552,20 +563,20 @@ class MergeApplicationQuery(Query):
         if not_before is not None:
             self.params["not_before"] = not_before
             self.add_to_query("AND application.at >= $not_before")
-        query = (
-            """
-        WITH application
-        ORDER BY application.at DESC, application.uuid DESC
-        LIMIT 1
-        CALL (application) {
-            MATCH (application)-[:%(application_has_step)s]->(step:%(step_label)s)
-            RETURN collect(step {.*}) AS steps
-        }
-        RETURN application {.*} AS application_record, steps
-        """
-            % CYPHER_NAMES
-        )
-        self.add_to_query(query)
+        self.add_to_query("WITH application ORDER BY application.at DESC, application.uuid DESC LIMIT 1")
+        if include_steps:
+            self.add_to_query(
+                """
+                CALL (application) {
+                    MATCH (application)-[:%(application_has_step)s]->(step:%(step_label)s)
+                    RETURN collect(step {.*}) AS steps
+                }
+                RETURN application {.*} AS application_record, steps
+                """
+                % CYPHER_NAMES
+            )
+        else:
+            self.add_to_query("RETURN application {.*} AS application_record, [] AS steps")
         self.return_labels = ["application_record", "steps"]
 
     def get_data(self) -> MergeApplicationQueryResult | None:
@@ -694,13 +705,9 @@ class MergeApplicationRepository(MergeApplicationStore):
             source_branch: The branch that is merged.
 
         Raises:
-            ValueError: When `steps` is empty.
             QueryError: When the schema change of a step is not stored; nothing is created.
 
         """
-        if not steps:
-            raise ValueError("The application of a merge needs at least one step")
-
         created_at = Timestamp().to_string()
         application = SchemaChangeApplication(
             uuid=str(UUIDT()),
@@ -796,29 +803,14 @@ class MergeApplicationRepository(MergeApplicationStore):
             application_id=application_id,
             validations=[
                 self.serializer.validation_to_properties(
-                    record=self._validation_record(position=position, outcome=outcome, created_at=created_at)
+                    record=build_validation_record(
+                        position=position, outcome=outcome, created_at=created_at, error=outcome.error
+                    )
                 )
                 for position, outcome in enumerate(validations)
             ],
         )
         await self._write(query=query)
-
-    def _validation_record(self, position: int, outcome: ValidationOutcome, created_at: str) -> SchemaChangeValidation:
-        return SchemaChangeValidation(
-            uuid=str(UUIDT()),
-            position=position,
-            constraint_name=outcome.constraint_name,
-            path_type=outcome.schema_path.path_type,
-            schema_kind=outcome.schema_path.schema_kind,
-            field_name=outcome.schema_path.field_name,
-            property_name=outcome.schema_path.property_name,
-            result=outcome.result,
-            error=outcome.error,
-            failing_nodes_total=outcome.failing_nodes_total,
-            failing_node_ids=outcome.failing_node_ids,
-            failing_node_details=outcome.failing_node_details,
-            created_at=created_at,
-        )
 
     async def complete_merge_application(
         self,
@@ -1024,6 +1016,18 @@ class MergeApplicationRepository(MergeApplicationStore):
         return await self._read_application(
             query=MergeApplicationQuery(source_branch=source_branch, merge_at=merge_at.to_string(), not_before=None)
         )
+
+    async def get_latest_merge_summary(self, *, source_branch: str) -> SchemaChangeApplication | None:
+        """Read the latest merge without loading its steps."""
+        query = MergeApplicationQuery(
+            source_branch=source_branch,
+            merge_at=None,
+            not_before=await self._created_at_of_branch(source_branch),
+            include_steps=False,
+        )
+        await query.execute(db=self.db)
+        stored = query.get_data()
+        return self.serializer.application_from_properties(properties=stored.application) if stored else None
 
     async def get_latest_merge_application(self, *, source_branch: str) -> MergeApplicationRecord | None:
         """Return the application of the most recent merge of a branch, whatever its status, with its steps, or none.

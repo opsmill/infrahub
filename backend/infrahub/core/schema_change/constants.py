@@ -1,3 +1,6 @@
+from infrahub.core.branch.enums import BranchStatus
+from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
+
 SCHEMA_OPERATION_FORMAT_VERSION = 1
 SCHEMA_CHANGE_NAME_VERSION_DIGITS = 5
 
@@ -40,8 +43,8 @@ SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE = "schema-change-staged-impact"
 SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS = 30 * 60
 """How long the lock of an impact calculation is held when its worker stops before it releases the lock."""
 
-SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY = 4
-"""How many migrations of a staged schema change have their nodes counted at the same time."""
+SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY = 4
+"""How many migrations a staged or pre-merge calculation can count at the same time."""
 
 SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT = 200_000
 """How many edges that changed after the calculation of an impact, of every branch, the check for data changes reads at most."""
@@ -151,3 +154,34 @@ SCHEMA_CHANGE_STAGED_IMPACT_MIGRATION_COUNT_ERROR = (
 SCHEMA_CHANGE_STAGED_IMPACT_STORE_ERROR = (
     "The calculation failed while storing the impact. The log of its task holds the details."
 )
+
+SCHEMA_CHANGE_IMPACT_UNFINISHED_STATUSES = (SchemaChangeImpactStatus.WAITING, SchemaChangeImpactStatus.RUNNING)
+"""The statuses of an impact whose calculation can still write to it."""
+
+BEFORE_MERGE_CALCULATION_BRANCH_STATUSES = (
+    BranchStatus.OPEN,
+    BranchStatus.NEED_REBASE,
+    BranchStatus.NEED_UPGRADE_REBASE,
+)
+SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_NAMESPACE = "schema-change-before-merge-result"
+SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_TTL_SECONDS = 60
+"""How long the calculation lock survives without renewal after its worker stops."""
+
+SCHEMA_CHANGE_IMPACT_STAGE_DIFF_UPDATE = "Updating the diff of the branch"
+SCHEMA_CHANGE_IMPACT_STAGE_READ = "Reading the branch and its schema"
+SCHEMA_CHANGE_IMPACT_STAGE_OPERATION_CHECK = "Checking the operations"
+SCHEMA_CHANGE_IMPACT_STAGE_PLANNING = "Planning the schema change"
+SCHEMA_CHANGE_IMPACT_STAGE_VALIDATION = "Running the validations"
+SCHEMA_CHANGE_IMPACT_STAGE_MIGRATION_COUNT = "Counting the migrations"
+SCHEMA_CHANGE_IMPACT_STAGE_STORE = "Storing the impact"
+
+SCHEMA_CHANGE_BEFORE_MERGE_RESULT_STOPPED_ERROR = "The calculation stopped before it finished."
+SCHEMA_CHANGE_BEFORE_MERGE_RESULT_SUBMIT_ERROR = SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR
+SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_ERROR = SCHEMA_CHANGE_STAGED_IMPACT_LOCK_ERROR
+SCHEMA_CHANGE_BEFORE_MERGE_RESULT_DIFF_UPDATE_ERROR = (
+    "The calculation failed while updating the diff of the branch. The log of its task holds the details."
+)
+SCHEMA_CHANGE_BEFORE_MERGE_RESULT_READ_ERROR = SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR
+SCHEMA_CHANGE_BEFORE_MERGE_RESULT_VALIDATION_ERROR = SCHEMA_CHANGE_STAGED_IMPACT_VALIDATION_ERROR
+SCHEMA_CHANGE_BEFORE_MERGE_RESULT_MIGRATION_COUNT_ERROR = SCHEMA_CHANGE_STAGED_IMPACT_MIGRATION_COUNT_ERROR
+SCHEMA_CHANGE_BEFORE_MERGE_RESULT_STORE_ERROR = SCHEMA_CHANGE_STAGED_IMPACT_STORE_ERROR

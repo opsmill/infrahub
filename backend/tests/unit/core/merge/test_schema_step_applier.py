@@ -12,10 +12,17 @@ from infrahub.auth.types import AuthType
 from infrahub.context import BranchContext, InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.constants import SchemaPathType
+from infrahub.core.diff.parent_node_adder import DiffParentNodeAdder
+from infrahub.core.diff.repository.deserializer import EnrichedDiffDeserializer
+from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.merge.schema_gate import MergeSchemaGateResult
 from infrahub.core.merge.schema_step_applier import MergeSchemaStepApplier
 from infrahub.core.migrations.schema.models import SchemaApplyMigrationData
-from infrahub.core.migrations.schema.node_scope import BranchDiffNodesScope, CreatedNodesScope
+from infrahub.core.migrations.schema.node_scope import (
+    BranchDiffNodesScope,
+    CreatedNodesScope,
+    MigrationNodeScopeResolver,
+)
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
@@ -49,6 +56,7 @@ from tests.helpers.merge_application_doubles import (
     GET_FAILED_MIGRATION,
     RecordingMergeApplicationStore,
 )
+from tests.helpers.unusable_database import UnusableDatabase
 from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
     EXECUTE_SCHEMA_UPDATE,
@@ -274,7 +282,9 @@ def build_harness(
     store.completion_stored = behaviour.completion_stored
     store.completion_error = behaviour.completion_error
     version_reader = CheckpointingVersionReader(timeline=timeline, highest_version=behaviour.highest_version)
-    source_branch = Branch(name=BRANCH_NAME)
+    db = UnusableDatabase()
+    diff_repository = DiffRepository(db=db, deserializer=EnrichedDiffDeserializer(parent_adder=DiffParentNodeAdder()))
+    source_branch = Branch(name=BRANCH_NAME, branched_from=plan.branched_from)
     destination_branch = Branch(name=DEFAULT_BRANCH_NAME)
     return ApplierHarness(
         applier=MergeSchemaStepApplier(
@@ -289,6 +299,7 @@ def build_harness(
                 step_records=step_records,
                 schema_manager=schema_manager,
             ),
+            scope_resolver=MigrationNodeScopeResolver(db=db, diff_repository=diff_repository),
             validation_runner=StepValidationRunner(migration_validator=validator),
             records=store,
             metadata_store=metadata_store,
@@ -302,7 +313,9 @@ def build_harness(
             clock=clock or AdvancingClock(start=Timestamp(MERGE_AT).add(seconds=1), interval_seconds=1),
         ),
         gate_result=MergeSchemaGateResult(
-            plan=plan, application_id=application_id, step_ids=step_ids_of(plan) if application_id else ()
+            plan=plan,
+            application_id=application_id,
+            step_ids=step_ids_of(plan) if application_id else (),
         ),
         order=order,
         store=store,

@@ -182,12 +182,6 @@ const EXPECTED_RUN_TEXTS: [RunTextScope, string, string, string][] = [
     "Running the data integrity check again.",
   ],
   [
-    "SCHEMA",
-    "Run schema integrity check",
-    "Runs the schema integrity check again",
-    "Running the schema integrity check again.",
-  ],
-  [
     "group:artifacts",
     "Run all artifact checks",
     "Renders the artifacts that this branch changes, as the pipeline does",
@@ -208,7 +202,7 @@ const EXPECTED_RUN_TEXTS: [RunTextScope, string, string, string][] = [
   [
     "group:system",
     "Run all system checks",
-    "Runs the data integrity, schema integrity and repository checks again, and the repository tests that this group lists",
+    "Runs the data integrity and repository checks again, and the repository tests that this group lists",
     "Running all system checks again.",
   ],
 ];

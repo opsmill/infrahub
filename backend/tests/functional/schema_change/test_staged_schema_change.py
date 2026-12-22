@@ -761,7 +761,7 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
         staged = await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
         assert staged["id"] == response.json()["schema_change_id"]
         assert staged["impact"]["id"] != recalculated_impact_id
-        assert staged["impact"]["status"] == "RUNNING"
+        assert staged["impact"]["status"] == "WAITING"
         assert staged["impact"]["steps"] == {"edges": []}
         impacts = build_schema_change_impact_repository(db=db)
         assert await impacts.get_impact(impact_id=recalculated_impact_id) is None

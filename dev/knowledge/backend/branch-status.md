@@ -11,10 +11,10 @@ How Infrahub enforces read-only constraints on branches based on their lifecycle
 | Value | Meaning | Mutations allowed |
 |-------|---------|-------------------|
 | `OPEN` | Active, writable | All |
-| `NEED_REBASE` | Behind main; must rebase before changes | `BranchRebase`, `BranchDelete`, `BranchCreate`, `ProposedChangeCreate`, `SchemaChangeStagedDiscard` |
+| `NEED_REBASE` | Behind main; must rebase before changes | `BranchRebase`, `BranchDelete`, `BranchCreate`, `ProposedChangeCreate`, `SchemaChangeBeforeMergeResultCalculate`, `SchemaChangeStagedDiscard` |
 | `NEED_UPGRADE_REBASE` | Graph version older than `GRAPH_VERSION`, set by an upgrade | All, except `BranchMerge` and the merge of a proposed change |
 | `DELETING` | Deletion in progress (internal) | None |
-| `MERGING` | Merge in progress; branch and default branch write-blocked | `BranchDelete` (of uninvolved branches), `SchemaChangeStagedDiscard` |
+| `MERGING` | Merge in progress; branch and default branch write-blocked | `BranchDelete` (of uninvolved branches), `SchemaChangeBeforeMergeResultCalculate` (returns the merge task when available), `SchemaChangeStagedDiscard` |
 | `MERGE_FAILED` | A merge died (worker killed mid-merge), or its in-process rollback did not complete; branch and default branch stay write-blocked until recovery | `BranchDelete` (of uninvolved branches), `SchemaChangeStagedDiscard` |
 | `MERGED` | Successfully merged; permanently read-only | `BranchDelete` only |
 
@@ -80,12 +80,20 @@ ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH = [
     "BranchDelete",
     "BranchCreate",
     "ProposedChangeCreate",
+    "SchemaChangeBeforeMergeResultCalculate",
     "SchemaChangeStagedDiscard",
 ]
 ALLOWED_MUTATIONS_ON_MERGED_BRANCH = ["BranchDelete"]
-ALLOWED_MUTATIONS_DURING_MERGE = ["BranchCreate", "BranchDelete", "SchemaChangeStagedDiscard"]
+ALLOWED_MUTATIONS_DURING_MERGE = [
+    "BranchCreate",
+    "BranchDelete",
+    "SchemaChangeBeforeMergeResultCalculate",
+    "SchemaChangeStagedDiscard",
+]
 ```
 
+`SchemaChangeBeforeMergeResultCalculate` can run checks on a branch that needs a rebase and returns
+the merge task when available on a branch that is merging.
 The branches on which the mutations of a staged schema change are refused are described with each
 mutation in [Staged Schema Changes](schema-change-staging.md#staging) and [Applying a Staged Schema
 Change](schema-change-apply.md#the-request).
@@ -102,6 +110,7 @@ Some mutations need explicit status checks beyond the middleware for richer erro
 | `graphql/mutations/branch.py` | `BranchCreate` | `check_branch_creation`, before the workflow is submitted |
 | `graphql/mutations/branch.py` | `BranchDelete` | Rejects deleting a `MERGE_FAILED` branch until recovery, enforced against the branch's durable status in the database so it holds regardless of which branch the request targets and even after the volatile write-protection cache key has been dropped; also rejects deleting the branch currently being merged, and a branch whose staged schema change has an apply that runs or that stopped, because the deletion would delete the record its recovery reads |
 | `graphql/mutations/proposed_change.py` | `ProposedChangeCreate` | Rejects `MERGED` source branch |
+| `graphql/mutations/proposed_change.py` | `ProposedChangeRequestRunCheck` | Rejects a proposed change whose source branch is `MERGE_FAILED`, enforced against the branch's durable status in the database so it holds regardless of which branch the request targets |
 | `graphql/mutations/schema_change.py` | `SchemaChangeStagedImpactCalculate`, `SchemaChangeStagedApply`, `SchemaChangeStagedDiscard` | Reject a branch whose staged schema change has an apply that runs or that stopped; this is not a branch status ([Applying a Staged Schema Change](schema-change-apply.md#refusals-while-an-apply-runs-or-after-it-stopped)). The middleware refuses the branch statuses that block writes; the apply task calls `BranchStatusChecker.check` under its locks |
 
 ### 3. REST API Endpoints
@@ -130,7 +139,7 @@ A merge that cannot go ahead for a reason the user can clear raises a `Validatio
   - the conflict refusal of the diff: for a merge without a proposed change, `MergeRefusedError` (`Branch <name> contains conflicts with the default branch. ...`) for any conflict, resolved or not; for the merge of a proposed change, `MergeConflictsUnresolvedError` for a conflict without a selected branch or that cannot be resolved. It runs after the plan of the schema changes, so a refused plan gives its own error first;
   - `MergeConstraintsViolatedError`.
 
-The filter matches the exact type, so a new refusal needs a registered type of its own, or raises `MergeRefusedError`; a plain `ValidationError` keeps its traceback. A merge refused because the merge of another branch failed and needs recovery raises `MergeRecoveryRequiredError`, which is not registered, so its traceback stays in the log. The proposed change merge returns the message of each refusal as its failed state, except a constraint refusal, which it records as a failed Schema Integrity check.
+The filter matches the exact type, so a new refusal needs a registered type of its own, or raises `MergeRefusedError`; a plain `ValidationError` keeps its traceback. A merge refused because the merge of another branch failed and needs recovery raises `MergeRecoveryRequiredError`, which is not registered, so its traceback stays in the log. The proposed change merge returns the refusal message in its failed state, including for `MergeConstraintsViolatedError`.
 
 ## Adding a New Status Check
 

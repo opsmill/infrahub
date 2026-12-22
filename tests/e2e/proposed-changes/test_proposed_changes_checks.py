@@ -7,8 +7,8 @@ checks summary lists every check type, then delete the proposed change.
 Serial handling: both tests share the `pc-checks` proposed change the first one
 creates and the class-scoped `checks_branch` it is opened against. They live in
 one class and the chain relies on pytest's default definition-order collection
-(see the README's serial-specs gotcha). The checks (repository / data / schema /
-artifact / generator / user validators) come from the demo-edge repository and
+(see the README's serial-specs gotcha). The checks (repository / data / artifact /
+generator / user validators) come from the demo-edge repository and
 the demo dataset behind it. The branch is cut once the import has run the
 targeted `check_device` check for every member, so the proposed change does not
 run it; the branch fixture waits for those runs.
@@ -88,11 +88,9 @@ class TestProposedChangesChecks:
         await admin_page.get_by_label("Tabs").get_by_text("CI Pipeline").click()
         if os.environ.get("UPDATE_DOCS_SCREENSHOTS"):
             await expect(admin_page.get_by_test_id("checks-summary")).to_be_visible()
-            while (
-                await admin_page.get_by_role("button", name=re.compile(r"^Data Integrity")).is_hidden()
-                or await admin_page.get_by_role("button", name=re.compile(r"^Schema Integrity")).is_hidden()
-            ):
-                # checks are async, we must wait for them
+            deadline = Deadline(waiting_for="Data Integrity")
+            while await admin_page.get_by_role("button", name=re.compile(r"^Data Integrity")).is_hidden():
+                await deadline.tick()
                 await admin_page.reload()
                 await expect(admin_page.get_by_label("Tabs").get_by_text("CI Pipeline")).to_be_visible()
                 await expect(admin_page.get_by_test_id("checks-summary")).to_be_visible()
@@ -102,7 +100,6 @@ class TestProposedChangesChecks:
         await expect(checks_summary.get_by_text("Data", exact=True)).to_be_visible()
         await expect(checks_summary.get_by_text("Generator", exact=True)).to_be_visible()
         await expect(checks_summary.get_by_text("Repository", exact=True)).to_be_visible()
-        await expect(checks_summary.get_by_text("Schema", exact=True)).to_be_visible()
         await expect(checks_summary.get_by_text("User-defined", exact=True)).to_be_visible()
         assert "/checks" in admin_page.url
 

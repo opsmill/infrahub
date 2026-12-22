@@ -17,7 +17,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeStepDirection,
     SchemaChangeStepStatus,
 )
-from infrahub.core.schema_change.impact_repository import build_running_staged_impact
+from infrahub.core.schema_change.impact_repository import build_waiting_staged_impact
 from infrahub.core.schema_change.models import (
     SchemaChange,
     SchemaChangeApplication,
@@ -27,6 +27,7 @@ from infrahub.core.schema_change.models import (
 from infrahub.core.schema_change.operations import build_schema_change_summary
 from infrahub.core.schema_change.queries.applied import (
     SchemaChangeAppliedListQuery,
+    SchemaChangeAppliedVersionsQuery,
     SchemaChangeHighestVersionAtQuery,
     SchemaChangeHighestVersionQuery,
     StoredSchemaChangeProperties,
@@ -280,7 +281,7 @@ class SchemaChangeRepository:
     async def stage_schema_change(
         self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
     ) -> StagedSchemaChange | None:
-        """Store a staged schema change with its operations and a running impact, in place of the one the branch holds.
+        """Store a staged schema change with its operations and a waiting impact, in place of the one the branch holds.
 
         The staged schema change that the branch holds is deleted in the same statement, with its operations and its
         impact. The new records are created at `at`; the schema change has no version, no step and no application.
@@ -308,7 +309,7 @@ class SchemaChangeRepository:
             updated_at=created_at,
             updated_by=user_id,
         )
-        impact = build_running_staged_impact(branch=branch, at=at, user_id=user_id)
+        impact = build_waiting_staged_impact(branch=branch, at=at, user_id=user_id)
         query = SchemaChangeStageQuery(
             branch_name=branch,
             schema_change_properties=self.serializer.schema_change_to_properties(record=schema_change),
@@ -699,6 +700,12 @@ class SchemaChangeRepository:
         query = await SchemaChangeStepStatusQuery.init(db=self.db, step_id=step_id)
         await query.execute(db=self.db)
         return query.get_data()
+
+    async def get_highest_applied_versions(self, *, branches: Sequence[str]) -> dict[str, int | None]:
+        """Return the highest applied version of each branch, or None where none has been applied."""
+        query = SchemaChangeAppliedVersionsQuery(branches=branches)
+        await query.execute(db=self.db)
+        return {row.branch: row.version for row in query.get_data()}
 
     async def get_highest_applied_version(self, *, branch: str) -> AppliedSchemaChangeVersion | None:
         query = await SchemaChangeHighestVersionQuery.init(db=self.db, branch_name=branch)

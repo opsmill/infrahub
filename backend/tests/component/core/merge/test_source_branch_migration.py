@@ -148,6 +148,7 @@ async def test_source_branch_migration(
     )
 
     merge = await merge_with_the_components_of_a_merge(
+        compare_before_merge=True,
         db=db,
         branch=branch,
         default_branch=default_branch,

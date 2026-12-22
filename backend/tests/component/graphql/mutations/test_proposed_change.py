@@ -150,7 +150,7 @@ class ArtifactCheckScope:
     check_ids: list[str]
     other_validator_id: str
     other_check_id: str
-    schema_validator_id: str
+    data_validator_id: str
     standard_check_id: str
 
 
@@ -561,9 +561,9 @@ class TestTriggerProposedChange(TestInfrahubApp):
         other_validator = await Node.init(db=db, schema=InfrahubKind.ARTIFACTVALIDATOR)
         await other_validator.new(db=db, proposed_change=other_proposed_change, definition=definition)
         await other_validator.save(db=db)
-        schema_validator = await Node.init(db=db, schema=InfrahubKind.SCHEMAVALIDATOR)
-        await schema_validator.new(db=db, proposed_change=proposed_change)
-        await schema_validator.save(db=db)
+        data_validator = await Node.init(db=db, schema=InfrahubKind.DATAVALIDATOR)
+        await data_validator.new(db=db, proposed_change=proposed_change)
+        await data_validator.save(db=db)
         check_ids = []
         for index in range(2):
             check = await Node.init(db=db, schema=InfrahubKind.ARTIFACTCHECK)
@@ -585,7 +585,7 @@ class TestTriggerProposedChange(TestInfrahubApp):
             check_ids=check_ids,
             other_validator_id=other_validator.id,
             other_check_id=other_check.id,
-            schema_validator_id=schema_validator.id,
+            data_validator_id=data_validator.id,
             standard_check_id=standard_check.id,
         )
 
@@ -688,7 +688,7 @@ class TestTriggerProposedChange(TestInfrahubApp):
         account_session = AccountSession(
             authenticated=True, account_id=create_test_admin.id, session_id=None, auth_type=AuthType.API
         )
-        for validator_id in (str(uuid4()), scope.other_validator_id, scope.schema_validator_id):
+        for validator_id in (str(uuid4()), scope.other_validator_id, scope.data_validator_id):
             result = await graphql_mutation(
                 query=RUN_SCOPED_CHECK,
                 db=db,
@@ -721,6 +721,40 @@ class TestTriggerProposedChange(TestInfrahubApp):
             assert [error.message for error in result.errors] == [
                 "check_ids must identify artifact checks belonging to the selected validator"
             ]
+        assert recorder.submit_calls == []
+
+    async def test_run_check_is_refused_from_any_branch_after_the_merge_of_the_source_branch_failed(
+        self,
+        db: InfrahubDatabase,
+        create_test_admin: Node,
+    ) -> None:
+        source_branch = await create_branch(db=db, branch_name="run-check-merge-failed")
+        unrelated_branch = await create_branch(db=db, branch_name="run-check-unrelated")
+        proposed_change = await Node.init(db=db, schema=InfrahubKind.PROPOSEDCHANGE)
+        await proposed_change.new(
+            db=db, name="merge-failed", destination_branch="main", source_branch=source_branch.name
+        )
+        await proposed_change.save(db=db)
+        source_branch.status = BranchStatus.MERGE_FAILED
+        await source_branch.save(db=db)
+        recorder = WorkflowRecorder()
+        service = await InfrahubServices.new(database=db, workflow=recorder)
+
+        result = await graphql_mutation(
+            query=RUN_CHECK,
+            db=db,
+            branch=unrelated_branch,
+            variables={"proposed_change": proposed_change.id, "check_type": "ALL"},
+            service=service,
+            account_session=AccountSession(
+                authenticated=True, account_id=create_test_admin.id, session_id=None, auth_type=AuthType.API
+            ),
+        )
+
+        assert [error.message for error in result.errors or []] == [
+            "A previous merge failed and left the default branch protected. Writes stay blocked until an "
+            "administrator runs `infrahub recover merge`. Please contact an administrator."
+        ]
         assert recorder.submit_calls == []
 
     async def test_failed_only_artifact_retry_is_forwarded_to_pipeline(

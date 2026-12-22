@@ -7,15 +7,19 @@ from typing import TYPE_CHECKING
 import pytest
 
 from infrahub.core.branch.data_deleter import BranchDataDeleter
+from infrahub.core.constants import SYSTEM_USER_ID
+from infrahub.core.initialization import create_branch
+from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecordBuilder
 from infrahub.core.schema_change.enums import (
     SchemaChangeEdgeType,
     SchemaChangeMigrationStatus,
     SchemaChangeRecordLabel,
     SchemaChangeStatus,
 )
-from infrahub.core.schema_change.factory import build_schema_change_repository
+from infrahub.core.schema_change.factory import build_before_merge_result_repository, build_schema_change_repository
 from infrahub.core.timestamp import Timestamp
 from tests.adapters.log import FakeLogger
+from tests.component.core.schema_change.before_merge.helpers import result_with_data_validation
 from tests.component.core.schema_change.helpers import (
     BUILT_IMPACT_NBR_OPERATIONS,
     NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE,
@@ -51,6 +55,7 @@ from tests.helpers.schema_change import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
     from tests.component.core.schema_change.helpers import SeededStepParent
     from tests.helpers.schema_change import SeededSchemaChange, StoredSchemaChangeRecord
@@ -710,3 +715,30 @@ class TestDeleteStagedSchemaChangeByBranch:
     ) -> None:
         assert len(context.kept_before) == NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE + NBR_RECORDS_OF_A_FAILED_APPLY
         assert await read_schema_change_records(db=db) == context.kept_before
+
+
+async def test_deletion_removes_only_the_data_validations_of_the_deleted_branch(
+    db: InfrahubDatabase, car_person_schema: SchemaBranch
+) -> None:
+    repository = build_before_merge_result_repository(db=db)
+    builder = BeforeMergeRecordBuilder()
+    deleted = await create_branch(db=db, branch_name=DELETED_BRANCH)
+    kept = await create_branch(db=db, branch_name=OTHER_BRANCH)
+    first = builder.build(
+        result=result_with_data_validation(branch=deleted, schema=car_person_schema), user_id=SYSTEM_USER_ID
+    )
+    second = builder.build(
+        result=result_with_data_validation(branch=kept, schema=car_person_schema), user_id=SYSTEM_USER_ID
+    )
+    await repository.store_done(branch=deleted.name, records=first)
+    await repository.store_done(branch=kept.name, records=second)
+    before = await read_schema_change_records(db=db)
+    deleted_ids = {first.impact.uuid, first.data_validations[0].uuid}
+    kept_ids = {second.impact.uuid, second.data_validations[0].uuid}
+    assert before.keys() == deleted_ids | kept_ids
+
+    await build_schema_change_repository(db=db).delete_branch_schema_changes(
+        branch=deleted.name, batch_size=STEP_BATCH_SIZE
+    )
+
+    assert await read_schema_change_records(db=db) == {key: before[key] for key in kept_ids}

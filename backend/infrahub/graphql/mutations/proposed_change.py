@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, Self
 from graphene import Boolean, Enum, Field, InputObjectType, List, Mutation, NonNull, String
 
 from infrahub import lock
+from infrahub.branch.status_checker import MERGE_RECOVERY_REQUIRED_MESSAGE
 from infrahub.core import registry
 from infrahub.core.account import GlobalPermission
 from infrahub.core.branch import Branch
@@ -30,7 +31,12 @@ from infrahub.events import (
     ProposedChangeRejectedEvent,
     ProposedChangeRejectionRevokedEvent,
 )
-from infrahub.exceptions import BranchNotFoundError, PermissionDeniedError, ValidationError
+from infrahub.exceptions import (
+    BranchNotFoundError,
+    MergeRecoveryRequiredError,
+    PermissionDeniedError,
+    ValidationError,
+)
 from infrahub.graphql.mutations.main import InfrahubMutationMixin
 from infrahub.graphql.types.enums import CheckType as GraphQLCheckType
 from infrahub.graphql.types.task import TaskInfo
@@ -309,6 +315,13 @@ class ProposedChangeRequestRunCheck(Mutation):
 
         destination_branch = proposed_change.destination_branch.value
         source_branch = await _get_source_branch(db=graphql_context.db, name=proposed_change.source_branch.value)
+        # The branch of the request can be any branch, so the write block of a failed merge does not cover this case.
+        if source_branch.status == BranchStatus.MERGE_FAILED:
+            raise MergeRecoveryRequiredError(
+                identifier=source_branch.name,
+                message=MERGE_RECOVERY_REQUIRED_MESSAGE,
+                merging_branch=source_branch.name,
+            )
 
         request_proposed_change_model = RequestProposedChangePipeline(
             proposed_change=proposed_change.id,

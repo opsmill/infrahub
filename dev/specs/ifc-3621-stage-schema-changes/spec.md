@@ -193,7 +193,7 @@ Each requirement is followed by how it is verified.
     of that kind the migration changes, and the number of values it deletes on them;
   - every constraint checked, the ones that passed included;
   - the failing nodes;
-  - the calculation status (`running`, `done` or `failed`), its time, the ID of the task that
+  - the calculation status (`waiting`, `running`, `done` or `failed`), its time, the ID of the task that
     calculates it, and the error of a calculation that failed. The error is a fixed text that
     names the stage that failed; the exception goes to the task's log, which the Tasks page of the
     web interface shows (owner, 2026-12-12). A failed apply keeps the error of a load (FR-012);
@@ -328,13 +328,14 @@ Each requirement is followed by how it is verified.
   `failed` with the text "The calculation could not be started."; a recalculation fails with
   `StagedImpactNotSubmittedError`, raised from the error of the submission. A staging answers 202 with the schema change ID and a null task ID when
   the impact was set to `failed` (owner, branch 2 review 2.3). When setting the impact to `failed`
-  also raises, the impact stays `running` and the staging fails with `StagedImpactNotSubmittedError`;
+  also raises, the impact stays `waiting` and the staging fails with `StagedImpactNotSubmittedError`;
   the schema change stays staged (`stager.py` and `calculation_submitter.py` in
-  `backend/infrahub/core/schema_change/staging/`). An impact that stays `running` because its worker stopped is replaced by a
+  `backend/infrahub/core/schema_change/staging/`). An impact is `waiting` from its request until a worker starts its calculation, and the first stage that the worker writes sets it to `running`. An impact that stays `running` because its worker stopped is replaced by a
   recalculation; the calculation renews its lock while it runs, and the description of the
   impact's status MUST say that an impact `running` for longer than the calculation lock's time to
-  live can still be running, and that an impact whose calculation stopped before it could store its
-  result is also left `running`
+  live can still be running, that an impact whose worker stopped before it could store its
+  result is also left `running`, and that an impact whose calculation could not be submitted and
+  that could not be set to `failed` is left `waiting`
   (owner, 2026-12-12; branch 2 review 1.1). *Verify:* replace the change during a recalculation and read only the new change's
   impact; a submission that fails leaves the impact `failed`; a recalculation of an impact left
   `running` replaces it.

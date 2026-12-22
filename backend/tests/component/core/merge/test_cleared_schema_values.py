@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 import pytest
-from structlog.testing import capture_logs
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
@@ -38,6 +37,8 @@ from tests.helpers.component import build_worker_component
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.schema import save_schema
 from tests.helpers.schema_load import build_schema_file, load_schema_on_branch, store_default_branch_schema
+
+from .helpers import merge_and_compare
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -210,7 +211,14 @@ async def _branch_from_db(db: InfrahubDatabase, name: str) -> Branch:
     return branch
 
 
-async def _merge(db: InfrahubDatabase, branch: Branch, dependency_provider: Provider, cache: MemoryCache) -> None:
+async def _merge(
+    db: InfrahubDatabase,
+    branch: Branch,
+    dependency_provider: Provider,
+    cache: MemoryCache,
+    *,
+    compare_before_merge: bool = True,
+) -> None:
     source_branch = await _branch_from_db(db=db, name=branch.name)
     destination_branch = await registry.get_branch(db=db, branch=registry.default_branch)
     context = InfrahubContext.init(
@@ -229,7 +237,10 @@ async def _merge(db: InfrahubDatabase, branch: Branch, dependency_provider: Prov
             destination_branch=destination_branch,
             conflict_gate=RefuseUnresolvedConflictGate(diff_reader=diff_repository),
         )
-        await orchestrator.merge(context=context)
+        if compare_before_merge:
+            await merge_and_compare(orchestrator=orchestrator, context=context)
+        else:
+            await orchestrator.merge(context=context)
 
 
 async def _rebase(db: InfrahubDatabase, default_branch: Branch, branch: Branch, dependency_provider: Provider) -> None:
@@ -475,27 +486,6 @@ class TestCandidateSchemaOfAClearedRegex:
         with pytest.raises(DatabaseError, match=r"^the database is unavailable$"):
             await analyzer.get_candidate_schema()
 
-    async def test_an_unavailable_past_schema_keeps_the_destination_value_for_a_check(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, widget_kind: str
-    ) -> None:
-        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
-        analyzer = await _schema_analyzer(
-            db=db,
-            branch=branch,
-            default_branch=default_branch_scope_class,
-            schema_manager=PastSchemaUnavailableSchemaManager(registry_schema=registry.schema),
-        )
-
-        with capture_logs() as records:
-            candidate = await analyzer.get_candidate_schema_for_check()
-
-        assert candidate.get(name=widget_kind).get_attribute("code").parameters.regex == STORED_REGEX
-        warnings = [record["event"] for record in records if record["log_level"] == "warning"]
-        assert warnings == [
-            f"Unable to read the schema changes of branch '{branch.name}' or the schema of '{default_branch_scope_class.name}' "
-            "at its creation, the candidate schema keeps the destination's value of each field the branch cleared"
-        ]
-
     async def test_merge_stops_when_the_first_load_of_the_past_schema_fails(
         self,
         db: InfrahubDatabase,
@@ -509,7 +499,14 @@ class TestCandidateSchemaOfAClearedRegex:
         monkeypatch.setattr(registry, "schema", PastSchemaUnavailableOnceSchemaManager(registry_schema=registry.schema))
 
         with pytest.raises(DatabaseError, match=r"^the database is unavailable$"):
-            await _merge(db=db, branch=branch, dependency_provider=dependency_provider, cache=memory_cache)
+            # The merge itself must encounter the first, failing read of the past schema.
+            await _merge(
+                db=db,
+                branch=branch,
+                dependency_provider=dependency_provider,
+                cache=memory_cache,
+                compare_before_merge=False,
+            )
         assert (
             _code_attribute(branch_name=default_branch_scope_class.name, kind=widget_kind).parameters.regex
             == STORED_REGEX

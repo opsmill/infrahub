@@ -24,6 +24,7 @@ from infrahub_sdk.protocols import (
 from infrahub_sdk.schema.repository import InfrahubGeneratorDefinitionConfig
 from prefect import flow, task
 from prefect.cache_policies import NONE
+from prefect.client.orchestration import get_client as get_prefect_client
 from prefect.client.schemas.objects import (
     State,  # noqa: TC002
 )
@@ -50,14 +51,7 @@ from infrahub.core.constants import (
     ValidatorState,
 )
 from infrahub.core.diff.coordinator import DiffCoordinator
-from infrahub.core.diff.model.diff import DiffElementType, SchemaConflict
-from infrahub.core.diff.model.path import NodeDiffFieldSummary
-from infrahub.core.diff.repository.repository import DiffRepository
-from infrahub.core.integrity.object_conflict.conflict_recorder import ObjectConflictValidatorRecorder
 from infrahub.core.manager import NodeManager
-from infrahub.core.merge.cleared_value_resolver import ClearedValueResolver
-from infrahub.core.merge.constraints import build_merge_constraint_result, gather_conflicted_fields
-from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
 from infrahub.core.protocols import CoreDataCheck, CoreGenericAccount, CoreValidator
 from infrahub.core.protocols import CoreProposedChange as InternalCoreProposedChange
 from infrahub.core.regeneration.definition_selection import DefinitionChangeSelector
@@ -76,13 +70,9 @@ from infrahub.core.regeneration.predicates import (
     transform_changed,
 )
 from infrahub.core.regeneration.profiles import SchemaProfileExpander
-from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
+from infrahub.core.schema_change.factory import build_before_merge_result_requester
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.checks_runner import run_checks_and_update_validator, run_checks_until_drained
-from infrahub.core.validators.constraint_merge import build_constraint_info_merger
-from infrahub.core.validators.determiner import build_constraint_validator_determiner
-from infrahub.core.validators.models.validate_migration import SchemaValidateMigrationData
-from infrahub.core.validators.tasks import schema_validate_migrations
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.events import EventMeta, ProposedChangeMergedEvent
 from infrahub.exceptions import (
@@ -93,7 +83,6 @@ from infrahub.exceptions import (
     MergeRepositoryImportError,
     RepositoryCredentialsRefusedError,
     RepositoryNotSynchronizedError,
-    SchemaNotFoundError,
     StagedSchemaChangeRefusedError,
     ValidationError,
     WorkflowOrchestrationError,
@@ -120,7 +109,6 @@ from infrahub.proposed_change.artifact_retry import (
 from infrahub.proposed_change.branch_diff import (
     GitRepositoryFileDiffer,
     RepositoryFileDiffPopulator,
-    has_data_changes,
     has_node_changes,
     set_diff_summary_cache,
 )
@@ -133,13 +121,13 @@ from infrahub.proposed_change.models import (
     RequestProposedChangeRefreshArtifacts,
     RequestProposedChangeRepositoryChecks,
     RequestProposedChangeRunGenerators,
-    RequestProposedChangeSchemaIntegrity,
     RequestProposedChangeUserChecks,
     RequestProposedChangeUserTests,
     RequestUserCheckValidatorDeletion,
     RunGeneratorAsCheckModel,
     UserCheckDefinitionRequest,
 )
+from infrahub.proposed_change.pipeline import PipelineRoute, pipeline_route, should_check_git_conflicts
 from infrahub.proposed_change.user_checks import (
     USER_CHECK_VALIDATION_LOCK_NAMESPACE,
     TargetGroupAdditionReader,
@@ -161,7 +149,6 @@ from infrahub.workflows.catalogue import (
     REQUEST_PROPOSED_CHANGE_REFRESH_ARTIFACTS,
     REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
     REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
-    REQUEST_PROPOSED_CHANGE_SCHEMA_INTEGRITY,
     REQUEST_PROPOSED_CHANGE_USER_CHECKS,
     REQUEST_PROPOSED_CHANGE_USER_TESTS,
     RUN_GENERATOR_AS_CHECK,
@@ -173,11 +160,9 @@ from .checker import verify_proposed_change_is_mergeable
 
 if TYPE_CHECKING:
     from infrahub_sdk.client import InfrahubClient
-    from infrahub_sdk.diff import NodeDiff
 
-    from infrahub.core.models import SchemaUpdateConstraintInfo
-    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
+    from infrahub.services.adapters.workflow import InfrahubWorkflow
 
 
 async def _proposed_change_transition_state(
@@ -209,33 +194,6 @@ async def _proposed_change_transition_state(
 #     )
 
 
-def _build_schema_integrity_validator_recorder(db: InfrahubDatabase) -> ObjectConflictValidatorRecorder:
-    return ObjectConflictValidatorRecorder(
-        db=db,
-        validator_kind=InfrahubKind.SCHEMAVALIDATOR,
-        validator_label="Schema Integrity",
-        check_schema_kind=InfrahubKind.SCHEMACHECK,
-    )
-
-
-async def _record_schema_integrity_failure(
-    database: InfrahubDatabase, proposed_change_id: str, schema_conflicts: list[SchemaConflict]
-) -> None:
-    """Record schema constraint violations found at merge time on the Schema Integrity validator."""
-    async with database.start_transaction() as db:
-        recorder = _build_schema_integrity_validator_recorder(db=db)
-        await recorder.record_conflicts(proposed_change_id=proposed_change_id, conflicts=schema_conflicts)
-
-
-async def _clear_schema_integrity_failure(
-    database: InfrahubDatabase, proposed_change_id: str, recorded_before: Timestamp
-) -> None:
-    """Replace a failure of the Schema Integrity validator completed before `recorded_before` with a passing result."""
-    async with database.start_transaction() as db:
-        recorder = _build_schema_integrity_validator_recorder(db=db)
-        await recorder.clear_failure(proposed_change_id=proposed_change_id, recorded_before=recorded_before)
-
-
 async def _merge_branch_for_proposed_change(
     db: InfrahubDatabase,
     proposed_change: InternalCoreProposedChange,
@@ -255,14 +213,9 @@ async def _merge_branch_for_proposed_change(
         await merge_branch(branch=source_branch.name, context=context, proposed_change_id=proposed_change_id)
         merge_succeeded = True
         return None
-    except MergeConstraintsViolatedError as exc:
-        # Record the violation so the Schema Integrity validator reflects the failure.
-        await _record_schema_integrity_failure(
-            database=db, proposed_change_id=proposed_change_id, schema_conflicts=exc.schema_conflicts
-        )
-        return Failed(message="Unable to merge proposed change containing failing checks")
     except (
         MergeConflictsUnresolvedError,
+        MergeConstraintsViolatedError,
         MergeRefusedError,
         MergeRepositoryImportError,
         RepositoryNotSynchronizedError,
@@ -440,6 +393,18 @@ async def cancel_proposed_change(proposed_change: CoreProposedChange, client: In
     await proposed_change.save()
 
 
+async def _update_proposed_change_diff(
+    *, db: InfrahubDatabase, model: RequestProposedChangePipeline | RequestProposedChangeDataIntegrity
+) -> None:
+    destination_branch = await registry.get_branch(db=db, branch=model.destination_branch)
+    source_branch = await registry.get_branch(db=db, branch=model.source_branch)
+    diff_coordinator = await get_component_registry().get_component(DiffCoordinator, db=db, branch=source_branch)
+    diff_coordinator.set_logger(get_run_logger())
+    await diff_coordinator.update_branch_diff(
+        base_branch=destination_branch, diff_branch=source_branch, proposed_change_id=model.proposed_change
+    )
+
+
 @flow(name="proposed-changed-data-integrity", flow_run_name="Triggers data integrity check")
 async def run_proposed_change_data_integrity_check(model: RequestProposedChangeDataIntegrity) -> None:
     """Triggers a data integrity validation check on the provided proposed change to start."""
@@ -447,15 +412,7 @@ async def run_proposed_change_data_integrity_check(model: RequestProposedChangeD
 
     database = await get_database()
     async with database.start_session() as dbs:
-        destination_branch = await registry.get_branch(db=dbs, branch=model.destination_branch)
-        source_branch = await registry.get_branch(db=dbs, branch=model.source_branch)
-        component_registry = get_component_registry()
-
-        diff_coordinator = await component_registry.get_component(DiffCoordinator, db=dbs, branch=source_branch)
-        diff_coordinator.set_logger(get_run_logger())
-        await diff_coordinator.update_branch_diff(
-            base_branch=destination_branch, diff_branch=source_branch, proposed_change_id=model.proposed_change
-        )
+        await _update_proposed_change_diff(db=dbs, model=model)
 
 
 @flow(name="proposed-changed-run-generator", flow_run_name="Run generators")
@@ -569,135 +526,6 @@ async def run_generators(model: RequestProposedChangeRunGenerators, context: Inf
             workflow=REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
             context=context,
             parameters={"model": model_proposed_change_repo_checks},
-        )
-
-
-@flow(name="proposed-changed-schema-integrity", flow_run_name="Process schema integrity")
-async def run_proposed_change_schema_integrity_check(model: RequestProposedChangeSchemaIntegrity) -> None:
-    # A merge refused after this point checked newer data than this run, so its failure must be kept.
-    check_started_at = Timestamp()
-    # For now, we retrieve the latest schema for each branch from the registry
-    # In the future it would be good to generate the object SchemaUpdateValidationResult from message.branch_diff
-    await add_tags(branches=[model.source_branch], nodes=[model.proposed_change])
-
-    database = await get_database()
-    component_registry = get_component_registry()
-    source_branch = registry.get_branch_from_registry(branch=model.source_branch)
-    destination_branch = registry.get_branch_from_registry(branch=model.destination_branch)
-    async with database.start_session(read_only=True) as analyzer_db:
-        schema_analyzer = MergeSchemaAnalyzer(
-            db=analyzer_db,
-            source_branch=source_branch,
-            destination_branch=destination_branch,
-            diff_repository=await component_registry.get_component(
-                DiffRepository, db=analyzer_db, branch=source_branch
-            ),
-            schema_manager=registry.schema,
-            cleared_value_resolver=ClearedValueResolver(),
-        )
-
-        dest_schema = schema_analyzer.destination_schema
-        candidate_schema = await schema_analyzer.get_candidate_schema_for_check()
-
-    try:
-        candidate_schema.duplicate().process(
-            default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch)
-        )
-    except (ValueError, ValidationError, SchemaNotFoundError) as exc:
-        error_msg = str(exc)
-        parts = error_msg.split(":", 1)
-        kind = parts[0].strip() if len(parts) > 1 and parts[0].strip() else "Unknown"
-        schema_path = f"schema/{kind}"
-        async with database.start_transaction() as db:
-            object_conflict_validator_recorder = _build_schema_integrity_validator_recorder(db=db)
-            await object_conflict_validator_recorder.record_conflicts(
-                proposed_change_id=model.proposed_change,
-                conflicts=[
-                    SchemaConflict(
-                        name=schema_path,
-                        type="schema.process.validation",
-                        kind=kind,
-                        id=schema_path,
-                        path=schema_path,
-                        value=error_msg,
-                        branch=model.source_branch,
-                    )
-                ],
-            )
-        return
-
-    schema_diff = dest_schema.diff(other=candidate_schema)
-    validation_result = dest_schema.validate_update(other=candidate_schema, diff=schema_diff)
-
-    diff_summary = await get_diff_summary_cache(pipeline_id=model.branch_diff.pipeline_id)
-    constraints_from_data_diff = await _get_proposed_change_schema_integrity_constraints(
-        db=database, schema=candidate_schema, diff_summary=diff_summary, branch=source_branch
-    )
-    constraints_from_schema_diff = validation_result.constraints
-    merger = build_constraint_info_merger()
-    constraints = merger.merge(candidate_schema, constraints_from_data_diff, constraints_from_schema_diff)
-
-    if not constraints:
-        await _clear_schema_integrity_failure(
-            database=database, proposed_change_id=model.proposed_change, recorded_before=check_started_at
-        )
-        return
-
-    # ----------------------------------------------------------
-    # Validate if the new schema is valid with the content of the database
-    # ----------------------------------------------------------
-    responses = await schema_validate_migrations(
-        message=SchemaValidateMigrationData(
-            branch=source_branch, schema_branch=candidate_schema, constraints=constraints, is_isolated=True
-        )
-    )
-
-    async with database.start_session() as db:
-        diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=source_branch)
-        conflicted_fields = await gather_conflicted_fields(
-            diff_repository=diff_repository, branch_name=model.source_branch
-        )
-
-    conflicts = build_merge_constraint_result(
-        responses=responses, conflicted_fields=conflicted_fields, branch="placeholder"
-    ).schema_conflicts
-
-    # TODO we need to report a failure if an error happened during the execution of a validator
-    async with database.start_transaction() as db:
-        object_conflict_validator_recorder = _build_schema_integrity_validator_recorder(db=db)
-        await object_conflict_validator_recorder.record_conflicts(
-            proposed_change_id=model.proposed_change, conflicts=conflicts
-        )
-
-
-async def _get_proposed_change_schema_integrity_constraints(
-    db: InfrahubDatabase, schema: SchemaBranch, diff_summary: list[NodeDiff], branch: Branch
-) -> list[SchemaUpdateConstraintInfo]:
-    node_diff_field_summary_map: dict[str, NodeDiffFieldSummary] = {}
-
-    for node_diff in diff_summary:
-        node_kind = node_diff["kind"]
-        if node_kind in INTERNAL_SCHEMA_NODE_KINDS:
-            # A merge applies the schema changes of the branch in place of the schema vertices of its diff.
-            continue
-        if node_kind not in node_diff_field_summary_map:
-            node_diff_field_summary_map[node_kind] = NodeDiffFieldSummary(kind=node_kind)
-        field_summary = node_diff_field_summary_map[node_kind]
-        node_id = node_diff["id"]
-        for element in node_diff["elements"]:
-            element_name = element["name"]
-            # The SDK diff summary reports element_type using the DiffElementType member name
-            # (e.g. "RELATIONSHIP_ONE"), not its value ("RelationshipOne").
-            element_type = element["element_type"]
-            if element_type in {DiffElementType.RELATIONSHIP_MANY.name, DiffElementType.RELATIONSHIP_ONE.name}:
-                field_summary.add_relationship_node_uuid(name=element_name, node_uuid=node_id)
-            elif element_type == DiffElementType.ATTRIBUTE.name:
-                field_summary.add_attribute_node_uuid(name=element_name, node_uuid=node_id)
-
-    async with db.start_session(read_only=True) as session_db:
-        determiner = build_constraint_validator_determiner(db=session_db, branch=branch)
-        return await determiner.get_constraints(
-            schema_branch=schema, node_diffs=list(node_diff_field_summary_map.values())
         )
 
 
@@ -1666,6 +1494,19 @@ async def request_generator_definition_check(model: RequestGeneratorDefinitionCh
     )
 
 
+async def _request_pre_merge_checks(
+    *, db: InfrahubDatabase, workflow: InfrahubWorkflow, context: InfrahubContext, source_branch: str
+) -> None:
+    async with get_prefect_client(sync_client=False) as prefect_client:
+        requester = build_before_merge_result_requester(
+            db=db, workflow=workflow, prefect_client=prefect_client, context=context
+        )
+        try:
+            await requester.request(branch_name=source_branch, user_id=context.account.account_id)
+        except ValidationError as exc:
+            get_run_logger().warning(f"Skipping pre-merge checks for branch {source_branch!r}. {exc.message}")
+
+
 @flow(name="proposed-changed-pipeline", flow_run_name="Execute proposed changed pipeline")
 async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, context: InfrahubContext) -> None:
     if model.retry_failed_only and model.check_type != CheckType.ARTIFACT:
@@ -1673,14 +1514,18 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
     _validate_artifact_scope(validator_id=model.validator_id, check_ids=model.check_ids)
     if model.validator_id is not None and model.check_type != CheckType.ARTIFACT:
         raise ValidationError("validator_id and check_ids require check_type ARTIFACT")
-    # A merge refused after this point checked newer data than this run, so its failure must be kept.
-    pipeline_started_at = Timestamp()
+    database = await get_database()
+    workflow = get_workflow()
     client = get_client()
     client.request_context = context.to_request_context()
     repositories = await _get_proposed_change_repositories(model=model, client=client)
+    has_git_conflicts = should_check_git_conflicts(model) and await _validate_repository_merge_conflicts(
+        repositories=repositories, client=client
+    )
+    route = pipeline_route(request=model, has_git_conflicts=has_git_conflicts)
 
-    if model.retry_failed_only:
-        await get_workflow().submit_workflow(
+    if route is PipelineRoute.RETRY_ARTIFACTS:
+        await workflow.submit_workflow(
             workflow=REQUEST_PROPOSED_CHANGE_REFRESH_ARTIFACTS,
             parameters={
                 "model": RequestProposedChangeRefreshArtifacts(
@@ -1698,9 +1543,7 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
         )
         return
 
-    if model.source_branch_sync_with_git and await _validate_repository_merge_conflicts(
-        repositories=repositories, client=client
-    ):
+    if route is PipelineRoute.GIT_CONFLICTS:
         if model.check_type is CheckType.USER:
             get_run_logger().warning("User checks cannot run while a repository has merge conflicts")
             return
@@ -1714,29 +1557,25 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
                     not repo.read_only and repo.internal_status == RepositoryInternalStatus.ACTIVE.value
                 ),
             )
-            await get_workflow().submit_workflow(
+            await workflow.submit_workflow(
                 workflow=GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER,
                 context=context,
                 parameters={"model": trigger_repo_checks_model},
             )
         return
 
+    if route is PipelineRoute.PRE_MERGE_ONLY:
+        async with database.start_session() as dbs:
+            await _update_proposed_change_diff(db=dbs, model=model)
+            await _request_pre_merge_checks(
+                db=dbs, workflow=workflow, context=context, source_branch=model.source_branch
+            )
+        return
+
     file_diff_populator = RepositoryFileDiffPopulator(differ=GitRepositoryFileDiffer(client=client))
     await file_diff_populator.populate(repositories=repositories)
-
-    database = await get_database()
     async with database.start_session() as dbs:
-        destination_branch = await registry.get_branch(db=dbs, branch=model.destination_branch)
-        source_branch = await registry.get_branch(db=dbs, branch=model.source_branch)
-        component_registry = get_component_registry()
-        diff_coordinator = await component_registry.get_component(DiffCoordinator, db=dbs, branch=source_branch)
-        diff_coordinator.set_logger(get_run_logger())
-        await diff_coordinator.update_branch_diff(
-            base_branch=destination_branch, diff_branch=source_branch, proposed_change_id=model.proposed_change
-        )
-
-    client = get_client()
-    client.request_context = context.to_request_context()
+        await _update_proposed_change_diff(db=dbs, model=model)
 
     diff_summary = await client.get_diff_summary(branch=model.source_branch)
     await set_diff_summary_cache(pipeline_id=model.pipeline_id, diff_summary=diff_summary, cache=await get_cache())
@@ -1752,7 +1591,7 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
             validator_id=model.validator_id,
             check_ids=model.check_ids,
         )
-        await get_workflow().submit_workflow(
+        await workflow.submit_workflow(
             workflow=REQUEST_PROPOSED_CHANGE_REFRESH_ARTIFACTS,
             parameters={"model": request_refresh_artifact_model},
             context=context,
@@ -1768,7 +1607,7 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
             refresh_artifacts=model.check_type is CheckType.ALL,
             do_repository_checks=model.check_type is CheckType.ALL,
         )
-        await get_workflow().submit_workflow(
+        await workflow.submit_workflow(
             workflow=REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
             context=context,
             parameters={"model": model_proposed_change_run_generator},
@@ -1784,7 +1623,7 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
             destination_branch=model.destination_branch,
             branch_diff=branch_diff,
         )
-        await get_workflow().submit_workflow(
+        await workflow.submit_workflow(
             workflow=REQUEST_PROPOSED_CHANGE_DATA_INTEGRITY,
             context=context,
             parameters={"model": model_proposed_change_data_integrity},
@@ -1800,36 +1639,14 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
             run_internal_checks=model.check_type is CheckType.REPOSITORY,
             run_user_checks=model.check_type is CheckType.USER,
         )
-        await get_workflow().submit_workflow(
+        await workflow.submit_workflow(
             workflow=REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
             context=context,
             parameters={"model": model_proposed_change_repo_checks},
         )
 
-    if model.check_type in {CheckType.ALL, CheckType.SCHEMA} and not has_data_changes(
-        diff_summary=diff_summary, branch=model.source_branch
-    ):
-        # A merge refused for this proposed change records a failure that no later check would replace.
-        await _clear_schema_integrity_failure(
-            database=database, proposed_change_id=model.proposed_change, recorded_before=pipeline_started_at
-        )
-    elif model.check_type in {CheckType.ALL, CheckType.SCHEMA}:
-        await get_workflow().submit_workflow(
-            workflow=REQUEST_PROPOSED_CHANGE_SCHEMA_INTEGRITY,
-            context=context,
-            parameters={
-                "model": RequestProposedChangeSchemaIntegrity(
-                    proposed_change=model.proposed_change,
-                    source_branch=model.source_branch,
-                    source_branch_sync_with_git=model.source_branch_sync_with_git,
-                    destination_branch=model.destination_branch,
-                    branch_diff=branch_diff,
-                )
-            },
-        )
-
     if model.check_type in {CheckType.ALL, CheckType.TEST}:
-        await get_workflow().submit_workflow(
+        await workflow.submit_workflow(
             workflow=REQUEST_PROPOSED_CHANGE_USER_TESTS,
             context=context,
             parameters={
@@ -1842,6 +1659,13 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
                 )
             },
         )
+
+    # This step reads the database and the cache before it submits, so its errors must not stop the other checks.
+    if model.check_type is CheckType.ALL:
+        async with database.start_session() as dbs:
+            await _request_pre_merge_checks(
+                db=dbs, workflow=workflow, context=context, source_branch=model.source_branch
+            )
 
 
 @flow(

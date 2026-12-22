@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from infrahub.core.schema.schema_branch import SchemaBranch
-from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader
+from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaReader
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.schema_change.staging.staged_schema import StagedSchemaProvider
 from infrahub.core.schema_change.staging.staged_schema_cache_registry import get_staged_schema_cache

@@ -259,6 +259,7 @@ class TestMergeThatFailsAtEachPoint:
         assert len(applications_before) == 1
 
         merge = await merge_with_the_components_of_a_merge(
+            compare_before_merge=True,
             db=db,
             branch=await Branch.get_by_name(db=db, name=BRANCH_NAME),
             default_branch=default_branch,

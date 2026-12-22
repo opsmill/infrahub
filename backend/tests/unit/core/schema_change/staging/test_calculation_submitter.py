@@ -10,7 +10,7 @@ from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
-from infrahub.core.schema_change.impact_repository import build_running_staged_impact
+from infrahub.core.schema_change.impact_repository import build_waiting_staged_impact
 from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import StagedImpactNotSubmittedError, UnsubmittedImpactState
@@ -58,7 +58,7 @@ def build_submission(
     workflow: ContextRecordingWorkflow, store_errors: ImpactStoreErrors | None = None, is_impact_held: bool = True
 ) -> Submission:
     """Build a submission of a running impact; without `is_impact_held`, the store no longer holds the impact."""
-    impact = build_running_staged_impact(
+    impact = build_waiting_staged_impact(
         branch=BRANCH_NAME, at=Timestamp("2026-03-02T09:00:00.000000Z"), user_id=USER_ID
     )
     store = RecordingImpactStore(impact=impact if is_impact_held else None, journal=[], errors=store_errors)
@@ -101,7 +101,7 @@ async def test_submission_that_raises_sets_the_impact_to_failed_and_raises_with_
         await submission.run()
 
     assert raised.value.message == f"{NOT_STARTED_MESSAGE} The impact is marked as failed. Try again later."
-    assert (raised.value.is_impact_left_running, raised.value.impact_id, raised.value.__cause__) == (
+    assert (raised.value.is_impact_left_waiting, raised.value.impact_id, raised.value.__cause__) == (
         False,
         submission.impact.uuid,
         error,
@@ -123,11 +123,11 @@ async def test_submission_that_raises_tells_that_the_impact_was_replaced_when_it
         f"{NOT_STARTED_MESSAGE} Another request replaced or discarded this impact meanwhile. Query the staged schema "
         "change of the branch to read its current impact."
     )
-    assert (raised.value.is_impact_left_running, raised.value.__cause__) == (False, error)
+    assert (raised.value.is_impact_left_waiting, raised.value.__cause__) == (False, error)
     assert submission.store.failures == []
 
 
-async def test_submission_that_raises_tells_that_the_impact_is_left_running_when_it_cannot_be_set_to_failed() -> None:
+async def test_submission_that_raises_tells_that_the_impact_is_left_waiting_when_it_cannot_be_set_to_failed() -> None:
     workflow = ContextRecordingWorkflow()
     error = RuntimeError(TASK_SERVER_ERROR)
     workflow.failures.append(error)
@@ -139,10 +139,10 @@ async def test_submission_that_raises_tells_that_the_impact_is_left_running_when
         await submission.run()
 
     assert raised.value.message == (
-        f"{NOT_STARTED_MESSAGE} The impact still shows as running, although no calculation runs for it. Recalculate "
-        "the impact to replace it."
+        f"{NOT_STARTED_MESSAGE} The impact still shows as waiting, although no calculation was submitted for it. "
+        "Recalculate the impact to replace it."
     )
-    assert (raised.value.is_impact_left_running, raised.value.__cause__) == (True, error)
+    assert (raised.value.is_impact_left_waiting, raised.value.__cause__) == (True, error)
     assert submission.store.failures == []
 
 

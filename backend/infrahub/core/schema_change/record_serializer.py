@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from infrahub.core.query import CypherValue
+    from infrahub.core.schema_change.impact.records import ImpactStepRecords
 
 type RecordProperty = str | int | list[str]
 type RecordProperties = dict[str, RecordProperty]
@@ -69,6 +70,12 @@ class ValidationCreateParameter(TypedDict):
 
     properties: RecordProperties
     causes: list[RecordCauseProperties]
+
+
+class ImpactStepParameter(TypedDict):
+    properties: RecordProperties
+    migrations: list[MigrationCreateParameter]
+    validations: list[ValidationCreateParameter]
 
 
 class SchemaChangeRecordSerializer:
@@ -261,12 +268,26 @@ class SchemaChangeRecordSerializer:
             updated_by=reader.text("updated_by"),
         )
 
+    def impact_step_to_create_parameter(self, *, records: ImpactStepRecords) -> ImpactStepParameter:
+        return ImpactStepParameter(
+            properties=self.step_to_properties(record=records.step),
+            migrations=[
+                self.migration_to_create_parameter(record=row.migration, causes=row.causes)
+                for row in records.migrations
+            ],
+            validations=[
+                self.validation_to_create_parameter(record=row.validation, causes=row.causes)
+                for row in records.validations
+            ],
+        )
+
     def step_to_properties(self, record: SchemaChangeStep) -> RecordProperties:
         return _without_unset(
             {
                 "uuid": record.uuid,
                 "position": record.position,
                 "direction": record.direction.value,
+                "target_version": record.target_version,
                 "status": record.status.value,
                 "at": record.at,
                 "summary": record.summary,
@@ -291,6 +312,7 @@ class SchemaChangeRecordSerializer:
             uuid=reader.text("uuid"),
             position=reader.integer("position"),
             direction=SchemaChangeStepDirection(reader.text("direction")),
+            target_version=reader.optional_integer("target_version"),
             status=SchemaChangeStepStatus(reader.text("status")),
             at=reader.optional_text("at"),
             summary=reader.text("summary"),
@@ -451,6 +473,7 @@ class SchemaChangeRecordSerializer:
             {
                 "uuid": record.uuid,
                 "impact_type": record.impact_type.value,
+                "stage": record.stage,
                 "branch": record.branch,
                 "status": record.status.value,
                 "error": record.error,
@@ -461,6 +484,8 @@ class SchemaChangeRecordSerializer:
                 "default_branch_version": record.default_branch_version,
                 "branched_from": record.branched_from,
                 "schema_hash": record.schema_hash,
+                "default_branch_schema_hash": record.default_branch_schema_hash,
+                "staged_schema_change_id": record.staged_schema_change_id,
                 "invalid_operations": self.invalid_operations_to_text(problems=record.invalid_operations),
                 "schema_error": record.schema_error,
                 "resolutions_hash": record.resolutions_hash,
@@ -480,6 +505,7 @@ class SchemaChangeRecordSerializer:
         return SchemaChangeImpact(
             uuid=reader.text("uuid"),
             impact_type=SchemaChangeImpactType(reader.text("impact_type")),
+            stage=reader.optional_text("stage"),
             branch=reader.text("branch"),
             status=SchemaChangeImpactStatus(reader.text("status")),
             error=reader.optional_text("error"),
@@ -490,6 +516,8 @@ class SchemaChangeRecordSerializer:
             default_branch_version=reader.optional_integer("default_branch_version"),
             branched_from=reader.optional_text("branched_from"),
             schema_hash=reader.optional_text("schema_hash"),
+            default_branch_schema_hash=reader.optional_text("default_branch_schema_hash"),
+            staged_schema_change_id=reader.optional_text("staged_schema_change_id"),
             invalid_operations=self.invalid_operations_from_text(text=reader.text("invalid_operations")),
             schema_error=reader.optional_text("schema_error"),
             resolutions_hash=reader.text("resolutions_hash"),

@@ -335,7 +335,7 @@ describe("CI Pipeline tab", () => {
     await expect
       .element(
         run.getByText(
-          "Runs the data integrity, schema integrity and repository checks again, and the repository tests that this group lists"
+          "Runs the data integrity and repository checks again, and the repository tests that this group lists"
         )
       )
       .toBeVisible();
@@ -344,10 +344,7 @@ describe("CI Pipeline tab", () => {
 
   test("runs every check type of System checks from the category menu", async () => {
     // GIVEN
-    givenValidators([
-      generateOtherValidator("CoreDataValidator", { id: "data-1" }),
-      generateOtherValidator("CoreSchemaValidator", { id: "schema-1" }),
-    ]);
+    givenValidators([generateOtherValidator("CoreDataValidator", { id: "data-1" })]);
     const component = await renderChecks();
     await component.getByRole("button", { name: "Actions for System checks" }).click();
 
@@ -357,7 +354,6 @@ describe("CI Pipeline tab", () => {
     // THEN
     await expect.poll(sentRequests).toEqual([
       { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "DATA" },
-      { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "SCHEMA" },
       { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "REPOSITORY" },
     ]);
   });
@@ -376,13 +372,7 @@ describe("CI Pipeline tab", () => {
 
     // THEN
     await expect.element(component.getByText(/DATA: The server did not accept/)).toBeVisible();
-    await expect
-      .element(
-        component.getByText(
-          "Running the schema integrity check again. Running all repository checks again."
-        )
-      )
-      .toBeVisible();
+    await expect.element(component.getByText("Running all repository checks again.")).toBeVisible();
     await expect.element(component.getByRole("link", { name: "View the tasks" })).toBeVisible();
     expect(component.getByText("Running all system checks again.").query()).toBeNull();
   });
@@ -428,7 +418,6 @@ describe("CI Pipeline tab", () => {
     // THEN
     await expect.poll(sentRequests).toEqual([
       { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "DATA" },
-      { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "SCHEMA" },
       { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "REPOSITORY" },
       { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "TEST" },
     ]);
@@ -851,6 +840,36 @@ describe("CI Pipeline tab", () => {
           .getByText("Wait for the current run to finish")
       )
       .toBeVisible();
+  });
+
+  test("omits deprecated schema validators from System checks", async () => {
+    // GIVEN
+    const data = generateOtherValidator("CoreDataValidator", { display_label: "Data Integrity" });
+    vi.mocked(getValidatorsFromApi).mockResolvedValue({
+      data: {
+        CoreValidator: {
+          edges: [
+            { node: data },
+            {
+              node: {
+                ...data,
+                id: "schema-validator",
+                __typename: "CoreSchemaValidator",
+                display_label: "Schema Integrity",
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    // WHEN
+    const component = await renderChecks();
+
+    // THEN
+    const systemChecks = component.getByRole("region", { name: "System checks" });
+    await expect.element(systemChecks.getByText("Data Integrity")).toBeVisible();
+    expect(systemChecks.getByText("Schema Integrity").query()).toBeNull();
   });
 
   test("lists a validator of a type this page does not know under System checks, without actions", async () => {

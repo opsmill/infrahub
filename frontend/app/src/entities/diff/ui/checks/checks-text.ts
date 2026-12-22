@@ -11,7 +11,7 @@ import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validat
 export type RunText = { label: string; description: string; notification: string };
 
 /** An artifact definition's row runs that definition only, so it keeps its own texts. */
-type RowScope = Exclude<CheckType, "ALL" | "ARTIFACT">;
+type RowScope = Exclude<CheckType, "ALL" | "ARTIFACT" | "SCHEMA">;
 
 export type RunTextScope = RowScope | `group:${CategoryId}`;
 
@@ -46,11 +46,6 @@ export const RUN_TEXTS: Record<RunTextScope, RunText> = {
     description: "Runs the data integrity check again",
     notification: "Running the data integrity check again.",
   },
-  SCHEMA: {
-    label: "Run schema integrity check",
-    description: "Runs the schema integrity check again",
-    notification: "Running the schema integrity check again.",
-  },
   "group:artifacts": {
     label: "Run all artifact checks",
     description: "Renders the artifacts that this branch changes, as the pipeline does",
@@ -70,19 +65,21 @@ export const RUN_TEXTS: Record<RunTextScope, RunText> = {
   "group:system": {
     label: "Run all system checks",
     description:
-      "Runs the data integrity, schema integrity and repository checks again, and the repository tests that this group lists",
+      "Runs the data integrity and repository checks again, and the repository tests that this group lists",
     notification: "Running all system checks again.",
   },
 };
 
 const ARTIFACT_ROW_LABEL = "Run all";
 
+export const hasRowRunText = (checkType: CheckType): checkType is RowScope =>
+  checkType in RUN_TEXTS;
+
 /** Undefined for an artifact definition and for a validator type this page does not know. */
 export const rowRunTextOf = (validator: ValidatorItem): RunText | undefined => {
   if (!isKnownKind(validator.__typename)) return;
   const checkType = checkTypeOf(validator);
-  if (checkType === "ALL" || checkType === "ARTIFACT") return;
-  return RUN_TEXTS[checkType];
+  return hasRowRunText(checkType) ? RUN_TEXTS[checkType] : undefined;
 };
 
 export const runLabelOf = (validator: ValidatorItem) =>

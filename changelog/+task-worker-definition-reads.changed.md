@@ -1,0 +1,1 @@
+Reduced the load on the task manager: once a task worker has read the definition of a type of background task saved by its own Infrahub version, it reuses that definition until it restarts, instead of reading it from the task manager three times for every task it starts.

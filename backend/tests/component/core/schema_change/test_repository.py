@@ -948,6 +948,15 @@ APPLIED_RANGE_CASES: list[AppliedRangeCase] = [
 class TestListAppliedSchemaChanges:
     """Every test reads the same schema changes of two branches."""
 
+    async def test_highest_versions_include_only_applied_changes_on_each_requested_branch(
+        self, db: InfrahubDatabase, applied_history: AppliedHistory
+    ) -> None:
+        versions = await build_schema_change_repository(db=db).get_highest_applied_versions(
+            branches=(BRANCH_NAME, OTHER_BRANCH_NAME, BRANCH_WITHOUT_SCHEMA_CHANGE)
+        )
+
+        assert versions == {BRANCH_NAME: 3, OTHER_BRANCH_NAME: 4, BRANCH_WITHOUT_SCHEMA_CHANGE: None}
+
     @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in APPLIED_RANGE_CASES])
     async def test_list_applied_schema_changes_returns_the_applied_ones_of_the_range_and_the_highest_version(
         self, db: InfrahubDatabase, applied_history: AppliedHistory, test_case: AppliedRangeCase
@@ -1375,7 +1384,7 @@ async def test_stage_schema_change_stores_a_staged_change_with_its_operations_an
         "uuid": staged.impact_id,
         "impact_type": SchemaChangeImpactType.STAGED.value,
         "branch": OTHER_BRANCH_NAME,
-        "status": SchemaChangeImpactStatus.RUNNING.value,
+        "status": SchemaChangeImpactStatus.WAITING.value,
         "calculated_at": at.to_string(),
         "calculated_by": STAGING_USER_ID,
         "resolutions_hash": NO_RESOLUTION_HASH,
@@ -2193,7 +2202,7 @@ class TestStartStagedApply:
         ]
 
 
-async def test_replacement_of_the_impact_by_the_apply_itself_creates_a_running_impact(
+async def test_replacement_of_the_impact_by_the_apply_itself_creates_a_waiting_impact(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
     staged = await stage_with_completed_impact(
@@ -2211,7 +2220,7 @@ async def test_replacement_of_the_impact_by_the_apply_itself_creates_a_running_i
     records = await read_schema_change_records(db=db)
     assert impact_id is not None
     assert staged.impact_id not in records
-    assert records[impact_id].properties["status"] == "running"
+    assert records[impact_id].properties["status"] == "waiting"
 
 
 async def test_start_of_the_update_sets_the_timestamp_of_the_step_and_keeps_the_start_of_the_application(

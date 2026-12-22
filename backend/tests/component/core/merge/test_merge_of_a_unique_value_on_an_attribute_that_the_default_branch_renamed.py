@@ -66,6 +66,7 @@ async def test_merge_is_rolled_back_when_the_branch_gives_a_device_the_hostname_
         ),
     ):
         await merge_with_the_components_of_a_merge(
+            compare_before_merge=True,
             db=db,
             branch=branch,
             default_branch=default_branch,

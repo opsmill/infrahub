@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 class BranchRegistryReloader(Protocol):
     """Loads the stored schema of a branch into the registry of this worker, with the branch and its GraphQL schema."""
 
-    async def __call__(self, db: InfrahubDatabase, branch: Branch) -> None: ...
+    async def reload(self, *, branch: Branch) -> None: ...
 
 
 class BranchSchemaUnsettledError(Exception):
@@ -97,6 +97,9 @@ class BranchSchemaReader(BranchSchemaStateReader, BranchSchemaOwnCacheReader, Br
             copy = schema.duplicate_with_own_cache(name=branch_name)
             return BranchSchemaState(branch=stored_branch, schema=copy, schema_hash=copy.get_hash())
 
+    async def read_schema(self, *, branch_name: str) -> SchemaBranch:
+        return (await self.read(branch_name=branch_name)).schema
+
     async def refresh_registry(self, *, branch_name: str) -> SchemaBranch:
         """Return the schema of the branch in the registry, after reloading it when its hash differs from the stored one.
 
@@ -130,5 +133,5 @@ class BranchSchemaReader(BranchSchemaStateReader, BranchSchemaOwnCacheReader, Br
             if schema.get_hash() == stored_branch.active_schema_hash.main:
                 return stored_branch, schema
             if reloads < SCHEMA_CHANGE_BRANCH_SCHEMA_RELOAD_ATTEMPTS:
-                await self.registry_reloader(db=self.db, branch=stored_branch)
+                await self.registry_reloader.reload(branch=stored_branch)
         raise BranchSchemaUnsettledError(branch_name=branch_name, attempts=SCHEMA_CHANGE_BRANCH_SCHEMA_RELOAD_ATTEMPTS)

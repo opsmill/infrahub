@@ -15,7 +15,7 @@ from infrahub.core.diff.model.path import BranchTrackingId, ConflictSelection
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.merge.builder import build_merge_schema_plan_builder
-from infrahub.core.merge.schema_plan_builder import MergeSchemaPlanBuilder
+from infrahub.core.merge.schema_plan_builder import MergeRegistrySchemaReader
 from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.enums import (
@@ -24,10 +24,9 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationSection,
     SchemaOperationType,
 )
-from infrahub.core.schema_change.factory import build_schema_change_repository, build_schema_replay_planner
+from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.schema_change.replay.conflict_resolutions import (
     ConflictSide,
-    SchemaConflictResolutionReader,
     SchemaConflictResolutions,
     SchemaPropertyResolution,
 )
@@ -117,13 +116,10 @@ class BuiltPlan:
 
 async def _build_plan(db: InfrahubDatabase, default_branch: Branch, branch: Branch) -> BuiltPlan:
     counting_db = CountingInfrahubDatabase.from_db(db=db)
-    diff_repository = await get_component_registry().get_component(DiffRepository, db=counting_db, branch=branch)
-    builder = MergeSchemaPlanBuilder(
-        schema_source=registry.schema,
+    builder = build_merge_schema_plan_builder(
+        current_schemas=MergeRegistrySchemaReader(schema_source=registry.schema),
+        db=counting_db,
         schema_reader=DatabaseStoredSchemaReader(db=counting_db, schema_manager=registry.schema),
-        records=build_schema_change_repository(db=counting_db),
-        resolution_reader=SchemaConflictResolutionReader(diff_reader=diff_repository),
-        planner=build_schema_replay_planner(),
     )
     plan = await builder.build(source_branch=branch, destination_branch=default_branch)
     return BuiltPlan(plan=plan, nbr_applied_list_queries=counting_db.count_for(APPLIED_LIST_QUERY))
@@ -299,10 +295,9 @@ class TestPlanOfABranchWhenBothSidesChangedTheSchema:
         await load_schema_file(db=db, branch=branch, schema_file=widget_file([{**COLOR, "label": "Shade"}]))
         await _stage_latest_schema_change(db=db, branch=branch)
 
-        diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=branch)
         builder = build_merge_schema_plan_builder(
+            current_schemas=MergeRegistrySchemaReader(schema_source=registry.schema),
             db=db,
-            diff_repository=diff_repository,
             schema_reader=await get_component_registry().get_component(
                 DatabaseStoredSchemaReader, db=db, branch=branch
             ),

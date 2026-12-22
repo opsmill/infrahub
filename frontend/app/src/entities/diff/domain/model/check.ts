@@ -15,7 +15,6 @@ export const VALIDATION_CONCLUSIONS = {
 export type ValidatorKind =
   | "CoreArtifactValidator"
   | "CoreDataValidator"
-  | "CoreSchemaValidator"
   | "CoreGeneratorValidator"
   | "CoreRepositoryValidator"
   | "CoreUserValidator";
@@ -35,7 +34,6 @@ export type CheckFields = { conclusion: AttributeValue };
 export const KIND_LABELS: Record<ValidatorKind, string> = {
   CoreArtifactValidator: "Artifact",
   CoreDataValidator: "Data",
-  CoreSchemaValidator: "Schema",
   CoreGeneratorValidator: "Generator",
   CoreRepositoryValidator: "Repository",
   CoreUserValidator: "User-defined",
@@ -52,7 +50,7 @@ export type Category = {
   isDefault?: boolean;
 };
 
-/** Data, schema and repository checks are the pipeline's own checks, so only their category is always listed. */
+/** Data and repository checks are the pipeline's own checks, so only their category is always listed. */
 export const CATEGORIES: Category[] = [
   { id: "artifacts", label: "Artifacts", kinds: ["CoreArtifactValidator"] },
   { id: "generators", label: "Generators", kinds: ["CoreGeneratorValidator"] },
@@ -60,7 +58,7 @@ export const CATEGORIES: Category[] = [
   {
     id: "system",
     label: "System checks",
-    kinds: ["CoreDataValidator", "CoreSchemaValidator", "CoreRepositoryValidator"],
+    kinds: ["CoreDataValidator", "CoreRepositoryValidator"],
     alwaysShown: true,
     isDefault: true,
   },
@@ -69,7 +67,6 @@ export const CATEGORIES: Category[] = [
 export const VALIDATOR_KINDS: ValidatorKind[] = [
   "CoreArtifactValidator",
   "CoreDataValidator",
-  "CoreSchemaValidator",
   "CoreGeneratorValidator",
   "CoreRepositoryValidator",
   "CoreUserValidator",
@@ -78,7 +75,6 @@ export const VALIDATOR_KINDS: ValidatorKind[] = [
 export const CHECK_TYPES: Record<ValidatorKind, CheckType> = {
   CoreArtifactValidator: "ARTIFACT",
   CoreDataValidator: "DATA",
-  CoreSchemaValidator: "SCHEMA",
   CoreGeneratorValidator: "GENERATOR",
   CoreRepositoryValidator: "REPOSITORY",
   CoreUserValidator: "USER",

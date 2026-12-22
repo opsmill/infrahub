@@ -43,10 +43,6 @@ class RequestProposedChangeRepositoryChecks(BaseProposedChangeWithDiffMessage):
     run_user_checks: bool = Field(..., description="Whether to run the user checks of the repositories")
 
 
-class RequestProposedChangeSchemaIntegrity(BaseProposedChangeWithDiffMessage):
-    """Sent trigger schema integrity checks for a proposed change."""
-
-
 class RequestProposedChangeUserTests(BaseProposedChangeWithDiffMessage):
     """Sent trigger to run tests (smoke, units, integrations) for a proposed change."""
 

@@ -153,6 +153,7 @@ async def test_diff_and_merge_with_default_values_migrated_node_kind_and_migrate
     await migrated_car_to_delete.delete(db=db, user_id="branch-user-delete")
 
     merge = await merge_with_the_components_of_a_merge(
+        compare_before_merge=True,
         db=db,
         branch=branch2,
         default_branch=default_branch,

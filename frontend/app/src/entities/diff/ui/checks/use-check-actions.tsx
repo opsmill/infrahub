@@ -28,6 +28,7 @@ import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/rout
 import type { ScopeAction } from "./checks-actions";
 import {
   artifactNameOf,
+  hasRowRunText,
   NOT_REFRESHED,
   nameOf,
   plural,
@@ -285,9 +286,7 @@ export function useCheckActions({
               ? text.notification
               : accepted
                   .map(({ request: { checkType } }) =>
-                    checkType === "ALL" || checkType === "ARTIFACT"
-                      ? text.notification
-                      : RUN_TEXTS[checkType].notification
+                    hasRowRunText(checkType) ? RUN_TEXTS[checkType].notification : text.notification
                   )
                   .join(" "),
         }),
