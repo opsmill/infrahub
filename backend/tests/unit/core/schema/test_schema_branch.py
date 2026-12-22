@@ -499,3 +499,61 @@ def test_uniqueness_constraints_allows_hfid_derived_non_value_property() -> None
     assert schema_branch.get(name="TestingIPAddress", duplicate=False).uniqueness_constraints == [
         ["name__value", "address__ip"]
     ]
+
+
+def test_uniqueness_constraints_allows_constraint_derived_from_inherited_hfid() -> None:
+    schema_root = SchemaRoot(
+        generics=[
+            GenericSchema(
+                name="Address",
+                namespace="Testing",
+                human_friendly_id=["name__value", "address__ip"],
+                attributes=[
+                    AttributeSchema(name="name", kind="Text"),
+                    AttributeSchema(name="address", kind="IPHost"),
+                ],
+            )
+        ],
+        nodes=[
+            NodeSchema(
+                name="Host",
+                namespace="Testing",
+                inherit_from=["TestingAddress"],
+                human_friendly_id=["name__value"],
+            )
+        ],
+    )
+    schema_branch = SchemaBranch(cache={}, name="test")
+    schema_branch.load_schema(schema=schema_root)
+    schema_branch.process()
+
+    constraints = schema_branch.get(name="TestingHost", duplicate=False).uniqueness_constraints
+    assert constraints == [["name__value", "address__ip"], ["name__value"]]
+
+
+def test_uniqueness_constraints_allows_constraint_derived_from_previous_hfid() -> None:
+    def build_schema_root(human_friendly_id: list[str]) -> SchemaRoot:
+        return SchemaRoot(
+            nodes=[
+                NodeSchema(
+                    name="Host",
+                    namespace="Testing",
+                    human_friendly_id=human_friendly_id,
+                    attributes=[
+                        AttributeSchema(name="name", kind="Text"),
+                        AttributeSchema(name="address", kind="IPHost"),
+                    ],
+                )
+            ]
+        )
+
+    stored_branch = SchemaBranch(cache={}, name="test")
+    stored_branch.load_schema(schema=build_schema_root(["name__value", "address__ip"]))
+    stored_branch.process()
+
+    schema_branch = stored_branch.duplicate()
+    schema_branch.load_schema(schema=build_schema_root(["name__value", "address__value"]))
+    schema_branch.process()
+
+    constraints = schema_branch.get(name="TestingHost", duplicate=False).uniqueness_constraints
+    assert constraints == [["name__value", "address__ip"], ["name__value", "address__value"]]

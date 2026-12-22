@@ -136,6 +136,7 @@ class SchemaBranch:
         self.computed_attributes = computed_attributes or ComputedAttributes()
         self.display_labels = display_labels or DisplayLabels()
         self.hfids = hfids or HFIDs()
+        self._declared_uniqueness_constraints: dict[str, list[set[str]]] = {}
 
         if data:
             self.nodes = data.get("nodes", {})
@@ -711,6 +712,10 @@ class SchemaBranch:
         self._reconcile_legacy_attribute_parameters(schema)
 
         for item in schema.nodes + schema.generics:
+            # Recorded before merging, to tell them apart from inherited and HFID-derived constraints
+            self._declared_uniqueness_constraints.setdefault(item.kind, []).extend(
+                set(constraint) for constraint in item.uniqueness_constraints or []
+            )
             try:
                 if item.id:
                     new_item = self.get_by_id(id=item.id)
@@ -1030,9 +1035,13 @@ class SchemaBranch:
             except AttributePathParsingError:
                 hfid_constraint = None
             hfid_constraint_set = set(hfid_constraint) if hfid_constraint else None
+            declared_constraints = self._declared_uniqueness_constraints.get(name, [])
 
             for constraint_paths in node_schema.uniqueness_constraints:
-                is_hfid_constraint = hfid_constraint_set is not None and set(constraint_paths) == hfid_constraint_set
+                # Inherited and stored HFID-derived constraints are not declared, so existing schemas keep loading
+                rejects_non_value = (
+                    set(constraint_paths) in declared_constraints and set(constraint_paths) != hfid_constraint_set
+                )
                 for constraint_path in constraint_paths:
                     element_name = "uniqueness_constraints"
                     schema_attribute_path = self.validate_schema_path(
@@ -1043,7 +1052,7 @@ class SchemaBranch:
                         element_name=element_name,
                     )
                     if (
-                        not is_hfid_constraint
+                        rejects_non_value
                         and schema_attribute_path.is_type_attribute
                         and schema_attribute_path.attribute_property_name != "value"
                     ):
