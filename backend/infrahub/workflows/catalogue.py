@@ -496,13 +496,6 @@ REQUEST_PROPOSED_CHANGE_DATA_INTEGRITY = WorkflowDefinition(
     function="run_proposed_change_data_integrity_check",
 )
 
-REQUEST_PROPOSED_CHANGE_SCHEMA_INTEGRITY = WorkflowDefinition(
-    name="proposed-changed-schema-integrity",
-    type=WorkflowType.CORE,
-    module="infrahub.proposed_change.tasks",
-    function="run_proposed_change_schema_integrity_check",
-)
-
 REQUEST_PROPOSED_CHANGE_USER_TESTS = WorkflowDefinition(
     name="proposed-changed-user-tests",
     type=WorkflowType.USER,
@@ -834,7 +827,6 @@ WORKFLOWS = [
     REQUEST_PROPOSED_CHANGE_REFRESH_ARTIFACTS,
     REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
     REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
-    REQUEST_PROPOSED_CHANGE_SCHEMA_INTEGRITY,
     REQUEST_PROPOSED_CHANGE_USER_TESTS,
     RUN_GENERATOR_AS_CHECK,
     SCHEMA_APPLY_MIGRATION,

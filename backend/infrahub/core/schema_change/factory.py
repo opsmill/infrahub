@@ -6,6 +6,7 @@ from infrahub import config, lock
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.diff_locker import DiffLocker
 from infrahub.core.diff.repository.repository import DiffRepository
+from infrahub.core.manager import NodeManager
 from infrahub.core.merge.before_merge_check import UnstoredBeforeMergeCheck
 from infrahub.core.merge.constraints import MergeConstraintValidator
 from infrahub.core.merge.schema_plan_builder import MergeSchemaPlanBuilder
@@ -18,6 +19,7 @@ from infrahub.core.schema.cleared_fields import SchemaFieldClearer
 from infrahub.core.schema_change.application_migration_recorder import ApplicationMigrationRecorder
 from infrahub.core.schema_change.application_runner import SchemaChangeApplicationRunner
 from infrahub.core.schema_change.applier import SchemaChangeApplier
+from infrahub.core.schema_change.before_merge.data_change_reader import BeforeMergeDataChangeReader
 from infrahub.core.schema_change.before_merge.merge_task_finder import PrefectBranchMergeTaskFinder
 from infrahub.core.schema_change.before_merge.migration_counter import BeforeMergeMigrationCounter
 from infrahub.core.schema_change.before_merge.node_id_reader import BeforeMergeNodeIdReader
@@ -26,6 +28,7 @@ from infrahub.core.schema_change.before_merge.reader import BeforeMergeReader
 from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecordBuilder
 from infrahub.core.schema_change.before_merge.repository import BeforeMergeResultRepository
 from infrahub.core.schema_change.before_merge.requester import BeforeMergeResultRequester
+from infrahub.core.schema_change.before_merge.result_reader import BeforeMergeResultReader
 from infrahub.core.schema_change.before_merge.runner import BeforeMergeCalculationRunner
 from infrahub.core.schema_change.before_merge.selection_hash import SchemaConflictSelectionReader
 from infrahub.core.schema_change.before_merge.state_reader import BeforeMergeCalculationStateReader
@@ -99,6 +102,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
 from infrahub.locks.cleaner import StaleLockCleaner
+from infrahub.proposed_change.open_reader import OpenProposedChangeReader
 from infrahub.task_manager.flow_run.filters import FlowRunFilterBuilder
 from infrahub.task_manager.flow_run.prefect_client import PrefectClientAdapter
 
@@ -287,8 +291,6 @@ async def build_before_merge_calculation_runner(
         ),
         migration_counter=build_before_merge_migration_counter(migration_counter=migration_counter),
         record_builder=BeforeMergeRecordBuilder(),
-        grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
-        clock=Timestamp,
     )
 
 
@@ -345,6 +347,14 @@ def build_before_merge_out_of_date_reader(
     )
 
 
+def build_before_merge_data_change_reader(
+    *, db: InfrahubDatabase, default_branch_name: str
+) -> BeforeMergeDataChangeReader:
+    return BeforeMergeDataChangeReader(
+        db=db, default_branch_name=default_branch_name, edge_limit=SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT
+    )
+
+
 def build_before_merge_calculation_state_reader() -> BeforeMergeCalculationStateReader:
     return BeforeMergeCalculationStateReader(
         lock_registry=lock.registry,
@@ -355,6 +365,14 @@ def build_before_merge_calculation_state_reader() -> BeforeMergeCalculationState
 
 def build_before_merge_result_repository(db: InfrahubDatabase) -> BeforeMergeResultRepository:
     return BeforeMergeResultRepository(db=db, serializer=SchemaChangeRecordSerializer())
+
+
+def build_before_merge_result_reader(db: InfrahubDatabase) -> BeforeMergeResultReader:
+    """Bind the first result read and any confirmation to the same session."""
+    return BeforeMergeResultReader(
+        repository=build_before_merge_result_repository(db=db),
+        state_reader=build_before_merge_calculation_state_reader(),
+    )
 
 
 def build_before_merge_result_requester(
@@ -368,6 +386,7 @@ def build_before_merge_result_requester(
         ),
         state_reader=build_before_merge_calculation_state_reader(),
         repository=build_before_merge_result_repository(db=db),
+        proposed_change_source=OpenProposedChangeReader(db=db, node_manager=NodeManager),
         workflow=workflow,
         context=context,
         clock=Timestamp,

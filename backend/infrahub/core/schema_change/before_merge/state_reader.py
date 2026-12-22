@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_NAMESPACE,
     SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_TTL_SECONDS,
-    SCHEMA_CHANGE_IMPACT_STAGE_WAITING,
 )
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.timestamp import Timestamp
@@ -19,6 +18,7 @@ if TYPE_CHECKING:
 
 
 class BeforeMergeCalculationState(Enum):
+    WAITING = SchemaChangeImpactStatus.WAITING.value
     RUNNING = SchemaChangeImpactStatus.RUNNING.value
     DONE = SchemaChangeImpactStatus.DONE.value
     FAILED = SchemaChangeImpactStatus.FAILED.value
@@ -45,12 +45,12 @@ class BeforeMergeCalculationStateReader:
         self.clock = clock
 
     async def read(self, *, record: SchemaChangeImpact) -> BeforeMergeCalculationState:
-        if record.status is not SchemaChangeImpactStatus.RUNNING:
-            return BeforeMergeCalculationState(record.status.value)
-        if record.stage == SCHEMA_CHANGE_IMPACT_STAGE_WAITING:
+        if record.status is SchemaChangeImpactStatus.WAITING:
             if worker_start_expired(record=record, grace_period_seconds=self.grace_period_seconds, now=self.clock()):
                 return BeforeMergeCalculationState.NOT_STARTED
-            return BeforeMergeCalculationState.RUNNING
+            return BeforeMergeCalculationState.WAITING
+        if record.status is not SchemaChangeImpactStatus.RUNNING:
+            return BeforeMergeCalculationState(record.status.value)
         lock = calculation_lock(
             lock_registry=self.lock_registry,
             branch_name=record.branch,

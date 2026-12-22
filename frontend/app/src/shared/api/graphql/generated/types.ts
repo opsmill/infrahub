@@ -14729,7 +14729,7 @@ export type CoreResourcePoolUpdateInput = {
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaCheck = CoreCheck & CoreNode & {
   __typename: 'CoreSchemaCheck';
   /** Outcome of the check */
@@ -14761,7 +14761,7 @@ export type CoreSchemaCheck = CoreCheck & CoreNode & {
 };
 
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaCheckMember_Of_GroupsArgs = {
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -14794,7 +14794,7 @@ export type CoreSchemaCheckMember_Of_GroupsArgs = {
 };
 
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaCheckSubscriber_Of_GroupsArgs = {
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -14826,7 +14826,7 @@ export type CoreSchemaCheckSubscriber_Of_GroupsArgs = {
   order?: InputMaybe<OrderInput>;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaCheckCreate = {
   __typename: 'CoreSchemaCheckCreate';
   action: Maybe<InfrahubNodeMutationAction>;
@@ -14861,14 +14861,14 @@ export type CoreSchemaCheckCreateInput = {
   validator?: InputMaybe<RelatedNodeInput>;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaCheckDelete = {
   __typename: 'CoreSchemaCheckDelete';
   affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaCheckUpdate = {
   __typename: 'CoreSchemaCheckUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
@@ -14904,7 +14904,7 @@ export type CoreSchemaCheckUpdateInput = {
   validator?: InputMaybe<RelatedNodeInput>;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaCheckUpsert = {
   __typename: 'CoreSchemaCheckUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
@@ -14940,7 +14940,7 @@ export type CoreSchemaCheckUpsertInput = {
   validator?: InputMaybe<RelatedNodeInput>;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaValidator = CoreNode & CoreValidator & {
   __typename: 'CoreSchemaValidator';
   checks: NestedPaginatedCoreCheck;
@@ -14964,7 +14964,7 @@ export type CoreSchemaValidator = CoreNode & CoreValidator & {
 };
 
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaValidatorChecksArgs = {
   conclusion__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   conclusion__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -15018,7 +15018,7 @@ export type CoreSchemaValidatorChecksArgs = {
 };
 
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaValidatorMember_Of_GroupsArgs = {
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -15051,7 +15051,7 @@ export type CoreSchemaValidatorMember_Of_GroupsArgs = {
 };
 
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaValidatorSubscriber_Of_GroupsArgs = {
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -15083,7 +15083,7 @@ export type CoreSchemaValidatorSubscriber_Of_GroupsArgs = {
   order?: InputMaybe<OrderInput>;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaValidatorCreate = {
   __typename: 'CoreSchemaValidatorCreate';
   action: Maybe<InfrahubNodeMutationAction>;
@@ -15110,14 +15110,14 @@ export type CoreSchemaValidatorCreateInput = {
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaValidatorDelete = {
   __typename: 'CoreSchemaValidatorDelete';
   affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaValidatorUpdate = {
   __typename: 'CoreSchemaValidatorUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
@@ -15145,7 +15145,7 @@ export type CoreSchemaValidatorUpdateInput = {
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaValidatorUpsert = {
   __typename: 'CoreSchemaValidatorUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
@@ -18554,14 +18554,14 @@ export type EdgedCoreResourcePool = {
   node_metadata: Maybe<InfrahubNodeMetadata>;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type EdgedCoreSchemaCheck = {
   __typename: 'EdgedCoreSchemaCheck';
   node: Maybe<CoreSchemaCheck>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type EdgedCoreSchemaValidator = {
   __typename: 'EdgedCoreSchemaValidator';
   node: Maybe<CoreSchemaValidator>;
@@ -19549,7 +19549,7 @@ export type InfrahubRepositoryBranchStatusType = {
   edges: Array<InfrahubRepositoryBranchStatusEdge>;
 };
 
-/** One load, merge or rebase that applied one or more schema changes to a branch. */
+/** A schema change application or merge attempt. A refused merge can have no steps. */
 export type InfrahubSchemaChangeApplication = {
   __typename: 'InfrahubSchemaChangeApplication';
   /** For a load: the timestamp of its graph writes. For a merge: the merge timestamp. For an apply: the time the apply started. */
@@ -19573,14 +19573,14 @@ export type InfrahubSchemaChangeApplication = {
 };
 
 
-/** One load, merge or rebase that applied one or more schema changes to a branch. */
+/** A schema change application or merge attempt. A refused merge can have no steps. */
 export type InfrahubSchemaChangeApplicationFinal_ValidationsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
-/** One load, merge or rebase that applied one or more schema changes to a branch. */
+/** A schema change application or merge attempt. A refused merge can have no steps. */
 export type InfrahubSchemaChangeApplicationStepsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
@@ -19620,25 +19620,33 @@ export type InfrahubSchemaChangeFailingNodes = {
   total: Scalars['Int']['output'];
 };
 
-/** What a staged schema change would run on its branch, calculated without applying it. */
+/** What one or more schema changes would run on a branch, calculated without applying them. */
 export type InfrahubSchemaChangeImpact = {
   __typename: 'InfrahubSchemaChangeImpact';
-  /** The time the calculation started reading the branch, or the time it was requested while it runs. */
+  /** The time the calculation started reading the branch, or the time it was requested while it runs. For a completed BEFORE_MERGE result, the time up to which its diff holds the changes of both branches. */
   calculated_at: Scalars['DateTime']['output'];
   calculated_by: Scalars['String']['output'];
-  /** True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed. The changes made on every branch after the calculation are read up to a limit, so null also when none of the changes read changes an object of these kinds and more changes were made after the calculation. */
+  /** Whether data changed after the calculation. For a staged impact, true when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. For BEFORE_MERGE, true when branch-aware data of any kind was created, changed or deleted on this branch or on the default branch. Branch-agnostic and branch-local data is not read, and a schema change counts, because it also changes objects. Null while the calculation waits or runs, or when it failed. The changes made on every branch after the calculation are read up to a limit, so null also when none of the changes read is such a change and more changes were made after the calculation. */
   data_changed: Maybe<Scalars['Boolean']['output']>;
+  /** For BEFORE_MERGE, the validations of constraints raised by data changes on the branch that belong to no schema change. The result is refused when any validation did not pass. Empty for a staged impact. */
+  data_validations: InfrahubSchemaChangeValidations;
   /** Why the calculation failed. When it names a stage, the log of the task task_id holds the details. */
   error: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
   impact_type: SchemaChangeImpactType;
   /** The operations that no longer fit the branch's current schema. The staged schema change cannot be applied while this list is not empty. */
   invalid_operations: Array<InfrahubSchemaChangeInvalidOperation>;
-  /** True when the branch's schema or branched_from changed after the calculation. Null while the calculation runs or when it failed. */
+  /** For BEFORE_MERGE, the latest stored merge application of the branch. A refused merge can have no steps. Null when no application is stored or the impact is of another type. */
+  merge_application: Maybe<InfrahubSchemaChangeApplication>;
+  /** True after a schema change on the branch or a rebase of the branch. For BEFORE_MERGE, also true after a schema change on the default branch, staging or discarding a schema change on the branch, or changing the selected branch of a conflict on a schema vertex. A data change does not set it. Null while the calculation runs or when it failed. */
   out_of_date: Maybe<Scalars['Boolean']['output']>;
+  /** For BEFORE_MERGE: the refusals of the merge as a whole, which belong to no step. The result is refused when the list is not empty, so read it before the steps. The refusals of one step are on that step. A refusal names a number of nodes and no node ID. Empty for a staged impact. */
+  refusals: Array<Scalars['String']['output']>;
   /** When every operation fits, the error of the schema they produce when that schema is not valid. The staged schema change cannot be applied while it is set. */
   schema_error: Maybe<Scalars['String']['output']>;
-  /** RUNNING, DONE or FAILED. An impact RUNNING for longer than 30 minutes can still be running. An impact is also left RUNNING when its calculation stopped before it could store its result: its worker stopped, or the impact could not be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at most 30 minutes after a worker stopped. */
+  /** What a running calculation is doing, for example "Updating the diff of the branch". Null when the calculation is not running. */
+  stage: Maybe<Scalars['String']['output']>;
+  /** WAITING, RUNNING, DONE or FAILED. A calculation is WAITING until a worker starts it, however long that takes. For BEFORE_MERGE, a calculation that stopped returns FAILED. A request returns a calculation that is still WAITING when it is made at most main.merge_failure_grace_period_seconds seconds after the request of that calculation, and replaces it when it is made later. A staged impact RUNNING for longer than 30 minutes can still be running. A staged impact stays RUNNING when its worker stopped before it could store its result, and stays WAITING when its calculation could not be submitted and the impact could not be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at most 30 minutes after a worker stopped. */
   status: SchemaChangeImpactStatus;
   steps: InfrahubSchemaChangeSteps;
   /** The ID of the task that calculates this impact. Its log holds the details of a failed calculation. */
@@ -19646,7 +19654,14 @@ export type InfrahubSchemaChangeImpact = {
 };
 
 
-/** What a staged schema change would run on its branch, calculated without applying it. */
+/** What one or more schema changes would run on a branch, calculated without applying them. */
+export type InfrahubSchemaChangeImpactData_ValidationsArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+};
+
+
+/** What one or more schema changes would run on a branch, calculated without applying them. */
 export type InfrahubSchemaChangeImpactStepsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
@@ -19677,7 +19692,7 @@ export type InfrahubSchemaChangeMigration = {
   errors: Array<Scalars['String']['output']>;
   field_name: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
-  /** For a planned migration, one entry for each kind of object it would change. Empty for a migration that ran. Null when the count is not known: kind_counts_unknown_reason then says why. */
+  /** For a planned migration, one entry for each kind of object it would change. Empty for a migration that ran. Null when the count is unknown, with the reason in kind_counts_unknown_reason. For BEFORE_MERGE, the count covers the nodes the merge would migrate at calculated_at. It excludes nodes created or changed after the calculation. */
   kind_counts: Maybe<Array<InfrahubSchemaChangeMigrationKindCount>>;
   /** Why the impact does not count this planned migration. Null when kind_counts is set. */
   kind_counts_unknown_reason: Maybe<SchemaChangeMigrationCountUnknownReason>;
@@ -19842,7 +19857,7 @@ export type InfrahubSchemaChangeStep = {
   /** Timestamp of the graph writes of the step. Null until the step starts, and in an impact. */
   at: Maybe<Scalars['DateTime']['output']>;
   direction: SchemaChangeStepDirection;
-  /** The error of a FAILED step. */
+  /** The refusal reason of a CONFLICT step, or the error of a FAILED step. */
   error: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
   /** The operations of the schema change that the step did not apply, each with its reason. */
@@ -19855,6 +19870,8 @@ export type InfrahubSchemaChangeStep = {
   status: SchemaChangeStepStatus;
   /** Summary of the schema change. Kept when the schema change is deleted. */
   summary: Scalars['String']['output'];
+  /** Version of the schema change on the branch that the step applies it to. For a step of a before-merge result: the version it would get on the default branch if the merge ran now. For an applied step with the direction BRANCH_ON_DEFAULT: the version of the default branch's copy. Null for a skipped step, for a step that is not applied yet, for the other directions, and for a step of a staged impact. */
+  target_version: Maybe<Scalars['Int']['output']>;
   /** The validations of this schema change in an impact. Empty for a step of an application: a merge validates after its last step, in `final_validations`. */
   validations: InfrahubSchemaChangeValidations;
 };
@@ -19900,11 +19917,11 @@ export type InfrahubSchemaChangeSteps = {
 /** One constraint validation on one schema path. */
 export type InfrahubSchemaChangeValidation = {
   __typename: 'InfrahubSchemaChangeValidation';
-  /** The operations of the schema change of the step that caused the validation, in the order of their position. Empty when no cause is recorded, and for a validation of the final check of a merge. */
+  /** The operations of the schema change of the step that caused the validation, in the order of their position. Empty when no cause is recorded, including for data validations and the final check of a merge. */
   causes: Array<InfrahubSchemaChangeValidationCause>;
   /** Name of the constraint, for example "attribute.optional.update". */
   constraint_name: Scalars['String']['output'];
-  /** Set when the result is ERROR. */
+  /** The reason for an ERROR, when available. Pre-merge checks omit checker errors. */
   error: Maybe<Scalars['String']['output']>;
   failing_nodes: InfrahubSchemaChangeFailingNodes;
   field_name: Maybe<Scalars['String']['output']>;
@@ -19912,7 +19929,7 @@ export type InfrahubSchemaChangeValidation = {
   /** Text form of the schema path, for example "schema/DcimDevice/serial/optional". */
   path: Scalars['String']['output'];
   path_type: SchemaPathType;
-  /** Order in the list of validations of its step or application, from 0. */
+  /** Order in the list of validations of its step, impact or application, from 0. */
   position: Scalars['Int']['output'];
   property_name: Maybe<Scalars['String']['output']>;
   result: SchemaChangeValidationResult;
@@ -19939,7 +19956,7 @@ export type InfrahubSchemaChangeValidationEdge = {
   node: InfrahubSchemaChangeValidation;
 };
 
-/** One page of the validation records of a step or of the final check of a merge, in the order of `position`. */
+/** One page of the validation records of a step, an impact or an application, in the order of `position`. */
 export type InfrahubSchemaChangeValidations = {
   __typename: 'InfrahubSchemaChangeValidations';
   /** Number of validation records, on all pages. */
@@ -21587,21 +21604,21 @@ export type Mutation = {
   CoreRepositoryValidatorUpsert: Maybe<CoreRepositoryValidatorUpsert>;
   /** The resource manager contains pools of resources to allow for automatic assignments. */
   CoreResourcePoolUpdate: Maybe<CoreResourcePoolUpdate>;
-  /** A check related to the schema */
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
   CoreSchemaCheckCreate: Maybe<CoreSchemaCheckCreate>;
-  /** A check related to the schema */
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
   CoreSchemaCheckDelete: Maybe<CoreSchemaCheckDelete>;
-  /** A check related to the schema */
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
   CoreSchemaCheckUpdate: Maybe<CoreSchemaCheckUpdate>;
-  /** A check related to the schema */
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
   CoreSchemaCheckUpsert: Maybe<CoreSchemaCheckUpsert>;
-  /** A validator related to the schema */
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
   CoreSchemaValidatorCreate: Maybe<CoreSchemaValidatorCreate>;
-  /** A validator related to the schema */
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
   CoreSchemaValidatorDelete: Maybe<CoreSchemaValidatorDelete>;
-  /** A validator related to the schema */
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
   CoreSchemaValidatorUpdate: Maybe<CoreSchemaValidatorUpdate>;
-  /** A validator related to the schema */
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
   CoreSchemaValidatorUpsert: Maybe<CoreSchemaValidatorUpsert>;
   /** A standard check */
   CoreStandardCheckCreate: Maybe<CoreStandardCheckCreate>;
@@ -21760,6 +21777,8 @@ export type Mutation = {
   RelationshipAdd: Maybe<RelationshipAdd>;
   RelationshipRemove: Maybe<RelationshipRemove>;
   ResolveDiffConflict: Maybe<ResolveDiffConflict>;
+  /** Calculate and store the before-merge result for the branch of the request. Requires an authenticated account and a non-default branch. Changes neither branch. */
+  SchemaChangeBeforeMergeResultCalculate: Maybe<SchemaChangeBeforeMergeResultCalculate>;
   /** Apply the staged schema change of the branch of the request. Returns the task of the apply. */
   SchemaChangeStagedApply: Maybe<SchemaChangeStagedTaskResult>;
   /** Delete the staged schema change of the branch of the request and its impact. */
@@ -24543,7 +24562,7 @@ export type NestedEdgedCoreResourcePool = {
   sources: Array<InfrahubMetadataNode>;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type NestedEdgedCoreSchemaCheck = {
   __typename: 'NestedEdgedCoreSchemaCheck';
   node: Maybe<CoreSchemaCheck>;
@@ -24556,7 +24575,7 @@ export type NestedEdgedCoreSchemaCheck = {
   sources: Array<InfrahubMetadataNode>;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type NestedEdgedCoreSchemaValidator = {
   __typename: 'NestedEdgedCoreSchemaValidator';
   node: Maybe<CoreSchemaValidator>;
@@ -25714,7 +25733,7 @@ export type NestedPaginatedCoreResourcePool = {
   sources: Array<InfrahubMetadataNode>;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type NestedPaginatedCoreSchemaCheck = {
   __typename: 'NestedPaginatedCoreSchemaCheck';
   count: Scalars['Int']['output'];
@@ -25726,7 +25745,7 @@ export type NestedPaginatedCoreSchemaCheck = {
   sources: Array<InfrahubMetadataNode>;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type NestedPaginatedCoreSchemaValidator = {
   __typename: 'NestedPaginatedCoreSchemaValidator';
   count: Scalars['Int']['output'];
@@ -26951,7 +26970,7 @@ export type PaginatedCoreResourcePool = {
   permissions: PaginatedObjectPermission;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type PaginatedCoreSchemaCheck = {
   __typename: 'PaginatedCoreSchemaCheck';
   count: Scalars['Int']['output'];
@@ -26959,7 +26978,7 @@ export type PaginatedCoreSchemaCheck = {
   permissions: PaginatedObjectPermission;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type PaginatedCoreSchemaValidator = {
   __typename: 'PaginatedCoreSchemaValidator';
   count: Scalars['Int']['output'];
@@ -28617,6 +28636,8 @@ export type Query = {
   InfrahubResourcePoolUtilization: PoolUtilization;
   /** Retrieve the schema changes of the branch of the request, the most recently applied first; a schema change that is not applied is placed at the time it was created. */
   InfrahubSchemaChange: InfrahubSchemaChanges;
+  /** Retrieve the stored before-merge result of the branch of the request. Null for the default branch or when none is stored. Requires an authenticated account. Even when the result is not refused, it does not cover data conflicts, which the Data check of the proposed change lists. No validator of a proposed change holds the outcome of the schema checks. If the previous result was complete when you requested the pipeline, wait for a different result ID. The pipeline can reuse a running calculation. */
+  InfrahubSchemaChangeBeforeMergeResult: Maybe<InfrahubSchemaChangeImpact>;
   /** Retrieve the latest merge application of a branch: running, refused, failed, rolled back or applied. The result does not depend on the branch of the request. The applied application of a merged branch is returned after the branch is deleted. While a branch with this name exists, an application of an earlier branch with the same name is not returned. Null when no application is stored. Requires an authenticated account. */
   InfrahubSchemaChangeMergeApplication: Maybe<InfrahubSchemaChangeApplication>;
   InfrahubSearchAnywhere: NodeEdges;
@@ -42803,6 +42824,15 @@ export const SchemaChangeApplicationType = {
 } as const;
 
 export type SchemaChangeApplicationType = typeof SchemaChangeApplicationType[keyof typeof SchemaChangeApplicationType];
+export type SchemaChangeBeforeMergeResultCalculate = {
+  __typename: 'SchemaChangeBeforeMergeResultCalculate';
+  ok: Scalars['Boolean']['output'];
+  /** True when this request started a calculation. False when a calculation was already scheduled or running for the branch, or when the branch is merging. */
+  started: Scalars['Boolean']['output'];
+  /** The calculation or merge task. Null when its ID is unavailable, including during submission. */
+  task: Maybe<TaskInfo>;
+};
+
 /** An event of a schema change: staged, discarded or applied. Holds no operation and no impact. */
 export type SchemaChangeEvent = EventNodeInterface & {
   __typename: 'SchemaChangeEvent';
@@ -42830,17 +42860,18 @@ export type SchemaChangeEvent = EventNodeInterface & {
   schema_change_id: Scalars['String']['output'];
 };
 
-/** Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than 30 minutes can still be running; an impact whose calculation stopped before it could store its result is also left RUNNING. */
+/** Whether the calculation is waiting, running, completed or failed. A calculation is WAITING from its request until a worker starts it. An interrupted staged impact can remain RUNNING. A before-merge calculation that stopped returns FAILED. */
 export const SchemaChangeImpactStatus = {
   DONE: 'DONE',
   FAILED: 'FAILED',
-  RUNNING: 'RUNNING'
+  RUNNING: 'RUNNING',
+  WAITING: 'WAITING'
 } as const;
 
 export type SchemaChangeImpactStatus = typeof SchemaChangeImpactStatus[keyof typeof SchemaChangeImpactStatus];
 /** What an impact describes. */
 export const SchemaChangeImpactType = {
-  /** What a merge of the branch would run on the default branch. No query returns it. */
+  /** What a merge of the branch would run on the default branch. Returned by InfrahubSchemaChangeBeforeMergeResult. */
   BEFORE_MERGE: 'BEFORE_MERGE',
   /** The impact of the staged schema change of a branch on that branch's data. */
   STAGED: 'STAGED'
@@ -42886,8 +42917,9 @@ export const SchemaChangeMigrationCause = {
 } as const;
 
 export type SchemaChangeMigrationCause = typeof SchemaChangeMigrationCause[keyof typeof SchemaChangeMigrationCause];
-/** Why the impact does not count a planned migration: it selects objects by what an earlier migration of the same schema change writes, and the impact counts every migration before any of them runs. */
+/** Why the impact cannot count a planned migration. It selects objects by what an earlier migration writes, and the impact counts every migration before any of them runs. */
 export const SchemaChangeMigrationCountUnknownReason = {
+  /** An earlier step adds or removes an attribute that this migration selects by name. */
   ATTRIBUTE_ADDED_OR_REMOVED: 'ATTRIBUTE_ADDED_OR_REMOVED',
   /** An earlier migration renames an attribute of the kind of this migration: the attribute that this migration selects by its new name, the attribute whose previous name this migration selects, or any attribute when this migration updates the kind as a whole. */
   ATTRIBUTE_RENAMED: 'ATTRIBUTE_RENAMED',
@@ -42956,7 +42988,11 @@ export type SchemaChangeStepDirection = typeof SchemaChangeStepDirection[keyof t
 /** Status of a step of an application or of an impact. */
 export const SchemaChangeStepStatus = {
   APPLIED: 'APPLIED',
+  /** A step of a before-merge result that the merge would refuse. `error` holds the reason. */
+  CONFLICT: 'CONFLICT',
   FAILED: 'FAILED',
+  /** A step of a before-merge result after a step that the merge would refuse. */
+  NOT_CHECKED: 'NOT_CHECKED',
   /** The merge was refused, or failed before this step started. */
   NOT_REACHED: 'NOT_REACHED',
   /** A step of an impact whose validations all passed. */
@@ -42983,7 +43019,7 @@ export const SchemaChangeValidationCause = {
 export type SchemaChangeValidationCause = typeof SchemaChangeValidationCause[keyof typeof SchemaChangeValidationCause];
 /** Result of one constraint validation on one schema path. */
 export const SchemaChangeValidationResult = {
-  /** The validation could not run. `error` holds the reason. */
+  /** The validation could not run. */
   ERROR: 'ERROR',
   FAILED: 'FAILED',
   PASSED: 'PASSED'

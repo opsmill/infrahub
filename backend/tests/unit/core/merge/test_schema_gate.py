@@ -914,7 +914,6 @@ async def test_data_checker_error_refuses_the_merge_without_storing_the_raw_erro
             )
         ],
         conflicted_fields=frozenset(),
-        branch=BRANCH_NAME,
     )
     harness = build_harness(plan, constraint_validator=RecordingConstraints(result=constraints))
 
@@ -924,9 +923,7 @@ async def test_data_checker_error_refuses_the_merge_without_storing_the_raw_erro
         await harness.check()
 
     assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=raised.value.message)
-    assert [violation.message for violation in raised.value.violations] == [
-        "Error validating attribute.unique.update on TestingDevice"
-    ]
+    assert raised.value.message == f"Cannot merge because data constraints failed. {DETAILS_SAVED}"
     (validation,) = harness.stored_result().data_validations
     assert (validation.result, validation.error) == (SchemaChangeValidationResult.ERROR, None)
 
@@ -944,12 +941,12 @@ def duplicate_part_number() -> MergeConstraintValidationResult:
                         display_label="Atlanta",
                         full_display_label="Atlanta",
                         message="Duplicate part number PN-1",
+                        detail="part_number='PN-1'",
                     )
                 ],
             )
         ],
         conflicted_fields=frozenset(),
-        branch=BRANCH_NAME,
     )
 
 
@@ -959,8 +956,7 @@ async def test_data_constraint_refusal_reports_whether_the_validation_was_saved(
     equivalence_base_schema: SchemaBranch, with_steps: bool, save_details: bool
 ) -> None:
     plan = build_merge_plan(base_schema=equivalence_base_schema, branch_changes=[[LABEL_HEIGHT]] if with_steps else [])
-    constraints = duplicate_part_number()
-    harness = build_harness(plan, constraint_validator=RecordingConstraints(result=constraints))
+    harness = build_harness(plan, constraint_validator=RecordingConstraints(result=duplicate_part_number()))
     if not save_details:
         harness.result_store.error = SessionExpired("Expired")
 
@@ -969,13 +965,13 @@ async def test_data_constraint_refusal_reports_whether_the_validation_was_saved(
 
     message = f"Cannot merge because data constraints failed. {DETAILS_SAVED if save_details else DETAILS_NOT_SAVED}"
     assert raised.value.message == message
-    assert raised.value.violations == constraints.violations
-    assert raised.value.schema_conflicts == constraints.schema_conflicts
     assert harness.order == [*VALIDATION_ORDER, *RESULT_ORDER, *REFUSAL_ORDER]
     assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=message)
     if save_details:
         (validation,) = harness.stored_result().data_validations
+        assert validation.result is SchemaChangeValidationResult.FAILED
         assert validation.failing_node_ids == (ATLANTA_ID,)
+        assert validation.failing_node_details == ("part_number='PN-1'",)
     else:
         assert harness.result_store.writes == []
 

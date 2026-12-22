@@ -34,7 +34,7 @@ Rules:
   finds is one that an earlier apply left. It stays `running` until `infrahub recover apply`
   sets it to `failed` (research R19).
 - A branch holds at most one impact of type `staged`. It is linked to the branch's staged change.
-- The impact of a staged change has zero steps while `running`, `failed`, or when an operation is
+- The impact of a staged change has zero steps while `waiting`, `running`, `failed`, or when an operation is
   invalid; otherwise one step with the direction `direct`, linked to the staged change.
 - When a staged change is deleted (staging again, and the discard), the applications of type
   `apply` that hold a step of it are deleted in the same statement, with their steps and the
@@ -89,10 +89,10 @@ returns no schema change, and an ID of a schema change of another branch returns
 | `uuid` | text | existing |
 | `impact_type` | `before_merge`, `staged` | `staged` is new |
 | `branch` | text | existing. For `staged`: the branch the change is staged on |
-| `status` | `running`, `done`, `failed` | new, enumeration `SchemaChangeImpactStatus` |
+| `status` | `waiting`, `running`, `done`, `failed` | new, enumeration `SchemaChangeImpactStatus`. `waiting` from the request until a worker starts the calculation |
 | `error` | text, optional | new. Set when `status` is `failed`: a fixed text that names the stage that failed; the exception is in the task's log (research R5) |
 | `task_id` | text, optional | new. The ID of the task that calculates the impact, stored when it starts; the task's log holds the exception of a failed calculation |
-| `calculated_at` | text | existing. For `staged`: the staging or recalculation time while `running`, then the time the calculation started reading. GraphQL returns it as a `DateTime`, as the other times of the schema change types |
+| `calculated_at` | text | existing. For `staged`: the staging or recalculation time while `waiting` or `running`, then the time the calculation started reading. GraphQL returns it as a `DateTime`, as the other times of the schema change types |
 | `calculated_by` | text | existing. The account that staged or requested the recalculation |
 | `branched_from` | text, optional | existing, now optional. The branch's `branched_from` at the calculation; set only when `done` |
 | `schema_hash` | text, optional | new. The branch's `schema_hash.main` at the calculation; set only when `done` |
@@ -115,7 +115,7 @@ The staged change is invalid when `invalid_operations` is not empty or `schema_e
 `SchemaChangeImpact.__post_init__` raises a `ValueError` for the combinations that no write
 produces, with one rule for each status:
 
-- a `running` impact holds no `branched_from`, `schema_hash`, `invalid_operations`, `schema_error`
+- a `waiting` or `running` impact holds no `branched_from`, `schema_hash`, `invalid_operations`, `schema_error`
   or `error`;
 - a `done` impact holds `branched_from` and `schema_hash`, and no `error`;
 - a `failed` impact holds `error`, and no `branched_from`, `schema_hash`, `invalid_operations` or
@@ -129,16 +129,18 @@ Not stored, calculated when read (research R10):
   the stored value; null while `running` or when `failed`.
 - `data_changed`: true when a node of a kind that a migration or validation record of the impact
   names, or of a kind that inherits from it, changed on the branch or the global branch after
-  `calculated_at`; null while `running`, when `failed`, or when none of the edges read changed a
+  `calculated_at`; null while `waiting` or `running`, when `failed`, or when none of the edges read changed a
   node of the kinds and more edges, of every branch, changed after `calculated_at` than
   `SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT`.
 
 Transitions:
 
 ```text
-(created running) ──calculation ends──> done
-       │                   └──raises──> failed
-       └──staging again, recalculation, discard, apply success, branch deletion──> deleted
+(created waiting) ──worker starts──> running ──calculation ends──> done
+       │                                │              └──raises──> failed
+       │                                │
+       ├──submission raises──> failed   │
+       └────────────────────────────────┴──staging again, recalculation, discard, apply success, branch deletion──> deleted
 ```
 
 A recalculation and an apply replace the impact: they delete it with its step and records and

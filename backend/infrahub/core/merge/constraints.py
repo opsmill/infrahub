@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from infrahub.core.diff.model.diff import SchemaConflict
 from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.replay.validation_runner import build_validation_outcome
@@ -32,7 +31,6 @@ log = get_logger()
 @dataclass
 class MergeConstraintValidationResult:
     violations: list[SchemaViolation] = field(default_factory=list)
-    schema_conflicts: list[SchemaConflict] = field(default_factory=list)
     validations: tuple[ValidationOutcome, ...] = ()
 
 
@@ -91,7 +89,6 @@ def _without_conflicted_fields(
 def build_merge_constraint_result(
     responses: list[SchemaValidatorPathResponseData],
     conflicted_fields: AbstractSet[ConflictedField],
-    branch: str,
 ) -> MergeConstraintValidationResult:
     """Collect constraint violations, skipping any whose field is reconciled by a diff conflict.
 
@@ -104,7 +101,6 @@ def build_merge_constraint_result(
     """
     validations: list[ValidationOutcome] = []
     all_violations: list[SchemaViolation] = []
-    schema_conflicts: list[SchemaConflict] = []
     for original in responses:
         response = _without_conflicted_fields(response=original, conflicted_fields=conflicted_fields)
         validations.append(build_validation_outcome(response=response, causes=()))
@@ -121,22 +117,7 @@ def build_merge_constraint_result(
                 )
             ]
         all_violations.extend(violations)
-        path = response.schema_path.get_path()
-        schema_conflicts.extend(
-            SchemaConflict(
-                name=path,
-                type=response.constraint_name,
-                kind=violation.node_kind,
-                id=violation.node_id,
-                path=path,
-                value=violation.message,
-                branch=branch,
-            )
-            for violation in violations
-        )
-    return MergeConstraintValidationResult(
-        violations=all_violations, schema_conflicts=schema_conflicts, validations=tuple(validations)
-    )
+    return MergeConstraintValidationResult(violations=all_violations, validations=tuple(validations))
 
 
 def without_constraints(
@@ -224,6 +205,4 @@ class MergeConstraintValidator:
                 branch=self.branch, schema_branch=schema, constraints=list(constraints), is_isolated=True
             )
         )
-        return build_merge_constraint_result(
-            responses=responses, conflicted_fields=conflicted_fields, branch=self.branch.name
-        )
+        return build_merge_constraint_result(responses=responses, conflicted_fields=conflicted_fields)

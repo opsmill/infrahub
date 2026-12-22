@@ -108,7 +108,7 @@ class StagedApplyPlanner:
     async def plan(
         self, *, staged: StagedSchemaChangeState, at: Timestamp, user_id: str, task_id: str
     ) -> StagedUpdatePlan:
-        """Replace the impact of the staged schema change by a running one at `at`, calculate it, and plan the update.
+        """Replace the impact of the staged schema change by a waiting one at `at`, calculate it, and plan the update.
 
         The caller must have started the running application of the apply, which the replacement allows.
 

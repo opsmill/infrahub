@@ -6,8 +6,8 @@ Before changing Infrahub's proposed-change checks or CI pipeline, investigate wh
 behavior applies to other validator and check types. This guideline covers the product's validation
 pipeline; repository build and test workflows have separate concerns.
 
-- Compare artifact, data, generator, repository, schema, and user validators. Include related
-  background work when it shares the behavior being changed.
+- Compare artifact, data, generator, repository, and user validators with the branch's pre-merge
+  schema checks. Include related background work when it shares the behavior being changed.
 - Trace the shared schema, API, execution, and UI paths before adding a type-specific path. Check
   whether inputs, result states, permissions, and lifecycle semantics support the same behavior.
   When extending a shared GraphQL field, check its generic interface and concrete types together.
@@ -36,12 +36,15 @@ verify ordering across pagination. Assess retry eligibility separately from resu
   same module).
 - Do not count a check whose conclusion is `unknown` as failed while its validator runs: the checks
   being rendered have that conclusion until their result arrives.
-- Do not expect every validator of a requested check type to run, and end a pending state when the
-  wait for it ends. The pipeline runs a check only when the branch gives it something to check:
-  - the data integrity check when the branch changes a node, and the schema integrity check when
-    it changes a node or the schema (`has_node_changes`, `has_data_changes` in
-    `backend/infrahub/proposed_change/branch_diff.py`)
-  - an artifact definition when the branch changes the definition, its query, its Transformation
-    file or the data it reads
-  - only the repository checks when a Git repository of a source branch synced with Git has merge
-    conflicts (`_validate_repository_merge_conflicts` in `tasks.py`)
+- Stop waiting for other checks when a repository of a source branch synced with Git has merge
+  conflicts. The pipeline submits only repository checks in that case
+  (`_validate_repository_merge_conflicts` in `tasks.py`).
+- Before requesting `ALL` or `SCHEMA`, record the [pre-merge result](../knowledge/backend/schema-change-merge.md#the-before-merge-result)
+  ID and status on the source branch. A previous `DONE` or `FAILED` result can remain visible until
+  the pipeline starts a calculation. Wait for a different ID in that case. The pipeline can reuse a
+  running calculation, and a new one can finish between polls. Bound the wait because the pipeline
+  can stop before requesting the calculation. No validator reports it.
+- Limit how long you wait for a validator to appear. Data Integrity runs only for changes to
+  non-schema nodes (`has_node_changes` in `backend/infrahub/proposed_change/branch_diff.py`). An
+  artifact definition runs when the branch changes the definition, its query, its Transformation
+  file, or the data it reads.

@@ -405,7 +405,7 @@ async def prepare_refusal(environment: StagingEnvironment, case: RefusalCase, pr
 
 
 class TestSchemaChangeStagedImpactCalculate:
-    async def test_calculation_replaces_a_done_impact_with_a_running_one_and_returns_its_task(
+    async def test_calculation_replaces_a_done_impact_with_a_waiting_one_and_returns_its_task(
         self, environment: StagingEnvironment
     ) -> None:
         branch_name = "recalculate-done"
@@ -420,7 +420,7 @@ class TestSchemaChangeStagedImpactCalculate:
         assert outcome.errors == []
         impact = await environment.read_impact(schema_change_id=staged.schema_change_id)
         assert impact.uuid != staged.impact_id
-        assert impact.status == SchemaChangeImpactStatus.RUNNING
+        assert impact.status == SchemaChangeImpactStatus.WAITING
         assert impact.calculated_by == environment.sessions[Requester.SCHEMA_OWNER].account_id
         assert (
             await build_schema_change_impact_repository(db=environment.db).get_impact(impact_id=staged.impact_id)
@@ -433,8 +433,8 @@ class TestSchemaChangeStagedImpactCalculate:
         assert outcome.data == {"SchemaChangeStagedImpactCalculate": {"ok": True, "task": {"id": task_id}}}
         assert environment.events.events == []
 
-    async def test_calculation_replaces_an_impact_left_running(self, environment: StagingEnvironment) -> None:
-        branch_name = "recalculate-running"
+    async def test_calculation_replaces_an_impact_left_waiting(self, environment: StagingEnvironment) -> None:
+        branch_name = "recalculate-waiting"
         staged = await environment.create_branch(name=branch_name)
         assert staged is not None
 
@@ -443,7 +443,7 @@ class TestSchemaChangeStagedImpactCalculate:
         assert outcome.errors == []
         impact = await environment.read_impact(schema_change_id=staged.schema_change_id)
         assert impact.uuid != staged.impact_id
-        assert impact.status == SchemaChangeImpactStatus.RUNNING
+        assert impact.status == SchemaChangeImpactStatus.WAITING
         assert impact.error is None
         assert [call["parameters"] for call in environment.workflow.submit_calls] == [
             {"branch_name": branch_name, "impact_id": impact.uuid}

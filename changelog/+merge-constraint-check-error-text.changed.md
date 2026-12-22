@@ -1,1 +1,1 @@
-When the check of a constraint raises an error during a merge, a rebase, or the **Schema Integrity** check of a Proposed Change, the message now reads `Error validating <constraint> on <kind>` instead of the text of that error, and Infrahub logs the error.
+Changed how Infrahub reports an error from a data constraint check during a rebase so the message reads `Error validating <constraint> on <kind>` and the log retains the original error.

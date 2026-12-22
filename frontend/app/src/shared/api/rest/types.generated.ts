@@ -2552,7 +2552,7 @@ export interface components {
             selective_execution_after_merge: boolean;
             /**
              * Merge Failure Grace Period Seconds
-             * @description How long a branch may stay in MERGING with a dead merge-lock holder before it is flagged MERGE_FAILED, and how long the apply of a staged schema change is reported as running after it started, before a lock held by no active worker reports it as stopped. This is also how long a pre-merge calculation can wait for a worker to start before it is reported as failed.
+             * @description How long a branch may stay in MERGING with a dead merge-lock holder before it is flagged MERGE_FAILED, and how long the apply of a staged schema change is reported as running after it started, before a lock held by no active worker reports it as stopped. This is also how long a pre-merge calculation waits for a worker before a new request can replace it.
              * @default 180
              */
             merge_failure_grace_period_seconds: number;

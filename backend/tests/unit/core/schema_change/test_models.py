@@ -95,6 +95,7 @@ def _build_impact(test_case: ImpactFieldsCase) -> SchemaChangeImpact:
 
 
 POSSIBLE_IMPACT_CASES: list[ImpactFieldsCase] = [
+    ImpactFieldsCase(name="waiting_with_no_field_of_a_calculation", status=SchemaChangeImpactStatus.WAITING),
     ImpactFieldsCase(name="running_with_a_stage", status=SchemaChangeImpactStatus.RUNNING, stage=STAGE),
     ImpactFieldsCase(name="running_with_no_field_of_a_calculation", status=SchemaChangeImpactStatus.RUNNING),
     ImpactFieldsCase(
@@ -192,6 +193,22 @@ IMPOSSIBLE_IMPACT_CASES: list[ImpossibleImpactCase] = [
         default_branch_schema_hash=DEFAULT_SCHEMA_HASH,
         schema_error=SCHEMA_ERROR,
         message=r"^A before-merge impact holds no invalid operations or schema error$",
+    ),
+    ImpossibleImpactCase(
+        name="waiting_with_a_stage",
+        status=SchemaChangeImpactStatus.WAITING,
+        stage=STAGE,
+        message=r"^Only a running impact can have a stage$",
+    ),
+    ImpossibleImpactCase(
+        name="waiting_with_a_schema_hash",
+        status=SchemaChangeImpactStatus.WAITING,
+        schema_hash=SCHEMA_HASH,
+        message=(
+            r"^A waiting impact holds no branched_from, schema hash, default branch schema hash, "
+            r"branch version, default branch version, staged schema change ID, "
+            r"invalid operations, schema error or error$"
+        ),
     ),
     ImpossibleImpactCase(
         name="running_with_a_branched_from",

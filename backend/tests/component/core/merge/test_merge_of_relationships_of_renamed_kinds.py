@@ -86,7 +86,6 @@ async def _change_both_branches(*, db: InfrahubDatabase, default_branch: Branch,
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.name)
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 async def test_merged_relationship_keeps_the_identifier_of_the_edges_of_the_branch(
     db: InfrahubDatabase,
     default_branch: Branch,

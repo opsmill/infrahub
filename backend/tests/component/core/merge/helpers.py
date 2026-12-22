@@ -416,6 +416,47 @@ async def roll_back_completed_merge(*, db: InfrahubDatabase, default_branch: Bra
     )
 
 
+async def read_data_validations(*, db: InfrahubDatabase, branch_name: str) -> list[SchemaChangeValidationSummary]:
+    """Read the data validations of the completed pre-merge result on a branch."""
+    impact = await build_before_merge_result_repository(db=db).get(branch=branch_name)
+    assert impact is not None
+    assert impact.status is SchemaChangeImpactStatus.DONE
+    assert impact.refusals == ()
+    pages = await build_schema_change_history_reader(db=db).list_impact_validations(
+        impact_ids=[impact.uuid], limit=SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT, offset=0
+    )
+    page = pages[impact.uuid]
+    assert len(page.validations) == page.count
+    return [entry.validation for entry in page.validations]
+
+
+async def assert_duplicate_name_failures(
+    *,
+    db: InfrahubDatabase,
+    validations: list[SchemaChangeValidationSummary],
+    attribute_kind: str,
+    node_kind: str,
+    node_ids: set[str],
+    name: str,
+) -> None:
+    """Check that both uniqueness constraints identify the same nodes and their duplicate name."""
+    failed = [item for item in validations if item.result is not SchemaChangeValidationResult.PASSED]
+    assert len(failed) == 2
+    assert len(node_ids) == 2
+    expected_ids = tuple(sorted(node_ids))
+    nodes = await build_schema_change_history_reader(db=db).get_failing_nodes(
+        validation_ids=[item.uuid for item in failed]
+    )
+    for item in failed:
+        assert item.result is SchemaChangeValidationResult.FAILED
+        assert item.failing_nodes_total == len(node_ids)
+        assert nodes[item.uuid].node_ids == expected_ids
+    assert {(item.constraint_name, item.schema_kind): nodes[item.uuid].details for item in failed} == {
+        ("attribute.unique.update", attribute_kind): (f"name='{name}'",) * len(node_ids),
+        ("node.uniqueness_constraints.update", node_kind): (f"name.value='{name}'",) * len(node_ids),
+    }
+
+
 async def latest_merge_application(*, db: InfrahubDatabase, branch_name: str) -> MergeApplicationRecord:
     """Return the latest merge application of a branch.
 

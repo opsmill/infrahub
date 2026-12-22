@@ -84,7 +84,6 @@ async def _planned_field_counts(db: InfrahubDatabase, branch: Branch) -> dict[st
     return counts
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestNodesThatTheMigrationsOfAMergeReach:
     """Each scenario creates a branch of its own from the default branch after the preceding merges."""
 

@@ -185,11 +185,7 @@ class MergeSchemaGate:
                 return None
             stored = await self._store_result(reading=reading, validation=validation, user_id=user_id)
             if not validation.has_failed_step:
-                return MergeConstraintsViolatedError(
-                    violations=constraints.violations,
-                    schema_conflicts=constraints.schema_conflicts,
-                    result_stored=stored,
-                )
+                return MergeConstraintsViolatedError(result_stored=stored)
 
         text = build_refusal_text(steps=steps, refusals=(), validations=validation.validations_by_schema_change)
         if not stored:

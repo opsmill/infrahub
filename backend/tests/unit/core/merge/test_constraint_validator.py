@@ -6,7 +6,6 @@ import pytest
 
 from infrahub.core.branch import Branch
 from infrahub.core.constants import DiffAction, SchemaPathType
-from infrahub.core.diff.model.diff import SchemaConflict
 from infrahub.core.diff.model.path import EnrichedDiffConflict, NodeDiffFieldSummary
 from infrahub.core.merge.constraints import ConflictedField, MergeConstraintValidationResult, MergeConstraintValidator
 from infrahub.core.models import SchemaUpdateConstraintInfo
@@ -145,17 +144,18 @@ async def test_constraints_of_the_data_diff_are_validated_on_the_branch_view_aga
     assert message.constraints == [NAME_REGEX_CONSTRAINT]
     assert message.is_isolated is True
     assert result.violations == [ATLANTA_VIOLATION]
-    assert result.schema_conflicts == [
-        SchemaConflict(
-            name="schema/TestingDevice/name/regex",
-            type=REGEX_CONSTRAINT,
-            kind=DEVICE_KIND,
-            id=ATLANTA_ID,
-            path="schema/TestingDevice/name/regex",
-            value=ATLANTA_MESSAGE,
-            branch=BRANCH_NAME,
-        )
-    ]
+    assert result.validations == (
+        ValidationOutcome(
+            constraint_name=REGEX_CONSTRAINT,
+            schema_path=NAME_REGEX_PATH,
+            result=SchemaChangeValidationResult.FAILED,
+            error=None,
+            failing_nodes_total=1,
+            failing_node_ids=(ATLANTA_ID,),
+            failing_node_details=("",),
+            causes=(),
+        ),
+    )
 
 
 async def test_duplicate_names_on_nodes_created_on_different_branches_give_one_failed_validation(
@@ -246,7 +246,6 @@ async def test_only_violation_on_a_conflicted_field_gives_a_passing_validation(
     )
 
     assert result.violations == []
-    assert result.schema_conflicts == []
     assert result.validations == (
         ValidationOutcome(
             constraint_name=REGEX_CONSTRAINT,

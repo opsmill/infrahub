@@ -4,9 +4,6 @@ from typing import TYPE_CHECKING
 
 from infrahub_sdk.uuidt import UUIDT
 
-from infrahub.core.schema_change.constants import (
-    SCHEMA_CHANGE_IMPACT_STAGE_WAITING,
-)
 from infrahub.core.schema_change.enums import (
     SchemaChangeImpactStatus,
     SchemaChangeImpactType,
@@ -49,14 +46,13 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 
-def build_running_staged_impact(*, branch: str, at: Timestamp, user_id: str) -> SchemaChangeImpact:
-    """Return a new running impact of the schema change staged on a branch, requested at `at` by `user_id`."""
+def build_waiting_staged_impact(*, branch: str, at: Timestamp, user_id: str) -> SchemaChangeImpact:
+    """Return a new waiting impact of the schema change staged on a branch, requested at `at` by `user_id`."""
     return SchemaChangeImpact(
         uuid=str(UUIDT()),
         impact_type=SchemaChangeImpactType.STAGED,
         branch=branch,
-        status=SchemaChangeImpactStatus.RUNNING,
-        stage=SCHEMA_CHANGE_IMPACT_STAGE_WAITING,
+        status=SchemaChangeImpactStatus.WAITING,
         calculated_at=at.to_string(),
         calculated_by=user_id,
         resolutions_hash=SchemaConflictResolutions().hash(),
@@ -89,7 +85,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
     async def replace_staged_impact_for_recalculation(
         self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
     ) -> str | None:
-        """Delete the staged impact of a branch with its step and records, and create a running one at `at`.
+        """Delete the staged impact of a branch with its step and records, and create a waiting one at `at`.
 
         The new impact is linked to the staged schema change, and is calculated by `user_id`.
 
@@ -105,7 +101,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
     async def replace_staged_impact_for_apply(
         self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
     ) -> str | None:
-        """Delete the staged impact of a branch with its step and records, and create a running one at `at`.
+        """Delete the staged impact of a branch with its step and records, and create a waiting one at `at`.
 
         The new impact is linked to the staged schema change, and is calculated by `user_id`. The impact is also
         replaced while an apply of the schema change is running, because an apply replaces the impact of the schema
@@ -123,7 +119,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
     async def _replace_staged_impact(
         self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str, allows_running_apply: bool
     ) -> str | None:
-        impact = build_running_staged_impact(branch=branch, at=at, user_id=user_id)
+        impact = build_waiting_staged_impact(branch=branch, at=at, user_id=user_id)
         query = SchemaChangeImpactReplaceQuery(
             branch_name=branch,
             schema_change_id=schema_change_id,

@@ -49,7 +49,6 @@ class TestBeforeMergeOutOfDateReader:
         branch: Branch,
         default_branch_scope_class: Branch,
         dependency_provider_scope_class: Provider,
-        pinned_merge_failure_grace_period: None,
         reader: BeforeMergeOutOfDateReader,
     ) -> SchemaChangeImpact:
         async with components_of_a_merge(db=db, dependency_provider=dependency_provider_scope_class):

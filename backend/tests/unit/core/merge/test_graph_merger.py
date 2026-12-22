@@ -9,7 +9,6 @@ from infrahub.core.branch import Branch
 from infrahub.core.merge.graph_merger import GraphMerger
 from infrahub.core.merge.schema_gate import MergeSchemaGateResult
 from infrahub.core.timestamp import Timestamp
-from infrahub.core.validators.model import SchemaViolation
 from infrahub.exceptions import (
     GRAPH_MERGE_FAILED_REASON,
     MergeConstraintsViolatedError,
@@ -46,13 +45,6 @@ DIFF_LOCK = "diff-update.main__branch-1"
 NODE_VALUE = "SN-48213"
 LABEL_HEIGHT = set_element_property(
     kind=DEVICE, section=ATTRIBUTES, name="height", property_name="label", value="Rack units"
-)
-DUPLICATE_SERIAL = SchemaViolation(
-    node_id="18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d",
-    node_kind=DEVICE,
-    display_label="atlanta",
-    full_display_label="atlanta",
-    message="Node atlanta (TestingDevice: 18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d) is not compliant.",
 )
 
 
@@ -162,7 +154,7 @@ async def test_refusal_of_the_schema_changes_is_raised_as_it_is(
 async def test_violation_of_the_data_diff_refuses_the_merge_before_the_graph_merge(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    refusal = MergeConstraintsViolatedError(violations=[DUPLICATE_SERIAL], schema_conflicts=[], result_stored=True)
+    refusal = MergeConstraintsViolatedError(result_stored=True)
     harness = build_harness(equivalence_base_schema, gate_error=refusal)
 
     with pytest.raises(MergeConstraintsViolatedError) as exc_info:

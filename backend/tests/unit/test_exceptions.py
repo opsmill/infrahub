@@ -16,7 +16,6 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationType,
 )
 from infrahub.core.schema_change.models import StagedOperationProblem
-from infrahub.core.validators.model import SchemaViolation
 from infrahub.exceptions import (
     CommitNotFoundError,
     Error,
@@ -470,19 +469,7 @@ MERGE_REFUSAL_CASES = [
     ),
     MergeRefusalCase(
         name="constraints_violated",
-        build=lambda: MergeConstraintsViolatedError(
-            result_stored=True,
-            violations=[
-                SchemaViolation(
-                    node_id="car-1",
-                    node_kind="TestCar",
-                    display_label="volt",
-                    full_display_label="TestCar volt",
-                    message="TestCar volt violates the uniqueness constraint on name.",
-                )
-            ],
-            schema_conflicts=[],
-        ),
+        build=lambda: MergeConstraintsViolatedError(result_stored=True),
     ),
 ]
 

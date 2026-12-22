@@ -15,12 +15,19 @@ class CountingInfrahubDatabase(InfrahubDatabase):
     """Database that records how many queries were executed, keyed by query name."""
 
     def __init__(
-        self, query_counts: Counter[str] | None = None, row_counts: Counter[str] | None = None, **kwargs: Any
+        self,
+        query_counts: Counter[str] | None = None,
+        row_counts: Counter[str] | None = None,
+        collection_counts: Counter[tuple[str, str]] | None = None,
+        **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
         # shared by reference so counts recorded by derived session/transaction instances land here
         self.query_counts: Counter[str] = query_counts if query_counts is not None else Counter()
         self.row_counts: Counter[str] = row_counts if row_counts is not None else Counter()
+        self.collection_counts: Counter[tuple[str, str]] = (
+            collection_counts if collection_counts is not None else Counter()
+        )
 
     @classmethod
     def from_db(cls, db: InfrahubDatabase) -> CountingInfrahubDatabase:
@@ -37,6 +44,7 @@ class CountingInfrahubDatabase(InfrahubDatabase):
         ctx = super().get_context()
         ctx["query_counts"] = self.query_counts
         ctx["row_counts"] = self.row_counts
+        ctx["collection_counts"] = self.collection_counts
         return ctx
 
     def count_for(self, name: str) -> int:
@@ -46,9 +54,14 @@ class CountingInfrahubDatabase(InfrahubDatabase):
         """Number of rows the queries of that name returned, to catch a read that grows with the data."""
         return self.row_counts[name]
 
+    def items_for(self, name: str, column: str) -> int:
+        """Count items in a list column across the returned rows."""
+        return self.collection_counts[name, column]
+
     def reset_counts(self) -> None:
         self.query_counts.clear()
         self.row_counts.clear()
+        self.collection_counts.clear()
 
     async def execute_query_with_metadata(
         self,
@@ -64,4 +77,8 @@ class CountingInfrahubDatabase(InfrahubDatabase):
             query=query, params=params, name=name, context=context, type=type, timeout_seconds=timeout_seconds
         )
         self.row_counts[name] += len(results)
+        for row in results:
+            for column, value in row.items():
+                if isinstance(value, list):
+                    self.collection_counts[name, column] += len(value)
         return results, metadata

@@ -33,10 +33,12 @@ class BeforeMergeResultStore(Protocol):
     async def store_done(self, *, branch: str, records: BeforeMergeRecords) -> None: ...
 
 
-class BeforeMergeCalculationStore(Protocol):
-    """A worker may update only its own running calculation."""
-
+class BeforeMergeResultSource(Protocol):
     async def get(self, *, branch: str) -> SchemaChangeImpact | None: ...
+
+
+class BeforeMergeCalculationStore(BeforeMergeResultSource, Protocol):
+    """A worker may update only its own running calculation."""
 
     async def set_stage(self, *, impact_id: str, stage: str) -> bool: ...
 
@@ -45,10 +47,8 @@ class BeforeMergeCalculationStore(Protocol):
     async def fail(self, *, impact_id: str, error: str) -> bool: ...
 
 
-class BeforeMergeRequestStore(Protocol):
+class BeforeMergeRequestStore(BeforeMergeResultSource, Protocol):
     """Start a calculation and record the outcome of submitting its task."""
-
-    async def get(self, *, branch: str) -> SchemaChangeImpact | None: ...
 
     async def start(
         self, *, branch: str, at: Timestamp, user_id: str, expected_impact_id: str | None
@@ -63,6 +63,10 @@ class BranchMergeTaskFinder(Protocol):
     """Find the task of a merge in progress on the branch."""
 
     async def find_running(self, *, branch_name: str) -> str | None: ...
+
+
+class OpenProposedChangeSource(Protocol):
+    async def find_open_ids(self, *, source_branch: str) -> list[str]: ...
 
 
 class BeforeMergeCalculationStateSource(Protocol):
@@ -107,8 +111,15 @@ class DataConstraintValidator(Protocol):
     ) -> MergeConstraintValidationResult: ...
 
 
+class UpdatedBranchDiff(Protocol):
+    @property
+    def to_time(self) -> Timestamp:
+        """The time up to which the diff holds the changes of both branches."""
+        ...
+
+
 class BranchDiffUpdater(Protocol):
-    async def update_branch_diff(self, *, base_branch: Branch, diff_branch: Branch) -> object: ...
+    async def update_branch_diff(self, *, base_branch: Branch, diff_branch: Branch) -> UpdatedBranchDiff: ...
 
 
 class BranchDiffLocker(Protocol):
@@ -118,7 +129,9 @@ class BranchDiffLocker(Protocol):
 
 
 class BeforeMergeReadingSource(Protocol):
-    async def read(self, *, source_branch: Branch, destination_branch: Branch) -> BeforeMergeReading: ...
+    async def read(
+        self, *, source_branch: Branch, destination_branch: Branch, at: Timestamp | None = None
+    ) -> BeforeMergeReading: ...
 
 
 class BeforeMergeNodeIdSource(Protocol):

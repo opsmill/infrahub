@@ -71,7 +71,6 @@ def _electric_car_file(*, inherit_from: list[str], kind_id: str | None = None) -
     return {"version": "1.0", "nodes": [definition]}
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 async def test_diff_and_merge_with_default_values_migrated_node_kind_and_migrated_inheritance(
     db: InfrahubDatabase,
     default_branch: Branch,

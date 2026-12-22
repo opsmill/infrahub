@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Never
 
 from infrahub.core.branch import Branch
@@ -154,6 +155,19 @@ class RecordingSelectionReader:
         return self.selections
 
 
+def waiting_calculation(*, at: Timestamp) -> SchemaChangeImpact:
+    return SchemaChangeImpact(
+        uuid="impact",
+        impact_type=SchemaChangeImpactType.BEFORE_MERGE,
+        branch="feature",
+        status=SchemaChangeImpactStatus.WAITING,
+        calculated_at=at.to_string(),
+        calculated_by="requester",
+        resolutions_hash="",
+        refusals=(),
+    )
+
+
 def running_calculation(*, at: Timestamp, stage: str) -> SchemaChangeImpact:
     return SchemaChangeImpact(
         uuid="impact",
@@ -168,9 +182,34 @@ def running_calculation(*, at: Timestamp, stage: str) -> SchemaChangeImpact:
     )
 
 
+class RecordingResultRepository:
+    def __init__(self, *, records: list[SchemaChangeImpact | None]) -> None:
+        self.records = iter(records)
+        self.branches: list[str] = []
+
+    async def get(self, *, branch: str) -> SchemaChangeImpact | None:
+        self.branches.append(branch)
+        return next(self.records)
+
+
 class UnexpectedLockRegistry(InfrahubLockRegistry):
     def get(self, *args: object, **kwargs: object) -> Never:
         raise AssertionError("The record alone determines the state")
+
+
+class FixedProposedChangeSource:
+    """Return the same open proposed changes for every source branch, or raise, and record each lookup."""
+
+    def __init__(self, *, ids: list[str], error: Exception | None = None) -> None:
+        self.ids = ids
+        self.error = error
+        self.lookups: list[str] = []
+
+    async def find_open_ids(self, *, source_branch: str) -> list[str]:
+        self.lookups.append(source_branch)
+        if self.error is not None:
+            raise self.error
+        return self.ids
 
 
 class RequestRecorder:
@@ -244,6 +283,14 @@ class RecordingFlowRuns:
         return self.runs[:limit]
 
 
+DIFF_TO_TIME = Timestamp("2026-03-02T09:11:00Z")
+
+
+@dataclass(frozen=True)
+class UpdatedDiff:
+    to_time: Timestamp
+
+
 class CalculationRecorder:
     """Track the worker's calls on the same timeline as its locks."""
 
@@ -258,6 +305,7 @@ class CalculationRecorder:
         self.get_error: Exception | None = None
         self.errors: list[tuple[str, str]] = []
         self.completed: list[tuple[str, BeforeMergeRecords]] = []
+        self.read_at: list[Timestamp | None] = []
 
     @property
     def calls(self) -> list[str]:
@@ -300,11 +348,15 @@ class CalculationRecorder:
         assert schema is not None
         return schema
 
-    async def update_branch_diff(self, *, base_branch: Branch, diff_branch: Branch) -> None:
+    async def update_branch_diff(self, *, base_branch: Branch, diff_branch: Branch) -> UpdatedDiff:
         self.record_call(f"update {diff_branch.name} on {base_branch.name}")
+        return UpdatedDiff(to_time=DIFF_TO_TIME)
 
-    async def read(self, *, source_branch: Branch, destination_branch: Branch) -> BeforeMergeReading:
+    async def read(
+        self, *, source_branch: Branch, destination_branch: Branch, at: Timestamp | None = None
+    ) -> BeforeMergeReading:
         self.record_call(f"read {source_branch.name} on {destination_branch.name}")
+        self.read_at.append(at)
         return self.reading
 
     async def validate_steps(

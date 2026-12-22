@@ -130,7 +130,6 @@ async def _merge_application_ids(db: InfrahubDatabase) -> list[str]:
     )
 
 
-@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 class TestMergeThatFailsAtEachPoint:
     """A merge that fails after its first write leaves the default branch as it was, and its application rolled back.
 

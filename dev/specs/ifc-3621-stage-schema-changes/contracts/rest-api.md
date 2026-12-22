@@ -33,7 +33,7 @@ When the file changes nothing compared with the branch's current schema, `schema
 `task_id` are `null`, the diff is empty, and the staged change already on the branch is kept
 (spec FR-003). When the calculation could not be started and the impact was set to `failed` with
 "The calculation could not be started.", `schema_change_id` holds the staged change and `task_id`
-is `null`. When setting the impact to `failed` also raises, the impact stays `running`, the request
+is `null`. When setting the impact to `failed` also raises, the impact stays `waiting`, the request
 fails with `StagedImpactNotSubmittedError` (503), and the change stays staged (spec FR-010).
 
 Errors:

@@ -211,8 +211,8 @@ class SchemaChangeStager:
         try:
             task = await self.submitter.submit(branch_name=branch_name, impact_id=impact_id, context=context)
         except StagedImpactNotSubmittedError as error:
-            # An impact left running would report neither a task nor an error, so the request must fail instead.
-            if error.is_impact_left_running:
+            # An impact left waiting would report neither a task nor an error, so the request must fail instead.
+            if error.is_impact_left_waiting:
                 raise
             return None
         return str(task.id)

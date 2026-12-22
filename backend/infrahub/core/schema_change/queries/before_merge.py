@@ -5,9 +5,12 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.query import Query, QueryType
-from infrahub.core.schema_change.constants import BEFORE_MERGE_CALCULATION_BRANCH_STATUSES
+from infrahub.core.schema_change.constants import (
+    BEFORE_MERGE_CALCULATION_BRANCH_STATUSES,
+    SCHEMA_CHANGE_IMPACT_UNFINISHED_STATUSES,
+)
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
-from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeImpactType
+from infrahub.core.schema_change.enums import SchemaChangeImpactType
 from infrahub.core.schema_change.queries.impact import (
     SchemaChangeImpactFailQuery,
     SchemaChangeImpactStageQuery,
@@ -187,7 +190,7 @@ class BeforeMergeCompleteQuery(_BeforeMergeWriteQuery):
     ) -> None:
         super().__init__(branch_name=branch_name)
         self.params["impact_id"] = impact_id
-        self.params["running_status"] = SchemaChangeImpactStatus.RUNNING.value
+        self.params["unfinished_statuses"] = [status.value for status in SCHEMA_CHANGE_IMPACT_UNFINISHED_STATUSES]
         self.params["impact"] = impact
         self.params["steps"] = steps
         self.params["data_validations"] = data_validations
@@ -197,7 +200,7 @@ class BeforeMergeCompleteQuery(_BeforeMergeWriteQuery):
             SET impact._write_lock = true
             REMOVE impact._write_lock
             WITH impact
-            WHERE impact.status = $running_status
+            WHERE impact.status IN $unfinished_statuses
             """
             % CYPHER_NAMES
         )
