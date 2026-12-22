@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 
 TEST_DATA_DIR = Path(__file__).parent.parent / "test_data"
 CA_BUNDLE = str(TEST_DATA_DIR / "ca-bundle.pem")
+SYSTEM_CA_BUNDLE = str(TEST_DATA_DIR / "ca-bundle-4096.pem")
 
 
 @pytest.fixture
@@ -44,6 +45,15 @@ def git_global_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for variable in ("GIT_SSL_CAINFO", "GIT_SSL_NO_VERIFY", "GIT_SSL_CAPATH"):
         monkeypatch.delenv(variable, raising=False)
     return config_file
+
+
+@pytest.fixture
+def merged_bundle_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Write merged bundles under the test directory, with a known bundle as the system trust store."""
+    directory = tmp_path / "infrahub-tls"
+    monkeypatch.setattr("infrahub.tls.bundle.MATERIALIZED_BUNDLE_DIRECTORY", directory)
+    monkeypatch.setattr("infrahub.tls.bundle.SYSTEM_CA_FILE", Path(SYSTEM_CA_BUNDLE))
+    return directory
 
 
 async def read_global_setting(name: str) -> str | None:
@@ -117,11 +127,23 @@ class TestGitGlobalSettings:
 
 
 class TestApplyGitTlsConfig:
-    async def test_ca_file_is_written_as_ssl_ca_info(self, git_global_config: Path) -> None:
+    async def test_ca_file_is_written_as_ssl_ca_info_in_a_merged_bundle(
+        self, git_global_config: Path, merged_bundle_directory: Path
+    ) -> None:
+        await apply_git_tls_config(settings=GitSettings(tls_ca_file=CA_BUNDLE))
+
+        assert Path(await read_global_setting(GIT_HTTP_SSL_CA_INFO) or "").parent == merged_bundle_directory
+        assert await read_global_setting(GIT_HTTP_SSL_VERIFY) is None
+
+    async def test_ca_file_is_used_alone_when_the_merged_bundle_cannot_be_written(
+        self, git_global_config: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("infrahub.tls.bundle.SYSTEM_CA_FILE", Path(SYSTEM_CA_BUNDLE))
+        monkeypatch.setattr("infrahub.tls.bundle.MATERIALIZED_BUNDLE_DIRECTORY", Path(CA_BUNDLE))
+
         await apply_git_tls_config(settings=GitSettings(tls_ca_file=CA_BUNDLE))
 
         assert await read_global_setting(GIT_HTTP_SSL_CA_INFO) == CA_BUNDLE
-        assert await read_global_setting(GIT_HTTP_SSL_VERIFY) is None
 
     async def test_insecure_disables_ssl_verify(self, git_global_config: Path) -> None:
         await apply_git_tls_config(settings=GitSettings(tls_insecure=True))
@@ -135,7 +157,9 @@ class TestApplyGitTlsConfig:
         assert await read_global_setting(GIT_HTTP_SSL_CA_INFO) is None
         assert await read_global_setting(GIT_HTTP_SSL_VERIFY) is None
 
-    async def test_removed_settings_are_cleared_from_a_persisted_config(self, git_global_config: Path) -> None:
+    async def test_removed_settings_are_cleared_from_a_persisted_config(
+        self, git_global_config: Path, merged_bundle_directory: Path
+    ) -> None:
         await apply_git_tls_config(settings=GitSettings(tls_ca_file=CA_BUNDLE))
         await apply_git_tls_config(settings=GitSettings(tls_insecure=True))
         assert await read_global_setting(GIT_HTTP_SSL_CA_INFO) is None
@@ -146,13 +170,16 @@ class TestApplyGitTlsConfig:
         assert await read_global_setting(GIT_HTTP_SSL_CA_INFO) is None
         assert await read_global_setting(GIT_HTTP_SSL_VERIFY) is None
 
-    async def test_duplicate_ca_info_entries_are_replaced_by_a_single_value(self, git_global_config: Path) -> None:
+    async def test_duplicate_ca_info_entries_are_replaced_by_a_single_value(
+        self, git_global_config: Path, merged_bundle_directory: Path
+    ) -> None:
         await add_global_setting(GIT_HTTP_SSL_CA_INFO, "/a")
         await add_global_setting(GIT_HTTP_SSL_CA_INFO, "/b")
 
         await apply_git_tls_config(settings=GitSettings(tls_ca_file=CA_BUNDLE))
 
-        assert await read_all_global_settings(GIT_HTTP_SSL_CA_INFO) == [CA_BUNDLE]
+        values = await read_all_global_settings(GIT_HTTP_SSL_CA_INFO)
+        assert [Path(value).parent for value in values] == [merged_bundle_directory]
 
     async def test_duplicate_ssl_verify_entries_are_replaced_by_a_single_value(self, git_global_config: Path) -> None:
         await add_global_setting(GIT_HTTP_SSL_VERIFY, "true")
@@ -301,7 +328,11 @@ class TestGitTrustsTheConfiguredBundle:
         assert any(wording in stderr for wording in GIT_TLS_VERIFICATION_ERRORS), stderr
 
     async def test_clone_succeeds_with_the_configured_ca_file(
-        self, git_global_config: Path, https_git_server: tuple[str, Path], tmp_path: Path
+        self,
+        git_global_config: Path,
+        merged_bundle_directory: Path,
+        https_git_server: tuple[str, Path],
+        tmp_path: Path,
     ) -> None:
         url, ca_path = https_git_server
         await apply_git_tls_config(settings=GitSettings(tls_ca_file=str(ca_path)))
@@ -310,24 +341,39 @@ class TestGitTrustsTheConfiguredBundle:
 
         assert (Path(clone.working_dir) / "README.md").read_text(encoding="utf-8") == "private CA test\n"
 
-    async def test_clone_succeeds_with_the_global_bundle_given_as_pem_text(
+    async def test_clone_from_a_server_trusted_by_the_system_succeeds_with_an_unrelated_ca_file(
         self,
         git_global_config: Path,
+        merged_bundle_directory: Path,
         https_git_server: tuple[str, Path],
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        url, system_ca_path = https_git_server
+        monkeypatch.setattr("infrahub.tls.bundle.SYSTEM_CA_FILE", system_ca_path)
+        await apply_git_tls_config(settings=GitSettings(tls_ca_file=CA_BUNDLE))
+
+        clone = Repo.clone_from(url, str(tmp_path / "clone"))
+
+        assert (Path(clone.working_dir) / "README.md").exists()
+
+    async def test_clone_succeeds_with_the_global_bundle_given_as_pem_text(
+        self,
+        git_global_config: Path,
+        merged_bundle_directory: Path,
+        https_git_server: tuple[str, Path],
+        tmp_path: Path,
+    ) -> None:
         # The operator ships the PEM text in INFRAHUB_TLS_CA_BUNDLE; Infrahub writes it to a file and git
         # is pointed at that file through the resolved git settings.
         url, ca_path = https_git_server
-        monkeypatch.setattr("infrahub.tls.bundle.MATERIALIZED_BUNDLE_DIRECTORY", tmp_path / "infrahub-tls")
         settings = Settings.model_validate({"tls": {"ca_bundle": ca_path.read_text(encoding="utf-8")}})
         await apply_git_tls_config(settings=settings.git)
 
         clone = Repo.clone_from(url, str(tmp_path / "clone"))
 
         assert (Path(clone.working_dir) / "README.md").exists()
-        assert (await read_global_setting(GIT_HTTP_SSL_CA_INFO) or "").startswith(str(tmp_path / "infrahub-tls"))
+        assert (await read_global_setting(GIT_HTTP_SSL_CA_INFO) or "").startswith(str(merged_bundle_directory))
 
     async def test_clone_succeeds_when_verification_is_disabled(
         self, git_global_config: Path, https_git_server: tuple[str, Path], tmp_path: Path

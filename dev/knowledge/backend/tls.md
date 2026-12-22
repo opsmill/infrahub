@@ -25,11 +25,14 @@ For each component, the first rule that applies wins:
 copying the global path into every component field that is still `None` and whose component is not
 insecure and connects over TLS. Adapters never read `tls.ca_bundle`; they keep reading their own
 section, and the value they see is already resolved. Inspecting `config.SETTINGS.<section>` therefore
-shows the effective CA, not what the operator typed.
+shows the effective CA, not what the operator typed. Git is the exception: `git.tls_ca_file` names the
+operator's bundle, while git reads the file that merges it with the system roots.
 
 Git and Redis trust the bundle *and* the system trust store. redis-py loads the bundle into a default SSL
-context with `load_verify_locations`. The image's git uses libcurl with GnuTLS, which still loads
-`/etc/ssl/certs` when `http.sslCAInfo` is set.
+context with `load_verify_locations`. For git, `tls/bundle.py::add_system_roots` writes the bundle and the
+system root certificates to one file, because what `http.sslCAInfo` does depends on the image: the Debian
+image's git uses libcurl with GnuTLS, which still loads `/etc/ssl/certs`, while the hardened Enterprise image's
+git uses libcurl with OpenSSL, for which the file replaces the system trust store.
 
 Every other component trusts *only* the bundle: `ssl.create_default_context(cafile=...)`, boto3's `verify`,
 the Neo4j driver's `TrustCustomCAs` and the gRPC exporter's `root_certificates` replace the system store.
@@ -43,7 +46,7 @@ The user docs tell operators to append the public roots when one of these must r
 | Prefect client | `http.tls_*` | `services/adapters/workflow/worker.py`, `workers/infrahub_async.py` (flow code reuses that per-run client) |
 | SDK client to the Infrahub API | `http.tls_*` | `workers/dependencies.py::build_client` for the injected client, `workers/infrahub_async.py::build_worker_client_config` for the client the worker puts on `InfrahubServices` |
 | Git credential commands | `http.tls_*` | `git_credential/client.py::build_client_config`, shared by the credential helper and askpass (git spawns each as its own process) |
-| Git | `git.tls_ca_file`, `git.tls_insecure` | `git/global_config.py::apply_git_tls_config` writes `http.sslCAInfo` / `http.sslVerify` into the global gitconfig at task-worker startup |
+| Git | `git.tls_ca_file`, `git.tls_insecure` | `git/global_config.py::apply_git_tls_config` merges the bundle with the system roots and writes `http.sslCAInfo` / `http.sslVerify` into the global gitconfig at task-worker startup |
 | Neo4j | `database.tls_ca_file` | `database/__init__.py` (`TrustCustomCAs`) |
 | Cache (Redis) | `cache.tls_ca_file` | `redis_connection.py::build_cache_connection_string`, the one URL the cache adapter, the lock registry and Prefect's result storage connect with |
 | Broker (RabbitMQ) | `broker.tls_ca_file` | `services/adapters/message_bus/rabbitmq.py` |
@@ -87,6 +90,8 @@ The user docs tell operators to append the public roots when one of these must r
 - **Persisted gitconfig.** The file, `git.global_config_file` (`INFRAHUB_GIT_GLOBAL_CONFIG_FILE`,
   default `/opt/infrahub/.gitconfig`), can outlive a container, so `apply_git_tls_config`
   unsets `http.sslCAInfo` / `http.sslVerify` when the settings are absent instead of leaving old values.
+  Do not share the file between containers: `http.sslCAInfo` names a merged bundle in the temporary directory
+  of the container that wrote it.
   Infrahub owns those two keys the same way it already owns `user.name`, `user.email`, `safe.directory`
   and `credential.*`: every task-worker startup rewrites them, so a hand edit to the file does not
   survive a restart. The old Dockerfile recipe `git config --global http.sslVerify false` wrote

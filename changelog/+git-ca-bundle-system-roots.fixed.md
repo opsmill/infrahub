@@ -1,0 +1,1 @@
+Fixed repositories on GitHub and other public Git servers failing with `SSL verification failed` on the hardened Enterprise image when a private CA is configured: Git now trusts the system root certificates in addition to `INFRAHUB_TLS_CA_BUNDLE` or `INFRAHUB_GIT_TLS_CA_FILE`.

@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from infrahub.tls.bundle import (
+    add_system_roots,
     is_pem_text,
     materialize_pem_text,
     normalize_pem_text,
@@ -109,3 +110,42 @@ class TestResolveCaBundle:
 
         with pytest.raises(ValueError, match="unable to load the CA bundle from"):
             resolve_ca_bundle(str(bogus))
+
+
+class TestAddSystemRoots:
+    @pytest.fixture(autouse=True)
+    def merged_bundle_directory(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("infrahub.tls.bundle.MATERIALIZED_BUNDLE_DIRECTORY", tmp_path / "infrahub-tls")
+
+    @pytest.mark.parametrize(
+        "header",
+        [
+            pytest.param(b"\xef\xbb\xbf", id="byte-order-mark"),
+            pytest.param("# Autorité privée\n".encode("latin-1"), id="latin-1-comment"),
+            pytest.param(
+                b"# -----BEGIN CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----\n",
+                id="private-key",
+            ),
+        ],
+    )
+    def test_only_the_active_certificates_of_both_files_are_copied(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pem: str, header: bytes
+    ) -> None:
+        monkeypatch.setattr("infrahub.tls.bundle.SYSTEM_CA_FILE", CA_BUNDLE)
+        private_ca = (TEST_DATA_DIR / "ca-bundle-4096.pem").read_text(encoding="utf-8").strip()
+        ca_file = tmp_path / "private-ca.pem"
+        ca_file.write_bytes(header + f"{private_ca}\n#{private_ca}\n".encode())
+
+        merged = Path(add_system_roots(str(ca_file)))
+
+        assert merged.read_text(encoding="utf-8") == f"{private_ca}\n{pem.strip()}\n"
+
+    def test_damaged_certificate_in_the_system_bundle_is_reported(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pem: str
+    ) -> None:
+        damaged = tmp_path / "damaged.pem"
+        damaged.write_text(pem + "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n", encoding="utf-8")
+        monkeypatch.setattr("infrahub.tls.bundle.SYSTEM_CA_FILE", damaged)
+
+        with pytest.raises(ValueError, match="unable to load the CA bundle from"):
+            add_system_roots(str(CA_BUNDLE))

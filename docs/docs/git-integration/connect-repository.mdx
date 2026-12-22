@@ -476,7 +476,7 @@ infrahubTaskWorker:
         mountPath: /opt/infrahub/gitconfig
 ```
 
-Then run the check in [Trust a private CA, step 4](../deploy-manage/install-configure/production-deployment/private-ca.mdx#step-4-restart-and-verify), which prints the path of your bundle, and select **Check connectivity** on the repository.
+Then run the check in [Trust a private CA, step 4](../deploy-manage/install-configure/production-deployment/private-ca.mdx#step-4-restart-and-verify), which prints the path of the file that contains your bundle, and select **Check connectivity** on the repository.
 
 ### GitHub access token
 
@@ -538,7 +538,7 @@ If your Git server presents a certificate signed by a private Certificate Author
 3. Set `INFRAHUB_TLS_CA_BUNDLE=/opt/infrahub/tls/ca-bundle.pem` so every component trusts the CA, or `INFRAHUB_GIT_TLS_CA_FILE=/opt/infrahub/tls/ca-bundle.pem` to scope it to git only; both settings also accept the PEM text itself
 4. Restart your environment
 
-The task worker writes the path as `http.sslCAInfo` into its git configuration file at startup (`INFRAHUB_GIT_GLOBAL_CONFIG_FILE`, default `/opt/infrahub/.gitconfig`), so every clone, fetch and push over HTTPS uses it. The mount and configuration steps for Docker Compose, Docker and Helm are detailed in [Trust a private CA](../deploy-manage/install-configure/production-deployment/private-ca.mdx).
+At startup, the task worker writes your bundle and the system root certificates of the container to one file, and sets its path as `http.sslCAInfo` in its git configuration file (`INFRAHUB_GIT_GLOBAL_CONFIG_FILE`, default `/opt/infrahub/.gitconfig`), so every clone, fetch and push over HTTPS uses it. The mount and configuration steps for Docker Compose, Docker and Helm are detailed in [Trust a private CA](../deploy-manage/install-configure/production-deployment/private-ca.mdx).
 
 :::info Bundle contents
 
@@ -548,7 +548,7 @@ Git trusts the bundle in addition to the system trust store of the container, so
 
 :::success Validation
 
-Run `docker compose exec task-worker sh -c 'git config --file "${INFRAHUB_GIT_GLOBAL_CONFIG_FILE:-/opt/infrahub/.gitconfig}" --get http.sslCAInfo'`: it prints the path of your bundle. Read the file explicitly rather than using `--global`: Infrahub selects that file through `GIT_CONFIG_GLOBAL` in its own process only, so an exec shell's `--global` reads a different file. [Trust a private CA, step 4](../deploy-manage/install-configure/production-deployment/private-ca.mdx#step-4-restart-and-verify) has the same check for Docker and Kubernetes. A repository hosted on your Git server now reaches the `Online` operational status instead of failing with `SSL verification failed`. If it still fails, see [Repository fails certificate verification with a CA bundle configured](#repository-fails-certificate-verification-with-a-ca-bundle-configured).
+Run `docker compose exec task-worker sh -c 'git config --file "${INFRAHUB_GIT_GLOBAL_CONFIG_FILE:-/opt/infrahub/.gitconfig}" --get http.sslCAInfo'`: it prints the path of the file that contains your bundle. Read the git configuration file explicitly rather than using `--global`: Infrahub selects that file through `GIT_CONFIG_GLOBAL` in its own process only, so an exec shell's `--global` reads a different file. [Trust a private CA, step 4](../deploy-manage/install-configure/production-deployment/private-ca.mdx#step-4-restart-and-verify) has the same check for Docker and Kubernetes. A repository hosted on your Git server now reaches the `Online` operational status instead of failing with `SSL verification failed`. If it still fails, see [Repository fails certificate verification with a CA bundle configured](#repository-fails-certificate-verification-with-a-ca-bundle-configured).
 
 :::
 

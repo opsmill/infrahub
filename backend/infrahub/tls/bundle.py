@@ -2,14 +2,21 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import ssl
 import tempfile
 from pathlib import Path
 
 PEM_MARKER = "-----BEGIN "
+# Anchored to the start of a line, so that a certificate the operator commented out stays out.
+PEM_CERTIFICATE = re.compile(r"^-----BEGIN ((?:X509 |TRUSTED )?CERTIFICATE)-----[^-]+-----END \1-----", re.MULTILINE)
 
-# CA bundles supplied inline as PEM text are written here so that git, boto3, the Neo4j driver and
-# redis-py, which only accept a file, can read them. Honours TMPDIR like every other temporary file.
+# The path compiled into OpenSSL ignores SSL_CERT_FILE, which git does not read either.
+SYSTEM_CA_FILE = Path(ssl.get_default_verify_paths().openssl_cafile)
+
+# CA bundles supplied inline as PEM text, or merged with the system roots, are written here so that git,
+# boto3, the Neo4j driver and redis-py, which only accept a file, can read them. Honours TMPDIR like every
+# other temporary file.
 MATERIALIZED_BUNDLE_DIRECTORY = Path(tempfile.gettempdir()) / "infrahub-tls"
 
 
@@ -108,3 +115,23 @@ def resolve_ca_bundle(value: str, directory: Path | None = None) -> str:
     path = Path(value)
     validate_ca_file(path)
     return str(path)
+
+
+def add_system_roots(ca_file: str) -> str:
+    """Return the path of a bundle that holds the certificates of a CA file and those of the system trust store.
+
+    Only the certificates are copied, so a private key stored in the CA file stays out of the bundle.
+
+    Raises:
+        OSError: When one of the two files cannot be read.
+        ValueError: When the merged bundle cannot be written or loaded.
+
+    """
+    certificates = [
+        match.group()
+        for path in (Path(ca_file), SYSTEM_CA_FILE)
+        for match in PEM_CERTIFICATE.finditer(path.read_text(encoding="utf-8-sig", errors="replace"))
+    ]
+    merged = materialize_pem_text("\n".join(certificates) + "\n")
+    validate_ca_file(merged)
+    return str(merged)

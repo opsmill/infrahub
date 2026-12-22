@@ -1019,8 +1019,8 @@ class GitSettings(BaseSettings):
         default=None,
         description=(
             "File path to a CA cert or bundle in PEM format, or the PEM text itself, used to verify the certificate "
-            "of HTTPS git remotes, set as `http.sslCAInfo` in the global git configuration. Falls back to "
-            "`tls.ca_bundle` when unset."
+            "of HTTPS git remotes in addition to the system root certificates. Both are written to one file, set as "
+            "`http.sslCAInfo` in the global git configuration. Falls back to `tls.ca_bundle` when unset."
         ),
     )
 
