@@ -100,13 +100,14 @@ export function RelationshipTable({
     });
 
   return (
-    <Col className="gap-0">
+    <Col className="min-h-0 gap-0">
       <RelationshipTableToolbar schema={relationshipSchema} actions={toolbarEndActions} />
 
       <InfiniteScroll
         scrollX
         className="bg-table-frame"
         hasNextPage={hasNextPage}
+        isFetchingNextPage={isFetchingNextPage}
         onLoadMore={fetchNextPage}
       >
         <DataTable

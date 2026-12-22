@@ -21,9 +21,9 @@ import { useColumnVisibility } from "@/entities/nodes/columns/ui/hooks/use-colum
 import { isFieldFiltered } from "@/entities/nodes/filters/domain/rules/is-field-filtered";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import { isFilterableField } from "@/entities/nodes/object/domain/rules/is-filterable-field";
-import { AttributeFilterForm } from "@/entities/nodes/object/ui/filters/attribute-filter-form";
+import { FieldFilterForm } from "@/entities/nodes/object/ui/filters/field-filter-form";
 import type { FilterConditionSelectProps } from "@/entities/nodes/object/ui/filters/filter-condition-select";
-import { RelationshipFilterForm } from "@/entities/nodes/object/ui/filters/relationship-filter-form";
+import { mapFieldToDefinition } from "@/entities/nodes/object/ui/filters/get-filter-definitions";
 import { TableColumnHeaderSimple } from "@/entities/nodes/object/ui/object-table/cells/table-column-header-simple";
 import {
   useColumnSurface,
@@ -389,20 +389,11 @@ function ColumnHeaderMenu({
         onOpenChange={setShowFilterForm}
         placement="bottom start"
       >
-        {isRelationshipSchema(columnSchema) ? (
-          <RelationshipFilterForm
-            relationshipSchema={columnSchema}
-            filterConditions={filterConditions}
-            onSuccess={closeFilterForm}
-          />
-        ) : (
-          <AttributeFilterForm
-            attributeSchema={columnSchema}
-            filterConditions={filterConditions}
-            isExactMatch={isExactMatch}
-            onSuccess={closeFilterForm}
-          />
-        )}
+        <FieldFilterForm
+          definition={mapFieldToDefinition(schema?.kind, columnSchema, isExactMatch)}
+          filterConditions={filterConditions}
+          onSuccess={closeFilterForm}
+        />
       </Popover>
     </>
   );

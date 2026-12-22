@@ -10,6 +10,7 @@ from infrahub.core.diff.merger.exclusion_plan import (
     RelationshipPath,
 )
 from infrahub.core.diff.model.path import ConflictSelection, EnrichedDiffNode
+from infrahub.core.schema.schema_branch import SchemaBranch
 from tests.helpers.diff_factories import (
     EnrichedAttributeFactory,
     EnrichedConflictFactory,
@@ -81,7 +82,9 @@ def test_a_node_of_an_excluded_kind_fills_no_list() -> None:
         }
     )
 
-    plan = MergeExclusionPlanBuilder().build(diff=diff, excluded_kinds=["SchemaAttribute"])
+    plan = MergeExclusionPlanBuilder().build(
+        diff=diff, schema_branch=SchemaBranch(cache={}, name="branch"), excluded_kinds=["SchemaAttribute"]
+    )
 
     assert plan == MergeExclusionPlan(
         excluded_node_uuids=[],

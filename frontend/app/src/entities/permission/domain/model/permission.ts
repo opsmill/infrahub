@@ -7,6 +7,10 @@ export const MANAGE_REPOSITORIES = "manage_repositories";
 export const EDIT_DEFAULT_BRANCH = "edit_default_branch";
 export const REBASE_BRANCH = "rebase_branch";
 
+export const ACTION_ATTRIBUTE = "action";
+export const HAND_OVER_ACTION = "hand_over";
+export const MANAGE_OWNERSHIP_ACTION = "manage_ownership";
+
 /** Super-admin grant bypasses every other global permission check. */
 export const SUPER_ADMIN = "super_admin";
 

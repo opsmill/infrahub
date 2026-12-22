@@ -51,6 +51,9 @@ async def test_gather_trigger_profile_refresh_with_attributes(
     assert "profile_priority" in trigger_fields
     assert "profile_name" not in trigger_fields
     assert "related_nodes" not in trigger_fields
+    assert "description__target_sources" in trigger_fields
+    assert "node_metadata__target_sources" in trigger_fields
+    assert "profile_priority__target_sources" not in trigger_fields
 
     assert "prefect.resource.role" in trigger.trigger.match_related
     assert "infrahub.node.attribute_update" in trigger.trigger.match_related["prefect.resource.role"]
@@ -72,6 +75,7 @@ async def test_gather_trigger_profile_refresh_with_generic_relationship(
     trigger_fields = trigger.trigger.match_related["infrahub.field.name"]
 
     assert "role" in trigger_fields
+    assert "role__target_sources" in trigger_fields
     assert "description" in trigger_fields
     assert "related_nodes" not in trigger_fields
 

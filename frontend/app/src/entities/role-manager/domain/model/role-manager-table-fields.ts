@@ -10,5 +10,5 @@ export const ROLE_TABLE_RELATIONSHIPS = ["groups", "permissions"];
 export const GLOBAL_PERMISSIONS_TABLE_ATTRIBUTES = ["action", "decision"];
 export const GLOBAL_PERMISSIONS_TABLE_RELATIONSHIPS = ["roles"];
 
-export const OBJECT_PERMISSION_TABLE_ATTRIBUTES = ["action", "decision"];
+export const OBJECT_PERMISSION_TABLE_ATTRIBUTES = ["action", "applies_to", "decision"];
 export const OBJECT_PERMISSION_TABLE_RELATIONSHIPS = ["roles"];

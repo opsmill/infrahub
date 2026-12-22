@@ -20,6 +20,7 @@ from infrahub.core.initialization import (
     create_default_account_groups,
     create_default_branch,
     create_global_branch,
+    create_no_owner_vertex,
     create_root_node,
     initialization,
 )
@@ -70,6 +71,7 @@ class TestInfrahub:
         registry.delete_all()
         await delete_all_nodes(db=db)
         await create_root_node(db=db)
+        await create_no_owner_vertex(db=db)
         branch = await create_default_branch(db=db)
         await create_global_branch(db=db)
         registry.schema = SchemaManager()

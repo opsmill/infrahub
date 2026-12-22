@@ -16,6 +16,7 @@ from infrahub.core.constants import (
     RepositoryInternalStatus,
 )
 from infrahub.core.manager import NodeManager
+from infrahub.core.ownership.writer import copy_owner_changes
 from infrahub.core.protocols import CoreGenericRepository, CoreReadOnlyRepository
 from infrahub.core.registry import registry
 from infrahub.core.schema import NodeSchema
@@ -54,11 +55,12 @@ from infrahub.workflows.catalogue import (
     GIT_REPOSITORY_DELIVERY_RETRY,
 )
 
-from ...core.node.create import create_node
 from ..types.task import TaskInfo
-from .main import InfrahubMutationMixin, InfrahubMutationOptions, build_graphql_response
+from .main import InfrahubMutationMixin, InfrahubMutationOptions, build_graphql_response, create_node_with_owners
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from graphql import GraphQLResolveInfo
 
     from infrahub.core.branch import Branch
@@ -101,7 +103,15 @@ class InfrahubRepositoryMutation(InfrahubMutationMixin, Mutation):
         db = database or graphql_context.db
         create_data = dict(data)
         create_data.update(override_data or {})
-        obj = await create_node(data=create_data, db=db, branch=branch, schema=cls._meta.active_schema)
+        obj = await create_node_with_owners(
+            data=create_data,
+            db=db,
+            branch=branch,
+            schema=cls._meta.active_schema,
+            owners_user_id=graphql_context.assigned_user_id,
+            permissions=graphql_context.permissions,
+        )
+        created_changelog = obj.node_changelog
 
         await RepositoryFinalizer(
             account_session=graphql_context.active_account_session,
@@ -112,6 +122,8 @@ class InfrahubRepositoryMutation(InfrahubMutationMixin, Mutation):
             branch=branch,
             db=db,
         )
+        # The finalizer saves the node again, which replaces the changelog that the event of the mutation reads.
+        await copy_owner_changes(db=db, changelog=created_changelog, node=obj)
 
         graphql_response = await build_graphql_response(info=info, db=db, obj=obj)
         return obj, cls(**graphql_response)
@@ -146,6 +158,7 @@ class InfrahubRepositoryMutation(InfrahubMutationMixin, Mutation):
         db: InfrahubDatabase,
         obj: Node,
         skip_uniqueness_check: bool = False,
+        sent_fields: Collection[str] | None = None,
     ) -> tuple[Node, Self]:
         """Update the repository, and pull and import the new target of a re-pointed read-only repository.
 
@@ -154,7 +167,13 @@ class InfrahubRepositoryMutation(InfrahubMutationMixin, Mutation):
         """
         if obj.get_kind() != InfrahubKind.READONLYREPOSITORY:
             return await super()._call_mutate_update(
-                info=info, data=data, branch=branch, db=db, obj=obj, skip_uniqueness_check=skip_uniqueness_check
+                info=info,
+                data=data,
+                branch=branch,
+                db=db,
+                obj=obj,
+                skip_uniqueness_check=skip_uniqueness_check,
+                sent_fields=sent_fields,
             )
 
         # Read from the database, because a retried update hands back the node an earlier attempt changed.
@@ -165,7 +184,13 @@ class InfrahubRepositoryMutation(InfrahubMutationMixin, Mutation):
         current_commit = stored.commit.value
 
         obj, result = await super()._call_mutate_update(
-            info=info, data=data, branch=branch, db=db, obj=obj, skip_uniqueness_check=skip_uniqueness_check
+            info=info,
+            data=data,
+            branch=branch,
+            db=db,
+            obj=obj,
+            skip_uniqueness_check=skip_uniqueness_check,
+            sent_fields=sent_fields,
         )
 
         new_ref = obj.get_attribute("ref").value
@@ -231,6 +256,7 @@ class InfrahubRepositoryMutation(InfrahubMutationMixin, Mutation):
         branch: Branch,
         obj: Node,
         skip_uniqueness_check: bool = False,
+        sent_fields: Collection[str] | None = None,
     ) -> Node:
         """Update the repository, and mark a change of the default branch of a read-write repository.
 
@@ -239,7 +265,13 @@ class InfrahubRepositoryMutation(InfrahubMutationMixin, Mutation):
         """
         if obj.get_kind() != InfrahubKind.REPOSITORY:
             return await super().mutate_update_object(
-                db=db, info=info, data=data, branch=branch, obj=obj, skip_uniqueness_check=skip_uniqueness_check
+                db=db,
+                info=info,
+                data=data,
+                branch=branch,
+                obj=obj,
+                skip_uniqueness_check=skip_uniqueness_check,
+                sent_fields=sent_fields,
             )
 
         # Read from the database, because a retried update hands back the node an earlier attempt changed.
@@ -249,7 +281,13 @@ class InfrahubRepositoryMutation(InfrahubMutationMixin, Mutation):
         current_default_branch = stored.get_attribute("default_branch").value
 
         obj = await super().mutate_update_object(
-            db=db, info=info, data=data, branch=branch, obj=obj, skip_uniqueness_check=skip_uniqueness_check
+            db=db,
+            info=info,
+            data=data,
+            branch=branch,
+            obj=obj,
+            skip_uniqueness_check=skip_uniqueness_check,
+            sent_fields=sent_fields,
         )
 
         new_default_branch = obj.get_attribute("default_branch").value

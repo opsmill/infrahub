@@ -15,6 +15,8 @@ from infrahub.ldap_auth.service import LDAPAuthService, LDAPAuthServiceCommunity
 from infrahub.license.service import LicenseService, LicenseServiceCommunity, LicenseServiceUnavailable
 from infrahub.log import get_logger
 from infrahub.log_forwarding.service import LogForwardingService, LogForwardingServiceCommunity
+from infrahub.permissions.change_check.community import ChangeCheckCommunity
+from infrahub.permissions.change_check.interface import ChangeCheck
 from infrahub.serve.processes import processes_per_container
 from infrahub.services.adapters.cache import InfrahubCache
 from infrahub.services.adapters.event import InfrahubEventService
@@ -225,6 +227,17 @@ def get_ldap_auth_service(
     ldap_auth_service: LDAPAuthService = Depends(build_ldap_auth_service),  # noqa: B008
 ) -> LDAPAuthService:
     return ldap_auth_service
+
+
+def build_change_check() -> ChangeCheck:
+    if "change_check" not in _singletons:
+        _singletons["change_check"] = ChangeCheckCommunity()
+    return _singletons["change_check"]
+
+
+@inject
+def get_change_check(change_check: ChangeCheck = Depends(build_change_check)) -> ChangeCheck:  # noqa: B008
+    return change_check
 
 
 def build_license_service() -> LicenseService:

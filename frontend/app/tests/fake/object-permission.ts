@@ -40,6 +40,28 @@ export function generateObjectPermissionSchema() {
   });
 }
 
+export function generateEnterpriseObjectPermissionSchema() {
+  const schema = generateObjectPermissionSchema();
+
+  return {
+    ...schema,
+    attributes: [
+      ...(schema.attributes ?? []).map((attribute) =>
+        attribute.name === "action"
+          ? { ...attribute, enum: [...(attribute.enum ?? []), "hand_over"] }
+          : attribute
+      ),
+      generateAttributeSchema({
+        name: "applies_to",
+        label: "Applies to",
+        kind: "Text",
+        enum: ["all_objects", "owned_objects", "objects_without_owners"],
+        default_value: "all_objects",
+      }),
+    ],
+  };
+}
+
 export const INFRA_NAMESPACE: Namespace = { name: "Infra", user_editable: true };
 
 export function generateObjectPermissionObject(

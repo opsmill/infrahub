@@ -1,9 +1,11 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { focusManager } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { queryClient } from "@/shared/api/rest/client";
 
 import { getAppInfo } from "@/entities/config/domain/use-cases/get-app-info";
 import { ConfigContext } from "@/entities/config/ui/config-provider";
+import { useGetAppInfo } from "@/entities/config/ui/queries/get-app-info.query";
 
 import { render } from "../../../../tests/components/render";
 import { AboutModal } from "./about-modal";
@@ -12,10 +14,16 @@ vi.mock("@/entities/config/domain/use-cases/get-app-info");
 
 const config = { installation_type: "community" } as any;
 
+function RefreshFailed() {
+  const { isError } = useGetAppInfo();
+  return isError ? <span>refresh failed</span> : null;
+}
+
 function renderAboutModal(props = {}) {
   return render(
     <ConfigContext value={config}>
       <AboutModal isOpen={true} onOpenChange={() => {}} {...props} />
+      <RefreshFailed />
     </ConfigContext>
   );
 }
@@ -44,6 +52,27 @@ describe("AboutModal", () => {
     await expect.element(component.getByText("v1.8.4")).toBeVisible();
     await expect.element(component.getByText("community")).toBeVisible();
     await expect.element(component.getByText("abc-123-def")).toBeVisible();
+  });
+
+  afterEach(() => {
+    focusManager.setFocused(undefined);
+  });
+
+  test("keeps the version and the deployment ID loaded before when a refresh fails", async () => {
+    // GIVEN
+    const component = await renderAboutModal();
+    await expect.element(component.getByText("v1.8.4")).toBeVisible();
+    vi.mocked(getAppInfo).mockRejectedValue(new Error("Failed to fetch"));
+    focusManager.setFocused(false);
+
+    // WHEN
+    focusManager.setFocused(true);
+
+    // THEN
+    await expect.element(component.getByText("refresh failed")).toBeInTheDocument();
+    await expect.element(component.getByText("v1.8.4")).toBeVisible();
+    await expect.element(component.getByText("abc-123-def")).toBeVisible();
+    expect(component.getByText("N/A").query()).toBeNull();
   });
 
   test("should display N/A when app info fails to load", async () => {
