@@ -203,7 +203,7 @@ When a CA setting and the matching `*_TLS_INSECURE` setting are both set, the in
 
 Restart the server and the task worker so they pick up the new mount and setting, then check three things: both started, the startup logs hold no CA or git configuration error, and the task worker wrote the bundle into its git configuration file.
 
-Infrahub writes its git settings to the file named by `INFRAHUB_GIT_GLOBAL_CONFIG_FILE` (default `/opt/infrahub/.gitconfig`) and points git at it through `GIT_CONFIG_GLOBAL` in its own process only. The commands below therefore read that file explicitly: a `git config --global` call from an exec shell does not see the variable and reads a different file.
+Infrahub writes its git settings to the file named by `INFRAHUB_GIT_GLOBAL_CONFIG_FILE` (default `/home/infrahub/.gitconfig`) and points git at it through `GIT_CONFIG_GLOBAL` in its own process only. The commands below therefore read that file explicitly: a `git config --global` call from an exec shell does not see the variable, and reads a different file when the setting names another path.
 
 <Tabs groupId="installation-method" queryString>
 <TabItem value="docker-compose" label="Docker Compose" default>
@@ -224,7 +224,7 @@ docker compose logs infrahub-server task-worker | grep -iE "ca_bundle|could not 
 Read the CA setting from the task worker's git configuration file:
 
 ```shell
-docker compose exec task-worker sh -c 'git config --file "${INFRAHUB_GIT_GLOBAL_CONFIG_FILE:-/opt/infrahub/.gitconfig}" --get http.sslCAInfo'
+docker compose exec task-worker sh -c 'git config --file "${INFRAHUB_GIT_GLOBAL_CONFIG_FILE:-/home/infrahub/.gitconfig}" --get http.sslCAInfo'
 ```
 
 </TabItem>
@@ -239,7 +239,7 @@ docker logs <container> 2>&1 | grep -iE "ca_bundle|could not lock config file"
 Read the CA setting from the task worker's git configuration file:
 
 ```shell
-docker exec <task-worker-container> sh -c 'git config --file "${INFRAHUB_GIT_GLOBAL_CONFIG_FILE:-/opt/infrahub/.gitconfig}" --get http.sslCAInfo'
+docker exec <task-worker-container> sh -c 'git config --file "${INFRAHUB_GIT_GLOBAL_CONFIG_FILE:-/home/infrahub/.gitconfig}" --get http.sslCAInfo'
 ```
 
 </TabItem>
@@ -267,7 +267,7 @@ kubectl logs deployment/infrahub-infrahub-task-worker | grep -iE "ca_bundle|coul
 Read the CA setting from the task worker's git configuration file:
 
 ```shell
-kubectl exec deployment/infrahub-infrahub-task-worker -- sh -c 'git config --file "${INFRAHUB_GIT_GLOBAL_CONFIG_FILE:-/opt/infrahub/.gitconfig}" --get http.sslCAInfo'
+kubectl exec deployment/infrahub-infrahub-task-worker -- sh -c 'git config --file "${INFRAHUB_GIT_GLOBAL_CONFIG_FILE:-/home/infrahub/.gitconfig}" --get http.sslCAInfo'
 ```
 
 </TabItem>
