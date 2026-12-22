@@ -114,12 +114,15 @@ RUN uv pip install --python /.venv/bin/python confluent-kafka
 USER infrahub
 ```
 
-To compile a Python package against a system library, install the Python headers that match the interpreter in the image:
+To compile a Python package against a system library, install the compiler (`build-base`), the headers of that library, and the Python headers that match the interpreter in the image. Remove them in the same `RUN` step, so that the final image does not contain a compiler. For example, `psycopg2` needs the PostgreSQL headers to compile and `libpq` to run:
 
 ```dockerfile
 USER root
 RUN pyapk="$(apk info -e -v python-3.14 | sed 's/^python-3.14-//')" && \
-    apk add --no-cache "python-3.14-dev=${pyapk}"
+    apk add --no-cache libpq && \
+    apk add --no-cache --virtual .build-deps build-base postgresql-dev "python-3.14-dev=${pyapk}" && \
+    uv pip install --python /.venv/bin/python psycopg2 && \
+    apk del .build-deps
 USER infrahub
 ```
 
@@ -147,7 +150,7 @@ Older Git servers and directory servers are the most likely to be affected. Test
 
 The hardened image trusts fewer public root certificate authorities than the Debian image. Roots such as DigiCert Global Root CA, Baltimore CyberTrust Root and GlobalSign Root CA are absent. If a server's certificate chains only to one of these roots, add that root to a CA bundle, as described in [Trust a private CA](./private-ca.mdx).
 
-Configure a private CA with a bundle file. See [Trust a private CA](./private-ca.mdx).
+Configure a private CA with a bundle file. See [Trust a private CA](./private-ca.mdx). With Infrahub Enterprise 1.12.7, Git needs [its own bundle](./private-ca.mdx#use-public-git-servers-with-the-hardened-image) if you also use public Git servers.
 
 `update-ca-certificates` works on both images.
 

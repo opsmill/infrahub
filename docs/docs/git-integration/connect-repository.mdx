@@ -534,7 +534,7 @@ Now that you have created your token, you can use it to connect your GitLab repo
 If your Git server presents a certificate signed by a private Certificate Authority (CA), point Infrahub at your CA bundle instead of rebuilding the Docker image:
 
 1. Save your CA certificate and every intermediate certificate in a single PEM file, such as `ca-bundle.pem`
-2. Mount the file read-only into the `infrahub-server` and `task-worker` containers, for example at `/opt/infrahub/tls/ca-bundle.pem`, or skip the mount and pass the PEM text through the setting in the next step
+2. Mount the file read-only into the `infrahub-server` and `task-worker` containers, for example at `/opt/infrahub/tls/ca-bundle.pem`, or skip the mount and pass the PEM text through the setting in the next step. With the Infrahub Enterprise compose file, also mount it into `task-manager` and `task-manager-background-svc`
 3. Set `INFRAHUB_TLS_CA_BUNDLE=/opt/infrahub/tls/ca-bundle.pem` so every component trusts the CA, or `INFRAHUB_GIT_TLS_CA_FILE=/opt/infrahub/tls/ca-bundle.pem` to scope it to git only; both settings also accept the PEM text itself
 4. Restart your environment
 
@@ -543,6 +543,8 @@ The task worker writes the path as `http.sslCAInfo` into its git configuration f
 :::info Bundle contents
 
 Git trusts the bundle in addition to the system trust store of the container, so repositories on GitHub, GitLab or another Git server with a publicly issued certificate keep working with a bundle that contains only your private CA certificates.
+
+The hardened image of Infrahub Enterprise 1.12.7 is an exception: Git trusts only the bundle. See [Use public Git servers with the hardened image](../deploy-manage/install-configure/production-deployment/private-ca.mdx#use-public-git-servers-with-the-hardened-image).
 
 :::
 
