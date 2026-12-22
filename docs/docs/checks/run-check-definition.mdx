@@ -2,9 +2,23 @@
 title: Run a check definition
 ---
 
-You can run a check definition on any branch, for every member of its target group or for the members you name, and read the result of each member afterwards. Run one to validate a branch before you open a proposed change, to give an external CI pipeline a pass or fail result for a branch, or to create the stored results on the default branch for a check definition that no merge or import has run yet.
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
 
-A run updates the check instances (`CoreCheckInstance`) of the branch, which store the last result of the check definition for each member. It does not change the **Checks** tab of a proposed change, even when the branch has one open. For how Infrahub uses check instances to decide which checks run in a proposed change, see [When a check runs](./overview.mdx#when-a-check-runs).
+You can run a check definition on any branch and read the result of each member afterwards. A run covers one of these:
+
+- every member of the target group of the check definition
+- the members of the target group that you choose
+- one object, when you start the run from the page of that object
+
+Run a check definition:
+
+- to validate a branch before you open a proposed change
+- to check an object after you edit it
+- to give an external CI pipeline a pass or fail result for a branch
+- to create the stored results on the default branch for a check definition that no merge or import has run yet
+
+A run updates the check instances (`CoreCheckInstance`) of the branch, which store the last result of the check definition for each member. It does not change the **CI Pipeline** tab of a proposed change, even when the branch has one open, and a merge does not copy the check instances of the branch to the default branch. In the web interface, the run applies to the branch you view. For how Infrahub uses check instances to decide which checks run in a proposed change, see [When a check runs](./overview.mdx#when-a-check-runs).
 
 ## Before you start
 
@@ -13,9 +27,32 @@ A run updates the check instances (`CoreCheckInstance`) of the branch, which sto
   - on the default branch: `object:Core:CheckInstance:create:allow_default` and `object:Core:CheckInstance:update:allow_default`, plus `global:edit_default_branch:allow_all`, which mutations that change data on the default branch require.
 
   A permission with the `allow_all` decision covers both cases. An external CI pipeline that runs checks on the default branch therefore needs an API token with both the object permissions and `global:edit_default_branch:allow_all`. See [Permissions and roles](../deploy-manage/user-management/permissions-roles/overview.mdx).
-- A branch created before the upgrade to a release with selective checks must be rebased before you run a check definition on it, because its schema has no `CoreCheckInstance` kind until then.
+
+  To run a check definition in the web interface, your account needs the same permissions on the branch you view. When you are not signed in or your account lacks one of them, the **Run** button of a check definition is disabled, and the **Actions** menu of an object has no **Checks** section. The tooltip of **Run** gives the reason:
+  - "Sign in to run checks" when you are not signed in.
+  - "You need permission to create and update Check Instance objects to run checks" when your account lacks the `create` or the `update` permission on `CoreCheckInstance`.
+  - "Switch to the default branch to run checks" when your permission on `CoreCheckInstance` applies only to the default branch, and "Switch to a branch other than the default branch to run checks" when it applies only to the other branches.
+  - "You need permission to edit the default branch to run checks on it" on the default branch, when your account lacks `global:edit_default_branch:allow_all`.
+  - "Cannot edit objects on a merged branch" on a branch that has been merged.
+  - "Loading permissions..." while the schema of the branch or your permissions load.
+- A branch created before the upgrade to a release with selective checks must be rebased before you run a check definition on it, because its schema has no `CoreCheckInstance` kind until then. In the web interface, on such a branch, the **Run** button of a check definition is disabled with the tooltip "Rebase this branch to bring it up to date with the default branch, then run checks.", and the **Actions** menu of an object has no **Checks** section.
 
 ## Run the check definition
+
+Run a check definition for every member of its target group, or for the members you choose.
+
+<Tabs groupId="method" queryString>
+  <TabItem value="web" label="Web interface" default>
+
+1. In the main menu, select **Actions** > **Check Definition**, then open the check definition.
+2. Select **Run**.
+   - For a check definition with a target group, choose **All targets** to run every member of the group, or **Selected targets** to choose members. **Selected targets** opens a list of the members of the target group: choose one or more, then select **Run check**. **Run check** stays disabled until you choose a member.
+   - For a global check, which has no target group, selecting **Run** starts the run at once.
+
+Infrahub starts the run in the background and shows the notification `Check check_device started.` with a **View task details** link to the task of the run. When Infrahub refuses the run, for example because the check definition no longer exists on the branch, the notification reads `Could not start check check_device:` followed by the reason.
+
+  </TabItem>
+  <TabItem value="graphql" label="GraphQL">
 
 Send the `CoreCheckDefinitionRun` mutation on the branch you want to validate:
 
@@ -59,9 +96,61 @@ mutation {
 
 `ok` never reports whether the checks passed. With `wait_until_completion: true`, it reports that every member has run: a check that finds a problem still completes, and records the failure in its check instance. When a member cannot run, for example because its check times out or its file is missing, Infrahub records the conclusion `failure` and the severity `critical` in its check instance, and the mutation returns an error. With `wait_until_completion: false`, it reports only that Infrahub has submitted the run as a task. The checks run afterwards, so follow the task to know when the results are ready.
 
+  </TabItem>
+</Tabs>
+
+## Run a check definition for one object
+
+After you edit an object, you can run a check definition for that object only, rather than for every member of its target group.
+
+<Tabs groupId="method" queryString>
+  <TabItem value="web" label="Web interface" default>
+
+1. Open the page of the object and select **Actions**.
+2. In the **Checks** section, select the item of the check definition, for example **Run `check_device`**.
+
+The tooltip of the item says what the run covers, for example `Runs check_device for atl1-core1 only, not for every member of core_router`. Infrahub shows the notification `Check check_device started for atl1-core1.` with a **View task** link to the task of the run. When Infrahub refuses the run, the notification reads `Could not start check check_device:` followed by the reason.
+
+The **Checks** section lists the check definitions that have a target group with objects of the same kind as this object:
+
+- When the object is a member of the target group, the item is available. After you select it, it stays disabled until Infrahub accepts or refuses the run, also when you open the menu again.
+- When the object is not a member of the target group, the item is disabled, and its tooltip names the target group, for example `atl1-edge2 is not a member of the target group core_router`.
+- When the list of check definitions that target the object fails to load, the section shows one disabled item, **Could not load checks**, whose tooltip says "Open the menu again to retry."
+
+A global check has no target group, so it does not appear in the section. The section does not appear when no check definition targets objects of this kind, when you cannot run checks on the branch you view, or on a branch created before the upgrade that has not been rebased (see [Before you start](#before-you-start)).
+
+  </TabItem>
+  <TabItem value="graphql" label="GraphQL">
+
+Send the `CoreCheckDefinitionRun` mutation with the ID of the object as the only value of `data.nodes`:
+
+```graphql
+mutation {
+  CoreCheckDefinitionRun(
+    data: {
+      id: "check_device"
+      nodes: ["18703746-7b4d-4b2c-9fe1-c51c2b6a5a6e"]
+    }
+    wait_until_completion: false
+  ) {
+    ok
+    task {
+      id
+    }
+  }
+}
+```
+
+The arguments and the value of `ok` are the same as in [Run the check definition](#run-the-check-definition).
+
+  </TabItem>
+</Tabs>
+
 ## Read the results
 
-Query the check instances of the check definition on the same branch:
+The log of the task records how many members ran. The task finishes when every member has run. The task fails when the check of a member could not run, and its log contains the error of each member that could not run. The task is related to the check definition, not to the members, so a run that you start from the page of an object is not listed with the tasks of that object: open it from the notification, or from the **Tasks** tab of the check definition.
+
+Infrahub stores the result of each member, whether it passed or failed and its message, in the member's check instance on the branch. In the web interface, open the check definition and select its **Instances** tab to view its check instances on the branch you view. With GraphQL, query the check instances of the check definition on the same branch:
 
 ```graphql
 query {
