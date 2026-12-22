@@ -62,7 +62,10 @@ change removes is left out, and the profile and template of a removed kind with 
 or relationship that the change adds has no ID (`id` is `null`), because the database gives it one
 when the apply stores it. `id` is part of the hash of a kind (only `attributes` and `relationships`
 are left out of it), so the hash of an added kind, the hash of a kind that gains an attribute or
-relationship, and the `main` hash differ from the ones after the apply. One call differs too: on a
+relationship, and the `main` hash differ from the ones after the apply. The order of `attributes` and
+`relationships` can differ too: the applier appends an element that the change adds to its section,
+and after the apply a process that reads the kind from the database again lists its elements in no
+fixed order. One call differs too: on a
 branch other than the default branch, `GET /api/schema/{schema_kind}` for a kind that the change
 removes returns 422 with `staged=true`, while after the apply the call without `staged` returns the
 default branch's definition of that kind when the default branch has it (`SchemaManager.get` reads a
@@ -86,8 +89,8 @@ New query parameter:
 | `force` | boolean | `false` | load the schema although a schema change is staged on the branch |
 
 Without `force`, a load that changes the schema of a branch that holds a staged schema change is
-refused with `422` and the generic message of every refusal of spec FR-015, which gives no detail of
-the staged change: "A schema change is staged on branch '<branch>'. Apply it with
+refused with `422` and the message of spec FR-015 for a schema load and the dropdown and enum
+mutations, which gives no detail of the staged change: "A schema change is staged on branch '<branch>'. Apply it with
 SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard, or retry with force set to
 true." The check runs under the schema lock, after the candidate schema is built and before the
 validation, the migrations and any write, so a load that changes nothing is accepted with `200` and

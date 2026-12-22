@@ -76,7 +76,7 @@ The same distinction applies to branch lifecycle events. `infrahub.branch.merged
 
 :::
 
-The events of a [staged schema change](../schema/stage-a-schema-change.mdx), `infrahub.schema_change.staged` and `infrahub.schema_change.discarded`, are emitted on the branch of the request that stages or discards it. A webhook for them on a branch other than the default branch needs the **Other Branches** or **All Branches** scope.
+The events of a [staged schema change](../schema/stage-a-schema-change.mdx), `infrahub.schema_change.staged`, `infrahub.schema_change.discarded`, and `infrahub.schema_change.applied`, are emitted on the branch of the request that stages, discards, or applies it. A webhook for them on a branch other than the default branch needs the **Other Branches** or **All Branches** scope.
 
 :::warning Branch scope for branch merge events
 

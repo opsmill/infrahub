@@ -18,6 +18,7 @@ from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.attribute_schema import AttributeSchema
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
+from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.timestamp import Timestamp
 from tests.adapters.workflow import WorkflowRecorder
 from tests.helpers.schema_load import build_direct_coordinator
@@ -381,7 +382,11 @@ class TestSchemaUpdateAndRollback:
             db=db,
             schema_manager=registry.schema,
             rollbacker=GraphRollbacker(db=db),
-            migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.WORKFLOW, workflow=workflow),
+            migration_runner=SchemaUpdateMigrationRunner(
+                executor=MigrationExecutor.WORKFLOW,
+                record_store=build_schema_change_repository(db=db),
+                workflow=workflow,
+            ),
         )
 
         with pytest.raises(RuntimeError, match=rf"^{MISSING_CONTEXT_ERROR}$"):

@@ -5,7 +5,11 @@ from typing import TYPE_CHECKING, Protocol
 
 from infrahub.core.branch import Branch
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_BRANCH_SCHEMA_RELOAD_ATTEMPTS
-from infrahub.core.schema_change.protocols import BranchRegistrySchemaReader, BranchSchemaStateReader
+from infrahub.core.schema_change.protocols import (
+    BranchRegistrySchemaReader,
+    BranchSchemaOwnCacheReader,
+    BranchSchemaStateReader,
+)
 
 if TYPE_CHECKING:
     from infrahub.core.schema.manager import SchemaManager
@@ -41,7 +45,7 @@ class BranchSchemaState:
     """The hash of `schema`."""
 
 
-class BranchSchemaReader(BranchSchemaStateReader, BranchRegistrySchemaReader):
+class BranchSchemaReader(BranchSchemaStateReader, BranchSchemaOwnCacheReader, BranchRegistrySchemaReader):
     """Reads the schema of a branch as the database holds it, through the registry of this worker."""
 
     def __init__(
@@ -62,7 +66,8 @@ class BranchSchemaReader(BranchSchemaStateReader, BranchRegistrySchemaReader):
         The registry follows the database through a broadcast, and a worker that missed it holds an older schema.
         A reload replaces the schema, the cached branch and the GraphQL schema of the branch together, under the
         schema lock of this worker, so that no reader pairs the new schema with the older hash. The schema returned is
-        a copy, because a later reload changes the schema of the registry in place.
+        a copy, because a later reload changes the schema of the registry in place. The copy shares the node cache of
+        the registry, so a schema built from it and installed in the registry is purged with the other branches.
 
         The lock of this worker does not stop another worker from loading a schema during a reload, so the branch is
         read again after each reload, and its schema hash must be the hash of the schema the registry then holds.
@@ -75,6 +80,22 @@ class BranchSchemaReader(BranchSchemaStateReader, BranchRegistrySchemaReader):
         async with self.lock_registry.local_schema_lock():
             stored_branch, schema = await self._reload_if_older(branch_name=branch_name)
             return BranchSchemaState(branch=stored_branch, schema=schema.duplicate(), schema_hash=schema.get_hash())
+
+    async def read_with_own_cache(self, *, branch_name: str) -> BranchSchemaState:
+        """Return the stored branch and a copy of its schema with a node cache of its own, as `read` reloads it.
+
+        The copy is made under the schema lock of this worker, because a purge of the registry deletes the node schemas
+        that no branch of the registry uses, and loading into the copy must not grow the cache of the registry.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch.
+            BranchSchemaUnsettledError: When the schema of the branch changed again after each reload.
+
+        """
+        async with self.lock_registry.local_schema_lock():
+            stored_branch, schema = await self._reload_if_older(branch_name=branch_name)
+            copy = schema.duplicate_with_own_cache(name=branch_name)
+            return BranchSchemaState(branch=stored_branch, schema=copy, schema_hash=copy.get_hash())
 
     async def refresh_registry(self, *, branch_name: str) -> SchemaBranch:
         """Return the schema of the branch in the registry, after reloading it when its hash differs from the stored one.

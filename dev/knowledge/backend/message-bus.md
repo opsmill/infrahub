@@ -32,7 +32,10 @@ Sender ──► Message Bus ──► Worker 1
                       └──► Worker 3
 ```
 
-Workers ignore messages they originated (via `initiator_id` check) to prevent loops.
+Workers ignore messages they originated (via `initiator_id` check) to prevent loops. A handler that
+cannot cause a loop, because it sends nothing and writes nothing, may act on the messages of its own
+process too, so the sender needs no separate step for itself: `RefreshRegistryStagedSchema` only
+drops an entry from a cache of the process.
 
 A broadcast message is never delivered with a delay, so a failed broadcast is not retried. Both drivers drop it: RabbitMQ's dead-letter exchange routes only work-queue keys, and the Redis driver logs a warning instead of scheduling it. A delayed broadcast would reach every worker again, and each worker that failed it would publish another retry.
 
@@ -155,7 +158,8 @@ async def branches(message: messages.RefreshRegistryBranches) -> None:
 
 Handlers:
 
-- Check `initiator_id` for broadcast messages (loop prevention)
+- Check `initiator_id` for broadcast messages (loop prevention), unless handling the message of the
+  process itself cannot cause a loop (see [Broadcast Messages](#broadcast-messages))
 - Use dependency injection for services
 - Return nothing for broadcasts, or response object for RPC
 
@@ -171,7 +175,7 @@ Declare a durable queue with the arguments from `infrahub/services/adapters/mess
 
 Build the Redis driver's client with `build_broker_redis_connection` from `infrahub/redis_connection.py`, never with `redis.Redis(...)`: it shares the cache's URL handling, so the client accepts Sentinel URLs, retries connection errors and follows a failover.
 
-- **Settings**: `broker.url` (`INFRAHUB_BROKER_URL`) supersedes `address`, `port`, `username`, `password`, `tls_enabled` and `tls_insecure`. Without it, these settings build a single-node URL on database 0. A `username` or `password` left at its default is not sent, because that default is the RabbitMQ default user (`infrahub`/`infrahub`), which a Redis server does not have. The settings fail to load when the URL is set with a driver other than `redis`.
+- **Settings**: `broker.url` (`INFRAHUB_BROKER_URL`) supersedes `address`, `port`, `username`, `password`, `tls_enabled` and `tls_insecure`. Without it, these settings build a single-node URL on database 0. `broker.driver` defaults to `redis`, and `username` and `password` default to empty, like those of the cache: the URL carries each only when it is set. The RabbitMQ driver needs `driver`, `username` and `password` set. The settings fail to load when the URL is set with a driver other than `redis`.
 - **Closing**: close the client with `prefect_redis.connection.aclose_redis_client`, which also closes a Sentinel client's connections to the Sentinel nodes.
 - **After a failover**: a connection that only reads (the `XREAD` of the events and callback streams) stays on the demoted master, now a replica, until it fails, and still receives new entries through replication. A connection that sends a write command, `XREADGROUP` included, gets `READONLY` from the replica and reconnects to the promoted master.
 
@@ -194,7 +198,7 @@ The Redis driver requires Redis 7.2 or later. Do not lower the minimum without h
 
 ## Drivers in CI
 
-In CI, the testcontainers stacks, which the e2e suite and `backend/tests/integration_docker` start, run the Redis driver on every branch. Set `INFRAHUB_TESTING_BROKER_DRIVER=redis` to start a local stack the way CI does; without it, the stack uses the default RabbitMQ driver. The RabbitMQ service of the compose files belongs to the `rabbitmq` Compose profile, which `infrahub-testcontainers` enables for every driver except `redis`, so a stack on the Redis driver does not start RabbitMQ. The backend test suites run the adapter tests of both drivers on every branch.
+The testcontainers stacks, which the e2e suite and `backend/tests/integration_docker` start, have no RabbitMQ: their Infrahub servers and task workers run the Redis driver on the `cache` service (`INFRAHUB_TESTING_BROKER_ADDRESS`, `cache` by default), so a stack needs an Infrahub image that contains the Redis driver. The development stack runs the Redis driver too; with `INFRAHUB_BROKER_DRIVER=rabbitmq`, the invoke tasks start its RabbitMQ service and point the message bus at it, for an Infrahub release without the Redis driver such as the source release of the version upgrade workflow. The backend test suites run the adapter tests of both drivers on every branch: the `rabbitmq` fixture of `backend/tests/conftest.py` starts a RabbitMQ container and selects the RabbitMQ driver and its user, because the settings default to the Redis driver.
 
 ## Key Locations
 

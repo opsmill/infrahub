@@ -10051,7 +10051,7 @@ One load, merge or rebase that applied one or more schema changes to a branch.
 """
 type InfrahubSchemaChangeApplication {
   """
-  For a load: the timestamp of its graph writes. For a merge: the merge timestamp.
+  For a load: the timestamp of its graph writes. For a merge: the merge timestamp. For an apply: the time the apply started.
   """
   at: DateTime!
   """
@@ -10059,7 +10059,7 @@ type InfrahubSchemaChangeApplication {
   """
   branch: String!
   """
-  The `branched_from` of the branch before a rebase. Null for a load and a merge.
+  The `branched_from` of the branch before a rebase. Null for a load, a merge and an apply.
   """
   branched_from: DateTime
   created_at: DateTime!
@@ -10077,7 +10077,7 @@ type InfrahubSchemaChangeApplication {
     offset: Int
   ): InfrahubSchemaChangeValidations!
   id: ID!
-  """Branch that was merged. Null for a load and a rebase."""
+  """Branch that was merged. Null for a load, a rebase and an apply."""
   source_branch: String
   status: SchemaChangeApplicationStatus!
   steps(
@@ -10295,7 +10295,7 @@ type InfrahubSchemaChangeNode {
   source: SchemaChangeSource!
   status: SchemaChangeStatus!
   """
-  The steps of the schema change, one for each load, merge or rebase that holds it, in the order of the `at` of their applications. Each step names its application in `application`.
+  The steps of the schema change, one for each load, merge, rebase or apply that holds it, in the order of the `at` of their applications. Each step names its application in `application`.
   """
   steps(
     """Number of steps to return. Default 10, maximum 50, minimum 1."""
@@ -11612,17 +11612,53 @@ type Mutation {
   RelationshipRemove(context: ContextInput, data: RelationshipNodesInput!): RelationshipRemove
   ResolveDiffConflict(context: ContextInput, data: ResolveDiffConflictInput!): ResolveDiffConflict
   """
+  Apply the staged schema change of the branch of the request. Returns the task of the apply.
+  """
+  SchemaChangeStagedApply(
+    context: ContextInput
+    """
+    The ID of the staged schema change that you reviewed. The request is refused when another schema change is staged on the branch.
+    """
+    schema_change_id: String!
+  ): SchemaChangeStagedTaskResult
+  """
   Delete the staged schema change of the branch of the request and its impact.
   """
-  SchemaChangeStagedDiscard(context: ContextInput): SchemaChangeStagedDiscardResult
+  SchemaChangeStagedDiscard(
+    context: ContextInput
+    """
+    The ID of the staged schema change that you reviewed. The request is refused when another schema change is staged on the branch.
+    """
+    schema_change_id: String!
+  ): SchemaChangeStagedDiscardResult
   """
   Calculate again the impact of the staged schema change of the branch of the request. Returns the task of the calculation.
   """
   SchemaChangeStagedImpactCalculate(context: ContextInput): SchemaChangeStagedTaskResult
-  SchemaDropdownAdd(context: ContextInput, data: SchemaDropdownAddInput!): SchemaDropdownAdd
-  SchemaDropdownRemove(context: ContextInput, data: SchemaDropdownRemoveInput!): SchemaDropdownRemove
-  SchemaEnumAdd(context: ContextInput, data: SchemaEnumInput!): SchemaEnumAdd
-  SchemaEnumRemove(context: ContextInput, data: SchemaEnumInput!): SchemaEnumRemove
+  SchemaDropdownAdd(
+    context: ContextInput
+    data: SchemaDropdownAddInput!
+    """Change the schema even when a schema change is staged on the branch."""
+    force: Boolean
+  ): SchemaDropdownAdd
+  SchemaDropdownRemove(
+    context: ContextInput
+    data: SchemaDropdownRemoveInput!
+    """Change the schema even when a schema change is staged on the branch."""
+    force: Boolean
+  ): SchemaDropdownRemove
+  SchemaEnumAdd(
+    context: ContextInput
+    data: SchemaEnumInput!
+    """Change the schema even when a schema change is staged on the branch."""
+    force: Boolean
+  ): SchemaEnumAdd
+  SchemaEnumRemove(
+    context: ContextInput
+    data: SchemaEnumInput!
+    """Change the schema even when a schema change is staged on the branch."""
+    force: Boolean
+  ): SchemaEnumRemove
 }
 
 """IPv4 or IPv6 address"""
@@ -30616,9 +30652,11 @@ type Query {
     primary_node__ids: [String!]
     """Filter events where the related node ids are within indicated node ids"""
     related_node__ids: [String!]
-    """Search events since this timestamp, defaults to 180 days back"""
+    """
+    Search events since this timestamp, defaults to the activity log retention before until, and at least 180 days before until; a query by ids or parent__ids has no default start
+    """
     since: DateTime
-    """Search events until this timestamp, defaults the current time"""
+    """Search events until this timestamp, defaults to the current time"""
     until: DateTime
   ): Events!
   InfrahubGlobalPreferences: GlobalPreferencesType!
@@ -30701,7 +30739,7 @@ type Query {
   """
   InfrahubResourcePoolUtilization(pool_id: String!): PoolUtilization!
   """
-  Retrieve the schema changes of the branch of the request, the most recently created first.
+  Retrieve the schema changes of the branch of the request, the most recently applied first; a schema change that is not applied is placed at the time it was created.
   """
   InfrahubSchemaChange(
     """

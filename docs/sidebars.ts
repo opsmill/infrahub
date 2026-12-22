@@ -474,6 +474,7 @@ const sidebars: SidebarsConfig = {
                 { type: 'doc', id: 'deploy-manage/maintain-upgrade/upgrade/community', label: 'Community' },
                 { type: 'doc', id: 'deploy-manage/maintain-upgrade/upgrade/enterprise', label: 'Enterprise' },
                 { type: 'doc', id: 'deploy-manage/maintain-upgrade/upgrade/observability-stack', label: 'Observability stack' },
+                { type: 'doc', id: 'deploy-manage/maintain-upgrade/upgrade/message-bus-redis', label: 'Move the message bus to Redis' },
               ],
             },
           ],
@@ -603,6 +604,7 @@ const sidebars: SidebarsConfig = {
             'reference/infrahub-cli/infrahub-dev',
             'reference/infrahub-cli/infrahub-upgrade',
             'reference/infrahub-cli/infrahub-recover',
+            'reference/infrahub-cli/infrahub-tasks',
           ],
         },
         {
@@ -723,6 +725,7 @@ const sidebars: SidebarsConfig = {
                 'release-notes/deprecation-guides/restricted-namespace-extensions',
                 'release-notes/deprecation-guides/schema-load-write-contract',
                 'release-notes/deprecation-guides/sso-account-name-fallback',
+                'release-notes/deprecation-guides/task-history-retention',
               ],
             },
           ],

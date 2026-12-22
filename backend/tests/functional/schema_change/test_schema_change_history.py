@@ -5,12 +5,9 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from infrahub_sdk.uuidt import UUIDT
 
-import infrahub.core.migrations.schema.tasks as tasks_module
 from infrahub import config
 from infrahub.core import registry
 from infrahub.core.initialization import create_account
-from infrahub.core.migrations.schema.node_attribute_add import NodeAttributeAddMigration
-from infrahub.core.migrations.shared import MigrationInput, MigrationResult
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeMigrationStatus,
@@ -36,6 +33,7 @@ from .shared import (
     SERIAL_LABEL,
     SHARED_CARD_NAME,
     SLOT_KIND,
+    AttributeAddFailure,
     SchemaChangeDataset,
     SchemaChangeHistorySnapshot,
     TestSchemaChangeBase,
@@ -43,12 +41,10 @@ from .shared import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
+    from collections.abc import Callable, Generator
 
     from infrahub_sdk import InfrahubClient
 
-    from infrahub.core.branch import Branch
-    from infrahub.core.migrations.query import MigrationBaseQuery
     from infrahub.database import InfrahubDatabase
     from tests.helpers.test_client import InfrahubTestClient
 
@@ -236,29 +232,6 @@ def _count_history_records(history: SchemaChangeHistorySnapshot) -> int:
             for record in records
         )
     )
-
-
-class SlotAttributeAddMigrationThatFails(NodeAttributeAddMigration):
-    """Fails on the generic slot, and adds the attribute as usual on any other kind."""
-
-    async def execute(
-        self,
-        migration_input: MigrationInput,
-        branch: Branch,
-        queries: Sequence[type[MigrationBaseQuery]] | None = None,
-    ) -> MigrationResult:
-        if self.schema_path.schema_kind == SLOT_KIND:
-            return MigrationResult(errors=[SLOT_MIGRATION_FAILURE])
-        return await super().execute(migration_input=migration_input, branch=branch, queries=queries)
-
-
-@pytest.fixture
-def failing_slot_attribute_add_migration() -> Generator[None]:
-    original_map = tasks_module.MIGRATION_MAP.copy()
-    tasks_module.MIGRATION_MAP["node.attribute.add"] = SlotAttributeAddMigrationThatFails
-    yield
-    tasks_module.MIGRATION_MAP.clear()
-    tasks_module.MIGRATION_MAP.update(original_map)
 
 
 @pytest.fixture
@@ -674,8 +647,9 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
         client: InfrahubClient,
         schema_change_dataset: SchemaChangeDataset,
         schema_slot_height: dict[str, Any],
-        failing_slot_attribute_add_migration: None,
+        fail_attribute_add_migration: Callable[[AttributeAddFailure], None],
     ) -> None:
+        fail_attribute_add_migration(AttributeAddFailure(kind=SLOT_KIND, error=SLOT_MIGRATION_FAILURE))
         branch_name = schema_change_dataset.branch_name
         branch = await registry.get_branch(db=db, branch=branch_name)
         registry_hash_before = registry.schema.get_schema_branch(name=branch_name).get_hash()

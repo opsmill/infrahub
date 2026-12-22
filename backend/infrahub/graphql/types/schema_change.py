@@ -707,14 +707,19 @@ class InfrahubSchemaChangeApplication(ObjectType):
         required=True,
         description="Branch that the schema changes were applied to. For a merge: the default branch.",
     )
-    source_branch = String(required=False, description="Branch that was merged. Null for a load and a rebase.")
+    source_branch = String(
+        required=False, description="Branch that was merged. Null for a load, a rebase and an apply."
+    )
     branched_from = DateTime(
         required=False,
-        description="The `branched_from` of the branch before a rebase. Null for a load and a merge.",
+        description="The `branched_from` of the branch before a rebase. Null for a load, a merge and an apply.",
     )
     at = DateTime(
         required=True,
-        description="For a load: the timestamp of its graph writes. For a merge: the merge timestamp.",
+        description=(
+            "For a load: the timestamp of its graph writes. For a merge: the merge timestamp. For an apply: the time "
+            "the apply started."
+        ),
     )
     error = String(required=False, description="Set when the status is REFUSED, FAILED or ROLLED_BACK.")
     created_at = DateTime(required=True)
@@ -885,8 +890,8 @@ class InfrahubSchemaChangeNode(ObjectType):
         InfrahubSchemaChangeSteps,
         required=True,
         description=(
-            "The steps of the schema change, one for each load, merge or rebase that holds it, in the order of the "
-            "`at` of their applications. Each step names its application in `application`."
+            "The steps of the schema change, one for each load, merge, rebase or apply that holds it, in the order of "
+            "the `at` of their applications. Each step names its application in `application`."
         ),
         limit=Int(
             description=(

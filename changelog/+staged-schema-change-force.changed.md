@@ -1,0 +1,1 @@
+Changed Infrahub to refuse, on a branch that holds a staged schema change, a merge of the branch until the staged schema change is applied or discarded, and a schema load or a change to a dropdown or an enum unless the load or the change passes `force`; a schema load that changes nothing and the sync of a Git repository are still accepted.

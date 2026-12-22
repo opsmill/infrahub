@@ -1253,8 +1253,9 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 )
                 raise ValidationError(identifier=str(self.id), message=message)
 
+        # The branch schema follows its Git branch, so a staged schema change does not block the import.
         response = await self.sdk.schema.load(
-            schemas=[item.content for item in schemas_data], branch=branch_name, wait_until_converged=True
+            schemas=[item.content for item in schemas_data], branch=branch_name, wait_until_converged=True, force=True
         )
 
         if response.errors:

@@ -123,6 +123,8 @@ infrahubctl schema load schemas/labels.yml --branch add-label
 
 Commit the final version to Git, because only the Git import makes the change promotable to other instances.
 
+While a schema change is staged on the Infrahub branch, Infrahub refuses a load that changes its schema unless you add `--force`; see [Actions refused while a schema change is staged](../schema/stage-a-schema-change.mdx#actions-refused-while-a-schema-change-is-staged).
+
 :::
 
 ### Step 3: Merge the Git branch

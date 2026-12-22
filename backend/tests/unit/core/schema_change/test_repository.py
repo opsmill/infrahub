@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import pytest
@@ -22,7 +22,7 @@ from infrahub.database import InfrahubDatabaseMode
 from tests.unit.core.schema_change.helpers import TRANSIENT_ERROR, TransientFailingDatabase
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Mapping
 
     from infrahub.core.schema_change.repository import SchemaChangeRepository
 
@@ -79,11 +79,16 @@ def _set_migration_records_status(repository: SchemaChangeRepository) -> Awaitab
     )
 
 
+def _delete_branch_schema_changes(repository: SchemaChangeRepository) -> Awaitable[object]:
+    return repository.delete_branch_schema_changes(branch="branch-1", batch_size=100)
+
+
 @dataclass(frozen=True)
 class RecordWriteCase:
     name: str
     query_name: str
     write: Callable[[SchemaChangeRepository], Awaitable[object]]
+    row: Mapping[str, object] = field(default_factory=dict)
 
 
 RECORD_WRITE_CASES = [
@@ -98,13 +103,19 @@ RECORD_WRITE_CASES = [
         query_name="schema-change-migration-status-update",
         write=_set_migration_records_status,
     ),
+    RecordWriteCase(
+        name="delete_branch_schema_changes",
+        query_name="schema-change-delete-by-branch",
+        write=_delete_branch_schema_changes,
+        row={"nbr_deleted": 0},
+    ),
 ]
 
 
 @pytest.mark.usefixtures("fast_record_write_retries")
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in RECORD_WRITE_CASES])
 async def test_a_write_outside_a_transaction_runs_again_after_a_transient_error(test_case: RecordWriteCase) -> None:
-    db = TransientFailingDatabase(failing_query_name=test_case.query_name, nbr_failures=1)
+    db = TransientFailingDatabase(failing_query_name=test_case.query_name, nbr_failures=1, row=test_case.row)
 
     await test_case.write(build_schema_change_repository(db=db))
 
@@ -117,7 +128,10 @@ async def test_a_write_in_a_transaction_raises_a_transient_error_without_running
     test_case: RecordWriteCase,
 ) -> None:
     db = TransientFailingDatabase(
-        failing_query_name=test_case.query_name, nbr_failures=1, mode=InfrahubDatabaseMode.TRANSACTION
+        failing_query_name=test_case.query_name,
+        nbr_failures=1,
+        mode=InfrahubDatabaseMode.TRANSACTION,
+        row=test_case.row,
     )
 
     with pytest.raises(TransientError, match=rf"^{TRANSIENT_ERROR}$"):

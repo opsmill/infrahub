@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.enums import (
     SchemaChangeInvalidOperationReason,
@@ -25,12 +26,9 @@ if TYPE_CHECKING:
 
     from pydantic import JsonValue
 
-    from infrahub.core.schema.schema_branch import SchemaBranch
-
 ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
 RELATIONSHIPS = SchemaOperationSection.RELATIONSHIPS
 MISSING_KIND = "TestingMissing"
-NO_PROBLEM = StagedOperationCheck(problems=(), schema_error=None)
 
 ADD_SERIAL = SchemaOperation(
     operation_type=SchemaOperationType.ELEMENT_ADD,
@@ -99,6 +97,11 @@ def schema_with(*, schema: SchemaBranch, operations: Sequence[SchemaOperation]) 
 
 def check(*, schema: SchemaBranch, operations: Sequence[SchemaOperation]) -> StagedOperationCheck:
     return build_checker().check(branch_schema=schema, default_branch_schema=schema, operations=operations)
+
+
+def assert_no_problem(result: StagedOperationCheck) -> None:
+    assert (result.problems, result.schema_error) == ((), None)
+    assert result.schema is not None
 
 
 def removed(position: int) -> StagedOperationProblem:
@@ -209,7 +212,7 @@ def test_operation_on_what_the_schema_no_longer_has_is_reported_as_removed(
 ) -> None:
     result = check(schema=equivalence_base_schema, operations=[DESCRIBE_SFP, case.operation])
 
-    assert result == StagedOperationCheck(problems=(removed(position=1),), schema_error=None)
+    assert result == StagedOperationCheck(problems=(removed(position=1),), schema_error=None, schema=None)
 
 
 def with_attribute_kind(*, schema: SchemaBranch, kind: str, attribute: str, attribute_kind: str) -> SchemaBranch:
@@ -254,7 +257,7 @@ def test_property_that_the_target_no_longer_has_after_a_kind_change_is_reported_
 
     result = check(schema=branch_schema, operations=[DESCRIBE_SFP, case.operation, RELABEL_TAG])
 
-    assert result == StagedOperationCheck(problems=(removed(position=1),), schema_error=None)
+    assert result == StagedOperationCheck(problems=(removed(position=1),), schema_error=None, schema=None)
 
 
 def test_attribute_property_that_the_branch_changed_is_reported_with_the_value_of_the_branch(
@@ -272,7 +275,9 @@ def test_attribute_property_that_the_branch_changed_is_reported_with_the_value_o
 
     result = check(schema=branch_schema, operations=[DESCRIBE_SFP, RELABEL_SERIAL])
 
-    assert result == StagedOperationCheck(problems=(changed(position=1, current_value="S/N"),), schema_error=None)
+    assert result == StagedOperationCheck(
+        problems=(changed(position=1, current_value="S/N"),), schema_error=None, schema=None
+    )
 
 
 def test_kind_property_that_the_branch_changed_is_reported_with_the_value_of_the_branch(
@@ -293,7 +298,9 @@ def test_kind_property_that_the_branch_changed_is_reported_with_the_value_of_the
 
     result = check(schema=branch_schema, operations=[RELABEL_TAG])
 
-    assert result == StagedOperationCheck(problems=(changed(position=0, current_value="Marker"),), schema_error=None)
+    assert result == StagedOperationCheck(
+        problems=(changed(position=0, current_value="Marker"),), schema_error=None, schema=None
+    )
 
 
 def test_kind_rename_from_another_name_than_the_kind_has_is_reported_with_the_name_of_the_branch(
@@ -305,7 +312,9 @@ def test_kind_rename_from_another_name_than_the_kind_has_is_reported_with_the_na
     )
 
     assert result == StagedOperationCheck(
-        problems=(changed(position=0, current_value={"name": "Tag", "namespace": "Testing"}),), schema_error=None
+        problems=(changed(position=0, current_value={"name": "Tag", "namespace": "Testing"}),),
+        schema_error=None,
+        schema=None,
     )
 
 
@@ -328,7 +337,7 @@ def test_every_operation_that_no_longer_fits_is_reported_at_its_position(
     )
 
     assert result == StagedOperationCheck(
-        problems=(removed(position=0), changed(position=2, current_value="Tag")), schema_error=None
+        problems=(removed(position=0), changed(position=2, current_value="Tag")), schema_error=None, schema=None
     )
 
 
@@ -622,7 +631,7 @@ def test_operation_that_an_earlier_operation_of_the_change_makes_valid_is_not_re
         ],
     )
 
-    assert result == NO_PROBLEM
+    assert_no_problem(result)
 
 
 def test_relationship_added_before_the_kind_it_points_to_is_not_reported(
@@ -647,7 +656,7 @@ def test_relationship_added_before_the_kind_it_points_to_is_not_reported(
         ],
     )
 
-    assert result == NO_PROBLEM
+    assert_no_problem(result)
 
 
 def test_operations_that_fit_a_schema_with_a_relationship_to_a_missing_kind_return_the_error_of_the_schema(
@@ -667,7 +676,7 @@ def test_operations_that_fit_a_schema_with_a_relationship_to_a_missing_kind_retu
     )
 
     assert result == StagedOperationCheck(
-        problems=(), schema_error="Unable to find the schema 'TestingRack' in the registry"
+        problems=(), schema_error="Unable to find the schema 'TestingRack' in the registry", schema=None
     )
 
 
@@ -690,6 +699,7 @@ def test_operations_that_fit_a_schema_with_an_order_on_a_missing_attribute_retur
     assert result == StagedOperationCheck(
         problems=(),
         schema_error="TestingTag.order_by: attribute 'color' not defined on this schema (entry: 'color__value').",
+        schema=None,
     )
 
 
@@ -710,7 +720,7 @@ def test_operations_that_fit_a_schema_with_an_optional_number_pool_return_the_er
     )
 
     assert result == StagedOperationCheck(
-        problems=(), schema_error="TestingTag.sequence is a NumberPool it can't be optional"
+        problems=(), schema_error="TestingTag.sequence is a NumberPool it can't be optional", schema=None
     )
 
 
@@ -728,14 +738,39 @@ def test_removal_of_a_generic_that_a_node_still_inherits_from_returns_the_error_
             f"'{TestKind.INTERFACE_HOLDER}' has been removed but is still referenced in "
             f"'{TestKind.DEVICE}.inherit_from'; keep it or remove the inherit_from reference"
         ),
+        schema=None,
     )
 
 
-def test_check_that_holds_both_an_operation_that_no_longer_fits_and_a_schema_error_is_refused() -> None:
-    message = "The check of a staged schema change holds both operations that no longer fit and a schema error"
+@dataclass(frozen=True)
+class RefusedCheckCase:
+    name: str
+    has_problem: bool
+    has_schema_error: bool
+    has_schema: bool
+
+
+REFUSED_CHECK_CASES: list[RefusedCheckCase] = [
+    RefusedCheckCase(name="no_outcome", has_problem=False, has_schema_error=False, has_schema=False),
+    RefusedCheckCase(name="problem_and_schema_error", has_problem=True, has_schema_error=True, has_schema=False),
+    RefusedCheckCase(name="problem_and_schema", has_problem=True, has_schema_error=False, has_schema=True),
+    RefusedCheckCase(name="schema_error_and_schema", has_problem=False, has_schema_error=True, has_schema=True),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in REFUSED_CHECK_CASES])
+def test_check_that_does_not_hold_exactly_one_outcome_is_refused(case: RefusedCheckCase) -> None:
+    message = (
+        "The check of a staged schema change holds exactly one of operations that no longer fit, a schema error and "
+        "a schema"
+    )
 
     with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
-        StagedOperationCheck(problems=(removed(position=1),), schema_error="Unable to find the schema 'TestingRack'")
+        StagedOperationCheck(
+            problems=(removed(position=1),) if case.has_problem else (),
+            schema_error="Unable to find the schema 'TestingRack'" if case.has_schema_error else None,
+            schema=SchemaBranch(cache={}, name="device-serials") if case.has_schema else None,
+        )
 
 
 def test_check_leaves_the_schema_of_the_branch_unchanged(
@@ -743,5 +778,18 @@ def test_check_leaves_the_schema_of_the_branch_unchanged(
 ) -> None:
     result = check(schema=equivalence_base_schema, operations=[ADD_SERIAL, RELABEL_TAG])
 
-    assert result == NO_PROBLEM
+    assert_no_problem(result)
     assert schema_content_hashes(equivalence_base_schema) == shared_schema_hashes_before_the_module
+
+
+def test_check_that_finds_no_problem_returns_the_processed_schema_with_the_operations_applied(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    result = check(schema=equivalence_base_schema, operations=[ADD_SERIAL, RELABEL_TAG])
+
+    assert (result.problems, result.schema_error) == ((), None)
+    assert result.schema is not None
+    assert result.schema is not equivalence_base_schema
+    assert result.schema.get(name=TestKind.DEVICE, duplicate=False).get_attribute(name="serial").label == "Serial"
+    assert result.schema.get(name=TestKind.TAG, duplicate=False).label == "Label"
+    assert sorted(result.schema.all_names) == sorted(equivalence_base_schema.all_names)

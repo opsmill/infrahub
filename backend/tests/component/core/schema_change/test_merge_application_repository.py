@@ -1285,7 +1285,8 @@ class TestGetFailedMigration:
             await store_change(db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None)
             for _ in MIGRATION_STATUSES_BY_STEP
         ]
-        created = await build_merge_application_repository(db=db).create_merge_application(
+        merges = build_merge_application_repository(db=db)
+        created = await merges.create_merge_application(
             branch=MAIN,
             source_branch=BRANCH,
             at=MERGE_AT,
@@ -1296,6 +1297,8 @@ class TestGetFailedMigration:
         )
         records = build_schema_change_repository(db=db)
         for step_id, migration_statuses in zip(created.step_ids, MIGRATION_STATUSES_BY_STEP, strict=True):
+            # The status of a migration record changes only while its step runs.
+            assert await merges.mark_step_running(step_id=step_id, at=MERGE_AT)
             await records.create_migration_records(
                 step_id=step_id,
                 migrations=[

@@ -58,8 +58,8 @@ class StagedImpactCalculationSubmitter:
         A cancellation of the caller does not stop the submission of an impact that the database stored.
 
         Returns:
-            The task of the calculation; none when the branch does not hold that staged schema change, and then
-            nothing is replaced or submitted.
+            The task of the calculation; none when the branch does not hold that staged schema change or an apply of
+            it is running, and then nothing is replaced or submitted.
 
         Raises:
             StagedImpactNotSubmittedError: When the submission raises, after an attempt to set the impact to failed;
@@ -79,8 +79,11 @@ class StagedImpactCalculationSubmitter:
     async def _recalculate(
         self, branch_name: str, schema_change_id: str, user_id: str, context: InfrahubContext
     ) -> WorkflowInfo | None:
-        impact_id = await self.impacts.replace_staged_impact(
-            branch=branch_name, schema_change_id=schema_change_id, at=Timestamp(), user_id=user_id
+        impact_id = await self.impacts.replace_staged_impact_for_recalculation(
+            branch=branch_name,
+            schema_change_id=schema_change_id,
+            at=Timestamp(),
+            user_id=user_id,
         )
         if impact_id is None:
             return None

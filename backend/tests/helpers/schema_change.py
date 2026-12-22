@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 from infrahub.core.constants import SYSTEM_USER_ID, SchemaOperationCause, SchemaPathType
 from infrahub.core.models import SchemaItemCause, SchemaUpdateMigrationInfo
 from infrahub.core.path import SchemaPath
+from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_STEPS_MAX_LIMIT,
@@ -21,6 +22,9 @@ from infrahub.core.schema_change.enums import (
 )
 from infrahub.core.schema_change.factory import build_schema_change_history_reader, build_schema_change_repository
 from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.schema_change.staging.staged_schema_cache import (
+    StagedSchemaEntry,
+)
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
@@ -34,7 +38,7 @@ if TYPE_CHECKING:
         SchemaChangeMigration,
         SchemaChangeStep,
     )
-    from infrahub.core.schema_change.repository import SchemaChangeRepository
+    from infrahub.core.schema_change.repository import SchemaChangeRepository, StagedSchemaChange
     from infrahub.database import InfrahubDatabase
 
 SEEDED_OPERATION_KIND = "TestCar"
@@ -45,6 +49,9 @@ SEEDED_SUMMARY = "testcar_color_update"
 """The summary of a seeded schema change with one operation; `_and_<n>_more` follows when it has more."""
 
 SCHEMA_CHANGE_RECORD_LABEL_EXPRESSION = "|".join(label.value for label in SchemaChangeRecordLabel)
+STAGING_ACCOUNT_ID = "9d1f4f0e-0f8c-4a0f-8a3c-2b1f6f0e7d55"
+"""The account that stages the seeded schema changes."""
+SEEDED_NBR_STAGED_OPERATIONS = 2
 
 
 def seeded_operation_value(position: int) -> str:
@@ -65,6 +72,30 @@ def build_seeded_operations(nbr_operations: int) -> list[SchemaOperation]:
         )
         for position in range(nbr_operations)
     ]
+
+
+async def stage_seeded_change(
+    *,
+    db: InfrahubDatabase,
+    branch_name: str,
+    nbr_operations: int = SEEDED_NBR_STAGED_OPERATIONS,
+    user_id: str = STAGING_ACCOUNT_ID,
+) -> StagedSchemaChange:
+    """Stage a schema change of seeded operations on a branch, with a running impact, in place of the one it holds."""
+    staged = await build_schema_change_repository(db=db).stage_schema_change(
+        branch=branch_name,
+        operations=build_seeded_operations(nbr_operations=nbr_operations),
+        at=Timestamp(),
+        user_id=user_id,
+    )
+    assert staged is not None, f"The staging on the branch {branch_name} wrote nothing"
+    return staged
+
+
+async def read_staged_id(*, db: InfrahubDatabase, branch_name: str) -> str | None:
+    """Return the ID of the schema change staged on a branch, or none when it stages none."""
+    staged = await build_schema_change_repository(db=db).get_staged_schema_change(branch=branch_name)
+    return None if staged is None else str(staged.schema_change.uuid)
 
 
 def stated_cause(*, position: int) -> SchemaItemCause:
@@ -444,3 +475,13 @@ def refusal_blocks_with_sorted_messages(refusal: str) -> list[tuple[str, list[st
             assert blocks, f"The refusal does not start with the line of a failed validation:\n{refusal}"
             blocks[-1][1].append(line)
     return [(line, sorted("\n".join(message_lines).split(",\n"))) for line, message_lines in blocks]
+
+
+def build_staged_schema_entry(branch_name: str) -> StagedSchemaEntry:
+    """Return a cache entry of the staged schema of the branch, built from fixed hashes and an empty schema."""
+    return StagedSchemaEntry(
+        schema_hash="hash-1",
+        default_branch_schema_hash="default-hash-1",
+        schema_change_id="change-1",
+        schema=SchemaBranch(cache={}, name=branch_name),
+    )

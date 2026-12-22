@@ -13,10 +13,12 @@ from infrahub.core.migrations.schema.runner import SchemaMigrationRunner, Schema
 from infrahub.core.migrations.schema.scheduler import MigrationScheduler
 from infrahub.core.models import SchemaUpdateMigrationInfo
 from infrahub.core.timestamp import Timestamp
+from infrahub.exceptions import SchemaChangeStepNotRunningError
 from tests.adapters.migration_recorder import (
     MIGRATION_ENDED,
     MIGRATION_STARTED,
     REGISTER,
+    EndedStepMigrationRecorder,
     FailingMigrationRecorder,
     MigrationRecorderCall,
     RecordingMigrationRecorder,
@@ -32,6 +34,7 @@ from tests.unit.core.migrations.schema.helpers import (
 )
 
 LOG = logging.getLogger(__name__)
+ENDED_STEP_ID = "5b0e9c3d-2a71-4f86-9d14-7c3e8a6f1b20"
 MAX_CONCURRENT_GROUPS = 5
 
 INTERFACE_SERIAL_ADD = path_migration(
@@ -320,6 +323,21 @@ async def test_a_recorder_exception_starts_no_new_migration_in_other_groups() ->
         (END, "TestingCar", "owner"),
         (END, "TestingPhysicalInterface", "duplex"),
     ]
+
+
+async def test_a_step_that_is_no_longer_running_resolves_no_scope_and_starts_no_migration() -> None:
+    migrator = RecordingMigrator(errors_by_field={})
+    recorder = EndedStepMigrationRecorder(step_id=ENDED_STEP_ID)
+    scope_resolver = RecordingNodeScopeResolver(node_ids=[])
+
+    with pytest.raises(SchemaChangeStepNotRunningError, match=rf"^The step {ENDED_STEP_ID} is no longer running"):
+        await _runner(migrator=migrator, recorder=recorder, scope_resolver=scope_resolver).run(
+            data=_data(migrations=[CAR_COLOR_ADD], node_scope=BranchDiffNodesScope(diff_branch="branch2"))
+        )
+
+    assert [call.method for call in recorder.calls] == [REGISTER]
+    assert scope_resolver.scopes == []
+    assert migrator.events == []
 
 
 SCOPE_NODE_IDS = ["17d6a2a0-0000-4000-8000-000000000001", "17d6a2a0-0000-4000-8000-000000000002"]

@@ -12,6 +12,8 @@ from infrahub.database import InfrahubDatabase, get_db
 from infrahub.events.models import workflow_priority_to_request_priority
 from infrahub.execution_priority import get_execution_priority
 from infrahub.ldap_auth.service import LDAPAuthService, LDAPAuthServiceCommunity
+from infrahub.license.service import LicenseService, LicenseServiceCommunity, LicenseServiceUnavailable
+from infrahub.log import get_logger
 from infrahub.log_forwarding.service import LogForwardingService, LogForwardingServiceCommunity
 from infrahub.permissions.change_check.community import ChangeCheckCommunity
 from infrahub.permissions.change_check.interface import ChangeCheck
@@ -27,6 +29,8 @@ from infrahub.services.adapters.workflow.worker import WorkflowWorkerExecution
 from infrahub.services.component import InfrahubComponent
 from infrahub.telemetry.resources import ProcessResources, PsutilMachine
 from infrahub.tls.registry import TlsContextRegistry
+
+log = get_logger()
 
 _singletons: dict[str, Any] = {}
 
@@ -234,3 +238,30 @@ def build_change_check() -> ChangeCheck:
 @inject
 def get_change_check(change_check: ChangeCheck = Depends(build_change_check)) -> ChangeCheck:  # noqa: B008
     return change_check
+
+
+def build_license_service() -> LicenseService:
+    if "license_service" not in _singletons:
+        _singletons["license_service"] = LicenseServiceCommunity()
+    return _singletons["license_service"]
+
+
+@inject
+def _resolve_license_service(
+    license_service: LicenseService = Depends(build_license_service),  # noqa: B008
+) -> LicenseService:
+    return license_service
+
+
+def get_license_service() -> LicenseService:
+    """Return the license service, or when it cannot be built a stand-in that allows every start and reports unknown."""
+    if (unavailable := _singletons.get("license_service_unavailable")) is not None:
+        return unavailable
+    try:
+        return _resolve_license_service()
+    # Top-level boundary: a defect while building a replaceable license service must not fail a startup or a request.
+    except Exception:
+        log.exception("The license service could not be built; reporting the license state as unknown")
+        unavailable = LicenseServiceUnavailable()
+        _singletons["license_service_unavailable"] = unavailable
+        return unavailable

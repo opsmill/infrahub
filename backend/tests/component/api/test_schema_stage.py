@@ -18,12 +18,17 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.schema_change.factory import build_schema_change_impact_repository
 from infrahub.events.schema_change_action import SchemaChangeStagedEvent
+from infrahub.lock import get_lock_cache_key
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
+from tests.adapters.cache import MemoryCache
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.workflow import ContextRecordingWorkflow
+from tests.component.core.schema_change.helpers import pinned_apply_grace_period
+from tests.component.core.schema_change.staging.helpers import STOPPED_WORKER_ID, lock_token, seed_stopped_apply
 from tests.helpers.permissions import define_permissions
 from tests.helpers.schema_change import read_schema_change_records
 from tests.helpers.schema_load import build_operation_dropping_candidate_builder, schema_file
@@ -58,6 +63,11 @@ WIDGET_DIFF: dict[str, Any] = {
     "added": {"TestingWidget": {"added": {}, "changed": {}, "removed": {}}},
     "changed": {},
     "removed": {},
+}
+GADGET = {
+    "name": "Gadget",
+    "namespace": "Testing",
+    "attributes": [{"name": "name", "kind": "Text", "unique": True}],
 }
 
 
@@ -360,5 +370,43 @@ async def test_stage_is_refused_and_stores_nothing(
     assert response.status_code == case.status_code
     assert [error["message"] for error in response.json()["errors"]] == [case.message]
     assert await read_schema_change_records(db=db) == {}
+    assert application.workflow.submit_calls == []
+    assert application.staged_events() == []
+
+
+APPLY_STOPPED = (
+    f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended. "
+    f"Run 'infrahub recover apply {BRANCH_NAME}' to roll it back."
+)
+
+
+@pytest.fixture
+def apply_grace_period() -> Iterator[None]:
+    with pinned_apply_grace_period():
+        yield
+
+
+@pytest.mark.usefixtures("apply_grace_period")
+async def test_stage_is_refused_after_an_apply_stopped_and_keeps_the_staged_change(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    application: StagingApplication,
+    admin_headers: dict[str, str],
+) -> None:
+    portal = application.client.portal
+    assert portal is not None
+    await seed_stopped_apply(db=db, cache=MemoryCache(), branch_name=BRANCH_NAME, lock_holder=None)
+    lock_key = get_lock_cache_key(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE)
+    portal.call(partial(application.service.cache.set, key=lock_key, value=lock_token(STOPPED_WORKER_ID)))
+    before = await read_schema_change_records(db=db)
+
+    try:
+        response = application.stage(branch_name=BRANCH_NAME, token=admin_headers["X-INFRAHUB-KEY"], nodes=[GADGET])
+    finally:
+        portal.call(partial(application.service.cache.delete, key=lock_key))
+
+    assert response.status_code == 422
+    assert [error["message"] for error in response.json()["errors"]] == [APPLY_STOPPED]
+    assert await read_schema_change_records(db=db) == before
     assert application.workflow.submit_calls == []
     assert application.staged_events() == []

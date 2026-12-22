@@ -100,8 +100,8 @@ class TestReadersOfAnOlderRegistry:
             default_branch_name=registry.default_branch,
         )
 
-        reading = await reader.read(
-            branch_name=BRANCH_NAME,
+        reading = await reader.build_candidate(
+            branch=await reader.read_branch(branch_name=BRANCH_NAME),
             schemas=[SchemaRoot(**widget_and_gadget_file())],
             clears=NO_FIELD_CLEARS,
             file_clears=[NO_FIELD_CLEARS],

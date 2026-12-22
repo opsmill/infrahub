@@ -58,3 +58,60 @@ Some scheduled tasks cancel a new run while the previous run is still active. If
 The Git repository sync starts a separate task to sync each repository. When the sync of a repository fails, that run appears in the default task list and when **Type** is set to **Internal** or **All**, like the sync that started it. It does not count in **Failed (24h)**.
 
 Select a row to view the runs of that task from the last 24 hours. The list ends at the start of the minute when the summary was read, so it leaves out the runs that are planned but not due yet. Filter tags above the list show these limits: **Workflow** with the workflow name, **Type** with **Internal**, and two **Expected start** tags with the start and the end of the period. Select a tag to change its value, or select its remove icon to remove that limit.
+
+## Task history retention
+
+By default, the task manager checks for expired runs every hour. It permanently deletes runs that finished more than 30 days ago, including their logs and artifacts. [Running and pending tasks](#runs-that-stay-running-or-pending) have no end time and stay in the database.
+
+Before upgrading an instance that kept task history indefinitely, [choose how much history to keep and when to clean up the backlog](../../release-notes/deprecation-guides/task-history-retention.mdx).
+
+### Set the retention
+
+Set each retention period to a duration from 1 to 365 days, such as `30d` or `P30D`. The retention period for internal Prefect events cannot exceed the activity log retention period. Invalid settings prevent Infrahub processes that read them from starting.
+
+| Records kept | Environment variable | Default |
+|---|---|---|
+| Finished task runs, logs and artifacts | `INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY` | `30d` |
+| [Activity log](./activity-log.mdx#retention) events | `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG` | `7d` in Community, `30d` in Enterprise |
+| Known internal Prefect event types, including heartbeats | `INFRAHUB_TASK_MANAGER_RETENTION_PREFECT_OWN_EVENTS` | `2d` |
+
+Set the same environment variables on the task manager and any [separate background services](#background-services-in-their-own-container). The task manager handles manual cleanup. The background services run hourly cleanup.
+
+* With Docker Compose, set the variables in `.env`. For example, to keep 90 days of task history, set `INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY=90d`.
+* With Helm, set only the variables you want to override in `prefect-server.global.prefect.env` or, for Enterprise, `infrahub.prefect-server.global.prefect.env`. Helm replaces the entire list, so preserve any other entries you need. The server's own `env` list does not configure a separate background service.
+
+Restart the affected services and check each startup log for `Task manager retention:`. These lines show the effective values. Explicit Prefect settings take precedence and Infrahub logs a warning for each override. If runs or events remain after they expire, check `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED`. By default, Infrahub enables both `flow_runs` and `events`. Disabling `flow_runs` also prevents manual cleanup.
+
+### Delete old task runs and get disk space back
+
+To delete expired runs immediately, run `infrahub tasks flush flow-runs`. The task manager uses its current retention and reports progress by the day the runs finished. If you interrupt the command, the task manager continues the cleanup. Run the command again to follow the current cleanup or resume from the oldest remaining run.
+
+PostgreSQL reuses the space of deleted rows. To return space to the operating system after deleting a backlog or lowering a retention, add `--rewrite`. If you lowered the activity log retention, wait for the background services to delete the expired events first. **The command also deletes expired task runs.**
+
+```bash
+docker compose exec infrahub-server infrahub tasks flush flow-runs --rewrite
+```
+
+On PostgreSQL, the task manager rewrites only task history and activity log tables whose live rows occupy less than half their disk space, excluding indexes. Allow enough free space for a copy of the largest such table and its indexes. Queries that read or write a table wait while the task manager rewrites it.
+
+Check the summary even if the command exits successfully. The command exits with code `1` if cleanup fails or cannot start. It can exit with code `0` even if the task manager could not rewrite individual tables.
+
+| Result | What to do |
+|---|---|
+| A table stayed locked | Retry when fewer tasks are running. |
+| A rewrite exceeded 60 seconds | PostgreSQL can reuse the space. If you need to return it to the operating system, schedule a maintenance window for [`VACUUM FULL`](https://www.postgresql.org/docs/current/sql-vacuum.html), which blocks other access to the table. |
+| A rewrite failed with a database error | Check the task manager log, correct the cause and retry. |
+
+### Runs that stay running or pending
+
+A run can stay running or pending after the task worker that ran it stopped, for example after a crash. The hourly cleanup does not delete these runs, because they never finished. Infrahub marks a running run as crashed a few minutes after its task worker stops reporting. For the runs that this check does not reach, such as a pending run, `infrahub tasks flush stale-runs` marks the runs that have been running or pending for more than 2 days as crashed:
+
+```bash
+docker compose exec infrahub-server infrahub tasks flush stale-runs
+```
+
+A crashed run has an end time, so the hourly cleanup deletes it once it is older than the task history retention. Change the number of days with `--days-to-keep`. The command counts the days from the time a run started, or, for a pending run that never started, from the time it was expected to start. It also marks a run that is still working after that many days, so check that no task is meant to run that long before you run it.
+
+### Background services in their own container
+
+When the task manager runs in web server mode only (`PREFECT__SERVER_WEBSERVER_ONLY`), start the separate background services with `infrahub tasks background-services`. The standard `prefect server services start` command ignores Infrahub's retention settings.

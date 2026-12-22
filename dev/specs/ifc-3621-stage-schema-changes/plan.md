@@ -36,8 +36,9 @@ or discard it:
 - Three mutations recalculate, apply and discard. The apply recalculates, refuses on a failing node
   or an invalid operation, and otherwise applies the change through the schema update path of a
   load, which rolls back completely on failure.
-- While a change is staged, a merge of the branch, a schema load and the dropdown and enum
-  mutations are refused without `force`. A Git repository sync passes `force`.
+- While a change is staged, a merge of the branch is refused until the change is applied or
+  discarded, and a schema load and the dropdown and enum mutations are refused without `force`. A
+  Git repository sync passes `force`.
 - An apply holds a lock of its branch that names its worker. When that worker stops, the next
   stage, recalculation, apply or discard is refused, and an operator runs
   `infrahub recover apply`, which rolls the apply back and leaves the change staged.
@@ -99,7 +100,7 @@ No front-end work. `infrahubctl schema load --force` comes with the SDK pull req
 | Principle | Assessment |
 | --- | --- |
 | **I. Schema-Driven Integrity** | Pass. Staging writes no schema and no data. The apply validates every constraint of the candidate on the branch's data immediately before it applies, refuses on any failing node or invalid operation, and applies through `SchemaUpdateCoordinator.execute`, which rolls the schema and the data back on failure. No generated file is edited by hand. |
-| **II. Branch-Safe by Default** | Pass. The records are outside the branching model. Merge behaviour is specified: a merge ignores staged changes (IFC-3623 FR-030), and a merge of a branch with a staged change is refused without `force`. A discard, a replacement and a branch deletion hard-delete standalone records, as the IFC-3623 work already does for its records; the owner decided on 2026-12-04 that the principle covers branch-aware graph data only. The data change check reads the branch and the global branch with the edge `from` and `to` filters of each edge type. |
+| **II. Branch-Safe by Default** | Pass. The records are outside the branching model. Merge behaviour is specified: a merge ignores staged changes (IFC-3623 FR-030), and a merge of a branch with a staged change is refused until the change is applied or discarded. A discard, a replacement and a branch deletion hard-delete standalone records, as the IFC-3623 work already does for its records; the owner decided on 2026-12-04 that the principle covers branch-aware graph data only. The data change check reads the branch and the global branch with the edge `from` and `to` filters of each edge type. |
 | **III. Type Safety & Explicit Contracts** | Pass. The GraphQL, REST and internal contracts are in [contracts/](contracts/) before implementation. Records and values are frozen dataclasses, statuses and reasons are enumerations, every query returns a typed result. |
 | **IV. Test Discipline** | Pass, with two items justified in "Complexity Tracking": no end-to-end test, because the feature has no user interface, and no Integration Docker test, although the apply runs schema migrations (owner, 2026-12-12). Each tier is used for what it can prove (research R15). Existing schema fixtures are reused (`tests/functional/schema_change/shared.py`, `tests/helpers/schema/`). |
 | **V. Query Performance & Efficiency** | Pass. All Cypher is parameterized. The migration counts run at the same time with a bound, each in its own session. The data change check is one query for all kinds, read through the `from` and `to` indexes, and reads at most `SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT` changed edges. Records are created in bulk in one statement. Failing nodes are read in pages and limited to 1,000 per validation. SC-001 and SC-003 are measured. |
@@ -112,10 +113,10 @@ vertex label.
 **Gates that need approval before implementation** (`AGENTS.md`, "Ask First", and
 `backend/AGENTS.md`): the new index, the new record fields and edge type, the GraphQL changes, the
 new REST endpoint and REST parameters, and the permission checks. The spec lists them under
-"Governance gates crossed", and the owner accepted them, including `force` on `ProposedChangeMerge`
-(owner, 2026-12-12; research R11). The owner also decided that a migration lists only the kinds
-whose nodes it would change, and the example of spec FR-004 was corrected (owner, 2026-12-12;
-research R7). No item is open before `/speckit-tasks`.
+"Governance gates crossed", and the owner accepted them, including the refusal of every merge of a
+branch with a staged change, with no `force` (owner, 2026-12-15; research R11). The owner also
+decided that a migration lists only the kinds whose nodes it would change, and the example of spec
+FR-004 was corrected (owner, 2026-12-12; research R7). No item is open before `/speckit-tasks`.
 
 ## Project Structure
 
@@ -176,8 +177,8 @@ backend/infrahub/
 ├── api/schema.py                         # stage_schema; staged on three GET endpoints; force on load_schema
 ├── graphql/
 │   ├── mutations/schema_change.py        # new: the three mutations
-│   ├── mutations/branch.py               # BranchMerge: force
-│   ├── mutations/proposed_change.py      # ProposedChangeMerge: force; the update to merged: the guard
+│   ├── mutations/branch.py               # BranchMerge: the guard
+│   ├── mutations/proposed_change.py      # ProposedChangeMerge and the update to merged: the guard
 │   ├── mutations/schema.py               # dropdown and enum mutations: force
 │   ├── types/schema_change.py            # impact type, kind counts, impact and expected_version, constraint_name
 │   ├── resolvers/schema_change.py, loaders/schema_change.py
@@ -235,8 +236,8 @@ next release is cut (owner, 2026-12-12), so no release holds part of the feature
    on the IFC-3623 tasks; the staged and discarded events and their GraphQL event type. (FR-001 to
    FR-011, FR-013, FR-014, FR-020, FR-022, SC-001)
 3. **Apply and the refusals (User Story 2).** The apply recorder, the applier, its flow and
-   mutation; the guard on the three merge paths, with `force` on the merge and the proposed change
-   merge; the guard and `force` on the schema load and the
+   mutation; the guard on the three merge paths and in the merge flow; the guard and `force` on the
+   schema load and the
    dropdown and enum mutations; the Git sync with `force` and the submodule pointer; the apply
    lock, the detection of a stopped apply and `infrahub recover apply`; the applied event with
    `SchemaUpdatedEvent` as its child. (FR-012 to FR-017, FR-021, FR-022)

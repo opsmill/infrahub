@@ -7,7 +7,6 @@ import import_deployTf from '!!raw-loader!../../../../../development/deploy.tf';
 import import_infrahubValuesYaml from '!!raw-loader!../../../../../development/k8s/infrahub-values.yaml';
 import import_minioValuesYaml from '!!raw-loader!../../../../../development/k8s/minio-values.yaml';
 import import_neo4jValuesYaml from '!!raw-loader!../../../../../development/k8s/neo4j-values.yaml';
-import import_rabbitmqValuesYaml from '!!raw-loader!../../../../../development/k8s/rabbitmq-values.yaml';
 import import_redisValuesYaml from '!!raw-loader!../../../../../development/k8s/redis-values.yaml';
 import import_serviceValuesYaml from '!!raw-loader!../../../../../development/k8s/service-values.yaml';
 import import_taskmanagerdbYaml from '!!raw-loader!../../../../../development/k8s/taskmanagerdb.yaml';
@@ -21,8 +20,7 @@ This guide covers how to deploy Infrahub in a high availability configuration th
 A highly available Infrahub deployment runs redundant instances of every stateful and stateless component, so the system continues to operate even if individual components or availability zones fail:
 
 - **Neo4j cluster** — 3+ nodes for graph database redundancy with automatic failover
-- **Redis Sentinel** — automatic detection of master failures and promotion of replicas
-- **RabbitMQ cluster** — message bus redundancy with quorum queues replicated across the cluster nodes
+- **Redis Sentinel** — automatic detection of master failures and promotion of replicas, for the cache and the message bus
 - **PostgreSQL replication** — task manager database with primary-replica setup
 - **Multiple API and worker instances** — stateless services distributed across availability zones
 - **Redundant load balancers** — fronting the API layer for traffic distribution
@@ -48,6 +46,7 @@ The examples connect Infrahub and Prefect directly to the Redis Sentinel nodes, 
 - Infrahub 1.11.10 or later. Earlier versions do not have the `INFRAHUB_CACHE_URL` setting, so they ignore it and connect to `INFRAHUB_CACHE_ADDRESS`, which defaults to `localhost`. Their task manager image also includes a version of Docket, the component that coordinates Prefect's background services, that does not accept `redis+sentinel://` URLs. The task manager runs the Infrahub image, so the examples set the task manager image tag, `prefectTag`, to the same version as `infrahubTag`.
 - Infrahub Enterprise chart 4.22.0 or later. Earlier charts include a `prefect-server` chart that rejects the `backgroundServices.messaging.redis.url` value, so the installation fails. Chart 4.22.0 is also the first release in which the task manager takes its startup lock in Redis through that messaging URL.
 - Redis 6.0 or later, for the Redis nodes and for Sentinel. Infrahub opens each connection with the `HELLO` command, which Redis 5.0 and earlier reject.
+- Infrahub 1.13.0 or later, and Redis 7.2 or later. The examples run the message bus on the Redis Sentinel deployment with the Redis message bus driver, which Infrahub 1.12 and earlier do not have. The examples install Infrahub 1.13.0 and `bitnamilegacy/redis` 8.2.1.
 
 :::
 
@@ -83,6 +82,13 @@ The examples install Neo4j chart `2026.5.0`, which runs Neo4j `2026.05.0`. When 
   INFRAHUB_CACHE_URL: redis+sentinel://cache-redis:26379/mymaster
   ```
 
+  The message bus runs on the same Sentinel deployment. `infrahub-values.yaml` selects the Redis message bus driver and gives it the same URL, so the message bus also follows failover. Its keys start with `infrahub:`, the value of `INFRAHUB_BROKER_NAMESPACE`, so it shares database 0 with the cache:
+
+  ```yaml
+  INFRAHUB_BROKER_DRIVER: redis
+  INFRAHUB_BROKER_URL: redis+sentinel://cache-redis:26379/mymaster
+  ```
+
   The URL lists the Sentinel service (port `26379`) and the master group name (`mymaster`). To list several Sentinel endpoints explicitly, separate them with commas: `redis+sentinel://sentinel-a:26379,sentinel-b:26379,sentinel-c:26379/mymaster`. When Redis requires a password, see [Connecting to a Redis Sentinel that requires a password](#connecting-to-a-redis-sentinel-that-requires-a-password).
 
   :::note
@@ -96,12 +102,6 @@ The examples install Neo4j chart `2026.5.0`, which runs Neo4j `2026.05.0`. When 
   See [Prefect messaging over TLS](#prefect-messaging-over-tls) below for the TLS options.
 
   :::
-
-  <CodeBlock language="yaml" title="rabbitmq-values.yaml">{import_rabbitmqValuesYaml}</CodeBlock>
-
-  ```bash
-  helm install messagequeue oci://registry-1.docker.io/bitnamicharts/rabbitmq --version 14.4.1 --namespace infrahub --create-namespace --values rabbitmq-values.yaml
-  ```
 
   <CodeBlock language="yaml" title="neo4j-values.yaml">{import_neo4jValuesYaml}</CodeBlock>
 
@@ -267,6 +267,8 @@ If you installed the cluster with the Terraform example, set `version` of the `h
 
 ## Connecting Infrahub to a RabbitMQ cluster
 
+The examples above run the message bus on Redis Sentinel. This section applies to a deployment that keeps the RabbitMQ message bus, which is deprecated and will be removed in a later version. Such a deployment sets `INFRAHUB_BROKER_DRIVER=rabbitmq`, `INFRAHUB_BROKER_ADDRESS`, `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD`, because Infrahub defaults to the Redis driver and to an empty broker username and password. To move it to the Redis Sentinel deployment, see [Move a high-availability deployment](../../maintain-upgrade/upgrade/message-bus-redis.mdx#move-a-high-availability-deployment).
+
 RabbitMQ 4.0 removed classic queue mirroring. A classic queue is stored on one node of the cluster: when that node stops, the queue is unavailable, and Infrahub cannot send or receive the messages that use it until the node is back. A quorum queue stores a copy of its messages on several nodes, and RabbitMQ elects a new leader for the queue when the node of the current leader stops.
 
 Set `INFRAHUB_BROKER_QUEUE_TYPE` to `quorum` on the Infrahub server and the task workers, so that Infrahub declares its durable queues as quorum queues:
@@ -306,7 +308,7 @@ To switch back to classic queues, follow the same steps with `INFRAHUB_BROKER_QU
 
 ## Connecting to a Redis Sentinel that requires a password
 
-When Redis requires a password, put the credentials in the connection URLs. Once `INFRAHUB_CACHE_URL` is set, Infrahub reads the username and password from the URL and ignores `INFRAHUB_CACHE_USERNAME` and `INFRAHUB_CACHE_PASSWORD`.
+When Redis requires a password, put the credentials in the connection URLs. Once `INFRAHUB_CACHE_URL` is set, Infrahub reads the username and password from the URL and ignores `INFRAHUB_CACHE_USERNAME` and `INFRAHUB_CACHE_PASSWORD`. In the same way, `INFRAHUB_BROKER_URL` replaces `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD` for the message bus.
 
 The following steps add authentication to the Helm example above. In `redis-values.yaml`, replace `auth.enabled: false` with the following settings, so that the Redis nodes and Sentinel both require the password stored in the `cache-redis-password` Secret:
 
@@ -332,13 +334,14 @@ Each connection URL then contains the password twice:
 
 Percent-encode the password in both places. Characters such as `/`, `?`, `#`, `@`, `:` and `%` have a meaning in URLs, and passwords generated in Base64 often contain `/`. When a `/`, `?` or `#` that is not percent-encoded moves part of the credentials after the host, Infrahub stops at startup with an error that does not show the password. A `%` that is not percent-encoded is not detected: it can change the password that Infrahub sends, and Redis then rejects it.
 
-Keep the URLs in Kubernetes Secrets, so that the password is not written in the values file. The following commands read the password from the Secret, percent-encode it, and store the Infrahub cache URL in the `infrahub-cache` Secret, and the Prefect messaging and Docket URLs in the `prefect-redis` Secret:
+Keep the URLs in Kubernetes Secrets, so that the password is not written in the values file. The following commands read the password from the Secret, percent-encode it, and store the Infrahub cache and message bus URLs in the `infrahub-cache` Secret, and the Prefect messaging and Docket URLs in the `prefect-redis` Secret:
 
 ```bash
 PASSWORD=$(kubectl get secret cache-redis-password --namespace infrahub -o jsonpath='{.data.redis-password}' | base64 -d)
 ENCODED=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$PASSWORD")
 kubectl create secret generic infrahub-cache --namespace infrahub \
-  --from-literal=INFRAHUB_CACHE_URL="redis+sentinel://:${ENCODED}@cache-redis:26379/mymaster?sentinel_password=${ENCODED}"
+  --from-literal=INFRAHUB_CACHE_URL="redis+sentinel://:${ENCODED}@cache-redis:26379/mymaster?sentinel_password=${ENCODED}" \
+  --from-literal=INFRAHUB_BROKER_URL="redis+sentinel://:${ENCODED}@cache-redis:26379/mymaster?sentinel_password=${ENCODED}"
 kubectl create secret generic prefect-redis --namespace infrahub \
   --from-literal=messaging-url="redis+sentinel://:${ENCODED}@cache-redis:26379/mymaster/1?sentinel_password=${ENCODED}" \
   --from-literal=docket-url="redis+sentinel://:${ENCODED}@cache-redis:26379/mymaster/2?sentinel_password=${ENCODED}"
@@ -346,7 +349,7 @@ kubectl create secret generic prefect-redis --namespace infrahub \
 
 Then change `infrahub-values.yaml` as follows:
 
-- Remove `INFRAHUB_CACHE_URL` from the `env` settings of `infrahubServer` and `infrahubTaskWorker`, and load it from the `infrahub-cache` Secret instead.
+- Remove `INFRAHUB_CACHE_URL` and `INFRAHUB_BROKER_URL` from the `env` settings of `infrahubServer` and `infrahubTaskWorker`, and load them from the `infrahub-cache` Secret instead. Keep `INFRAHUB_BROKER_DRIVER: redis`.
 - Replace the messaging and Docket `url` values with references to the `prefect-redis` Secret. Set the Docket `url` to an empty value, because the sizing preset sets it to an example host, which the chart refuses.
 
 ```yaml
@@ -375,7 +378,7 @@ The task manager takes its startup lock through the messaging URL, so it authent
 
 ## Connecting to Redis over TLS
 
-The cache connection URL turns on TLS through its scheme: `rediss://` for a single node and `rediss+sentinel://` for a Sentinel topology. The standard redis-py query parameters then set how the connection verifies the server.
+The cache connection URL turns on TLS through its scheme: `rediss://` for a single node and `rediss+sentinel://` for a Sentinel topology. The standard redis-py query parameters then set how the connection verifies the server. The message bus URL, `INFRAHUB_BROKER_URL`, accepts the same schemes and query parameters, so give it the same value as `INFRAHUB_CACHE_URL` in the examples below.
 
 | Query parameter | Description |
 |-----------------|-------------|

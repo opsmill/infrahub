@@ -16,7 +16,7 @@ from infrahub.core.constants import (
     SchemaOperationCause,
     SchemaPathType,
 )
-from infrahub.core.models import SchemaItemCause
+from infrahub.core.models import SchemaBranchHash, SchemaItemCause
 from infrahub.core.schema import (
     AttributeSchema,
     DropdownChoice,
@@ -35,6 +35,7 @@ from infrahub.core.schema.derived_kinds import get_object_template_kind, get_pro
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.application_runner import ApplicationRecorder, SchemaUpdateExecutor
 from infrahub.core.schema_change.applier import SchemaChangeApplier
+from infrahub.core.schema_change.enums import SchemaChangeStepStatus
 from infrahub.core.schema_change.operation_builder import (
     LaidOverSchema,
     SchemaOperationBuilder,
@@ -72,6 +73,9 @@ if TYPE_CHECKING:
         CreatedSchemaChange,
     )
     from infrahub.core.timestamp import Timestamp
+
+RELEASE_TIMEOUT_SECONDS = 10
+"""The longest a gated double waits to be released, so a test that never releases it fails instead of hanging."""
 
 TAG_STATUS_ATTRIBUTE = "status"
 DEVICE_SPARE_SFPS_RELATIONSHIP = "spare_sfps"
@@ -667,7 +671,7 @@ class CombinedLoad:
     """The result of applying the operations built from the same schema files."""
 
 
-CREATE_MIGRATION_RECORDS = "create_migration_records"
+GET_STEP_STATUS = "get_step_status"
 SET_MIGRATION_RECORDS_STATUS = "set_migration_records_status"
 FAILING_STORE_ERROR = "Unable to connect to the database"
 UNREADABLE_STORE_ERROR = "The applied schema change 4f2a has no version"
@@ -679,26 +683,28 @@ class MigrationRecordStoreCall:
     arguments: dict[str, object]
 
 
-class FailingMigrationRecordStore:
-    """A migration record store that records each call, then raises `error` for the methods named in `failing_methods`."""
+class FakeMigrationRecordStore:
+    """A migration record store whose step has the status `step_status`, which a test can change.
+
+    It records each call, then raises `error` for the methods named in `failing_methods`. A status write changes the
+    records only while the step is running.
+    """
 
     def __init__(
         self,
-        failing_methods: frozenset[str] = frozenset({CREATE_MIGRATION_RECORDS, SET_MIGRATION_RECORDS_STATUS}),
+        step_status: SchemaChangeStepStatus | None = SchemaChangeStepStatus.RUNNING,
+        failing_methods: frozenset[str] = frozenset(),
         error: Exception | None = None,
     ) -> None:
+        self.step_status = step_status
         self.failing_methods = failing_methods
         self.error = error or DatabaseError(message=FAILING_STORE_ERROR)
         self.calls: list[MigrationRecordStoreCall] = []
 
-    async def create_migration_records(self, *, step_id: str, migrations: Sequence[SchemaUpdateMigrationInfo]) -> None:
-        self.calls.append(
-            MigrationRecordStoreCall(
-                method=CREATE_MIGRATION_RECORDS,
-                arguments={"step_id": step_id, "migrations": list(migrations)},
-            )
-        )
-        self._raise_if_failing(CREATE_MIGRATION_RECORDS)
+    async def get_step_status(self, *, step_id: str) -> SchemaChangeStepStatus | None:
+        self.calls.append(MigrationRecordStoreCall(method=GET_STEP_STATUS, arguments={"step_id": step_id}))
+        self._raise_if_failing(GET_STEP_STATUS)
+        return self.step_status
 
     async def set_migration_records_status(
         self,
@@ -708,7 +714,7 @@ class FailingMigrationRecordStore:
         status: SchemaChangeMigrationStatus,
         nbr_migrations_executed: int | None,
         errors: Sequence[str],
-    ) -> None:
+    ) -> bool:
         self.calls.append(
             MigrationRecordStoreCall(
                 method=SET_MIGRATION_RECORDS_STATUS,
@@ -722,6 +728,7 @@ class FailingMigrationRecordStore:
             )
         )
         self._raise_if_failing(SET_MIGRATION_RECORDS_STATUS)
+        return self.step_status is SchemaChangeStepStatus.RUNNING
 
     def _raise_if_failing(self, method: str) -> None:
         if method in self.failing_methods:
@@ -982,16 +989,21 @@ TRANSIENT_ERROR = "Deadlock detected while trying to acquire locks"
 class TransientFailingDatabase(InfrahubDatabase):
     """A database that records the name of each write, and fails the first writes of one query with a transient error.
 
-    The first `nbr_failures` writes named `failing_query_name` raise, and the others return one empty row.
+    The first `nbr_failures` writes named `failing_query_name` raise, and the others return one row, `row`.
     Skipping the base __init__ leaves it without a driver, so a read fails with AttributeError.
     """
 
     def __init__(
-        self, failing_query_name: str, nbr_failures: int, mode: InfrahubDatabaseMode = InfrahubDatabaseMode.SESSION
+        self,
+        failing_query_name: str,
+        nbr_failures: int,
+        mode: InfrahubDatabaseMode = InfrahubDatabaseMode.SESSION,
+        row: Mapping[str, object] | None = None,
     ) -> None:
         self._mode = mode
         self.failing_query_name = failing_query_name
         self.nbr_failures = nbr_failures
+        self.row = dict(row or {})
         self.write_names: list[str] = []
 
     @override
@@ -1007,7 +1019,7 @@ class TransientFailingDatabase(InfrahubDatabase):
         self.write_names.append(name)
         if name == self.failing_query_name and self.write_names.count(name) <= self.nbr_failures:
             raise TransientError(TRANSIENT_ERROR)
-        return [Record({})], {}
+        return [Record(self.row)], {}
 
 
 @dataclass(frozen=True)
@@ -1235,7 +1247,11 @@ class FailingCompleteApplicationRecorder(RecordingApplicationRecorder):
 
 
 class RecordingSchemaUpdateExecutor(SchemaUpdateExecutor):
-    """A schema update executor that appends each call to `calls`, which it can share, and returns `updated_hash`."""
+    """A schema update executor that appends each call to `calls`, which it can share, and updates to `updated_hash`.
+
+    As the update does, it sets the schema hash of the branch to `updated_hash` before the final step, restores the
+    earlier hash when the final step fails, and returns `updated_hash`.
+    """
 
     def __init__(self, calls: list[SchemaApplicationCall], updated_hash: str) -> None:
         self.calls = calls
@@ -1276,64 +1292,39 @@ class RecordingSchemaUpdateExecutor(SchemaUpdateExecutor):
                 },
             )
         )
-        await self._run_final_step(final_step=final_step)
-        return self.updated_hash
-
-    async def _run_final_step(self, final_step: SchemaUpdateFinalStep | None) -> None:
+        await self._before_update()
+        origin_schema_hash = branch.schema_hash
+        branch.schema_hash = SchemaBranchHash(main=self.updated_hash)
         if final_step is None:
-            return
+            return self.updated_hash
         try:
             await final_step()
         except Exception:
+            branch.schema_hash = origin_schema_hash
             self.calls.append(SchemaApplicationCall(method=EXECUTOR_ROLLBACK, arguments={}))
             raise
+        return self.updated_hash
+
+    async def _before_update(self) -> None:
+        return
 
 
 class FailingSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
-    """A schema update executor that records each call, then raises `error` instead of running the final step."""
+    """A schema update executor that records each call, then raises `error` and leaves the branch unchanged."""
 
     def __init__(self, calls: list[SchemaApplicationCall], error: BaseException) -> None:
         super().__init__(calls=calls, updated_hash="")
         self.error = error
 
     @override
-    async def execute(
-        self,
-        *,
-        branch: Branch,
-        origin_schema: SchemaBranch,
-        rollback_schema: SchemaBranch,
-        candidate_schema: SchemaBranch,
-        at: Timestamp,
-        context: InfrahubContext | None,
-        diff: SchemaDiff,
-        migrations: list[SchemaUpdateMigrationInfo],
-        limit: list[str],
-        user_id: str,
-        step_id: str | None,
-        final_step: SchemaUpdateFinalStep | None,
-    ) -> str:
-        await super().execute(
-            branch=branch,
-            origin_schema=origin_schema,
-            rollback_schema=rollback_schema,
-            candidate_schema=candidate_schema,
-            at=at,
-            context=context,
-            diff=diff,
-            migrations=migrations,
-            limit=limit,
-            user_id=user_id,
-            step_id=step_id,
-            final_step=None,
-        )
+    async def _before_update(self) -> None:
         raise self.error
 
 
 class GatedSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
     """A schema update executor that records each call, sets `started` and waits for `released`.
 
-    It then raises `error` when one is given, and otherwise runs the final step and returns `updated_hash`.
+    It then raises `error` when one is given and leaves the branch unchanged, and otherwise updates as its parent does.
     """
 
     def __init__(self, calls: list[SchemaApplicationCall], updated_hash: str, error: Exception | None = None) -> None:
@@ -1343,39 +1334,8 @@ class GatedSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
         self.released = asyncio.Event()
 
     @override
-    async def execute(
-        self,
-        *,
-        branch: Branch,
-        origin_schema: SchemaBranch,
-        rollback_schema: SchemaBranch,
-        candidate_schema: SchemaBranch,
-        at: Timestamp,
-        context: InfrahubContext | None,
-        diff: SchemaDiff,
-        migrations: list[SchemaUpdateMigrationInfo],
-        limit: list[str],
-        user_id: str,
-        step_id: str | None,
-        final_step: SchemaUpdateFinalStep | None,
-    ) -> str:
-        await super().execute(
-            branch=branch,
-            origin_schema=origin_schema,
-            rollback_schema=rollback_schema,
-            candidate_schema=candidate_schema,
-            at=at,
-            context=context,
-            diff=diff,
-            migrations=migrations,
-            limit=limit,
-            user_id=user_id,
-            step_id=step_id,
-            final_step=None,
-        )
+    async def _before_update(self) -> None:
         self.started.set()
-        await self.released.wait()
+        await asyncio.wait_for(self.released.wait(), timeout=RELEASE_TIMEOUT_SECONDS)
         if self.error is not None:
             raise self.error
-        await self._run_final_step(final_step=final_step)
-        return self.updated_hash

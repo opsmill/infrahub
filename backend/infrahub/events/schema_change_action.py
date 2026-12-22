@@ -2,6 +2,9 @@ from typing import ClassVar
 
 from pydantic import Field
 
+from infrahub.message_bus import InfrahubMessage, Meta
+from infrahub.message_bus.messages.refresh_registry_staged_schema import RefreshRegistryStagedSchema
+
 from .constants import EVENT_NAMESPACE
 from .models import InfrahubEvent
 
@@ -19,6 +22,9 @@ class SchemaChangeActionEvent(InfrahubEvent):
             "infrahub.schema_change.id": self.schema_change_id,
         }
 
+    def get_messages(self) -> list[InfrahubMessage]:
+        return [RefreshRegistryStagedSchema(branch=self.branch_name, meta=Meta(initiator_id=self.meta.initiator_id))]
+
 
 class SchemaChangeStagedEvent(SchemaChangeActionEvent):
     """Event generated when a schema change has been staged on a branch."""
@@ -30,3 +36,12 @@ class SchemaChangeDiscardedEvent(SchemaChangeActionEvent):
     """Event generated when the schema change staged on a branch has been discarded."""
 
     event_name: ClassVar[str] = f"{EVENT_NAMESPACE}.schema_change.discarded"
+
+
+class SchemaChangeAppliedEvent(SchemaChangeActionEvent):
+    """Event generated when the schema change staged on a branch has been applied."""
+
+    event_name: ClassVar[str] = f"{EVENT_NAMESPACE}.schema_change.applied"
+
+    version: int = Field(..., description="The version of the schema change in the history of the branch")
+    schema_hash: str = Field(..., description="Schema hash of the branch after the apply")

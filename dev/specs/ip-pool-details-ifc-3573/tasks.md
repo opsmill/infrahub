@@ -63,3 +63,4 @@ Paths are under `frontend/app/` unless they start with `tests/`, `docs/` or `cha
 - [x] T028 Keep loaded allocations and offer a Retry button when the next page or a refresh fails, in the IP pool and number pool tables (`$RM/ui/pool/pool-allocations-error.tsx`).
 - [x] T029 Show the pool type and the schema extension fields in the header (`get-ip-pool-extra-fields.ts`, `ip-pool-extra-fields.tsx`), and the ID column in the allocations table.
 - [x] T030 Tutorial: the pool page lists the allocations of the viewed branch, while an allocation made on a branch stays reserved on every branch.
+- [x] T032 Remove the ID column from the allocations table and give the Prefix (or Address), Identifier and Kind columns the same width (FR-012).
