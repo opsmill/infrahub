@@ -124,8 +124,8 @@ def cache_definition_reads(client: PrefectClient) -> None:
     async def read_flow(flow_id: UUID) -> FlowSchema:
         return await flows.read(key=flow_id)
 
-    client.read_deployment = read_deployment  # type: ignore[method-assign]  # ty: ignore[invalid-assignment]
-    client.read_flow = read_flow  # type: ignore[method-assign]  # ty: ignore[invalid-assignment]
+    client.read_deployment = read_deployment
+    client.read_flow = read_flow
 
 
 class InfrahubWorkerAsyncConfiguration(BaseJobConfiguration):
