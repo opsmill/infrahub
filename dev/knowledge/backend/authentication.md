@@ -106,9 +106,13 @@ The regex(es) are compiled once at config-load time and recompiled when settings
 of the role named by `main.anonymous_access_role` (default `Anonymous User`).
 
 - REST: `get_current_user` (`api/dependencies.py`) lets an unauthenticated request through only for `GET` and
-  `OPTIONS`, and only when the setting is on.
+  `OPTIONS`, and only when the setting is on. Requests to `/graphql` paths always pass this check, and the GraphQL
+  checkers decide.
+- REST reads that depend only on `get_current_user` (schema, artifact content, repository files, diffs, storage
+  objects, Transformations) do not check the anonymous role's permissions.
 - GraphQL: `AnonymousGraphQLPermissionChecker` refuses every unauthenticated query when the setting is off, and
-  every mutation in any case.
+  in any case every mutation and every operation that resolves data tied to the caller's identity.
+- WebSocket subscriptions check the setting when the connection opens (`graphql/app.py`).
 - Permissions: `LocalPermissionBackend` reads the role on every request. When no role has the configured name, the
   session has no permissions and the permission checkers refuse its queries.
 - The role exists only if the setting was on when the database was first initialized: `first_time_initialization`

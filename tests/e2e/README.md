@@ -29,7 +29,9 @@ INFRAHUB_TESTING_IMAGE_VER=local INFRAHUB_TESTING_DOCKER_PULL=false \
   uv run pytest -c tests/e2e/pytest.ini tests/e2e --headed --browser chromium
 
 # Against an already-running, already-provisioned Infrahub (e.g. one started
-# the old way with `invoke dev.start dev.load-infra-*`). The container is NOT
+# the old way with `invoke dev.start dev.load-infra-*`). Start that stack with
+# INFRAHUB_ALLOW_ANONYMOUS_ACCESS=true on an empty database: the suite reads
+# data without logging in and uses the "Anonymous User" role. The container is NOT
 # booted and the data fixtures become no-ops. The repo-dependent specs
 # (artifacts, proposed-changes, CoreGraphQLQuery, breadcrumb) additionally
 # require `invoke dev.infra-git-import dev.infra-git-create`, since the no-op

@@ -102,21 +102,37 @@ Authentication is the first step - it creates users and assigns them to groups. 
 
 ## Anonymous access
 
-With anonymous access, people can read data in Infrahub without logging in. Anonymous access is off by default, so every user has to authenticate. To turn it on, set one of these to `true`:
+With anonymous access, unauthenticated users can read data in Infrahub. Anonymous access is off by default, so every user and API client has to authenticate. To turn it on, set one of these to `true` on the Infrahub server and on every task worker:
 
 - The configuration parameter: `main.allow_anonymous_access`
 - The environment variable: `INFRAHUB_ALLOW_ANONYMOUS_ACCESS`
 
-Unauthenticated users get the permissions of one role, named by the `main.anonymous_access_role` parameter or the `INFRAHUB_ANONYMOUS_ACCESS_ROLE` environment variable. The default name is `Anonymous User`. Unauthenticated users can never change data, whatever permissions that role holds.
+Set the same value on the task workers as on the server, because a task worker can be the process that initializes the database, and the value at that time decides whether Infrahub creates the anonymous role.
 
-Infrahub creates the `Anonymous User` role only the first time it starts with an empty database, and only when anonymous access is on at that time. The role allows viewing every object on every branch. See [Anonymous user](../../reference/permissions.mdx#anonymous-user) for its permissions.
+Unauthenticated users get the permissions of the anonymous role, named by the `main.anonymous_access_role` parameter or the `INFRAHUB_ANONYMOUS_ACCESS_ROLE` environment variable. The default name is `Anonymous User`. The role's permissions apply to GraphQL queries and to the REST endpoints that check permissions. Unauthenticated users can never change data, whatever permissions the role holds.
 
-If anonymous access was off the first time Infrahub started, the role does not exist, and `infrahub upgrade` does not create it. Without a role of the configured name, unauthenticated users have no permissions, and Infrahub denies their queries. Before you turn anonymous access on, create the role as an administrator, as described in [Creating and assigning roles](./permissions-roles/manage-accounts-and-permissions.mdx#creating-and-assigning-roles). Give it the name set in `main.anonymous_access_role`, `Anonymous User` by default, and the permissions unauthenticated users should have. For read access to every object, assign the existing `object:*:*:view:allow_all` permission.
+When anonymous access is on, these REST endpoints return data to every unauthenticated request, whatever the anonymous role allows, because they check only that the request has a session:
 
-Infrahub reads the role's permissions on every request, so unauthenticated users get its permissions as soon as you create it.
+- The schema: `/api/schema` and its sub-paths
+- Artifact content: `/api/artifact/{artifact_id}`
+- Repository files: `/api/file/{repository_id}/{file_path}`
+- Diffs of files and artifacts: `/api/diff/files` and `/api/diff/artifacts`
+- Stored objects: `/api/storage/object/{identifier}`
+- Transformation output: `/api/transform/python/{transform_id}` and `/api/transform/jinja2/{transform_id}`
+
+Infrahub creates the anonymous role when it sets up the default permissions, the first time it starts with an empty database, and only if anonymous access is on at that time. The role allows viewing every object on every branch. See [Anonymous user](../../reference/permissions.mdx#anonymous-user) for its permissions.
+
+If anonymous access was off at that first start, the role does not exist, and `infrahub upgrade` does not create it. Without a role of the configured name, unauthenticated users have no permissions, and Infrahub denies their GraphQL queries. To turn anonymous access on for such a deployment:
+
+1. Log in to Infrahub with an account that can manage roles.
+2. Create a role with the name set in `main.anonymous_access_role`, `Anonymous User` by default, as described in [Creating and assigning roles](./permissions-roles/manage-accounts-and-permissions.mdx#creating-and-assigning-roles).
+3. Assign the role the permissions unauthenticated users should have. For read access to every object, assign the existing `object:*:*:view:allow_all` permission.
+4. Set `INFRAHUB_ALLOW_ANONYMOUS_ACCESS=true` on the Infrahub server and the task workers, and restart them.
+
+Infrahub reads the role's permissions on every request, so a change to the role applies without a restart.
 
 :::warning
-With the default role, anyone who can connect to Infrahub can view every object on every branch without logging in. Turn anonymous access on only when everyone who can connect to Infrahub is allowed to read that data.
+With anonymous access on, anyone who can connect to Infrahub can read data without logging in: with the default role, every object on every branch, and the REST endpoints listed above in every case. Turn anonymous access on only when everyone who can connect to Infrahub is allowed to read that data.
 :::
 
 ## Authentication flow
