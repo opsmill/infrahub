@@ -1,0 +1,27 @@
+backend/infrahub/graphql/mutations/proposed_change.py
+  s_f9dec4370d3d02::t_7a6a6b35d8c3f4 8,34-39,318-324
+changelog/+proposed-change-run-check-after-failed-merge.changed.md
+  s_f9dec4370d3d02::t_a918b24711c9ed 1
+dev/knowledge/backend/branch-status.md
+  s_f9dec4370d3d02::t_a918b24711c9ed 113
+docs/docs/branches/overview.mdx
+  s_f9dec4370d3d02::t_a918b24711c9ed 139
+backend/tests/component/graphql/mutations/test_proposed_change.py
+  s_f9dec4370d3d02::t_f67a8ddbf82006 726-759
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b9b8659c10d94ad14cad48fd0381da05fd264f4f",
+  "prompts": {},
+  "sessions": {
+    "s_f9dec4370d3d02": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e7d6c9a-6819-474d-8dc3-fb60fa8f368f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

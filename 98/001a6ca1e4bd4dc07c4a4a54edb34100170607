@@ -1,0 +1,37 @@
+backend/infrahub/core/schema_change/before_merge/protocols.py
+  s_f9dec4370d3d02::t_6c96f440d51c36 36,39-42,50
+backend/infrahub/core/schema_change/before_merge/result_reader.py
+  s_f9dec4370d3d02::t_8f853d1ad39661 1-47
+backend/infrahub/core/schema_change/before_merge/state_reader.py
+  s_f9dec4370d3d02::t_d0fd5ba442ef6c 15
+backend/infrahub/core/schema_change/factory.py
+  s_f9dec4370d3d02::t_1da85046054e66 29,361-368
+backend/infrahub/graphql/loaders/schema_change.py
+  s_f9dec4370d3d02::t_d10be6e9e16552 36,55,57,61,74,76,80,93,95,99,109,111,114,124,126,130,140,142,145,153,155,159,169,171,175,189,191,195,205,207,211,219,221,224,236,239,243,256,258,262,277-278,282,284,290,296,304,310,321,332,340,348,356,364,372
+backend/infrahub/graphql/queries/schema_change.py
+  s_f9dec4370d3d02::t_e891faaefc84ed 14,75,135-141,176-182
+backend/infrahub/graphql/resolvers/schema_change.py
+  s_f9dec4370d3d02::t_0fe6b27d85bd5c 67,335,338,679,684-688
+backend/tests/unit/core/schema_change/before_merge/helpers.py
+  s_f9dec4370d3d02::t_9903e87d72adc5 171-180
+backend/tests/unit/core/schema_change/before_merge/test_result_reader.py
+  s_f9dec4370d3d02::t_dd1db31fe5caa0 1-92
+backend/tests/unit/graphql/resolvers/test_schema_change.py
+  s_f9dec4370d3d02::t_f5cf02ac8059d9 22,85,107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "98001a6ca1e4bd4dc07c4a4a54edb34100170607",
+  "prompts": {},
+  "sessions": {
+    "s_f9dec4370d3d02": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e7d6c9a-6819-474d-8dc3-fb60fa8f368f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

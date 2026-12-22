@@ -1,0 +1,131 @@
+backend/infrahub/core/schema_change/before_merge/requester.py
+  s_f9dec4370d3d02::t_668eee9bc07e06 35-37,39,72
+backend/tests/unit/core/schema_change/before_merge/helpers.py
+  s_f9dec4370d3d02::t_0929acb251da3c 157-169
+backend/tests/component/core/schema_change/before_merge/test_repository.py
+  s_f9dec4370d3d02::t_e59a15e647b628 146
+  s_f9dec4370d3d02::t_35fe2b9e4a855c 202
+backend/tests/component/message_bus/operations/requests/test_proposed_change.py
+  s_f9dec4370d3d02::t_35fe2b9e4a855c 122
+backend/infrahub/core/schema_change/before_merge/runner.py
+  s_f9dec4370d3d02::t_668eee9bc07e06 8,112
+frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts
+  s_f9dec4370d3d02::t_429a856e6f5e9d 29,32,35,38,41,44,47,50,53,56,59,62,65,68,71,74,77,80,83,86,89,92,95,98,101,104,107,110,113,116,119,122,125,128,131,134,137,140,143,146,149,152,155,158,161,164,167,170,173,176,179,182,185,188,191,194,197,200,203,206,209,212,215,218,221,224,227,230,233,236,239,242,245,248,251,254,257,260,263,266,269,272,275,278,281,284,287,290,293,296,299,302,305,308
+backend/infrahub/core/schema_change/repository.py
+  s_f9dec4370d3d02::t_cd1754d035ae5f 20,312
+backend/tests/unit/core/schema_change/test_models.py
+  s_f9dec4370d3d02::t_3896c08fa64ca7 98,197-212
+backend/tests/component/core/schema_change/test_impact_repository.py
+  s_f9dec4370d3d02::t_153f81c3799403 429
+  s_f9dec4370d3d02::t_3a6b011aa1034a 417,571,584,835
+backend/tests/unit/core/schema_change/before_merge/test_requester.py
+  s_f9dec4370d3d02::t_0929acb251da3c 25,28,116,118-121,154
+backend/infrahub/core/schema_change/constants.py
+  s_f9dec4370d3d02::t_fc981dd2574792 2,158-159
+  s_f9dec4370d3d02::t_230c6084ce1c34 160
+backend/tests/component/core/schema_change/before_merge/test_tasks.py
+  s_f9dec4370d3d02::t_35fe2b9e4a855c 36,67-70
+backend/tests/component/graphql/queries/test_schema_change.py
+  s_f9dec4370d3d02::t_153f81c3799403 3968
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_f9dec4370d3d02::t_3896c08fa64ca7 258-259,282,286,334,343,345,363,379
+backend/infrahub/core/schema_change/enums.py
+  s_f9dec4370d3d02::t_668eee9bc07e06 98
+backend/infrahub/graphql/types/schema_change.py
+  s_f9dec4370d3d02::t_153f81c3799403 229-230,811-812
+  s_f9dec4370d3d02::t_b8bd75a1269143 816-818
+  s_f9dec4370d3d02::t_668eee9bc07e06 231,813-814
+backend/tests/unit/core/schema_change/staging/test_calculation_submitter.py
+  s_f9dec4370d3d02::t_9c219995dda2a6 104,126,130,145
+  s_f9dec4370d3d02::t_153f81c3799403 13,61
+  s_f9dec4370d3d02::t_b8bd75a1269143 142-143
+backend/tests/unit/core/schema_change/staging/test_recalculator.py
+  s_f9dec4370d3d02::t_cd1754d035ae5f 13,94
+backend/tests/unit/core/schema_change/before_merge/test_runner.py
+  s_f9dec4370d3d02::t_0929acb251da3c 18,53,58,124,127
+  s_f9dec4370d3d02::t_515dd2b3c8cac1 208
+  s_f9dec4370d3d02::t_1821acaa3240e8 83
+backend/infrahub/core/schema_change/before_merge/result_reader.py
+  s_f9dec4370d3d02::t_668eee9bc07e06 7,31,38-42
+schema/schema.graphql
+  s_f9dec4370d3d02::t_4e685b4ffa1497 9863,29347
+  s_f9dec4370d3d02::t_429a856e6f5e9d 29353
+backend/tests/component/core/schema_change/test_repository.py
+  s_f9dec4370d3d02::t_153f81c3799403 1387
+  s_f9dec4370d3d02::t_6261fed05b5d9a 2205,2223
+frontend/app/src/shared/api/graphql/generated/graphql-env.d.ts
+  s_f9dec4370d3d02::t_429a856e6f5e9d 1264
+backend/infrahub/core/schema_change/queries/before_merge.py
+  s_f9dec4370d3d02::t_fc981dd2574792 8-11,13,193,203
+backend/infrahub/core/schema_change/before_merge/state_reader.py
+  s_f9dec4370d3d02::t_668eee9bc07e06 21,48,51-53
+backend/tests/unit/core/schema_change/staging/test_staged_applier.py
+  s_f9dec4370d3d02::t_cd1754d035ae5f 35,354,1169,1175
+backend/infrahub/exceptions.py
+  s_f9dec4370d3d02::t_9c219995dda2a6 718,722-725,732,737,739-740,761,776-777
+backend/tests/component/graphql/queries/test_schema_change_before_merge_result.py
+  s_f9dec4370d3d02::t_35fe2b9e4a855c 841,843-846,855,867-868
+backend/tests/unit/core/schema_change/staging/test_stager.py
+  s_f9dec4370d3d02::t_cd1754d035ae5f 17,202,480
+  s_f9dec4370d3d02::t_9c219995dda2a6 78,375,378
+  s_f9dec4370d3d02::t_b8bd75a1269143 80
+backend/infrahub/core/schema_change/staging/stager.py
+  s_f9dec4370d3d02::t_b8bd75a1269143 214
+  s_f9dec4370d3d02::t_9c219995dda2a6 215
+backend/infrahub/core/schema_change/models.py
+  s_f9dec4370d3d02::t_668eee9bc07e06 324
+  s_f9dec4370d3d02::t_1821acaa3240e8 327
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_f9dec4370d3d02::t_4e685b4ffa1497 18820,40799
+  s_f9dec4370d3d02::t_429a856e6f5e9d 40803-40804
+backend/infrahub/core/schema_change/queries/impact.py
+  s_f9dec4370d3d02::t_fc981dd2574792 7,264,278,308
+  s_f9dec4370d3d02::t_89dfc5a2919ae7 234
+  s_f9dec4370d3d02::t_668eee9bc07e06 300,321,330,339-341,347,351
+  s_f9dec4370d3d02::t_515dd2b3c8cac1 348
+backend/infrahub/core/schema_change/staging/calculation_submitter.py
+  s_f9dec4370d3d02::t_9c219995dda2a6 23,25,33,56,100,117-118
+backend/infrahub/core/schema_change/staging/recalculator.py
+  s_f9dec4370d3d02::t_b8bd75a1269143 22
+backend/tests/unit/core/schema_change/staging/test_calculator.py
+  s_f9dec4370d3d02::t_cd1754d035ae5f 29,189
+backend/tests/unit/core/schema_change/before_merge/test_state_reader.py
+  s_f9dec4370d3d02::t_0929acb251da3c 11,17,23-24,30-31
+docs/docs/reference/configuration.mdx
+  s_f9dec4370d3d02::t_429a856e6f5e9d 42
+backend/tests/integration/proposed_change/test_proposed_change_conflict.py
+  s_f9dec4370d3d02::t_312381823304a2 512
+schema/openapi.json
+  s_f9dec4370d3d02::t_429a856e6f5e9d 7361
+backend/infrahub/config.py
+  s_f9dec4370d3d02::t_668eee9bc07e06 287
+backend/infrahub/core/schema_change/impact_repository.py
+  s_f9dec4370d3d02::t_153f81c3799403 50,55
+  s_f9dec4370d3d02::t_cd1754d035ae5f 49,122
+backend/tests/unit/core/schema_change/before_merge/test_result_reader.py
+  s_f9dec4370d3d02::t_0929acb251da3c 10,15,23-24,55-62,67,81-82,85-86,88
+backend/infrahub/core/schema_change/before_merge/repository.py
+  s_f9dec4370d3d02::t_668eee9bc07e06 70
+backend/tests/component/api/test_schema_stage.py
+  s_f9dec4370d3d02::t_f5ad28ac33be65 130,145,171
+backend/tests/component/graphql/mutations/test_schema_change_staged.py
+  s_f9dec4370d3d02::t_ee0c0f48d477a7 408,423,436-437,446
+frontend/app/src/shared/api/rest/types.generated.ts
+  s_f9dec4370d3d02::t_dd0ea1e1682a5a 2555
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c4697f087d5167ce79b26fcc2cfc18d52944d7a5",
+  "prompts": {},
+  "sessions": {
+    "s_f9dec4370d3d02": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e7d6c9a-6819-474d-8dc3-fb60fa8f368f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+backend/infrahub/proposed_change/tasks.py
+  s_f9dec4370d3d02::t_bde84b29681d29 1470-1491,1493,1495-1505,1507,1509,1511,1513,1519,1521-1522,1526-1528,1530-1544,1546-1560,1562-1576,1578-1590,1592-1605,1607-1608
+  s_f9dec4370d3d02::t_96ed27ab199e4a 1514,1523,1609
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f8e2e6c75d22be4d1c1e5b0b6c52ffcf9cf5712b",
+  "prompts": {},
+  "sessions": {
+    "s_f9dec4370d3d02": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e7d6c9a-6819-474d-8dc3-fb60fa8f368f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

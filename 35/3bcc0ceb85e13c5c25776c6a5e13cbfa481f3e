@@ -1,0 +1,19 @@
+frontend/app/src/entities/navigation/domain/model/menu.ts
+  s_f9dec4370d3d02::t_47f99a5fa51fb5 36-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "353bcc0ceb85e13c5c25776c6a5e13cbfa481f3e",
+  "prompts": {},
+  "sessions": {
+    "s_f9dec4370d3d02": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e7d6c9a-6819-474d-8dc3-fb60fa8f368f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,87 @@
+dev/guidelines/checks-pipeline.md
+  s_3faa8049e4532d::t_a701421d0d2a8c 9-10,39-41,47-50
+  s_3faa8049e4532d::t_c4660a138ed872 42-46
+dev/knowledge/backend/branch-status.md
+  s_3faa8049e4532d::t_15b6c569740878 133
+dev/knowledge/backend/merge-schema-checks.md
+  s_3faa8049e4532d::t_a804fabe5bebd5 5-6,58,60-64,105-107
+dev/knowledge/backend/schema-change-merge.md
+  s_3faa8049e4532d::t_b0601e6d8d1f10 28-32,58-65,113-115,117-118,141,144-155,164-165,319-351,359-365,372-376,379-391
+  s_3faa8049e4532d::t_abc8c8bf378acc 352-358,366-371,377-378
+dev/knowledge/backend/schema-change-recording.md
+  s_3faa8049e4532d::t_7ff47a8a13953b 172-179,191,195-203,207
+dev/knowledge/backend/schema-changes.md
+  s_3faa8049e4532d::t_ac867c39c3eb24 33,84-88,92,119-120,168-169,207-208,216-217,280,305-306,336-339,365-368,391-393,395-397
+dev/knowledge/backend/schema-load.md
+  s_3faa8049e4532d::t_b168e5990d2548 155-158,163,168-170,185-187
+dev/knowledge/backend/telemetry.md
+  s_3faa8049e4532d::t_bdc09992324dc7 55,301-304
+docs/docs/branches/merge.mdx
+  s_3faa8049e4532d::t_3a37c802394f39 13-15,105,181
+docs/docs/branches/parallel-branches.mdx
+  s_3faa8049e4532d::t_8689b01a24d474 52
+docs/docs/branches/resolve-conflicts.mdx
+  s_3faa8049e4532d::t_67274eb54954bc 18,106-107
+docs/docs/learn/tutorials/review-and-merge-a-change.mdx
+  s_3faa8049e4532d::t_33fdff4ebaf461 58,60
+  s_3faa8049e4532d::t_d2449ac279f559 62
+docs/docs/proposed-changes/overview.mdx
+  s_3faa8049e4532d::t_25ccba89ac3729 39,41,43,45,47-48,52-55,59-62,64-112,114-116,118-129,147-149,224,228
+  s_3faa8049e4532d::t_36210cda20adee 56-58,63,113,117
+changelog/+branch-merge-constraint-details.changed.md
+  s_3faa8049e4532d::t_a087c8230605d6 1
+backend/infrahub/core/schema_change/before_merge/state_reader.py
+  s_3faa8049e4532d::t_96a961171921b7 3,10-11,18,50-73
+backend/infrahub/graphql/middleware.py
+  s_3faa8049e4532d::t_d05c4d9f75c7b2 15
+backend/infrahub/graphql/mutations/schema_change.py
+  s_3faa8049e4532d::t_0839e4d54aeb6b 5,175,179-181,201
+backend/infrahub/graphql/queries/schema_change.py
+  s_3faa8049e4532d::t_cdc3df35094ea5 12,37,175-183,199-200
+backend/infrahub/graphql/schema.py
+  s_3faa8049e4532d::t_1f2150f0e4b4f6 197-198
+backend/infrahub/graphql/types/schema_change.py
+  s_3faa8049e4532d::t_5d1e65a03de43c 217,229-230,300,581-583
+backend/tests/component/graphql/mutations/test_schema_change_before_merge_result_calculate.py
+  s_3faa8049e4532d::t_12c5fe0c04a891 35-36,129-130,136
+backend/tests/unit/core/schema_change/before_merge/test_state_reader.py
+  s_3faa8049e4532d::t_0413c0fa542852 4,20-22,51-91
+backend/infrahub/proposed_change/pipeline.py
+  s_3faa8049e4532d::t_dbbda5c89ab88a 17,30-32
+backend/infrahub/proposed_change/tasks.py
+  s_3faa8049e4532d::t_eb78aa3b64739d 154,389-400,408,1446-1455,1511-1517,1520,1589-1591
+backend/tests/unit/proposed_change/test_pipeline.py
+  s_3faa8049e4532d::t_138f51dd7a57bc 23,45-52,56
+changelog/+merge-constraint-check-error-text.changed.md
+  s_3faa8049e4532d::t_3a45b162724f6d 1
+frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts
+  s_3faa8049e4532d::t_6e7d1ff04c8837 29,32,35,38,41,44,47,50,53,56,59,62,65,68,71,74,77,80,83,86,89,92,95,98,101,104,107,110,113,116,119,122,125,128,131,134,137,140,143,146,149,152,155,158,161,164,167,170,173,176,179,182,185,188,191,194,197,200,203,206,209,212,215,218,221,224,227,230,233,236,239,242,245,248,251,254,257,260,263,266,269,272,275,278,281,284,287,290,293,296,299,302,305,308
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_3faa8049e4532d::t_3ee9d1aa3fee6b 18672,20446,26330,39916,39918,39949,39959,40107
+schema/schema.graphql
+  s_3faa8049e4532d::t_93ac2e24699e99 9854-9856,10945,10947,27247,28578,28582,28618,28629,28813
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d6b87ada96372b516a1eff2a71cd9e986f1c4403",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_c0dfdf01ae4c30": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28232-6dbb-7993-b2e4-1a8783698f77",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

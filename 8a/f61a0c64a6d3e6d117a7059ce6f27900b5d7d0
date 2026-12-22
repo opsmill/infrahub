@@ -1,0 +1,39 @@
+backend/infrahub/graphql/resolvers/schema_change.py
+  s_f9dec4370d3d02::t_b2e1865b61c3c7 715-717
+backend/infrahub/core/schema_change/queries/impact.py
+  s_f9dec4370d3d02::t_b2e1865b61c3c7 26
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_f9dec4370d3d02::t_b7bb935818815e 18820
+backend/infrahub/core/schema_change/protocols.py
+  s_f9dec4370d3d02::t_b2e1865b61c3c7 197,247,259
+backend/infrahub/core/schema_change/impact_repository.py
+  s_f9dec4370d3d02::t_b2e1865b61c3c7 88,104
+backend/infrahub/core/schema_change/staging/apply_planner.py
+  s_f9dec4370d3d02::t_b2e1865b61c3c7 111
+dev/knowledge/backend/branch-status.md
+  s_f9dec4370d3d02::t_b2e1865b61c3c7 113
+schema/schema.graphql
+  s_f9dec4370d3d02::t_b7bb935818815e 9863
+backend/infrahub/graphql/types/schema_change.py
+  s_f9dec4370d3d02::t_b2e1865b61c3c7 812-814
+backend/infrahub/core/schema_change/repository.py
+  s_f9dec4370d3d02::t_b2e1865b61c3c7 284
+docs/docs/schema/stage-a-schema-change.mdx
+  s_f9dec4370d3d02::t_b2e1865b61c3c7 81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8af61a0c64a6d3e6d117a7059ce6f27900b5d7d0",
+  "prompts": {},
+  "sessions": {
+    "s_f9dec4370d3d02": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e7d6c9a-6819-474d-8dc3-fb60fa8f368f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
