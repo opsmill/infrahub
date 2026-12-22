@@ -12,7 +12,6 @@ from infrahub.database import InfrahubDatabase
 from infrahub.message_bus import messages
 
 
-@pytest.mark.usefixtures("anonymous_access_allowed")
 async def test_get_file(
     db: InfrahubDatabase,
     client: TestClient,
@@ -20,6 +19,7 @@ async def test_get_file(
     default_branch: Branch,
     rpc_bus: Any,
     register_core_models_schema: SchemaBranch,
+    anonymous_access_allowed: None,
 ) -> None:
     r1 = await Node.init(db=db, schema=InfrahubKind.REPOSITORY)
     await r1.new(db=db, name="repo01", location="git@github.com:user/repo01.git")
@@ -82,7 +82,6 @@ async def test_get_file_anonymous_account(
     rpc_bus: Any,
     register_core_models_schema: SchemaBranch,
     allow_anonymous_access: bool,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     r1 = await Node.init(db=db, schema=InfrahubKind.REPOSITORY)
     await r1.new(
@@ -97,7 +96,7 @@ async def test_get_file_anonymous_account(
         )
         rpc_bus.add_mock_reply(response=mock_response)
 
-        monkeypatch.setattr(config.SETTINGS.main, "allow_anonymous_access", allow_anonymous_access)
+        config.SETTINGS.main.allow_anonymous_access = allow_anonymous_access
 
         response = client.get(f"/api/file/{r1.id}/myfile.text?commit=12345678iuytrewqwertyu")
 

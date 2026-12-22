@@ -173,13 +173,13 @@ async def test_config_endpoint_serves_the_deployment_defaults_again_after_a_rese
     assert after_reset.json()["instance"] == {"label": "staging", "color": "AMBER"}
 
 
-@pytest.mark.usefixtures("anonymous_access_allowed")
 async def test_info_endpoint(
     db: InfrahubDatabase,
     client: TestClient,
     client_headers: dict[str, str],
     default_branch: Branch,
     register_core_models_schema: None,
+    anonymous_access_allowed: None,
 ) -> None:
     with client:
         response = client.get("/api/info", headers=client_headers)
@@ -230,7 +230,6 @@ EVALUATION_ENDED_OBJECT: dict[str, object] = {
 
 
 class TestInfoEndpointLicense:
-    @pytest.mark.usefixtures("anonymous_access_allowed")
     async def test_reports_the_state_of_the_license_service(
         self,
         db: InfrahubDatabase,
@@ -238,6 +237,7 @@ class TestInfoEndpointLicense:
         client_headers: dict[str, str],
         register_core_models_schema_scope_class: None,
         use_license_service: Callable[[LicenseService], None],
+        anonymous_access_allowed: None,
     ) -> None:
         service = RecordingLicenseService(status=EVALUATION_ENDED_STATUS)
         use_license_service(service)
@@ -307,8 +307,9 @@ def no_search_index_path() -> Generator[None]:
     internal.search_docs_loader = old_search_docs_loader
 
 
-@pytest.mark.usefixtures("anonymous_access_allowed")
-async def test_search_docs(client: TestClient, override_search_index_path: None) -> None:
+async def test_search_docs(
+    client: TestClient, override_search_index_path: None, anonymous_access_allowed: None
+) -> None:
     with client:
         response = client.get("/api/search/docs?query=guid")
 
@@ -319,8 +320,9 @@ async def test_search_docs(client: TestClient, override_search_index_path: None)
     assert response_json[0]["title"] == "Guides"
 
 
-@pytest.mark.usefixtures("anonymous_access_allowed")
-async def test_search_docs_limit(client: TestClient, override_search_index_path: None) -> None:
+async def test_search_docs_limit(
+    client: TestClient, override_search_index_path: None, anonymous_access_allowed: None
+) -> None:
     with client:
         response = client.get("/api/search/docs?query=a&limit=1")
 
@@ -331,8 +333,7 @@ async def test_search_docs_limit(client: TestClient, override_search_index_path:
     assert len(response_json) == 1
 
 
-@pytest.mark.usefixtures("anonymous_access_allowed")
-async def test_no_search_docs(client: TestClient, no_search_index_path: None) -> None:
+async def test_no_search_docs(client: TestClient, no_search_index_path: None, anonymous_access_allowed: None) -> None:
     with client:
         response = client.get("/api/search/docs?query=guid")
 

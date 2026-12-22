@@ -71,7 +71,6 @@ class TestApiServerLicenseStartup:
         assert len(service.startup_runs) == 1
         assert service.requested_at == []
 
-    @pytest.mark.usefixtures("anonymous_access_allowed")
     async def test_api_server_starts_and_reports_unknown_when_the_license_service_fails(
         self,
         db: InfrahubDatabase,
@@ -80,6 +79,7 @@ class TestApiServerLicenseStartup:
         register_core_models_schema_scope_class: None,
         use_license_service: Callable[[LicenseService], None],
         caplog: pytest.LogCaptureFixture,
+        anonymous_access_allowed: None,
     ) -> None:
         use_license_service(FailingLicenseService())
 

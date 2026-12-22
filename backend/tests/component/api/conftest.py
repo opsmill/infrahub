@@ -49,9 +49,12 @@ def admin_headers() -> dict[str, str]:
 
 
 @pytest.fixture
-def anonymous_access_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Allow reads without credentials, for tests that send none or an invalid token."""
-    monkeypatch.setattr(config.SETTINGS.main, "allow_anonymous_access", True)
+def anonymous_access_allowed() -> Generator[None]:
+    """Allow reads without credentials, for tests that send none or an invalid token, restoring the setting after."""
+    original = config.SETTINGS.main.allow_anonymous_access
+    config.SETTINGS.main.allow_anonymous_access = True
+    yield
+    config.SETTINGS.main.allow_anonymous_access = original
 
 
 @pytest.fixture
