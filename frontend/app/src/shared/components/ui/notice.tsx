@@ -20,7 +20,7 @@ const ICONS = {
 
 type NoticeVariant = NonNullable<VariantProps<typeof noticeVariants>["variant"]>;
 
-export interface NoticeProps extends RowProps {
+interface NoticeProps extends RowProps {
   variant: NoticeVariant;
   /** Replaces the icon of the variant; `null` shows no icon. */
   icon?: LucideIcon | null;

@@ -273,7 +273,7 @@ database can already be migrated when the processes of the new release stop.
   persistence against a real database.
 - **SC-002**: The frontend can read the status, the label and the banner from the generated REST types on
   this branch.
-- **SC-003**: Infrahub Community behaves as before apart from the new `license` field on `/api/info`.
+- **SC-003**: Infrahub Community startup and license enforcement remain unchanged.
 
 ## Assumptions
 

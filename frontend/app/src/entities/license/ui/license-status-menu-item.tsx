@@ -4,11 +4,11 @@ import { FileKeyIcon } from "lucide-react";
 import { constructPath } from "@/shared/api/rest/fetch";
 import { Badge } from "@/shared/components/ui/badge";
 
+import { useLicenseWithClock } from "@/entities/license/ui/hooks/use-license";
 import {
   LICENSE_STATUS_TEXT,
   licenseStatusBadge,
-} from "@/entities/license/domain/rules/license-status";
-import { useLicenseWithClock } from "@/entities/license/ui/hooks/use-license";
+} from "@/entities/license/ui/license-presentation";
 
 /** The account menu entry that opens the license page, in a group of its own. */
 export function LicenseStatusMenuItem() {

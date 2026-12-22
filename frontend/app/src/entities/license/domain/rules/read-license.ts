@@ -2,8 +2,8 @@ import type { LicenseInfo } from "@/entities/license/domain/model/license";
 
 const STATUSES: readonly LicenseInfo["status"][] = ["not_required", "valid", "invalid", "unknown"];
 
-// The link comes from the license service, so only web and mail addresses are followed.
-const FOLLOWED_LINK = /^(https?:|mailto:)/i;
+// The link comes from the license service, so only web addresses, local paths and mail addresses are followed.
+const FOLLOWED_LINK = /^(https?:|mailto:|\/(?![/\\]))/i;
 
 const NO_BANNER: LicenseInfo["banner"] = { audience: "none", message: null, link: null };
 
@@ -41,8 +41,10 @@ function readLink(value: unknown): LicenseInfo["banner"]["link"] {
   }
 
   const label = textOrNull(value.label);
-  const href = textOrNull(value.href);
-  return label !== null && href !== null && FOLLOWED_LINK.test(href) ? { label, href } : null;
+  const href = textOrNull(value.href)?.trim() ?? null;
+  return label !== null && href !== null && FOLLOWED_LINK.test(href) && !/[\t\n\r]/.test(href)
+    ? { label, href }
+    : null;
 }
 
 function textOrNull(value: unknown): string | null {

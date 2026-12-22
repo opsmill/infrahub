@@ -69,6 +69,16 @@ afterEach(() => {
 });
 
 describe("LicenseBanner", () => {
+  test("keeps the path to the deployment's license page", async () => {
+    const license = generateEndedEvaluation();
+    license.banner = { ...license.banner, link: { label: "View license", href: "/license" } };
+    vi.mocked(getAppInfo).mockResolvedValue(appInfo(license));
+    const page = await renderBanner();
+    await expect
+      .element(page.getByRole("link", { name: "View license" }))
+      .toHaveAttribute("href", "/license");
+  });
+
   test("shows a signed-in user the message of the API, with the end date and the link", async () => {
     // GIVEN
     vi.mocked(getAppInfo).mockResolvedValue(appInfo(generateEndedEvaluation()));

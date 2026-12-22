@@ -10,6 +10,7 @@ import { ConfigContext } from "@/entities/config/ui/config-provider";
 import type { LicenseInfo } from "@/entities/license/domain/model/license";
 
 import { render } from "../../../../tests/components/render";
+import { generateConfig } from "../../../../tests/fake/config";
 import {
   generateEndedEvaluation,
   generateEvaluation,
@@ -22,7 +23,7 @@ vi.mock("@/entities/config/domain/use-cases/get-app-info");
 
 const DEPLOYMENT_ID = "1f0a6c3e-2b4d-4e8f-9a1b-7c5d3e2f1a0b";
 const UTC_PREFS: ResolvedDatePreferences = { pattern: "yyyy-MM-dd HH:mm", timezone: "UTC" };
-const config = { installation_type: "enterprise" } as any;
+const config = generateConfig({ installation_type: "enterprise" });
 
 function appInfo(license: LicenseInfo) {
   return {
@@ -58,6 +59,56 @@ afterEach(() => {
 });
 
 describe("LicenseStatus", () => {
+  test("keeps contact details available while loading and recovers after retry", async () => {
+    let fail!: (error: Error) => void;
+    const pending = new Promise<ReturnType<typeof appInfo>>((_, reject) => {
+      fail = reject;
+    });
+    vi.mocked(getAppInfo)
+      .mockReturnValueOnce(pending)
+      .mockResolvedValue(appInfo(generateEvaluation()));
+    const page = await render(
+      <ConfigContext value={config}>
+        <LicenseStatus />
+      </ConfigContext>
+    );
+    await expect.element(page.getByText("Loading license details…")).toBeVisible();
+    await expect.element(page.getByRole("link", { name: "Contact us" })).toBeVisible();
+
+    fail(new Error("Service unavailable"));
+    await expect
+      .element(page.getByRole("alert").getByText("Could not load license details."))
+      .toBeVisible();
+    await expect.element(page.getByRole("link", { name: "Contact us" })).toBeVisible();
+    await page.getByRole("button", { name: "Retry" }).click();
+
+    await expect.element(page.getByText(DEPLOYMENT_ID)).toBeVisible();
+    expect(page.getByRole("alert").query()).toBeNull();
+  });
+
+  test("explains when a successful response has no usable license", async () => {
+    vi.mocked(getAppInfo).mockResolvedValue({
+      ...appInfo(generateLicensed()),
+      license: null,
+    } as unknown as ReturnType<typeof appInfo>);
+    const page = await render(
+      <ConfigContext value={config}>
+        <LicenseStatus />
+      </ConfigContext>
+    );
+    await expect
+      .element(page.getByRole("alert").getByText("License details are unavailable."))
+      .toBeVisible();
+    await expect.element(page.getByRole("link", { name: "Contact us" })).toBeVisible();
+  });
+
+  test("shows the end date without a countdown for an invalid future evaluation", async () => {
+    setViewerClock("2026-11-28T12:00:00Z");
+    const page = await renderStatus(generateEvaluation({ status: "invalid" }));
+    await expect.element(page.getByText("Evaluation expired", { exact: true })).toBeVisible();
+    await expect.element(page.getByText("2026-12-31", { exact: true })).toBeVisible();
+  });
+
   test("shows the edition, the dates with the days left and no note or notice during an evaluation", async () => {
     // GIVEN
     setViewerClock("2026-12-04T09:30:00Z");
@@ -170,7 +221,9 @@ describe("LicenseStatus", () => {
 
   test("links to the license agreement and offers to copy the deployment ID only", async () => {
     // WHEN
-    const status = await renderStatus(generateLicenseInfo({ status: "unknown" }));
+    const status = await renderStatus(generateEvaluation());
+    await expect.element(status.getByText("Start date")).toBeVisible();
+    await expect.element(status.getByText("End date")).toBeVisible();
 
     // THEN
     await expect

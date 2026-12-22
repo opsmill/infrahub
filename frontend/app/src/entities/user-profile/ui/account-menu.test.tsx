@@ -10,6 +10,7 @@ import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-
 import { getAccountProfile } from "@/entities/user-profile/domain/use-cases/get-account-profile";
 
 import { render } from "../../../../tests/components/render";
+import { generateConfig } from "../../../../tests/fake/config";
 import {
   generateEndedEvaluation,
   generateEvaluation,
@@ -29,7 +30,7 @@ const auth: AuthContextType = {
   user: { id: "u" },
 };
 
-const config = { installation_type: "community" } as any;
+const config = generateConfig({ installation_type: "community" });
 
 describe("AccountMenu", () => {
   beforeEach(() => {
@@ -179,7 +180,7 @@ describe("AccountMenu license status", () => {
   async function openMenu(license: LicenseInfo, authContext: AuthContextType = auth) {
     vi.mocked(getAppInfo).mockResolvedValue(appInfo(license));
     const component = await render(
-      <ConfigContext value={{ installation_type: "enterprise" } as any}>
+      <ConfigContext value={generateConfig({ installation_type: "enterprise" })}>
         <ThemeProvider>
           <AuthContext value={authContext}>
             <AccountMenu />

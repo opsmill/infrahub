@@ -82,6 +82,9 @@ describe("readLicense", () => {
   });
 
   test.each([
+    { case: "a network path", link: { label: "Go", href: "//example.com" } },
+    { case: "a backslash in the authority", link: { label: "Go", href: "/\\example.com" } },
+    { case: "a tab hiding a network path", link: { label: "Go", href: "/\t/example.com" } },
     { case: "a missing link", link: undefined },
     { case: "a link without a label", link: { href: "https://example.com" } },
     { case: "a link without an address", link: { label: "Contact sales" } },

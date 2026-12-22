@@ -2,8 +2,8 @@ import Content from "@/shared/components/layout/content";
 import { useTitle } from "@/shared/hooks/useTitle";
 
 import { useConfig } from "@/entities/config/ui/config-provider";
-import { LICENSE_STATUS_TEXT } from "@/entities/license/domain/rules/license-status";
 import { CommunityLicense } from "@/entities/license/ui/community-license";
+import { LICENSE_STATUS_TEXT } from "@/entities/license/ui/license-presentation";
 import { LicenseStatus } from "@/entities/license/ui/license-status";
 
 const COMMUNITY_EDITION = "community";
