@@ -1,0 +1,1 @@
+Infrahub no longer creates a task manager automation for each kind with a display label template or a human-friendly ID on each branch with its own schema. Infrahub still recomputes the display labels and human-friendly IDs of the nodes of a kind when its template changes.
