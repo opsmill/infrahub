@@ -7,6 +7,7 @@ from infrahub.core.models import SchemaBranchDiff
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.timestamp import Timestamp
 from infrahub.graphql.registry import registry as graphql_registry
+from tests.helpers.planner_statistics import refresh_planner_statistics
 
 from .car import CAR
 from .child import CHILD
@@ -73,10 +74,16 @@ async def save_schema(db: InfrahubDatabase, schema: SchemaRoot, branch_name: str
 async def _write_and_read_back_schema(
     db: InfrahubDatabase, schema: SchemaBranch, branch_name: str, limit: list[str] | None
 ) -> None:
-    """Persist the schema and install the copy read back from the database, as a schema update that writes does."""
+    """Persist the schema and install the copy read back from the database, as a schema update that writes does.
+
+    The planner statistics are refreshed only after a write of the full schema, because the refresh drops every
+    cached plan and only a full schema makes the graph large enough for the plans of an empty graph to be slow.
+    """
     branch = await registry.get_branch(db=db, branch=branch_name)
     at = Timestamp()
     await registry.schema.load_schema_to_db(schema=schema, db=db, branch=branch, limit=limit, at=at)
+    if limit is None:
+        await refresh_planner_statistics(db=db)
 
     schema_diff = None
     if limit:
