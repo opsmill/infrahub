@@ -100,6 +100,21 @@ User-facing keys live under `security.*` in `config.py`:
 
 The regex(es) are compiled once at config-load time and recompiled when settings are updated.
 
+### Anonymous access
+
+`main.allow_anonymous_access` (default `False`) lets a request without credentials read data, with the permissions
+of the role named by `main.anonymous_access_role` (default `Anonymous User`).
+
+- REST: `get_current_user` (`api/dependencies.py`) lets an unauthenticated request through only for `GET` and
+  `OPTIONS`, and only when the setting is on.
+- GraphQL: `AnonymousGraphQLPermissionChecker` refuses every unauthenticated query when the setting is off, and
+  every mutation in any case.
+- Permissions: `LocalPermissionBackend` reads the role on every request. When no role has the configured name, the
+  session has no permissions and the permission checkers refuse its queries.
+- The role exists only if the setting was on when the database was first initialized: `first_time_initialization`
+  creates it, and `infrahub upgrade` (`upgrade_permissions`) does not, because it skips once any
+  `CoreObjectPermission` exists. A deployment that turns anonymous access on later has to create the role itself.
+
 ## Key Locations
 
 | Component | Location |
