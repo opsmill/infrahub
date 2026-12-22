@@ -1,0 +1,19 @@
+backend/infrahub/workers/infrahub_async.py
+  s_9f017fff25664d::t_b994f68577a019 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b1ecc727a2db4dbd6919de15b0fb87b08984c1a3",
+  "prompts": {},
+  "sessions": {
+    "s_9f017fff25664d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e72d1d91-1198-4dad-98c9-8b567725b6dd",
+        "model": "unknown"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
