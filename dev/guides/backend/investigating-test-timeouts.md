@@ -54,6 +54,9 @@ Keep isolation intact: sharing a mutable database across tests or workers can cr
 Retain every distinct assertion and failure mode. Do not skip, quarantine, mark as expected failure,
 or deselect the test to make the suite pass. Do not add blind retries or sleeps. Increase a deadline
 only when measurements establish that the necessary work legitimately exceeds it after optimization.
+Infrahub Enterprise keeps its own copy of `timeout` and `session_timeout` from `pyproject.toml`:
+when you change either, announce the change to the Infrahub Enterprise maintainers so they make the
+same change.
 
 ## Verify the result
 
