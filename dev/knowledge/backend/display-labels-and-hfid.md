@@ -130,12 +130,34 @@ When a schema is updated to add or change a `display_label` or a `human_friendly
 
 ```
 SchemaUpdatedEvent
-  -> display_labels_setup_jinja2 / hfid_setup (gathers triggers, detects new/changed definitions)
+  -> display_labels_setup_jinja2 / hfid_setup (configures the peer automations, compares template fingerprints with the recorded ones)
   -> trigger_update_display_labels / trigger_update_hfid (pages through all node ids of the kind in uuid order, at the client's pagination size, never below one submission chunk)
   -> process_display_label / process_hfid (one flow per submission chunk: queries the chunk via GraphQL, renders the values, bulk-writes changed ones)
 ```
 
 Each chunk runs as a coalesced pass (`object_ids`, origin `recompute`), the same shape as the merge and rebase recompute. One flow per node would cost a Prefect submission and a flow run for every node, even when every value is already current, as after a merge that carried the recomputed values. The trigger definitions and gathering logic live in `backend/infrahub/display_labels/` and `backend/infrahub/hfid/`.
+
+#### Template fingerprints decide which kinds are recomputed
+
+The setup flows decide a whole-kind recompute from `TemplateFingerprint` vertices. Each vertex holds `family` (`display_label_jinja2` or `human_friendly_id`), `branch`, `kind` and `fingerprint`, the `get_hash()` of the kind's template on that branch. The task manager holds automations only for templates that read a peer node; a template that reads only its own node is computed when the node is saved and has no automation.
+
+Each setup flow builds a `TemplateFamilyReconciler` (`trigger/template_family_reconciler.py`) for its family and runs it. The component holds the family's `configure-action-rules-<family>` lock (namespace `trigger-rules`) from the automation setup until the records are written, so two runs never act on the same records. Under the lock it:
+
+1. Configures the peer automations with `setup_triggers`.
+2. Collects the schema fingerprints of the default branch and of every branch that owns its schema (`core/template_fingerprint/collector.py`).
+3. Carries over the fingerprint of every placeholder automation that the automation setup deleted, for the default branch and the branches that own their schema (see below).
+4. Compares the schema fingerprints with the recorded ones (`core/template_fingerprint/planner.py`).
+5. Deletes the records of kinds that have no template in the schema of their branch, including every record of a branch that no longer owns its schema.
+6. Submits one recompute per kind of the event branch whose fingerprint changed. On a branch other than the default branch, a template identical to the default branch template is recorded without a recompute.
+7. Writes the records after the submissions, so a submission that raises leaves the records unchanged and the next run submits again.
+
+A `BranchDeletedEvent`, or an event branch that does not own its schema, submits nothing and records no fingerprint of its own; step 3 still runs and can record carried-over fingerprints. `FamilyTriggerConfigurer` (`trigger/family_trigger_configurer.py`) configures the automations, `SchemaFingerprintReader` (`core/template_fingerprint/schema_reader.py`) collects the fingerprints of the branches in scope at call time, `TemplateFingerprintRefresher` (`core/template_fingerprint/refresher.py`) deletes, submits and records, and `TemplateFingerprintRepository` holds the queries. The planner unit tests cover the decision cases. The unit tests of `TemplateFamilyReconciler` (`tests/unit/trigger/test_template_family_reconciler.py`) cover what the component adds: the branch deleted flag, the placeholder copy before the plan, the family lock around every step and a failed submission. `tests/functional/trigger/test_global_upgrade.py` runs both setup flows against the database and the task manager.
+
+On the first start of an instance, `TaskManagerInitializer` (`services/adapters/workflow/initializer.py`) runs `TemplateFingerprintSeeder` (`core/template_fingerprint/seeder.py`) under both family locks. The seeder writes the missing records without submitting a recompute, so a first start does not recompute every kind.
+
+Releases before these records kept the fingerprint in the description (`| hash: <fingerprint>`) of a placeholder automation named `<family>::<branch>::<kind>::by::<kind>`, whose trigger matched only the `_trigger_placeholder` field. For a template that reads a peer of its own kind, the peer automation has the same name and holds the same hash, and those releases could overwrite the placeholder with it, so the recorder reads the fingerprint from either. `PlaceholderFingerprintRecorder` (`trigger/placeholder_fingerprint_recorder.py`) writes such a fingerprint as a record when none exists, so an upgrade with an unchanged schema submits no recompute. `trigger_configure_all` runs it on every automation in the task manager, under both family locks, and commits the records before it deletes any automation; a setup flow runs it on the automations its own setup deleted. Before it collects the fingerprints, `trigger_configure_all` loads the stored schema of every migrated branch that owns its schema (`schema/storage/loader.py`). A branch waiting for its upgrade rebase is left out, so no record is written for it, and its next setup run recomputes every kind whose template differs from the default branch.
+
+`BranchDataDeleter` deletes the records of a branch with the branch's other data, and the repository writes a record only when a `Branch` vertex of that name exists and is not being deleted, so a setup run with a stale registry cannot write records for a deleted branch.
 
 A node whose display label template raises while rendering keeps its stored label and logs a warning; the rest of its flow's nodes are still written.
 
