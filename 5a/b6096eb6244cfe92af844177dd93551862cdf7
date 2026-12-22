@@ -1,0 +1,49 @@
+.github/workflows/ci.yml
+  s_9f017fff25664d::t_9a7d3b5191f968 1461,1470
+backend/infrahub/workers/infrahub_async.py
+  s_9f017fff25664d::t_9a7d3b5191f968 7,15-16,18,20-23,62,115-134,224
+backend/infrahub/workflows/models.py
+  s_9f017fff25664d::t_9a7d3b5191f968 81-82
+backend/infrahub/workers/read_cache.py
+  s_9f017fff25664d::t_9a7d3b5191f968 1-34
+backend/tests/integration/workers/test_submission_window.py
+  s_9f017fff25664d::t_21358398368541 7,12,19,119-155
+backend/tests/unit/workers/helpers.py
+  s_9f017fff25664d::t_a274101e940577 1-14
+backend/tests/unit/workers/test_infrahub_async.py
+  s_9f017fff25664d::t_098ce4a8a4980a 3,11,20,115-131
+backend/tests/unit/workers/test_read_cache.py
+  s_9f017fff25664d::t_82329dab68b343 1-149
+backend/tests/unit/workers/test_reservations.py
+  s_9f017fff25664d::t_c51a1fb9e1d4b7 7
+backend/tests/unit/workflows/test_models.py
+  s_9f017fff25664d::t_0eb1492da6efa3 1,3,47-57
+changelog/+task-worker-definition-reads.changed.md
+  s_9f017fff25664d::t_ea3e5194fd5823 1
+dev/guides/backend/investigating-test-timeouts.md
+  s_9f017fff25664d::t_9f70c9798cd692 15-20,26-31,45-52,64-70
+dev/knowledge/backend/task-workers.md
+  s_9f017fff25664d::t_1db140e3c4fb50 31-32,45-75
+frontend/app/src/entities/repository/ui/branch-repositories/branch-repositories-card.test.tsx
+  s_9f017fff25664d::t_68f634ad65586a 56-57,194,214,333
+frontend/app/src/entities/tasks/ui/branch-tasks/branch-tasks-card.test.tsx
+  s_9f017fff25664d::t_656d691e00f507 55-56,287,316,318-320,348,350-352
+tests/e2e/branches/test_branch_selector.py
+  s_9f017fff25664d::t_a464bb87b6e743 62-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5ab6096eb6244cfe92af844177dd93551862cdf7",
+  "prompts": {},
+  "sessions": {
+    "s_9f017fff25664d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e72d1d91-1198-4dad-98c9-8b567725b6dd",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
