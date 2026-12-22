@@ -221,10 +221,10 @@ class TestProposedChange(TestInfrahubApp):
 
             assert [request.workflow for request in before] == [
                 REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
-                SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE,
                 REQUEST_PROPOSED_CHANGE_USER_TESTS,
+                SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE,
             ]
-            await workflow.run(held=before[1])
+            await workflow.run(held=before[2])
 
             obj = await Node.init(db=db, schema=InfrahubKind.TAG, branch="change1")
             await obj.new(db=db, name="ci-pipeline-01", description="for use within tests")
@@ -236,8 +236,8 @@ class TestProposedChange(TestInfrahubApp):
             assert [request.workflow for request in after] == [
                 REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
                 REQUEST_PROPOSED_CHANGE_DATA_INTEGRITY,
-                SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE,
                 REQUEST_PROPOSED_CHANGE_USER_TESTS,
+                SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE,
             ]
 
     async def test_run_generators_validate_requested_jobs(
