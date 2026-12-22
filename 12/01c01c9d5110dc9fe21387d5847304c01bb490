@@ -1,0 +1,22 @@
+backend/infrahub/core/migrations/graph/m087_delete_schema_validators.py
+  s_f9dec4370d3d02::t_e4009ed4799e6e 16-17,54,57,72,87
+  s_f9dec4370d3d02::t_0303c8612f1c44 7,29,34,38
+backend/tests/component/core/migrations/graph/test_087_delete_schema_validators.py
+  s_f9dec4370d3d02::t_26887345069ec1 125-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1201c01c9d5110dc9fe21387d5847304c01bb490",
+  "prompts": {},
+  "sessions": {
+    "s_f9dec4370d3d02": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e7d6c9a-6819-474d-8dc3-fb60fa8f368f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
