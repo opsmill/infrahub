@@ -1,0 +1,48 @@
+backend/infrahub/core/template_fingerprint/schema_reader.py
+  s_ae03038a2f95ca::t_8bdac88e316345 1-19
+backend/infrahub/display_labels/models.py
+  s_ae03038a2f95ca::t_8bdac88e316345 14
+backend/infrahub/trigger/family_trigger_configurer.py
+  s_ae03038a2f95ca::t_8bdac88e316345 1-27
+backend/tests/unit/trigger/test_template_family_setup.py
+  s_ae03038a2f95ca::t_8bdac88e316345 1-238
+backend/infrahub/trigger/placeholder_fingerprint_recorder.py
+  s_ae03038a2f95ca::t_8bdac88e316345 3,16-21,100
+backend/tests/functional/trigger/test_global_upgrade.py
+  s_ae03038a2f95ca::t_8bdac88e316345 14,23-28,34-36,46,101-102,104-112,158,184,186-217
+backend/infrahub/trigger/template_family_setup.py
+  s_ae03038a2f95ca::t_8bdac88e316345 1-89
+backend/tests/component/display_labels/test_gather.py
+  s_ae03038a2f95ca::t_8bdac88e316345 13,23-28,30-34,91,94
+backend/tests/adapters/workflow.py
+  s_ae03038a2f95ca::t_8bdac88e316345 189-211
+backend/infrahub/display_labels/tasks.py
+  s_ae03038a2f95ca::t_8bdac88e316345 3-4,14-17,22-30,37,121-139,141,143-147
+backend/infrahub/hfid/models.py
+  s_ae03038a2f95ca::t_8bdac88e316345 14
+backend/tests/adapters/template_fingerprint_store.py
+  s_ae03038a2f95ca::t_8bdac88e316345 1-41
+backend/tests/helpers/template_fingerprint.py
+  s_ae03038a2f95ca::t_8bdac88e316345 9,11-13,20-21,32,40,43-44,120-154
+  s_ae03038a2f95ca::t_102ac12f96fc29 23-24,27,35
+backend/infrahub/core/template_fingerprint/refresher.py
+  s_ae03038a2f95ca::t_8bdac88e316345 1-47
+backend/infrahub/hfid/tasks.py
+  s_ae03038a2f95ca::t_8bdac88e316345 3-4,12-15,19-27,35,109-125,127,129-133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bc631f8a39abdb6c1ddddbae966be1602cc09011",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

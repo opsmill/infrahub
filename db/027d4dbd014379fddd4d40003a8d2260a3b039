@@ -1,0 +1,29 @@
+backend/tests/component/core/diff/merge/test_ownership_merge.py
+  s_ee57ada9e69c2d::t_8ec61c51529acd 616,631-634
+  s_ee57ada9e69c2d::t_7f91e97e4c690e 610-615,617-630,635-636
+backend/tests/component/core/diff/merge/test_ownership_rebase.py
+  s_ee57ada9e69c2d::t_8ec61c51529acd 145,157-160
+  s_ee57ada9e69c2d::t_7f91e97e4c690e 139-144,146-156,161-162
+backend/tests/helpers/ownership.py
+  s_ee57ada9e69c2d::t_7f91e97e4c690e 180-182,185
+backend/infrahub/core/changelog/diff.py
+  s_ee57ada9e69c2d::t_d8572fc3ad7798 23,222-223,237-241,246
+dev/knowledge/backend/ownership.md
+  s_ee57ada9e69c2d::t_d8572fc3ad7798 435-442
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "db027d4dbd014379fddd4d40003a8d2260a3b039",
+  "prompts": {},
+  "sessions": {
+    "s_ee57ada9e69c2d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e2c4ef5-8875-4c11-8028-df43aadbce7f",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

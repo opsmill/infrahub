@@ -1,0 +1,20 @@
+dev/specs/ifc-2167-placeholder-automations/opsmill-implement-report.md
+  s_ae03038a2f95ca::t_64fb2feb95a456 365-366,373-375,401-403,405,425,427-428,430,432-433
+  s_ae03038a2f95ca::t_1ac3754da66e1f 364
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "10372648faa0e313b7a5d46248df2b8a6bfd14de",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
