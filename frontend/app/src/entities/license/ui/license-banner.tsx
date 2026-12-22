@@ -18,7 +18,7 @@ export function LicenseBanner() {
   );
 }
 
-function publishBannerHeight(banner: HTMLElement) {
+function publishBannerHeight(banner: HTMLDivElement) {
   const rootStyle = document.documentElement.style;
   const observer = new ResizeObserver(() => {
     rootStyle.setProperty(LICENSE_BANNER_HEIGHT_VARIABLE, `${spaceTaken(banner)}px`);

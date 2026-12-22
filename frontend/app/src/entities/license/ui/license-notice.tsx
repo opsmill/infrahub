@@ -2,40 +2,29 @@ import { TriangleAlertIcon } from "lucide-react";
 import type { Ref } from "react";
 
 import { Link } from "@/shared/components/ui/link";
+import { Notice } from "@/shared/components/ui/notice";
 import { classNames } from "@/shared/utils/common";
 
 import type { LicenseNotice as LicenseNoticeContent } from "@/entities/license/domain/rules/license-banner";
 
-const TONE_CLASSES = {
-  warning: { box: "border-warning-border bg-warning-surface", icon: "text-warning" },
-  danger: { box: "border-danger/30 bg-danger-surface", icon: "text-danger" },
-} as const;
-
 interface LicenseNoticeProps {
   notice: LicenseNoticeContent;
   className?: string;
-  ref?: Ref<HTMLElement>;
+  ref?: Ref<HTMLDivElement>;
 }
 
 export function LicenseNotice({ notice, className, ref }: LicenseNoticeProps) {
   const { message, link, tone } = notice;
-  const colors = TONE_CLASSES[tone];
 
   return (
-    <section
+    <Notice
       ref={ref}
+      role="region"
       aria-label="License notice"
-      className={classNames(
-        "flex items-start gap-2 border px-3 py-2 text-foreground text-sm",
-        colors.box,
-        className
-      )}
+      variant={tone}
+      icon={TriangleAlertIcon}
+      className={classNames("border text-foreground", className)}
     >
-      <TriangleAlertIcon
-        className={classNames("mt-0.5 size-4 shrink-0", colors.icon)}
-        aria-hidden="true"
-      />
-
       <p>
         {message}
         {link && (
@@ -47,7 +36,7 @@ export function LicenseNotice({ notice, className, ref }: LicenseNoticeProps) {
           </>
         )}
       </p>
-    </section>
+    </Notice>
   );
 }
 
