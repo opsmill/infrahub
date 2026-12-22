@@ -1241,7 +1241,8 @@ jobs:
         id: e2e_tests
         if: matrix.shard != 'tutorial'
         env:
-          INFRAHUB_TESTING_RESPONSE_DELAY: ${{ needs.files-changed.outputs.e2e_pytest_tests == 'true' && '1' || '0' }}
+          # On a push to `develop` or `release-*`, the filter compares with `stable` and matches on nearly every push.
+          INFRAHUB_TESTING_RESPONSE_DELAY: ${{ github.event_name == 'pull_request' && needs.files-changed.outputs.e2e_pytest_tests == 'true' && '1' || '0' }}
         run: exec tini -s -g -- uv run pytest -c tests/e2e/pytest.ini tests/e2e --ignore=tests/e2e/tutorial -m shard_${{ matrix.shard }}
       - name: Run tutorial Playwright tests
         id: tutorial_tests
