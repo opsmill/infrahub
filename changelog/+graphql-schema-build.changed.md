@@ -1,1 +1,1 @@
-The first GraphQL request after a restart or a schema change now waits less, because each API server worker builds the GraphQL schema of a branch about four times faster.
+Each API server worker builds the GraphQL schema of a branch in about half the time. API servers start faster, and the first request to a branch with its own schema waits less after a restart or a schema change.
