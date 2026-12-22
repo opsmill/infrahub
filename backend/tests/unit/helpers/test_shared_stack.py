@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from subprocess import CalledProcessError, CompletedProcess  # noqa: S404
 
 import pytest
@@ -22,9 +23,12 @@ class RecordingCompose(InfrahubDockerCompose):
     ports_error: Exception | None = None
     containers: list[ComposeContainer] = field(default_factory=lambda: [SERVER_UP, WORKER_UP])
     calls: list[str] = field(default_factory=list)
+    commands: list[list[str]] = field(default_factory=list)
+    started_at: datetime | None = None
 
     def start(self) -> None:
         self.calls.append("start")
+        self.started_at = datetime.now(tz=UTC)
         if self.start_error:
             raise self.start_error
 
@@ -44,7 +48,9 @@ class RecordingCompose(InfrahubDockerCompose):
         return {"server": 8000}
 
     def _run_command(self, cmd: str | list[str], context: str | None = None) -> CompletedProcess[bytes]:
-        self.calls.append("logs" if "logs" in cmd else str(cmd))
+        assert isinstance(cmd, list)
+        self.calls.append("logs")
+        self.commands.append(cmd[len(self.compose_command_property) :])
         return CompletedProcess(args=cmd, returncode=0, stdout=b"server output", stderr=b"")
 
 
@@ -73,16 +79,37 @@ def test_a_failed_test_reports_the_logs_of_its_class_and_gives_the_stack_up() ->
     first, second = RecordingCompose(), RecordingCompose()
     stack = SharedStack(create_compose=iter([first, second]).__next__)
     failed_tests = FailedTests()
-    failed_tests.count = 1
+    with stack.lend(compose=stack.acquire(), class_name="TestOne", count_failed_tests=failed_tests):
+        pass
+    first_class_ended_at = datetime.now(tz=UTC)
 
     with (
-        pytest.warns(UserWarning, match=r"^Container logs since the start of TestOne:\nStdout:\nserver output\n"),
-        stack.lend(compose=stack.acquire(), class_name="TestOne", count_failed_tests=failed_tests),
+        pytest.warns(UserWarning, match=r"^Container logs since the start of TestTwo:\nStdout:\nserver output\n"),
+        stack.lend(compose=stack.acquire(), class_name="TestTwo", count_failed_tests=failed_tests),
     ):
-        failed_tests.count = 2
+        failed_tests.count += 1
 
     assert stack.acquire() is second
     assert (first.calls, second.calls) == (["start", "logs", "stop"], ["start"])
+    [[command, option, since, *services]] = first.commands
+    assert (command, option, services) == ("logs", "--since", ["infrahub-server", "task-worker"])
+    assert datetime.fromisoformat(since) >= first_class_ended_at
+
+
+def test_the_logs_of_the_first_class_on_a_stack_include_the_start_of_the_stack() -> None:
+    first = RecordingCompose()
+    stack = SharedStack(create_compose=iter([first]).__next__)
+    failed_tests = FailedTests()
+
+    with (
+        pytest.warns(UserWarning, match=r"^Container logs since the start of TestOne:"),
+        stack.lend(compose=stack.acquire(), class_name="TestOne", count_failed_tests=failed_tests),
+    ):
+        failed_tests.count += 1
+
+    [[_, _, since, *_]] = first.commands
+    assert first.started_at
+    assert datetime.fromisoformat(since) <= first.started_at
 
 
 def test_a_failed_port_lookup_gives_the_stack_up() -> None:

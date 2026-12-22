@@ -32,6 +32,7 @@ class SharedStack:
     def __init__(self, create_compose: Callable[[], InfrahubDockerCompose]) -> None:
         self._create_compose = create_compose
         self._compose: InfrahubDockerCompose | None = None
+        self._class_started_at = datetime.now(tz=UTC)
 
     def acquire(self) -> InfrahubDockerCompose:
         """Return the running stack, or a new one when there is none or one of its containers is down.
@@ -40,6 +41,7 @@ class SharedStack:
             RuntimeError: When the containers of a new stack do not start, with their logs.
 
         """
+        self._class_started_at = datetime.now(tz=UTC)
         if self._compose and (problem := self._find_problem(compose=self._compose)):
             warnings.warn(f"Replacing the shared stack: {problem}", stacklevel=2)
             self.discard()
@@ -64,7 +66,6 @@ class SharedStack:
         self, compose: InfrahubDockerCompose, class_name: str, count_failed_tests: Callable[[], int]
     ) -> Iterator[dict[str, int]]:
         """Give one class the ports of the stack, and stop the stack afterwards unless all its tests passed."""
-        started_at = datetime.now(tz=UTC)
         failed_before = count_failed_tests()
         all_passed = False
         try:
@@ -76,7 +77,7 @@ class SharedStack:
                         *compose.compose_command_property,
                         "logs",
                         "--since",
-                        started_at.isoformat(),
+                        self._class_started_at.isoformat(),
                         *LOGGED_SERVICES,
                     ]
                 )
