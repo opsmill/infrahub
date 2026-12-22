@@ -21,6 +21,7 @@ from infrahub.core.ownership.fields import (
 )
 from infrahub.core.ownership.models import INHERIT
 from infrahub.core.registry import registry
+from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import SchemaNotFoundError
 
 from .models import (
@@ -45,7 +46,6 @@ if TYPE_CHECKING:
     from infrahub.core.models import SchemaUpdateMigrationInfo
     from infrahub.core.ownership.models import StoredOwnerState
     from infrahub.core.schema import MainSchemaTypes
-    from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
 
     from .hfid_resolver import ChangelogHfidResolver
@@ -214,9 +214,11 @@ class DiffChangelogCollector:
         }
 
     async def _read_owner_lists_without_change(self, nodes: list[EnrichedDiffNode]) -> set[OwnerListKey]:
-        """Return each list with the same value at both ends of the diff that did not lose a template mark.
+        """Return each list with the same value at both ends of the diff that did not only lose a template mark.
 
-        A branch that changes a list and then sets the first value back leaves such a list in the diff.
+        A branch that changes a list and then sets the first value back leaves such a list in the diff. A list that
+        lost its mark is without change also when the branch now stores another list, because a merge or a rebase
+        keeps the owners that the other branch set.
         """
         owner_lists = {
             key: owner_list
@@ -230,7 +232,16 @@ class DiffChangelogCollector:
             at=self._start_time(),
             owner_lists=owner_lists,
         )
-        return {key for key in owner_lists if start_states.get(key, INHERIT).template_id is None}
+        stored_states = await self._read_owner_states(
+            branch=self._branch, at=self._merge_at or Timestamp(), owner_lists=owner_lists
+        )
+        return {
+            key
+            for key, owner_list in owner_lists.items()
+            if start_states.get(key, INHERIT).template_id is None
+            or (state := stored_states.get(key, INHERIT)).template_id is not None
+            or not _holds_new_owners(state=state, owner_list=owner_list)
+        }
 
     def _start_time(self) -> Timestamp:
         """Return the time to read the state that the base branch had at the start of the diff."""

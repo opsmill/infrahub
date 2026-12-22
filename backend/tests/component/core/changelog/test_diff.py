@@ -406,6 +406,7 @@ async def test_rebase_changelog_records_a_template_mark_that_the_default_branch_
         to_time=Timestamp(),
         node_kinds=[TestKind.DEVICE],
     )
+    await branch.rebase(db=db)
 
     changelogs = await build_diff_changelog_collector(
         diff=default_branch_diff, db=db, branch=branch

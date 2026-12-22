@@ -580,6 +580,33 @@ async def test_merge_changelog_records_the_owners_of_a_template_that_the_branch_
     } == {site_id: (dataset.owner_list(("dc-emea",)), dataset.owner_list(("dc-emea",)))}
 
 
+async def test_merge_changelog_leaves_out_a_closed_template_mark_when_the_default_branch_has_other_owners(
+    db: InfrahubDatabase, default_branch: Branch, diff_repository: DiffRepository, dataset: OwnerDataset
+) -> None:
+    """The branch closes the mark of two sites, and the default branch gives other owners to the first one."""
+    template = await site_template(db=db, default_branch=default_branch, dataset=dataset)
+    changed_site_id = await site_from(db=db, branch=default_branch, template=template, name="site-changed")
+    other_site_id = await site_from(db=db, branch=default_branch, template=template, name="site-other")
+    branch = await create_branch(db=db, branch_name="mark-closed")
+    for site_id in (changed_site_id, other_site_id):
+        await set_owners(db=db, branch=branch, node_id=site_id, owner_ids=dataset.owners(("dc-emea",)))
+    await set_owners(db=db, branch=default_branch, node_id=changed_site_id, owner_ids=dataset.owners(("security",)))
+    diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    at = Timestamp()
+    await merge(db=db, branch=branch, at=at)
+
+    changelogs = await build_diff_changelog_collector(
+        diff=diff, db=db, branch=default_branch, merge_at=at
+    ).collect_changelogs()
+
+    assert await read_owners(db=db, branch=default_branch, node_id=changed_site_id) == dataset.owners(("security",))
+    assert {
+        changelog.node_id: (changelog.attributes[OWNERS_FIELD].value_previous, changelog.attributes[OWNERS_FIELD].value)
+        for _, changelog in changelogs
+        if OWNERS_FIELD in changelog.attributes
+    } == {other_site_id: (dataset.owner_list(("dc-emea",)), dataset.owner_list(("dc-emea",)))}
+
+
 def _rack_sources_holder(branch: Branch) -> HolderKey:
     holder = HolderKey.for_field(
         schema=registry.schema.get(name="TestDevice", branch=branch, duplicate=False), field_name="rack"
