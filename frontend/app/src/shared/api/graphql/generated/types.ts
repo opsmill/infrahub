@@ -18794,7 +18794,7 @@ export type InfrahubSchemaChangeFailingNodes = {
 /** What one or more schema changes would run on a branch, calculated without applying them. */
 export type InfrahubSchemaChangeImpact = {
   __typename: 'InfrahubSchemaChangeImpact';
-  /** The time the calculation started reading the branch, or the time it was requested while it runs. */
+  /** The time the calculation started reading the branch, or the time it was requested while it runs. For a completed BEFORE_MERGE result, the time up to which its diff holds the changes of both branches. */
   calculated_at: Scalars['DateTime']['output'];
   calculated_by: Scalars['String']['output'];
   /** Whether data changed after the calculation. For a staged impact, true when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. For BEFORE_MERGE, true when branch-aware data of any kind was created, changed or deleted on this branch or on the default branch. Branch-agnostic and branch-local data is not read, and a schema change counts, because it also changes objects. Null while the calculation waits or runs, or when it failed. The changes made on every branch after the calculation are read up to a limit, so null also when none of the changes read is such a change and more changes were made after the calculation. */

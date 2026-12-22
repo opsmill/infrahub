@@ -111,8 +111,15 @@ class DataConstraintValidator(Protocol):
     ) -> MergeConstraintValidationResult: ...
 
 
+class UpdatedBranchDiff(Protocol):
+    @property
+    def to_time(self) -> Timestamp:
+        """The time up to which the diff holds the changes of both branches."""
+        ...
+
+
 class BranchDiffUpdater(Protocol):
-    async def update_branch_diff(self, *, base_branch: Branch, diff_branch: Branch) -> object: ...
+    async def update_branch_diff(self, *, base_branch: Branch, diff_branch: Branch) -> UpdatedBranchDiff: ...
 
 
 class BranchDiffLocker(Protocol):
@@ -122,7 +129,9 @@ class BranchDiffLocker(Protocol):
 
 
 class BeforeMergeReadingSource(Protocol):
-    async def read(self, *, source_branch: Branch, destination_branch: Branch) -> BeforeMergeReading: ...
+    async def read(
+        self, *, source_branch: Branch, destination_branch: Branch, at: Timestamp | None = None
+    ) -> BeforeMergeReading: ...
 
 
 class BeforeMergeNodeIdSource(Protocol):

@@ -83,6 +83,7 @@ no kind is left out.
   Reading either would set `data_changed` on every result that the pipeline requested.
 - A schema load writes branch-aware schema nodes, so it sets `data_changed` together with
   `out_of_date`.
-- The calculation updates the diff before it takes `calculated_at`. A change written between the
-  two is not in the diff and is before `calculated_at`, so the result does not cover it and
-  `data_changed` stays false.
+- `calculated_at` of a completed result is the end time of the diff that the calculation updated,
+  and the calculation reads the branches at that time. A change written while the diff update
+  runs is not in the diff, so the result does not cover it. It is after `calculated_at`, so it
+  sets `data_changed`. A reading at the current time would leave such a change out of both.

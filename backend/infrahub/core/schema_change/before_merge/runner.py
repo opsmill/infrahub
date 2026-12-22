@@ -121,7 +121,7 @@ class BeforeMergeCalculationRunner:
             # The diff parser skips relationships the worker's registry does not recognize.
             await self.current_schemas.refresh_registry(branch_name=self.destination_branch.name)
             await self.current_schemas.refresh_registry(branch_name=self.source_branch.name)
-            await self.diff_coordinator.update_branch_diff(
+            diff = await self.diff_coordinator.update_branch_diff(
                 base_branch=self.destination_branch, diff_branch=self.source_branch
             )
 
@@ -133,8 +133,9 @@ class BeforeMergeCalculationRunner:
                 source_branch_name=self.source_branch.name,
                 is_incremental=False,
             ):
+                # A change written after the diff ends is not in the result, so the reading must not be later.
                 reading = await self.reader.read(
-                    source_branch=self.source_branch, destination_branch=self.destination_branch
+                    source_branch=self.source_branch, destination_branch=self.destination_branch, at=diff.to_time
                 )
                 node_ids = await self.node_id_reader.read(reading=reading)
 

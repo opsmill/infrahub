@@ -415,6 +415,6 @@ so a result with `out_of_date` set to false can still have stale counts.
 
 `data_changed` tells whether the source branch or the default branch changed branch-aware data
 after `calculated_at`, so a request that reuses a `waiting` or `running` calculation still
-shows a later data change. A change written between the diff update of the calculation and
-`calculated_at` is not in the diff and does not set it
+shows a later data change. `calculated_at` of a completed result is the end time of the diff
+that the calculation updated, so a change that the diff does not hold also sets it
 ([Data changes after a pre-merge result](schema-change-data-changed.md#data-changes-after-a-pre-merge-result)).

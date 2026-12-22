@@ -829,7 +829,8 @@ class InfrahubSchemaChangeImpact(ObjectType):
     calculated_at = DateTime(
         required=True,
         description=(
-            "The time the calculation started reading the branch, or the time it was requested while it runs."
+            "The time the calculation started reading the branch, or the time it was requested while it runs. For a "
+            "completed BEFORE_MERGE result, the time up to which its diff holds the changes of both branches."
         ),
     )
     calculated_by = String(required=True)

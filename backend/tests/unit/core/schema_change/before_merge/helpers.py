@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Never
 
 from infrahub.core.branch import Branch
@@ -282,6 +283,14 @@ class RecordingFlowRuns:
         return self.runs[:limit]
 
 
+DIFF_TO_TIME = Timestamp("2026-03-02T09:11:00Z")
+
+
+@dataclass(frozen=True)
+class UpdatedDiff:
+    to_time: Timestamp
+
+
 class CalculationRecorder:
     """Track the worker's calls on the same timeline as its locks."""
 
@@ -296,6 +305,7 @@ class CalculationRecorder:
         self.get_error: Exception | None = None
         self.errors: list[tuple[str, str]] = []
         self.completed: list[tuple[str, BeforeMergeRecords]] = []
+        self.read_at: list[Timestamp | None] = []
 
     @property
     def calls(self) -> list[str]:
@@ -338,11 +348,15 @@ class CalculationRecorder:
         assert schema is not None
         return schema
 
-    async def update_branch_diff(self, *, base_branch: Branch, diff_branch: Branch) -> None:
+    async def update_branch_diff(self, *, base_branch: Branch, diff_branch: Branch) -> UpdatedDiff:
         self.record_call(f"update {diff_branch.name} on {base_branch.name}")
+        return UpdatedDiff(to_time=DIFF_TO_TIME)
 
-    async def read(self, *, source_branch: Branch, destination_branch: Branch) -> BeforeMergeReading:
+    async def read(
+        self, *, source_branch: Branch, destination_branch: Branch, at: Timestamp | None = None
+    ) -> BeforeMergeReading:
         self.record_call(f"read {source_branch.name} on {destination_branch.name}")
+        self.read_at.append(at)
         return self.reading
 
     async def validate_steps(

@@ -15,7 +15,7 @@ from tests.adapters.lock import RecordingLockRegistry
 from tests.unit.core.merge.helpers import SERIAL_UNIQUE_PATH, RecordingDiffLocker, build_merge_plan, errored_outcome
 from tests.unit.core.schema_change.staging.helpers import AcquireFailingLockRegistry
 
-from .helpers import CalculationRecorder, RecordingNodeIdReader, build_reading, waiting_calculation
+from .helpers import DIFF_TO_TIME, CalculationRecorder, RecordingNodeIdReader, build_reading, waiting_calculation
 
 if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -84,6 +84,12 @@ async def test_holds_the_diff_lock_only_for_the_read_and_the_calculation_lock_th
     assert recorder.calls == [*START, *STAGES, RELEASE]
     ((impact_id, records),) = recorder.completed
     assert (impact_id, records.impact.calculated_by) == ("impact", "requester")
+
+
+async def test_branches_are_read_at_the_end_time_of_the_diff(recorder: CalculationRecorder) -> None:
+    await run_calculation(recorder=recorder)
+
+    assert recorder.read_at == [DIFF_TO_TIME]
 
 
 async def test_checker_error_completes_the_calculation_without_storing_the_raw_error(

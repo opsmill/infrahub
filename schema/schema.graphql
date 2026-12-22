@@ -9810,7 +9810,7 @@ What one or more schema changes would run on a branch, calculated without applyi
 """
 type InfrahubSchemaChangeImpact {
   """
-  The time the calculation started reading the branch, or the time it was requested while it runs.
+  The time the calculation started reading the branch, or the time it was requested while it runs. For a completed BEFORE_MERGE result, the time up to which its diff holds the changes of both branches.
   """
   calculated_at: DateTime!
   calculated_by: String!
