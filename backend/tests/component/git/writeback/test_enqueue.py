@@ -67,6 +67,9 @@ if TYPE_CHECKING:
     from infrahub.lock import InfrahubLock
     from tests.adapters.lock.timeline import LockTimeline
 
+# The flows record their runs in the cache, and each cache command retries for about 4 seconds without a cache server.
+pytestmark = pytest.mark.usefixtures("memory_cache")
+
 REPOSITORY_NAME = "delivery-repository"
 SOURCE_BRANCH = "feature-1"
 TRUNK_COMMIT = "a" * 40
@@ -749,7 +752,6 @@ async def test_a_clone_with_no_origin_fails_the_attempt_and_keeps_the_queue(
     assert repository.clone.get_commit_value(branch_name="main", remote=False) == repository.trunk_commit
 
 
-@pytest.mark.usefixtures("memory_cache")
 async def test_a_merge_flow_that_cannot_queue_its_entry_fails_and_names_the_merge(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -784,7 +786,6 @@ async def test_a_merge_flow_that_cannot_queue_its_entry_fails_and_names_the_merg
     assert intent.held == HeldRegeneration()
 
 
-@pytest.mark.usefixtures("memory_cache")
 async def test_a_merge_flow_whose_enqueue_fails_once_delivers_the_entry_on_the_retry(
     db: InfrahubDatabase,
     default_branch: Branch,

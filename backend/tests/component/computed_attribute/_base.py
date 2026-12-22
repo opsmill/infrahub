@@ -164,6 +164,15 @@ class ScopedRecomputeTestBase(TestInfrahubAppWithoutLocalWorkflow):
     def clear_recorder(self, workflow_recorder: WorkflowRecorder) -> None:
         workflow_recorder.reset()
 
+    @pytest.fixture(autouse=True)
+    async def active_worker(self, service: InfrahubServices) -> None:
+        """Record the heartbeat of a worker before each test, so that a flow does not wait for one that never comes.
+
+        The tests run without the heartbeat thread, and a recorded heartbeat expires after 15 seconds.
+        """
+        await service.component.refresh_heartbeat()
+        await service.component.refresh_schema_hash()
+
     @staticmethod
     def _context(admin_account: CoreAccount, branch: Branch) -> EventContext:
         account = AccountSession(auth_type=AuthType.JWT, authenticated=True, account_id=admin_account.id)
