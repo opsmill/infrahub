@@ -117,8 +117,8 @@ export function isFailedValidation(validation: SchemaChangeValidation): boolean 
  * The validations of the impact that failed or could not run. Several validations can name the same
  * objects and the API gives no count of distinct objects, so the views count validations.
  */
-export function countFailedValidations(impact: SchemaChangeImpact): number {
-  return getImpactValidations(impact).filter(isFailedValidation).length;
+export function getFailedImpactValidations(impact: SchemaChangeImpact): SchemaChangeValidation[] {
+  return getImpactValidations(impact).filter(isFailedValidation);
 }
 
 /** The validations caused by an operation that failed or could not run. */

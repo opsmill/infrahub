@@ -1,4 +1,10 @@
-import { type QueryState, queryOptions, skipToken } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  QueryObserver,
+  type QueryState,
+  queryOptions,
+  skipToken,
+} from "@tanstack/react-query";
 
 import { isTaskFinished } from "@/entities/tasks/domain/use-cases/is-task-finished";
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
@@ -23,5 +29,24 @@ export function isTaskFinishedQueryOptions({ taskId }: { taskId: string | null }
       isDoneChecking(state) ? false : TASK_FINISHED_REFETCH_INTERVAL_MS,
     // Once done, a window focus, reconnect or remount must not check the task again.
     staleTime: ({ state }) => (isDoneChecking(state) ? Number.POSITIVE_INFINITY : 0),
+  });
+}
+
+/** Keep watching a submitted task across navigation until it finishes or polling ends. */
+export function waitForTaskEnd(client: QueryClient, taskId: string): Promise<boolean> {
+  const observer = new QueryObserver(client, isTaskFinishedQueryOptions({ taskId }));
+  if (isDoneChecking(observer.getCurrentQuery().state)) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const unsubscribe = client.getQueryCache().subscribe((event) => {
+      if (event.type === "removed" && event.query === observer.getCurrentQuery()) stop(false);
+    });
+    function stop(refresh: boolean) {
+      unsubscribe();
+      observer.destroy();
+      resolve(refresh);
+    }
+    observer.subscribe(() => {
+      if (isDoneChecking(observer.getCurrentQuery().state)) stop(true);
+    });
   });
 }

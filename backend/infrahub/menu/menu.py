@@ -21,6 +21,48 @@ def _extract_node_icon(model: MainSchemaTypes) -> str:
     return model.icon
 
 
+schema_menu = MenuItemDefinition(
+    namespace="Builtin",
+    name="SchemaManagement",
+    label="Schema",
+    icon="mdi:file-code",
+    protected=True,
+    section=MenuSection.INTERNAL,
+    order_weight=2250,
+    children=[
+        MenuItemDefinition(
+            namespace="Builtin",
+            name="Schema",
+            label="Schema Viewer",
+            path="/schema",
+            icon="mdi:file-code",
+            protected=True,
+            section=MenuSection.INTERNAL,
+            order_weight=1000,
+        ),
+        MenuItemDefinition(
+            namespace="Builtin",
+            name="SchemaChanges",
+            label="Schema Migrations",
+            path="/schema-migrations",
+            icon="mdi:file-clock-outline",
+            protected=True,
+            section=MenuSection.INTERNAL,
+            order_weight=1500,
+        ),
+        MenuItemDefinition(
+            namespace="Builtin",
+            name="StagedSchema",
+            label="Staged Schema",
+            path="/staged-schema",
+            icon="mdi:file-document-edit-outline",
+            protected=True,
+            section=MenuSection.INTERNAL,
+            order_weight=2000,
+        ),
+    ],
+)
+
 default_menu = [
     MenuItemDefinition(
         namespace="Builtin",
@@ -178,26 +220,6 @@ default_menu = [
             ),
             MenuItemDefinition(
                 namespace="Builtin",
-                name="Schema",
-                label="Schema Viewer",
-                path="/schema",
-                icon="mdi:file-code",
-                protected=True,
-                section=MenuSection.INTERNAL,
-                order_weight=2000,
-            ),
-            MenuItemDefinition(
-                namespace="Builtin",
-                name="SchemaChanges",
-                label="Schema Migrations",
-                path="/schema-migrations",
-                icon="mdi:file-clock-outline",
-                protected=True,
-                section=MenuSection.INTERNAL,
-                order_weight=2050,
-            ),
-            MenuItemDefinition(
-                namespace="Builtin",
                 name="GraphqlQuery",
                 label="GraphQL Queries",
                 kind=InfrahubKind.GRAPHQLQUERY,
@@ -208,6 +230,7 @@ default_menu = [
             ),
         ],
     ),
+    schema_menu,
     MenuItemDefinition(
         namespace="Builtin",
         name="Actions",

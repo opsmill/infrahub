@@ -76,21 +76,18 @@ export function getMigrationPath(
     .join(".");
 }
 
-/**
- * The schema changes of the loaded pages of the history: the staged one first, then the others newest
- * first. A schema change created between two page reads moves the older ones down, so a row can come
- * back on the next page.
- */
+// A new revision between page reads can push the last row onto the next page.
 export function getLoadedSchemaChanges<TChange extends Pick<SchemaChangeSummary, "id">>(
-  pages: Array<{ items: TChange[]; staged?: TChange | null }>
+  pages: Array<{ items: TChange[] }>
 ): TChange[] {
   const seen = new Set<string>();
-  const staged = pages[0]?.staged;
-  return [...(staged ? [staged] : []), ...pages.flatMap((page) => page.items)].filter((change) => {
-    if (seen.has(change.id)) return false;
-    seen.add(change.id);
-    return true;
-  });
+  return pages
+    .flatMap((page) => page.items)
+    .filter((change) => {
+      if (seen.has(change.id)) return false;
+      seen.add(change.id);
+      return true;
+    });
 }
 
 /** How the history and the buttons that move through it name a schema change: "00029 — Make height of Rack mandatory". */

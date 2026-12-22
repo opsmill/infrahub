@@ -2,6 +2,8 @@ import { useSearchParams } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { SchemaMigrationsPage } from "@/pages/schema-migrations/schema-migrations-page";
+
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { BranchContext } from "@/entities/branches/ui/branches-provider";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
@@ -27,7 +29,6 @@ import {
   generateStepWire,
   generateSummaryWire,
 } from "../../../../tests/fake/schema-change";
-import { SchemaMigrationsPage } from "./schema-migrations-page";
 
 vi.mock("@/entities/schema-changes/api/get-merge-application-from-api");
 vi.mock("@/entities/schema-changes/api/get-staged-schema-change-from-api");
@@ -216,10 +217,12 @@ describe("SchemaMigrationsPage", () => {
 
     // THEN
     const header = component.getByRole("banner");
-    await expect.element(header.getByRole("heading", { name: "Schema migrations" })).toBeVisible();
+    await expect.element(header.getByRole("heading", { name: "Schema Migrations" })).toBeVisible();
     await expect
       .element(header)
-      .toMatchTextContent("Each schema change of test-branch, with its operations and migrations.");
+      .toMatchTextContent(
+        "Review schema changes on test-branch, including operations and migrations."
+      );
     await expect.element(component.getByText("No schema changes on this branch")).toBeVisible();
     await expect
       .element(component.getByText("Changes to the schema of test-branch appear here."))
@@ -861,45 +864,6 @@ describe("SchemaMigrationsPage", () => {
     await expect
       .element(operations.getByRole("button", { name: /Add the attribute a to LocationSite/ }))
       .toBeVisible();
-  });
-
-  test("says what a staged schema change would do to the data, which it has not changed yet", async () => {
-    // GIVEN
-    mockHistory();
-    detailApiMock.mockResolvedValue(
-      generateSchemaChangeApiResult(
-        generateDetailWire({
-          ...NEWEST,
-          status: "STAGED",
-          version: null,
-          applied_at: null,
-          steps: { count: 0, edges: [] },
-        })
-      )
-    );
-    operationsApiMock.mockResolvedValue(
-      generateOperationsApiResult("change-2", [
-        generateOperationWire({ position: 0 }, 1, ["PLANNED"]),
-        generateOperationWire(
-          { position: 1, operation_type: "ELEMENT_REMOVE", element_name: "legacy_code" },
-          2,
-          ["PLANNED", "PLANNED"]
-        ),
-      ])
-    );
-
-    // WHEN
-    const component = await render(<SchemaMigrationsPage />);
-
-    // THEN
-    await expect
-      .element(component.getByRole("list", { name: "Operations by effect" }))
-      .toHaveTextContent("2 with no data change");
-    const sections = component
-      .getByRole("region", { name: "2 operations" })
-      .getByRole("heading", { level: 3 });
-    await expect.element(sections.nth(0)).toHaveTextContent("No data change2");
-    expect(sections.elements()).toHaveLength(1);
   });
 
   test("says what an applied schema change did to the data", async () => {

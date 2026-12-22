@@ -1,5 +1,4 @@
 import { graphql } from "@/shared/api/graphql/client";
-import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 
 export const SCHEMA_CHANGE_MIGRATION_FIELDS = graphql(`
   fragment SchemaChangeMigrationFields on InfrahubSchemaChangeMigration @_unmask {
@@ -82,9 +81,4 @@ export const SCHEMA_CHANGE_SUMMARY_FIELDS = graphql(
   }
 `,
   [SCHEMA_CHANGE_OPERATION_FIELDS]
-);
-
-// A failed load is shown as an attempt, not as a revision of the history, so the history leaves it out.
-export const LISTED_SCHEMA_CHANGE_STATUSES = Object.values(SchemaChangeStatus).filter(
-  (status) => status !== SchemaChangeStatus.FAILED
 );

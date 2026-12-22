@@ -39,9 +39,9 @@ import { SchemaChangePager } from "@/entities/schema-changes/ui/schema-change-pa
 import { SchemaChangesBranchProvider } from "@/entities/schema-changes/ui/schema-changes-branch";
 
 interface SchemaChangesViewProps {
+  rebaseAction: React.ReactNode;
   branchName: string;
   intro?: string;
-  /** Which schema changes the view lists. Default every schema change of the branch. */
   scope?: SchemaChangeHistoryScope;
 }
 
@@ -62,7 +62,7 @@ function getMainHistoryMessage(
   if (result.out_of_date)
     return `Check again to see which changes from ${mainBranchName} apply now.`;
   if (result.refusals.length > 0)
-    return `The merge was refused. No changes from ${mainBranchName} were confirmed.`;
+    return `The merge was blocked. No changes from ${mainBranchName} were confirmed.`;
   if (loadingSteps) return `Loading changes from ${mainBranchName}…`;
   if (result.steps.items.length < result.steps.count)
     return "Could not load all steps from the merge check.";
@@ -93,8 +93,8 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
     { enabled: !!schemaChangeId && !selectedMainStep }
   );
 
-  // The history never lists a failed schema change, nor a history of the merge the staged one, however far it loads.
   const isSelectionLeftOut =
+    selected.data?.status === SchemaChangeStatus.STAGED ||
     selected.data?.status === SchemaChangeStatus.FAILED ||
     (isMergeScope && !!selected.data && selected.data.status !== SchemaChangeStatus.APPLIED);
   // A link can select a schema change that the loaded pages do not reach yet; the list loads on to show it, until a page fails.
@@ -248,7 +248,12 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
 }
 
 /** The schema changes of a branch, newest first, with the one selected in the URL. */
-export function SchemaChangesView({ branchName, intro, scope = "BRANCH" }: SchemaChangesViewProps) {
+export function SchemaChangesView({
+  rebaseAction,
+  branchName,
+  intro,
+  scope = "BRANCH",
+}: SchemaChangesViewProps) {
   const { isAuthenticated } = useAuth();
 
   const description = intro && <p className="px-4 py-2.5 text-foreground-muted text-sm">{intro}</p>;
@@ -269,7 +274,7 @@ export function SchemaChangesView({ branchName, intro, scope = "BRANCH" }: Schem
           <OperationTargetProvider>
             <div className={intro ? "shrink-0 border-b" : "shrink-0 border-b pt-4 empty:hidden"}>
               {description}
-              <MergeOnMainBand branchName={branchName} />
+              <MergeOnMainBand rebaseAction={rebaseAction} branchName={branchName} />
             </div>
             <SchemaChangesHistory branchName={branchName} />
           </OperationTargetProvider>

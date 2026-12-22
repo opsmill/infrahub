@@ -19,8 +19,8 @@ export function CheckMergeButton({ result, isPending, onPress }: CheckMergeButto
 
   return (
     <Button
-      variant="outline"
-      size="xs"
+      variant="primary"
+      size="sm"
       className="shrink-0"
       isDisabled={isChecking}
       isPending={isPending}

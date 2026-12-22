@@ -6,6 +6,7 @@ import { usePreMergeRun } from "@/entities/diff/ui/queries/pre-merge-run";
 import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { getMergeCheckState } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { isImpactPending } from "@/entities/schema-changes/domain/rules/impact-calculation";
+import { getMergeBlockers } from "@/entities/schema-changes/ui/merge-blockers";
 import { MergeVerdict } from "@/entities/schema-changes/ui/merge-overview";
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
 import {
@@ -21,7 +22,7 @@ const STATES = {
   NOT_CHECKED: ["none", "Not checked"],
   CHECKING: ["running", "Running"],
   CHECK_FAILED: ["failed", "Failed to run"],
-  REFUSED: ["failed", "Refused"],
+  REFUSED: ["failed", "Blocked"],
   WOULD_FAIL: ["failed", "Failed"],
   PARTLY_READ: ["none", "Incomplete"],
   PASSES: ["passed", "Passed"],
@@ -59,7 +60,7 @@ export function useSchemaCheck({
       className="whitespace-nowrap font-medium text-sm"
       to={getProposedChangeDetailsUrl(proposedChangeId, "schema-migrations")}
     >
-      Schema migrations
+      Schema Migrations
     </Link>
   );
 
@@ -89,7 +90,7 @@ export function useSchemaCheck({
         ...OUT_OF_DATE_LOOK,
         status: STATES.UNAVAILABLE,
         title: "No new pre-merge result confirmed",
-        reason: "Check the pipeline tasks or request a check in Schema migrations.",
+        reason: "Check the pipeline tasks or request a check in Schema Migrations.",
       };
     if (run && !isImpactPending(result?.status))
       return {
@@ -103,7 +104,7 @@ export function useSchemaCheck({
         ...OUT_OF_DATE_LOOK,
         status: STATES.UNAVAILABLE,
         title: "Could not load pre-merge checks",
-        reason: "Open Schema migrations to retry.",
+        reason: "Open Schema Migrations to retry.",
       };
     if (result === undefined)
       return {
@@ -128,6 +129,7 @@ export function useSchemaCheck({
         reason: dataNotice ?? "Run all checks again to refresh the result.",
       };
     const state = getMergeCheckState(result);
+    const blockers = getMergeBlockers(result, sourceBranch);
     if (state === "PARTLY_READ" && (query.isLoadingSteps || query.isLoadingValidations))
       return {
         ...MERGE_CHECK_LOOK.CHECKING,
@@ -146,7 +148,7 @@ export function useSchemaCheck({
       reason:
         result?.stage ||
         result?.error ||
-        result?.refusals.join(" ") ||
+        (blockers.length > 0 && blockers.map(({ key, text }) => <div key={key}>{text}</div>)) ||
         result?.steps.items.find((step) => step.error)?.error,
     };
   }

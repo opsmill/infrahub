@@ -1,24 +1,26 @@
-import { Spinner } from "@infrahub/ui";
+import { Spinner, Tooltip } from "@infrahub/ui";
 import type React from "react";
+import { Button as AriaButton } from "react-aria-components";
 
 import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
-import { DateDisplay } from "@/shared/components/display/date-display";
+import { Icon } from "@/shared/components/display/icon";
 import { RetryNotice } from "@/shared/components/errors/retry-notice";
+import { useFormatDate } from "@/shared/context/date-preferences-context";
 
+import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
 import {
   getMainChangesOnBranch,
   getMergeCheckState,
   getMergeStops,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import { isImpactPending } from "@/entities/schema-changes/domain/rules/impact-calculation";
 import { isCheckedAfterAttempt } from "@/entities/schema-changes/domain/rules/merge-application";
 import { getMergeAttemptEnding } from "@/entities/schema-changes/ui/attempt.view";
 import { CheckMergeButton } from "@/entities/schema-changes/ui/check-merge-button";
 import { DataValidationsOnMain } from "@/entities/schema-changes/ui/data-validations-on-main";
 import { Explanation } from "@/entities/schema-changes/ui/explanation";
-import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/use-selected-schema-change-id";
 import { CalculationTaskLink } from "@/entities/schema-changes/ui/impact-calculation";
 import { BandMergeAttempt } from "@/entities/schema-changes/ui/merge-attempt";
-import { EmptyMergeOutcomeBar } from "@/entities/schema-changes/ui/merge-outcome-bar";
 import { OutOfDateText } from "@/entities/schema-changes/ui/out-of-date-text";
 import { useGetMergeApplication } from "@/entities/schema-changes/ui/queries/get-merge-application.query";
 import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
@@ -29,18 +31,42 @@ import {
   MERGE_CHECK_LOOK,
   OUT_OF_DATE_LOOK,
 } from "@/entities/schema-changes/ui/result-on-main.view";
-import {
-  useBranchReference,
-  useSchemaChangeHistory,
-} from "@/entities/schema-changes/ui/schema-change-history";
+import { useBranchReference } from "@/entities/schema-changes/ui/schema-change-history";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 
 import { useStartMergeCheck } from "./hooks/use-start-merge-check";
-import { MergeBandNotice, type MergeNotice, MergeOverview, MergeVerdict } from "./merge-overview";
+import { getMergeBlockers } from "./merge-blockers";
+import { type MergeNotice, MergeOverview, MergeVerdict } from "./merge-overview";
 import { MergeStopsLine } from "./merge-stops-line";
 import { useMergeCheck } from "./result-on-main";
 
+function MergeCheckTime({ result }: { result: BeforeMergeResult }) {
+  const { formatDate } = useFormatDate();
+  const notice = getMergeDataNotice(result);
+  const label =
+    result.status === SchemaChangeImpactStatus.WAITING
+      ? "Requested"
+      : isImpactPending(result.status)
+        ? "Started"
+        : "Checked";
+  const timestamp = (
+    <time dateTime={result.calculated_at} className="text-xs tabular-nums">
+      {label} {formatDate(new Date(result.calculated_at), "datetime")}
+    </time>
+  );
+  if (!notice) return <span className="text-foreground-muted">{timestamp}</span>;
+  return (
+    <Tooltip message={notice}>
+      <AriaButton className="inline-flex cursor-help items-center gap-1 rounded-md bg-warning-surface px-2 py-1 text-warning">
+        <Icon icon={OUT_OF_DATE_LOOK.icon} aria-hidden="true" />
+        {timestamp}
+      </AriaButton>
+    </Tooltip>
+  );
+}
+
 interface MergeOnMainBandProps {
+  rebaseAction: React.ReactNode;
   /** The branch whose merge into the default branch the band describes. */
   branchName: string;
 }
@@ -48,11 +74,9 @@ interface MergeOnMainBandProps {
 /**
  * What merging the branch into the default branch would do, under the header of the view: the
  * verdict of the last check with why, its time and the button that checks again; the notices; the
- * operations of the merge by their outcome; and the two steps of the merge. A merge never applies
- * the staged schema, so the button that checks again does not show while the staged schema is
- * selected.
+ * operations of the merge by their outcome; and the two steps of the merge.
  */
-export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
+export function MergeOnMainBand({ branchName, rebaseAction }: MergeOnMainBandProps) {
   const { merge, query } = useMergeCheck();
   const isOpen = merge.state === "OPEN";
   const {
@@ -65,25 +89,39 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
     isLoadingValidations,
   } = query;
   const check = useStartMergeCheck(branchName, result);
-  const { data: lastMerge } = useGetMergeApplication({ branchName }, { enabled: isOpen });
-  const { data: staged } = useGetStagedSchemaChange({ branchName }, { enabled: isOpen });
-  const { scope } = useSchemaChangeHistory();
-  const [selectedId] = useSelectedSchemaChangeId();
-  const isStagedSelected =
-    scope === "BRANCH" && !!staged && (selectedId ?? staged.id) === staged.id;
+  const mergeQuery = useGetMergeApplication({ branchName }, { enabled: isOpen });
+  const stagedQuery = useGetStagedSchemaChange({ branchName }, { enabled: isOpen });
   const here = useBranchReference();
 
   if (merge.state === "NONE") return null;
   const main = merge.mainBranchName;
 
-  const attempt = isOpen && <BandMergeAttempt branchName={branchName} mainBranchName={main} />;
+  const lastMerge = mergeQuery.data;
+  const staged = stagedQuery.data;
+  const attempt = isOpen && (
+    <>
+      {stagedQuery.error && (
+        <SchemaChangeLoadFailed
+          className="pt-1"
+          message={`Could not load the staged schema of ${branchName}: ${stagedQuery.error.message}`}
+          onRetry={stagedQuery.refetch}
+        />
+      )}
+      {mergeQuery.error && (
+        <SchemaChangeLoadFailed
+          className="pt-1"
+          message={`Could not load the last merge into ${main}: ${mergeQuery.error.message}`}
+          onRetry={mergeQuery.refetch}
+        />
+      )}
+      <BandMergeAttempt application={lastMerge} branchName={branchName} mainBranchName={main} />
+    </>
+  );
   if (merge.state === "CLOSED" || result === undefined) {
     let verdict: React.ReactNode;
-    let message: string;
     let label: string;
     if (merge.state === "CLOSED") {
       verdict = <span>{merge.reason}</span>;
-      message = "This branch can no longer be checked for merge.";
       label = "Branch closed";
     } else if (error) {
       verdict = (
@@ -92,7 +130,6 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
           onRetry={refetch}
         />
       );
-      message = "Retry loading the check to see operation outcomes.";
       label = "Could not load check";
     } else {
       verdict = (
@@ -101,7 +138,6 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
           Loading the check of the merge into {main}…
         </div>
       );
-      message = "Loading operation outcomes…";
       label = "Loading check…";
     }
     return (
@@ -111,7 +147,7 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
         here={here}
         checkStateLabel={label}
         verdict={verdict}
-        fallback={<EmptyMergeOutcomeBar message={message} />}
+        notices={isOpen && staged ? getMergeBlockers(null, branchName, true) : undefined}
       >
         {attempt}
       </MergeOverview>
@@ -121,17 +157,22 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
   const state = getMergeCheckState(result);
   const stops = getMergeStops(result);
   const isReadingVerdict =
-    state === "PARTLY_READ" &&
-    (isLoadingSteps || isLoadingValidations) &&
-    !nextStepsError &&
-    !nextDataValidationsError;
-  const { icon, tone } = MERGE_CHECK_LOOK[isReadingVerdict ? "CHECKING" : state];
+    (state === "PASSES" && isOpen && stagedQuery.isPending) ||
+    (state === "PARTLY_READ" &&
+      (isLoadingSteps || isLoadingValidations) &&
+      !nextStepsError &&
+      !nextDataValidationsError);
+  const displayState =
+    staged && (state === "PASSES" || state === "NOT_CHECKED") ? "REFUSED" : state;
+  const unconfirmed = displayState === "PASSES" && !!stagedQuery.error;
+  const { icon, tone } = unconfirmed
+    ? OUT_OF_DATE_LOOK
+    : MERGE_CHECK_LOOK[isReadingVerdict ? "CHECKING" : displayState];
   const isChecking = state === "CHECKING";
   const isDone = result?.status === SchemaChangeImpactStatus.DONE;
   const mainSteps = result ? getMainChangesOnBranch(result).steps : [];
   const areStepsShown = isDone && mainSteps.length > 0;
 
-  const showCheckButton = merge.canStartCheck && !isStagedSelected;
   const reason = isChecking ? (
     result?.stage
   ) : stops.length > 0 ? (
@@ -148,35 +189,21 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
       <CalculationTaskLink calculation={result} />
     </span>
   ) : state === "NOT_CHECKED" ? (
-    showCheckButton &&
-    `Check it to view what the merge would run and validate on the data of ${main}.`
+    merge.canStartCheck && `Check the merge to see how these changes would affect ${main}.`
   ) : (
-    state === "PASSES" &&
+    displayState === "PASSES" &&
     lastMerge &&
     isCheckedAfterAttempt(result?.calculated_at, lastMerge) &&
     `Checked again after the last merge ${getMergeAttemptEnding(lastMerge.status)}.`
   );
 
-  const refusals = result?.refusals ?? [];
-  const dataNotice = getMergeDataNotice(result);
+  const blockers = getMergeBlockers(
+    result,
+    branchName,
+    staged === undefined ? undefined : !!staged
+  );
   const notices: MergeNotice[] = [
-    ...refusals.map((refusal) => ({
-      key: refusal,
-      tone: "danger" as const,
-      icon: "mdi:close-octagon-outline",
-      text: refusal,
-    })),
-    // A refusal of the API already says that a schema is staged.
-    ...(staged && refusals.length === 0
-      ? [
-          {
-            key: "staged",
-            tone: "info" as const,
-            icon: "mdi:lock-outline",
-            text: "A schema is staged. Apply or discard it to merge.",
-          },
-        ]
-      : []),
+    ...blockers,
     ...(result?.out_of_date
       ? [
           {
@@ -184,16 +211,6 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
             tone: OUT_OF_DATE_LOOK.tone,
             icon: OUT_OF_DATE_LOOK.icon,
             text: <OutOfDateText here={here} mainBranchName={main} />,
-          },
-        ]
-      : []),
-    ...(dataNotice
-      ? [
-          {
-            key: "data-changed",
-            tone: OUT_OF_DATE_LOOK.tone,
-            icon: OUT_OF_DATE_LOOK.icon,
-            text: dataNotice,
           },
         ]
       : []),
@@ -243,59 +260,29 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
           title={
             isReadingVerdict
               ? "Reading the remaining merge check results…"
-              : getMergeCheckTitle(state, result, main)
+              : unconfirmed
+                ? `The last check passed, but the staged schema on ${branchName} could not be verified`
+                : getMergeCheckTitle(displayState, result, main)
           }
           reason={reason}
           aside={
             <>
-              {result && (
-                <span className="inline-flex items-center gap-1 text-foreground-muted text-xs">
-                  {result.status === SchemaChangeImpactStatus.WAITING
-                    ? "Requested"
-                    : isChecking
-                      ? "Started"
-                      : "Checked"}
-                  <DateDisplay
-                    date={result.calculated_at}
-                    fullTimestamp
-                    containerClassName="inline-flex"
-                    className="tabular-nums"
+              {result && <MergeCheckTime result={result} />}
+              {merge.canStartCheck && (
+                <>
+                  <CheckMergeButton
+                    result={result}
+                    isPending={check.isPending}
+                    onPress={check.start}
                   />
-                </span>
-              )}
-              {showCheckButton && (
-                <CheckMergeButton
-                  result={result}
-                  isPending={check.isPending}
-                  onPress={check.start}
-                />
+                  {rebaseAction}
+                </>
               )}
             </>
           }
         />
       }
-      notices={
-        notices.length > 0 && (
-          <ul aria-label="Notices" className="flex flex-col gap-1.5">
-            {notices.map(({ key, ...notice }) => (
-              <MergeBandNotice key={key} {...notice} />
-            ))}
-          </ul>
-        )
-      }
-      fallback={
-        <EmptyMergeOutcomeBar
-          message={
-            isChecking
-              ? "Operation counts appear when the check finishes."
-              : result
-                ? "The check failed. A completed check shows the operations grouped by outcome."
-                : !merge.canStartCheck
-                  ? "This branch cannot start a merge check in its current state."
-                  : "Check the merge to see how the schema operations would affect data."
-          }
-        />
-      }
+      notices={notices}
     >
       {error && (
         <SchemaChangeLoadFailed

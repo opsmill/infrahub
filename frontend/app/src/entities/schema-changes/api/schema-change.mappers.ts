@@ -99,15 +99,10 @@ export function mapToSchemaChangeSummary(node: SummaryWire): SchemaChangeSummary
   };
 }
 
-export function mapToSchemaChangeSummaryPage(
-  wire: Pick<SchemaChangesResponse, "InfrahubSchemaChange"> &
-    Partial<Pick<SchemaChangesResponse, "staged">>
-): SchemaChangeHistoryPage {
-  const staged = wire.staged?.edges[0]?.node;
+export function mapToSchemaChangeSummaryPage(wire: SchemaChangesResponse): SchemaChangeHistoryPage {
   return {
     count: wire.InfrahubSchemaChange.count,
     items: wire.InfrahubSchemaChange.edges.map(({ node }) => mapToSchemaChangeSummary(node)),
-    staged: staged ? mapToSchemaChangeSummary(staged) : null,
   };
 }
 

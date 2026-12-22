@@ -10,12 +10,14 @@ import { useGetSchemaHash } from "@/entities/schema/ui/queries/get-schema-hash.q
 import { applyStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/apply-staged-schema-change-from-api";
 import { calculateStagedSchemaChangeImpactFromApi } from "@/entities/schema-changes/api/calculate-staged-schema-change-impact-from-api";
 import { discardStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/discard-staged-schema-change-from-api";
-import { getMergeApplicationFromApi } from "@/entities/schema-changes/api/get-merge-application-from-api";
+import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
 import { getSchemaChangeOperationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
 import { getStagedApplyProgressFromApi } from "@/entities/schema-changes/api/get-schema-change-step-migrations-from-api";
 import { getSchemaChangesFromApi } from "@/entities/schema-changes/api/get-schema-changes-from-api";
 import { getStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/get-staged-schema-change-from-api";
+import { isTaskFinished } from "@/entities/tasks/domain/use-cases/is-task-finished";
+import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
 
 import { render } from "../../../../tests/components/render";
 import { initPointerTracking } from "../../../../tests/components/utils";
@@ -28,17 +30,17 @@ import {
   generateOperationWire,
   generateSchemaChangeApiResult,
   generateSchemaChangeMigration,
-  generateSchemaChangesApiResult,
   generateStepMigrationsApiResult,
   generateStepWire,
   generateSummaryWire,
   generateValidationWire,
 } from "../../../../tests/fake/schema-change";
 import { schemaChangesQueryKeys } from "./queries/schema-change.query-keys";
-import { SchemaMigrationsPage } from "./schema-migrations-page";
+import { StagedSchemaPage } from "./staged-schema-page";
 
+vi.mock("@/entities/tasks/domain/use-cases/is-task-finished");
 vi.mock("@/entities/schema/domain/use-cases/get-schema-hash");
-vi.mock("@/entities/schema-changes/api/get-merge-application-from-api");
+vi.mock("@/entities/schema-changes/api/get-before-merge-result-from-api");
 vi.mock("@/entities/schema-changes/api/get-staged-schema-change-from-api");
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
@@ -135,20 +137,16 @@ function impactWith(overrides: Partial<ImpactWire>): ImpactWire {
   });
 }
 
-const WOULD_FAIL_IMPACT = impactWith({
-  steps: {
-    count: 1,
-    edges: [
-      {
-        node: generateImpactStepWire({
-          status: "WOULD_FAIL",
-          migrations: PLANNED_MIGRATIONS,
-          validations: { count: 1, edges: [{ node: FAILED_VALIDATION }] },
-        }),
-      },
-    ],
-  },
-});
+function impactWithFailures(...validations: ReturnType<typeof generateValidationWire>[]) {
+  const step = generateImpactStepWire({
+    status: "WOULD_FAIL",
+    migrations: PLANNED_MIGRATIONS,
+    validations: { count: validations.length, edges: validations.map((node) => ({ node })) },
+  });
+  return impactWith({ steps: { count: 1, edges: [{ node: step }] } });
+}
+
+const WOULD_FAIL_IMPACT = impactWithFailures(FAILED_VALIDATION);
 
 function applyStep(status: "RUNNING" | "ROLLED_BACK", error: string | null = null) {
   return generateStepWire({
@@ -168,25 +166,11 @@ function applyStep(status: "RUNNING" | "ROLLED_BACK", error: string | null = nul
   });
 }
 
-function mockStagedSummary(detail: DetailWire) {
-  vi.mocked(getStagedSchemaChangeFromApi).mockResolvedValue({
-    data: { InfrahubSchemaChange: { edges: [{ node: detail }] } },
-  });
-}
-
 function mockStaged(detail: DetailWire) {
-  vi.mocked(getSchemaChangesFromApi).mockImplementation(async ({ scope }) =>
-    generateSchemaChangesApiResult(
-      scope === "MERGE" ? [APPLIED_SUMMARY] : [STAGED_SUMMARY, APPLIED_SUMMARY]
-    )
-  );
-  detailApiMock.mockImplementation(async ({ schemaChangeId }) =>
-    generateSchemaChangeApiResult(
-      schemaChangeId === STAGED_ID
-        ? detail
-        : generateDetailWire({ ...APPLIED_SUMMARY, branch: BRANCH })
-    )
-  );
+  vi.mocked(getStagedSchemaChangeFromApi).mockResolvedValue({
+    data: { InfrahubSchemaChange: { edges: detail.status === "STAGED" ? [{ node: detail }] : [] } },
+  });
+  detailApiMock.mockResolvedValue(generateSchemaChangeApiResult(detail));
   vi.mocked(getSchemaChangeOperationsFromApi).mockImplementation(async ({ schemaChangeId }) =>
     generateOperationsApiResult(schemaChangeId, [
       generateOperationWire({ position: 0 }, 1, ["PLANNED"]),
@@ -216,10 +200,9 @@ function summaryRows(component: Awaited<ReturnType<typeof render>>) {
 }
 
 describe("the staged schema change", () => {
+  const initialPath = window.location.pathname;
   beforeEach(() => {
-    vi.mocked(getMergeApplicationFromApi).mockResolvedValue({
-      data: { InfrahubSchemaChangeMergeApplication: null },
-    });
+    window.history.replaceState(null, "", "/staged-schema?branch=test-branch");
     vi.mocked(getStagedSchemaChangeFromApi).mockResolvedValue({
       data: { InfrahubSchemaChange: { edges: [] } },
     });
@@ -231,36 +214,60 @@ describe("the staged schema change", () => {
     });
     vi.mocked(useDefaultBranch).mockReturnValue(generateBranch({ name: "main", is_default: true }));
     vi.mocked(hasGlobalPermission).mockResolvedValue(true);
+    vi.mocked(isTaskFinished).mockResolvedValue(false);
   });
 
   afterEach(() => {
     vi.resetAllMocks();
-    window.history.replaceState(null, "", window.location.pathname);
+    window.history.replaceState(null, "", initialPath);
   });
 
-  test("shows the staged schema change first, with the revision it would become and the one it follows", async () => {
+  test("shows the staged revision and its parent without loading history or merge impact", async () => {
     // GIVEN
     mockStaged(stagedDetail());
 
     // WHEN
-    const component = await render(<SchemaMigrationsPage />);
+    const component = await render(<StagedSchemaPage />);
 
     // THEN
-    const history = component.getByRole("complementary", { name: `Schema changes of ${BRANCH}` });
-    await expect.element(history.getByRole("button").first()).toMatchTextContent(/^Staged/);
     await expect
       .element(component.getByRole("article").getByText("Staged", { exact: true }))
       .toBeVisible();
     await expect.element(component.getByText("Becomes 00004 if applied now")).toBeVisible();
-    await expect.element(component.getByRole("link", { name: "00003" })).toBeVisible();
+    expect(component.getByText(/^0 steps?$/).elements()).toHaveLength(0);
+    const parent = component.getByRole("link", { name: "00003" });
+    await expect.element(parent).toBeVisible();
+    const href = new URL(parent.element().getAttribute("href") ?? "", window.location.origin);
+    expect(href.pathname).toBe("/schema-migrations");
+    expect(href.searchParams.get("branch")).toBe(BRANCH);
+    expect(href.searchParams.get("schema_change")).toBe("change-3");
+    await expect
+      .element(component.getByRole("list", { name: "Operations by effect" }))
+      .toHaveTextContent("2 with no data change");
+    expect(component.getByRole("complementary").elements()).toHaveLength(0);
+    expect(component.getByRole("navigation").elements()).toHaveLength(0);
+    expect(getSchemaChangesFromApi).not.toHaveBeenCalled();
+    expect(getBeforeMergeResultFromApi).not.toHaveBeenCalled();
   });
 
   test.each<[string, Partial<DetailWire>, RegExp]>([
-    ["ready", {}, /Ready to applyEvery object meets the staged schema\./],
+    ["ready", {}, /Ready to applyAll checks passed when the impact was calculated\./],
     [
       "would fail",
       { impact: WOULD_FAIL_IMPACT },
-      /Applying would fail1 operation would make 1 validation fail\..*View the failing objects/,
+      /3 objects are missing shortnameSet a value on each object, then recalculate the impact before applying\.View failing objects/,
+    ],
+    [
+      "fails a different constraint",
+      {
+        impact: impactWithFailures({
+          ...FAILED_VALIDATION,
+          constraint_name: "attribute.unique.update",
+          path: "schema/LocationSite/shortname/unique",
+          failing_nodes: { ...FAILED_VALIDATION.failing_nodes, total: 1 },
+        }),
+      },
+      /1 object fails validationFix the affected objects/,
     ],
     [
       "waiting",
@@ -270,12 +277,12 @@ describe("the staged schema change", () => {
     [
       "calculating",
       { impact: impactWith({ status: "RUNNING" }) },
-      /Calculating the impact…Nothing changes until it ends\./,
+      /Calculating the impact…This check leaves the schema and data unchanged\./,
     ],
     [
       "calculating, with what the calculation is doing",
       { impact: impactWith({ status: "RUNNING", stage: "Counting the migrations" }) },
-      /Calculating the impact… · Counting the migrationsNothing changes until it ends/,
+      /Calculating the impact… · Counting the migrationsThis check leaves the schema and data unchanged/,
     ],
     [
       "impact failed",
@@ -285,7 +292,7 @@ describe("the staged schema change", () => {
     [
       "out of date",
       { impact: impactWith({ out_of_date: true }) },
-      /The impact is out of dateThe schema of test-branch changed since\. Recalculate to view the current impact\./,
+      /The impact is out of dateThe schema on test-branch changed\. Recalculate the impact before applying\./,
     ],
     [
       "invalid",
@@ -294,12 +301,12 @@ describe("the staged schema change", () => {
           invalid_operations: [{ position: 1, reason: "ELEMENT_REMOVED", current_value: null }],
         }),
       },
-      /The staged schema is invalid1 operation no longer fit\. Stage the file again or discard it\..*View the operations that no longer fit/,
+      /The staged schema is invalid1 operation no longer matches the schema on test-branch\. Stage a corrected schema or discard this one\.View affected operations/,
     ],
     [
       "applying",
       { steps: { count: 1, edges: [{ node: applyStep("RUNNING") }] } },
-      /Running: ApplyThe schema changes when the last migration ends\.1 of 3 migrations done/,
+      /Applying schema…Changes take effect when all migrations succeed\.1 of 3 migrations done/,
     ],
     [
       "apply failed",
@@ -316,7 +323,7 @@ describe("the staged schema change", () => {
     mockStaged(stagedDetail(overrides));
 
     // WHEN
-    const component = await render(<SchemaMigrationsPage />);
+    const component = await render(<StagedSchemaPage />);
 
     // THEN
     await expect
@@ -324,35 +331,71 @@ describe("the staged schema change", () => {
       .toMatchTextContent(expected);
   });
 
-  test.each<[string, Partial<DetailWire>, string]>([
-    ["would fail", { impact: WOULD_FAIL_IMPACT }, "Applying would fail"],
-    ["out of date", { impact: impactWith({ out_of_date: true }) }, "The impact is out of date"],
-    ["ready", {}, "Ready to apply"],
-  ])(
-    "marks the staged row of the history and says it is %s under its title",
-    async (_, overrides, title) => {
-      // GIVEN
-      const detail = stagedDetail(overrides);
-      mockStaged(detail);
-      mockStagedSummary(detail);
-      // WHEN
-      const component = await render(<SchemaMigrationsPage />);
+  test("explains how to stage a schema when the branch has none", async () => {
+    const component = await render(<StagedSchemaPage />);
+    await expect.element(component.getByText("No staged schema")).toBeVisible();
+    await expect
+      .element(component.getByRole("link", { name: "How to stage a schema change" }))
+      .toHaveAttribute("href", "https://docs.infrahub.app/schema/stage-a-schema-change");
+    expect(detailApiMock).not.toHaveBeenCalled();
+  });
 
-      // THEN
-      const history = component.getByRole("complementary", { name: `Schema changes of ${BRANCH}` });
-      const stagedRow = history.getByRole("button").first();
-      await expect.element(stagedRow).toMatchTextContent(new RegExp(`^Staged.*${title}$`));
-      await expect.element(stagedRow).toHaveAttribute("aria-current", "true");
-      await expect.element(history.getByRole("button").nth(1)).not.toMatchTextContent(/Staged/);
+  test("keeps a failed lookup distinct from an empty branch and retries it", async () => {
+    mockStaged(stagedDetail());
+    vi.mocked(getStagedSchemaChangeFromApi).mockRejectedValueOnce(new Error("Unavailable"));
+    const component = await render(<StagedSchemaPage />);
+    await expect
+      .element(component.getByText(/Could not load the staged schema: Unavailable/))
+      .toBeVisible();
+    await component.getByRole("button", { name: "Try again" }).click();
+    await expect.element(summaryRows(component)).toMatchTextContent(/Ready to apply/);
+  });
+
+  test.each(["missing", "applied"])(
+    "finds the replacement when the first staged revision is %s",
+    async (status) => {
+      const replacement = stagedDetail({ id: "replacement", name: "replacement_schema" });
+      mockStaged(replacement);
+      vi.mocked(getStagedSchemaChangeFromApi).mockResolvedValueOnce({
+        data: { InfrahubSchemaChange: { edges: [{ node: stagedDetail() }] } },
+      });
+      detailApiMock.mockResolvedValueOnce(
+        generateSchemaChangeApiResult(
+          status === "missing"
+            ? null
+            : generateDetailWire({ ...APPLIED_SUMMARY, id: STAGED_ID, branch: BRANCH })
+        )
+      );
+
+      const component = await render(<StagedSchemaPage />);
+
+      await expect.element(component.getByText("replacement_schema")).toBeVisible();
+      expect(detailApiMock.mock.calls.map(([params]) => params.schemaChangeId)).toEqual([
+        STAGED_ID,
+        "replacement",
+      ]);
     }
   );
+
+  test("does not read staged data for an anonymous visitor", async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      isAuthenticated: false,
+      user: null,
+      accessToken: "",
+      setToken: () => {},
+    });
+    const component = await render(<StagedSchemaPage />);
+    await expect.element(component.getByText(/Log in to view the staged schema/)).toBeVisible();
+    expect(getStagedSchemaChangeFromApi).not.toHaveBeenCalled();
+    expect(detailApiMock).not.toHaveBeenCalled();
+  });
 
   test("says on which data the impact was calculated, what changed since, and what applying would do", async () => {
     // GIVEN
     mockStaged(stagedDetail({ impact: { ...WOULD_FAIL_IMPACT, data_changed: true } }));
 
     // WHEN
-    const component = await render(<SchemaMigrationsPage />);
+    const component = await render(<StagedSchemaPage />);
 
     // THEN
     const rows = summaryRows(component);
@@ -360,10 +403,22 @@ describe("the staged schema change", () => {
     await expect.element(rows).toMatchTextContent("Objects changed since this calculation");
     await expect
       .element(rows)
-      .toMatchTextContent(
-        "Applying would make 1 validation fail, delete 38 values and change 52 objects"
-      );
+      .toMatchTextContent("Applying would delete 38 values and change 52 objects");
     await expect.element(rows).toMatchTextContent("2 operations · 2 migrations");
+  });
+
+  test("does not add up overlapping object counts from multiple validations", async () => {
+    const impact = impactWithFailures(FAILED_VALIDATION, {
+      ...FAILED_VALIDATION,
+      id: "another-validation",
+    });
+    mockStaged(stagedDetail({ impact }));
+
+    const component = await render(<StagedSchemaPage />);
+    const rows = summaryRows(component);
+    await expect.element(rows.getByRole("link", { name: "View validation results" })).toBeVisible();
+    await expect.element(rows).toMatchTextContent("Applying would fail");
+    await expect.element(rows).not.toMatchTextContent(/\d+ objects (fail validation|are missing)/);
   });
 
   test("links a failed calculation to the log of its task", async () => {
@@ -371,12 +426,12 @@ describe("the staged schema change", () => {
     mockStaged(stagedDetail({ impact: impactWith({ status: "FAILED", error: "Out of memory" }) }));
 
     // WHEN
-    const component = await render(<SchemaMigrationsPage />);
+    const component = await render(<StagedSchemaPage />);
 
     // THEN
     await expect
       .element(component.getByRole("link", { name: "View the task log" }))
-      .toHaveAttribute("href", expect.stringMatching(/\/tasks\/task-1$/));
+      .toHaveAttribute("href", "/tasks/task-1?branch=test-branch");
   });
 
   test("asks to recalculate when Infrahub could not check whether data changed", async () => {
@@ -387,7 +442,7 @@ describe("the staged schema change", () => {
     });
 
     // WHEN
-    const component = await render(<SchemaMigrationsPage />);
+    const component = await render(<StagedSchemaPage />);
     const rows = summaryRows(component);
     await expect
       .element(rows)
@@ -423,7 +478,7 @@ describe("the staged schema change", () => {
     mockStaged(stagedDetail({ impact: impactWith({ invalid_operations: [invalid] }) }));
 
     // WHEN
-    const component = await render(<SchemaMigrationsPage />);
+    const component = await render(<StagedSchemaPage />);
 
     // THEN
     await expect
@@ -441,7 +496,7 @@ describe("the staged schema change", () => {
     mockStaged(
       stagedDetail({ impact: impactWith({ steps: { count: 1, edges: [{ node: step }] } }) })
     );
-    const component = await render(<SchemaMigrationsPage />);
+    const component = await render(<StagedSchemaPage />);
     await expect
       .element(summaryRows(component))
       .toMatchTextContent("The data impact could not be fully counted.");
@@ -452,21 +507,21 @@ describe("the staged schema change", () => {
     mockStaged(stagedDetail({ impact: WOULD_FAIL_IMPACT }));
 
     // WHEN
-    const component = await render(<SchemaMigrationsPage />);
+    const component = await render(<StagedSchemaPage />);
 
     // THEN
     await expect
       .element(component.getByRole("list", { name: "Operations by effect" }))
-      .toMatchTextContent("1 would fail or no longer fit1 with no data change");
+      .toMatchTextContent("1 with issues1 with no data change");
     const operations = component.getByRole("region", { name: "2 operations" });
     const sections = operations.getByRole("heading", { level: 3 });
-    await expect.element(sections.nth(0)).toMatchTextContent("Would fail or no longer fits1");
+    await expect.element(sections.nth(0)).toMatchTextContent("Operations with issues1");
     await expect.element(sections.nth(1)).toMatchTextContent("No data change1");
     await expect
       .element(operations.getByRole("button", { name: /Make shortname of LocationSite mandatory/ }))
       .toHaveAccessibleName(/1 validation would fail$/);
     await expect
-      .element(component.getByRole("region", { name: "Validations of the impact" }))
+      .element(component.getByRole("region", { name: "Validation results" }))
       .toMatchTextContent(/par1/);
   });
 
@@ -475,7 +530,7 @@ describe("the staged schema change", () => {
     mockStaged(stagedDetail());
 
     // WHEN
-    const component = await render(<SchemaMigrationsPage />);
+    const component = await render(<StagedSchemaPage />);
 
     // THEN
     for (const name of [/Apply to the branch/, /Recalculate impact/, /Discard staged schema/]) {
@@ -491,7 +546,7 @@ describe("the staged schema change", () => {
     mockStaged(stagedDetail({ impact: impactWith({ status: "RUNNING" }) }));
 
     // WHEN
-    const component = await render(<SchemaMigrationsPage />);
+    const component = await render(<StagedSchemaPage />);
 
     // THEN
     await expect
@@ -506,7 +561,7 @@ describe("the staged schema change", () => {
     [
       "would fail",
       { impact: WOULD_FAIL_IMPACT },
-      "Fix the objects that would fail, then recalculate the impact.",
+      "Resolve the issues below, then recalculate the impact.",
     ],
     [
       "is invalid",
@@ -515,7 +570,7 @@ describe("the staged schema change", () => {
           invalid_operations: [{ position: 1, reason: "VALUE_CHANGED", current_value: "S/N" }],
         }),
       },
-      "The staged schema is invalid: discard it, stage the schema file again, or recalculate once every operation fits.",
+      "Stage a corrected schema or recalculate the impact once the operations match the branch schema.",
     ],
     [
       "is applied",
@@ -527,7 +582,7 @@ describe("the staged schema change", () => {
     async (_, overrides, reason) => {
       // GIVEN
       mockStaged(stagedDetail(overrides));
-      const component = await render(<SchemaMigrationsPage />);
+      const component = await render(<StagedSchemaPage />);
       const apply = component.getByRole("button", { name: /Apply to the branch/ });
       // The operations load after the summary, so the button holds its place once they show.
       await expect
@@ -548,7 +603,7 @@ describe("the staged schema change", () => {
     // GIVEN
     vi.mocked(hasGlobalPermission).mockResolvedValue(false);
     mockStaged(stagedDetail());
-    const component = await render(<SchemaMigrationsPage />);
+    const component = await render(<StagedSchemaPage />);
     const discard = component.getByRole("button", { name: /Discard staged schema/ });
     await expect
       .element(component.getByRole("list", { name: "Operations by effect" }))
@@ -589,7 +644,7 @@ describe("the staged schema change", () => {
     // GIVEN
     arrange();
     mockStaged(stagedDetail());
-    const component = await render(<SchemaMigrationsPage />);
+    const component = await render(<StagedSchemaPage />);
     const discard = component.getByRole("button", { name: /Discard staged schema/ });
     await expect
       .element(component.getByRole("list", { name: "Operations by effect" }))
@@ -607,13 +662,30 @@ describe("the staged schema change", () => {
     await expect.element(component.getByRole("tooltip")).toMatchTextContent(reason);
   });
 
+  test.each(["NEED_REBASE", "MERGING", "MERGE_FAILED"] as const)(
+    "allows only discard on %s",
+    async (status) => {
+      vi.mocked(useBranchStatus).mockReturnValue(status);
+      mockStaged(stagedDetail());
+      const component = await render(<StagedSchemaPage />);
+      for (const name of [/Apply to the branch/, /Recalculate impact/]) {
+        await expect
+          .element(component.getByRole("button", { name }))
+          .toHaveAttribute("aria-disabled", "true");
+      }
+      await expect
+        .element(component.getByRole("button", { name: "Discard staged schema" }))
+        .toBeEnabled();
+    }
+  );
+
   test("applies the reviewed staged schema change once the user confirms", async () => {
     // GIVEN
     mockStaged(stagedDetail());
     applyApiMock.mockResolvedValue({
       data: { SchemaChangeStagedApply: { ok: true, task: { id: "task-1" } } },
     });
-    const component = await render(<SchemaMigrationsPage />);
+    const component = await render(<StagedSchemaPage />);
 
     // WHEN
     await component.getByRole("button", { name: /Apply to the branch/ }).click();
@@ -631,76 +703,86 @@ describe("the staged schema change", () => {
       .toBeVisible();
   });
 
-  test.each(["immediately", "after a running step"])(
-    "refreshes the active schema when a staged revision is applied %s",
-    async (timing) => {
-      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      vi.mocked(getSchemaHash).mockResolvedValue("old-hash");
-      mockStaged(stagedDetail());
-      const applied = generateDetailWire({ ...APPLIED_SUMMARY, id: STAGED_ID, branch: BRANCH });
-      const finish = () => {
-        vi.mocked(getSchemaHash).mockResolvedValue("new-hash");
-        mockStaged(applied);
-      };
-      applyApiMock.mockImplementation(async () => {
-        if (timing === "immediately") finish();
-        else
-          mockStaged(
-            stagedDetail({ steps: { count: 1, edges: [{ node: applyStep("RUNNING") }] } })
-          );
-        return { data: { SchemaChangeStagedApply: { ok: true, task: { id: "task-1" } } } };
-      });
-      const component = await render(
-        <QueryClientProvider client={client}>
-          <ActiveSchemaHash />
-          <SchemaMigrationsPage />
-        </QueryClientProvider>
-      );
-      await expect.element(component.getByText("old-hash")).toBeVisible();
+  test.each([
+    "immediately",
+    "after a running step",
+    "after leaving the page",
+    "after the lookup clears",
+  ])("refreshes the active schema when a staged revision is applied %s", async (timing) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.mocked(getSchemaHash).mockResolvedValue("old-hash");
+    mockStaged(stagedDetail());
+    const applied = generateDetailWire({ ...APPLIED_SUMMARY, id: STAGED_ID, branch: BRANCH });
+    const finish = () => {
+      vi.mocked(isTaskFinished).mockResolvedValue(true);
+      vi.mocked(getSchemaHash).mockResolvedValue("new-hash");
+      mockStaged(applied);
+    };
+    applyApiMock.mockImplementation(async () => {
+      if (timing === "immediately") finish();
+      else
+        mockStaged(stagedDetail({ steps: { count: 1, edges: [{ node: applyStep("RUNNING") }] } }));
+      return { data: { SchemaChangeStagedApply: { ok: true, task: { id: "task-1" } } } };
+    });
+    const component = await render(
+      <QueryClientProvider client={client}>
+        <ActiveSchemaHash />
+        <StagedSchemaPage />
+      </QueryClientProvider>
+    );
+    await expect.element(component.getByText("old-hash")).toBeVisible();
 
-      await component.getByRole("button", { name: /Apply to the branch/ }).click();
-      await component.getByRole("dialog").getByRole("button", { name: "Apply" }).click();
-      if (timing !== "immediately") {
-        await expect.element(summaryRows(component)).toMatchTextContent(/Running: Apply/);
-        expect(getSchemaHash).toHaveBeenCalledTimes(1);
-        finish();
-        await client.refetchQueries({
-          queryKey: schemaChangesQueryKeys.detail({
-            branchName: BRANCH,
-            schemaChangeId: STAGED_ID,
-          }),
-        });
+    await component.getByRole("button", { name: /Apply to the branch/ }).click();
+    await component.getByRole("dialog").getByRole("button", { name: "Apply" }).click();
+    if (timing !== "immediately") {
+      await expect.element(summaryRows(component)).toMatchTextContent(/Applying schema…/);
+      expect(getSchemaHash).toHaveBeenCalledTimes(1);
+      if (timing === "after leaving the page") {
+        await component.rerender(
+          <QueryClientProvider client={client}>
+            <ActiveSchemaHash />
+          </QueryClientProvider>
+        );
       }
-
-      await expect.element(component.getByText("new-hash")).toBeVisible();
+      if (timing === "after the lookup clears") {
+        client.setQueryData(schemaChangesQueryKeys.staged({ branchName: BRANCH }), null);
+        await expect.element(component.getByText("No staged schema")).toBeVisible();
+      }
+      vi.mocked(isTaskFinished).mockRejectedValueOnce(new Error("Temporary failure"));
+      const task = { queryKey: tasksQueryKeys.finished({ taskId: "task-1" }) };
+      await client.refetchQueries(task);
+      finish();
+      await client.refetchQueries(task);
     }
-  );
 
-  test("updates the history row when an apply rolls back between detail reads", async () => {
+    await expect.element(component.getByText("new-hash")).toBeVisible();
+    if (timing !== "after leaving the page")
+      await expect.element(component.getByText("No staged schema")).toBeVisible();
+  });
+
+  test("disables apply when an apply rolls back between detail reads", async () => {
     const client = new QueryClient();
     const ready = stagedDetail();
     mockStaged(ready);
-    mockStagedSummary(ready);
     const component = await render(
       <QueryClientProvider client={client}>
-        <SchemaMigrationsPage />
+        <StagedSchemaPage />
       </QueryClientProvider>
     );
-    const history = component.getByRole("complementary");
-    await expect.element(history).toMatchTextContent(/Ready to apply/);
     await expect.element(summaryRows(component)).toMatchTextContent(/Ready to apply/);
 
     const failed = stagedDetail({
       steps: { count: 1, edges: [{ node: applyStep("ROLLED_BACK") }] },
     });
     mockStaged(failed);
-    mockStagedSummary(failed);
     await client.refetchQueries({
       queryKey: schemaChangesQueryKeys.detail({ branchName: BRANCH, schemaChangeId: STAGED_ID }),
     });
 
     await expect.element(summaryRows(component)).toMatchTextContent(/Apply failed/);
-    await expect.element(history).toMatchTextContent(/Apply failed/);
+    await expect
+      .element(component.getByRole("button", { name: "Apply again" }))
+      .toHaveAttribute("aria-disabled", "true");
   });
 
   test("replaces a ready impact when submission fails after the server records a failure", async () => {
@@ -709,7 +791,7 @@ describe("the staged schema change", () => {
       mockStaged(stagedDetail({ impact: impactWith({ status: "FAILED", error: "No worker" }) }));
       throw new Error("Submission failed");
     });
-    const component = await render(<SchemaMigrationsPage />);
+    const component = await render(<StagedSchemaPage />);
     await expect.element(summaryRows(component)).toMatchTextContent("Ready to apply");
 
     await component.getByRole("button", { name: /Recalculate impact/ }).click();
@@ -728,7 +810,7 @@ describe("the staged schema change", () => {
     calculateApiMock.mockResolvedValue({
       data: { SchemaChangeStagedImpactCalculate: { ok: true, task: { id: "task-2" } } },
     });
-    const component = await render(<SchemaMigrationsPage />);
+    const component = await render(<StagedSchemaPage />);
     const recalculate = component.getByRole("button", { name: /Recalculate impact/ });
     await recalculate.click();
     await expect.element(component.getByText("Calculating the impact again")).toBeVisible();
@@ -745,7 +827,7 @@ describe("the staged schema change", () => {
   test("says what Discard deletes before the user confirms", async () => {
     // GIVEN
     mockStaged(stagedDetail());
-    const component = await render(<SchemaMigrationsPage />);
+    const component = await render(<StagedSchemaPage />);
 
     // WHEN
     await component.getByRole("button", { name: /Discard staged schema/ }).click();
@@ -765,7 +847,7 @@ describe("the staged schema change", () => {
   test("keeps the schema staged when the user keeps it", async () => {
     // GIVEN
     mockStaged(stagedDetail());
-    const component = await render(<SchemaMigrationsPage />);
+    const component = await render(<StagedSchemaPage />);
     await component.getByRole("button", { name: /Discard staged schema/ }).click();
     const dialog = component.getByRole("dialog");
 
@@ -777,63 +859,48 @@ describe("the staged schema change", () => {
     expect(discardApiMock).not.toHaveBeenCalled();
   });
 
-  test.each([
-    ["opened by its link", `?schema_change=${STAGED_ID}`],
-    ["selected as the newest", ""],
-  ])(
-    "discards the staged schema change %s once the user confirms, says so and shows the newest one left",
-    async (_, search) => {
-      // GIVEN
-      window.history.replaceState(null, "", search || window.location.pathname);
-      mockStaged(stagedDetail());
-      discardApiMock.mockImplementation(async () => {
-        vi.mocked(getSchemaChangesFromApi).mockResolvedValue(
-          generateSchemaChangesApiResult([APPLIED_SUMMARY])
-        );
-        detailApiMock.mockImplementation(async ({ schemaChangeId }) =>
-          schemaChangeId === STAGED_ID
-            ? { data: { InfrahubSchemaChange: { edges: [] } } }
-            : generateSchemaChangeApiResult(
-                generateDetailWire({ ...APPLIED_SUMMARY, branch: BRANCH })
-              )
-        );
-        return { data: { SchemaChangeStagedDiscard: { ok: true } } };
+  test("shows the empty page after discard without reading the deleted revision", async () => {
+    mockStaged(stagedDetail());
+    discardApiMock.mockImplementation(async () => {
+      vi.mocked(getStagedSchemaChangeFromApi).mockResolvedValue({
+        data: { InfrahubSchemaChange: { edges: [] } },
       });
-      const component = await render(<SchemaMigrationsPage />);
+      detailApiMock.mockClear();
+      return { data: { SchemaChangeStagedDiscard: { ok: true } } };
+    });
+    const component = await render(<StagedSchemaPage />);
 
-      // WHEN
-      await component.getByRole("button", { name: /Discard staged schema/ }).click();
-      await component
-        .getByRole("dialog")
-        .getByRole("button", { name: "Discard staged schema" })
-        .click();
+    // WHEN
+    await component.getByRole("button", { name: /Discard staged schema/ }).click();
+    await component
+      .getByRole("dialog")
+      .getByRole("button", { name: "Discard staged schema" })
+      .click();
 
-      // THEN
-      await expect
-        .poll(() => discardApiMock)
-        .toHaveBeenCalledWith({ branchName: BRANCH, schemaChangeId: STAGED_ID });
-      await expect.element(component.getByText("The staged schema was discarded")).toBeVisible();
-      const history = component.getByRole("complementary", { name: `Schema changes of ${BRANCH}` });
-      await expect.element(history.getByRole("button")).toHaveAttribute("aria-current", "true");
-      await expect.element(history.getByRole("button")).not.toMatchTextContent(/Staged/);
-      await expect
-        .element(component.getByText("This branch has no schema change with this ID."))
-        .not.toBeInTheDocument();
-      expect(new URLSearchParams(window.location.search).get("schema_change")).toBeNull();
-    }
-  );
+    // THEN
+    await expect
+      .poll(() => discardApiMock)
+      .toHaveBeenCalledWith({ branchName: BRANCH, schemaChangeId: STAGED_ID });
+    await expect.element(component.getByText("The staged schema was discarded")).toBeVisible();
+    await expect.element(component.getByText("No staged schema")).toBeVisible();
+    expect(detailApiMock).not.toHaveBeenCalled();
+  });
 
   test("tells the user why the apply did not start", async () => {
     // GIVEN
     mockStaged(stagedDetail());
-    applyApiMock.mockRejectedValue(new Error("The branch stages another schema change"));
-    const component = await render(<SchemaMigrationsPage />);
+    applyApiMock.mockImplementation(async () => {
+      mockStaged(stagedDetail({ id: "replacement", name: "replacement_schema" }));
+      throw new Error("The branch stages another schema change");
+    });
+    const component = await render(<StagedSchemaPage />);
 
     // WHEN
     await component.getByRole("button", { name: /Apply to the branch/ }).click();
     await component.getByRole("dialog").getByRole("button", { name: "Apply" }).click();
 
     // THEN
+    await expect.element(component.getByText("replacement_schema")).toBeVisible();
     await expect
       .element(
         component.getByText(

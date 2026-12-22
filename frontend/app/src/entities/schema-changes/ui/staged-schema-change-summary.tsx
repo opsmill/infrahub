@@ -20,10 +20,11 @@ import {
   type StagedState,
 } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import {
-  countFailedValidations,
   getApplySteps,
   getDataEffect,
+  getFailedImpactValidations,
   getImpactMigrations,
+  getImpactValidationSteps,
 } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { BranchNameText, Explanation } from "@/entities/schema-changes/ui/explanation";
 import {
@@ -33,6 +34,7 @@ import {
 import { useGetStagedApplyProgress } from "@/entities/schema-changes/ui/queries/get-staged-apply-progress.query";
 import {
   getEffectGroupTitleId,
+  getMissingRequiredAttribute,
   getStepCardId,
   STAGED_STATE_LOOK,
   STATUS_TONE_SURFACE,
@@ -65,7 +67,7 @@ function ApplyProgress({ change, step }: { change: SchemaChangeDetail; step: Sch
   return (
     <span className="mt-1.5 flex w-full flex-col gap-1">
       <MultipleProgressBar
-        aria-label="Migrations of the apply that ended"
+        aria-label="Completed migrations"
         max={data.total}
         value={data.done}
         className="bg-border"
@@ -97,13 +99,13 @@ export function getStagedStateTitle(
 ): string {
   switch (state) {
     case "APPLYING":
-      return "Running: Apply";
+      return "Applying schema…";
     case "APPLY_FAILED":
       return lastApplyStatus === SchemaChangeApplicationStatus.REFUSED
         ? "Apply was refused"
         : "Apply failed";
     case "NOT_CALCULATED":
-      return "The impact is not calculated";
+      return "Impact not calculated";
     case "CALCULATING":
       return impactStatus === SchemaChangeImpactStatus.WAITING
         ? "Waiting for a worker to calculate the impact…"
@@ -121,11 +123,7 @@ export function getStagedStateTitle(
   }
 }
 
-function getStatusContent(
-  change: SchemaChangeDetail,
-  state: StagedState,
-  failedOperationCount: number
-): StatusContent {
+function getStatusContent(change: SchemaChangeDetail, state: StagedState): StatusContent {
   const branch = (
     <Highlight>
       <BranchNameText name={change.branch} />
@@ -139,7 +137,7 @@ function getStatusContent(
     case "APPLYING":
       return {
         title,
-        sentence: "The schema changes when the last migration ends.",
+        sentence: "Changes take effect when all migrations succeed.",
       };
     case "APPLY_FAILED": {
       const isRefused = lastApply?.application.status === SchemaChangeApplicationStatus.REFUSED;
@@ -159,7 +157,7 @@ function getStatusContent(
     case "NOT_CALCULATED":
       return {
         title,
-        sentence: "Recalculate it to view what applying would do to the data.",
+        sentence: "Calculate the impact to see which objects would change.",
       };
     case "CALCULATING":
       return {
@@ -169,7 +167,7 @@ function getStatusContent(
             <CalculationStage calculation={impact} />
           </>
         ),
-        sentence: "Nothing changes until it ends.",
+        sentence: "This check leaves the schema and data unchanged.",
       };
     case "IMPACT_FAILED":
       return {
@@ -184,18 +182,16 @@ function getStatusContent(
         sentence:
           invalidCount > 0 ? (
             <>
-              {pluralize(invalidCount, "operation")} no longer fit. Stage the file again or discard
-              it.{" "}
-              <Explanation label="How it becomes valid again">
-                Recalculating makes it valid again once every operation fits the schema of {branch}.
-              </Explanation>
+              {pluralize(invalidCount, "operation")} no longer{" "}
+              {invalidCount === 1 ? "matches" : "match"} the schema on {branch}. Stage a corrected
+              schema or discard this one.
             </>
           ) : (
             impact?.schema_error
           ),
         action: invalidCount > 0 && (
           <JumpLink targetId={getEffectGroupTitleId("FAILED")} className={JUMP_BUTTON}>
-            View the operations that no longer fit
+            View affected operations
           </JumpLink>
         ),
       };
@@ -203,46 +199,52 @@ function getStatusContent(
     case "OUT_OF_DATE":
       return {
         title,
-        sentence: (
-          <>The schema of {branch} changed since. Recalculate to view the current impact.</>
-        ),
+        sentence: <>The schema on {branch} changed. Recalculate the impact before applying.</>,
       };
     case "WOULD_FAIL": {
-      const validations = pluralize(impact ? countFailedValidations(impact) : 0, "validation");
+      const failed = impact ? getFailedImpactValidations(impact) : [];
+      const singleFailure = failed.length === 1 ? failed[0] : undefined;
+      const count = singleFailure?.failing_nodes.total ?? 0;
+      if (singleFailure && count > 0) {
+        const field = getMissingRequiredAttribute(singleFailure);
+        const objects = pluralize(count, "object");
+        return {
+          title: field ? (
+            <>
+              {objects} {count === 1 ? "is" : "are"} missing{" "}
+              <code className="wrap-anywhere">{field}</code>
+            </>
+          ) : (
+            `${objects} ${count === 1 ? "fails" : "fail"} validation`
+          ),
+          sentence: field
+            ? "Set a value on each object, then recalculate the impact before applying."
+            : "Fix the affected objects, then recalculate the impact before applying.",
+          action: (
+            <JumpLink targetId={IMPACT_VALIDATIONS_ID} className={JUMP_BUTTON}>
+              View failing objects
+            </JumpLink>
+          ),
+        };
+      }
       return {
         title,
-        sentence: (
-          <>
-            {failedOperationCount > 0
-              ? `${pluralize(failedOperationCount, "operation")} would make ${validations} fail.`
-              : `Applying would make ${validations} fail.`}{" "}
-            <Explanation label="How to fix it">
-              Fix the objects or the schema file, then recalculate the impact.
-            </Explanation>
-          </>
-        ),
-        action: (
+        sentence: "Review the issues below, then recalculate the impact before applying.",
+        action: getImpactValidationSteps(impact).length > 0 && (
           <JumpLink targetId={IMPACT_VALIDATIONS_ID} className={JUMP_BUTTON}>
-            View the failing objects
+            View validation results
           </JumpLink>
         ),
       };
     }
     case "READY":
-      return { title, sentence: "Every object meets the staged schema." };
+      return { title, sentence: "All checks passed when the impact was calculated." };
   }
 }
 
-export function StagedStatusRow({
-  change,
-  state,
-  failedOperationCount,
-}: StagedRowProps & {
-  /** The operations that a validation of the impact names as the cause of its failure. */
-  failedOperationCount: number;
-}) {
+export function StagedStatusRow({ change, state }: StagedRowProps) {
   const { icon, tone } = STAGED_STATE_LOOK[state];
-  const { title, sentence, action } = getStatusContent(change, state, failedOperationCount);
+  const { title, sentence, action } = getStatusContent(change, state);
   const runningApply = state === "APPLYING" ? getApplySteps(change).at(-1) : undefined;
 
   return (
@@ -329,7 +331,7 @@ export function ImpactDataRow({ change, state }: StagedRowProps) {
             <>
               {" "}
               <Explanation label="When the impact is calculated again">
-                Apply calculates it again first.
+                Infrahub recalculates the impact before applying the schema.
               </Explanation>
             </>
           )}
@@ -374,7 +376,6 @@ function joinClauses(clauses: React.ReactNode[], lastJoin: string): React.ReactN
 
 /** What applying would do to the data, in one sentence. */
 export function ImpactRow({ impact }: { impact: SchemaChangeImpact }) {
-  const failedValidations = countFailedValidations(impact);
   const migrations = getImpactMigrations(impact);
   const incomplete =
     impact.steps.items.length < impact.steps.count ||
@@ -388,13 +389,6 @@ export function ImpactRow({ impact }: { impact: SchemaChangeImpact }) {
   const deletedUnits = DELETED_UNITS.filter((unit) => deleted[unit] > 0);
 
   const clauses: React.ReactNode[] = [];
-  if (failedValidations > 0) {
-    clauses.push(
-      <>
-        make <Count count={failedValidations} word="validation" /> fail
-      </>
-    );
-  }
   if (deletedUnits.length > 0) {
     clauses.push(
       <>
@@ -414,6 +408,8 @@ export function ImpactRow({ impact }: { impact: SchemaChangeImpact }) {
       </>
     );
   }
+  if (!clauses.length && !unknown && getFailedImpactValidations(impact).length > 0) return null;
+
   // A list of deletions already holds an "and", so the last clause takes a comma before its own.
   const lastJoin = deletedUnits.length > 1 && clauses.length > 1 ? ", and " : " and ";
 

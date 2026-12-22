@@ -89,7 +89,7 @@ describe("countMergeOutcomes", () => {
     const operationCount = mainOperationCount;
 
     // WHEN
-    const outcomes = countMergeOutcomes(MAIN_RESULT, operationCount);
+    const outcomes = countMergeOutcomes(MAIN_RESULT.steps.items, operationCount);
 
     // THEN
     expect(countsOf(outcomes)).toEqual({
@@ -101,7 +101,6 @@ describe("countMergeOutcomes", () => {
       NOT_CHECKED: 3,
     });
     expect(outcomes.total).toBe(7);
-    expect(outcomes.isPartial).toBe(false);
     expect(outcomes.uncountedStepCount).toBe(0);
   });
 
@@ -111,7 +110,7 @@ describe("countMergeOutcomes", () => {
       step.id === "step-1" ? 3 : mainOperationCount(step);
 
     // WHEN
-    const outcomes = countMergeOutcomes(MAIN_RESULT, operationCount);
+    const outcomes = countMergeOutcomes(MAIN_RESULT.steps.items, operationCount);
 
     // THEN
     expect(countsOf(outcomes)).toMatchObject({ WOULD_FAIL: 1, NO_DATA_CHANGE: 2 });
@@ -124,7 +123,7 @@ describe("countMergeOutcomes", () => {
       step.id === "step-4" ? undefined : mainOperationCount(step);
 
     // WHEN
-    const outcomes = countMergeOutcomes(MAIN_RESULT, operationCount);
+    const outcomes = countMergeOutcomes(MAIN_RESULT.steps.items, operationCount);
 
     // THEN
     expect(outcomes.total).toBe(5);
@@ -136,7 +135,7 @@ describe("countMergeOutcomes", () => {
     const operationCount = mainOperationCount;
 
     // WHEN
-    const outcomes = countMergeOutcomes(MAIN_RESULT, operationCount);
+    const outcomes = countMergeOutcomes(MAIN_RESULT.steps.items, operationCount);
 
     // THEN
     const byOutcome = Object.fromEntries(outcomes.counts.map((count) => [count.outcome, count]));
@@ -151,7 +150,7 @@ describe("countMergeOutcomes", () => {
     const operationCount = mainOperationCount;
 
     // WHEN
-    const outcomes = countMergeOutcomes(MAIN_RESULT, operationCount);
+    const outcomes = countMergeOutcomes(MAIN_RESULT.steps.items, operationCount);
 
     // THEN
     const notChecked = outcomes.counts.find(({ outcome }) => outcome === "NOT_CHECKED");
@@ -167,7 +166,7 @@ describe("countMergeOutcomes", () => {
     ]);
 
     // WHEN
-    const outcomes = countMergeOutcomes(refused, () => 2);
+    const outcomes = countMergeOutcomes(refused.steps.items, () => 2);
 
     // THEN
     expect(countsOf(outcomes)).toMatchObject({ WOULD_FAIL: 0, NOT_CHECKED: 4 });
@@ -185,49 +184,10 @@ describe("countMergeOutcomes", () => {
     ]);
 
     // WHEN
-    const outcomes = countMergeOutcomes(notCounted, () => 1);
+    const outcomes = countMergeOutcomes(notCounted.steps.items, () => 1);
 
     // THEN
     expect(countsOf(outcomes)).toMatchObject({ DATA_NOT_COUNTED: 1, NO_DATA_CHANGE: 0 });
-  });
-
-  test("counts both directions and reconciles each side with the overall bar", () => {
-    // GIVEN
-    const withDefaultBranchStep = result({}, [
-      generateBeforeMergeStepWire({ id: "step-1" }),
-      generateBeforeMergeStepWire({
-        id: "step-2",
-        position: 1,
-        direction: "DEFAULT_ON_BRANCH",
-        schema_change: { id: "change-main", branch: "main", version: 9 },
-      }),
-    ]);
-
-    // WHEN
-    const outcomes = countMergeOutcomes(withDefaultBranchStep, () => 2);
-
-    // THEN
-    expect(outcomes.total).toBe(4);
-    expect(outcomes.bySide.MAIN.total).toBe(2);
-    expect(outcomes.bySide.BRANCH.total).toBe(2);
-    for (const { outcome, operationCount } of outcomes.counts) {
-      expect(
-        (outcomes.bySide.MAIN.counts[outcome] ?? 0) + (outcomes.bySide.BRANCH.counts[outcome] ?? 0)
-      ).toBe(operationCount);
-    }
-  });
-
-  test("says when steps on a page the view did not read are left out of the counts", () => {
-    // GIVEN
-    const wire = generateBeforeMergeResultWire();
-    const partial = mapToBeforeMergeResult({ ...wire, steps: { ...wire.steps, count: 60 } });
-
-    // WHEN
-    const outcomes = countMergeOutcomes(partial, () => 1);
-
-    // THEN
-    expect(outcomes.isPartial).toBe(true);
-    expect(outcomes.total).toBe(1);
   });
 });
 

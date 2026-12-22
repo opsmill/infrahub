@@ -1,49 +1,33 @@
 import { Spinner } from "@infrahub/ui";
 import type React from "react";
 
-import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 
 import { MergeSteps } from "@/entities/schema-changes/ui/merge-steps";
 import { STATUS_TONE_TEXT, type StatusTone } from "@/entities/schema-changes/ui/schema-change.view";
 
-import { MergeOutcomes, useMergeOutcomes } from "./merge-outcomes";
-
 interface MergeOverviewProps extends React.ComponentProps<typeof MergeSteps> {
   verdict: React.ReactNode;
-  notices?: React.ReactNode;
-  branchName: string;
-  fallback?: React.ReactNode;
+  notices?: MergeNotice[];
   children?: React.ReactNode;
 }
 
-export function MergeOverview({
-  verdict,
-  notices,
-  branchName,
-  fallback,
-  children,
-  ...steps
-}: MergeOverviewProps) {
-  const result = steps.result?.status === SchemaChangeImpactStatus.DONE ? steps.result : null;
-  const outcomes = useMergeOutcomes(result, branchName, steps.mainBranchName);
+export function MergeOverview({ verdict, notices, children, ...steps }: MergeOverviewProps) {
   return (
     <section
       aria-label={`Merge into ${steps.mainBranchName}`}
       className="flex flex-col gap-3 px-4 pb-4"
     >
       {verdict}
-      {notices}
-      <section className="flex min-w-0 flex-col gap-1">
-        <h3 className="font-medium text-sm">Overall merge impact</h3>
-        {result ? (
-          <MergeOutcomes result={result} loadingSteps={!!steps.loadingSteps} outcomes={outcomes} />
-        ) : (
-          fallback
-        )}
-      </section>
-      <MergeSteps {...steps} operations={outcomes?.bySide} />
+      {notices && notices.length > 0 && (
+        <ul aria-label="Notices" className="flex flex-col gap-1.5">
+          {notices.map(({ key, ...notice }) => (
+            <MergeBandNotice key={key} {...notice} />
+          ))}
+        </ul>
+      )}
+      <MergeSteps {...steps} />
       {children}
     </section>
   );
@@ -97,7 +81,7 @@ export function MergeVerdict({ tone, icon, isBusy, title, reason, aside }: Verdi
           {reason && <div className="text-pretty text-foreground-muted text-sm">{reason}</div>}
         </div>
       </div>
-      <div className="ml-auto flex items-center gap-3 pt-1">{aside}</div>
+      <div className="ml-auto flex flex-wrap items-center gap-3 pt-1">{aside}</div>
     </div>
   );
 }
@@ -111,7 +95,7 @@ export interface MergeNotice {
 }
 
 /** One look for every notice of the band: a quiet surface with no border, its tone on the icon only. */
-export function MergeBandNotice({ tone, icon, text, role }: Omit<MergeNotice, "key">) {
+function MergeBandNotice({ tone, icon, text, role }: Omit<MergeNotice, "key">) {
   return (
     <li
       role={role}

@@ -57,7 +57,7 @@ If you are still making changes and do not want a reviewer to make a decision ye
 
 Open the **CI Pipeline** tab and look for **Data Integrity** under **System checks**. Denver DC1 and Paris DC1 exist only on `add-locations`, so you should see no conflicts with `main`. If you connected a Git repository, review its checks here too.
 
-The pipeline also runs the [pre-merge schema checks](../../proposed-changes/overview.mdx#pre-merge-schema-checks), which check whether the sites meet constraints such as uniqueness. To review those checks, open the **Schema migrations** tab of the Proposed Change and wait for the calculation to finish. If it reads "The check of the merge into main could not finish", select **Check again**. With only the two new sites and no schema changes on either branch, expect "Merging into main passes".
+The pipeline also runs the [pre-merge schema checks](../../proposed-changes/overview.mdx#pre-merge-schema-checks), which check whether the sites meet constraints such as uniqueness. To review those checks, open the **Schema Migrations** tab of the Proposed Change and wait for the calculation to finish. If it reads "The check of the merge into main could not finish", select **Check again**. With only the two new sites and no schema changes on either branch, expect "Merging into main passes".
 
 If a data validation fails, select **Details** on the data validations row to list the affected objects. Correct the data, then select **Check again** and wait for the new result.
 

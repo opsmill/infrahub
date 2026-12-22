@@ -1,6 +1,7 @@
+import { SchemaMigrationsTabContent } from "@/pages/schema-migrations/schema-migrations-tab-content";
+
 import { usePreMergeRun } from "@/entities/diff/ui/queries/pre-merge-run";
 import { useProposedChangeOutlet } from "@/entities/proposed-changes/ui/routing/use-proposed-change-outlet";
-import { SchemaMigrationsTabContent } from "@/entities/schema-changes/ui/schema-migrations-tab-content";
 
 export function Component() {
   const { sourceBranch, proposedChangeData } = useProposedChangeOutlet();

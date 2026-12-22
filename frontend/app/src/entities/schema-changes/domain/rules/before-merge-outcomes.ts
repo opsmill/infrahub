@@ -1,12 +1,7 @@
-import type {
-  BeforeMergeResult,
-  BeforeMergeStep,
-} from "@/entities/schema-changes/domain/model/before-merge-result";
+import type { BeforeMergeStep } from "@/entities/schema-changes/domain/model/before-merge-result";
 import type { SchemaChangeOperation } from "@/entities/schema-changes/domain/model/schema-change";
 import {
-  getStepSide,
   indexStepOperations,
-  type MergeStepSide,
   type OperationOnMain,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { getDataEffect } from "@/entities/schema-changes/domain/rules/staged-schema-change";
@@ -75,27 +70,14 @@ interface OutcomeBucket {
 
 export interface SideOperations {
   total: number;
-  counts: Partial<Record<MergeOutcome, number>>;
-  uncountedStepCount: number;
-}
-
-export interface MergeOutcomes {
-  bySide: Record<MergeStepSide, SideOperations>;
-  /** One count per outcome, in the order of the outcomes, with zero for an outcome no operation has. */
   counts: MergeOutcomeCount[];
-  /** Every operation that the counts hold. */
-  total: number;
-  /** Whether the result holds schema changes on a page the view did not read, whose operations are not counted. */
-  isPartial: boolean;
-  /** The schema changes whose number of operations is not known, so their operations are not counted. */
   uncountedStepCount: number;
 }
 
-/** Each operation contributes once to the merge and once to its direction. */
 export function countMergeOutcomes(
-  result: BeforeMergeResult,
+  steps: BeforeMergeStep[],
   getOperationCount: (step: BeforeMergeStep) => number | undefined
-): MergeOutcomes {
+): SideOperations {
   const buckets = new Map(
     MERGE_OUTCOMES.map((outcome): [MergeOutcome, OutcomeBucket] => [
       outcome,
@@ -109,15 +91,12 @@ export function countMergeOutcomes(
       },
     ])
   );
-  const bySide: MergeOutcomes["bySide"] = {
-    MAIN: { total: 0, counts: {}, uncountedStepCount: 0 },
-    BRANCH: { total: 0, counts: {}, uncountedStepCount: 0 },
-  };
-  for (const step of result.steps.items) {
-    const side = bySide[getStepSide(step)];
+  let total = 0;
+  let uncountedStepCount = 0;
+  for (const step of steps) {
     const count = getOperationCount(step);
     if (count === undefined) {
-      side.uncountedStepCount += 1;
+      uncountedStepCount++;
       continue;
     }
     const operationAt = indexStepOperations(step);
@@ -126,8 +105,7 @@ export function countMergeOutcomes(
       const outcome = getOperationOutcome(onMain);
       const bucket = buckets.get(outcome);
       if (!bucket) throw new Error(`Unknown merge outcome: ${outcome}`);
-      side.total++;
-      side.counts[outcome] = (side.counts[outcome] ?? 0) + 1;
+      total++;
       bucket.operationCount++;
       bucket.firstOperation ??= { step, position };
       bucket.stepIds.add(step.id);
@@ -153,13 +131,7 @@ export function countMergeOutcomes(
     })
   );
 
-  return {
-    counts,
-    bySide,
-    total: bySide.MAIN.total + bySide.BRANCH.total,
-    isPartial: result.steps.items.length < result.steps.count,
-    uncountedStepCount: bySide.MAIN.uncountedStepCount + bySide.BRANCH.uncountedStepCount,
-  };
+  return { counts, total, uncountedStepCount };
 }
 
 export function isStepResultIncomplete(step: BeforeMergeStep): boolean {

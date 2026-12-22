@@ -52,6 +52,7 @@ function mockPermissions(granted: string[]) {
 const BANNER_TEXT = "The branch test-branch has a staged schema.";
 
 describe("StagedSchemaChangeBanner", () => {
+  const initialPath = window.location.pathname;
   beforeEach(() => {
     vi.mocked(useAuth).mockReturnValue({
       accessToken: "token",
@@ -64,6 +65,7 @@ describe("StagedSchemaChangeBanner", () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+    window.history.replaceState(null, "", initialPath);
   });
 
   test("tells a user who can manage the schema that the branch has a staged schema, and links to it", async () => {
@@ -79,10 +81,22 @@ describe("StagedSchemaChangeBanner", () => {
     await expect.element(banner).toMatchTextContent(BANNER_TEXT);
     const link = banner.getByRole("link", { name: "Review the staged schema" });
     const href = new URL(link.element().getAttribute("href") ?? "", window.location.origin);
-    expect(href.pathname).toBe("/schema-migrations");
+    expect(href.pathname).toBe("/staged-schema");
     expect(href.searchParams.get("branch")).toBe("test-branch");
-    expect(href.searchParams.get("schema_change")).toBe("staged-1");
+    expect(href.searchParams.get("schema_change")).toBeNull();
   });
+
+  test.each(["/staged-schema", "/schema-migrations", "/branches/test-branch/schema-migrations"])(
+    "does not duplicate the staged notice on %s",
+    async (path) => {
+      window.history.replaceState(null, "", path + "?branch=test-branch");
+      mockPermissions(["manage_schema"]);
+      mockStaged("PASSES");
+      const component = await render(<StagedSchemaChangeBanner />);
+      expect(component.getByRole("status").elements()).toHaveLength(0);
+      expect(stagedApiMock).not.toHaveBeenCalled();
+    }
+  );
 
   test("says only that a schema is staged, whatever its impact", async () => {
     // GIVEN

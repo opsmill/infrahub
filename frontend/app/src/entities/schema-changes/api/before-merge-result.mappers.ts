@@ -85,7 +85,11 @@ export function mapToBeforeMergeResult(wire: ResultWire): BeforeMergeResult {
     out_of_date: wire.out_of_date ?? null,
     error: wire.error ?? null,
     task_id: wire.task_id ?? null,
-    refusals: wire.refusals,
+    refusals: wire.refusals.map((message) =>
+      message.includes("SchemaChangeStagedApply") && message.includes("SchemaChangeStagedDiscard")
+        ? { kind: "STAGED_SCHEMA" }
+        : { kind: "OTHER", message }
+    ),
     steps: {
       count: wire.steps.count,
       items: wire.steps.edges.map(({ node }) => mapToBeforeMergeStep(node)),

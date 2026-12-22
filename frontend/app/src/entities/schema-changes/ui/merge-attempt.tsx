@@ -46,7 +46,6 @@ import { useSchemaChangeLink } from "@/entities/schema-changes/ui/hooks/use-sche
 import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/use-selected-schema-change-id";
 import { LeftOutOperations } from "@/entities/schema-changes/ui/left-out-operations";
 import { useGetMergeApplication } from "@/entities/schema-changes/ui/queries/get-merge-application.query";
-import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
 import {
   formatEnumValue,
   getMigrationLabel,
@@ -266,45 +265,25 @@ function MergeAttemptDetails({
 }
 
 interface BandMergeAttemptProps {
+  application: MergeApplication | null | undefined;
   branchName: string;
   mainBranchName: string;
 }
 
 /** Under the band against the default branch: the last merge that did not change it, with its details in place. */
-export function BandMergeAttempt({ branchName, mainBranchName }: BandMergeAttemptProps) {
+export function BandMergeAttempt({
+  application,
+  branchName,
+  mainBranchName,
+}: BandMergeAttemptProps) {
   const [isOpen, setIsOpen] = React.useState(false);
   const detailsId = React.useId();
   const [, setSelectedId] = useSelectedSchemaChangeId();
-  const lastMerge = useGetMergeApplication({ branchName }, { enabled: true });
-  const stagedQuery = useGetStagedSchemaChange({ branchName }, { enabled: true });
   const changes = useLoadedSchemaChanges();
-  const application = lastMerge.data;
-
-  const loadErrors = (
-    <>
-      {stagedQuery.error && (
-        <SchemaChangeLoadFailed
-          className="pt-1"
-          message={`Could not load the staged schema of ${branchName}: ${stagedQuery.error.message}`}
-          onRetry={stagedQuery.refetch}
-        />
-      )}
-      {lastMerge.error && (
-        <SchemaChangeLoadFailed
-          className="pt-1"
-          message={`Could not load the last merge into ${mainBranchName}: ${lastMerge.error.message}`}
-          onRetry={lastMerge.refetch}
-        />
-      )}
-    </>
-  );
-  if (!isMergeAttemptShown(application)) {
-    return loadErrors;
-  }
+  if (!isMergeAttemptShown(application)) return null;
 
   return (
     <>
-      {loadErrors}
       <div className="flex flex-col gap-2 border-t pt-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           <AttemptStatusText

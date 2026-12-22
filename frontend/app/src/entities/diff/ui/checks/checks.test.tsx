@@ -1155,10 +1155,6 @@ describe("pre-merge checks", () => {
       "Calculation stopped",
     ],
     [
-      generateBeforeMergeResultWire({ refusals: ["A schema is staged."] }, []),
-      "A schema is staged.",
-    ],
-    [
       generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]),
       "Merging into production would fail",
     ],
@@ -1169,13 +1165,34 @@ describe("pre-merge checks", () => {
     const summary = component.getByRole("region", { name: "Pre-merge checks" });
     await expect.element(summary).toMatchTextContent(title);
     await expect
-      .element(summary.getByRole("link", { name: "Schema migrations" }))
+      .element(summary.getByRole("link", { name: "Schema Migrations" }))
       .toHaveAttribute(
         "href",
         expect.stringContaining("/proposed-changes/proposed-change-1/schema-migrations")
       );
     expect(resultApi).toHaveBeenCalledWith(expect.objectContaining({ branchName: "feature" }));
   });
+  test("links a blocked merge to the staged schema on the source branch", async () => {
+    givenValidators([]);
+    setResult(
+      generateBeforeMergeResultWire(
+        {
+          refusals: [
+            "A schema change is staged on branch 'feature'. Apply it with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard before you merge the branch.",
+          ],
+        },
+        []
+      )
+    );
+    const component = await render(<Pipeline />);
+    const summary = component.getByRole("region", { name: "Pre-merge checks" });
+    await expect
+      .element(summary.getByRole("link", { name: "staged schema" }))
+      .toHaveAttribute("href", "/staged-schema?branch=feature");
+    await expect.element(summary).toMatchTextContent("Merge into production is blocked");
+    await expect.element(summary).not.toMatchTextContent(/SchemaChangeStaged/);
+  });
+
   test("blocks running checks when the source branch has a failed merge", async () => {
     givenValidators([]);
     setResult(generateBeforeMergeResultWire());

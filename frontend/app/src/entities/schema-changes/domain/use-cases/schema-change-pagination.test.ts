@@ -11,7 +11,7 @@ import {
   getOperationEffect,
   NO_OPERATION_FAILURES,
 } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
-import { countFailedValidations } from "@/entities/schema-changes/domain/rules/staged-schema-change";
+import { getFailedImpactValidations } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 
 import {
   generateDetailWire,
@@ -79,7 +79,7 @@ test("counts a failed staged validation beyond the first 50", async () => {
     stepsLimit: 10,
     stepsPageSize: 50,
   });
-  expect(countFailedValidations(change.impact!)).toBe(1);
+  expect(getFailedImpactValidations(change.impact!)).toHaveLength(1);
   expect(getSchemaChangeImpactStepsFromApi).toHaveBeenCalledWith(
     expect.objectContaining({ impactValidationsOffset: 50 })
   );

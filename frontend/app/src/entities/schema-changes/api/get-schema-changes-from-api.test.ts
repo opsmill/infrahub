@@ -18,45 +18,12 @@ describe("getSchemaChangesFromApi", () => {
     mockQuery.mockResolvedValue({ data: undefined } as Awaited<ReturnType<typeof mockQuery>>);
   });
 
-  test("reads every status but failed, and the staged schema change first on the first page", async () => {
-    // GIVEN
-    const params = { branchName: "feature", limit: 20, offset: 0 };
+  test.each([
+    ["BRANCH", ["APPLIED", "RUNNING"]],
+    ["MERGE", ["APPLIED"]],
+  ] as const)("requests only the history statuses for %s", async (scope, status) => {
+    await getSchemaChangesFromApi({ branchName: "feature", limit: 20, offset: 0, scope });
 
-    // WHEN
-    await getSchemaChangesFromApi({ ...params, scope: "BRANCH" });
-
-    // THEN
-    expect(mockQuery.mock.lastCall?.[0].variables).toEqual({
-      limit: 20,
-      offset: 0,
-      status: ["APPLIED", "RUNNING", "STAGED"],
-      withStaged: true,
-    });
-  });
-
-  test("reads the staged schema change on the first page only", async () => {
-    // GIVEN
-    const params = { branchName: "feature", limit: 20, offset: 20 };
-
-    // WHEN
-    await getSchemaChangesFromApi({ ...params, scope: "BRANCH" });
-
-    // THEN
-    expect(mockQuery.mock.lastCall?.[0].variables).toMatchObject({ withStaged: false });
-  });
-  test("leaves the staged and the failed schema changes out of the page and of its count", async () => {
-    // GIVEN
-    const params = { branchName: "feature", limit: 20, offset: 0 };
-
-    // WHEN
-    await getSchemaChangesFromApi({ ...params, scope: "MERGE" });
-
-    // THEN
-    expect(mockQuery.mock.lastCall?.[0].variables).toEqual({
-      limit: 20,
-      offset: 0,
-      status: ["APPLIED"],
-      withStaged: false,
-    });
+    expect(mockQuery.mock.lastCall?.[0].variables).toEqual({ limit: 20, offset: 0, status });
   });
 });

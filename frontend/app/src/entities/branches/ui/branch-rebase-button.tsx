@@ -65,8 +65,8 @@ export const BranchRebaseButton = ({ branch }: BranchRebaseButtonProps) => {
       variant="outline"
       className="flex items-center gap-2"
     >
+      <Icon icon="mdi:source-branch-sync" aria-hidden="true" />
       Rebase
-      <Icon icon="mdi:counterclockwise-arrows" />
     </Button>
   );
 };

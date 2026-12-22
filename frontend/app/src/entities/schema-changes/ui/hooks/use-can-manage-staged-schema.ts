@@ -7,6 +7,7 @@ import { useHasGlobalPermission } from "@/entities/permission/ui/queries/has-glo
 
 interface StagedSchemaPermission {
   canManage: boolean;
+  writeDenial?: string;
   /** Why the user cannot apply, recalculate or discard the staged schema of the branch, or null when they can. */
   denial: string | null;
 }
@@ -53,6 +54,19 @@ export function useCanManageStagedSchema(branchName: string): StagedSchemaPermis
     return {
       canManage: false,
       denial: `${branchName} is merged, so its staged schema can no longer be applied, recalculated or discarded.`,
+    };
+  }
+  if (branchStatus === BranchStatus.NEED_REBASE) {
+    return { canManage: true, denial: null, writeDenial: "Rebase the branch first." };
+  }
+  if (branchStatus === BranchStatus.MERGING || branchStatus === BranchStatus.MERGE_FAILED) {
+    return {
+      canManage: true,
+      denial: null,
+      writeDenial:
+        branchStatus === BranchStatus.MERGING
+          ? "Wait for the merge to finish."
+          : "Resolve the failed merge first.",
     };
   }
   return { canManage: true, denial: null };

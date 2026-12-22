@@ -27,7 +27,8 @@ export const getSchemaChangeOperationCounts: GetSchemaChangeOperationCounts = as
   );
 
   return new Map(
-    responses.flatMap(({ data }) => {
+    responses.flatMap(({ data, errors }) => {
+      if (errors?.length) throw new Error(errors.map((error) => error.message).join("; "));
       return (data?.InfrahubSchemaChange.edges ?? []).map(({ node }): [string, number] => [
         node.id,
         node.operations.count,

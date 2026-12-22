@@ -80,7 +80,7 @@ test.each(["BRANCH_ON_DEFAULT", "DEFAULT_ON_BRANCH"] as const)(
     expect(countResultFailedValidations(result)).toBe(1);
     expect(result.steps.items[0]?.migrations.items).toHaveLength(501);
     if (direction === "BRANCH_ON_DEFAULT") {
-      const groups = countMergeOutcomes(result, () => 2).counts.filter(
+      const groups = countMergeOutcomes(result.steps.items, () => 2).counts.filter(
         (group) => group.operationCount
       );
       expect(

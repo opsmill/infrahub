@@ -18,7 +18,7 @@ import { useCanManageStagedSchema } from "@/entities/schema-changes/ui/hooks/use
 import { useGetBranchSchemaVersion } from "@/entities/schema-changes/ui/queries/get-branch-schema-version.query";
 import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
 import {
-  SCHEMA_CHANGE_URL_KEY,
+  getStagedSchemaUrl,
   SCHEMA_MIGRATIONS_PATH,
 } from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
 import {
@@ -27,16 +27,15 @@ import {
 } from "@/entities/schema-changes/ui/schema-change.view";
 import { getStagedStateTitle } from "@/entities/schema-changes/ui/staged-schema-change-summary";
 
-/** The Schema migrations tab of the branch, or the Schema migrations page for the default branch, which has no tabs. */
-function useSchemaMigrationsUrl(branchName: string, schemaChangeId?: string): string {
+/** The Schema Migrations tab of the branch, or the Schema Migrations page for the default branch, which has no tabs. */
+function useSchemaMigrationsUrl(branchName: string): string {
   const defaultBranch = useDefaultBranch();
   const branchParam = useBranchQueryParam(branchName);
-  const selection = schemaChangeId ? [{ name: SCHEMA_CHANGE_URL_KEY, value: schemaChangeId }] : [];
 
   if (branchName === defaultBranch?.name) {
-    return constructPath(SCHEMA_MIGRATIONS_PATH, [branchParam, ...selection]);
+    return constructPath(SCHEMA_MIGRATIONS_PATH, [branchParam]);
   }
-  return getBranchDetailsUrl(branchName, "schema-migrations", selection);
+  return getBranchDetailsUrl(branchName, "schema-migrations");
 }
 
 function SchemaVersionLine({ branchName }: { branchName: string }) {
@@ -65,7 +64,7 @@ function SchemaVersionLine({ branchName }: { branchName: string }) {
 function StagedSchemaLine({ branchName }: { branchName: string }) {
   const { canManage } = useCanManageStagedSchema(branchName);
   const { data: staged } = useGetStagedSchemaChange({ branchName }, { enabled: canManage });
-  const url = useSchemaMigrationsUrl(branchName, staged?.id);
+  const url = getStagedSchemaUrl(useBranchQueryParam(branchName));
 
   if (!canManage || !staged) return null;
 
@@ -85,10 +84,6 @@ function StagedSchemaLine({ branchName }: { branchName: string }) {
   );
 }
 
-/**
- * The Schema row of the details of a branch: its version and its staged schema, each linked to its
- * schema migrations. Reading schema changes requires an account, so an anonymous viewer gets no row.
- */
 export function BranchSchemaSummary({ branchName }: { branchName: string }) {
   const { isAuthenticated } = useAuth();
 

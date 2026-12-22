@@ -3,11 +3,15 @@ import {
   SchemaChangeSource,
   SchemaChangeStatus,
   SchemaChangeStepDirection,
+  SchemaChangeValidationResult,
 } from "@/shared/api/graphql/generated/types";
 import type { BadgeProps } from "@/shared/components/ui/badge";
 import { pluralize } from "@/shared/utils/string";
 
-import type { SchemaChangeApplication } from "@/entities/schema-changes/domain/model/schema-change";
+import type {
+  SchemaChangeApplication,
+  SchemaChangeValidation,
+} from "@/entities/schema-changes/domain/model/schema-change";
 import type { OperationEffect } from "@/entities/schema-changes/domain/model/schema-operation-effect";
 import type { StagedState } from "@/entities/schema-changes/domain/model/staged-schema-change";
 
@@ -106,6 +110,18 @@ export function getApplicationTitle(
   return `${formatEnumValue(application.type)} on ${application.branch}`;
 }
 
+const ATTRIBUTE_OPTIONAL_UPDATE = "attribute.optional.update";
+const OPTIONAL_ATTRIBUTE_PATH = /^schema\/[^/]+\/([^/]+)\/optional$/;
+
+export function getMissingRequiredAttribute(validation: SchemaChangeValidation) {
+  if (
+    validation.result !== SchemaChangeValidationResult.FAILED ||
+    validation.constraint_name !== ATTRIBUTE_OPTIONAL_UPDATE
+  )
+    return;
+  return OPTIONAL_ATTRIBUTE_PATH.exec(validation.path)?.[1];
+}
+
 // The migration names that the backend registers, in words; any other name shows as it is.
 const MIGRATION_LABEL: Record<string, string> = {
   "node.attribute.add": "Add attribute",
@@ -118,8 +134,8 @@ const MIGRATION_LABEL: Record<string, string> = {
   "node.uniqueness_constraints.update": "Change uniqueness constraints",
   "attribute.name.update": "Rename attribute",
   "attribute.kind.update": "Change attribute kind",
-  "attribute.optional.update": "Change optional",
-  "attribute.unique.update": "Change unique",
+  [ATTRIBUTE_OPTIONAL_UPDATE]: "Change attribute requirement",
+  "attribute.unique.update": "Change uniqueness requirement",
   "attribute.read_only.update": "Change read-only",
 };
 
@@ -149,7 +165,7 @@ export const EFFECT_TITLE: Record<EffectTense, Record<OperationEffect, string>> 
     NO_MIGRATION: "No migration",
   },
   PLANNED: {
-    FAILED: "Would fail or no longer fits",
+    FAILED: "Operations with issues",
     DELETED_DATA: "Would delete data",
     CHANGED_DATA: "Would change data",
     NO_DATA_CHANGE: "No data change",

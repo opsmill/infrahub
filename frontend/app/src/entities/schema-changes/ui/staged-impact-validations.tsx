@@ -23,11 +23,11 @@ export function StagedImpactValidations({ impact, branchName }: StagedImpactVali
     >
       <div className="flex flex-col gap-1">
         <h2 id="schema-change-impact-validations-title" className="font-semibold text-base">
-          Validations of the impact
+          Validation results
         </h2>
         <p className="max-w-prose text-pretty text-foreground-muted text-sm">
-          The checks that the impact ran on the data of the branch, with the objects that would fail
-          them if the staged schema were applied now.
+          These checks show which objects on {branchName} would fail validation under the staged
+          schema.
         </p>
       </div>
       {steps.map((step) => (

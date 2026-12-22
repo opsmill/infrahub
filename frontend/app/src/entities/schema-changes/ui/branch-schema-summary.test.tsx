@@ -64,7 +64,7 @@ describe("BranchSchemaSummary", () => {
     vi.clearAllMocks();
   });
 
-  test("gives the schema version of the branch and its staged schema, each linked to the Schema migrations tab", async () => {
+  test("gives the schema version of the branch and its staged schema, linking to history and staged details", async () => {
     // GIVEN
     vi.mocked(hasGlobalPermission).mockResolvedValue(true);
 
@@ -81,7 +81,7 @@ describe("BranchSchemaSummary", () => {
       .toHaveTextContent(`Staged schema: ${STAGED_NAME} · The staged schema is invalid`);
     await expect
       .element(component.getByRole("link", { name: "Review the staged schema" }))
-      .toHaveAttribute("href", `/branches/${BRANCH}/schema-migrations?schema_change=staged-1`);
+      .toHaveAttribute("href", `/staged-schema?branch=${BRANCH}`);
   });
 
   test("leaves out the staged schema for a user who cannot manage the schema", async () => {
@@ -128,7 +128,7 @@ describe("BranchSchemaSummary", () => {
     expect(getStagedSchemaChangeFromApi).not.toHaveBeenCalled();
   });
 
-  test("links the default branch, which has no tabs, to the Schema migrations page", async () => {
+  test("links the default branch, which has no tabs, to the Schema Migrations page", async () => {
     // GIVEN
     vi.mocked(hasGlobalPermission).mockResolvedValue(true);
 
@@ -141,6 +141,6 @@ describe("BranchSchemaSummary", () => {
       .toHaveAttribute("href", "/schema-migrations");
     await expect
       .element(component.getByRole("link", { name: "Review the staged schema" }))
-      .toHaveAttribute("href", "/schema-migrations?schema_change=staged-1");
+      .toHaveAttribute("href", "/staged-schema");
   });
 });

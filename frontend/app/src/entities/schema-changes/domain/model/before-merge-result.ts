@@ -45,7 +45,7 @@ export interface BeforeMergeStep {
 export interface BeforeMergeResult extends ImpactCalculation {
   data_changed: boolean | null;
   /** Why the merge as a whole would be refused; empty when it would not. */
-  refusals: string[];
+  refusals: Array<{ kind: "STAGED_SCHEMA" } | { kind: "OTHER"; message: string }>;
   steps: Page<BeforeMergeStep>;
   /** The constraints that the data changes of the branch raise, which belong to no schema change. */
   data_validations: Page<BeforeMergeValidation>;

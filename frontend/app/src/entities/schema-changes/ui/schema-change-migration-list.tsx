@@ -65,7 +65,7 @@ function PlannedCounts({ migration }: { migration: SchemaChangeMigration }) {
         ? COUNT_UNKNOWN_REASON[unknownReason]
         : "Not counted."
       : kindCounts.length === 0
-        ? "would change no object"
+        ? "No objects would change"
         : kindCounts
             .map(({ kind, node_count: objects, deleted_count: deleted }) =>
               deleted > 0

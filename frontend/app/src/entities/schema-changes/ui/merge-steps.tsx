@@ -4,49 +4,22 @@ import { classNames } from "@/shared/utils/common";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
 import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
-import {
-  MERGE_OUTCOMES,
-  type SideOperations,
-} from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
+import { countMergeOutcomes } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
 import {
   countMergeMigrations,
   getStepSide,
   type MergeStepSide,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import { useGetSchemaChangeOperationCounts } from "@/entities/schema-changes/ui/queries/get-schema-change-operation-counts.query";
 import { plural } from "@/entities/schema-changes/ui/schema-change.view";
+import { useLoadedSchemaChanges } from "@/entities/schema-changes/ui/schema-change-history";
 
-import { MergeTotals } from "./merge-outcomes";
-import { MERGE_OUTCOME_FILL, MERGE_OUTCOME_LABEL } from "./result-on-main.view";
-
-function OperationCounts({ operations, title }: { operations: SideOperations; title: string }) {
-  return (
-    <ul
-      aria-label={`${title}, operations by impact`}
-      className="flex flex-wrap gap-x-2 gap-y-1 text-xs"
-    >
-      {MERGE_OUTCOMES.map((outcome) => {
-        const count = operations.counts[outcome];
-        if (!count) return null;
-        return (
-          <li key={outcome} className="inline-flex items-center gap-1">
-            <span
-              aria-hidden="true"
-              className={classNames("size-1.5 shrink-0 rounded-full", MERGE_OUTCOME_FILL[outcome])}
-            />
-            <span>
-              <span className="font-semibold tabular-nums">{formatNumberDisplay(count)}</span>{" "}
-              {MERGE_OUTCOME_LABEL[outcome]}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
+import { MergeTotals, OperationCounts } from "./merge-outcomes";
+import { SchemaChangeLoadFailed } from "./schema-change-load-failed";
 
 interface MergeStepProps {
   source: string;
-  operations?: SideOperations;
+  branchName: string;
   where: string;
   side: MergeStepSide;
   result?: BeforeMergeResult | null;
@@ -56,17 +29,34 @@ interface MergeStepProps {
 
 function MergeStep({
   source,
-  operations,
+  branchName,
   where,
   side,
   result,
   checkStateLabel,
   loadingSteps,
 }: MergeStepProps) {
-  const title = `From ${source}`;
+  const title = `${side === "MAIN" ? "Rebase" : "Merge"} from ${source}`;
   const steps =
     result?.status === SchemaChangeImpactStatus.DONE
       ? result.steps.items.filter((step) => getStepSide(step) === side)
+      : null;
+  const changes = useLoadedSchemaChanges();
+  const { data, isLoading, error, refetch } = useGetSchemaChangeOperationCounts({
+    branchName,
+    schemaChangeIds:
+      steps?.flatMap((step) => (step.schema_change ? [step.schema_change.id] : [])) ?? [],
+  });
+  const counts = new Map(data);
+  if (side === "BRANCH") {
+    for (const change of changes)
+      if (!counts.has(change.id)) counts.set(change.id, change.operation_count);
+  }
+  const operations =
+    steps && !isLoading
+      ? countMergeOutcomes(steps, (step) =>
+          step.schema_change ? counts.get(step.schema_change.id) : undefined
+        )
       : null;
   const countLabel = () => {
     if (checkStateLabel) return checkStateLabel;
@@ -82,7 +72,7 @@ function MergeStep({
     }
     if (!steps.length) {
       return result.refusals.length
-        ? "Merge refused before this step was counted"
+        ? "No results for this step because the merge was blocked"
         : `No schema changes from ${source}`;
     }
     return `${formatNumberDisplay(steps.length)} ${plural(steps.length, "schema change")}`;
@@ -120,12 +110,18 @@ function MergeStep({
       ) : (
         <p className="wrap-anywhere text-foreground-muted text-sm tabular-nums">{countLabel()}</p>
       )}
+      {error && (
+        <SchemaChangeLoadFailed
+          message={`Could not load operation counts from ${source}: ${error.message}`}
+          onRetry={refetch}
+        />
+      )}
     </li>
   );
 }
 
 interface MergeStepsProps {
-  operations?: Record<MergeStepSide, SideOperations>;
+  branchName: string;
   result?: BeforeMergeResult | null;
   checkStateLabel?: string;
   loadingSteps?: boolean;
@@ -140,7 +136,7 @@ interface MergeStepsProps {
  * default branch.
  */
 export function MergeSteps({
-  operations,
+  branchName,
   result,
   checkStateLabel,
   loadingSteps,
@@ -154,8 +150,8 @@ export function MergeSteps({
     >
       <MergeStep
         source={mainBranchName}
-        where={`On ${here}'s objects`}
-        operations={operations?.MAIN}
+        where={`Impact on ${here}’s objects`}
+        branchName={mainBranchName}
         side="MAIN"
         checkStateLabel={checkStateLabel}
         loadingSteps={loadingSteps}
@@ -163,8 +159,8 @@ export function MergeSteps({
       />
       <MergeStep
         source={here}
-        where={`On ${mainBranchName}'s objects`}
-        operations={operations?.BRANCH}
+        where={`Impact on ${mainBranchName}’s objects`}
+        branchName={branchName}
         side="BRANCH"
         checkStateLabel={checkStateLabel}
         loadingSteps={loadingSteps}

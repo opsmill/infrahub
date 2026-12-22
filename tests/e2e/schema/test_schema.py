@@ -2,7 +2,7 @@
 
 Schema visualizer: redirect from an object's Schema link, the help menu
 (documentation / list-view link states), schema list filtering, the graph view,
-and a NumberPool attribute. Runs anonymously; needs the base schema loaded.
+and a NumberPool attribute. The viewer runs anonymously with the base schema loaded.
 """
 
 from __future__ import annotations
@@ -18,6 +18,20 @@ pytestmark = pytest.mark.shard_foundation
 
 if TYPE_CHECKING:
     from playwright.async_api import Page
+
+
+async def test_schema_menu_separates_staging_from_history(admin_page: Page, schema_base: None) -> None:
+    await admin_page.goto("/")
+    schema_menu = admin_page.get_by_role("button", name="Schema", exact=True)
+    await schema_menu.click()
+    await admin_page.get_by_role("menuitem", name="Staged Schema").click()
+    await expect(admin_page.get_by_role("heading", name="Staged schema", exact=True)).to_be_visible()
+    await expect(admin_page.get_by_text("No staged schema", exact=True)).to_be_visible()
+
+    await schema_menu.click()
+    await admin_page.get_by_role("menuitem", name="Schema Migrations").click()
+    await expect(admin_page.get_by_role("heading", name="Schema Migrations", exact=True)).to_be_visible()
+    await expect(admin_page.get_by_role("complementary", name="Schema changes of main")).to_be_visible()
 
 
 class TestSchemaVisualizer:

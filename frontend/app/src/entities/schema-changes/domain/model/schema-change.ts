@@ -43,10 +43,7 @@ export interface SchemaChangeSummary {
   first_operation: SchemaChangeOperation | null;
 }
 
-/** A page of the history; the first page also carries the staged schema change of the branch, if any. */
-export interface SchemaChangeHistoryPage extends Page<SchemaChangeSummary> {
-  staged: SchemaChangeSummary | null;
-}
+export type SchemaChangeHistoryPage = Page<SchemaChangeSummary>;
 
 export interface SchemaChangeParent {
   id: string;
@@ -206,8 +203,5 @@ export interface SchemaChangeDetail extends SchemaChangeSummary {
   impact: SchemaChangeImpact | null;
 }
 
-/**
- * Which schema changes a view lists: every schema change of the branch with its staged one first,
- * or only those that a merge of the branch applies to the default branch, as a proposed change does.
- */
+/** Branch history includes running loads. Merge history only includes applied revisions. */
 export type SchemaChangeHistoryScope = "BRANCH" | "MERGE";

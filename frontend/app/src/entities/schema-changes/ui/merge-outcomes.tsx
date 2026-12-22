@@ -1,78 +1,34 @@
-import { pluralize } from "@/shared/utils/string";
+import { Tooltip } from "@infrahub/ui";
+import { Button as AriaButton } from "react-aria-components";
 
-import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
-import {
-  countMergeOutcomes,
-  type MergeOutcomeCount,
+import { focusVisibleStyle } from "@/shared/components/ui/style";
+import { classNames } from "@/shared/utils/common";
+import { formatNumberDisplay } from "@/shared/utils/number";
+
+import type {
+  MergeOutcomeCount,
+  SideOperations,
 } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
-import {
-  countMergeMigrations,
-  getStepSide,
-} from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/use-selected-schema-change-id";
-import {
-  EmptyMergeOutcomeBar,
-  MergeOutcomeBar,
-} from "@/entities/schema-changes/ui/merge-outcome-bar";
 import { useOperationTarget } from "@/entities/schema-changes/ui/operation-target";
-import { useGetSchemaChangeOperationCounts } from "@/entities/schema-changes/ui/queries/get-schema-change-operation-counts.query";
-import { useLoadedSchemaChanges } from "@/entities/schema-changes/ui/schema-change-history";
 import { Count } from "@/entities/schema-changes/ui/schema-change-summary-parts";
 
-interface OutcomesProps {
-  result: BeforeMergeResult;
-  loadingSteps: boolean;
-  outcomes: ReturnType<typeof useMergeOutcomes>;
-}
+import {
+  getSectionDetail,
+  getSectionName,
+  MERGE_OUTCOME_FILL,
+  MERGE_OUTCOME_LABEL,
+} from "./result-on-main.view";
 
-export function useMergeOutcomes(
-  result: BeforeMergeResult | null,
-  branchName: string,
-  mainBranchName: string
-) {
-  const changes = useLoadedSchemaChanges();
-  const steps = result?.steps.items ?? [];
-  const branch = useGetSchemaChangeOperationCounts({
-    branchName,
-    schemaChangeIds: steps.flatMap((step) =>
-      getStepSide(step) === "BRANCH" && step.schema_change ? [step.schema_change.id] : []
-    ),
-  });
-  const main = useGetSchemaChangeOperationCounts({
-    branchName: mainBranchName,
-    schemaChangeIds: steps.flatMap((step) =>
-      getStepSide(step) === "MAIN" && step.schema_change ? [step.schema_change.id] : []
-    ),
-  });
-  if (!result || branch.isLoading || main.isLoading) return null;
-  const countsById = new Map(changes.map((change) => [change.id, change.operation_count]));
-  for (const [id, count] of branch.data ?? []) countsById.set(id, count);
-  return countMergeOutcomes(result, (step) => {
-    const counts = getStepSide(step) === "MAIN" ? main.data : countsById;
-    return step.schema_change ? counts?.get(step.schema_change.id) : undefined;
-  });
-}
-
-export function MergeOutcomes({ result, loadingSteps, outcomes }: OutcomesProps) {
+export function OperationCounts({
+  operations,
+  title,
+}: {
+  operations: SideOperations;
+  title: string;
+}) {
   const [, setSelectedId] = useSelectedSchemaChangeId();
   const { setTarget } = useOperationTarget();
-  if (!outcomes) return <EmptyMergeOutcomeBar message="Loading operation counts…" />;
-  if (outcomes.total === 0) {
-    if (loadingSteps) return <EmptyMergeOutcomeBar message="Loading remaining merge steps…" />;
-    if (outcomes.isPartial || outcomes.uncountedStepCount > 0) {
-      return <EmptyMergeOutcomeBar message="Could not load all operations for this check." />;
-    }
-    if (result.out_of_date)
-      return (
-        <EmptyMergeOutcomeBar message="The last check is out of date. Current merge outcomes have not been calculated." />
-      );
-    if (result.refusals.length > 0)
-      return (
-        <EmptyMergeOutcomeBar message="The merge was refused before any operations were counted." />
-      );
-    return <EmptyMergeOutcomeBar message="The last check found no schema operations to apply." />;
-  }
-
   const select = ({ firstOperation }: MergeOutcomeCount) => {
     if (!firstOperation) return;
     const { step, position } = firstOperation;
@@ -83,26 +39,40 @@ export function MergeOutcomes({ result, loadingSteps, outcomes }: OutcomesProps)
   };
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <MergeTotals
-        changes={result.steps.items.length}
-        operations={outcomes.total}
-        migrations={countMergeMigrations(result.steps.items)}
-      />
-      <MergeOutcomeBar counts={outcomes.counts} onSelect={select} />
-      {outcomes.isPartial && (
-        <p className="text-foreground-muted text-xs">
-          Counts the operations of the first {result.steps.items.length} of the {result.steps.count}{" "}
-          schema changes of the merge.
-        </p>
-      )}
-      {outcomes.uncountedStepCount > 0 && (
-        <p className="text-foreground-muted text-xs">
-          Leaves out the operations of {pluralize(outcomes.uncountedStepCount, "schema change")}{" "}
-          whose operations could not be read.
-        </p>
-      )}
-    </div>
+    <ul
+      aria-label={`${title}, operations by impact`}
+      className="flex flex-wrap gap-x-2 gap-y-1 text-xs"
+    >
+      {operations.counts.map((count) => {
+        if (!count.operationCount) return null;
+        return (
+          <li key={count.outcome}>
+            <Tooltip message={getSectionDetail(count)}>
+              <AriaButton
+                aria-label={getSectionName(count)}
+                isDisabled={!count.firstOperation?.step.schema_change}
+                onPress={() => select(count)}
+                className={classNames(
+                  "inline-flex items-center gap-1 rounded hover:underline",
+                  focusVisibleStyle
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={classNames("size-1.5 rounded-full", MERGE_OUTCOME_FILL[count.outcome])}
+                />
+                <span>
+                  <span className="font-semibold tabular-nums">
+                    {formatNumberDisplay(count.operationCount)}
+                  </span>{" "}
+                  {MERGE_OUTCOME_LABEL[count.outcome]}
+                </span>
+              </AriaButton>
+            </Tooltip>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -128,11 +98,12 @@ export function MergeTotals({
         <span>Operation counts unavailable</span>
       ) : (
         <>
-          {incomplete && "at least "}
+          {(partial || incomplete) && "at least "}
           <Count count={operations} word="operation" />
         </>
       )}
       {" → "}
+      {partial && "at least "}
       <Count count={migrations} word="migration" />
     </p>
   );

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { SchemaMigrationsTabContent } from "@/pages/schema-migrations/schema-migrations-tab-content";
+
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import { BranchContext } from "@/entities/branches/ui/branches-provider";
 import { useBranchStatus } from "@/entities/branches/ui/hooks/use-branch-status";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
@@ -36,7 +39,7 @@ import {
   generateSchemaChangeOperation,
   generateSummaryWire,
 } from "../../../../tests/fake/schema-change";
-import { SchemaMigrationsTabContent } from "./schema-migrations-tab-content";
+import { StagedSchemaPage } from "./staged-schema-page";
 
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
@@ -49,6 +52,8 @@ vi.mock("@/entities/schema-changes/api/get-before-merge-result-from-api");
 vi.mock("@/entities/schema-changes/api/get-merge-application-from-api");
 vi.mock("@/entities/schema-changes/api/get-staged-schema-change-from-api");
 
+const STAGED_REFUSAL =
+  "A schema change is staged on branch 'asset-tag-unique'. Apply it with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard before you merge the branch.";
 const NEWEST = generateSummaryWire({ id: "change-2", name: "00002_change", version: 2 });
 const OLDEST = generateSummaryWire({ id: "change-1", name: "00001_change", version: 1 });
 const STAGED = generateSummaryWire({
@@ -69,12 +74,11 @@ function mockBranch({
   staged?: DetailWire | null;
 }) {
   const summaries = [NEWEST, OLDEST];
-  vi.mocked(getSchemaChangesFromApi).mockImplementation(async ({ scope }) => ({
+  vi.mocked(getSchemaChangesFromApi).mockResolvedValue({
     data: {
       InfrahubSchemaChange: { count: summaries.length, edges: summaries.map((node) => ({ node })) },
-      staged: { edges: scope === "BRANCH" && staged ? [{ node: STAGED }] : [] },
     },
-  }));
+  });
   vi.mocked(getSchemaChangeFromApi).mockImplementation(async ({ schemaChangeId }) => {
     if (schemaChangeId === STAGED.id && staged) {
       return generateSchemaChangeApiResult({ ...staged, ...STAGED, branch: branchName });
@@ -112,6 +116,16 @@ function mockBranch({
 
 function mockMergeAttempt(wire: Parameters<typeof generateMergeApplicationApiResult>[0]) {
   vi.mocked(getMergeApplicationFromApi).mockResolvedValue(generateMergeApplicationApiResult(wire));
+}
+
+function renderStagedPage() {
+  return render(
+    <BranchContext
+      value={{ currentBranch: generateBranch({ name: "branch-1" }), setCurrentBranch: () => {} }}
+    >
+      <StagedSchemaPage />
+    </BranchContext>
+  );
 }
 
 function renderBranchTab(branchName: string) {
@@ -240,11 +254,12 @@ describe("the attempts that did not change the schema", () => {
   });
 
   test("keeps a rolled-back merge accessible when the pre-merge check cannot load", async () => {
-    mockBranch({ branchName: "asset-tag-unique" });
+    mockBranch({ branchName: "asset-tag-unique", staged: generateApplyRefusedWire() });
     mockMergeAttempt(ROLLED_BACK_IN_FINAL_CHECK);
     vi.mocked(getBeforeMergeResultFromApi).mockRejectedValue(new Error("Check unavailable"));
     const screen = await renderBranchTab("asset-tag-unique");
     await expect.element(screen.getByText(/Could not load the check of the merge/)).toBeVisible();
+    await expect.element(screen.getByRole("link", { name: "staged schema" })).toBeVisible();
     await screen.getByRole("button", { name: "Details", exact: true }).click();
     await expect
       .element(
@@ -296,13 +311,13 @@ describe("the attempts that did not change the schema", () => {
       .element(band.getByText("Checked again after the last merge was rolled back."))
       .toBeVisible();
     const summary = screen.getByRole("list", { name: "Result of the schema change" });
-    await expect.element(summary.getByText("Passes on main")).toBeVisible();
+    await expect.element(summary.getByText("Revision passes on main")).toBeVisible();
     const rowTexts = summary
       .getByRole("listitem")
       .elements()
       .map((row) => row.textContent ?? "");
     const lastMergeRow = rowTexts.findIndex((text) => text.includes("Rolled back in the last"));
-    const onMainRow = rowTexts.findIndex((text) => text.includes("Passes on main"));
+    const onMainRow = rowTexts.findIndex((text) => text.includes("Revision passes on main"));
     expect(lastMergeRow).toBeGreaterThanOrEqual(0);
     expect(lastMergeRow).toBeLessThan(onMainRow);
   });
@@ -374,11 +389,7 @@ describe("the attempts that did not change the schema", () => {
   test("shows a refused apply in the staged card, with its failing objects in the current impact", async () => {
     // GIVEN
     mockBranch({ branchName: "branch-1", staged: generateApplyRefusedWire() });
-    mockMergeAttempt(null);
-    window.history.replaceState(null, "", `${initialPath}?schema_change=${STAGED.id}`);
-
-    // WHEN
-    const screen = await renderBranchTab("branch-1");
+    const screen = await renderStagedPage();
 
     // THEN
     await expect
@@ -393,34 +404,17 @@ describe("the attempts that did not change the schema", () => {
     await expect
       .element(screen.getByRole("link", { name: "View the failing objects" }))
       .toBeVisible();
-    await expect
-      .element(screen.getByText("A schema is staged. Apply or discard it to merge."))
-      .toBeVisible();
+    expect(screen.getByRole("region", { name: "Merge into main" }).elements()).toHaveLength(0);
   });
 
-  test("does not ask to check the merge while the staged schema is selected, which hides the button", async () => {
+  test("links to the staged schema once and preserves unrelated merge blockers", async () => {
     // GIVEN
-    mockBranch({ branchName: "asset-tag-unique", staged: generateApplyRefusedWire() });
-    mockMergeAttempt(ROLLED_BACK_IN_FINAL_CHECK);
-
-    // WHEN
-    const screen = await renderBranchTab("asset-tag-unique");
-
-    // THEN
-    const band = screen.getByRole("region", { name: "Merge into main" });
-    await expect.element(band.getByText("Not checked against main")).toBeVisible();
-    expect(band.getByText(/^Check it to view/).elements()).toHaveLength(0);
-    expect(band.getByRole("button", { name: /^Check/ }).elements()).toHaveLength(0);
-  });
-
-  test("gives once the refusal of the merge while a schema is staged, in the words of the API", async () => {
-    // GIVEN
-    const refusal =
-      "A schema change is staged on asset-tag-unique. Apply it with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard before merging.";
     mockBranch({ branchName: "asset-tag-unique", staged: generateApplyRefusedWire() });
     mockMergeAttempt(ROLLED_BACK_IN_FINAL_CHECK);
     vi.mocked(getBeforeMergeResultFromApi).mockResolvedValue(
-      generateBeforeMergeResultApiResult(generateBeforeMergeResultWire({ refusals: [refusal] }))
+      generateBeforeMergeResultApiResult(
+        generateBeforeMergeResultWire({ refusals: [STAGED_REFUSAL, "Another merge is running."] })
+      )
     );
 
     // WHEN
@@ -428,10 +422,27 @@ describe("the attempts that did not change the schema", () => {
 
     // THEN
     const band = screen.getByRole("region", { name: "Merge into main" });
-    await expect.element(band.getByText(refusal)).toBeVisible();
-    expect(
-      band.getByText("A schema is staged. Apply or discard it to merge.").elements()
-    ).toHaveLength(0);
+    await expect.element(band.getByText("Another merge is running.")).toBeVisible();
+    const link = band.getByRole("link", { name: "staged schema" });
+    await expect.element(link).toHaveAttribute("href", "/staged-schema?branch=asset-tag-unique");
+    expect(link.elements()).toHaveLength(1);
+    await expect.element(band).not.toMatchTextContent(/SchemaChangeStaged/);
+  });
+
+  test("does not ask users to resolve a staged change that is already gone", async () => {
+    mockBranch({ branchName: "asset-tag-unique" });
+    mockMergeAttempt(null);
+    vi.mocked(getBeforeMergeResultFromApi).mockResolvedValue(
+      generateBeforeMergeResultApiResult(
+        generateBeforeMergeResultWire({ refusals: [STAGED_REFUSAL], out_of_date: true })
+      )
+    );
+    const screen = await renderBranchTab("asset-tag-unique");
+    const band = screen.getByRole("region", { name: "Merge into main" });
+    await expect
+      .element(band)
+      .toMatchTextContent("A schema was staged on asset-tag-unique when this check ran.");
+    await expect.element(band).not.toMatchTextContent(/Apply or discard|SchemaChangeStaged/);
   });
 
   test("says merging is not available while a schema is staged, then still shows the last merge that failed", async () => {
@@ -444,43 +455,32 @@ describe("the attempts that did not change the schema", () => {
 
     // THEN
     const band = screen.getByRole("region", { name: "Merge into main" });
-    const lockLine = band.getByText("A schema is staged. Apply or discard it to merge.");
+    const lockLine = band.getByRole("link", { name: "staged schema" });
     const lastMerge = band.getByText(
       "The last merge into main was rolled back in the final check: 1 validation failed"
     );
     await expect.element(lockLine).toBeVisible();
+    await expect.element(band).toMatchTextContent("Merge into main is blocked");
     await expect.element(lastMerge).toBeVisible();
     const bandText = band.element().textContent ?? "";
-    expect(bandText.indexOf("A schema is staged")).toBeLessThan(
+    expect(bandText.indexOf("Apply or discard the staged schema")).toBeLessThan(
       bandText.indexOf("The last merge into main")
     );
   });
 
-  test.each([
-    ["is selected", "", 0],
-    ["is not selected", "?schema_change=change-2", 1],
-  ])(
-    "offers to check the merge again only when the staged schema %s",
-    async (_, search, buttonCount) => {
-      // GIVEN
-      mockBranch({ branchName: "branch-1", staged: generateApplyRefusedWire() });
-      mockMergeAttempt(null);
-      window.history.replaceState(null, "", `${initialPath}${search}`);
+  test("keeps the merge check available in history when the branch has a staged schema", async () => {
+    mockBranch({ branchName: "branch-1", staged: generateApplyRefusedWire() });
+    mockMergeAttempt(null);
+    vi.mocked(getBeforeMergeResultFromApi).mockResolvedValue(
+      generateBeforeMergeResultApiResult(generateBeforeMergeResultWire())
+    );
 
-      // WHEN
-      const screen = await renderBranchTab("branch-1");
-
-      // THEN
-      const band = screen.getByRole("region", { name: "Merge into main" });
-      await expect
-        .element(band.getByText("A schema is staged. Apply or discard it to merge."))
-        .toBeVisible();
-      await expect
-        .element(screen.getByRole("navigation", { name: "Newer and older schema changes" }))
-        .toBeVisible();
-      expect(band.getByRole("button", { name: /^Check/ }).elements()).toHaveLength(buttonCount);
-    }
-  );
+    const screen = await renderBranchTab("branch-1");
+    const band = screen.getByRole("region", { name: "Merge into main" });
+    await expect.element(band.getByRole("link", { name: "staged schema" })).toBeVisible();
+    await expect.element(band.getByRole("button", { name: /^Check/ })).toBeVisible();
+    await expect.element(band).toMatchTextContent("Merge into main is blocked");
+  });
 
   test("lists the operations that the last merge left out of each schema change, with the reason", async () => {
     // GIVEN
@@ -521,11 +521,7 @@ describe("the attempts that did not change the schema", () => {
   test("shows a failed apply first, with the migrations it did not apply, then the older refused apply", async () => {
     // GIVEN
     mockBranch({ branchName: "branch-1", staged: generateApplyFailedWire() });
-    mockMergeAttempt(null);
-    window.history.replaceState(null, "", `${initialPath}?schema_change=${STAGED.id}`);
-
-    // WHEN
-    const screen = await renderBranchTab("branch-1");
+    const screen = await renderStagedPage();
 
     // THEN
     await expect
@@ -555,9 +551,7 @@ describe("the attempts that did not change the schema", () => {
         impact: generateImpactWire({ status: "RUNNING", calculated_at: "2026-12-15T14:30:00Z" }),
       },
     });
-    mockMergeAttempt(null);
-    window.history.replaceState(null, "", `${initialPath}?schema_change=${STAGED.id}`);
-    const screen = await renderBranchTab("branch-1");
+    const screen = await renderStagedPage();
 
     // WHEN
     await screen.getByRole("link", { name: "View the current impact" }).click();

@@ -17,7 +17,7 @@ function SchemaMigrationsTabWithCount({
   return (
     <ProposedChangeTab
       to={getProposedChangeDetailsUrl(proposedChangeId, "schema-migrations")}
-      label="Schema migrations"
+      label="Schema Migrations"
       count={count}
       isCountLoading={isPending}
     />
@@ -32,7 +32,7 @@ export function SchemaMigrationsTab(props: SchemaMigrationsTabProps) {
     return (
       <ProposedChangeTab
         to={getProposedChangeDetailsUrl(props.proposedChangeId, "schema-migrations")}
-        label="Schema migrations"
+        label="Schema Migrations"
       />
     );
   }

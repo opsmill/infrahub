@@ -33,9 +33,9 @@ const APPLY_BLOCKED_REASON: Partial<Record<StagedState, string>> = {
   CALCULATING: "Available when the impact is calculated.",
   IMPACT_FAILED: "Recalculate the impact first.",
   INVALID:
-    "The staged schema is invalid: discard it, stage the schema file again, or recalculate once every operation fits.",
+    "Stage a corrected schema or recalculate the impact once the operations match the branch schema.",
   OUT_OF_DATE: "Recalculate the impact first.",
-  WOULD_FAIL: "Fix the objects that would fail, then recalculate the impact.",
+  WOULD_FAIL: "Resolve the issues below, then recalculate the impact.",
 };
 
 // A calculation whose task stopped leaves the impact running, so the user can always start one again.
@@ -64,7 +64,7 @@ function Words({ full, short }: { full: string; short: string }) {
   return (
     <>
       <span className="@xl:inline hidden">{full}</span>
-      <span className="@xl:hidden">{short}</span>
+      <span className="@max-[8rem]:sr-only @xl:hidden">{short}</span>
     </>
   );
 }
@@ -121,36 +121,30 @@ function useRefreshStagedUntilStarted(change: SchemaChangeDetail, state: StagedS
 interface StagedSchemaChangeActionsProps {
   change: SchemaChangeDetail;
   state: StagedState;
-  /** Called once the staged schema change is discarded, so the page leaves it. */
-  onDiscarded: () => void;
 }
 
 /** Apply, Recalculate impact and Discard on one line; an unavailable one says why in its tooltip. */
-export function StagedSchemaChangeActions({
-  change,
-  state,
-  onDiscarded,
-}: StagedSchemaChangeActionsProps) {
+export function StagedSchemaChangeActions({ change, state }: StagedSchemaChangeActionsProps) {
   const [confirm, setConfirm] = React.useState<"apply" | "discard" | null>(null);
-  const { denial } = useCanManageStagedSchema(change.branch);
-  const apply = useApplyStagedSchemaChange();
+  const { denial, writeDenial } = useCanManageStagedSchema(change.branch);
+  const location = { branchName: change.branch, schemaChangeId: change.id };
+  const { waitForStart: waitForApply } = useRefreshStagedUntilStarted(change, state);
+  const apply = useApplyStagedSchemaChange(location, () => {
+    setConfirm(null);
+    waitForApply();
+    notify(ALERT_TYPES.SUCCESS, `Applying the staged schema to ${change.branch}`);
+  });
+  const blocked = denial ?? (apply.isApplying ? "The staged schema is being applied." : null);
   const recalculate = useCalculateStagedSchemaChangeImpact();
   const discard = useDiscardStagedSchemaChange({
     onDiscarded: () => {
       setConfirm(null);
       notify(ALERT_TYPES.SUCCESS, "The staged schema was discarded");
-      onDiscarded();
     },
   });
-  const location = { branchName: change.branch, schemaChangeId: change.id };
-  const { waitForStart, isWaiting: isWaitingForApply } = useRefreshStagedUntilStarted(
-    change,
-    state
-  );
-
   const { waitForStart: waitForCalculation, isWaiting: isWaitingForCalculation } =
     useRefreshStagedUntilStarted(change, state);
-  const recalculateReason = denial ?? RECALCULATE_BLOCKED_REASON[state] ?? null;
+  const recalculateReason = blocked ?? writeDenial ?? RECALCULATE_BLOCKED_REASON[state] ?? null;
   const onRecalculate = () =>
     recalculate.mutate(
       { branchName: change.branch },
@@ -164,16 +158,11 @@ export function StagedSchemaChangeActions({
       }
     );
 
-  const applyReason = denial ?? APPLY_BLOCKED_REASON[state] ?? null;
-  const discardReason = denial ?? DISCARD_BLOCKED_REASON[state] ?? null;
+  const applyReason = blocked ?? writeDenial ?? APPLY_BLOCKED_REASON[state] ?? null;
+  const discardReason = blocked ?? DISCARD_BLOCKED_REASON[state] ?? null;
 
   const onApply = () =>
     apply.mutate(location, {
-      onSuccess: () => {
-        setConfirm(null);
-        waitForStart();
-        notify(ALERT_TYPES.SUCCESS, `Applying the staged schema to ${change.branch}`);
-      },
       onError: (error) => {
         setConfirm(null);
         notify(ALERT_TYPES.ERROR, `Could not apply the staged schema: ${error.message}`);
@@ -189,17 +178,17 @@ export function StagedSchemaChangeActions({
     });
 
   return (
-    <div className="@container flex flex-wrap items-center gap-2 border-t px-4 py-3 sm:px-5">
+    <div className="@container flex flex-wrap items-center gap-3 border-t px-4 py-3 sm:px-5">
       <WithReason reason={applyReason}>
         <Button
           size="sm"
           isDisabledAndFocusable={applyReason !== null}
-          isPending={isWaitingForApply}
+          isPending={apply.isApplying}
           onPress={() => setConfirm("apply")}
         >
           <Icon icon="mdi:check" aria-hidden="true" />
           {state === "APPLY_FAILED" ? (
-            "Apply again"
+            <span className="@max-[8rem]:sr-only">Apply again</span>
           ) : (
             <Words full="Apply to the branch" short="Apply" />
           )}
@@ -218,12 +207,10 @@ export function StagedSchemaChangeActions({
           <Words full="Recalculate impact" short="Recalculate" />
         </Button>
       </WithReason>
-      {/* Last, apart and in the danger outline, as the app's delete buttons, because it cannot be undone. */}
       <WithReason reason={discardReason}>
         <Button
           size="sm"
           variant="danger-outline"
-          className="ml-2"
           isDisabledAndFocusable={discardReason !== null}
           onPress={() => setConfirm("discard")}
         >
@@ -238,7 +225,7 @@ export function StagedSchemaChangeActions({
         title={`Apply the staged schema to ${change.branch}?`}
         description="Infrahub calculates the impact again, then runs the migrations. If a migration fails, Infrahub rolls the whole apply back and the schema stays staged."
         confirmLabel="Apply"
-        isLoading={apply.isPending}
+        isLoading={apply.isApplying}
         onConfirm={onApply}
       />
       <ModalDanger

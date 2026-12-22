@@ -78,7 +78,7 @@ const EFFECT_WORDS: Record<EffectTense, Record<OperationEffect, string>> = {
     NO_MIGRATION: "with no migration",
   },
   PLANNED: {
-    FAILED: "would fail or no longer fit",
+    FAILED: "with issues",
     DELETED_DATA: "would delete data",
     CHANGED_DATA: "would change data",
     NO_DATA_CHANGE: "with no data change",
@@ -316,9 +316,11 @@ export function SchemaChangeSummaryFrame({
       <div className="flex flex-col gap-2 p-4 sm:p-5">
         <div className="flex min-h-7 flex-wrap items-start gap-x-3 gap-y-2">
           {header}
-          <div className="@2xl:order-4 order-3 ml-auto flex h-7 shrink-0 items-center">
-            {navigation}
-          </div>
+          {navigation && (
+            <div className="@2xl:order-4 order-3 ml-auto flex h-7 shrink-0 items-center">
+              {navigation}
+            </div>
+          )}
         </div>
         {meta}
       </div>
@@ -336,8 +338,6 @@ interface SchemaChangeSummaryProps {
   /** Whether the title takes the focus when the summary shows. */
   isTitleFocused: boolean;
   navigation: React.ReactNode;
-  /** Called once a staged schema change is discarded, so the page leaves it. */
-  onDiscarded: () => void;
 }
 
 function StagedRows({
@@ -355,11 +355,7 @@ function StagedRows({
 
   return (
     <>
-      <StagedStatusRow
-        change={change}
-        state={state}
-        failedOperationCount={new Set(failures.positions).size}
-      />
+      <StagedStatusRow change={change} state={state} />
       <ApplyAttemptsRow change={change} />
       <ImpactDataRow change={change} state={state} />
       {isImpactKnown && impact.data_changed && <ChangedSinceRow />}
@@ -382,7 +378,6 @@ export function SchemaChangeSummary({
   failures,
   isTitleFocused,
   navigation,
-  onDiscarded,
 }: SchemaChangeSummaryProps) {
   // A staged schema change keeps its status while it is applied, so its badge reads the apply.
   const badgeStatus = stagedState === "APPLYING" ? SchemaChangeStatus.RUNNING : change.status;
@@ -479,9 +474,7 @@ export function SchemaChangeSummary({
           </>
         )}
       </ul>
-      {stagedState && (
-        <StagedSchemaChangeActions change={change} state={stagedState} onDiscarded={onDiscarded} />
-      )}
+      {stagedState && <StagedSchemaChangeActions change={change} state={stagedState} />}
     </SchemaChangeSummaryFrame>
   );
 }

@@ -75,7 +75,7 @@ export function getRevisionOnMainText({ state, failedValidations }: RevisionOnMa
     case "LEFT_OUT":
       return `Left out on ${main}`;
     case "PASSES":
-      return `Passes on ${main}`;
+      return `Revision passes on ${main}`;
   }
 }
 
@@ -138,7 +138,9 @@ export function getMergeCheckTitle(
     case "CHECK_FAILED":
       return `The check of the merge into ${main} could not finish`;
     case "REFUSED":
-      return `Merging into ${main} would be refused`;
+      return result?.out_of_date
+        ? `The last check blocked the merge into ${main}`
+        : `Merge into ${main} is blocked`;
     case "WOULD_FAIL": {
       const failed = result ? countResultFailedValidations(result) : 0;
       return failed > 0
@@ -162,7 +164,7 @@ export const MERGE_OUTCOME_LABEL: Record<MergeOutcome, string> = {
   NOT_CHECKED: "not checked or left out",
 };
 
-/** The colour of an outcome's section of the bar, from the app's status tones. */
+/** The colour of each outcome in the rebase and merge panels. */
 export const MERGE_OUTCOME_FILL: Record<MergeOutcome, string> = {
   WOULD_FAIL: "bg-danger",
   WOULD_DELETE_DATA: "bg-warning",
@@ -214,12 +216,12 @@ export function getNotCheckedAfterText({ notCheckedAfter }: MergeStop): string |
   return `${pluralize(notCheckedAfter, "schema change")} after it ${notCheckedAfter === 1 ? "isn't" : "aren't"} checked`;
 }
 
-/** The name of a section of the bar of outcomes: its operations and their outcome. */
+/** The name of an operation group: its operations and their outcome. */
 export function getSectionName(count: MergeOutcomeCount): string {
   return `${pluralize(count.operationCount, "operation")} ${MERGE_OUTCOME_LABEL[count.outcome]}`;
 }
 
-/** What a section of the bar of outcomes adds to its name: failed validations, migrations and schema changes. */
+/** What an operation group adds to its name: failed validations, migrations and schema changes. */
 export function getSectionDetail(count: MergeOutcomeCount): string {
   return [
     count.failedValidationCount > 0 && pluralize(count.failedValidationCount, "failed validation"),
@@ -254,6 +256,6 @@ export function getMergeDataNotice(result: BeforeMergeResult | null) {
   if (result.data_changed === null)
     return "Could not confirm whether data changed after this check.";
   return result.data_changed
-    ? "Data changed on the source or default branch after this check."
+    ? "Branch data changed after the last check. Check again to refresh the results."
     : null;
 }

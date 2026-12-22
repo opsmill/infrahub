@@ -1,9 +1,9 @@
+import { SchemaMigrationsPage } from "@/pages/schema-migrations/schema-migrations-page";
+
 import { useTitle } from "@/shared/hooks/useTitle";
 
-import { SchemaMigrationsPage } from "@/entities/schema-changes/ui/schema-migrations-page";
-
 export function Component() {
-  useTitle("Schema migrations");
+  useTitle("Schema Migrations");
 
   return <SchemaMigrationsPage />;
 }

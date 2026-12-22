@@ -21,7 +21,7 @@ test.each(["RUNNING", "APPLIED", "FAILED"] as const)(
     const detailQuery = new QueryObserver(client, detailOptions).getCurrentQuery();
     const historyQuery = new InfiniteQueryObserver(client, historyOptions).getCurrentQuery();
     detailQuery.setData(detail);
-    historyQuery.setData({ pages: [{ count: 1, items: [detail], staged: null }], pageParams: [0] });
+    historyQuery.setData({ pages: [{ count: 1, items: [detail] }], pageParams: [0] });
     const { refetchInterval: detailInterval } = detailOptions;
     const { refetchInterval: historyInterval } = historyOptions;
     if (typeof detailInterval !== "function" || typeof historyInterval !== "function")
