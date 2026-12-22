@@ -11,6 +11,7 @@ import type {
   LineageMetadataNodes,
   Ownership,
 } from "@/entities/nodes/object/domain/model/node-metadata";
+import type { ObjectMetadataPermissions } from "@/entities/permission/domain/model/permission";
 import type { IpPoolKind, NumberPoolKind } from "@/entities/resource-manager/domain/model/pool";
 import type {
   AttributeKind,
@@ -140,6 +141,7 @@ export interface FormLineageMetadataChange {
 }
 
 export interface FormLineageMetadataSettings {
+  metadataPermissions?: ObjectMetadataPermissions;
   labelPrefix?: string;
   ownership: Ownership | null;
   lineageMetadataChoices: LineageMetadataChoices;

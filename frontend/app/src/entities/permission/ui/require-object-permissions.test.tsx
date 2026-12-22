@@ -1,14 +1,19 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { BranchContext } from "@/entities/branches/ui/branches-provider";
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
+import { getFieldDecision } from "@/entities/permission/domain/rules/get-field-decision";
 import { getPermission } from "@/entities/permission/domain/rules/get-permission";
 import { getObjectPermissions } from "@/entities/permission/domain/use-cases/get-object-permissions";
+import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
 
 import { render } from "../../../../tests/components/render";
+import { generateBranch } from "../../../../tests/fake/branch";
 import { generateNodePermissionData, generatePermission } from "../../../../tests/fake/permission";
 import { RequireObjectPermissions } from "./require-object-permissions";
 
+vi.mock("@/entities/permission/domain/use-cases/has-global-permission");
 vi.mock("@/entities/permission/domain/use-cases/get-object-permissions");
 
 afterEach(() => {
@@ -29,6 +34,62 @@ function RefreshObjectsButton() {
 }
 
 describe("RequireObjectPermissions", () => {
+  it.each([true, false])(
+    "combines the default branch grant (%s) with kind and field decisions",
+    async (allowed) => {
+      let resolveGrant!: (allowed: boolean) => void;
+      vi.mocked(hasGlobalPermission).mockReturnValue(
+        new Promise<boolean>((resolve) => {
+          resolveGrant = resolve;
+        })
+      );
+      vi.mocked(getObjectPermissions).mockResolvedValue(
+        getPermission(undefined, {
+          node: generateNodePermissionData({
+            delete: "DENY",
+            fields: [{ field: "name", update: "ALLOW" }],
+          }),
+        })
+      );
+      const component = await render(
+        <BranchContext
+          value={{
+            currentBranch: generateBranch({ is_default: true }),
+            setCurrentBranch: () => {},
+          }}
+        >
+          <RequireObjectPermissions objectKind="TestDevice" objectId="device-1">
+            {({ permission }) => (
+              <>
+                <button type="button" disabled={!permission.create.isAllowed}>
+                  Create
+                </button>
+                <button
+                  type="button"
+                  disabled={!getFieldDecision({ permission, fieldName: "name" }).isAllowed}
+                >
+                  Rename
+                </button>
+                <button type="button" disabled={!(permission.node ?? permission).delete.isAllowed}>
+                  Delete
+                </button>
+              </>
+            )}
+          </RequireObjectPermissions>
+        </BranchContext>
+      );
+      expect(component.getByRole("button", { name: "Create" }).query()).toBeNull();
+      resolveGrant(allowed);
+      for (const name of ["Create", "Rename"]) {
+        await expect
+          .element(component.getByRole("button", { name }))
+          .toHaveProperty("disabled", !allowed);
+      }
+      await expect.element(component.getByRole("button", { name: "Delete" })).toBeDisabled();
+      expect(hasGlobalPermission).toHaveBeenCalledWith("edit_default_branch");
+    }
+  );
+
   it("gives its content the decisions of the node it shows", async () => {
     // GIVEN
     vi.mocked(getObjectPermissions).mockResolvedValue(
@@ -64,6 +125,7 @@ describe("RequireObjectPermissions", () => {
 
     // THEN
     await expect.element(component.getByText("Devices")).toBeVisible();
+    expect(hasGlobalPermission).not.toHaveBeenCalled();
     expect(getObjectPermissions).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "TestDevice", objectId: undefined })
     );

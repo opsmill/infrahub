@@ -127,11 +127,10 @@ export function getObjectFieldsColumns(
           return (
             <TableCell>
               <TableRelationshipCell
-                relationshipSchema={columnSchema}
-                relationshipData={resolveRelationshipData({
+                {...resolveRelationshipData({
                   objectSchema: schema,
                   objectData: row.original,
-                  relationshipName: columnSchema.name,
+                  relationshipSchema: columnSchema,
                 })}
               />
             </TableCell>

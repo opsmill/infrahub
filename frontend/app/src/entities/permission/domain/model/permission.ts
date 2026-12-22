@@ -40,6 +40,11 @@ export type PermissionDecision =
   | { isAllowed: true; message?: string }
   | { isAllowed: false; message: string };
 
+export interface ObjectMetadataPermissions {
+  owners: PermissionDecision;
+  sources: PermissionDecision;
+}
+
 export type NodePermissionAction = Extract<PermissionAction, "update" | "delete">;
 
 export interface FieldPermissionData {

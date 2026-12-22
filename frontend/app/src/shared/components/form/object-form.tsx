@@ -11,7 +11,10 @@ import { LoadingIndicator } from "@/shared/components/loading/loading-indicator"
 import type { NodeFieldsWithMetadata, NodeObject } from "@/entities/nodes/object/domain/model/node";
 import { FILE_OBJECT_KIND } from "@/entities/nodes/object/domain/model/object-kinds";
 import type { ProfileData } from "@/entities/nodes/profiles/domain/model/profile";
-import type { PermissionDecision } from "@/entities/permission/domain/model/permission";
+import type {
+  ObjectMetadataPermissions,
+  PermissionDecision,
+} from "@/entities/permission/domain/model/permission";
 import {
   GLOBAL_PERMISSION_OBJECT,
   OBJECT_PERMISSION_OBJECT,
@@ -65,6 +68,7 @@ export interface ObjectFormProps extends Omit<DynamicFormProps, "fields" | "onSu
   currentObjectLineageMetadata?: NodeFormProps["currentObjectLineageMetadata"];
   currentTargetLineageMetadata?: NodeFormProps["currentTargetLineageMetadata"];
   objectTemplate?: NodeObject | null;
+  metadataPermissions?: ObjectMetadataPermissions;
   profilesDecision?: PermissionDecision;
   currentProfiles?: ProfileData[];
   isUpdate?: boolean;

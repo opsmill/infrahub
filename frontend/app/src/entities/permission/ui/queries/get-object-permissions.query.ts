@@ -9,6 +9,7 @@ import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
 import type { GetPermissionOptions } from "@/entities/permission/domain/rules/get-permission";
 import { getObjectPermissions } from "@/entities/permission/domain/use-cases/get-object-permissions";
+import { useObjectWriteRestriction } from "@/entities/permission/ui/use-object-write-restriction";
 
 export interface GetObjectPermissionsParams
   extends ContextParams,
@@ -48,25 +49,35 @@ export const getObjectPermissionsQueryOptions = (params: GetObjectPermissionsPar
 
 interface UseGetObjectPermissionsParams {
   objectKind: string;
+  enabled?: boolean;
   objectId?: string;
 }
 
 export const useGetObjectPermissions = ({
   objectKind,
   objectId,
+  enabled = true,
 }: UseGetObjectPermissionsParams) => {
   const auth = useAuth();
   const { currentBranch } = useCurrentBranch();
   const timeMachineDate = useAtomValue(datetimeAtom);
 
-  return useQuery(
-    getObjectPermissionsQueryOptions({
+  const { reason: restriction, isPending } = useObjectWriteRestriction(enabled);
+  const query = useQuery({
+    enabled,
+    select: (permission) => {
+      if (!restriction) return permission;
+      const denied = { isAllowed: false, message: restriction } as const;
+      return { view: permission.view, create: denied, update: denied, delete: denied };
+    },
+    ...getObjectPermissionsQueryOptions({
       userId: auth.user?.id,
       branchName: currentBranch.name,
       atDate: timeMachineDate,
       branch: currentBranch,
       kind: objectKind,
       objectId,
-    })
-  );
+    }),
+  });
+  return isPending ? { ...query, isPending: true as const } : query;
 };

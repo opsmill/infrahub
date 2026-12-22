@@ -5,6 +5,7 @@ import { store } from "@/shared/stores";
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
 import type { NodePermissionData, Permission } from "@/entities/permission/domain/model/permission";
 import { getPermission } from "@/entities/permission/domain/rules/get-permission";
+import { getObjectPermissions } from "@/entities/permission/domain/use-cases/get-object-permissions";
 import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../../tests/components/render";
@@ -19,6 +20,7 @@ import {
 } from "../../../../../../../tests/fake/schema";
 import { RelationshipsButtons } from "./relationships-buttons";
 
+vi.mock("@/entities/permission/domain/use-cases/get-object-permissions");
 vi.mock("@/entities/nodes/object/ui/object-details/action-buttons/add-relationship-form", () => ({
   AddRelationshipForm: ({ relationshipSchema }: { relationshipSchema: { name: string } }) => (
     <div>Add relationship form for {relationshipSchema.name}</div>
@@ -88,6 +90,7 @@ describe("RelationshipsButtons", () => {
   });
 
   beforeEach(() => {
+    vi.mocked(getObjectPermissions).mockReset();
     store.set(genericSchemasAtom, []);
     store.set(nodeSchemasAtom, [deviceSchema]);
   });
@@ -105,6 +108,7 @@ describe("RelationshipsButtons", () => {
 
     // WHEN
     await component.getByRole("button", { name: "Add Interfaces" }).click();
+    expect(getObjectPermissions).not.toHaveBeenCalled();
 
     // THEN
     await expect.element(component.getByText("Add relationship form for interfaces")).toBeVisible();
@@ -146,10 +150,11 @@ describe("RelationshipsButtons", () => {
     // GIVEN
     store.set(nodeSchemasAtom, [deviceSchema, interfaceSchema]);
 
+    vi.mocked(getObjectPermissions).mockResolvedValue(generatePermission({ create: true }));
     // WHEN
     const component = await renderButtons({
       ...permissionForNode({ fields: [{ field: "interfaces", update: "DENY" }] }),
-      create: { isAllowed: true },
+      create: generatePermission({ create: false }).create,
     });
 
     // THEN
@@ -163,7 +168,13 @@ describe("RelationshipsButtons", () => {
     store.set(nodeSchemasAtom, [deviceSchema, interfaceSchema]);
 
     // WHEN
-    const component = await renderButtons(generatePermission({ create: false }));
+    vi.mocked(getObjectPermissions).mockResolvedValue(generatePermission({ create: false }));
+    const component = await renderButtons(generatePermission({ create: true }));
+    expect(getObjectPermissions).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "TestInterface" })
+    );
+    await component.getByRole("button", { name: "Add Interfaces" }).hover();
+    await expect.element(component.getByRole("tooltip")).toHaveTextContent("Create not allowed");
 
     // THEN
     await expect

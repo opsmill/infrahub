@@ -38,6 +38,7 @@ export interface LineageMetadataSelectChoices<TChoice extends string> {
 export type LineageMetadataSelectVariant = "tags" | "row";
 
 interface LineageMetadataSelectProps<TChoice extends string> {
+  disabledReason?: string;
   variant?: LineageMetadataSelectVariant;
   label: string;
   peer: "LineageOwner" | "LineageSource";
@@ -51,7 +52,26 @@ interface LineageMetadataSelectProps<TChoice extends string> {
   rowLabelClassName?: string;
 }
 
-export function LineageMetadataSelect<TChoice extends string>({
+export function LineageMetadataSelect<TChoice extends string>(
+  props: LineageMetadataSelectProps<TChoice>
+) {
+  if (!props.disabledReason) return <EditableLineageMetadataSelect {...props} />;
+  return (
+    <div className="flex items-start gap-2 px-1 py-1 text-foreground-muted text-xs">
+      <span className={props.rowLabelClassName ?? DEFAULT_ROW_LABEL_WIDTH}>{props.label}</span>
+      <div>
+        <LineageMetadataNodeNames
+          nodes={props.value}
+          itemName={props.itemName}
+          placeholder={props.placeholder}
+        />
+        <p>{props.disabledReason}</p>
+      </div>
+    </div>
+  );
+}
+
+function EditableLineageMetadataSelect<TChoice extends string>({
   variant = "tags",
   label,
   peer,

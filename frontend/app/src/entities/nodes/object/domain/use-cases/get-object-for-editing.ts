@@ -20,10 +20,12 @@ import { getEditSelection } from "@/entities/nodes/object/domain/rules/get-edit-
 import type { ProfileData } from "@/entities/nodes/profiles/domain/model/profile";
 import type {
   NodePermissionData,
+  ObjectMetadataPermissions,
   PermissionDecision,
+  PermissionDecisionData,
 } from "@/entities/permission/domain/model/permission";
 import { getFieldDecision } from "@/entities/permission/domain/rules/get-field-decision";
-import { getPermission } from "@/entities/permission/domain/rules/get-permission";
+import { getDecision, getPermission } from "@/entities/permission/domain/rules/get-permission";
 import type { ModelSchema, NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
 
 export interface GetObjectForEditingParams extends ContextParams {
@@ -43,7 +45,9 @@ interface ObjectForEditingResponse {
     edges: Array<{
       node: ObjectForEditingNodeResponse;
       node_metadata:
-        | ({ permissions: NodePermissionData | null } & LineageMetadataResponse &
+        | ({
+            permissions: (NodePermissionData & { hand_over: PermissionDecisionData }) | null;
+          } & LineageMetadataResponse &
             TargetLineageMetadataResponse)
         | null;
     }>;
@@ -55,6 +59,7 @@ export interface ObjectForEditing {
   objectLineageMetadata: LineageMetadata | null;
   targetLineageMetadata: TargetLineageMetadata | null;
   profiles: ProfileData[];
+  metadataPermissions?: ObjectMetadataPermissions;
   profilesDecision?: PermissionDecision;
 }
 
@@ -100,6 +105,13 @@ export async function getObjectForEditing(
     objectLineageMetadata,
     targetLineageMetadata,
     profiles,
+    metadataPermissions: {
+      sources: getDecision({ action: "update", decision: nodeMetadata?.permissions?.update }),
+      owners: getDecision({
+        action: "change ownership of",
+        decision: nodeMetadata?.permissions?.hand_over,
+      }),
+    },
     profilesDecision,
   };
 }

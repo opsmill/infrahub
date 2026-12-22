@@ -1,6 +1,7 @@
 import { Button, Popover, PopoverTrigger } from "@infrahub/ui";
 import { CheckIcon, ChevronDownIcon, LockIcon, XIcon } from "lucide-react";
 import type React from "react";
+import { use } from "react";
 import {
   Button as AriaButton,
   Disclosure as AriaDisclosure,
@@ -17,6 +18,7 @@ import type {
   NodeAttributeWithMetadata,
   NodeRelationshipWithMetadata,
 } from "@/entities/nodes/object/domain/model/node";
+import { FieldWriteRestriction } from "@/entities/nodes/object/ui/metadata/field-write-restriction";
 import type { PermissionDecisionData } from "@/entities/permission/domain/model/permission";
 import { allowsEditInDefaultBranch } from "@/entities/permission/domain/rules/allows-edit-in-default-branch";
 import { allowsEditInOtherBranches } from "@/entities/permission/domain/rules/allows-edit-in-other-branches";
@@ -33,6 +35,7 @@ export function FieldEditLock({ fieldSchema, fieldData }: FieldEditLockProps) {
   const { currentBranch } = useCurrentBranch();
   const fieldLabel = useFieldLabel(fieldSchema);
   const { permissions } = fieldData;
+  const restriction = use(FieldWriteRestriction);
 
   if (fieldSchema.read_only || !permissions) return null;
 
@@ -43,7 +46,7 @@ export function FieldEditLock({ fieldSchema, fieldData }: FieldEditLockProps) {
     branchStatus: currentBranch.status,
   });
 
-  if (canEdit) return null;
+  if (canEdit && !restriction) return null;
 
   return (
     <PopoverTrigger>
@@ -58,11 +61,15 @@ export function FieldEditLock({ fieldSchema, fieldData }: FieldEditLockProps) {
       </Button>
 
       <Popover className="w-72 text-xs">
-        <LockDetails
-          fieldLabel={fieldLabel}
-          decision={permissions.edit}
-          branchStatus={currentBranch.status}
-        />
+        {restriction ? (
+          <LockSummary>{restriction}</LockSummary>
+        ) : (
+          <LockDetails
+            fieldLabel={fieldLabel}
+            decision={permissions.edit}
+            branchStatus={currentBranch.status}
+          />
+        )}
       </Popover>
     </PopoverTrigger>
   );

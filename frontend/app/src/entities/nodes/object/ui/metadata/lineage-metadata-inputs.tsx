@@ -33,6 +33,7 @@ import {
   MetadataRow,
   MetadataRowInput,
 } from "@/entities/nodes/object/ui/metadata/metadata-list";
+import type { ObjectMetadataPermissions } from "@/entities/permission/domain/model/permission";
 import { profileSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 const OWNERS_LABEL = "Owners";
@@ -46,6 +47,7 @@ type BulkOwnerChoiceId = typeof LEAVE_UNCHANGED | OwnerChoiceId;
 type BulkSourceChoiceId = typeof LEAVE_UNCHANGED | typeof NO_SOURCE;
 
 interface LineageMetadataInputsProps {
+  metadataPermissions?: ObjectMetadataPermissions;
   variant?: LineageMetadataSelectVariant;
   value: FormLineageMetadataValue;
   onChange: (value: FormLineageMetadataValue) => void;
@@ -61,6 +63,7 @@ export function LineageMetadataInputs({
   lineageMetadataChoices = INHERITED_LINEAGE_METADATA_CHOICES,
   labelPrefix,
   autoFocus,
+  metadataPermissions,
 }: LineageMetadataInputsProps) {
   const labels = lineageMetadataLabels(labelPrefix);
 
@@ -70,6 +73,11 @@ export function LineageMetadataInputs({
       labels={labels}
       owners={
         <OwnersInput
+          disabledReason={
+            metadataPermissions?.owners.isAllowed === false
+              ? metadataPermissions.owners.message
+              : undefined
+          }
           variant={variant}
           label={labels.owners}
           rowLabelClassName={labels.rowClassName}
@@ -81,6 +89,11 @@ export function LineageMetadataInputs({
       }
       sources={
         <SourcesSelect
+          disabledReason={
+            metadataPermissions?.sources.isAllowed === false
+              ? metadataPermissions.sources.message
+              : undefined
+          }
           variant={variant}
           label={labels.sources}
           rowLabelClassName={labels.rowClassName}
@@ -185,6 +198,7 @@ function LineageMetadataInputsLayout({
 }
 
 interface OwnersInputProps {
+  disabledReason?: string;
   variant: LineageMetadataSelectVariant;
   label: string;
   rowLabelClassName?: string;
@@ -197,10 +211,12 @@ interface OwnersInputProps {
 function OwnersInput({ value, choices, onChange, ...selectProps }: OwnersInputProps) {
   const choiceStatus = value.status === "has-owners" ? null : value.status;
 
+  const nodes = value.status === "has-owners" ? value.owners : EMPTY_LINEAGE_METADATA_NODES;
+  const placeholder = choiceStatus && choices.labels[choiceStatus];
   return (
     <OwnersSelect
       {...selectProps}
-      value={value.status === "has-owners" ? value.owners : EMPTY_LINEAGE_METADATA_NODES}
+      value={nodes}
       onChange={(nodes) =>
         onChange(
           getLineageMetadataNodeCount(nodes) > 0
@@ -213,7 +229,7 @@ function OwnersInput({ value, choices, onChange, ...selectProps }: OwnersInputPr
         selected: choiceStatus && choices.offered.includes(choiceStatus) ? choiceStatus : null,
         onSelect: (status) => onChange({ status }),
       }}
-      placeholder={choiceStatus && choices.labels[choiceStatus]}
+      placeholder={placeholder}
     />
   );
 }
@@ -317,6 +333,7 @@ function selectedBulkSourceChoice(
 }
 
 interface OwnersSelectProps<TChoice extends string> {
+  disabledReason?: string;
   variant: LineageMetadataSelectVariant;
   label: string;
   rowLabelClassName?: string;
@@ -339,6 +356,7 @@ function OwnersSelect<TChoice extends string>(props: OwnersSelectProps<TChoice>)
 }
 
 interface SourcesSelectProps<TChoice extends string> {
+  disabledReason?: string;
   variant: LineageMetadataSelectVariant;
   label: string;
   rowLabelClassName?: string;

@@ -42,7 +42,10 @@ import {
   TARGET_LINEAGE_METADATA_CHOICES,
 } from "@/entities/nodes/object/ui/metadata/lineage-metadata-choices";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
-import type { PermissionDecision } from "@/entities/permission/domain/model/permission";
+import type {
+  ObjectMetadataPermissions,
+  PermissionDecision,
+} from "@/entities/permission/domain/model/permission";
 import { useGetNumberPools } from "@/entities/resource-manager/ui/queries/get-number-pools.query";
 import type { ModelSchema, NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
 import { isProfileOrTemplateOwnAttribute } from "@/entities/schema/domain/rules/is-profile-or-template-own-attribute";
@@ -59,6 +62,7 @@ export interface NodeFormSubmitParams extends DynamicFormSubmitContext {
 export type NodeFormProps = {
   className?: string;
   schema: NodeSchema | ProfileSchema;
+  metadataPermissions?: ObjectMetadataPermissions;
   profilesDecision?: PermissionDecision;
   profiles?: ProfileData[];
   currentObject?: NodeFieldsWithMetadata;
@@ -82,6 +86,7 @@ export const NodeForm = ({
   objectTemplate,
   schema,
   profiles,
+  metadataPermissions,
   profilesDecision,
   onSuccess,
   isFilterForm,
@@ -128,7 +133,10 @@ export const NodeForm = ({
   });
 
   const objectLineageMetadataSettings: FormLineageMetadataSettings | undefined = hasLineageMetadata
-    ? getObjectLineageMetadataSettings({ schema, lineage: currentObjectLineageMetadata })
+    ? {
+        ...getObjectLineageMetadataSettings({ schema, lineage: currentObjectLineageMetadata }),
+        metadataPermissions,
+      }
     : undefined;
   const targetLineageMetadataSettings: FormLineageMetadataSettings | undefined =
     hasTargetLineageMetadata

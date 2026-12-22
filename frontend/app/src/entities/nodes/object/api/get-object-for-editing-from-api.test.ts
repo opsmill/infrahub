@@ -49,7 +49,7 @@ describe("getObjectForEditingFromApi", () => {
     });
     const query = getGeneratedQuery().replace(/\s+/g, " ");
     expect(query).toContain(
-      "node_metadata { permissions { fields { field update } update delete } ownership { origin origin_node"
+      "node_metadata { permissions { hand_over fields { field update } update delete } ownership { origin origin_node"
     );
     expect(query).toMatch(/origin_node {[^}]*} owners {[^}]*} } sources {/);
     expect(query).not.toContain("update_value");

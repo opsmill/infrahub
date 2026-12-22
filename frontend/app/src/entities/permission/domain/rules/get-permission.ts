@@ -30,11 +30,11 @@ const getMessage = (action: string, decision?: PermissionDecisionData): string =
 };
 
 interface GetDecisionParams {
-  action: PermissionAction;
+  action: PermissionAction | "change ownership of";
   decision?: PermissionDecisionData;
 }
 
-function getDecision({ action, decision }: GetDecisionParams): PermissionDecision {
+export function getDecision({ action, decision }: GetDecisionParams): PermissionDecision {
   if (decision === "ALLOW") return { isAllowed: true };
 
   return { isAllowed: false, message: getMessage(action, decision) };

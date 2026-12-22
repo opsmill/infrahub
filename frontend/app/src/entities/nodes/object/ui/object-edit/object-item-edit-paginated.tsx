@@ -11,6 +11,7 @@ import { areObjectArraysEqualById } from "@/shared/utils/array";
 import type { DynamicFieldData } from "@/entities/nodes/object/ui/object-edit/form-field-types";
 import { useGetObjectForEditing } from "@/entities/nodes/object/ui/queries/get-object-for-editing.query";
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
+import { useObjectWriteRestriction } from "@/entities/permission/ui/use-object-write-restriction";
 import type { NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
@@ -53,6 +54,8 @@ function ObjectEditForm({
   });
 
   const updateObject = useUpdateObjectMutation();
+  const { reason: restriction } = useObjectWriteRestriction();
+  if (restriction) return <p className="p-4">{restriction}</p>;
 
   if (error) {
     return <ErrorScreen message="Something went wrong when fetching the object details." />;
@@ -81,6 +84,7 @@ function ObjectEditForm({
       initialValues,
       submittedValues,
       objectLineageMetadata,
+      metadataPermissions: data.metadataPermissions,
       targetLineageMetadata,
     });
     const isObjectUpdated = Object.keys(updatedObject).length > 0;
@@ -124,6 +128,7 @@ function ObjectEditForm({
       currentObject={objectDetailsData}
       currentObjectLineageMetadata={data.objectLineageMetadata}
       currentTargetLineageMetadata={data.targetLineageMetadata}
+      metadataPermissions={data.metadataPermissions}
       profilesDecision={data.profilesDecision}
       currentProfiles={objectProfiles}
       isUpdate

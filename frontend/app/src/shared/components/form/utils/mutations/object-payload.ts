@@ -23,6 +23,7 @@ import type {
 } from "@/shared/components/form/utils/mutations/payload-field";
 import { getPayloadField } from "@/shared/components/form/utils/mutations/payload-field";
 
+import type { ObjectMetadataPermissions } from "@/entities/permission/domain/model/permission";
 import type { ModelSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
 
 const OBJECT_TEMPLATE_RELATIONSHIP = "object_template";
@@ -103,11 +104,13 @@ export function getPoolAllocationPayload(
 }
 
 interface GetUpdateObjectPayloadParams extends ObjectPayloadParams {
+  metadataPermissions?: ObjectMetadataPermissions;
   objectLineageMetadata?: FormLineageMetadataChange;
   targetLineageMetadata?: FormLineageMetadataChange;
 }
 
 export function getUpdateObjectPayload({
+  metadataPermissions,
   objectSchema,
   initialValues,
   submittedValues,
@@ -136,6 +139,7 @@ export function getUpdateObjectPayload({
 
   return composeObjectPayload({
     objectLineageMetadataPayload: getUpdatedLineageMetadataPayload({
+      permissions: metadataPermissions,
       metadata: objectLineageMetadata?.submitted,
       defaultMetadata: objectLineageMetadata?.initial,
     }),

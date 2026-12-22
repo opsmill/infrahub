@@ -12,6 +12,7 @@ import { AttributeMetadataList } from "@/entities/nodes/object/ui/metadata/attri
 import { EditMetadataButton } from "@/entities/nodes/object/ui/metadata/edit-metadata-button";
 import { FieldMetadataForm } from "@/entities/nodes/object/ui/metadata/field-metadata-form";
 import { FieldMetadataPopover } from "@/entities/nodes/object/ui/metadata/field-metadata-popover";
+import { FieldWriteRestriction } from "@/entities/nodes/object/ui/metadata/field-write-restriction";
 import { RelationshipMetadataList } from "@/entities/nodes/object/ui/metadata/relationship-metadata-list";
 import { getFieldEditDecision } from "@/entities/permission/domain/rules/can-edit-field";
 import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
@@ -25,13 +26,16 @@ interface FieldMetadataProps {
 export function FieldMetadata({ objectData, fieldSchema, fieldData }: FieldMetadataProps) {
   const [isEditingMetadata, setIsEditingMetadata] = React.useState(false);
   const { currentBranch } = useCurrentBranch();
-  const editPermission = getFieldEditDecision({
-    fieldSchema,
-    fieldData,
-    operation: "metadata",
-    isDefaultBranch: !!currentBranch.is_default,
-    branchStatus: currentBranch.status,
-  });
+  const restriction = React.use(FieldWriteRestriction);
+  const editPermission = restriction
+    ? { isAllowed: false as const, message: restriction }
+    : getFieldEditDecision({
+        fieldSchema,
+        fieldData,
+        operation: "metadata",
+        isDefaultBranch: !!currentBranch.is_default,
+        branchStatus: currentBranch.status,
+      });
 
   if (fieldSchema.read_only) {
     return (

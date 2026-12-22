@@ -168,11 +168,40 @@ describe("ObjectEdit", () => {
       );
   });
 
-  test("saving an added source sends it with the sources the object already has", async () => {
-    // GIVEN
-    vi.mocked(getObjectForEditing).mockResolvedValue(deviceOwnedByNetopsWithCrmSource);
+  test("keeps sources read-only when only hand-over is allowed", async () => {
+    vi.mocked(getObjectForEditing).mockResolvedValue({
+      ...deviceOwnedByNetopsWithCrmSource,
+      metadataPermissions: {
+        owners: { isAllowed: true },
+        sources: { isAllowed: false, message: "Cannot update object" },
+      },
+    });
     const component = await renderDeviceEditForm();
     await objectChipOf(component).click();
+    await expect.element(component.getByText("Cannot update object")).toBeVisible();
+    expect(component.getByRole("button", { name: "Sources", exact: true }).query()).toBeNull();
+    await component.getByRole("button", { name: "Owners", exact: true }).click();
+    await component.getByRole("option", { name: "No owner" }).click();
+    await userEvent.keyboard("{Escape}");
+    await component.getByRole("button", { name: "Save" }).click();
+    await expect
+      .poll(() => vi.mocked(updateObject).mock.calls[0]?.[0].data)
+      .toEqual({ id: "device-1", node_metadata: { owners: [] } });
+  });
+
+  test("allows editing sources while keeping owners read-only when hand-over is denied", async () => {
+    // GIVEN
+    vi.mocked(getObjectForEditing).mockResolvedValue({
+      ...deviceOwnedByNetopsWithCrmSource,
+      metadataPermissions: {
+        owners: { isAllowed: false, message: "Cannot transfer ownership" },
+        sources: { isAllowed: true },
+      },
+    });
+    const component = await renderDeviceEditForm();
+    await objectChipOf(component).click();
+    await expect.element(component.getByText("Cannot transfer ownership")).toBeVisible();
+    expect(component.getByRole("button", { name: "Owners", exact: true }).query()).toBeNull();
     await component.getByRole("button", { name: "Sources", exact: true }).click();
     await component.getByRole("option", { name: "NetBox Synchronization" }).click();
     await userEvent.keyboard("{Escape}");

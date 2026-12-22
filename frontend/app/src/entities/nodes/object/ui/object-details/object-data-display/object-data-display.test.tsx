@@ -3,13 +3,16 @@ import { page, userEvent } from "vitest/browser";
 
 import { store } from "@/shared/stores";
 
+import { BranchContext } from "@/entities/branches/ui/branches-provider";
 import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import { getObjectsCount } from "@/entities/nodes/object/domain/use-cases/get-objects-count";
 import { updateObject } from "@/entities/nodes/object/domain/use-cases/update-object";
 import { getRelationships } from "@/entities/nodes/relationships/domain/use-cases/get-relationships";
-import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
+import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
+import { nodeSchemasAtom, templateSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../../tests/components/render";
+import { generateBranch } from "../../../../../../../tests/fake/branch";
 import {
   generateFieldMetadata,
   generateNodeAttributeWithMetadata,
@@ -19,9 +22,11 @@ import {
   generateAttributeSchema,
   generateNodeSchema,
   generateRelationshipSchema,
+  generateTemplateSchema,
 } from "../../../../../../../tests/fake/schema";
 import { ObjectDataDisplay } from "./object-data-display";
 
+vi.mock("@/entities/permission/domain/use-cases/has-global-permission");
 vi.mock("@/entities/nodes/object/domain/use-cases/update-object");
 vi.mock("@/entities/nodes/object/domain/use-cases/get-objects-count");
 vi.mock("@/entities/nodes/relationships/domain/use-cases/get-relationships");
@@ -830,6 +835,72 @@ describe("ObjectDataDisplay - metadata edition", () => {
         objectKind: "TestDevice",
         data: { id: "device-1", [fieldName]: { owners: [] } },
       });
+  });
+
+  it("locks metadata on the default branch even when the field grants edits", async () => {
+    vi.mocked(hasGlobalPermission).mockResolvedValue(false);
+    const component = await render(
+      <BranchContext
+        value={{ currentBranch: generateBranch({ is_default: true }), setCurrentBranch: () => {} }}
+      >
+        <ObjectDataDisplay objectSchema={schema} objectData={objectData} />
+      </BranchContext>
+    );
+    const row = component
+      .getByRole("definition")
+      .filter({ has: page.getByText("core", { exact: true }) });
+    await row.getByRole("button", { name: /Why can't I edit/ }).click();
+    await expect
+      .element(component.getByText(/permission to change data on the default branch/))
+      .toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await row.getByRole("button", { name: "View metadata" }).click();
+    await expect
+      .element(component.getByRole("button", { name: "Edit metadata" }))
+      .toHaveAttribute("aria-disabled", "true");
+    expect(hasGlobalPermission).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves metadata on the pool supplying a template relationship", async ({ onTestFinished }) => {
+    const template = generateTemplateSchema({
+      kind: "TemplateTestDevice",
+      name: "TestDevice",
+      attributes: [],
+      relationships: ["primary_address", "primary_address_from_resource_pool"].map((name) =>
+        generateRelationshipSchema({
+          name,
+          kind: "Attribute",
+          cardinality: "one",
+          read_only: false,
+        })
+      ),
+    });
+    const previous = store.get(templateSchemasAtom);
+    store.set(templateSchemasAtom, [template]);
+    onTestFinished(() => {
+      store.set(templateSchemasAtom, previous);
+    });
+    const data: NodeObjectWithMetadata = {
+      id: "obj",
+      __typename: "TemplateTestDevice",
+      display_label: "Test",
+      primary_address: generateRelationshipNodeWithMetadata({
+        node: null,
+        permissions: { edit: "DENY" },
+      }),
+      primary_address_from_resource_pool: generateRelationshipNodeWithMetadata({
+        node: { id: "pool", __typename: "CoreIPAddressPool", display_label: "Pool" },
+        permissions: CAN_EDIT,
+        ownership: { status: "not-set" },
+      }),
+    };
+    const component = await render(<ObjectDataDisplay objectSchema={template} objectData={data} />);
+    await component.getByRole("button", { name: "View metadata" }).click();
+    await editAndPickNoOwner(component);
+    await component.getByRole("button", { name: "Save" }).click();
+    await expect
+      .poll(() => vi.mocked(updateObject).mock.calls[0]?.[0].data)
+      .toEqual({ id: "obj", primary_address_from_resource_pool: { owners: [] } });
   });
 
   it("edits the metadata inside the popover, without a side panel", async () => {

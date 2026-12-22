@@ -12,6 +12,7 @@ import type { ObjectPayload } from "@/shared/components/form/utils/mutations/pay
 
 import type { LineageMetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
 import { getLineageMetadataChanges } from "@/entities/nodes/object/domain/rules/get-lineage-metadata-changes";
+import type { ObjectMetadataPermissions } from "@/entities/permission/domain/model/permission";
 
 interface LineageMetadataPayload {
   owners?: Array<MetadataNodeInput> | null;
@@ -134,11 +135,13 @@ export function getBulkLineageMetadataPayload(
 }
 
 interface GetUpdatedLineageMetadataPayloadParams {
+  permissions?: ObjectMetadataPermissions;
   metadata?: FormLineageMetadataValue;
   defaultMetadata?: FormLineageMetadataValue;
 }
 
 export function getUpdatedLineageMetadataPayload({
+  permissions,
   metadata,
   defaultMetadata,
 }: GetUpdatedLineageMetadataPayloadParams): LineageMetadataPayload {
@@ -146,8 +149,10 @@ export function getUpdatedLineageMetadataPayload({
 
   const changes = getLineageMetadataChanges(defaultMetadata, metadata);
   return {
-    ...(changes.owners && { owners: getOwnersPayload(metadata.owners) }),
-    ...(changes.sources && { sources: getLineageMetadataNodesPayload(metadata.sources) }),
+    ...(permissions?.owners.isAllowed !== false &&
+      changes.owners && { owners: getOwnersPayload(metadata.owners) }),
+    ...(permissions?.sources.isAllowed !== false &&
+      changes.sources && { sources: getLineageMetadataNodesPayload(metadata.sources) }),
   };
 }
 

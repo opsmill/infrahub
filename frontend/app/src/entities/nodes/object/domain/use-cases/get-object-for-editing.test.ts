@@ -24,6 +24,7 @@ const NETOPS = {
 
 const NODE_METADATA = {
   permissions: {
+    hand_over: "DENY",
     update: "ALLOW",
     delete: "ALLOW",
     fields: [{ field: "profiles", update: "DENY" }],
@@ -84,14 +85,28 @@ describe("getObjectForEditing", () => {
     vi.mocked(getObjectForEditingFromApi).mockReset();
   });
 
-  it("uses the profiles field denial even when the object allows updates", async () => {
+  it("honors separate hand-over and profiles denials when the object allows updates", async () => {
     const schema = generateNodeSchema({
       kind: "InfraDevice",
       relationships: [generateRelationshipSchema({ name: "profiles" })],
     });
     mockObjectResponse({ kind: "InfraDevice", nodeMetadata: NODE_METADATA });
     const result = await getObject(schema);
+    expect(result.metadataPermissions?.owners.isAllowed).toBe(false);
+    expect(result.metadataPermissions?.sources.isAllowed).toBe(true);
     expect(result.profilesDecision?.isAllowed).toBe(false);
+  });
+
+  it("allows owner changes with a hand-over grant", async () => {
+    const schema = generateNodeSchema({ kind: "InfraDevice" });
+    mockObjectResponse({
+      kind: "InfraDevice",
+      nodeMetadata: {
+        ...NODE_METADATA,
+        permissions: { ...NODE_METADATA.permissions, hand_over: "ALLOW" },
+      },
+    });
+    expect((await getObject(schema)).metadataPermissions?.owners.isAllowed).toBe(true);
   });
 
   it.each([

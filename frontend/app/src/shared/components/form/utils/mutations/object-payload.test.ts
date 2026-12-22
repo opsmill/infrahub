@@ -2435,6 +2435,20 @@ describe("object metadata", () => {
     });
   });
 
+  it("omits a pending owner change if hand-over permission was revoked before saving", () => {
+    const mutationData = getUpdateObjectPayload({
+      objectSchema: DESCRIPTION_SCHEMA,
+      initialValues: {},
+      submittedValues: {},
+      objectLineageMetadata: { initial: INHERITED, submitted: OWNED },
+      metadataPermissions: {
+        owners: { isAllowed: false, message: "Denied" },
+        sources: { isAllowed: true },
+      },
+    });
+    expect(mutationData).toStrictEqual({ node_metadata: { sources: [{ id: "repo-1" }] } });
+  });
+
   it("sends no object metadata when it did not change", () => {
     const mutationData = getUpdateObjectPayload({
       objectSchema: DESCRIPTION_SCHEMA,

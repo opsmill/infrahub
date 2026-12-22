@@ -141,6 +141,7 @@ function ObjectMetadataRow({
       name={scope === "own" ? OBJECT_LINEAGE_METADATA_FIELD : TARGET_LINEAGE_METADATA_FIELD}
       testId={METADATA_ROW_TEST_IDS[scope]}
       label={objectMetadataLabel(lineageMetadataSettings)}
+      metadataPermissions={lineageMetadataSettings.metadataPermissions}
       ownership={lineageMetadataSettings.ownership}
       lineageMetadataChoices={lineageMetadataSettings.lineageMetadataChoices}
       disabledReason={disabledReason}

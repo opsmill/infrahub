@@ -9,6 +9,7 @@ import { resolveRelationshipData } from "@/entities/nodes/object/domain/rules/re
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 import { generateFieldMetadata } from "../../../../../../tests/fake/node";
+import { generateRelationshipSchema } from "../../../../../../tests/fake/schema";
 
 const metadata = {
   updated_at: null,
@@ -17,7 +18,9 @@ const metadata = {
 };
 
 const nonTemplateSchema = { namespace: "Infra" } as ModelSchema;
-const templateSchema = { namespace: "Template" } as ModelSchema;
+const relationshipSchema = generateRelationshipSchema({ name: "role" });
+const poolSchema = generateRelationshipSchema({ name: "role_from_resource_pool" });
+const templateSchema = { namespace: "Template", relationships: [poolSchema] } as ModelSchema;
 
 describe("resolveRelationshipData", () => {
   it("should return the relationship data as-is for non-template schemas", () => {
@@ -38,11 +41,11 @@ describe("resolveRelationshipData", () => {
     const result = resolveRelationshipData({
       objectSchema: nonTemplateSchema,
       objectData,
-      relationshipName: "role",
+      relationshipSchema,
     });
 
     // THEN
-    expect(result).toBe(relationshipData);
+    expect(result.relationshipData).toBe(relationshipData);
   });
 
   it("should return the relationship data as-is when the node is present on a template", () => {
@@ -63,11 +66,11 @@ describe("resolveRelationshipData", () => {
     const result = resolveRelationshipData({
       objectSchema: templateSchema,
       objectData,
-      relationshipName: "role",
+      relationshipSchema,
     });
 
     // THEN
-    expect(result).toBe(relationshipData);
+    expect(result.relationshipData).toBe(relationshipData);
   });
 
   it("should return pool data when template relationship-one has no node and pool data exists", () => {
@@ -94,37 +97,41 @@ describe("resolveRelationshipData", () => {
     const result = resolveRelationshipData({
       objectSchema: templateSchema,
       objectData,
-      relationshipName: "role",
+      relationshipSchema,
     });
 
     // THEN
-    expect(result).toBe(poolData);
+    expect(result.relationshipData).toBe(poolData);
   });
 
-  it("should return original data when template relationship-one has no node but no pool data", () => {
-    // GIVEN
-    const relationshipData: NodeRelationshipOneWithMetadata = {
-      node: null,
-      properties: metadata,
-      ...generateFieldMetadata(),
-    };
-    const objectData = {
-      id: "obj-1",
-      __typename: "TemplateDevice",
-      display_label: "Template A",
-      role: relationshipData,
-    } as NodeObject;
+  it.each([undefined, { node: null }])(
+    "keeps the original relationship when its pool is empty (%j)",
+    (pool) => {
+      // GIVEN
+      const relationshipData: NodeRelationshipOneWithMetadata = {
+        node: null,
+        properties: metadata,
+        ...generateFieldMetadata(),
+      };
+      const objectData = {
+        id: "obj-1",
+        __typename: "TemplateDevice",
+        display_label: "Template A",
+        role_from_resource_pool: pool,
+        role: relationshipData,
+      } as NodeObject;
 
-    // WHEN
-    const result = resolveRelationshipData({
-      objectSchema: templateSchema,
-      objectData,
-      relationshipName: "role",
-    });
+      // WHEN
+      const result = resolveRelationshipData({
+        objectSchema: templateSchema,
+        objectData,
+        relationshipSchema,
+      });
 
-    // THEN
-    expect(result).toBe(relationshipData);
-  });
+      // THEN
+      expect(result.relationshipData).toBe(relationshipData);
+    }
+  );
 
   it("should return original data for many-relationships even on templates", () => {
     // GIVEN
@@ -148,10 +155,10 @@ describe("resolveRelationshipData", () => {
     const result = resolveRelationshipData({
       objectSchema: templateSchema,
       objectData,
-      relationshipName: "tags",
+      relationshipSchema: generateRelationshipSchema({ name: "tags", cardinality: "many" }),
     });
 
     // THEN
-    expect(result).toBe(relationshipData);
+    expect(result.relationshipData).toBe(relationshipData);
   });
 });

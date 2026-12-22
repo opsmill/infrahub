@@ -66,7 +66,12 @@ export async function getObjectForEditingFromApi({
               : undefined),
           },
           node_metadata: {
-            permissions: { fields: { field: true, update: true }, update: true, delete: true },
+            permissions: {
+              hand_over: true,
+              fields: { field: true, update: true },
+              update: true,
+              delete: true,
+            },
             ...lineageMetadataFragment,
             ...(includeTargetMetadata && targetLineageMetadataFragment),
           },
