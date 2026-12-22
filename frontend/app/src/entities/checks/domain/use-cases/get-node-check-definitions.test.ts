@@ -15,9 +15,16 @@ vi.mock("@/entities/groups/api/get-target-group-kind-counts-from-api", async (im
   getTargetGroupKindCountsFromApi: vi.fn(),
 }));
 
-const checkDefinition = (name: string, group: { name: string; memberCount: number } | null) => ({
+type CheckDefinitionEdge = Awaited<
+  ReturnType<typeof getCheckDefinitionsTargetingNodeFromApi>
+>["edges"][number];
+
+const checkDefinition = (
+  name: string,
+  group: { name: string; memberCount: number } | null
+): CheckDefinitionEdge => ({
   node: {
-    __typename: "CustomCheckDefinition",
+    __typename: CHECK_DEFINITION_KIND,
     id: `${name}-id`,
     display_label: name,
     targets: {
@@ -32,8 +39,8 @@ const checkDefinition = (name: string, group: { name: string; memberCount: numbe
   },
 });
 
-const mockCheckDefinitions = (edges: ReturnType<typeof checkDefinition>[]) =>
-  vi.mocked(getCheckDefinitionsTargetingNodeFromApi).mockResolvedValue({ edges } as any);
+const mockCheckDefinitions = (edges: CheckDefinitionEdge[]) =>
+  vi.mocked(getCheckDefinitionsTargetingNodeFromApi).mockResolvedValue({ edges });
 
 const params: GetNodeCheckDefinitionsParams = {
   nodeId: "router-a",
@@ -64,7 +71,7 @@ describe("getNodeCheckDefinitions", () => {
     expect(result).toEqual([
       {
         id: "check_device-id",
-        kind: "CustomCheckDefinition",
+        kind: CHECK_DEFINITION_KIND,
         label: "check_device",
         groupId: "core_router-id",
         groupLabel: "core_router",
