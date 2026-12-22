@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 import pytest
 import yaml
 from infrahub_sdk.exceptions import GraphQLError
-from infrahub_sdk.testing.docker import TestInfrahubDockerClient
 
 from tests.helpers.constants import PREFECT_EVENT_WAIT_SECONDS
+from tests.integration_docker.shared_stack import TestInfrahubSharedStack
 
 if TYPE_CHECKING:
     from infrahub_sdk import InfrahubClient
@@ -20,7 +20,7 @@ CURRENT_DIRECTORY = Path(__file__).parent.resolve()
 pytestmark = pytest.mark.shard_a
 
 
-class TestProfiles(TestInfrahubDockerClient):
+class TestProfiles(TestInfrahubSharedStack):
     @pytest.fixture(scope="class")
     def schema_device(self) -> dict:
         return yaml.safe_load(Path(CURRENT_DIRECTORY / "test_files/profile_device.yml").read_text(encoding="utf-8"))
@@ -198,7 +198,7 @@ class TestProfiles(TestInfrahubDockerClient):
         )
 
     async def _create_manufacturer(self, client: InfrahubClient, name: str, country: str = "USA") -> InfrahubNode:
-        manufacturer = await client.create(kind="TestingManufacturer", name=name, country=country)
+        manufacturer = await client.create(kind="TestingDeviceManufacturer", name=name, country=country)
         await manufacturer.save()
         return manufacturer
 

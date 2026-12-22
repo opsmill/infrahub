@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.integration_docker.shared_stack import SharedStack, TestInfrahubSharedStack
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
@@ -15,6 +17,7 @@ CURRENT_DIRECTORY = Path(__file__).parent.resolve()
 # Every test file declares its shard with a module-level `pytestmark`; the shards
 # are balanced by measured per-class runtimes, so pick the lighter one for a new
 # file (or rebalance) rather than defaulting to a fixed shard.
+# The classes on the shared stack stay in one shard, because each shard starts its own.
 # Keep this set in sync with the backend-docker-integration `shard:` matrix in
 # .github/workflows/ci.yml — a marker without a matrix entry never runs in CI.
 _SHARD_MARKERS = {"shard_a", "shard_b"}
@@ -51,6 +54,23 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             "Every integration_docker test file must declare exactly one CI shard via a\n"
             f"module-level `pytestmark = pytest.mark.shard_<name>`:\n{details}"
         )
+
+    # The shared stack runs until the session ends, so its classes go last to never run beside another stack.
+    items.sort(key=uses_shared_stack)
+
+
+def uses_shared_stack(item: pytest.Item) -> bool:
+    return isinstance(item, pytest.Function) and item.cls is not None and issubclass(item.cls, TestInfrahubSharedStack)
+
+
+@pytest.fixture(scope="session")
+def shared_stack(tmp_path_factory: pytest.TempPathFactory, pytestconfig: pytest.Config) -> Iterator[SharedStack]:
+    stack = SharedStack(
+        create_directory=lambda: tmp_path_factory.mktemp("shared_stack"),
+        deployment_type=pytestconfig.getoption(name="infrahub_deployment_type", default=None),
+    )
+    yield stack
+    stack.discard()
 
 
 @pytest.fixture(scope="session", autouse=True)
