@@ -32,7 +32,7 @@ x-ci-labels: &ci-labels
 
 services:
   cache:
-    image: ${CACHE_DOCKER_IMAGE:-redis:8.4.0}
+    image: ${CACHE_DOCKER_IMAGE:-valkey/valkey:9.2.2}
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "redis-cli ping | grep PONG"]

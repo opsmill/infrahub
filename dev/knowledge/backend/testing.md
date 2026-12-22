@@ -11,7 +11,7 @@ Overview of the backend testing infrastructure, test types, and patterns. Choose
 Infrahub uses pytest with TestContainers to provide reproducible, isolated tests. The testing approach balances:
 
 - **Speed**: Module-scoped containers minimize startup overhead
-- **Realism**: Tests run against real Neo4j/Redis/RabbitMQ when needed
+- **Realism**: Tests run against real Neo4j/Valkey/RabbitMQ when needed
 - **Debuggability**: Functional tests run in a single process for breakpoint debugging
 - **Isolation**: Each test module gets a fresh database state
 
@@ -36,7 +36,7 @@ Many tests leverage the database and use TestContainers for external dependencie
 
 **Characteristics:**
 
-- Uses TestContainers for Neo4j, Redis, etc.
+- Uses TestContainers for Neo4j, Valkey, etc.
 - Module-scoped containers for faster execution
 - Tests individual components with database interaction
 - Fast feedback loop
