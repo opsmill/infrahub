@@ -202,6 +202,16 @@ class TestBeforeMergeResultRepository:
         assert (impact.status, impact.stage) == (SchemaChangeImpactStatus.WAITING, None)
         assert await repository.get(branch="main") is None
 
+    async def test_complete_stores_the_calculation_of_an_impact_that_is_still_waiting(
+        self, db: InfrahubDatabase, repository: BeforeMergeResultRepository, records: BeforeMergeRecords
+    ) -> None:
+        impact_id = await _start(repository)
+
+        assert await repository.complete(impact_id=impact_id, records=records)
+
+        assert await repository.get(branch=BRANCH_NAME) == replace(records.impact, uuid=impact_id)
+        await _assert_children(db=db, impact_id=impact_id, records=records)
+
     async def test_complete_keeps_request_id_and_task_and_stores_the_calculation(
         self, db: InfrahubDatabase, repository: BeforeMergeResultRepository, records: BeforeMergeRecords
     ) -> None:
