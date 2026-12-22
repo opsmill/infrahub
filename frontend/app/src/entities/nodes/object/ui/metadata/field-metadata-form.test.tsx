@@ -225,6 +225,22 @@ describe("FieldMetadataForm", () => {
       .toEqual({ owners: [{ id: "group-netops" }, { id: "account-jane" }] });
   });
 
+  it("shows a stored profile source without offering unrelated profiles", async () => {
+    const profile = node("p1", "Applied profile", "ProfileTestDevice");
+    vi.mocked(getRelationships).mockResolvedValue([
+      JANE,
+      node("p2", "Other profile", "ProfileTestDevice"),
+    ]);
+    const component = await renderForm({
+      ...ownLineageMetadata([]),
+      sources: { nodes: [profile], deletedIds: [] },
+    });
+    await expect.element(component.getByText("Applied profile")).toBeVisible();
+    await component.getByRole("button", { name: /Sources/ }).click();
+    await expect.element(component.getByRole("option", { name: "Jane Smith" })).toBeVisible();
+    expect(component.getByRole("option", { name: "Other profile" }).query()).toBeNull();
+  });
+
   it("does not offer repositories as owners, since Infrahub refuses them", async () => {
     // GIVEN
     vi.mocked(getRelationships).mockResolvedValue([NETOPS, REPOSITORY]);

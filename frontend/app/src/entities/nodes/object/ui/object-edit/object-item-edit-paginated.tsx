@@ -124,6 +124,7 @@ function ObjectEditForm({
       currentObject={objectDetailsData}
       currentObjectLineageMetadata={data.objectLineageMetadata}
       currentTargetLineageMetadata={data.targetLineageMetadata}
+      profilesDecision={data.profilesDecision}
       currentProfiles={objectProfiles}
       isUpdate
     />

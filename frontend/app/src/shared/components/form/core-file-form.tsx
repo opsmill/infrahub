@@ -27,6 +27,7 @@ import type {
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
+import type { PermissionDecision } from "@/entities/permission/domain/model/permission";
 import { useGetNumberPools } from "@/entities/resource-manager/ui/queries/get-number-pools.query";
 import type { NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
 
@@ -35,6 +36,7 @@ export type CoreFileFormData = Record<string, FormFieldValue>;
 export type CoreFileFormProps = {
   className?: string;
   schema: NodeSchema | ProfileSchema;
+  profilesDecision?: PermissionDecision;
   profiles?: ProfileData[];
   currentObject?: NodeFieldsWithMetadata;
   objectTemplate?: NodeObject | null;
@@ -66,6 +68,7 @@ export function CoreFileForm({
   objectTemplate,
   schema,
   profiles,
+  profilesDecision,
   onSuccess,
   onCancel,
   isFilterForm,
@@ -91,6 +94,7 @@ export function CoreFileForm({
     currentObject,
     objectTemplate,
     isDefaultBranch: !!currentBranch.is_default,
+    branchStatus: currentBranch.status,
     isFilterForm,
     pools: numberPools,
     isUpdate,
@@ -107,7 +111,8 @@ export function CoreFileForm({
 
     const mutationParams = {
       objectKind: schema.kind as string,
-      profileIds: profiles?.map((profile) => profile.id),
+      profileIds:
+        profilesDecision?.isAllowed === false ? undefined : profiles?.map((profile) => profile.id),
       ...(selectedFile && { file: selectedFile }),
     };
 

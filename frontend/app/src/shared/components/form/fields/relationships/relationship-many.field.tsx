@@ -77,9 +77,11 @@ export default function RelationshipManyField({
               />
             </FormInput>
 
-            {canDisplayResetActions(relationship, isBulkUpdate) && type !== "relationship-add" && (
-              <ResetAction field={field} defaultValue={defaultValue} />
-            )}
+            {!props.disabled &&
+              canDisplayResetActions(relationship, isBulkUpdate) &&
+              type !== "relationship-add" && (
+                <ResetAction field={field} defaultValue={defaultValue} />
+              )}
 
             <FormMessage />
           </div>

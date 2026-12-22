@@ -40,6 +40,7 @@ export function FieldEditLock({ fieldSchema, fieldData }: FieldEditLockProps) {
     fieldSchema,
     fieldData,
     isDefaultBranch: !!currentBranch.is_default,
+    branchStatus: currentBranch.status,
   });
 
   if (canEdit) return null;

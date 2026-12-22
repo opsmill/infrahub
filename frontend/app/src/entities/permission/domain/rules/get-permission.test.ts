@@ -81,58 +81,23 @@ describe("getPermission", () => {
   });
 
   describe("with branch MERGED", () => {
-    test("denies create/update/delete on merged branch", () => {
-      const result = getPermission([createPermissionNode()], {
-        branch: { status: BranchStatus.MERGED },
-      });
-
-      expect(result.view.isAllowed).toBe(true);
-      expect(result.create.isAllowed).toBe(false);
-      expect(result.create).toHaveProperty("message", "Cannot edit objects on a merged branch");
-      expect(result.update.isAllowed).toBe(false);
-      expect(result.update).toHaveProperty("message", "Cannot edit objects on a merged branch");
-      expect(result.delete.isAllowed).toBe(false);
-      expect(result.delete).toHaveProperty("message", "Cannot edit objects on a merged branch");
-    });
-
-    test("denies when no permission data (PERMISSION_ALLOW_ALL) on merged branch", () => {
-      const result = getPermission(undefined, {
-        branch: { status: BranchStatus.MERGED },
-      });
-
-      expect(result.view.isAllowed).toBe(true);
-      expect(result.create.isAllowed).toBe(false);
-      expect(result.update.isAllowed).toBe(false);
-      expect(result.delete.isAllowed).toBe(false);
-    });
-
-    test("denies when no kind provided (safe default)", () => {
-      const result = getPermission(undefined, {
-        branch: { status: BranchStatus.MERGED },
-      });
-
-      expect(result.view.isAllowed).toBe(true);
-      expect(result.create.isAllowed).toBe(false);
-      expect(result.update.isAllowed).toBe(false);
-      expect(result.delete.isAllowed).toBe(false);
-    });
-
-    test("merged override takes priority over ALLOW permission data", () => {
-      const result = getPermission([createPermissionNode()], {
-        branch: { status: BranchStatus.MERGED },
-      });
-
-      expect(result.create.isAllowed).toBe(false);
-      expect(result.update.isAllowed).toBe(false);
-      expect(result.delete.isAllowed).toBe(false);
-    });
-
-    test("view is never overridden even on merged branch", () => {
-      const result = getPermission([createPermissionNode({ view: "ALLOW" })], {
-        branch: { status: BranchStatus.MERGED },
-      });
-
-      expect(result.view.isAllowed).toBe(true);
+    test.each([
+      { scenario: "no permission data", permissions: undefined, view: true },
+      { scenario: "explicit grants", permissions: [createPermissionNode()], view: true },
+      {
+        scenario: "a denied view",
+        permissions: [createPermissionNode({ view: "DENY" })],
+        view: false,
+      },
+    ])("preserves view and denies every write with $scenario", ({ permissions, view }) => {
+      const result = getPermission(permissions, { branch: { status: BranchStatus.MERGED } });
+      expect(result.view.isAllowed).toBe(view);
+      for (const action of ["create", "update", "delete"] as const) {
+        expect(result[action]).toEqual({
+          isAllowed: false,
+          message: "Cannot edit objects on a merged branch",
+        });
+      }
     });
   });
 

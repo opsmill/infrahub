@@ -10,6 +10,7 @@ export const NodeWithProfileForm = ({ schema, profiles, ...props }: NodeFormProp
   return (
     <>
       <ProfilesSelector
+        profilesDecision={props.profilesDecision}
         schema={schema}
         defaultValue={profiles}
         value={selectedProfiles}

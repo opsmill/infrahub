@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { getRelationshipsForForm } from "@/shared/components/form/utils/getRelationshipsForForm";
+import { getRelationshipsForForm } from "@/entities/nodes/object/domain/rules/get-relationships-for-form";
 
-import { generateNodeSchema, generateRelationshipSchema } from "../../../../../tests/fake/schema";
+import {
+  generateNodeSchema,
+  generateRelationshipSchema,
+} from "../../../../../../tests/fake/schema";
 
 describe("getRelationshipsForForm", () => {
   it("returns an empty array if the provided relationships array is empty", () => {

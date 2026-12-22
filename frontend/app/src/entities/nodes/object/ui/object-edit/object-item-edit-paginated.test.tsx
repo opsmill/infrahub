@@ -4,12 +4,14 @@ import { cleanup } from "vitest-browser-react";
 
 import { store } from "@/shared/stores";
 
+import { FILE_OBJECT_KIND } from "@/entities/nodes/object/domain/model/object-kinds";
 import {
   getObjectForEditing,
   type ObjectForEditing,
 } from "@/entities/nodes/object/domain/use-cases/get-object-for-editing";
 import { updateObject } from "@/entities/nodes/object/domain/use-cases/update-object";
 import ObjectEdit from "@/entities/nodes/object/ui/object-edit/object-item-edit-paginated";
+import { getProfiles } from "@/entities/nodes/profiles/domain/use-cases/get-profiles";
 import { getRelationships } from "@/entities/nodes/relationships/domain/use-cases/get-relationships";
 import { getNumberPools } from "@/entities/resource-manager/domain/use-cases/get-number-pools";
 import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
@@ -26,6 +28,7 @@ vi.mock("@/entities/nodes/object/domain/use-cases/update-object");
 vi.mock("@/entities/nodes/relationships/domain/use-cases/get-relationships");
 vi.mock("@/entities/resource-manager/domain/use-cases/get-number-pools");
 
+vi.mock("@/entities/nodes/profiles/domain/use-cases/get-profiles");
 const NETOPS = generateRelationshipNode({
   id: "group-netops",
   display_label: "NetOps",
@@ -101,6 +104,36 @@ describe("ObjectEdit", () => {
     store.set(nodeSchemasAtom, []);
     vi.resetAllMocks();
   });
+
+  test.each([
+    { form: "object", inherit_from: [] },
+    { form: "file", inherit_from: [FILE_OBJECT_KIND] },
+  ])(
+    "the $form form saves other edits without touching denied profile membership",
+    async ({ inherit_from }) => {
+      store.set(nodeSchemasAtom, [
+        { ...deviceSchema, inherit_from, generate_profile: true },
+        ...lineageSchemas,
+      ]);
+      vi.mocked(getProfiles).mockResolvedValue([
+        { id: "p2", __typename: "ProfileTestDevice", display_label: "Other profile" },
+      ]);
+      vi.mocked(getObjectForEditing).mockResolvedValue({
+        ...deviceOwnedByNetopsWithCrmSource,
+        profilesDecision: { isAllowed: false, message: "Denied" },
+        profiles: [{ id: "p1", __typename: "ProfileTestDevice", display_label: "Profile" }],
+      });
+      const component = await renderDeviceEditForm();
+      await expect.element(component.getByText(/You cannot change profiles/)).toBeVisible();
+      expect(component.getByText("Select profiles").query()).toBeNull();
+      await component.getByRole("textbox", { name: "Description" }).fill("Updated");
+      await component.getByRole("button", { name: "Save" }).click();
+      await expect
+        .poll(() => vi.mocked(updateObject).mock.calls[0]?.[0].data.description)
+        .toEqual({ value: "Updated" });
+      expect(vi.mocked(updateObject).mock.calls[0]?.[0].profileIds).toBeUndefined();
+    }
+  );
 
   test("the form starts from the owners and sources the object already has", async () => {
     // GIVEN

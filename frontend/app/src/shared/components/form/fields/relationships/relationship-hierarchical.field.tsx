@@ -96,6 +96,7 @@ export default function RelationshipHierarchicalField({
                   {...field}
                   peer={peer}
                   value={toPickedNodes(fieldData.value)}
+                  disabled={disabled}
                   onChange={onChange}
                   filterQuery={commonParent.filterQuery}
                   hideExplore={commonParent.isActive}
@@ -117,7 +118,7 @@ export default function RelationshipHierarchicalField({
               )}
             </FormInput>
 
-            {canDisplayResetActions(relationship, isBulkUpdate) && (
+            {!disabled && canDisplayResetActions(relationship, isBulkUpdate) && (
               <ResetAction field={field} defaultValue={defaultValue} />
             )}
 

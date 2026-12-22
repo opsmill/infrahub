@@ -1,5 +1,4 @@
 import { useFormContext, useWatch } from "react-hook-form";
-import * as R from "remeda";
 
 import { BULK_LINEAGE_METADATA_FIELD } from "@/shared/components/form/constants";
 import type {
@@ -7,12 +6,10 @@ import type {
   FormFieldBulkLineageMetadata,
   FormFieldLineageMetadata,
   FormLineageMetadataValue,
-  FormOwnersValue,
   LineageMetadataScope,
 } from "@/shared/components/form/type";
 
-import type { LineageMetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
-import type { LineageMetadataChanges } from "@/entities/nodes/object/ui/metadata/lineage-metadata-summary";
+import { getLineageMetadataChanges } from "@/entities/nodes/object/domain/rules/get-lineage-metadata-changes";
 
 const lineageMetadataPathOf = (fieldName: string) => `${fieldName}.metadata`;
 
@@ -40,7 +37,7 @@ export function useFieldLineageMetadata(fieldName: string) {
     metadata,
     setMetadata,
     changesOf: (scope: LineageMetadataScope) =>
-      changesOf(initialLineageMetadata?.[scope], metadata?.[scope]),
+      getLineageMetadataChanges(initialLineageMetadata?.[scope], metadata?.[scope]),
   };
 }
 
@@ -57,7 +54,7 @@ export function useObjectLineageMetadata(name: string) {
   return {
     metadata,
     setMetadata,
-    changes: changesOf(initialLineageMetadata, metadata),
+    changes: getLineageMetadataChanges(initialLineageMetadata, metadata),
   };
 }
 
@@ -82,27 +79,4 @@ export function useBulkObjectLineageMetadata(name: string) {
   };
 
   return { metadata, setMetadata };
-}
-
-function changesOf(
-  initial: FormLineageMetadataValue | undefined,
-  current: FormLineageMetadataValue | undefined
-): LineageMetadataChanges {
-  if (!initial || !current) return { owners: false, sources: false };
-  return {
-    owners: !isSameOwners(initial.owners, current.owners),
-    sources: !isSameNodes(initial.sources, current.sources),
-  };
-}
-
-function isSameOwners(left: FormOwnersValue, right: FormOwnersValue) {
-  if (left.status !== right.status) return false;
-  if (left.status !== "has-owners" || right.status !== "has-owners") return true;
-  return isSameNodes(left.owners, right.owners);
-}
-
-function isSameNodes(left: LineageMetadataNodes, right: LineageMetadataNodes) {
-  const idsOf = (nodes: LineageMetadataNodes) =>
-    [...nodes.nodes.map((node) => node.id), ...nodes.deletedIds].sort();
-  return R.isDeepEqual(idsOf(left), idsOf(right));
 }

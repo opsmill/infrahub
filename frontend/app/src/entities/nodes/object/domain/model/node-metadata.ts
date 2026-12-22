@@ -1,3 +1,5 @@
+import type { DistributiveOmit } from "@/shared/utils/types";
+
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 
 export interface UserTimestampMetadata {
@@ -18,6 +20,17 @@ export type Ownership =
   | { status: "not-set" }
   | { status: "no-owner"; origin: OwnershipOrigin }
   | { status: "has-owners"; origin: OwnershipOrigin; owners: LineageMetadataNodes };
+
+export type EditableOwners = DistributiveOmit<Ownership, "origin">;
+export interface EditableLineageMetadata {
+  owners: EditableOwners;
+  sources: LineageMetadataNodes;
+}
+
+export interface LineageMetadataChanges {
+  owners: boolean;
+  sources: boolean;
+}
 
 export type OwnershipOrigin =
   | { from: "self" }

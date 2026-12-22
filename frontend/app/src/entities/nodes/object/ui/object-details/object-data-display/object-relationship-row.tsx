@@ -8,8 +8,6 @@ import { Link } from "@/shared/components/ui/link";
 import type {
   NodeCore,
   NodeObjectWithMetadata,
-  NodeRelationshipManyWithMetadata,
-  NodeRelationshipOneWithMetadata,
   NodeRelationshipWithMetadata,
 } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
@@ -34,41 +32,9 @@ export function ObjectRelationshipRow({
   relationshipData,
   details,
 }: ObjectRelationshipRowProps) {
-  if (isNodeRelationshipOne(relationshipData)) {
-    return (
-      <RelationshipOneRow
-        objectData={objectData}
-        relationshipSchema={relationshipSchema}
-        relationshipData={relationshipData}
-        details={details}
-      />
-    );
-  }
-
-  return (
-    <RelationshipManyRow
-      objectData={objectData}
-      relationshipSchema={relationshipSchema}
-      relationshipData={relationshipData}
-      details={details}
-    />
-  );
-}
-
-interface RelationshipOneRowProps {
-  objectData: NodeObjectWithMetadata;
-  relationshipSchema: RelationshipSchema;
-  relationshipData: NodeRelationshipOneWithMetadata;
-  details?: React.ReactNode;
-}
-
-function RelationshipOneRow({
-  objectData,
-  relationshipSchema,
-  relationshipData,
-  details,
-}: RelationshipOneRowProps) {
-  const relatedNode = relationshipData.node;
+  const nodes = isNodeRelationshipOne(relationshipData)
+    ? [relationshipData.node].filter(R.isNonNullish)
+    : relationshipData.edges.map((edge) => edge.node).filter(R.isNonNullish);
 
   return (
     <ObjectDataRow
@@ -78,54 +44,7 @@ function RelationshipOneRow({
       details={details}
       value={
         <>
-          {relatedNode ? (
-            <Link to={getObjectDetailsUrl(relatedNode.__typename, relatedNode.id)}>
-              {getNodeLabel(relatedNode)}
-            </Link>
-          ) : (
-            "-"
-          )}
-
-          <FieldEditLock fieldSchema={relationshipSchema} fieldData={relationshipData} />
-
-          <FieldMetadata
-            objectData={objectData}
-            fieldSchema={relationshipSchema}
-            fieldData={relationshipData}
-          />
-
-          {relationshipSchema.display === "extra" && <ExtraFieldIndicator className="ml-auto" />}
-        </>
-      }
-    />
-  );
-}
-
-interface RelationshipManyRowProps {
-  objectData: NodeObjectWithMetadata;
-  relationshipSchema: RelationshipSchema;
-  relationshipData: NodeRelationshipManyWithMetadata;
-  details?: React.ReactNode;
-}
-
-function RelationshipManyRow({
-  objectData,
-  relationshipSchema,
-  relationshipData,
-  details,
-}: RelationshipManyRowProps) {
-  const relatedNodes = relationshipData.edges.map((edge) => edge.node).filter(R.isNonNullish);
-
-  return (
-    <ObjectDataRow
-      className={HOVER_REVEAL_AREA}
-      fieldSchema={relationshipSchema}
-      objectKind={objectData.__typename}
-      details={details}
-      value={
-        <>
-          <RelatedNodeLinks nodes={relatedNodes} />
-
+          <RelatedNodeLinks nodes={nodes} />
           <FieldEditLock fieldSchema={relationshipSchema} fieldData={relationshipData} />
 
           <FieldMetadata

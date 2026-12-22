@@ -38,6 +38,14 @@ export function RelationshipManyInput({
   ...props
 }: RelationshipManyInputProps) {
   const [open, setOpen] = React.useState(false);
+  if (props.disabled) {
+    return (
+      <button {...props} type="button" ref={ref} className={classNames(inputStyle, className)}>
+        {value?.map(getNodeLabel).join(", ")}
+      </button>
+    );
+  }
+
   const handleSelect = (relationship: NodeCore) => {
     onChange(value ? [...value, relationship] : [relationship]);
   };

@@ -148,6 +148,14 @@ export const RelationshipHierarchicalManyInput = ({
 }: RelationshipHierarchicalManyInputProps) => {
   const [open, setOpen] = React.useState(false);
 
+  if (props.disabled) {
+    return (
+      <button {...props} type="button" ref={ref} className={classNames(inputStyle, className)}>
+        {value?.map(getNodeLabel).join(", ")}
+      </button>
+    );
+  }
+
   const handleSelect = (relationship: Node) => {
     onChange(value ? [...value, relationship] : [relationship]);
   };

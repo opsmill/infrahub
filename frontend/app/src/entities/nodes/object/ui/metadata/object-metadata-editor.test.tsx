@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
@@ -199,6 +200,67 @@ describe("ObjectMetadataEditor in the object form", () => {
             },
             description: { value: "Edge router" },
           },
+        })
+      );
+  });
+
+  test("applying a profile fills the field and preserves pending object and field metadata", async () => {
+    const schema = {
+      ...deviceSchema,
+      attributes: [
+        ...(deviceSchema.attributes ?? []),
+        generateAttributeSchema({ name: "notes", label: "Notes", optional: true }),
+      ],
+    };
+    function FormWithProfile() {
+      const [applied, setApplied] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setApplied(true)}>
+            Apply profile
+          </button>
+          <NodeForm
+            schema={schema}
+            profiles={
+              applied
+                ? [
+                    {
+                      ...PROFILE_NODE,
+                      description: { value: "From profile" },
+                      notes: { value: "Other default" },
+                    },
+                  ]
+                : []
+            }
+          />
+        </>
+      );
+    }
+    const component = await render(<FormWithProfile />);
+    await component.getByRole("textbox", { name: "Notes" }).fill("Manual notes");
+    await objectMetadataButtonOf(component).click();
+    await component.getByRole("button", { name: "Owners", exact: true }).click();
+    await component.getByRole("option", { name: "NetOps" }).click();
+    await userEvent.keyboard("{Escape}");
+    await objectMetadataButtonOf(component).click();
+    await component.getByTestId("field-metadata-description").click();
+    await component.getByRole("button", { name: "Sources", exact: true }).click();
+    await component.getByRole("option", { name: "CRM Synchronization" }).click();
+    await userEvent.keyboard("{Escape}");
+    await component.getByRole("button", { name: "Apply profile" }).click();
+    await expect
+      .element(component.getByRole("textbox", { name: "Description" }))
+      .toHaveValue("From profile");
+    await component.getByRole("button", { name: "Save" }).click();
+    await expect
+      .poll(() => createObject)
+      .toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            notes: { value: "Manual notes" },
+            node_metadata: { owners: [{ id: "group-netops" }] },
+            description: { sources: [{ id: "account-crm" }] },
+          }),
         })
       );
   });

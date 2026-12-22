@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { graphqlClient } from "@/shared/api/graphql/client";
 
+import { getEditSelection } from "@/entities/nodes/object/domain/rules/get-edit-selection";
 import type { NodeSchema } from "@/entities/schema/domain/model/schema";
 
 import {
@@ -37,41 +38,21 @@ describe("getObjectForEditingFromApi", () => {
     vi.mocked(graphqlClient.query).mockResolvedValue({ data: {} } as any);
   });
 
-  it("requests the permissions of each field from the node metadata", async () => {
-    // GIVEN
+  it("requests node decisions, field permissions and lineage in one selection", async () => {
     const schema = generateNodeSchema();
-
-    // WHEN
     await getObjectForEditingFromApi({
       schema,
+      ...getEditSelection({ schema }),
       objectId: "object-id",
       branchName: "main",
       atDate: null,
     });
-
-    // THEN
-    expect(getGeneratedQuery()).toMatch(
-      /node_metadata\s*{\s*permissions\s*{\s*fields\s*{\s*field\s+update\s*}/
+    const query = getGeneratedQuery().replace(/\s+/g, " ");
+    expect(query).toContain(
+      "node_metadata { permissions { fields { field update } update delete } ownership { origin origin_node"
     );
-    expect(getGeneratedQuery()).not.toContain("update_value");
-  });
-
-  it("requests the owners and sources of the object from the node metadata", async () => {
-    // GIVEN
-    const schema = generateNodeSchema();
-
-    // WHEN
-    await getObjectForEditingFromApi({
-      schema,
-      objectId: "object-id",
-      branchName: "main",
-      atDate: null,
-    });
-
-    // THEN
-    expect(getGeneratedQuery()).toMatch(
-      /node_metadata\s*{\s*permissions\s*{[^}]*}\s*}\s*ownership\s*{\s*origin\s+origin_node\s*{[^}]*}\s*owners\s*{[^}]*}\s*}\s*sources\s*{/
-    );
+    expect(query).toMatch(/origin_node {[^}]*} owners {[^}]*} } sources {/);
+    expect(query).not.toContain("update_value");
   });
 
   it("requests what a profile gives to its objects and to their fields", async () => {
@@ -81,6 +62,7 @@ describe("getObjectForEditingFromApi", () => {
     // WHEN
     await getObjectForEditingFromApi({
       schema,
+      ...getEditSelection({ schema }),
       objectId: "profile-id",
       branchName: "main",
       atDate: null,
@@ -99,6 +81,7 @@ describe("getObjectForEditingFromApi", () => {
     // WHEN
     await getObjectForEditingFromApi({
       schema,
+      ...getEditSelection({ schema }),
       objectId: "object-id",
       branchName: "main",
       atDate: null,
@@ -118,6 +101,7 @@ describe("getObjectForEditingFromApi", () => {
     // WHEN
     await getObjectForEditingFromApi({
       schema,
+      ...getEditSelection({ schema }),
       objectId: "object-id",
       branchName: "main",
       atDate: null,
@@ -138,6 +122,7 @@ describe("getObjectForEditingFromApi", () => {
     // WHEN
     await getObjectForEditingFromApi({
       schema,
+      ...getEditSelection({ schema }),
       objectId: "object-id",
       branchName: "main",
       atDate: null,
@@ -164,6 +149,7 @@ describe("getObjectForEditingFromApi", () => {
     // WHEN
     await getObjectForEditingFromApi({
       schema,
+      ...getEditSelection({ schema }),
       objectId: "object-id",
       branchName: "main",
       atDate: null,
@@ -181,6 +167,7 @@ describe("getObjectForEditingFromApi", () => {
     // WHEN
     await getObjectForEditingFromApi({
       schema,
+      ...getEditSelection({ schema }),
       objectId: "object-id",
       branchName: "main",
       atDate: null,

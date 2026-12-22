@@ -12,6 +12,7 @@ import type {
   OwnerChoices,
 } from "@/shared/components/form/type";
 
+import { KINDS_REFUSED_AS_OWNERS } from "@/entities/nodes/object/domain/model/lineage-metadata";
 import {
   EMPTY_LINEAGE_METADATA_NODES,
   type LineageMetadataNodes,
@@ -32,13 +33,7 @@ import {
   MetadataRow,
   MetadataRowInput,
 } from "@/entities/nodes/object/ui/metadata/metadata-list";
-import {
-  READONLY_REPOSITORY_KIND,
-  REPOSITORY_KIND,
-} from "@/entities/repository/domain/model/repository";
 import { profileSchemasAtom } from "@/entities/schema/stores/schema.atom";
-
-const KINDS_REFUSED_AS_OWNERS = [REPOSITORY_KIND, READONLY_REPOSITORY_KIND];
 
 const OWNERS_LABEL = "Owners";
 const SOURCES_LABEL = "Sources";
@@ -90,7 +85,6 @@ export function LineageMetadataInputs({
           label={labels.sources}
           rowLabelClassName={labels.rowClassName}
           value={value.sources}
-          acceptsProfiles={lineageMetadataChoices.acceptsProfileSources}
           onChange={(sources) => onChange({ ...value, sources })}
           placeholder={<span className="text-foreground-muted">{NO_SOURCE_LABEL}</span>}
         />
@@ -132,7 +126,6 @@ export function BulkLineageMetadataInputs({
           label={labels.sources}
           rowLabelClassName={labels.rowClassName}
           value={value.sources}
-          acceptsProfiles={lineageMetadataChoices.acceptsProfileSources}
           onChange={(sources) => onChange({ ...value, sources })}
         />
       }
@@ -279,7 +272,6 @@ interface BulkSourcesInputProps {
   label: string;
   rowLabelClassName?: string;
   value: BulkEdit<LineageMetadataNodes>;
-  acceptsProfiles: boolean;
   onChange: (value: BulkEdit<LineageMetadataNodes>) => void;
 }
 
@@ -351,16 +343,12 @@ interface SourcesSelectProps<TChoice extends string> {
   label: string;
   rowLabelClassName?: string;
   value: LineageMetadataNodes;
-  acceptsProfiles: boolean;
   onChange: (value: LineageMetadataNodes) => void;
   choices?: LineageMetadataSelectChoices<TChoice>;
   placeholder: React.ReactNode;
 }
 
-function SourcesSelect<TChoice extends string>({
-  acceptsProfiles,
-  ...props
-}: SourcesSelectProps<TChoice>) {
+function SourcesSelect<TChoice extends string>(props: SourcesSelectProps<TChoice>) {
   const profileKinds = useAtomValue(profileSchemasAtom).map(({ kind }) => kind);
 
   return (
@@ -368,7 +356,7 @@ function SourcesSelect<TChoice extends string>({
       {...props}
       peer="LineageSource"
       itemName="source"
-      excludeKinds={acceptsProfiles ? [] : profileKinds}
+      excludeKinds={profileKinds}
     />
   );
 }

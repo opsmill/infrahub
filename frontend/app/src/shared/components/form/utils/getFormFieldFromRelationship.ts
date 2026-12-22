@@ -1,3 +1,4 @@
+import type { BranchStatus } from "@/shared/api/graphql/generated/types";
 import type { ProfileData } from "@/shared/components/form/object-form";
 import type {
   DynamicRelationshipFieldProps,
@@ -46,6 +47,7 @@ interface GetFormFieldFromRelationshipParams {
   type?: RelationshipFieldType;
   name?: string;
   isDefaultBranch: boolean;
+  branchStatus?: BranchStatus;
   isFilterForm: boolean;
   isBulkUpdate?: boolean;
   relationshipSchema: RelationshipSchema;
@@ -70,6 +72,7 @@ export const getFormFieldFromRelationship = ({
   parentSchema,
   parentData,
   isDefaultBranch,
+  branchStatus,
 }: GetFormFieldFromRelationshipParams): DynamicRelationshipFieldProps => {
   const { schema: peerSchema } = getSchema(relationshipSchema.peer);
 
@@ -117,6 +120,7 @@ export const getFormFieldFromRelationship = ({
       fieldSchema: relationshipSchema,
       fieldData: objectData?.[relationshipSchema.name] as NodeRelationshipWithMetadata | undefined,
       isDefaultBranch,
+      branchStatus,
     }),
     parent: getRelationshipParent(relationshipData ?? relationshipTemplate),
     rules: {

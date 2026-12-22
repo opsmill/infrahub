@@ -5,6 +5,7 @@ import type {
   LineageMetadata,
   TargetLineageMetadata,
 } from "@/entities/nodes/object/domain/model/node-metadata";
+import { getFieldLineageCapabilities } from "@/entities/nodes/object/domain/rules/get-field-lineage-capabilities";
 import {
   INHERITED_LINEAGE_METADATA_CHOICES,
   PROFILE_FIELD_LINEAGE_METADATA_CHOICES,
@@ -12,10 +13,6 @@ import {
   TEMPLATE_FIELD_LINEAGE_METADATA_CHOICES,
 } from "@/entities/nodes/object/ui/metadata/lineage-metadata-choices";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
-import { isFieldSetOnObjects } from "@/entities/schema/domain/rules/is-field-set-on-objects";
-import { isProfileOrTemplateOwnAttribute } from "@/entities/schema/domain/rules/is-profile-or-template-own-attribute";
-import { isProfileOrTemplateSchema } from "@/entities/schema/domain/rules/is-profile-or-template-schema";
-import { isProfileSchema } from "@/entities/schema/domain/rules/is-profile-schema";
 
 const PROFILE_LABEL_PREFIX = "Profile";
 const TEMPLATE_LABEL_PREFIX = "Template";
@@ -51,7 +48,13 @@ export function getFieldLineageMetadataScopes({
 }: GetFieldLineageMetadataScopesParams): FieldLineageMetadataScopes {
   const ownLineageMetadata = getFieldLineageMetadata({ currentObject, fieldName });
 
-  if (!isProfileOrTemplateSchema(schema)) {
+  const { ownScope, hasTarget } = getFieldLineageCapabilities({
+    schema,
+    fieldName,
+    objectSchema: target?.schema,
+  });
+  if (!ownScope) return {};
+  if (ownScope === "object") {
     return {
       own: {
         lineage: ownLineageMetadata,
@@ -60,28 +63,26 @@ export function getFieldLineageMetadataScopes({
     };
   }
 
-  if (isProfileOrTemplateOwnAttribute({ schema, fieldName })) return {};
+  const own: FieldLineageMetadataScope =
+    ownScope === "profile"
+      ? {
+          labelPrefix: PROFILE_LABEL_PREFIX,
+          lineage: ownLineageMetadata,
+          lineageMetadataChoices: PROFILE_FIELD_LINEAGE_METADATA_CHOICES,
+        }
+      : {
+          labelPrefix: TEMPLATE_LABEL_PREFIX,
+          lineage: ownLineageMetadata,
+          lineageMetadataChoices: TEMPLATE_FIELD_LINEAGE_METADATA_CHOICES,
+        };
 
-  const own: FieldLineageMetadataScope = isProfileSchema(schema)
-    ? {
-        labelPrefix: PROFILE_LABEL_PREFIX,
-        lineage: ownLineageMetadata,
-        lineageMetadataChoices: PROFILE_FIELD_LINEAGE_METADATA_CHOICES,
-      }
-    : {
-        labelPrefix: TEMPLATE_LABEL_PREFIX,
-        lineage: ownLineageMetadata,
-        lineageMetadataChoices: TEMPLATE_FIELD_LINEAGE_METADATA_CHOICES,
-      };
-
-  const objectSchema = target?.schema;
-  if (!objectSchema || !isFieldSetOnObjects({ schema, objectSchema, fieldName })) return { own };
+  if (!hasTarget) return { own };
 
   return {
     own,
     target: {
       labelPrefix: TARGET_LABEL_PREFIX,
-      lineage: target.lineage?.fields[fieldName],
+      lineage: target?.lineage?.fields[fieldName],
       lineageMetadataChoices: TARGET_LINEAGE_METADATA_CHOICES,
     },
   };

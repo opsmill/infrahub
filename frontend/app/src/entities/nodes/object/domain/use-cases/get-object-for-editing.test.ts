@@ -5,7 +5,11 @@ import { OwnerOrigin } from "@/shared/api/graphql/generated/types";
 import { getObjectForEditingFromApi } from "@/entities/nodes/object/api/get-object-for-editing-from-api";
 import type { NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
 
-import { generateNodeSchema, generateProfileSchema } from "../../../../../../tests/fake/schema";
+import {
+  generateNodeSchema,
+  generateProfileSchema,
+  generateRelationshipSchema,
+} from "../../../../../../tests/fake/schema";
 import { getObjectForEditing } from "./get-object-for-editing";
 
 vi.mock("@/entities/nodes/object/api/get-object-for-editing-from-api");
@@ -19,7 +23,11 @@ const NETOPS = {
 };
 
 const NODE_METADATA = {
-  permissions: { fields: [] },
+  permissions: {
+    update: "ALLOW",
+    delete: "ALLOW",
+    fields: [{ field: "profiles", update: "DENY" }],
+  },
   ownership: { origin: OwnerOrigin.SELF, origin_node: null, owners: [] },
   sources: [],
   target_ownership: { origin: OwnerOrigin.SELF, origin_node: null, owners: [NETOPS] },
@@ -74,6 +82,16 @@ function getObject(schema: NodeSchema | ProfileSchema) {
 describe("getObjectForEditing", () => {
   beforeEach(() => {
     vi.mocked(getObjectForEditingFromApi).mockReset();
+  });
+
+  it("uses the profiles field denial even when the object allows updates", async () => {
+    const schema = generateNodeSchema({
+      kind: "InfraDevice",
+      relationships: [generateRelationshipSchema({ name: "profiles" })],
+    });
+    mockObjectResponse({ kind: "InfraDevice", nodeMetadata: NODE_METADATA });
+    const result = await getObject(schema);
+    expect(result.profilesDecision?.isAllowed).toBe(false);
   });
 
   it.each([

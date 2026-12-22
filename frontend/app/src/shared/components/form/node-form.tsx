@@ -20,6 +20,7 @@ import { useCurrentFormContext } from "@/shared/components/form/utils/form-conte
 import { getLineageMetadataDefaultValue } from "@/shared/components/form/utils/get-lineage-metadata-default-value";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
 import { getCreateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
+import { resetWithProfileDefaults } from "@/shared/components/form/utils/reset-with-profile-defaults";
 import { shouldAllowEmptySubmission } from "@/shared/components/form/utils/shouldAllowEmptySubmission";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
@@ -38,10 +39,10 @@ import { BulkOwnersWarning } from "@/entities/nodes/object/ui/metadata/bulk-owne
 import {
   INHERITED_LINEAGE_METADATA_CHOICES,
   NOTHING_TO_INHERIT_LINEAGE_METADATA_CHOICES,
-  PROFILE_LINEAGE_METADATA_CHOICES,
   TARGET_LINEAGE_METADATA_CHOICES,
 } from "@/entities/nodes/object/ui/metadata/lineage-metadata-choices";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
+import type { PermissionDecision } from "@/entities/permission/domain/model/permission";
 import { useGetNumberPools } from "@/entities/resource-manager/ui/queries/get-number-pools.query";
 import type { ModelSchema, NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
 import { isProfileOrTemplateOwnAttribute } from "@/entities/schema/domain/rules/is-profile-or-template-own-attribute";
@@ -58,6 +59,7 @@ export interface NodeFormSubmitParams extends DynamicFormSubmitContext {
 export type NodeFormProps = {
   className?: string;
   schema: NodeSchema | ProfileSchema;
+  profilesDecision?: PermissionDecision;
   profiles?: ProfileData[];
   currentObject?: NodeFieldsWithMetadata;
   currentObjectLineageMetadata?: LineageMetadata | null;
@@ -80,6 +82,7 @@ export const NodeForm = ({
   objectTemplate,
   schema,
   profiles,
+  profilesDecision,
   onSuccess,
   isFilterForm,
   onSubmit,
@@ -111,6 +114,7 @@ export const NodeForm = ({
     currentObject,
     objectTemplate,
     isDefaultBranch: !!currentBranch.is_default,
+    branchStatus: currentBranch.status,
     isFilterForm,
     pools: numberPools,
     isUpdate,
@@ -189,6 +193,8 @@ export const NodeForm = ({
 
   return (
     <DynamicForm
+      key={typeof currentObject?.id === "string" ? currentObject.id : schema.kind}
+      resetWithDefaults={profiles !== undefined ? resetWithProfileDefaults : undefined}
       metadata={metadata}
       header={
         objectLineageMetadataSettings && {
@@ -215,7 +221,11 @@ export const NodeForm = ({
       }
       onSubmit={(submittedValues, context) =>
         onSubmit
-          ? onSubmit({ submittedValues, ...context, profiles })
+          ? onSubmit({
+              submittedValues,
+              ...context,
+              profiles: profilesDecision?.isAllowed === false ? undefined : profiles,
+            })
           : onSubmitCreate(submittedValues, context)
       }
       className={className}
@@ -247,7 +257,7 @@ function getObjectLineageMetadataSettings({
     return {
       ...common,
       labelPrefix: "Profile",
-      lineageMetadataChoices: PROFILE_LINEAGE_METADATA_CHOICES,
+      lineageMetadataChoices: NOTHING_TO_INHERIT_LINEAGE_METADATA_CHOICES,
     };
   }
 

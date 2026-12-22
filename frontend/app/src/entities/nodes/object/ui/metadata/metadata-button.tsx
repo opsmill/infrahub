@@ -11,13 +11,15 @@ import { Button as AriaButton } from "react-aria-components";
 
 import { classNames } from "@/shared/utils/common";
 
-import type { LineageMetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
+import type {
+  LineageMetadataChanges,
+  LineageMetadataNodes,
+} from "@/entities/nodes/object/domain/model/node-metadata";
 import { getLineageMetadataNodeCount } from "@/entities/nodes/object/domain/rules/get-lineage-metadata-node-count";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { InheritedFrom } from "@/entities/nodes/object/ui/metadata/inherited-from";
 import { LEAVE_UNCHANGED_LABEL } from "@/entities/nodes/object/ui/metadata/lineage-metadata-choices";
 import type {
-  LineageMetadataChanges,
   OwnersSummary,
   SourcesSummary,
 } from "@/entities/nodes/object/ui/metadata/lineage-metadata-summary";

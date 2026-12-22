@@ -10,6 +10,8 @@ import {
   getObjectForEditing,
 } from "@/entities/nodes/object/domain/use-cases/get-object-for-editing";
 import { objectItemEditQueryKeys } from "@/entities/nodes/object/ui/queries/object-item-edit.query-keys";
+import { isTemplateSchema } from "@/entities/schema/domain/rules/is-template-schema";
+import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 
 export function getObjectForEditingQueryOptions(params: GetObjectForEditingParams) {
   const { objectKind, objectId, extraRelationshipNames, branchName, atDate } = params;
@@ -22,7 +24,13 @@ export function getObjectForEditingQueryOptions(params: GetObjectForEditingParam
       branchName,
       atDate,
     }),
-    queryFn: () => getObjectForEditing(params),
+    queryFn: () =>
+      getObjectForEditing({
+        ...params,
+        templateTarget: isTemplateSchema(params.schema)
+          ? getSchema(params.schema.name).schema
+          : undefined,
+      }),
   });
 }
 

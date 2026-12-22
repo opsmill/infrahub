@@ -32,6 +32,7 @@ export interface FormProps<TValues extends FieldValues = FieldValues>
   /** A rejected promise keeps the form dirty, so the user can retry; the handler reports the failure itself. */
   onSubmit?: (values: TValues, context: FormSubmitContext<TValues>) => unknown;
   onCancel?: () => void;
+  resetWithDefaults?: (form: UseFormReturn<TValues>, defaults: DefaultValues<TValues>) => void;
   defaultValues?: DefaultValues<TValues>;
   /** When the fields validate; ignored when `form` is given, since that form already has one. */
   mode?: UseFormProps<TValues>["mode"];
@@ -42,6 +43,7 @@ export interface FormProps<TValues extends FieldValues = FieldValues>
 export const Form = <TValues extends FieldValues = FieldValues>({
   form,
   defaultValues,
+  resetWithDefaults,
   mode,
   className,
   children,
@@ -58,7 +60,9 @@ export const Form = <TValues extends FieldValues = FieldValues>({
   React.useImperativeHandle(ref, () => currentForm);
 
   React.useEffect(() => {
-    if (!form) currentForm.reset(defaultValues);
+    if (form) return;
+    if (resetWithDefaults && defaultValues) resetWithDefaults(currentForm, defaultValues);
+    else currentForm.reset(defaultValues);
   }, [JSON.stringify(defaultValues)]);
 
   const isDirty = currentForm.formState.isDirty;

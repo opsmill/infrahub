@@ -1,0 +1,1 @@
+Fixed object forms losing pending owner and source changes when a Profile supplies new default values. The forms now keep relationships and Profile assignments read-only when you lack permission to change them. Source pickers show existing Profile sources without offering unrelated Profiles.

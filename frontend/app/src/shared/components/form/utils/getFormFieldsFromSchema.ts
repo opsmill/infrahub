@@ -1,5 +1,6 @@
 import * as R from "remeda";
 
+import type { BranchStatus } from "@/shared/api/graphql/generated/types";
 import {
   DEFAULT_FORM_FIELD_VALUE,
   RELATIONSHIP_BULK_ADD_PREFIX,
@@ -16,11 +17,11 @@ import {
 import { getLineageMetadataDefaultValue } from "@/shared/components/form/utils/get-lineage-metadata-default-value";
 import { getFormFieldFromAttribute } from "@/shared/components/form/utils/getFormFieldFromAttribute";
 import { getFormFieldFromRelationship } from "@/shared/components/form/utils/getFormFieldFromRelationship";
-import { getRelationshipsForForm } from "@/shared/components/form/utils/getRelationshipsForForm";
 import { sortByOrderWeight } from "@/shared/utils/common";
 
 import type { AttributeType } from "@/entities/nodes/getObjectItemDisplayValue";
 import type { NodeFieldsWithMetadata, NodeObject } from "@/entities/nodes/object/domain/model/node";
+import { getRelationshipsForForm } from "@/entities/nodes/object/domain/rules/get-relationships-for-form";
 import type { NumberPool } from "@/entities/resource-manager/domain/model/number-pool";
 import { FROM_RESOURCE_POOL_SUFFIX } from "@/entities/resource-manager/domain/model/pool";
 import type {
@@ -38,6 +39,7 @@ interface GetFormFieldsFromSchema extends FormContextType {
   currentObject?: NodeFieldsWithMetadata;
   objectTemplate?: NodeObject | null;
   isDefaultBranch: boolean;
+  branchStatus?: BranchStatus;
   isFilterForm?: boolean;
   pools?: Array<NumberPool>;
   isUpdate?: boolean;
@@ -52,6 +54,7 @@ export const getFormFieldsFromSchema = ({
   currentObject,
   objectTemplate,
   isDefaultBranch,
+  branchStatus,
   isFilterForm,
   pools,
   isUpdate,
@@ -80,6 +83,7 @@ export const getFormFieldsFromSchema = ({
           ...acc,
           getFormFieldFromRelationship({
             isDefaultBranch,
+            branchStatus,
             type: "relationship-add",
             name: `${RELATIONSHIP_BULK_ADD_PREFIX}${field.name}`,
             relationshipSchema: field,
@@ -94,6 +98,7 @@ export const getFormFieldsFromSchema = ({
           }),
           getFormFieldFromRelationship({
             isDefaultBranch,
+            branchStatus,
             type: "relationship-remove",
             name: `${RELATIONSHIP_BULK_REMOVE_PREFIX}${field.name}`,
             relationshipSchema: field,
@@ -113,6 +118,7 @@ export const getFormFieldsFromSchema = ({
         ...acc,
         getFormFieldFromRelationship({
           isDefaultBranch,
+          branchStatus,
           relationshipSchema: field,
           objectData: currentObject,
           objectTemplate,
@@ -130,6 +136,7 @@ export const getFormFieldsFromSchema = ({
       ...acc,
       getFormFieldFromAttribute({
         isDefaultBranch,
+        branchStatus,
         attributeSchema: field,
         currentObject: currentObject as Record<string, AttributeType> | undefined,
         objectTemplate,

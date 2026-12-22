@@ -1,7 +1,5 @@
 import React from "react";
 
-import { BranchStatus } from "@/shared/api/graphql/generated/types";
-
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import type {
   NodeAttributeWithMetadata,
@@ -15,8 +13,7 @@ import { EditMetadataButton } from "@/entities/nodes/object/ui/metadata/edit-met
 import { FieldMetadataForm } from "@/entities/nodes/object/ui/metadata/field-metadata-form";
 import { FieldMetadataPopover } from "@/entities/nodes/object/ui/metadata/field-metadata-popover";
 import { RelationshipMetadataList } from "@/entities/nodes/object/ui/metadata/relationship-metadata-list";
-import type { PermissionDecision } from "@/entities/permission/domain/model/permission";
-import { canEditField } from "@/entities/permission/domain/rules/can-edit-field";
+import { getFieldEditDecision } from "@/entities/permission/domain/rules/can-edit-field";
 import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
 
 interface FieldMetadataProps {
@@ -27,7 +24,14 @@ interface FieldMetadataProps {
 
 export function FieldMetadata({ objectData, fieldSchema, fieldData }: FieldMetadataProps) {
   const [isEditingMetadata, setIsEditingMetadata] = React.useState(false);
-  const editPermission = useEditPermission({ fieldSchema, fieldData });
+  const { currentBranch } = useCurrentBranch();
+  const editPermission = getFieldEditDecision({
+    fieldSchema,
+    fieldData,
+    operation: "metadata",
+    isDefaultBranch: !!currentBranch.is_default,
+    branchStatus: currentBranch.status,
+  });
 
   if (fieldSchema.read_only) {
     return (
@@ -53,7 +57,7 @@ export function FieldMetadata({ objectData, fieldSchema, fieldData }: FieldMetad
         )
       }
     >
-      {isEditingMetadata ? (
+      {isEditingMetadata && editPermission.isAllowed ? (
         <FieldMetadataForm
           objectKind={objectData.__typename}
           objectId={objectData.id}
@@ -79,30 +83,4 @@ function FieldMetadataList({
   }
 
   return <AttributeMetadataList attribute={fieldData} />;
-}
-
-interface UseEditPermissionParams {
-  fieldSchema: AttributeSchema | RelationshipSchema;
-  fieldData: NodeAttributeWithMetadata | NodeRelationshipWithMetadata;
-}
-
-function useEditPermission({
-  fieldSchema,
-  fieldData,
-}: UseEditPermissionParams): PermissionDecision {
-  const { currentBranch } = useCurrentBranch();
-
-  if (currentBranch.status === BranchStatus.MERGED) {
-    return { isAllowed: false, message: "Cannot edit objects on a merged branch" };
-  }
-
-  if (!fieldData.permissions) {
-    return { isAllowed: false, message: "Unable to determine permission to edit this field." };
-  }
-
-  if (!canEditField({ fieldSchema, fieldData, isDefaultBranch: !!currentBranch.is_default })) {
-    return { isAllowed: false, message: "You don't have permission to edit this field." };
-  }
-
-  return { isAllowed: true };
 }

@@ -1,3 +1,4 @@
+import type { BranchStatus } from "@/shared/api/graphql/generated/types";
 import type { components } from "@/shared/api/rest/types.generated";
 import type { ProfileData } from "@/shared/components/form/object-form";
 import type {
@@ -36,6 +37,7 @@ import { validateTextAttribute } from "@/entities/schema/domain/rules/validation
 
 export const getFormFieldFromAttribute = ({
   isDefaultBranch,
+  branchStatus,
   attributeSchema,
   currentObject,
   objectTemplate,
@@ -47,6 +49,7 @@ export const getFormFieldFromAttribute = ({
   profiles,
 }: {
   isDefaultBranch: boolean;
+  branchStatus?: BranchStatus;
   attributeSchema: AttributeSchema;
   currentObject: Record<string, AttributeType> | undefined;
   objectTemplate: NodeObject | null | undefined;
@@ -76,6 +79,7 @@ export const getFormFieldFromAttribute = ({
       fieldSchema: attributeSchema,
       fieldData: objectData?.[attributeSchema.name] as NodeAttributeWithMetadata | undefined,
       isDefaultBranch,
+      branchStatus,
     }),
     type:
       schema.namespace === "Core" && attributeSchema.name === "node_kind"

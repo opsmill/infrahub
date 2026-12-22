@@ -5,10 +5,7 @@ import type {
   TargetLineageMetadataResponse,
 } from "@/entities/nodes/object/api/get-node-metadata-from-api";
 import { getObjectForEditingFromApi } from "@/entities/nodes/object/api/get-object-for-editing-from-api";
-import type {
-  NodeMetadataPermissionsResponse,
-  NodeObjectWithMetadataResponse,
-} from "@/entities/nodes/object/api/get-object-from-api";
+import type { NodeObjectWithMetadataResponse } from "@/entities/nodes/object/api/get-object-from-api";
 import { mapToNodeObjectWithMetadata } from "@/entities/nodes/object/api/node.mappers";
 import {
   toLineageMetadata,
@@ -19,14 +16,21 @@ import type {
   LineageMetadata,
   TargetLineageMetadata,
 } from "@/entities/nodes/object/domain/model/node-metadata";
+import { getEditSelection } from "@/entities/nodes/object/domain/rules/get-edit-selection";
 import type { ProfileData } from "@/entities/nodes/profiles/domain/model/profile";
-import type { NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
-import { isProfileOrTemplateSchema } from "@/entities/schema/domain/rules/is-profile-or-template-schema";
+import type {
+  NodePermissionData,
+  PermissionDecision,
+} from "@/entities/permission/domain/model/permission";
+import { getFieldDecision } from "@/entities/permission/domain/rules/get-field-decision";
+import { getPermission } from "@/entities/permission/domain/rules/get-permission";
+import type { ModelSchema, NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
 
 export interface GetObjectForEditingParams extends ContextParams {
   schema: NodeSchema | ProfileSchema;
   objectKind: string;
   objectId: string;
+  templateTarget?: ModelSchema | null;
   extraRelationshipNames?: string[];
 }
 
@@ -39,8 +43,7 @@ interface ObjectForEditingResponse {
     edges: Array<{
       node: ObjectForEditingNodeResponse;
       node_metadata:
-        | (NodeMetadataPermissionsResponse &
-            LineageMetadataResponse &
+        | ({ permissions: NodePermissionData | null } & LineageMetadataResponse &
             TargetLineageMetadataResponse)
         | null;
     }>;
@@ -52,13 +55,15 @@ export interface ObjectForEditing {
   objectLineageMetadata: LineageMetadata | null;
   targetLineageMetadata: TargetLineageMetadata | null;
   profiles: ProfileData[];
+  profilesDecision?: PermissionDecision;
 }
 
 export async function getObjectForEditing(
   params: GetObjectForEditingParams
 ): Promise<ObjectForEditing> {
-  const { objectKind, ...apiParams } = params;
-  const result = await getObjectForEditingFromApi(apiParams);
+  const { objectKind, schema, templateTarget, extraRelationshipNames, ...context } = params;
+  const selection = getEditSelection({ schema, templateTarget, extraRelationshipNames });
+  const result = await getObjectForEditingFromApi({ schema, ...context, ...selection });
 
   const data = result.data as ObjectForEditingResponse | null;
   const edge = data?.[objectKind]?.edges?.[0];
@@ -81,9 +86,20 @@ export async function getObjectForEditing(
   const nodeMetadata = edge?.node_metadata ?? null;
   const objectLineageMetadata = nodeMetadata ? toLineageMetadata(nodeMetadata) : null;
   const targetLineageMetadata =
-    nodeMetadata && isProfileOrTemplateSchema(params.schema)
-      ? toTargetLineageMetadata(nodeMetadata)
-      : null;
+    nodeMetadata && selection.includeTargetMetadata ? toTargetLineageMetadata(nodeMetadata) : null;
 
-  return { objectDetails, objectLineageMetadata, targetLineageMetadata, profiles };
+  const profilesDecision =
+    selection.includeProfiles && nodeMetadata?.permissions
+      ? getFieldDecision({
+          permission: getPermission(undefined, { node: nodeMetadata.permissions }),
+          fieldName: "profiles",
+        })
+      : undefined;
+  return {
+    objectDetails,
+    objectLineageMetadata,
+    targetLineageMetadata,
+    profiles,
+    profilesDecision,
+  };
 }

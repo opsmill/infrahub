@@ -3,10 +3,11 @@ import type { ComponentProps } from "react";
 import type { DropdownOption } from "@/shared/components/inputs/dropdown";
 import type { SelectOption } from "@/shared/components/inputs/select-old";
 import type { FormField } from "@/shared/components/ui/form";
-import type { DistributiveOmit } from "@/shared/utils/types";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 import type {
+  EditableLineageMetadata,
+  EditableOwners,
   LineageMetadataNodes,
   Ownership,
 } from "@/entities/nodes/object/domain/model/node-metadata";
@@ -117,12 +118,8 @@ export type AttributeValueFromTemplate = {
   value: string | string[] | number | boolean | null;
 };
 
-export type FormOwnersValue = DistributiveOmit<Ownership, "origin">;
-
-export interface FormLineageMetadataValue {
-  owners: FormOwnersValue;
-  sources: LineageMetadataNodes;
-}
+export type FormOwnersValue = EditableOwners;
+export type FormLineageMetadataValue = EditableLineageMetadata;
 
 export type OwnerChoiceId = Exclude<FormOwnersValue["status"], "has-owners">;
 
@@ -135,7 +132,6 @@ export interface OwnerChoices {
 
 export interface LineageMetadataChoices {
   owners: OwnerChoices;
-  acceptsProfileSources: boolean;
 }
 
 export interface FormLineageMetadataChange {

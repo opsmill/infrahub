@@ -279,7 +279,7 @@ describe("getCreateObjectPayload", () => {
     });
   });
 
-  it("omits prefixlen on a direct from-pool relationship when not set", () => {
+  it("omits both prefix length and allocated kind when neither override is set", () => {
     const submittedValues: Record<string, FormRelationshipValue> = {
       primary_address: {
         source: {
@@ -423,28 +423,24 @@ describe("getCreateObjectPayload", () => {
     });
   });
 
-  it("omits the allocated kind on a direct from-pool relationship when none was chosen", () => {
-    const submittedValues: Record<string, FormRelationshipValue> = {
-      primary_address: {
-        source: {
-          type: "pool",
-          label: "Loopbacks pool",
-          id: "pool-id",
-          kind: "CoreIPAddressPool",
-        },
-        value: { from_pool: { id: "pool-id" } },
-      },
-    };
-
+  it("sends an already allocated peer directly without requesting another allocation", () => {
     const mutationData = getCreateObjectPayload({
       objectSchema: POOL_RELATIONSHIPS_SCHEMA,
       initialValues: undefined,
-      submittedValues,
+      submittedValues: {
+        primary_address: {
+          source: {
+            type: "pool",
+            label: "Loopbacks pool",
+            id: "pool-id",
+            kind: "CoreIPAddressPool",
+          },
+          value: { id: "address-id", __typename: "IpamIPAddress", display_label: "10.0.0.1/32" },
+        },
+      },
     });
 
-    expect(mutationData).to.deep.equal({
-      primary_address: { peer: { from_pool: { id: "pool-id" } } },
-    });
+    expect(mutationData).toStrictEqual({ primary_address: { peer: { id: "address-id" } } });
   });
 
   describe("Number attribute served by a number pool", () => {
@@ -2350,6 +2346,21 @@ describe("object metadata", () => {
     });
 
     expect(mutationData).toStrictEqual({});
+  });
+
+  it("omits reordered owner and source IDs, including deleted nodes", () => {
+    const metadata = (ids: string[]): FormLineageMetadataValue => {
+      const nodes = { nodes: ids.map(group), deletedIds: ["deleted"] };
+      return { owners: { status: "has-owners", owners: nodes }, sources: nodes };
+    };
+    expect(
+      getUpdateObjectPayload({
+        objectSchema: DESCRIPTION_SCHEMA,
+        initialValues: {},
+        submittedValues: {},
+        objectLineageMetadata: { initial: metadata(["a", "b"]), submitted: metadata(["b", "a"]) },
+      })
+    ).toStrictEqual({});
   });
 
   it("updates only the object metadata that changed", () => {

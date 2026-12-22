@@ -4,35 +4,19 @@ title: Data lineage & metadata
 
 # Data lineage and metadata
 
-One of the core features of Infrahub is data lineage, which can be defined as `metadata` on all data points: attributes and relationships.
+Use [data lineage](../../objects/metadata) to find out who owns a value and where it came from. In this tutorial, you inspect a device in the demo dataset and edit the metadata of its description.
 
-Please refer to [Data lineage and metadata](../../objects/metadata) to learn more about it.
+## Inspect a device
 
-## Explore the metadata defined in the demo dataset
+1. Under **Device Management**, open **Network Device** and select **Device**.
+2. Open a device, hover over **Role** and select the information icon next to its value.
+3. Check **Owners** and **Sources**. Close the panel and repeat these steps for **Description**. The two fields can have different owners and sources.
 
-The demo dataset that we loaded in the previous step already has a lot of metadata defined for you to explore.
+If you see a lock next to a field, select it to find out why you cannot edit that field on the current branch. If the panel lists another branch where you can edit, switch to that branch before continuing.
 
-Navigate to the detailed page of any device, by clicking on the `Device Management` section of the menu, next click on `Device` under the `Network Device` sub section.
+## Change the owners and sources
 
-To view the metadata of an attribute or relationship, hover over its row, then click the information icon that appears to the right of the value. This opens the metadata panel.
-
-1. The **name** has been defined by the `pop-builder` script and is marked as protected with `is_protected`.
-2. The **role** has been defined by the `pop-builder`, is owned by the `Engineering Team` and is marked as protected with `is_protected`.
-3. The **description** is not protected and does not have a source or an owner defined.
-
-![Metadata panel showing lineage information](../../media/tutorial_4_metadata.png)
-
-## Protected fields
-
-The protected flag and its lock icon mark a value that others should not change, but Infrahub does not enforce the flag: an account that has the update permission for a kind can still change a protected value of that kind. The [metadata page](../../objects/metadata#protected-fields) describes the flag in more detail.
-
-## Update the metadata for any given data point
-
-To change the owners or the sources of a value, select **Edit** in the top right corner of its metadata panel. The panel turns into a form:
-
-- **Owners**: pick one or more owners from the list, or select **Inherited** to keep the owners the value inherits, or **No owner**.
-- **Sources**: pick one or more sources from the list.
-
-Select the cross on a name to remove it, then select **Save**.
-
-![Editing metadata in Infrahub](../../media/tutorial_4_metadata_edit.png)
+1. Open the metadata panel for an editable **Description** and select **Edit**.
+2. Under **Owners**, select an account or group. To restore inheritance, select **Inherited** or remove the last owner. To prevent inheritance, select **No owner**.
+3. Under **Sources**, select the account or repository that supplied the value. To remove a source, select the cross next to its name.
+4. Select **Save** and check the updated owners and sources in the panel.

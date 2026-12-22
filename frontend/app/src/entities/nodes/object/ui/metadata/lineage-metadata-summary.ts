@@ -8,16 +8,12 @@ import type {
 
 import {
   EMPTY_LINEAGE_METADATA_NODES,
+  type LineageMetadataChanges,
   type LineageMetadataNodes,
   type Ownership,
 } from "@/entities/nodes/object/domain/model/node-metadata";
 
 type InheritedOwnership = Exclude<Ownership, { status: "not-set" }>;
-
-export interface LineageMetadataChanges {
-  owners: boolean;
-  sources: boolean;
-}
 
 export type OwnersSummary =
   | { status: "unchanged" }
