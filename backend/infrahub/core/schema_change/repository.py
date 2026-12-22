@@ -5,7 +5,8 @@ from typing import TYPE_CHECKING
 
 from infrahub_sdk.uuidt import UUIDT
 
-from infrahub.core.constants import SYSTEM_USER_ID
+from infrahub.core.constants import NULL_VALUE, SYSTEM_USER_ID
+from infrahub.core.models import SchemaBranchHash
 from infrahub.core.schema_change.constants import SCHEMA_OPERATION_FORMAT_VERSION
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
@@ -39,6 +40,7 @@ from infrahub.core.schema_change.queries.load import (
 from infrahub.core.schema_change.queries.migration import (
     SchemaChangeMigrationCreateQuery,
     SchemaChangeMigrationStatusUpdateQuery,
+    SchemaChangeStepStatusQuery,
 )
 from infrahub.core.schema_change.queries.rebase import (
     SchemaChangeAppliedCreateQuery,
@@ -48,11 +50,20 @@ from infrahub.core.schema_change.queries.rebase import (
 from infrahub.core.schema_change.queries.staged import (
     SchemaChangeStagedDiscardQuery,
     SchemaChangeStagedQuery,
+    SchemaChangeStagedVersionQuery,
     SchemaChangeStageQuery,
+)
+from infrahub.core.schema_change.queries.staged_apply import (
+    SchemaChangeRunningStagedApplyListQuery,
+    SchemaChangeStagedApplyEndQuery,
+    SchemaChangeStagedApplyMarkAppliedQuery,
+    SchemaChangeStagedApplyStartQuery,
+    SchemaChangeStagedApplyUpdateStartQuery,
 )
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import retry_db_transaction
+from infrahub.exceptions import BranchNotFoundError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -75,6 +86,36 @@ class CreatedSchemaChange:
 
 
 @dataclass(frozen=True)
+class StartedApply:
+    """The records of an apply of a staged schema change that started."""
+
+    schema_change_id: str
+    application_id: str
+    step_id: str
+
+
+@dataclass(frozen=True)
+class RunningStagedApply:
+    """An apply of a staged schema change whose application is running."""
+
+    branch: str
+    schema_change_id: str
+    application_id: str
+    step_id: str
+    started_at: Timestamp
+    """The time the apply started, which the grace period of a running apply counts from."""
+
+    at: Timestamp
+    """The timestamp of its step: that of the writes of the update once the update started, or else the start of the apply."""
+
+    branch_schema_changed_at: Timestamp | None
+    """The time the schema of the branch last changed before the apply; none when the branch had no such time."""
+
+    has_unfinished_migration: bool
+    """Whether a migration record of the step is waiting or running."""
+
+
+@dataclass(frozen=True)
 class StagedSchemaChange:
     schema_change_id: str
     impact_id: str
@@ -89,6 +130,20 @@ class StagedSchemaChangeState:
 
     running_apply_started_at: Timestamp | None
     """The time of the running application of an apply of the staged schema change; none when no apply of it is running."""
+
+
+@dataclass(frozen=True)
+class StagedSchemaVersion:
+    """What the staged schema of a branch is built from: the branch's schema and its staged schema change."""
+
+    schema_hash: str | None
+    """The hash of the schema that the branch stores; none when the branch stores no hash."""
+
+    default_branch_schema_hash: str | None
+    """The hash of the schema that the default branch stores; none when it stores no hash."""
+
+    schema_change_id: str | None
+    """The ID of the staged schema change of the branch; none when the branch holds none."""
 
 
 @dataclass(frozen=True)
@@ -119,8 +174,15 @@ OPERATION_NAME_FIELDS = ("kind", "element_name", "value", "previous_value")
 """The stored fields of an operation that hold the name of a kind, an attribute or a relationship."""
 
 
+def _read_stored_schema_hash(stored: str | None) -> str | None:
+    """Return the main hash of a schema hash that a branch stores as JSON text, or none when it stores none."""
+    if stored is None or stored == NULL_VALUE:
+        return None
+    return SchemaBranchHash.model_validate_json(stored).main
+
+
 class SchemaChangeRepository:
-    """The writes of a load, a rebase, a staging and a discard, the reads of the applied and staged schema changes, and the deletion by branch.
+    """The writes of a load, a rebase, a staging, a discard and an apply, the reads of the applied and staged schema changes, and the branch deletion.
 
     The ID of each record is its `uuid`, which is time-ordered. Each write is one statement; outside a transaction,
     a write that Neo4j rejects with a transient error runs again.
@@ -217,13 +279,17 @@ class SchemaChangeRepository:
 
     async def stage_schema_change(
         self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
-    ) -> StagedSchemaChange:
+    ) -> StagedSchemaChange | None:
         """Store a staged schema change with its operations and a running impact, in place of the one the branch holds.
 
         The staged schema change that the branch holds is deleted in the same statement, with its operations and its
         impact. The new records are created at `at`; the schema change has no version, no step and no application.
         The caller does not stage on one branch twice at the same time: the statement locks nothing when the branch
         holds no staged schema change, so two stagings that run at the same time would each create one.
+
+        Returns:
+            The IDs of the records; none when the staged schema change that the branch holds has a running application
+            of an apply, and then nothing is deleted or created.
 
         Raises:
             ValueError: When `operations` is empty.
@@ -262,6 +328,8 @@ class SchemaChangeRepository:
         )
         await self._write(query=query)
         created = query.get_data()
+        if created is None:
+            return None
         return StagedSchemaChange(schema_change_id=created.schema_change_id, impact_id=created.impact_id)
 
     async def get_staged_schema_change(self, *, branch: str) -> StagedSchemaChangeState | None:
@@ -288,19 +356,224 @@ class SchemaChangeRepository:
             else None,
         )
 
-    async def discard_staged_schema_change(self, *, branch: str) -> str | None:
-        """Delete the staged schema change of a branch with its operations and its impact, in one statement.
+    async def get_staged_schema_version(self, *, branch: str, default_branch: str) -> StagedSchemaVersion:
+        """Return the schema hashes that the branch and the default branch store, and the ID of its staged schema change.
+
+        Both are read in one statement.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch, or the branch is being deleted.
+            ValueError: When a stored schema hash cannot be read.
+
+        """
+        query = SchemaChangeStagedVersionQuery(branch_name=branch, default_branch_name=default_branch)
+        await query.execute(db=self.db)
+        stored = query.get_data()
+        if stored is None:
+            raise BranchNotFoundError(identifier=branch)
+        return StagedSchemaVersion(
+            schema_hash=_read_stored_schema_hash(stored.stored_schema_hash),
+            default_branch_schema_hash=_read_stored_schema_hash(stored.default_branch_schema_hash),
+            schema_change_id=stored.schema_change_id,
+        )
+
+    async def discard_staged_schema_change(self, *, branch: str, schema_change_id: str) -> bool:
+        """Delete a schema change with its operations and its impact when it is the one staged on a branch, in one statement.
 
         The applications of an apply of the staged schema change are deleted too, with their steps and records.
 
         Returns:
-            The ID of the staged schema change that was deleted; None when the branch holds none, or when an apply of
-            it is running, and then nothing is deleted.
+            Whether the schema change was deleted. Nothing is deleted when the branch stages another schema change or
+            none, or when an apply of it is running.
 
         """
-        query = SchemaChangeStagedDiscardQuery(branch_name=branch)
+        query = SchemaChangeStagedDiscardQuery(branch_name=branch, schema_change_id=schema_change_id)
         await self._write(query=query)
         return query.get_data()
+
+    async def start_staged_apply(
+        self,
+        *,
+        schema_change_id: str,
+        branch: str,
+        at: Timestamp,
+        branch_schema_changed_at: Timestamp | None,
+        user_id: str,
+    ) -> StartedApply | None:
+        """Create the running application of an apply of the staged schema change of a branch, with its one running step, at `at`.
+
+        The step is linked to the schema change, which stays staged, and takes its summary.
+
+        Args:
+            schema_change_id: The staged schema change to apply.
+            branch: The branch that the schema change is staged on.
+            at: The time the apply starts, which the step holds until the update of the apply starts.
+            branch_schema_changed_at: The time the schema of the branch last changed before the apply.
+            user_id: The user who applies the schema change.
+
+        Returns:
+            The IDs of the records; None when the schema change is not stored, is not staged on the branch, or has a
+            running application of an apply, and then nothing is created.
+
+        """
+        created_at = at.to_string()
+        application = SchemaChangeApplication(
+            uuid=str(UUIDT()),
+            branch=branch,
+            application_type=SchemaChangeApplicationType.APPLY,
+            status=SchemaChangeApplicationStatus.RUNNING,
+            at=created_at,
+            created_at=created_at,
+            created_by=user_id,
+            updated_at=created_at,
+            updated_by=user_id,
+            branch_schema_changed_at=branch_schema_changed_at.to_string()
+            if branch_schema_changed_at is not None
+            else None,
+        )
+        step = SchemaChangeStep(
+            uuid=str(UUIDT()),
+            position=0,
+            direction=SchemaChangeStepDirection.DIRECT,
+            status=SchemaChangeStepStatus.RUNNING,
+            at=created_at,
+            summary="",
+            source_schema_change_id=schema_change_id,
+            left_out_operations=(),
+            created_at=created_at,
+            updated_at=created_at,
+        )
+        query = SchemaChangeStagedApplyStartQuery(
+            schema_change_id=schema_change_id,
+            branch_name=branch,
+            application_properties=self.serializer.application_to_properties(record=application),
+            step_properties=self.serializer.step_to_properties(record=step),
+        )
+        await self._write(query=query)
+        if not query.get_data():
+            return None
+        return StartedApply(schema_change_id=schema_change_id, application_id=application.uuid, step_id=step.uuid)
+
+    async def set_staged_apply_update_at(self, *, application_id: str, at: Timestamp) -> bool:
+        """Set the timestamp of the step of the running application of an apply to `at`, the timestamp of its update.
+
+        The application keeps the timestamp at which the apply started.
+
+        Returns:
+            Whether the timestamp was set; False when the application is not stored, or is not the running application
+            of an apply of a staged schema change.
+
+        """
+        query = SchemaChangeStagedApplyUpdateStartQuery(
+            application_id=application_id, at=at.to_string(), updated_at=Timestamp().to_string()
+        )
+        await self._write(query=query)
+        return query.get_data()
+
+    async def mark_staged_applied(
+        self, *, application_id: str, version: int, parent_id: str | None, applied_at: Timestamp, user_id: str
+    ) -> bool:
+        """Set a staged schema change, the step of its running apply and the application to applied, and delete its impact.
+
+        The schema change gets the version and `applied_at`, and is linked to its parent.
+
+        Returns:
+            Whether the schema change was set to applied; False when the application is not stored, is not the running
+            application of an apply of a staged schema change, or when the parent is not stored.
+
+        """
+        query = SchemaChangeStagedApplyMarkAppliedQuery(
+            application_id=application_id,
+            version=version,
+            parent_id=parent_id,
+            applied_at=applied_at.to_string(),
+            updated_at=Timestamp().to_string(),
+            user_id=user_id,
+        )
+        await self._write(query=query)
+        return query.get_data()
+
+    async def mark_staged_refused(self, *, application_id: str, text: str, user_id: str) -> bool:
+        """Set the running application of an apply to refused with the text, and its step to not reached.
+
+        The schema change stays staged.
+
+        Returns:
+            Whether the application was set to refused; False when it is not stored, or is not the running
+            application of an apply of a staged schema change.
+
+        """
+        return await self._end_staged_apply(
+            application_id=application_id, status=SchemaChangeApplicationStatus.REFUSED, error=text, user_id=user_id
+        )
+
+    async def mark_staged_failed(self, *, application_id: str, error: str, user_id: str) -> bool:
+        """Set the running application of an apply and its step to failed with the error, and close the migration records of the step.
+
+        An applied migration record becomes rolled back, a waiting one cancelled, and a running one failed with the
+        error added to its errors; a failed one stays failed. The schema change stays staged.
+
+        Returns:
+            Whether the application was set to failed; False when it is not stored, or is not the running application
+            of an apply of a staged schema change.
+
+        """
+        return await self._end_staged_apply(
+            application_id=application_id, status=SchemaChangeApplicationStatus.FAILED, error=error, user_id=user_id
+        )
+
+    async def mark_stopped_apply_failed(self, *, application_id: str, error: str, user_id: str) -> bool:
+        """Set the running application of an apply whose worker stopped, and its step, to failed with the error.
+
+        The migration records of the step are closed as for an apply whose update failed, and the schema change stays
+        staged.
+
+        Returns:
+            Whether the application was set to failed; False when it is not stored, or is not the running application
+            of an apply of a staged schema change.
+
+        """
+        return await self._end_staged_apply(
+            application_id=application_id, status=SchemaChangeApplicationStatus.FAILED, error=error, user_id=user_id
+        )
+
+    async def _end_staged_apply(
+        self, *, application_id: str, status: SchemaChangeApplicationStatus, error: str, user_id: str
+    ) -> bool:
+        query = SchemaChangeStagedApplyEndQuery(
+            application_id=application_id,
+            status=status,
+            error=error,
+            updated_at=Timestamp().to_string(),
+            user_id=user_id,
+        )
+        await self._write(query=query)
+        return query.get_data()
+
+    async def list_running_staged_applies(self, *, branch: str | None) -> list[RunningStagedApply]:
+        """Return the applies of a staged schema change whose application is running, in the order of their branch.
+
+        Args:
+            branch: The branch to read; None reads every branch.
+
+        """
+        query = SchemaChangeRunningStagedApplyListQuery(branch_name=branch)
+        await query.execute(db=self.db)
+        return [
+            RunningStagedApply(
+                branch=row.branch,
+                schema_change_id=row.schema_change_id,
+                application_id=row.application_id,
+                step_id=row.step_id,
+                started_at=Timestamp(row.started_at),
+                at=Timestamp(row.at),
+                branch_schema_changed_at=Timestamp(row.branch_schema_changed_at)
+                if row.branch_schema_changed_at is not None
+                else None,
+                has_unfinished_migration=row.has_unfinished_migration,
+            )
+            for row in query.get_data()
+        ]
 
     async def mark_applied(
         self,
@@ -402,10 +675,13 @@ class SchemaChangeRepository:
         status: SchemaChangeMigrationStatus,
         nbr_migrations_executed: int | None,
         errors: Sequence[str],
-    ) -> None:
-        if not positions:
-            return
+    ) -> bool:
+        """Set the migration records of a step at the positions given, while the step is running.
 
+        Returns:
+            Whether the step is running; False when it ended or is not stored, and then no record changes.
+
+        """
         query = await SchemaChangeMigrationStatusUpdateQuery.init(
             db=self.db,
             step_id=step_id,
@@ -416,6 +692,13 @@ class SchemaChangeRepository:
             updated_at=Timestamp().to_string(),
         )
         await self._write(query=query)
+        return query.get_data()
+
+    async def get_step_status(self, *, step_id: str) -> SchemaChangeStepStatus | None:
+        """Return the status of a step of a schema application, or None when the step is not stored."""
+        query = await SchemaChangeStepStatusQuery.init(db=self.db, step_id=step_id)
+        await query.execute(db=self.db)
+        return query.get_data()
 
     async def get_highest_applied_version(self, *, branch: str) -> AppliedSchemaChangeVersion | None:
         query = await SchemaChangeHighestVersionQuery.init(db=self.db, branch_name=branch)
@@ -610,8 +893,9 @@ class SchemaChangeRepository:
         """Delete what a branch loaded, its merges that were not applied and its impacts, and return the number of schema changes deleted.
 
         An applied merge of the branch is kept with its steps. The deletion must run outside a transaction, because it
-        commits each batch of `batch_size` records on its own.
+        commits each batch of `batch_size` records on its own; a transient error runs it again, and the run deletes
+        what the batches already committed did not.
         """
         query = await SchemaChangeDeleteByBranchQuery.init(db=self.db, branch_name=branch, batch_size=batch_size)
-        await query.execute(db=self.db)
+        await self._write(query=query)
         return query.get_data()

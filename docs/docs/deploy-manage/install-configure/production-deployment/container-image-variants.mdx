@@ -43,7 +43,7 @@ Both images have the same findings for Infrahub's Python dependencies. Counts ch
 
 ## Use the hardened image
 
-The hardened image uses the same repository as the Debian image, `registry.opsmill.io/opsmill/infrahub-enterprise`, with a `-hardened` tag suffix.
+The hardened image uses the same repository as the Debian image, `registry.opsmill.io/opsmill/infrahub-enterprise`, with a `-hardened` tag suffix. It is published from Infrahub 1.12.7: earlier releases have no `-hardened` tag.
 
 ### Docker Compose
 
@@ -74,7 +74,7 @@ infrahub:
           prefectTag: <version>-hardened
 ```
 
-Replace `<version>` with the Infrahub version that the chart deploys, its `appVersion`. `infrahubImageFlavor` follows the chart version, but `prefectTag` does not: update it at each chart upgrade.
+Replace `<version>` with the Infrahub version that the chart deploys, its `appVersion`. `infrahubImageFlavor` follows the chart version, but `prefectTag` does not: update it at each chart upgrade. Use a chart whose `appVersion` is 1.12.7 or later, because the chart builds the image tag from it and earlier versions have no hardened image.
 
 For the AVD variant of the image, set `infrahubImageFlavor: avd-hardened`.
 
@@ -84,10 +84,10 @@ Each stable release publishes the full version, its major and minor version, and
 
 | Variant | Release tags | Example |
 | --- | --- | --- |
-| Debian | `<version>`, `<major.minor>`, `stable` or `preview`, `latest` | `1.12.5`, `1.12`, `stable`, `latest` |
-| Hardened | `<version>-hardened`, `<major.minor>-hardened`, `stable-hardened` or `preview-hardened` | `1.12.5-hardened`, `1.12-hardened`, `stable-hardened` |
-| Debian with AVD | `<version>-avd`, `<major.minor>-avd`, `stable-avd` or `preview-avd` | `1.12.5-avd`, `1.12-avd`, `stable-avd` |
-| Hardened with AVD | `<version>-avd-hardened`, `<major.minor>-avd-hardened`, `stable-avd-hardened` or `preview-avd-hardened` | `1.12.5-avd-hardened`, `1.12-avd-hardened`, `stable-avd-hardened` |
+| Debian | `<version>`, `<major.minor>`, `stable` or `preview`, `latest` | `1.12.7`, `1.12`, `stable`, `latest` |
+| Hardened | `<version>-hardened`, `<major.minor>-hardened`, `stable-hardened` or `preview-hardened` | `1.12.7-hardened`, `1.12-hardened`, `stable-hardened` |
+| Debian with AVD | `<version>-avd`, `<major.minor>-avd`, `stable-avd` or `preview-avd` | `1.12.7-avd`, `1.12-avd`, `stable-avd` |
+| Hardened with AVD | `<version>-avd-hardened`, `<major.minor>-avd-hardened`, `stable-avd-hardened` or `preview-avd-hardened` | `1.12.7-avd-hardened`, `1.12-avd-hardened`, `stable-avd-hardened` |
 
 A pre-release publishes the full version and `preview` instead of `stable`, with the same `-hardened` and `-avd` suffixes, and does not publish the `<major.minor>` tags.
 

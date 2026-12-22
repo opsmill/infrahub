@@ -540,6 +540,7 @@ class CoreObjectPermission(CoreBasePermission):
     name: String
     action: Enum
     decision: Enum
+    applies_to: Enum
 
 
 class CoreObjectThread(CoreThread):

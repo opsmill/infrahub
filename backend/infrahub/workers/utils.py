@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import importlib
 import inspect
-from types import NoneType, UnionType
-from typing import Any, Union, get_args, get_origin
+from typing import Any
 
 from prefect import Flow
 
 from infrahub.context import InfrahubContext
 from infrahub.events.models import EventContext
+from infrahub.utils import unwrap_optional
 
 
 def inject_context_parameter(
@@ -58,14 +58,10 @@ def get_parameter_name(func: Flow, types: list[Any]) -> str | None:
     return None
 
 
-def _without_none(annotation: Any) -> Any:
+def _without_none(annotation: object) -> object:
     if isinstance(annotation, str):
         return annotation.removesuffix(" | None")
-    if get_origin(annotation) in {Union, UnionType}:
-        members = [member for member in get_args(annotation) if member is not NoneType]
-        if len(members) == 1:
-            return members[0]
-    return annotation
+    return unwrap_optional(annotation)
 
 
 def has_parameter(func: Flow, types: list[Any]) -> bool:

@@ -95,7 +95,10 @@ InfrahubSchemaChange = Field(
             "nothing. An empty list returns no schema change."
         ),
     ),
-    description="Retrieve the schema changes of the branch of the request, the most recently created first.",
+    description=(
+        "Retrieve the schema changes of the branch of the request, the most recently applied first; a schema change "
+        "that is not applied is placed at the time it was created."
+    ),
     resolver=infrahub_schema_change_resolver,
     required=True,
 )

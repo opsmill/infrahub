@@ -88,9 +88,8 @@ export function IpPoolAllocationsTable({
       <Table aria-labelledby={titleId}>
         <TableHeader>
           <TableColumn isRowHeader>{isAddressPool ? "Address" : "Prefix"}</TableColumn>
-          <TableColumn width="2fr">Identifier</TableColumn>
+          <TableColumn>Identifier</TableColumn>
           <TableColumn>Kind</TableColumn>
-          <TableColumn>ID</TableColumn>
         </TableHeader>
 
         <TableBody
@@ -110,7 +109,6 @@ export function IpPoolAllocationsTable({
                 <TableCell>
                   <KindLabel kind={allocation.__typename} />
                 </TableCell>
-                <TableCell>{allocation.id}</TableCell>
               </TableRow>
             )}
           </Collection>

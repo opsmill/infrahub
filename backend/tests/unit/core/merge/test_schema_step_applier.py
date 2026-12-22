@@ -39,6 +39,7 @@ from infrahub.exceptions import (
 )
 from infrahub.workflows.catalogue import SCHEMA_APPLY_MIGRATION
 from tests.adapters.lock import LockTimeline, RecordingLockRegistry
+from tests.adapters.migration_recorder import RecordingMigrationRecordCreator
 from tests.adapters.workflow import ExecutionRecordingWorkflow
 from tests.helpers.log import find_logged_events
 from tests.helpers.merge_application_doubles import (
@@ -280,7 +281,11 @@ def build_harness(
             step_runner=SchemaReplayStepRunner(
                 candidate_builder=build_schema_candidate_builder(),
                 executor=executor,
-                migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.WORKFLOW, workflow=workflow),
+                migration_runner=SchemaUpdateMigrationRunner(
+                    executor=MigrationExecutor.WORKFLOW,
+                    record_store=RecordingMigrationRecordCreator(),
+                    workflow=workflow,
+                ),
                 step_records=step_records,
                 schema_manager=schema_manager,
             ),

@@ -38,6 +38,7 @@ import { useLogoutMutation } from "@/entities/authentication/ui/queries/logout.m
 import { AboutModal } from "@/entities/config/ui/about-modal";
 import { AppInfo } from "@/entities/config/ui/app-info";
 import { ThemeMenuItem } from "@/entities/config/ui/theme-menu-item";
+import { LicenseStatusMenuItem } from "@/entities/license/ui/license-status-menu-item";
 import { MANAGE_GLOBAL_PREFERENCES } from "@/entities/permission/domain/model/permission";
 import { useHasGlobalPermission } from "@/entities/permission/ui/queries/has-global-permission.query";
 import { useGetAccountProfile } from "@/entities/user-profile/ui/queries/get-account-profile.query";
@@ -62,6 +63,8 @@ const CommonMenuItems = ({ onAboutClick }: { onAboutClick: () => void }) => {
   return (
     <>
       <ThemeMenuItem />
+
+      <LicenseStatusMenuItem />
 
       <MenuSeparator />
 

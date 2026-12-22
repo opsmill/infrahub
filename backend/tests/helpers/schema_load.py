@@ -11,7 +11,11 @@ from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdat
 from infrahub.core.schema.update_coordinator import DirectMigrations, SchemaUpdateCoordinator
 from infrahub.core.schema_change.candidate import SchemaCandidate, SchemaCandidateBuilder
 from infrahub.core.schema_change.enums import SchemaChangeSource
-from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_application_runner
+from infrahub.core.schema_change.factory import (
+    build_schema_candidate_builder,
+    build_schema_change_application_runner,
+    build_schema_change_repository,
+)
 from infrahub.core.schema_change.submitted_candidate import build_candidate_from_schemas
 from infrahub.core.timestamp import Timestamp
 
@@ -30,7 +34,9 @@ def build_direct_coordinator(db: InfrahubDatabase) -> SchemaUpdateCoordinator:
         db=db,
         schema_manager=registry.schema,
         rollbacker=GraphRollbacker(db=db),
-        migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
+        migration_runner=SchemaUpdateMigrationRunner(
+            executor=MigrationExecutor.DIRECT, record_store=build_schema_change_repository(db=db)
+        ),
     )
 
 

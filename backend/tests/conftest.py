@@ -35,6 +35,7 @@ from infrahub.core.initialization import (
     create_default_branch,
     create_global_branch,
     create_ipam_namespace,
+    create_no_owner_vertex,
     create_root_node,
 )
 from infrahub.core.node import Node
@@ -63,9 +64,10 @@ from infrahub.menu.models import MenuItemDefinition, MenuSection
 from infrahub.message_bus import InfrahubMessage, InfrahubResponse
 from infrahub.message_bus.types import MessageTTL
 from infrahub.permissions import LocalPermissionBackend
+from infrahub.permissions.change_check.community import ChangeCheckCommunity
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.message_bus import InfrahubMessageBus
-from infrahub.workers.dependencies import build_database, get_database
+from infrahub.workers.dependencies import build_change_check, build_database, get_database
 from tests.adapters.lock import LockTimeline, RecordingLockRegistry, install_recording_lock_registry
 from tests.adapters.log import FakeLogger
 from tests.adapters.message_bus import BusRecorder, BusSimulator
@@ -155,6 +157,14 @@ def dependency_provider_scope_class() -> Provider:
 
 
 @pytest.fixture
+def community_change_check(dependency_provider: Provider) -> Generator[ChangeCheckCommunity]:
+    """Use the Community change check in a test that asserts its rules, also in a process that replaces it."""
+    change_check = ChangeCheckCommunity()
+    with override_dependency(build_change_check, lambda: change_check, dependency_provider=dependency_provider):
+        yield change_check
+
+
+@pytest.fixture
 def import_every_remote_branch() -> Generator[None]:
     original = config.SETTINGS.git.import_sync_branch_names
     config.SETTINGS.git.import_sync_branch_names = []
@@ -229,6 +239,7 @@ async def empty_database_scope_class(db: InfrahubDatabase) -> None:
 async def do_empty_database(db: InfrahubDatabase) -> None:
     await delete_all_nodes(db=db)
     await create_root_node(db=db)
+    await create_no_owner_vertex(db=db)
 
 
 @pytest.fixture
@@ -441,7 +452,8 @@ def neo4j(
 
 @pytest.fixture(scope="session")
 def rabbitmq_container(load_settings_before_session: None) -> Generator[dict[int, int] | None]:
-    if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.broker.driver != config.BrokerDriver.RabbitMQ:
+    # Started only for the tests that request the rabbitmq fixture: the default driver is redis.
+    if not INFRAHUB_USE_TEST_CONTAINERS:
         yield None
         return
 
@@ -468,16 +480,21 @@ def rabbitmq_container(load_settings_before_session: None) -> Generator[dict[int
 def rabbitmq(
     rabbitmq_container: dict[int, int] | None, reload_settings_before_each_module: None
 ) -> dict[int, int] | None:
-    if (
-        rabbitmq_container
-        and INFRAHUB_USE_TEST_CONTAINERS
-        and config.SETTINGS.broker.driver == config.BrokerDriver.RabbitMQ
-    ):
+    # The broker settings default to the redis driver and to empty credentials, so a test that needs RabbitMQ
+    # selects the driver and the credentials itself.
+    config.SETTINGS.broker.driver = config.BrokerDriver.RabbitMQ
+    if rabbitmq_container and INFRAHUB_USE_TEST_CONTAINERS:
         config.SETTINGS.broker.address = "localhost"
         config.SETTINGS.broker.port = rabbitmq_container[PORT_CLIENT_RABBITMQ]
         config.SETTINGS.broker.rabbitmq_http_port = rabbitmq_container[PORT_HTTP_RABBITMQ]
+        config.SETTINGS.broker.username = "infrahub"
+        config.SETTINGS.broker.password = "infrahub"
         return rabbitmq_container
 
+    # A RabbitMQ that runs outside the tests, such as the one of the development stack, keeps the credentials
+    # that the environment sets, and otherwise gets the user of the development stack.
+    config.SETTINGS.broker.username = config.SETTINGS.broker.username or "infrahub"
+    config.SETTINGS.broker.password = config.SETTINGS.broker.password or "infrahub"
     return None
 
 

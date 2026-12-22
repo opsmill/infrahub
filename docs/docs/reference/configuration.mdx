@@ -39,7 +39,7 @@ Here are a few common methods of setting configuration:
 | `INFRAHUB_DIFF_UPDATE_AFTER_MERGE` | When enabled, diff updates are triggered for active branches after a branch merge. | boolean | True |
 | `INFRAHUB_DELETE_BRANCH_AFTER_MERGE` | When enabled, the Infrahub branch is automatically deleted after a successful merge. | boolean | False |
 | `INFRAHUB_SELECTIVE_EXECUTION_AFTER_MERGE` | When enabled, only the generators, artifact definitions and check definitions affected by a merge are re-executed; when disabled, every generator and artifact definition is re-executed, and so is every check definition that has a query. | boolean | True |
-| `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS` | How long a branch may stay in MERGING with a dead merge-lock holder before it is flagged MERGE_FAILED. | integer | 180 |
+| `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS` | How long a branch may stay in MERGING with a dead merge-lock holder before it is flagged MERGE_FAILED, and how long the apply of a staged schema change is reported as running after it started, before a lock held by no active worker reports it as stopped. | integer | 180 |
 
 ## Tls
 
@@ -156,8 +156,8 @@ Configuration settings for the message bus.
 | `INFRAHUB_BROKER_TLS_ENABLED` | Indicates if TLS is enabled for the connection | boolean | False |
 | `INFRAHUB_BROKER_TLS_INSECURE` | Indicates if TLS certificates are verified | boolean | False |
 | `INFRAHUB_BROKER_TLS_CA_FILE` | File path to a CA cert or bundle in PEM format, or the PEM text itself. | string | None |
-| `INFRAHUB_BROKER_USERNAME` | Username to authenticate with. The default is the RabbitMQ default user, so the redis driver sends no username while it is left at the default. | string | infrahub |
-| `INFRAHUB_BROKER_PASSWORD` | Password to authenticate with. The default is the RabbitMQ default password, so the redis driver sends no password while it is left at the default. | string | infrahub |
+| `INFRAHUB_BROKER_USERNAME` | Username to authenticate with. Empty by default, like the cache username: RabbitMQ needs it set, and the redis driver sends it only when it is set. | string |  |
+| `INFRAHUB_BROKER_PASSWORD` | Password to authenticate with. Empty by default, like the cache password: RabbitMQ needs it set, and the redis driver sends it only when it is set. | string |  |
 | `INFRAHUB_BROKER_ADDRESS` | None | string | localhost |
 | `INFRAHUB_BROKER_PORT` | Specified if running on a non default port. | integer | None |
 | `INFRAHUB_BROKER_RABBITMQ_HTTP_PORT` | None | integer | None |
@@ -166,7 +166,7 @@ Configuration settings for the message bus.
 | `INFRAHUB_BROKER_MAXIMUM_CONCURRENT_MESSAGES` | The maximum number of concurrent messages fetched by each worker | integer | 2 |
 | `INFRAHUB_BROKER_VIRTUALHOST` | The virtual host to connect to | string | / |
 | `INFRAHUB_BROKER_RPC_TIMEOUT` | The maximum number of seconds to wait for a worker to answer an RPC request | integer | 120 |
-| `INFRAHUB_BROKER_DRIVER` | Message bus implementation. The redis driver is experimental and requires Redis 7.2 or later. | string (rabbitmq, redis) | rabbitmq |
+| `INFRAHUB_BROKER_DRIVER` | Message bus implementation. The redis driver is experimental and requires Redis 7.2 or later. | string (rabbitmq, redis) | redis |
 | `INFRAHUB_BROKER_QUEUE_TYPE` | RabbitMQ type of the durable queues. Use quorum on a RabbitMQ cluster to replicate these queues across nodes; a classic queue is stored on a single node. RabbitMQ does not change the type of an existing queue, so the durable queues must be deleted before this setting is changed. | string (classic, quorum) | classic |
 
 ## Cache
@@ -249,10 +249,10 @@ Configuration settings for the message bus.
 | `INFRAHUB_SECURITY_OIDC_PROVIDERS` | The selected OIDC providers | array[string] | [] |
 | `INFRAHUB_SECURITY_OIDC_PROVIDER_SETTINGS` | None | object | Check nested parameters |
 | `INFRAHUB_SECURITY_RESTRICT_UNTRUSTED_JINJA2_FILTERS` | Indicates if untrusted Jinja2 filters should be disallowed for computed attributes | boolean | True |
+| `INFRAHUB_SECURITY_ACCOUNT_GROUP_TREE` | Indicates if a member of an account group also counts as a member of every account group above it, for roles and for owners. A member of a parent group gets nothing from its subgroups. A group of another kind between two account groups stops the search. The search for parent groups stops after `database.max_depth_search_hierarchy` levels. Run `infrahub db account-group-tree-report` before you turn it on. | boolean | False |
 | `INFRAHUB_SECURITY_SSO_USER_DEFAULT_GROUP` | Name of the group assigned to an SSO user on their first login when the identity provider supplies no group claims. Applied only when the account is first created; it is not re-applied on subsequent logins, so removing a user from this group is not undone. | string | None |
 | `INFRAHUB_SECURITY_AUTO_CREATE_GROUPS_FILTER` | Regex(es) that decide which external identity-provider group claims become Infrahub groups. Accepts one regex or a list; the first matching pattern wins. Use a named capture group `(?P<name>...)` to set the group name; otherwise the full claim is used. Leave empty to disable auto-creation. | None | None |
 | `INFRAHUB_SECURITY_AUTO_CREATE_GROUPS_MAX_PER_LOGIN` | Maximum number of groups that can be auto-created during a single login. Once reached, further new groups are skipped (with a warning) but the login still succeeds. Adding the user to groups that already exist is not limited. | integer | 50 |
-| `INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK` | When enabled, an SSO login that has no linked identity and matches an existing account by display name claims that account, as long as it has not already been linked to another identity. When disabled, such a login always provisions a separate account instead of reusing an existing one. Deprecated: this setting will be removed in Infrahub 1.13. | boolean | False |
 
 ### INFRAHUB_SECURITY_OAUTH2_PROVIDER_SETTINGS
 
@@ -445,6 +445,22 @@ LDAP authentication configuration.
 | `FORWARD_APPLICATION_LOGS` | Forward application log messages to this destination. | boolean | False |
 | `MIN_LOG_SEVERITY` | Minimum Python log severity to forward when application log forwarding is enabled. | string (CRITICAL, ERROR, WARNING, INFO, DEBUG) | WARNING |
 
+## Task manager
+
+How long the task manager keeps its task history and activity log.
+
+| Name | Description | Type | Default |
+|------|-------------|------|---------|
+| `INFRAHUB_TASK_MANAGER_RETENTION` | How long each kind of record is kept. | object | Check nested parameters |
+
+### INFRAHUB_TASK_MANAGER_RETENTION
+
+| Name | Description | Type | Default |
+|------|-------------|------|---------|
+| `INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY` | How long finished task runs are kept, with their logs and artifacts, as a number of days (`30d`) or an ISO 8601 duration (`P30D`), from 1 to 365 days. `PREFECT_SERVER_SERVICES_DB_VACUUM_RETENTION_PERIOD` takes precedence when set. When `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED` is set to a value that does not turn on `flow_runs`, old task runs are not deleted. | string | 30d |
+| `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG` | How long the events of the activity log are kept, as a number of days (`7d`) or an ISO 8601 duration (`P7D`), from 1 to 365 days, and at least `prefect_own_events`. The default is 7 days in Community and 30 days in Enterprise. `PREFECT_SERVER_EVENTS_RETENTION_PERIOD`, or its legacy name `PREFECT_EVENTS_RETENTION_PERIOD`, takes precedence when set. When `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED` is set to a value that does not turn on `events`, old events are not deleted. | string | 7d |
+| `INFRAHUB_TASK_MANAGER_RETENTION_PREFECT_OWN_EVENTS` | How long known internal Prefect event types are kept, as a number of days (`2d`) or an ISO 8601 duration (`P2D`), from 1 to 365 days, and at most `activity_log`. Unlisted types follow the activity log retention. `PREFECT_SERVER_SERVICES_DB_VACUUM_EVENT_RETENTION_OVERRIDES` takes precedence when set. When `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED` is set to a value that does not turn on `events`, old events are not deleted. | string | 2d |
+
 ## Instance
 
 Default instance label and color, used when no value is saved in the global preferences.
@@ -453,6 +469,12 @@ Default instance label and color, used when no value is saved in the global pref
 |------|-------------|------|---------|
 | `INFRAHUB_INSTANCE_LABEL` | Default instance label, shown when no label is saved in the global preferences. | string | None |
 | `INFRAHUB_INSTANCE_COLOR` | Default instance color, used when no color is saved in the global preferences. | string (RED, AMBER, GREEN, BLUE, INDIGO, PURPLE, GRAY) | None |
+
+## License
+
+| Name | Description | Type | Default |
+|------|-------------|------|---------|
+| `INFRAHUB_LICENSE_AGREEMENT` | Accepted value of the Infrahub license agreement, for an edition of Infrahub that requires one. Set it on every API server and task worker, which do not start without it in such an edition, and where `infrahub upgrade` runs. Infrahub Community ignores it. | string | None |
 
 ## Logging
 

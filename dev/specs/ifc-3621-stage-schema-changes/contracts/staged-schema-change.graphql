@@ -1,4 +1,4 @@
-# GraphQL contract: staged schema change, its impact, and the force arguments.
+# GraphQL contract: staged schema change, its impact, the refusals of a merge, and the force arguments.
 #
 # Only additions are shown. Existing types are named with "extend" and keep every field they have.
 # Descriptions are single lines in the code, as backend/infrahub/graphql/types/schema_change.py requires.
@@ -209,17 +209,21 @@ extend type Mutation {
   "Delete the staged schema change of the branch of the request and its impact."
   SchemaChangeStagedDiscard(schema_change_id: String!, context: ContextInput): SchemaChangeStagedDiscardResult
 
+  # Existing merge mutations; their arguments do not change, and none takes "force". While a schema
+  # change is staged on the branch, BranchMerge is refused with: "A schema change is staged on branch
+  # '<branch>'. Apply it with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard
+  # before you merge the branch." CoreProposedChangeMerge, and CoreProposedChangeUpdate when it sets
+  # the state to "merged", are refused while a schema change is staged on the source branch, with:
+  # "A schema change is staged on branch '<branch>'. Apply it with SchemaChangeStagedApply or discard
+  # it with SchemaChangeStagedDiscard before you merge the proposed change." The merge flow checks
+  # again before it writes anything and refuses with the text of BranchMerge.
+  BranchMerge(data: BranchNameInput!, context: ContextInput, wait_until_completion: Boolean): BranchMerge
+  CoreProposedChangeMerge(data: ProposedChangeMergeInput!, wait_until_completion: Boolean): ProposedChangeMerge
+
   # Existing mutations; each gains "force". Without it, the mutation is refused while a schema
   # change is staged on the branch, with: "A schema change is staged on branch '<branch>'. Apply it
   # with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard, or retry with force set
-  # to true." BranchMerge and CoreProposedChangeMerge pass force to the merge flow, which checks
-  # again before it writes anything. CoreProposedChangeUpdate gains no argument: setting the state to
-  # "merged" is refused while a schema change is staged on the source branch, with: "A schema change
-  # is staged on branch '<branch>'. Apply it with SchemaChangeStagedApply or discard it with
-  # SchemaChangeStagedDiscard, or merge the proposed change with CoreProposedChangeMerge(force: true)
-  # or BranchMerge(force: true)."
-  BranchMerge(data: BranchNameInput!, context: ContextInput, wait_until_completion: Boolean, force: Boolean): BranchMerge
-  CoreProposedChangeMerge(data: ProposedChangeMergeInput!, wait_until_completion: Boolean, force: Boolean): ProposedChangeMerge
+  # to true."
   SchemaDropdownAdd(data: SchemaDropdownAddInput!, context: ContextInput, force: Boolean): SchemaDropdownAdd
   SchemaDropdownRemove(data: SchemaDropdownRemoveInput!, context: ContextInput, force: Boolean): SchemaDropdownRemove
   SchemaEnumAdd(data: SchemaEnumInput!, context: ContextInput, force: Boolean): SchemaEnumAdd

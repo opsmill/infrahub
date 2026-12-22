@@ -90,7 +90,7 @@ Events are organized by domain in `backend/infrahub/events/`:
 | Branch | `BranchCreatedEvent`, `BranchDeletedEvent`, `BranchMergedEvent`, `BranchRebasedEvent` | `branch_action.py` |
 | Group | `GroupMemberAddedEvent`, `GroupMemberRemovedEvent`, `GroupAutoCreatedEvent`, `GroupAutoCreateRejectedEvent`, `GroupAutoCreateCappedEvent` | `group_action.py` |
 | Schema | `SchemaUpdatedEvent` | `schema_action.py` |
-| Schema change | `SchemaChangeStagedEvent`, `SchemaChangeDiscardedEvent` | `schema_change_action.py` |
+| Schema change | `SchemaChangeStagedEvent`, `SchemaChangeDiscardedEvent`, `SchemaChangeAppliedEvent` | `schema_change_action.py` |
 | Artifact | `ArtifactCreatedEvent`, `ArtifactUpdatedEvent` | `artifact_action.py` |
 | Validator | `ValidatorStartedEvent`, `ValidatorPassedEvent`, `ValidatorFailedEvent` | `validator_action.py` |
 | Proposed Change | Lifecycle events | `proposed_change_action.py` |
@@ -104,7 +104,7 @@ Application Code
        ▼
 InfrahubEventService.send(event)
        │
-       ├──► _send_bus() ──► Message Bus (RabbitMQ)
+       ├──► _send_bus() ──► Message Bus (Redis by default)
        │         │
        │         └──► event.get_messages() → Internal handlers
        │
@@ -117,8 +117,11 @@ For example, `BranchDeletedEvent` drives the `branch-deleted-purge-tasks-trigger
 
 ## Events a mutation sends
 
-Once a GraphQL mutation returns, `emit_node_mutation_events` (`graphql/mutations/main.py`) sends the
-node events that `generate_node_mutation_events` (`events/generator.py`) builds:
+A node mutation builds its events with `build_node_mutation_events` (`graphql/mutations/main.py`),
+which calls `generate_node_mutation_events` (`events/generator.py`), then sends them in background
+tasks of the request and passes the same list to `MutationReporter`. `RelationshipAdd` and
+`RelationshipRemove` build their own events and follow the same steps (see
+[Mutations](mutations.md#relationshipadd-and-relationshipremove)). The node events are:
 
 | Event | For | Parent |
 |-------|-----|--------|
@@ -134,6 +137,33 @@ node events that `generate_node_mutation_events` (`events/generator.py`) builds:
   same relationship, same peer, added or removed. A node handed out by a resource pool is saved
   before the main node links to it, so its created event does not carry that link.
 - The mutation sends nothing when neither the main node nor any recorded node changed.
+- Group member events are derived from the node events of the groups whose `members` changed
+  (`groups/parsers.py::GroupNodeMutationParser`), so node create, update, upsert and delete send
+  them too. `RelationshipAdd` and `RelationshipRemove` on `members` or `member_of_groups` send group
+  member events instead of node events.
+- Building the events returns `None` when the request has no account session, no background tasks
+  or no service, and `[]` when nothing changed. The payload's `affected_nodes` is non-null, so
+  `MutationReporter` returns an empty list in both cases.
+
+### The list of affected nodes
+
+`MutationReporter` (`graphql/mutations/report.py`) calls `AffectedNodesBuilder`
+(`events/affected_nodes.py`) only when the request selects `affected_nodes`, because a request
+that does not select it must run no extra work. The builder
+lists each node that the events name once:
+
+- A node created, updated or deleted event gives the node its action and the display label and
+  HFID of its changelog. A changelog display label of `n/a`, the placeholder for unresolved
+  labels, becomes null.
+- A group member event lists the group and each member as updated, with no labels, since the
+  event holds only their ID and kind. A node event that names the same node gives the entry its
+  labels. Its `ancestors` are not listed. A relationship mutation
+  passes the source changelog as a known changelog, so the source node keeps its labels.
+- When several events name one node, the action kept is deleted, then created, then updated.
+- Other events add nothing. The order is the order in which each node first appears.
+
+A node mutation's list is therefore only as complete as its events: a node written without an
+event is missing from both.
 
 ## Trigger action parameters
 
@@ -214,14 +244,58 @@ Webhook branch scoping matches an event against `meta.context.branch` (see [Webh
 - `branch.created` and `branch.deleted` are stamped to the global branch, pending a general rule for branch-agnostic node events.
 - `branch.rebased` and `branch.migrated` inherit the caller's context branch; they are not overridden.
 - `schema_change.staged` and `schema_change.discarded` keep the branch of the caller's context, which is the branch of the request that stages or discards the schema change; their payload carries that branch in `branch_name`.
+- `schema_change.applied` is stamped to the branch the staged schema change is applied on, whatever the branch of the caller's context; its payload carries that branch in `branch_name`, and the `schema.updated` event of the apply is its child.
 
-## Querying Events
+## Querying events
 
-Events can be queried through:
+The Activities page uses the `InfrahubEvent` GraphQL query. The API resolves branch names and sends
+the filters to the task manager at `/infrahub/events/filter`.
 
-- **GraphQL**: `Events` query with filtering
-- **REST API**: `/infrahub/events/filter` endpoint
-- **Prefect Client**: Direct Prefect event API access
+### Paging through the activity log
+
+Read the newest events first and stop as soon as the page fills. The task manager sizes each search
+window by the number of events of the requested types, so a quiet period can make a window span more
+time. It includes all events tied at the boundary. A selective filter may still scan the whole range.
+
+Keep the order stable by sorting events by time and then ID. **Load more** continues from the oldest
+timestamp on the page and skips events already shown at that time. This also works when several
+pages of events share a timestamp.
+
+Request `count` only when the caller needs a total. Counting requires checking the entire range.
+Without `since`, the search covers the longer of 180 days and the event retention period.
+Lookups by `ids` or `parent__ids` search all available history by default.
+
+### Filtering activities
+
+Prefer indexed resource IDs. Some events store the primary node only in a label, so node searches
+also check those events and merge both sets of results in page order. When adding an event type,
+check that a search for its primary node finds it exactly once.
+
+- Resolve `branches` to the current branch or, if it no longer exists, the most recently deleted
+  branch with that name in the log. This keeps activity from different uses of a name separate.
+- Keep each event type's branch selection together when filtering merges, migrations and rebases.
+  Apply the selections before counting or paging. Queries that mix branch and non-branch events
+  may still need a slower label lookup.
+- Match account, parent and primary node IDs and branch names exactly. Reject wildcards and negated
+  IDs. A leading `!` is valid in a branch name because the API resolves the name before querying events.
+
+### Measure branch filters on PostgreSQL
+
+Use the task manager's PostgreSQL database for event timings. The Neo4j benchmarks cover graph
+queries. Compare merges and rebases on the same branch with merges on one branch and rebases on
+another. Keep the time range and page size fixed, verify the results and time each query with and
+without the count.
+
+Keep PostgreSQL's custom plan local to the event query transaction. A generic plan can choose a
+slow nested loop for label filters, so check repeated queries on the same connection when changing
+how these queries run.
+
+## Retention
+
+By default, Prefect's hourly cleanup removes expired events and their related resources. Infrahub
+activity follows `activity_log`. Prefect's own events stay out of the Activities page and can expire
+sooner. Explicit Prefect settings take precedence, including disabling event cleanup. See
+[event retention](task-manager-retention.md#event-retention) for the rules.
 
 ## Key Locations
 
@@ -230,13 +304,19 @@ Events can be queried through:
 | Base models | `backend/infrahub/events/models.py` |
 | Event definitions | `backend/infrahub/events/*.py` |
 | Mutation event generator | `backend/infrahub/events/generator.py` |
+| Affected nodes of a mutation | `backend/infrahub/events/affected_nodes.py` |
+| Report fields of a mutation payload | `backend/infrahub/graphql/mutations/report.py` |
 | Service adapter | `backend/infrahub/services/adapters/event/__init__.py` |
 | Trigger models | `backend/infrahub/trigger/models.py` |
 | GraphQL queries | `backend/infrahub/graphql/queries/event.py` |
+| Activities filters | `backend/infrahub/task_manager/event/models.py` |
+| Newest-first event windows | `backend/infrahub/prefect_server/database.py::query_events` |
+| Activities paging by time | `frontend/app/src/entities/events/ui/queries/get-events.query.ts` |
 
 ## See Also
 
 - [ADR-0002: Prefect Events System](../../adr/0002-events-system.md) - Why we use Prefect Events
+- [Task Manager Retention](task-manager-retention.md) - How long events and task runs are kept, and how they are deleted
 - [Creating Events Guide](../../guides/backend/creating-events.md) - How to create a new event
 - [Authentication](authentication.md) - SSO group resolution and auto-create group events
 - [Webhooks](webhooks.md) - HTTP notification delivery triggered by events

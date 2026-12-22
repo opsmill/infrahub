@@ -11,7 +11,7 @@ Overview of the backend testing infrastructure, test types, and patterns. Choose
 Infrahub uses pytest with TestContainers to provide reproducible, isolated tests. The testing approach balances:
 
 - **Speed**: Module-scoped containers minimize startup overhead
-- **Realism**: Tests run against real Neo4j/Redis/RabbitMQ when needed
+- **Realism**: Tests run against real Neo4j/Valkey/RabbitMQ when needed
 - **Debuggability**: Functional tests run in a single process for breakpoint debugging
 - **Isolation**: Each test module gets a fresh database state
 
@@ -36,7 +36,7 @@ Many tests leverage the database and use TestContainers for external dependencie
 
 **Characteristics:**
 
-- Uses TestContainers for Neo4j, Redis, etc.
+- Uses TestContainers for Neo4j, Valkey, etc.
 - Module-scoped containers for faster execution
 - Tests individual components with database interaction
 - Fast feedback loop
@@ -111,6 +111,11 @@ Performance testing using `pytest-codspeed`. CI integration with CodSpeed tracks
 
 See `backend/tests/benchmark/README.md` for local execution. Synchronous tests use the
 `aio_benchmark` fixture to run asynchronous functions on the event loop.
+
+A change that adds or alters a database query, or changes how much work a request does, comes with
+a benchmark that covers it, added in the same change when none does. A change that only renames,
+moves or reformats a query is excluded. [Writing benchmarks](../../guides/backend/writing-benchmarks.md)
+says when one is needed, where it goes and how to write it.
 
 **The benchmark's input must actually exercise what it claims to measure.** When a performance
 change is conditional on a specific input shape (a particular field selection, a branch of an

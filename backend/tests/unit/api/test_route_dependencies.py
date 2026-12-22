@@ -39,7 +39,12 @@ ROUTE_DEPENDENCIES_TEST_CASES: list[RouteDependenciesTestCase] = [
         name="task_manager",
         routes=task_manager_router.routes,
         known_dependency=aprovide_database_interface,
-        known_dependency_routes={"GET /infrahub/database/version", "POST /infrahub/events/filter"},
+        known_dependency_routes={
+            "GET /infrahub/database/version",
+            "POST /infrahub/events/filter",
+            "POST /infrahub/task-history/cleanup",
+            "GET /infrahub/task-history/size",
+        },
     ),
 ]
 

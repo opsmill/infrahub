@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
+from infrahub.core.migrations import MIGRATION_MAP
 from infrahub.core.migrations.schema.models import SchemaApplyMigrationData
+from infrahub.core.migrations.schema.scheduler import MigrationScheduler
 from infrahub.core.migrations.schema.tasks import schema_apply_migrations
 from infrahub.workflows.catalogue import SCHEMA_APPLY_MIGRATION
 
@@ -29,13 +31,24 @@ class MigrationExecutor(Enum):
     """Run the migration flow through the workflow service."""
 
 
+class MigrationRecordCreator(Protocol):
+    async def create_migration_records(
+        self, *, step_id: str, migrations: Sequence[SchemaUpdateMigrationInfo]
+    ) -> None: ...
+
+
 class SchemaUpdateMigrationRunner:
     """Run the migrations of a schema update, in the process or through the workflow service.
 
     It writes no schema, changes neither the schema of the registry nor the hash of the branch, and never rolls back.
     """
 
-    def __init__(self, executor: MigrationExecutor, workflow: InfrahubWorkflow | None = None) -> None:
+    def __init__(
+        self,
+        executor: MigrationExecutor,
+        record_store: MigrationRecordCreator,
+        workflow: InfrahubWorkflow | None = None,
+    ) -> None:
         """Build the runner.
 
         Raises:
@@ -45,7 +58,9 @@ class SchemaUpdateMigrationRunner:
         if executor is MigrationExecutor.WORKFLOW and workflow is None:
             raise RuntimeError("Workflow service is required but not provided")
         self.executor = executor
+        self.record_store = record_store
         self.workflow = workflow
+        self.scheduler = MigrationScheduler(migration_classes=MIGRATION_MAP)
 
     @property
     def requires_context(self) -> bool:
@@ -66,7 +81,11 @@ class SchemaUpdateMigrationRunner:
         node_scope: MigrationNodeScope | None,
         operation_ats: Sequence[Timestamp],
     ) -> tuple[list[str], Exception | None]:
-        """Run the migrations and return their error messages and the exception that they raised, if any.
+        """Record the migrations as waiting under the step, run them, and return their errors and the exception they raised, if any.
+
+        The records are created in the order the migrations run, before the migrations are submitted, so a recovery
+        reads migrations that no worker started yet as unfinished. A failure to create them is returned as the
+        exception, and no migration runs.
 
         Args:
             branch: Branch that the migrations run on
@@ -85,11 +104,19 @@ class SchemaUpdateMigrationRunner:
             RuntimeError: When the executor is `WORKFLOW` and the context is missing.
 
         """
+        if self.executor is MigrationExecutor.WORKFLOW and context is None:
+            raise RuntimeError("Context is required but not provided")
+        try:
+            ordered_migrations = await self._create_waiting_records(migrations=migrations, step_id=step_id)
+        # The caller must roll back the schema that it saved, whatever stopped the records from being created
+        except Exception as exc:  # noqa: BLE001
+            return [], exc
+
         apply_migration_data = SchemaApplyMigrationData(
             branch=branch,
             new_schema=candidate_schema,
             previous_schema=origin_schema,
-            migrations=migrations,
+            migrations=ordered_migrations,
             at=at,
             user_id=user_id,
             step_id=step_id,
@@ -99,6 +126,15 @@ class SchemaUpdateMigrationRunner:
         if self.executor is MigrationExecutor.WORKFLOW:
             return await self._run_via_workflow(apply_migration_data=apply_migration_data, context=context)
         return await self._run_directly(apply_migration_data=apply_migration_data)
+
+    async def _create_waiting_records(
+        self, migrations: Sequence[SchemaUpdateMigrationInfo], step_id: str | None
+    ) -> list[SchemaUpdateMigrationInfo]:
+        """Return the migrations in the order they run, after their records are created under the step when one is given."""
+        ordered = [positioned.migration for positioned in self.scheduler.order(migrations=migrations)]
+        if step_id is not None:
+            await self.record_store.create_migration_records(step_id=step_id, migrations=ordered)
+        return ordered
 
     async def _run_via_workflow(
         self, apply_migration_data: SchemaApplyMigrationData, context: InfrahubContext | None

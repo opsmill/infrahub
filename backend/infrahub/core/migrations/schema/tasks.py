@@ -19,6 +19,7 @@ from infrahub.core.migrations.schema.scheduler import MigrationScheduler
 from infrahub.core.migrations.shared import DerivedSchemaPair, MigrationInput, SchemaMigration
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.schema_change.constants import SCHEMA_APPLY_MIGRATIONS_FLOW_RUN_NAME
 from infrahub.core.schema_change.factory import build_migration_recorder
 from infrahub.workers.dependencies import get_database
 from infrahub.workflows.utils import add_branch_tag
@@ -175,7 +176,7 @@ class TaskSchemaPathMigrator:
         )
 
 
-@flow(name="schema_apply_migrations", flow_run_name="Apply schema migrations", persist_result=True)
+@flow(name="schema_apply_migrations", flow_run_name=SCHEMA_APPLY_MIGRATIONS_FLOW_RUN_NAME, persist_result=True)
 async def schema_apply_migrations(message: SchemaApplyMigrationData) -> list[str]:
     await add_branch_tag(branch_name=message.branch.name)
     log = get_run_logger()

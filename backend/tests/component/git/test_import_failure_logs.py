@@ -15,7 +15,7 @@ from infrahub_sdk.protocols import (
 )
 from infrahub_sdk.uuidt import UUIDT
 
-from infrahub import config, lock
+from infrahub import lock
 from infrahub.core.constants import (
     InfrahubKind,
     RepositoryInternalStatus,
@@ -285,6 +285,7 @@ async def sync_status(client: InfrahubClient, repository_id: str, branch_name: s
     return repository.sync_status.value
 
 
+@pytest.mark.usefixtures("no_import_sync_filter")
 class TestImportFailureLogs(TestInfrahubApp):
     """A failed branch import logs one error entry, without a Prefect traceback, and stays on its branch."""
 
@@ -292,11 +293,6 @@ class TestImportFailureLogs(TestInfrahubApp):
     def traceback_suppression_installed(self) -> Generator[None]:
         with traceback_suppression():
             yield
-
-    @pytest.fixture(autouse=True)
-    def no_import_sync_filter(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Every remote branch is a candidate for import, whatever the environment configures."""
-        monkeypatch.setattr(config.SETTINGS.git, "import_sync_branch_names", [])
 
     @pytest.fixture(autouse=True)
     def capture_run_logs(self, caplog: pytest.LogCaptureFixture) -> None:

@@ -58,6 +58,36 @@ def test_duplicate_with_own_cache_reads_its_kinds_after_the_original_cache_is_pu
     assert "TestBike" not in original.nodes
 
 
+def test_purge_unused_cache_entries_keeps_only_the_node_schemas_of_the_kinds_of_the_schema(
+    car_person_schema_root: SchemaRoot,
+) -> None:
+    original = SchemaBranch(cache={}, name="main")
+    original.load_schema(schema=car_person_schema_root)
+    original.process()
+    other_branch = original.duplicate(name="other")
+    other_branch.load_schema(
+        schema=SchemaRoot(
+            nodes=[{"name": "Bike", "namespace": "Test", "attributes": [{"name": "name", "kind": "Text"}]}]
+        )
+    )
+    bike_hash = other_branch.nodes["TestBike"]
+    copy = original.duplicate_with_own_cache(name="main")
+    assert bike_hash in copy._cache
+
+    copy.purge_unused_cache_entries()
+
+    assert set(copy._cache) == {
+        *copy.nodes.values(),
+        *copy.generics.values(),
+        *copy.profiles.values(),
+        *copy.templates.values(),
+    }
+    assert bike_hash in original._cache
+    assert {name: copy.get(name=name, duplicate=False).model_dump() for name in copy.all_names} == {
+        name: original.get(name=name, duplicate=False).model_dump() for name in original.all_names
+    }
+
+
 def test_validate_names_rejects_double_underscore_in_attribute_name() -> None:
     schema = SchemaBranch(cache={}, name="test")
     schema.load_schema(

@@ -23,13 +23,24 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    EnvSettingsSource,
+    NoDecode,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 from infrahub.constants.database import DatabaseType
 from infrahub.exceptions import InitializationError, ProcessingError
 from infrahub.exceptions import ValidationError as InfrahubValidationError
 from infrahub.instance_identity import InstanceColor, validate_instance_label
 from infrahub.log import get_logger
+from infrahub.prefect_server.retention_settings import (
+    TaskManagerRetentionSettings,  # noqa: F401 - re-exported with the other settings models
+    TaskManagerSettings,
+    print_configuration_errors,
+)
 from infrahub.redis_connection import pool_size_from_url, validate_redis_url
 from infrahub.tls.bundle import resolve_ca_bundle
 from infrahub.workflows.constants import (
@@ -131,6 +142,7 @@ class SSOInfo(BaseModel):
     providers: list[SSOProviderInfo] = Field(default_factory=list)
 
     @computed_field
+    @property
     def enabled(self) -> bool:
         return bool(self.providers)
 
@@ -142,10 +154,12 @@ class SSOProviderInfo(BaseModel):
     protocol: SSOProtocol
 
     @computed_field
+    @property
     def authorize_path(self) -> str:
         return f"/api/{self.protocol.value}/{self.name}/authorize"
 
     @computed_field
+    @property
     def token_path(self) -> str:
         return f"/api/{self.protocol.value}/{self.name}/token"
 
@@ -269,7 +283,8 @@ class MainSettings(BaseSettings):
         default=180,
         ge=0,
         description="How long a branch may stay in MERGING with a dead merge-lock holder before it is "
-        "flagged MERGE_FAILED.",
+        "flagged MERGE_FAILED, and how long the apply of a staged schema change is reported as running after it "
+        "started, before a lock held by no active worker reports it as stopped.",
     )
 
     @field_validator("docs_index_path", mode="before")
@@ -672,17 +687,17 @@ class BrokerSettings(BaseSettings):
         description="File path to a CA cert or bundle in PEM format, or the PEM text itself.",
     )
     username: str = Field(
-        default="infrahub",
+        default="",
         description=(
-            "Username to authenticate with. The default is the RabbitMQ default user, so the redis driver sends no "
-            "username while it is left at the default."
+            "Username to authenticate with. Empty by default, like the cache username: RabbitMQ needs it set, and the "
+            "redis driver sends it only when it is set."
         ),
     )
     password: str = Field(
-        default="infrahub",
+        default="",
         description=(
-            "Password to authenticate with. The default is the RabbitMQ default password, so the redis driver sends "
-            "no password while it is left at the default."
+            "Password to authenticate with. Empty by default, like the cache password: RabbitMQ needs it set, and the "
+            "redis driver sends it only when it is set."
         ),
     )
     address: str = "localhost"
@@ -700,7 +715,7 @@ class BrokerSettings(BaseSettings):
         default=120, ge=1, description="The maximum number of seconds to wait for a worker to answer an RPC request"
     )
     driver: BrokerDriver = Field(
-        default=BrokerDriver.RabbitMQ,
+        default=BrokerDriver.Redis,
         description="Message bus implementation. The redis driver is experimental and requires Redis 7.2 or later.",
     )
     queue_type: BrokerQueueType = Field(
@@ -739,16 +754,6 @@ class BrokerSettings(BaseSettings):
 
         validate_redis_url(url.get_secret_value())
         return self
-
-    @property
-    def redis_username(self) -> str:
-        """The username the redis driver authenticates with, empty while the RabbitMQ default is left in place."""
-        return "" if self.username == type(self).model_fields["username"].get_default() else self.username
-
-    @property
-    def redis_password(self) -> str:
-        """The password the redis driver authenticates with, empty while the RabbitMQ default is left in place."""
-        return "" if self.password == type(self).model_fields["password"].get_default() else self.password
 
     @property
     def service_port(self) -> int:
@@ -1487,6 +1492,14 @@ class SecuritySettings(BaseSettings):
     restrict_untrusted_jinja2_filters: bool = Field(
         default=True, description="Indicates if untrusted Jinja2 filters should be disallowed for computed attributes"
     )
+    account_group_tree: bool = Field(
+        default=False,
+        description="Indicates if a member of an account group also counts as a member of every account group "
+        "above it, for roles and for owners. A member of a parent group gets nothing from its subgroups. "
+        "A group of another kind between two account groups stops the search. "
+        "The search for parent groups stops after `database.max_depth_search_hierarchy` levels. "
+        "Run `infrahub db account-group-tree-report` before you turn it on.",
+    )
     _oauth2_settings: dict[str, SecurityOAuth2Settings] = PrivateAttr(default_factory=dict)
     _oidc_settings: dict[str, SecurityOIDCSettings] = PrivateAttr(default_factory=dict)
     sso_user_default_group: str | None = Field(
@@ -1568,27 +1581,6 @@ class SecuritySettings(BaseSettings):
     def auto_create_groups_enabled(self) -> bool:
         """True iff at least one usable filter pattern is configured."""
         return len(self._auto_create_groups_filter_patterns) > 0
-
-    sso_account_name_fallback: bool = Field(
-        default=False,
-        description=(
-            "When enabled, an SSO login that has no linked identity and matches an existing account by "
-            "display name claims that account, as long as it has not already been linked to another "
-            "identity. When disabled, such a login always provisions a separate account instead of "
-            "reusing an existing one. Deprecated: this setting will be removed in Infrahub 1.13."
-        ),
-    )
-
-    @model_validator(mode="after")
-    def warn_when_sso_account_name_fallback_enabled(self) -> Self:
-        if self.sso_account_name_fallback:
-            log.warning(
-                "INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK (security.sso_account_name_fallback) is enabled: "
-                "a first SSO login can claim an existing "
-                "unlinked account whose name matches the display name sent by the identity provider. "
-                "This setting is deprecated and will be removed in Infrahub 1.13."
-            )
-        return self
 
     @model_validator(mode="after")
     def check_oauth2_provider_settings(self) -> Self:
@@ -2261,6 +2253,27 @@ class LDAPSettings(BaseSettings):
         return []
 
 
+LICENSE_SETTINGS_ENV_PREFIX = "INFRAHUB_LICENSE_"
+LICENSE_AGREEMENT_ENV_VAR = f"{LICENSE_SETTINGS_ENV_PREFIX}AGREEMENT"
+
+
+class LicenseSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix=LICENSE_SETTINGS_ENV_PREFIX)
+    agreement: Annotated[str | None, BeforeValidator(_blank_setting_as_unset)] = Field(
+        default=None,
+        description=(
+            "Accepted value of the Infrahub license agreement, for an edition of Infrahub that requires one. "
+            "Set it on every API server and task worker, which do not start without it in such an edition, and "
+            "where `infrahub upgrade` runs. Infrahub Community ignores it."
+        ),
+    )
+
+
+# The top-level settings never read these sections whole from the environment, because a variable named after
+# one, such as `LICENSE`, can hold unrelated text that would stop the settings from loading.
+_SECTIONS_NOT_READ_FROM_ENVIRONMENT = frozenset({"license"})
+
+
 @dataclass
 class Override:
     message_bus: InfrahubMessageBus | None = None
@@ -2382,8 +2395,16 @@ class ConfiguredSettings:
         return self.active_settings.experimental_features
 
     @property
+    def task_manager(self) -> TaskManagerSettings:
+        return self.active_settings.task_manager
+
+    @property
     def instance(self) -> InstanceSettings:
         return self.active_settings.instance
+
+    @property
+    def license(self) -> LicenseSettings:
+        return self.active_settings.license
 
     @property
     def enterprise_features(self) -> list[EnterpriseFeatures]:
@@ -2414,15 +2435,47 @@ class Settings(BaseSettings):
     analytics: AnalyticsSettings = AnalyticsSettings()
     initial: InitialSettings = InitialSettings()
     policy: PolicySettings = PolicySettings()
-    # A factory so the account-name fallback warning reflects the loaded settings rather than the environment at import.
+    # A factory so the security environment variables are read when the settings load rather than on import.
     security: SecuritySettings = Field(default_factory=SecuritySettings)
     ldap: LDAPSettings = LDAPSettings()
     storage: StorageSettings = StorageSettings()
     trace: TraceSettings = TraceSettings()
     experimental_features: ExperimentalFeaturesSettings = ExperimentalFeaturesSettings()
     log_forwarding: LogForwardingSettings = LogForwardingSettings()
+    # Built when the configuration loads, so an invalid retention fails the load instead of the module import.
+    task_manager: TaskManagerSettings = Field(default_factory=TaskManagerSettings)
     # A factory so an invalid label or color is reported when the settings load rather than on import.
     instance: InstanceSettings = Field(default_factory=InstanceSettings)
+    # A factory so the section reads its environment variables when the settings load rather than on import.
+    license: LicenseSettings = Field(default_factory=LicenseSettings)
+
+    @field_validator("license", mode="before")
+    @classmethod
+    def _omit_blank_license_agreement(cls, value: object) -> object:
+        """Drop a blank file value before LicenseSettings gives it priority over the environment."""
+        if not isinstance(value, dict):
+            return value
+        agreement = value.get("agreement")
+        if isinstance(agreement, str) and not agreement.strip():
+            return {key: item for key, item in value.items() if key != "agreement"}
+        return value
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],  # noqa: ARG003
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        if isinstance(env_settings, EnvSettingsSource):
+            env_settings.env_vars = {
+                name: value
+                for name, value in env_settings.env_vars.items()
+                if name.lower() not in _SECTIONS_NOT_READ_FROM_ENVIRONMENT
+            }
+        return init_settings, env_settings, dotenv_settings, file_secret_settings
 
     @model_validator(mode="after")
     def validate_git_branch_deletion_requires_branch_deletion(self) -> Self:
@@ -2509,10 +2562,7 @@ def load_and_exit(config_file_name: Path | str = "infrahub.toml", config_data: d
     try:
         SETTINGS.settings = load(config_file_name=config_file_name, config_data=config_data)
     except ValidationError as err:
-        print(f"Configuration not valid, found {len(err.errors())} error(s)")
-        for error in err.errors():
-            error_locations = [str(location) for location in error["loc"]]
-            print(f"  {'/'.join(error_locations)} | {error['msg']} ({error['type']})")
+        print_configuration_errors(error=err)
         sys.exit(1)
 
 

@@ -10,6 +10,9 @@ vi.mock("@/entities/config/ui/config-provider");
 vi.mock("@/entities/navigation/ui/sidebar/app-sidebar", () => ({
   AppSidebar: () => <nav data-testid="sidebar-stub">sidebar</nav>,
 }));
+vi.mock("@/entities/license/ui/license-banner", () => ({
+  LicenseBanner: () => <section data-testid="license-banner-stub">license</section>,
+}));
 vi.mock("@/entities/navigation/ui/app-header", () => ({
   AppHeader: () => <header data-testid="header-stub">header</header>,
 }));
@@ -35,6 +38,18 @@ describe("AppLayout", () => {
     const page = component.getByTestId("page-stub").element();
     expect(page.parentElement).toBe(header.parentElement);
     expect(header.nextElementSibling).toBe(page);
+  });
+
+  test("renders the license banner directly above the header", async () => {
+    // GIVEN
+    vi.mocked(useConfig).mockReturnValue(generateConfigWithInstance("QA", "RED"));
+
+    // WHEN
+    const component = await render(<AppLayout />);
+
+    // THEN
+    const banner = component.getByTestId("license-banner-stub").element();
+    expect(banner.nextElementSibling).toBe(component.getByTestId("header-stub").element());
   });
 
   test("renders the instance color bar edge to edge above the padded sidebar and header row", async () => {

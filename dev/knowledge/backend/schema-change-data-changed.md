@@ -26,10 +26,13 @@ global branch changed a node of one of these kinds after `calculated_at`.
   generic that its kind inherits from. A change to a peer of another kind is not read, although a
   constraint can involve it.
 - A change is an edge of the node that started after `calculated_at`: `IS_PART_OF`,
-  `HAS_ATTRIBUTE` and `IS_RELATED` of the node vertex, and `HAS_VALUE`, `IS_PROTECTED`,
-  `HAS_SOURCE` and `HAS_OWNER` from its attributes and relationships. Some changes only set `to`
+  `HAS_ATTRIBUTE` and `IS_RELATED` of the node vertex, `HAS_VALUE`, `IS_PROTECTED`,
+  `HAS_SOURCE` and `HAS_OWNER` from its attributes and relationships, and `HAS_SOURCE` and
+  `HAS_OWNER` from the node vertex and from its `LineageSet` vertices (`HAS_LINEAGE_SET`,
+  `HAS_TARGET_LINEAGE_SET`), which hold the owners and the sources of the node and of its
+  relationships (see `ownership.md`). Some changes only set `to`
   on an edge and write none: removing a relationship on the default branch ends its `IS_RELATED`
-  edges, and clearing the source or the owner of an attribute or of a relationship ends its
+  edges, and clearing the source or the owner of an attribute, or the source of a link, ends its
   `HAS_SOURCE` or `HAS_OWNER` edge on the default branch, and on a branch when that branch wrote
   the edge (`AttributeClearNodePropertyQuery`, `RelationshipUpdatePropertyQuery`). An edge of these
   three types whose `to` is after `calculated_at` and whose `from` is not also counts.
@@ -45,8 +48,8 @@ global branch changed a node of one of these kinds after `calculated_at`.
   changed edge to be read, which the second read below checks, so which edges are read decides only
   between true and null. It keeps the edges of the branch and of `-global-`, in a filter of its own
   so that the planner does not expand the edges of other branches, maps each edge to its node
-  (either end of an edge of the node vertex, or the node of the attribute or relationship that a
-  property edge starts from), keeps a node that has one of the kinds as a label predicate in the
+  (either end of an edge of the node vertex, or the node vertex, or the node of the attribute,
+  relationship or `LineageSet` that a property edge starts from), keeps a node that has one of the kinds as a label predicate in the
   pattern, and stops at the first match.
 - A start from the labels of the kinds reads the nodes of the kinds on every branch, so on a kind
   with many nodes it reads all of them before a node that a branch created, because the label index

@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from infrahub.core.branch import Branch
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
+from infrahub.core.schema_change.factory import build_schema_change_impact_repository
+from infrahub.core.schema_change.staging.impact_builder import ImpactCalculationFacts
+from infrahub.core.timestamp import Timestamp
+from infrahub.database.validation import verify_graph
+from tests.component.core.schema_change.helpers import build_built_impact
+from tests.helpers.repository_sync import connect_repository_with_branch, run_sync_flow
+from tests.helpers.schema_change import build_seeded_operations, read_staged_id, stage_seeded_change
+from tests.helpers.test_app import TestInfrahubApp
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from infrahub_sdk import InfrahubClient
+
+    from infrahub.database import InfrahubDatabase
+
+TRUNK = "main"
+WIDGET_KIND = "TestingWidget"
+VERIFIED_KINDS = [WIDGET_KIND, *INTERNAL_SCHEMA_NODE_KINDS]
+NBR_OPERATIONS = 3
+WIDGET_SCHEMA = (
+    'version: "1.0"\n'
+    "nodes:\n"
+    "  - name: Widget\n"
+    "    namespace: Testing\n"
+    "    attributes:\n"
+    "      - name: name\n"
+    "        kind: Text\n"
+)
+OUT_OF_DATE_QUERY = """
+query {
+  InfrahubSchemaChange(status: [STAGED]) { edges { node { id impact { out_of_date } } } }
+}
+"""
+
+
+async def read_out_of_date(*, client: InfrahubClient, branch_name: str) -> list[tuple[str, bool | None]]:
+    """Return the ID of each staged schema change of a branch, with whether its impact is out of date."""
+    result = await client.execute_graphql(query=OUT_OF_DATE_QUERY, branch_name=branch_name)
+    return [
+        (edge["node"]["id"], edge["node"]["impact"]["out_of_date"]) for edge in result["InfrahubSchemaChange"]["edges"]
+    ]
+
+
+@pytest.mark.usefixtures("no_import_sync_filter")
+class TestImportSchemaOnBranchWithStagedSchemaChange(TestInfrahubApp):
+    async def test_sync_loads_the_schema_files_the_change_stays_staged_and_its_impact_is_out_of_date(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        initialize_registry: None,
+        tmp_path: Path,
+        git_repos_dir: Path,
+    ) -> None:
+        name = "staged-change-repo"
+        branch_name = "staged-change"
+        remote, node = await connect_repository_with_branch(
+            db=db, directory=tmp_path / name, name=name, trunk=TRUNK, branch_name=branch_name
+        )
+        staged = await stage_seeded_change(db=db, branch_name=branch_name, nbr_operations=NBR_OPERATIONS)
+        branch = await Branch.get_by_name(db=db, name=branch_name)
+        assert await build_schema_change_impact_repository(db=db).complete_impact(
+            impact_id=staged.impact_id,
+            built=build_built_impact(
+                schema_change_id=staged.schema_change_id,
+                operations=build_seeded_operations(nbr_operations=NBR_OPERATIONS),
+                failing_node_ids=[],
+            ),
+            facts=ImpactCalculationFacts(
+                calculated_at=Timestamp(),
+                branched_from=Timestamp(branch.get_branched_from()),
+                schema_hash=branch.active_schema_hash.main,
+            ),
+            invalid_operations=(),
+            schema_error=None,
+        )
+        assert await read_out_of_date(client=client, branch_name=branch_name) == [(staged.schema_change_id, False)]
+        remote.commit(
+            branch_name=branch_name, files={".infrahub.yml": "schemas:\n  - schema.yml\n", "schema.yml": WIDGET_SCHEMA}
+        )
+
+        state = await run_sync_flow(client=client, repository_id=node.id, name=name, location=str(remote.directory))
+
+        assert state.is_completed()
+        await verify_graph(db=db, kinds=VERIFIED_KINDS)
+        widget = await client.schema.get(kind=WIDGET_KIND, branch=branch_name, refresh=True)
+        assert widget.get_attribute(name="name").kind == "Text"
+        assert await read_staged_id(db=db, branch_name=branch_name) == staged.schema_change_id
+        assert await read_out_of_date(client=client, branch_name=branch_name) == [(staged.schema_change_id, True)]

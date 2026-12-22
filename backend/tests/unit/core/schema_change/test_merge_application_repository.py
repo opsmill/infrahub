@@ -70,3 +70,20 @@ async def test_close_merge_application_refuses_a_status_that_does_not_close_a_me
         )
 
     assert db.write_names == []
+
+
+@pytest.mark.usefixtures("fast_record_write_retries")
+async def test_delete_unapplied_merge_applications_runs_again_after_a_transient_error() -> None:
+    db = TransientFailingDatabase(
+        failing_query_name="schema-change-merge-application-delete-unapplied", nbr_failures=1, row={"nbr_deleted": 2}
+    )
+
+    nbr_deleted = await build_merge_application_repository(db=db).delete_unapplied_merge_applications(
+        source_branch="branch-1", batch_size=100
+    )
+
+    assert nbr_deleted == 2
+    assert db.write_names == [
+        "schema-change-merge-application-delete-unapplied",
+        "schema-change-merge-application-delete-unapplied",
+    ]

@@ -249,6 +249,12 @@ becomes `failed` with the error added, and `applied` becomes `rolled_back` only 
 The application creation and the step status writes are required: when one fails, the merge fails.
 The migration records are best effort, as for a load.
 
+`InfrahubSchemaChangeMergeApplication(source_branch)` returns the latest merge application of a
+branch, whatever its status and the branch of the request. While a branch of that name exists, a
+merge from before its creation is left out, because it belongs to an earlier branch of the same
+name. A branch that is being deleted counts as no branch.
+`MergeApplicationRepository.get_latest_merge_application` applies this rule.
+
 ## When a merge fails
 
 `BranchMergeOrchestrator._roll_back` reads the application of the merge by the source branch and the
