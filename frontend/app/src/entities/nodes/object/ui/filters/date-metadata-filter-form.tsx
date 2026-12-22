@@ -10,6 +10,8 @@ import type { MetadataDateFilterDefinition } from "@/entities/nodes/object/domai
 import {
   FILTER_CONDITION,
   type FilterCondition,
+  FilterConditionSelect,
+  METADATA_DATE_FILTER_CONDITION_OPTIONS,
 } from "@/entities/nodes/object/ui/filters/filter-condition-select";
 import { FilterFormLayout } from "@/entities/nodes/object/ui/filters/filter-form-layout";
 
@@ -75,10 +77,14 @@ export function DateMetadataFilterForm({ definition, onSuccess }: DateMetadataFi
 
   return (
     <FilterFormLayout
-      filterType="metadata-date"
       label={definition.label}
-      condition={condition}
-      onConditionChange={setCondition}
+      condition={
+        <FilterConditionSelect
+          options={METADATA_DATE_FILTER_CONDITION_OPTIONS}
+          value={condition}
+          onChange={setCondition}
+        />
+      }
       testId="metadata-date-filter-form"
       onSubmit={handleSubmit}
     >

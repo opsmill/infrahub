@@ -620,11 +620,11 @@ export type BuiltinIpAddressUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A generic container for IP prefixes and IP addresses */
@@ -831,13 +831,13 @@ export type BuiltinIpNamespaceUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_addresses?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  ip_prefixes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_addresses?: InputMaybe<IpAddressRelationshipManyInput>;
+  ip_prefixes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** IPv4 or IPv6 prefix also referred as network */
@@ -1207,17 +1207,17 @@ export type BuiltinIpPrefixUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
   /** All IP addresses within this prefix are considered usable */
   is_pool?: InputMaybe<CheckboxAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Whether this prefix contains other prefixes or IP addresses */
   member_type?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** The IP prefix in CIDR notation */
   prefix?: InputMaybe<TextAttributeUpdate>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Standard Tag object to attach to other objects to provide some context. */
@@ -1338,11 +1338,11 @@ export type BuiltinTagCreate = {
 export type BuiltinTagCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Standard Tag object to attach to other objects to provide some context. */
@@ -1365,11 +1365,11 @@ export type BuiltinTagUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Standard Tag object to attach to other objects to provide some context. */
@@ -1385,11 +1385,11 @@ export type BuiltinTagUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 export type CheckDefinitionRequestRun = {
@@ -1615,12 +1615,12 @@ export type CoreAccountCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   password?: InputMaybe<TextAttributeCreate>;
   status?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** User Account for Infrahub */
@@ -1804,18 +1804,18 @@ export type CoreAccountGroupCreate = {
 };
 
 export type CoreAccountGroupCreateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A group of users to manage common permissions */
@@ -1835,19 +1835,19 @@ export type CoreAccountGroupUpdate = {
 };
 
 export type CoreAccountGroupUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A group of users to manage common permissions */
@@ -1860,19 +1860,19 @@ export type CoreAccountGroupUpsert = {
 };
 
 export type CoreAccountGroupUpsertInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A role defines a set of permissions to grant to a group of accounts */
@@ -2025,13 +2025,13 @@ export type CoreAccountRoleCreate = {
 };
 
 export type CoreAccountRoleCreateInput = {
-  groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  groups?: InputMaybe<RelationshipManyInput>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  permissions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  permissions?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A role defines a set of permissions to grant to a group of accounts */
@@ -2051,14 +2051,14 @@ export type CoreAccountRoleUpdate = {
 };
 
 export type CoreAccountRoleUpdateInput = {
-  groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  groups?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  permissions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  permissions?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A role defines a set of permissions to grant to a group of accounts */
@@ -2071,14 +2071,14 @@ export type CoreAccountRoleUpsert = {
 };
 
 export type CoreAccountRoleUpsertInput = {
-  groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  groups?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  permissions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  permissions?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** User Account for Infrahub */
@@ -2097,12 +2097,12 @@ export type CoreAccountUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   password?: InputMaybe<TextAttributeUpdate>;
   status?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** User Account for Infrahub */
@@ -2121,12 +2121,12 @@ export type CoreAccountUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   password?: InputMaybe<TextAttributeUpdate>;
   status?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** An action that can be executed by a trigger */
@@ -2258,13 +2258,13 @@ export type CoreActionUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Short descriptive name */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The triggers that would execute this action once the triggering condition is met */
-  triggers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  triggers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A file generated by a transformation, associated with a specific object */
@@ -2490,7 +2490,7 @@ export type CoreArtifactCheckCreateInput = {
   label?: InputMaybe<TextAttributeCreate>;
   /** Line number reference for artifact issues */
   line_number?: InputMaybe<NumberAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeCreate>;
   name?: InputMaybe<TextAttributeCreate>;
@@ -2501,8 +2501,8 @@ export type CoreArtifactCheckCreateInput = {
   severity?: InputMaybe<TextAttributeCreate>;
   /** ID of the artifact in the object store */
   storage_id?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check related to an artifact */
@@ -2539,7 +2539,7 @@ export type CoreArtifactCheckUpdateInput = {
   label?: InputMaybe<TextAttributeUpdate>;
   /** Line number reference for artifact issues */
   line_number?: InputMaybe<NumberAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
@@ -2550,8 +2550,8 @@ export type CoreArtifactCheckUpdateInput = {
   severity?: InputMaybe<TextAttributeUpdate>;
   /** ID of the artifact in the object store */
   storage_id?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check related to an artifact */
@@ -2581,7 +2581,7 @@ export type CoreArtifactCheckUpsertInput = {
   label?: InputMaybe<TextAttributeUpdate>;
   /** Line number reference for artifact issues */
   line_number?: InputMaybe<NumberAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
@@ -2592,8 +2592,8 @@ export type CoreArtifactCheckUpsertInput = {
   severity?: InputMaybe<TextAttributeUpdate>;
   /** ID of the artifact in the object store */
   storage_id?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A file generated by a transformation, associated with a specific object */
@@ -2610,18 +2610,18 @@ export type CoreArtifactCreateInput = {
   checksum?: InputMaybe<TextAttributeCreate>;
   /** MIME type of the artifact content */
   content_type?: InputMaybe<TextAttributeCreate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  object?: InputMaybe<RelatedNodeInput>;
+  object?: InputMaybe<RelationshipOneInput>;
   /** Input parameters used to generate this artifact */
   parameters?: InputMaybe<JsonAttributeCreate>;
   status?: InputMaybe<TextAttributeCreate>;
   /** ID of the file in the object store */
   storage_id?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Defines how artifacts are generated from a transformation for a group of targets */
@@ -2816,22 +2816,22 @@ export type CoreArtifactDefinitionCreate = {
 export type CoreArtifactDefinitionCreateInput = {
   /** Name template for generated artifacts */
   artifact_name?: InputMaybe<TextAttributeCreate>;
-  artifacts?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifacts?: InputMaybe<RelationshipManyInput>;
   /** MIME type of the generated artifacts */
   content_type?: InputMaybe<TextAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Content hash of the definition's inputs, recomputed on each import */
   fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the transformation */
   parameters?: InputMaybe<JsonAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
-  transformation?: InputMaybe<RelatedNodeInput>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
+  transformation?: InputMaybe<RelationshipOneInput>;
+  validators?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Defines how artifacts are generated from a transformation for a group of targets */
@@ -2853,7 +2853,7 @@ export type CoreArtifactDefinitionUpdate = {
 export type CoreArtifactDefinitionUpdateInput = {
   /** Name template for generated artifacts */
   artifact_name?: InputMaybe<TextAttributeUpdate>;
-  artifacts?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifacts?: InputMaybe<RelationshipManyInput>;
   /** MIME type of the generated artifacts */
   content_type?: InputMaybe<TextAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -2861,15 +2861,15 @@ export type CoreArtifactDefinitionUpdateInput = {
   fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the transformation */
   parameters?: InputMaybe<JsonAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
-  transformation?: InputMaybe<RelatedNodeInput>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
+  transformation?: InputMaybe<RelationshipOneInput>;
+  validators?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Defines how artifacts are generated from a transformation for a group of targets */
@@ -2884,7 +2884,7 @@ export type CoreArtifactDefinitionUpsert = {
 export type CoreArtifactDefinitionUpsertInput = {
   /** Name template for generated artifacts */
   artifact_name?: InputMaybe<TextAttributeUpdate>;
-  artifacts?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifacts?: InputMaybe<RelationshipManyInput>;
   /** MIME type of the generated artifacts */
   content_type?: InputMaybe<TextAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -2892,15 +2892,15 @@ export type CoreArtifactDefinitionUpsertInput = {
   fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the transformation */
   parameters?: InputMaybe<JsonAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
-  transformation?: InputMaybe<RelatedNodeInput>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
+  transformation?: InputMaybe<RelationshipOneInput>;
+  validators?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A file generated by a transformation, associated with a specific object */
@@ -3046,12 +3046,12 @@ export type CoreArtifactTargetUpdate = {
 };
 
 export type CoreArtifactTargetUpdateInput = {
-  artifacts?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifacts?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread related to an artifact on a proposed change */
@@ -3173,19 +3173,19 @@ export type CoreArtifactThreadCreate = {
 export type CoreArtifactThreadCreateInput = {
   /** Unique identifier of the artifact being discussed */
   artifact_id?: InputMaybe<TextAttributeCreate>;
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
   /** Line number in the artifact being discussed */
   line_number?: InputMaybe<NumberAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeCreate>;
   /** ID of the artifact in the object store */
   storage_id?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread related to an artifact on a proposed change */
@@ -3207,20 +3207,20 @@ export type CoreArtifactThreadUpdate = {
 export type CoreArtifactThreadUpdateInput = {
   /** Unique identifier of the artifact being discussed */
   artifact_id?: InputMaybe<TextAttributeUpdate>;
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
   /** Line number in the artifact being discussed */
   line_number?: InputMaybe<NumberAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
   /** ID of the artifact in the object store */
   storage_id?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread related to an artifact on a proposed change */
@@ -3235,20 +3235,20 @@ export type CoreArtifactThreadUpsert = {
 export type CoreArtifactThreadUpsertInput = {
   /** Unique identifier of the artifact being discussed */
   artifact_id?: InputMaybe<TextAttributeUpdate>;
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
   /** Line number in the artifact being discussed */
   line_number?: InputMaybe<NumberAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
   /** ID of the artifact in the object store */
   storage_id?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A file generated by a transformation, associated with a specific object */
@@ -3265,19 +3265,19 @@ export type CoreArtifactUpdateInput = {
   checksum?: InputMaybe<TextAttributeUpdate>;
   /** MIME type of the artifact content */
   content_type?: InputMaybe<TextAttributeUpdate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  object?: InputMaybe<RelatedNodeInput>;
+  object?: InputMaybe<RelationshipOneInput>;
   /** Input parameters used to generate this artifact */
   parameters?: InputMaybe<JsonAttributeUpdate>;
   status?: InputMaybe<TextAttributeUpdate>;
   /** ID of the file in the object store */
   storage_id?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A file generated by a transformation, associated with a specific object */
@@ -3294,19 +3294,19 @@ export type CoreArtifactUpsertInput = {
   checksum?: InputMaybe<TextAttributeUpdate>;
   /** MIME type of the artifact content */
   content_type?: InputMaybe<TextAttributeUpdate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  object?: InputMaybe<RelatedNodeInput>;
+  object?: InputMaybe<RelationshipOneInput>;
   /** Input parameters used to generate this artifact */
   parameters?: InputMaybe<JsonAttributeUpdate>;
   status?: InputMaybe<TextAttributeUpdate>;
   /** ID of the file in the object store */
   storage_id?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A validator related to the artifacts */
@@ -3463,22 +3463,22 @@ export type CoreArtifactValidatorCreate = {
 };
 
 export type CoreArtifactValidatorCreateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeCreate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeCreate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeCreate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A validator related to the artifacts */
@@ -3498,23 +3498,23 @@ export type CoreArtifactValidatorUpdate = {
 };
 
 export type CoreArtifactValidatorUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeUpdate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A validator related to the artifacts */
@@ -3527,23 +3527,23 @@ export type CoreArtifactValidatorUpsert = {
 };
 
 export type CoreArtifactValidatorUpsertInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeUpdate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A permission grants right to an account */
@@ -3658,10 +3658,10 @@ export type CoreBasePermissionUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A comment on proposed change */
@@ -3755,11 +3755,11 @@ export type CoreChangeCommentCreate = {
 };
 
 export type CoreChangeCommentCreateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
+  change?: InputMaybe<RelationshipOneInput>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Content of the comment */
   text?: InputMaybe<TextAttributeCreate>;
 };
@@ -3781,12 +3781,12 @@ export type CoreChangeCommentUpdate = {
 };
 
 export type CoreChangeCommentUpdateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
+  change?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Content of the comment */
   text?: InputMaybe<TextAttributeUpdate>;
 };
@@ -3801,12 +3801,12 @@ export type CoreChangeCommentUpsert = {
 };
 
 export type CoreChangeCommentUpsertInput = {
-  change?: InputMaybe<RelatedNodeInput>;
+  change?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Content of the comment */
   text?: InputMaybe<TextAttributeUpdate>;
 };
@@ -3922,15 +3922,15 @@ export type CoreChangeThreadCreate = {
 };
 
 export type CoreChangeThreadCreateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread on proposed change */
@@ -3950,16 +3950,16 @@ export type CoreChangeThreadUpdate = {
 };
 
 export type CoreChangeThreadUpdateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread on proposed change */
@@ -3972,16 +3972,16 @@ export type CoreChangeThreadUpsert = {
 };
 
 export type CoreChangeThreadUpsertInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A check result within a validator that reports on specific validation outcomes */
@@ -4299,20 +4299,20 @@ export type CoreCheckDefinitionCreateInput = {
   /** Content hash of the definition's inputs, recomputed on each import */
   fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  instances?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  instances?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Additional parameters to pass to the check */
   parameters?: InputMaybe<JsonAttributeCreate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
   /** Maximum execution time in seconds before the check times out */
   timeout?: InputMaybe<NumberAttributeCreate>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  validators?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Defines a user-defined check that validates data in a proposed change */
@@ -4345,20 +4345,20 @@ export type CoreCheckDefinitionUpdateInput = {
   fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  instances?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  instances?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Additional parameters to pass to the check */
   parameters?: InputMaybe<JsonAttributeUpdate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
   /** Maximum execution time in seconds before the check times out */
   timeout?: InputMaybe<NumberAttributeUpdate>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  validators?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Defines a user-defined check that validates data in a proposed change */
@@ -4384,20 +4384,20 @@ export type CoreCheckDefinitionUpsertInput = {
   fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  instances?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  instances?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Additional parameters to pass to the check */
   parameters?: InputMaybe<JsonAttributeUpdate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
   /** Maximum execution time in seconds before the check times out */
   timeout?: InputMaybe<NumberAttributeUpdate>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  validators?: InputMaybe<RelationshipManyInput>;
 };
 
 /** The last result of a check definition for one object, or for a global check, on one branch */
@@ -4502,19 +4502,19 @@ export type CoreCheckInstanceCreate = {
 export type CoreCheckInstanceCreateInput = {
   /** Outcome of the last run */
   conclusion?: InputMaybe<TextAttributeCreate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Time the last run finished */
   last_run_at?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Message of the last run */
   message?: InputMaybe<TextAttributeCreate>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  object?: InputMaybe<RelatedNodeInput>;
+  object?: InputMaybe<RelationshipOneInput>;
   /** Severity of the last run */
   severity?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** The last result of a check definition for one object, or for a global check, on one branch */
@@ -4536,20 +4536,20 @@ export type CoreCheckInstanceUpdate = {
 export type CoreCheckInstanceUpdateInput = {
   /** Outcome of the last run */
   conclusion?: InputMaybe<TextAttributeUpdate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Time the last run finished */
   last_run_at?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Message of the last run */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  object?: InputMaybe<RelatedNodeInput>;
+  object?: InputMaybe<RelationshipOneInput>;
   /** Severity of the last run */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** The last result of a check definition for one object, or for a global check, on one branch */
@@ -4564,20 +4564,20 @@ export type CoreCheckInstanceUpsert = {
 export type CoreCheckInstanceUpsertInput = {
   /** Outcome of the last run */
   conclusion?: InputMaybe<TextAttributeUpdate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Time the last run finished */
   last_run_at?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Message of the last run */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  object?: InputMaybe<RelatedNodeInput>;
+  object?: InputMaybe<RelationshipOneInput>;
   /** Severity of the last run */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A check result within a validator that reports on specific validation outcomes */
@@ -4599,7 +4599,7 @@ export type CoreCheckUpdateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
@@ -4608,8 +4608,8 @@ export type CoreCheckUpdateInput = {
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A comment on a Proposed Change */
@@ -4703,9 +4703,9 @@ export type CoreCommentUpdate = {
 export type CoreCommentUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Content of the comment */
   text?: InputMaybe<TextAttributeUpdate>;
 };
@@ -4804,10 +4804,10 @@ export type CoreCredentialUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A webhook that connects to an external integration */
@@ -4957,17 +4957,17 @@ export type CoreCustomWebhookCreateInput = {
   /** The event type that triggers the webhook */
   event_type?: InputMaybe<TextAttributeCreate>;
   /** Custom HTTP headers sent with webhook requests */
-  headers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  headers?: InputMaybe<RelationshipManyInput>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   /** Only send node mutation events for nodes of this kind */
   node_kind?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Shared secret key for webhook authentication */
   shared_key?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformation?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  transformation?: InputMaybe<RelationshipOneInput>;
   /** Target URL to send webhook requests to */
   url?: InputMaybe<TextAttributeCreate>;
   /** Whether to validate SSL/TLS certificates */
@@ -4999,18 +4999,18 @@ export type CoreCustomWebhookUpdateInput = {
   /** The event type that triggers the webhook */
   event_type?: InputMaybe<TextAttributeUpdate>;
   /** Custom HTTP headers sent with webhook requests */
-  headers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  headers?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Only send node mutation events for nodes of this kind */
   node_kind?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Shared secret key for webhook authentication */
   shared_key?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformation?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  transformation?: InputMaybe<RelationshipOneInput>;
   /** Target URL to send webhook requests to */
   url?: InputMaybe<TextAttributeUpdate>;
   /** Whether to validate SSL/TLS certificates */
@@ -5035,18 +5035,18 @@ export type CoreCustomWebhookUpsertInput = {
   /** The event type that triggers the webhook */
   event_type?: InputMaybe<TextAttributeUpdate>;
   /** Custom HTTP headers sent with webhook requests */
-  headers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  headers?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Only send node mutation events for nodes of this kind */
   node_kind?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Shared secret key for webhook authentication */
   shared_key?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformation?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  transformation?: InputMaybe<RelationshipOneInput>;
   /** Target URL to send webhook requests to */
   url?: InputMaybe<TextAttributeUpdate>;
   /** Whether to validate SSL/TLS certificates */
@@ -5176,7 +5176,7 @@ export type CoreDataCheckCreateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeCreate>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeCreate>;
   name?: InputMaybe<TextAttributeCreate>;
@@ -5185,8 +5185,8 @@ export type CoreDataCheckCreateInput = {
   origin?: InputMaybe<TextAttributeCreate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check related to some Data */
@@ -5221,7 +5221,7 @@ export type CoreDataCheckUpdateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
@@ -5230,8 +5230,8 @@ export type CoreDataCheckUpdateInput = {
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check related to some Data */
@@ -5259,7 +5259,7 @@ export type CoreDataCheckUpsertInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
@@ -5268,8 +5268,8 @@ export type CoreDataCheckUpsertInput = {
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check to validate the data integrity between two branches */
@@ -5425,21 +5425,21 @@ export type CoreDataValidatorCreate = {
 };
 
 export type CoreDataValidatorCreateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeCreate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeCreate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A check to validate the data integrity between two branches */
@@ -5459,7 +5459,7 @@ export type CoreDataValidatorUpdate = {
 };
 
 export type CoreDataValidatorUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -5467,14 +5467,14 @@ export type CoreDataValidatorUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A check to validate the data integrity between two branches */
@@ -5487,7 +5487,7 @@ export type CoreDataValidatorUpsert = {
 };
 
 export type CoreDataValidatorUpsertInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -5495,14 +5495,14 @@ export type CoreDataValidatorUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A key-value pair whose value is resolved from an environment variable at send time */
@@ -5606,11 +5606,11 @@ export type CoreEnvKeyValueCreateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** The key portion of the key-value pair */
   key?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifying this key-value pair */
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The value portion of the key-value pair */
   value?: InputMaybe<TextAttributeCreate>;
 };
@@ -5638,11 +5638,11 @@ export type CoreEnvKeyValueUpdateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** The key portion of the key-value pair */
   key?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifying this key-value pair */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The value portion of the key-value pair */
   value?: InputMaybe<TextAttributeUpdate>;
 };
@@ -5663,11 +5663,11 @@ export type CoreEnvKeyValueUpsertInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** The key portion of the key-value pair */
   key?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifying this key-value pair */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The value portion of the key-value pair */
   value?: InputMaybe<TextAttributeUpdate>;
 };
@@ -5791,7 +5791,7 @@ export type CoreFileCheckCreateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeCreate>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeCreate>;
   name?: InputMaybe<TextAttributeCreate>;
@@ -5800,8 +5800,8 @@ export type CoreFileCheckCreateInput = {
   origin?: InputMaybe<TextAttributeCreate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check related to a file in a Git Repository */
@@ -5834,7 +5834,7 @@ export type CoreFileCheckUpdateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
@@ -5843,8 +5843,8 @@ export type CoreFileCheckUpdateInput = {
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check related to a file in a Git Repository */
@@ -5870,7 +5870,7 @@ export type CoreFileCheckUpsertInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
@@ -5879,8 +5879,8 @@ export type CoreFileCheckUpsertInput = {
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A file object for storing and managing file attachments */
@@ -5982,9 +5982,9 @@ export type CoreFileObjectUpdate = {
 export type CoreFileObjectUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread related to a file on a proposed change */
@@ -6105,8 +6105,8 @@ export type CoreFileThreadCreate = {
 };
 
 export type CoreFileThreadCreateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   /** Git commit hash the thread refers to */
   commit?: InputMaybe<TextAttributeCreate>;
   /** Path to the file being discussed */
@@ -6115,12 +6115,12 @@ export type CoreFileThreadCreateInput = {
   label?: InputMaybe<TextAttributeCreate>;
   /** Line number in the file being discussed */
   line_number?: InputMaybe<NumberAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread related to a file on a proposed change */
@@ -6140,8 +6140,8 @@ export type CoreFileThreadUpdate = {
 };
 
 export type CoreFileThreadUpdateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   /** Git commit hash the thread refers to */
   commit?: InputMaybe<TextAttributeUpdate>;
   /** Path to the file being discussed */
@@ -6151,12 +6151,12 @@ export type CoreFileThreadUpdateInput = {
   label?: InputMaybe<TextAttributeUpdate>;
   /** Line number in the file being discussed */
   line_number?: InputMaybe<NumberAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread related to a file on a proposed change */
@@ -6169,8 +6169,8 @@ export type CoreFileThreadUpsert = {
 };
 
 export type CoreFileThreadUpsertInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   /** Git commit hash the thread refers to */
   commit?: InputMaybe<TextAttributeUpdate>;
   /** Path to the file being discussed */
@@ -6180,12 +6180,12 @@ export type CoreFileThreadUpsertInput = {
   label?: InputMaybe<TextAttributeUpdate>;
   /** Line number in the file being discussed */
   line_number?: InputMaybe<NumberAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** An action that runs a generator definition once triggered */
@@ -6318,15 +6318,15 @@ export type CoreGeneratorActionCreateInput = {
   /** A detailed description of the action */
   description?: InputMaybe<TextAttributeCreate>;
   /** The generator definition to execute once this action gets triggered */
-  generator?: InputMaybe<RelatedNodeInput>;
+  generator?: InputMaybe<RelationshipOneInput>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Short descriptive name */
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The triggers that would execute this action once the triggering condition is met */
-  triggers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  triggers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** An action that runs a generator definition once triggered */
@@ -6349,16 +6349,16 @@ export type CoreGeneratorActionUpdateInput = {
   /** A detailed description of the action */
   description?: InputMaybe<TextAttributeUpdate>;
   /** The generator definition to execute once this action gets triggered */
-  generator?: InputMaybe<RelatedNodeInput>;
+  generator?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Short descriptive name */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The triggers that would execute this action once the triggering condition is met */
-  triggers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  triggers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** An action that runs a generator definition once triggered */
@@ -6374,16 +6374,16 @@ export type CoreGeneratorActionUpsertInput = {
   /** A detailed description of the action */
   description?: InputMaybe<TextAttributeUpdate>;
   /** The generator definition to execute once this action gets triggered */
-  generator?: InputMaybe<RelatedNodeInput>;
+  generator?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Short descriptive name */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The triggers that would execute this action once the triggering condition is met */
-  triggers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  triggers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes that are created by a generator. (Aware) */
@@ -6538,17 +6538,17 @@ export type CoreGeneratorAwareGroupCreate = {
 };
 
 export type CoreGeneratorAwareGroupCreateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes that are created by a generator. (Aware) */
@@ -6568,18 +6568,18 @@ export type CoreGeneratorAwareGroupUpdate = {
 };
 
 export type CoreGeneratorAwareGroupUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes that are created by a generator. (Aware) */
@@ -6592,18 +6592,18 @@ export type CoreGeneratorAwareGroupUpsert = {
 };
 
 export type CoreGeneratorAwareGroupUpsertInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A check related to a Generator instance */
@@ -6721,7 +6721,7 @@ export type CoreGeneratorCheckCreateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeCreate>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeCreate>;
   name?: InputMaybe<TextAttributeCreate>;
@@ -6730,8 +6730,8 @@ export type CoreGeneratorCheckCreateInput = {
   origin?: InputMaybe<TextAttributeCreate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check related to a Generator instance */
@@ -6762,7 +6762,7 @@ export type CoreGeneratorCheckUpdateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
@@ -6771,8 +6771,8 @@ export type CoreGeneratorCheckUpdateInput = {
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check related to a Generator instance */
@@ -6796,7 +6796,7 @@ export type CoreGeneratorCheckUpsertInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
@@ -6805,8 +6805,8 @@ export type CoreGeneratorCheckUpsertInput = {
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** Defines a generator that creates or updates objects based on a GraphQL query */
@@ -7003,17 +7003,17 @@ export type CoreGeneratorDefinitionCreateInput = {
   /** Content hash of the definition's inputs, recomputed on each import */
   fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  instances?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  instances?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the generator */
   parameters?: InputMaybe<JsonAttributeCreate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
+  validators?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Defines a generator that creates or updates objects based on a GraphQL query */
@@ -7052,17 +7052,17 @@ export type CoreGeneratorDefinitionUpdateInput = {
   fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  instances?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  instances?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the generator */
   parameters?: InputMaybe<JsonAttributeUpdate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
+  validators?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Defines a generator that creates or updates objects based on a GraphQL query */
@@ -7094,17 +7094,17 @@ export type CoreGeneratorDefinitionUpsertInput = {
   fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  instances?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  instances?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the generator */
   parameters?: InputMaybe<JsonAttributeUpdate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
+  validators?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes that are created by a generator. (local) */
@@ -7259,17 +7259,17 @@ export type CoreGeneratorGroupCreate = {
 };
 
 export type CoreGeneratorGroupCreateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes that are created by a generator. (local) */
@@ -7289,18 +7289,18 @@ export type CoreGeneratorGroupUpdate = {
 };
 
 export type CoreGeneratorGroupUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes that are created by a generator. (local) */
@@ -7313,18 +7313,18 @@ export type CoreGeneratorGroupUpsert = {
 };
 
 export type CoreGeneratorGroupUpsertInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** An instance of a generator execution for a specific object */
@@ -7421,14 +7421,14 @@ export type CoreGeneratorInstanceCreate = {
 };
 
 export type CoreGeneratorInstanceCreateInput = {
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  object?: InputMaybe<RelatedNodeInput>;
+  object?: InputMaybe<RelationshipOneInput>;
   status?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** An instance of a generator execution for a specific object */
@@ -7448,15 +7448,15 @@ export type CoreGeneratorInstanceUpdate = {
 };
 
 export type CoreGeneratorInstanceUpdateInput = {
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  object?: InputMaybe<RelatedNodeInput>;
+  object?: InputMaybe<RelationshipOneInput>;
   status?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** An instance of a generator execution for a specific object */
@@ -7469,15 +7469,15 @@ export type CoreGeneratorInstanceUpsert = {
 };
 
 export type CoreGeneratorInstanceUpsertInput = {
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  object?: InputMaybe<RelatedNodeInput>;
+  object?: InputMaybe<RelationshipOneInput>;
   status?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A validator related to generators */
@@ -7634,22 +7634,22 @@ export type CoreGeneratorValidatorCreate = {
 };
 
 export type CoreGeneratorValidatorCreateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeCreate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeCreate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeCreate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A validator related to generators */
@@ -7669,23 +7669,23 @@ export type CoreGeneratorValidatorUpdate = {
 };
 
 export type CoreGeneratorValidatorUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeUpdate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A validator related to generators */
@@ -7698,23 +7698,23 @@ export type CoreGeneratorValidatorUpsert = {
 };
 
 export type CoreGeneratorValidatorUpsertInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeUpdate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** User Account for Infrahub */
@@ -7819,12 +7819,12 @@ export type CoreGenericAccountUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   password?: InputMaybe<TextAttributeUpdate>;
   status?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Git Repository integrated with Infrahub */
@@ -8236,14 +8236,14 @@ export type CoreGenericRepositoryUpdate = {
 };
 
 export type CoreGenericRepositoryUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Current commit hash being tracked */
   commit?: InputMaybe<TextAttributeUpdate>;
-  credential?: InputMaybe<RelatedNodeInput>;
+  credential?: InputMaybe<RelationshipOneInput>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeUpdate>;
-  generators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  groups_objects?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  generators?: InputMaybe<RelationshipManyInput>;
+  groups_objects?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
@@ -8256,20 +8256,20 @@ export type CoreGenericRepositoryUpdateInput = {
   last_rewrite_previous_commit?: InputMaybe<TextAttributeUpdate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifier for the repository */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeUpdate>;
-  queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  queries?: InputMaybe<RelationshipManyInput>;
   /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
   rewrite_count?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeUpdate>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  transformations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A permission that grants global rights to perform actions in Infrahub */
@@ -8392,10 +8392,10 @@ export type CoreGlobalPermissionCreateInput = {
   decision?: InputMaybe<NumberAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A permission that grants global rights to perform actions in Infrahub */
@@ -8422,10 +8422,10 @@ export type CoreGlobalPermissionUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A permission that grants global rights to perform actions in Infrahub */
@@ -8445,10 +8445,10 @@ export type CoreGlobalPermissionUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pre-defined GraphQL Query */
@@ -8625,15 +8625,15 @@ export type CoreGraphQlQueryCreateInput = {
   /** Content hash of the definition's inputs, recomputed on each import */
   fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** The GraphQL query string */
   query?: InputMaybe<TextAttributeCreate>;
-  query_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query_groups?: InputMaybe<RelationshipManyInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pre-defined GraphQL Query */
@@ -8798,20 +8798,20 @@ export type CoreGraphQlQueryGroupCreate = {
 };
 
 export type CoreGraphQlQueryGroupCreateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the group */
   parameters?: InputMaybe<JsonAttributeCreate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  query?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes associated with a given GraphQLQuery. */
@@ -8831,21 +8831,21 @@ export type CoreGraphQlQueryGroupUpdate = {
 };
 
 export type CoreGraphQlQueryGroupUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the group */
   parameters?: InputMaybe<JsonAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  query?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes associated with a given GraphQLQuery. */
@@ -8858,21 +8858,21 @@ export type CoreGraphQlQueryGroupUpsert = {
 };
 
 export type CoreGraphQlQueryGroupUpsertInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the group */
   parameters?: InputMaybe<JsonAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  query?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pre-defined GraphQL Query */
@@ -8890,15 +8890,15 @@ export type CoreGraphQlQueryUpdateInput = {
   fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** The GraphQL query string */
   query?: InputMaybe<TextAttributeUpdate>;
-  query_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query_groups?: InputMaybe<RelationshipManyInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pre-defined GraphQL Query */
@@ -8916,15 +8916,15 @@ export type CoreGraphQlQueryUpsertInput = {
   fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** The GraphQL query string */
   query?: InputMaybe<TextAttributeUpdate>;
-  query_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query_groups?: InputMaybe<RelationshipManyInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Generic Group Object. */
@@ -9200,17 +9200,17 @@ export type CoreGroupActionCreateInput = {
   /** A detailed description of the action */
   description?: InputMaybe<TextAttributeCreate>;
   /** The target group of this action */
-  group?: InputMaybe<RelatedNodeInput>;
+  group?: InputMaybe<RelationshipOneInput>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Defines if the action should add or remove members from a group when triggered */
   member_action?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Short descriptive name */
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The triggers that would execute this action once the triggering condition is met */
-  triggers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  triggers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A group action that adds or removes members from a group once triggered */
@@ -9233,18 +9233,18 @@ export type CoreGroupActionUpdateInput = {
   /** A detailed description of the action */
   description?: InputMaybe<TextAttributeUpdate>;
   /** The target group of this action */
-  group?: InputMaybe<RelatedNodeInput>;
+  group?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Defines if the action should add or remove members from a group when triggered */
   member_action?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Short descriptive name */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The triggers that would execute this action once the triggering condition is met */
-  triggers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  triggers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A group action that adds or removes members from a group once triggered */
@@ -9260,18 +9260,18 @@ export type CoreGroupActionUpsertInput = {
   /** A detailed description of the action */
   description?: InputMaybe<TextAttributeUpdate>;
   /** The target group of this action */
-  group?: InputMaybe<RelatedNodeInput>;
+  group?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Defines if the action should add or remove members from a group when triggered */
   member_action?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Short descriptive name */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The triggers that would execute this action once the triggering condition is met */
-  triggers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  triggers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A trigger rule that matches against updates to memberships within groups */
@@ -9375,7 +9375,7 @@ export type CoreGroupTriggerRuleCreate = {
 
 export type CoreGroupTriggerRuleCreateInput = {
   /** The action to execute once the trigger conditions has been met */
-  action?: InputMaybe<RelatedNodeInput>;
+  action?: InputMaybe<RelationshipOneInput>;
   /** Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger */
   active?: InputMaybe<CheckboxAttributeCreate>;
   /** Limits the scope with regards to what kind of branches to match against */
@@ -9383,15 +9383,15 @@ export type CoreGroupTriggerRuleCreateInput = {
   /** A longer description to define the purpose of this trigger */
   description?: InputMaybe<TextAttributeCreate>;
   /** The group to match against */
-  group?: InputMaybe<RelatedNodeInput>;
+  group?: InputMaybe<RelationshipOneInput>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Indicate if the match should be for when members are added or removed */
   member_update?: InputMaybe<TextAttributeCreate>;
   /** The name of the trigger rule */
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A trigger rule that matches against updates to memberships within groups */
@@ -9412,7 +9412,7 @@ export type CoreGroupTriggerRuleUpdate = {
 
 export type CoreGroupTriggerRuleUpdateInput = {
   /** The action to execute once the trigger conditions has been met */
-  action?: InputMaybe<RelatedNodeInput>;
+  action?: InputMaybe<RelationshipOneInput>;
   /** Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger */
   active?: InputMaybe<CheckboxAttributeUpdate>;
   /** Limits the scope with regards to what kind of branches to match against */
@@ -9420,16 +9420,16 @@ export type CoreGroupTriggerRuleUpdateInput = {
   /** A longer description to define the purpose of this trigger */
   description?: InputMaybe<TextAttributeUpdate>;
   /** The group to match against */
-  group?: InputMaybe<RelatedNodeInput>;
+  group?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Indicate if the match should be for when members are added or removed */
   member_update?: InputMaybe<TextAttributeUpdate>;
   /** The name of the trigger rule */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A trigger rule that matches against updates to memberships within groups */
@@ -9443,7 +9443,7 @@ export type CoreGroupTriggerRuleUpsert = {
 
 export type CoreGroupTriggerRuleUpsertInput = {
   /** The action to execute once the trigger conditions has been met */
-  action?: InputMaybe<RelatedNodeInput>;
+  action?: InputMaybe<RelationshipOneInput>;
   /** Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger */
   active?: InputMaybe<CheckboxAttributeUpdate>;
   /** Limits the scope with regards to what kind of branches to match against */
@@ -9451,16 +9451,16 @@ export type CoreGroupTriggerRuleUpsertInput = {
   /** A longer description to define the purpose of this trigger */
   description?: InputMaybe<TextAttributeUpdate>;
   /** The group to match against */
-  group?: InputMaybe<RelatedNodeInput>;
+  group?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Indicate if the match should be for when members are added or removed */
   member_update?: InputMaybe<TextAttributeUpdate>;
   /** The name of the trigger rule */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Generic Group Object. */
@@ -9473,18 +9473,18 @@ export type CoreGroupUpdate = {
 };
 
 export type CoreGroupUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of IP address resources */
@@ -9652,12 +9652,12 @@ export type CoreIpAddressPoolCreateInput = {
   default_prefix_length?: InputMaybe<NumberAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  resources?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  resources?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of IP address resources */
@@ -9684,12 +9684,12 @@ export type CoreIpAddressPoolUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  resources?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  resources?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of IP address resources */
@@ -9709,12 +9709,12 @@ export type CoreIpAddressPoolUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  resources?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  resources?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of IP resources (prefixes or addresses). */
@@ -9806,9 +9806,9 @@ export type CoreIpPoolUpdate = {
 export type CoreIpPoolUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of IP prefix resources */
@@ -9980,12 +9980,12 @@ export type CoreIpPrefixPoolCreateInput = {
   default_prefix_type?: InputMaybe<TextAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  resources?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  resources?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of IP prefix resources */
@@ -10014,12 +10014,12 @@ export type CoreIpPrefixPoolUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  resources?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  resources?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of IP prefix resources */
@@ -10041,12 +10041,12 @@ export type CoreIpPrefixPoolUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  resources?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  resources?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A reusable key-value pair for associating named values with other objects */
@@ -10150,11 +10150,11 @@ export type CoreKeyValueUpdateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** The key portion of the key-value pair */
   key?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifying this key-value pair */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The value portion of the key-value pair */
   value?: InputMaybe<TextAttributeUpdate>;
 };
@@ -10816,7 +10816,7 @@ export type CoreMenuItemCreate = {
 };
 
 export type CoreMenuItemCreateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   /** Whether the menu item starts collapsed when it is a nested group in the object menu */
   collapsed?: InputMaybe<CheckboxAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
@@ -10826,21 +10826,21 @@ export type CoreMenuItemCreateInput = {
   /** Kind of object this menu item links to */
   kind?: InputMaybe<TextAttributeCreate>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   /** Namespace for the menu item */
   namespace?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Ordering weight for menu item placement */
   order_weight?: InputMaybe<NumberAttributeCreate>;
-  parent?: InputMaybe<RelatedNodeInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
   /** URL path for the menu item */
   path?: InputMaybe<TextAttributeCreate>;
   /** List of permissions required to view this menu item */
   required_permissions?: InputMaybe<ListAttributeCreate>;
   /** Section where the menu item appears */
   section?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Menu Item */
@@ -10860,7 +10860,7 @@ export type CoreMenuItemUpdate = {
 };
 
 export type CoreMenuItemUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   /** Whether the menu item starts collapsed when it is a nested group in the object menu */
   collapsed?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -10871,21 +10871,21 @@ export type CoreMenuItemUpdateInput = {
   /** Kind of object this menu item links to */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Namespace for the menu item */
   namespace?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Ordering weight for menu item placement */
   order_weight?: InputMaybe<NumberAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
   /** URL path for the menu item */
   path?: InputMaybe<TextAttributeUpdate>;
   /** List of permissions required to view this menu item */
   required_permissions?: InputMaybe<ListAttributeUpdate>;
   /** Section where the menu item appears */
   section?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Menu Item */
@@ -10898,7 +10898,7 @@ export type CoreMenuItemUpsert = {
 };
 
 export type CoreMenuItemUpsertInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   /** Whether the menu item starts collapsed when it is a nested group in the object menu */
   collapsed?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -10909,21 +10909,21 @@ export type CoreMenuItemUpsertInput = {
   /** Kind of object this menu item links to */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Namespace for the menu item */
   namespace?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Ordering weight for menu item placement */
   order_weight?: InputMaybe<NumberAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
   /** URL path for the menu item */
   path?: InputMaybe<TextAttributeUpdate>;
   /** List of permissions required to view this menu item */
   required_permissions?: InputMaybe<ListAttributeUpdate>;
   /** Section where the menu item appears */
   section?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Element of the Menu */
@@ -10936,7 +10936,7 @@ export type CoreMenuUpdate = {
 };
 
 export type CoreMenuUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   /** Whether the menu item starts collapsed when it is a nested group in the object menu */
   collapsed?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -10947,21 +10947,21 @@ export type CoreMenuUpdateInput = {
   /** Kind of object this menu item links to */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Namespace for the menu item */
   namespace?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Ordering weight for menu item placement */
   order_weight?: InputMaybe<NumberAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
   /** URL path for the menu item */
   path?: InputMaybe<TextAttributeUpdate>;
   /** List of permissions required to view this menu item */
   required_permissions?: InputMaybe<ListAttributeUpdate>;
   /** Section where the menu item appears */
   section?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Base Node in Infrahub. */
@@ -11141,11 +11141,11 @@ export type CoreNodeTriggerAttributeMatchCreateInput = {
   /** The attribue to match against */
   attribute_name?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The node trigger that this match is connected to */
-  trigger?: InputMaybe<RelatedNodeInput>;
+  trigger?: InputMaybe<RelationshipOneInput>;
   /** The value the attribute is updated to */
   value?: InputMaybe<TextAttributeCreate>;
   /** The value_match defines how the update will be evaluated, if it has to match the new value, the previous value or both */
@@ -11175,11 +11175,11 @@ export type CoreNodeTriggerAttributeMatchUpdateInput = {
   attribute_name?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The node trigger that this match is connected to */
-  trigger?: InputMaybe<RelatedNodeInput>;
+  trigger?: InputMaybe<RelationshipOneInput>;
   /** The value the attribute is updated to */
   value?: InputMaybe<TextAttributeUpdate>;
   /** The value_match defines how the update will be evaluated, if it has to match the new value, the previous value or both */
@@ -11202,11 +11202,11 @@ export type CoreNodeTriggerAttributeMatchUpsertInput = {
   attribute_name?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The node trigger that this match is connected to */
-  trigger?: InputMaybe<RelatedNodeInput>;
+  trigger?: InputMaybe<RelationshipOneInput>;
   /** The value the attribute is updated to */
   value?: InputMaybe<TextAttributeUpdate>;
   /** The value_match defines how the update will be evaluated, if it has to match the new value, the previous value or both */
@@ -11305,11 +11305,11 @@ export type CoreNodeTriggerMatchUpdate = {
 export type CoreNodeTriggerMatchUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The node trigger that this match is connected to */
-  trigger?: InputMaybe<RelatedNodeInput>;
+  trigger?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A trigger match that matches against relationship changes on a node */
@@ -11408,7 +11408,7 @@ export type CoreNodeTriggerRelationshipMatchCreate = {
 
 export type CoreNodeTriggerRelationshipMatchCreateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Indicates if the relationship was added or removed or just updated in any way */
   modification_type?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
@@ -11416,9 +11416,9 @@ export type CoreNodeTriggerRelationshipMatchCreateInput = {
   peer?: InputMaybe<TextAttributeCreate>;
   /** The name of the relationship to match against */
   relationship_name?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The node trigger that this match is connected to */
-  trigger?: InputMaybe<RelatedNodeInput>;
+  trigger?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A trigger match that matches against relationship changes on a node */
@@ -11440,7 +11440,7 @@ export type CoreNodeTriggerRelationshipMatchUpdate = {
 export type CoreNodeTriggerRelationshipMatchUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Indicates if the relationship was added or removed or just updated in any way */
   modification_type?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
@@ -11448,9 +11448,9 @@ export type CoreNodeTriggerRelationshipMatchUpdateInput = {
   peer?: InputMaybe<TextAttributeUpdate>;
   /** The name of the relationship to match against */
   relationship_name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The node trigger that this match is connected to */
-  trigger?: InputMaybe<RelatedNodeInput>;
+  trigger?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A trigger match that matches against relationship changes on a node */
@@ -11465,7 +11465,7 @@ export type CoreNodeTriggerRelationshipMatchUpsert = {
 export type CoreNodeTriggerRelationshipMatchUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Indicates if the relationship was added or removed or just updated in any way */
   modification_type?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
@@ -11473,9 +11473,9 @@ export type CoreNodeTriggerRelationshipMatchUpsertInput = {
   peer?: InputMaybe<TextAttributeUpdate>;
   /** The name of the relationship to match against */
   relationship_name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The node trigger that this match is connected to */
-  trigger?: InputMaybe<RelatedNodeInput>;
+  trigger?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A trigger rule that evaluates modifications to nodes within the Infrahub database */
@@ -11591,7 +11591,7 @@ export type CoreNodeTriggerRuleCreate = {
 
 export type CoreNodeTriggerRuleCreateInput = {
   /** The action to execute once the trigger conditions has been met */
-  action?: InputMaybe<RelatedNodeInput>;
+  action?: InputMaybe<RelationshipOneInput>;
   /** Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger */
   active?: InputMaybe<CheckboxAttributeCreate>;
   /** Limits the scope with regards to what kind of branches to match against */
@@ -11600,8 +11600,8 @@ export type CoreNodeTriggerRuleCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Use matches to configure the match condition for the selected node kind */
-  matches?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  matches?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The type of modification to match against */
   mutation_action?: InputMaybe<TextAttributeCreate>;
   /** The name of the trigger rule */
@@ -11609,7 +11609,7 @@ export type CoreNodeTriggerRuleCreateInput = {
   /** The kind of node to match against */
   node_kind?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A trigger rule that evaluates modifications to nodes within the Infrahub database */
@@ -11630,7 +11630,7 @@ export type CoreNodeTriggerRuleUpdate = {
 
 export type CoreNodeTriggerRuleUpdateInput = {
   /** The action to execute once the trigger conditions has been met */
-  action?: InputMaybe<RelatedNodeInput>;
+  action?: InputMaybe<RelationshipOneInput>;
   /** Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger */
   active?: InputMaybe<CheckboxAttributeUpdate>;
   /** Limits the scope with regards to what kind of branches to match against */
@@ -11640,8 +11640,8 @@ export type CoreNodeTriggerRuleUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Use matches to configure the match condition for the selected node kind */
-  matches?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  matches?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The type of modification to match against */
   mutation_action?: InputMaybe<TextAttributeUpdate>;
   /** The name of the trigger rule */
@@ -11649,7 +11649,7 @@ export type CoreNodeTriggerRuleUpdateInput = {
   /** The kind of node to match against */
   node_kind?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A trigger rule that evaluates modifications to nodes within the Infrahub database */
@@ -11663,7 +11663,7 @@ export type CoreNodeTriggerRuleUpsert = {
 
 export type CoreNodeTriggerRuleUpsertInput = {
   /** The action to execute once the trigger conditions has been met */
-  action?: InputMaybe<RelatedNodeInput>;
+  action?: InputMaybe<RelationshipOneInput>;
   /** Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger */
   active?: InputMaybe<CheckboxAttributeUpdate>;
   /** Limits the scope with regards to what kind of branches to match against */
@@ -11673,8 +11673,8 @@ export type CoreNodeTriggerRuleUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Use matches to configure the match condition for the selected node kind */
-  matches?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  matches?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The type of modification to match against */
   mutation_action?: InputMaybe<TextAttributeUpdate>;
   /** The name of the trigger rule */
@@ -11682,7 +11682,7 @@ export type CoreNodeTriggerRuleUpsertInput = {
   /** The kind of node to match against */
   node_kind?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Base Node in Infrahub. */
@@ -11697,9 +11697,9 @@ export type CoreNodeUpdate = {
 export type CoreNodeUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of number resources */
@@ -11848,20 +11848,20 @@ export type CoreNumberPoolCreateInput = {
    */
   end_range?: InputMaybe<NumberAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   /** The model of the object that requires integers to be allocated */
   node?: InputMaybe<TextAttributeCreate>;
   /** The attribute of the selected model */
   node_attribute?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  ranges?: InputMaybe<Array<NumberPoolRangeInput>>;
+  ranges?: InputMaybe<NumberPoolRangesInput>;
   /**
    * The start of the pool's single range. Null unless the pool holds exactly one range.
    * @deprecated start_range is deprecated, use ranges instead
    */
   start_range?: InputMaybe<NumberAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of number resources */
@@ -11971,12 +11971,12 @@ export type CoreNumberPoolRangeCreateInput = {
   /** The last number of the range, included */
   end?: InputMaybe<NumberAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  pool?: InputMaybe<RelatedNodeInput>;
+  pool?: InputMaybe<RelationshipOneInput>;
   /** The first number of the range, included */
   start?: InputMaybe<NumberAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A range of numbers a number pool allocates from */
@@ -12002,12 +12002,12 @@ export type CoreNumberPoolRangeUpdateInput = {
   end?: InputMaybe<NumberAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  pool?: InputMaybe<RelatedNodeInput>;
+  pool?: InputMaybe<RelationshipOneInput>;
   /** The first number of the range, included */
   start?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A range of numbers a number pool allocates from */
@@ -12026,12 +12026,12 @@ export type CoreNumberPoolRangeUpsertInput = {
   end?: InputMaybe<NumberAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  pool?: InputMaybe<RelatedNodeInput>;
+  pool?: InputMaybe<RelationshipOneInput>;
   /** The first number of the range, included */
   start?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of number resources */
@@ -12054,20 +12054,20 @@ export type CoreNumberPoolUpdateInput = {
   end_range?: InputMaybe<NumberAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** The model of the object that requires integers to be allocated */
   node?: InputMaybe<TextAttributeUpdate>;
   /** The attribute of the selected model */
   node_attribute?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  ranges?: InputMaybe<Array<NumberPoolRangeInput>>;
+  ranges?: InputMaybe<NumberPoolRangesInput>;
   /**
    * The start of the pool's single range. Null unless the pool holds exactly one range.
    * @deprecated start_range is deprecated, use ranges instead
    */
   start_range?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of number resources */
@@ -12090,20 +12090,20 @@ export type CoreNumberPoolUpsertInput = {
   end_range?: InputMaybe<NumberAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** The model of the object that requires integers to be allocated */
   node?: InputMaybe<TextAttributeUpdate>;
   /** The attribute of the selected model */
   node_attribute?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  ranges?: InputMaybe<Array<NumberPoolRangeInput>>;
+  ranges?: InputMaybe<NumberPoolRangesInput>;
   /**
    * The start of the pool's single range. Null unless the pool holds exactly one range.
    * @deprecated start_range is deprecated, use ranges instead
    */
   start_range?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Component template to create pre-shaped objects. */
@@ -12197,9 +12197,9 @@ export type CoreObjectComponentTemplateUpdate = {
 export type CoreObjectComponentTemplateUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Name identifier for the component template */
   template_name?: InputMaybe<TextAttributeUpdate>;
 };
@@ -12332,13 +12332,13 @@ export type CoreObjectPermissionCreateInput = {
   decision?: InputMaybe<NumberAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   /** Namespace of the object type this permission applies to */
   namespace?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A permission that grants rights to perform actions on objects */
@@ -12367,13 +12367,13 @@ export type CoreObjectPermissionUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Namespace of the object type this permission applies to */
   namespace?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A permission that grants rights to perform actions on objects */
@@ -12395,13 +12395,13 @@ export type CoreObjectPermissionUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Namespace of the object type this permission applies to */
   namespace?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Template to create pre-shaped objects. */
@@ -12495,9 +12495,9 @@ export type CoreObjectTemplateUpdate = {
 export type CoreObjectTemplateUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifier for the template */
   template_name?: InputMaybe<TextAttributeUpdate>;
 };
@@ -12615,17 +12615,17 @@ export type CoreObjectThreadCreate = {
 };
 
 export type CoreObjectThreadCreateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Path to the object being discussed */
   object_path?: InputMaybe<TextAttributeCreate>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread related to an object on a proposed change */
@@ -12645,18 +12645,18 @@ export type CoreObjectThreadUpdate = {
 };
 
 export type CoreObjectThreadUpdateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Path to the object being discussed */
   object_path?: InputMaybe<TextAttributeUpdate>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread related to an object on a proposed change */
@@ -12669,18 +12669,18 @@ export type CoreObjectThreadUpsert = {
 };
 
 export type CoreObjectThreadUpsertInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Path to the object being discussed */
   object_path?: InputMaybe<TextAttributeUpdate>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Username/Password based credential */
@@ -12781,11 +12781,11 @@ export type CorePasswordCredentialCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   password?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   username?: InputMaybe<TextAttributeCreate>;
 };
 
@@ -12810,11 +12810,11 @@ export type CorePasswordCredentialUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   password?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   username?: InputMaybe<TextAttributeUpdate>;
 };
 
@@ -12832,11 +12832,11 @@ export type CorePasswordCredentialUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   password?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   username?: InputMaybe<TextAttributeUpdate>;
 };
 
@@ -12933,13 +12933,13 @@ export type CoreProfileUpdate = {
 export type CoreProfileUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Metadata related to a proposed change */
@@ -13255,24 +13255,24 @@ export type CoreProposedChangeCreate = {
 };
 
 export type CoreProposedChangeCreateInput = {
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  comments?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Name of the branch to merge changes into */
   destination_branch?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Whether the proposed change is still a draft */
   is_draft?: InputMaybe<CheckboxAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  reviewers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  reviewers?: InputMaybe<RelationshipManyInput>;
   /** Name of the branch containing the changes */
   source_branch?: InputMaybe<TextAttributeCreate>;
   /** Current state of the proposed change */
   state?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  threads?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  threads?: InputMaybe<RelationshipManyInput>;
+  validations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Metadata related to a proposed change */
@@ -13292,7 +13292,7 @@ export type CoreProposedChangeUpdate = {
 };
 
 export type CoreProposedChangeUpdateInput = {
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  comments?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Name of the branch to merge changes into */
   destination_branch?: InputMaybe<TextAttributeUpdate>;
@@ -13300,17 +13300,17 @@ export type CoreProposedChangeUpdateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** Whether the proposed change is still a draft */
   is_draft?: InputMaybe<CheckboxAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  reviewers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  reviewers?: InputMaybe<RelationshipManyInput>;
   /** Name of the branch containing the changes */
   source_branch?: InputMaybe<TextAttributeUpdate>;
   /** Current state of the proposed change */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  threads?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  threads?: InputMaybe<RelationshipManyInput>;
+  validations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Metadata related to a proposed change */
@@ -13323,7 +13323,7 @@ export type CoreProposedChangeUpsert = {
 };
 
 export type CoreProposedChangeUpsertInput = {
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  comments?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Name of the branch to merge changes into */
   destination_branch?: InputMaybe<TextAttributeUpdate>;
@@ -13331,17 +13331,17 @@ export type CoreProposedChangeUpsertInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** Whether the proposed change is still a draft */
   is_draft?: InputMaybe<CheckboxAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  reviewers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  reviewers?: InputMaybe<RelationshipManyInput>;
   /** Name of the branch containing the changes */
   source_branch?: InputMaybe<TextAttributeUpdate>;
   /** Current state of the proposed change */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  threads?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  threads?: InputMaybe<RelationshipManyInput>;
+  validations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Git Repository integrated with Infrahub, Git-side will not be updated */
@@ -13756,14 +13756,14 @@ export type CoreReadOnlyRepositoryCreate = {
 };
 
 export type CoreReadOnlyRepositoryCreateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Current commit hash being tracked */
   commit?: InputMaybe<TextAttributeCreate>;
-  credential?: InputMaybe<RelatedNodeInput>;
+  credential?: InputMaybe<RelationshipOneInput>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeCreate>;
-  generators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  groups_objects?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  generators?: InputMaybe<RelationshipManyInput>;
+  groups_objects?: InputMaybe<RelationshipManyInput>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
   internal_status?: InputMaybe<TextAttributeCreate>;
@@ -13775,22 +13775,22 @@ export type CoreReadOnlyRepositoryCreateInput = {
   last_rewrite_previous_commit?: InputMaybe<TextAttributeCreate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifier for the repository */
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeCreate>;
-  queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  queries?: InputMaybe<RelationshipManyInput>;
   /** Git reference (branch or tag) to track */
   ref?: InputMaybe<TextAttributeCreate>;
   /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
   rewrite_count?: InputMaybe<NumberAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeCreate>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  transformations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Git Repository integrated with Infrahub, Git-side will not be updated */
@@ -13810,14 +13810,14 @@ export type CoreReadOnlyRepositoryUpdate = {
 };
 
 export type CoreReadOnlyRepositoryUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Current commit hash being tracked */
   commit?: InputMaybe<TextAttributeUpdate>;
-  credential?: InputMaybe<RelatedNodeInput>;
+  credential?: InputMaybe<RelationshipOneInput>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeUpdate>;
-  generators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  groups_objects?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  generators?: InputMaybe<RelationshipManyInput>;
+  groups_objects?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
@@ -13830,22 +13830,22 @@ export type CoreReadOnlyRepositoryUpdateInput = {
   last_rewrite_previous_commit?: InputMaybe<TextAttributeUpdate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifier for the repository */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeUpdate>;
-  queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  queries?: InputMaybe<RelationshipManyInput>;
   /** Git reference (branch or tag) to track */
   ref?: InputMaybe<TextAttributeUpdate>;
   /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
   rewrite_count?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeUpdate>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  transformations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Git Repository integrated with Infrahub, Git-side will not be updated */
@@ -13858,14 +13858,14 @@ export type CoreReadOnlyRepositoryUpsert = {
 };
 
 export type CoreReadOnlyRepositoryUpsertInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Current commit hash being tracked */
   commit?: InputMaybe<TextAttributeUpdate>;
-  credential?: InputMaybe<RelatedNodeInput>;
+  credential?: InputMaybe<RelationshipOneInput>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeUpdate>;
-  generators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  groups_objects?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  generators?: InputMaybe<RelationshipManyInput>;
+  groups_objects?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
@@ -13878,22 +13878,22 @@ export type CoreReadOnlyRepositoryUpsertInput = {
   last_rewrite_previous_commit?: InputMaybe<TextAttributeUpdate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifier for the repository */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeUpdate>;
-  queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  queries?: InputMaybe<RelationshipManyInput>;
   /** Git reference (branch or tag) to track */
   ref?: InputMaybe<TextAttributeUpdate>;
   /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
   rewrite_count?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeUpdate>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  transformations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Git Repository integrated with Infrahub */
@@ -14326,16 +14326,16 @@ export type CoreRepositoryCreate = {
 };
 
 export type CoreRepositoryCreateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Current commit hash being tracked */
   commit?: InputMaybe<TextAttributeCreate>;
-  credential?: InputMaybe<RelatedNodeInput>;
+  credential?: InputMaybe<RelationshipOneInput>;
   /** Remote branch that Infrahub maps onto its own default branch. Need not be the remote default branch. */
   default_branch?: InputMaybe<TextAttributeCreate>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeCreate>;
-  generators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  groups_objects?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  generators?: InputMaybe<RelationshipManyInput>;
+  groups_objects?: InputMaybe<RelationshipManyInput>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
   internal_status?: InputMaybe<TextAttributeCreate>;
@@ -14347,20 +14347,20 @@ export type CoreRepositoryCreateInput = {
   last_rewrite_previous_commit?: InputMaybe<TextAttributeCreate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifier for the repository */
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeCreate>;
-  queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  queries?: InputMaybe<RelationshipManyInput>;
   /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
   rewrite_count?: InputMaybe<NumberAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeCreate>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  transformations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Git Repository integrated with Infrahub */
@@ -14525,7 +14525,7 @@ export type CoreRepositoryGroupCreate = {
 };
 
 export type CoreRepositoryGroupCreateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   /** Type of data to load, can be either `object` or `menu` */
   content?: InputMaybe<TextAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
@@ -14533,12 +14533,12 @@ export type CoreRepositoryGroupCreateInput = {
   group_type?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes associated with a given repository. */
@@ -14558,7 +14558,7 @@ export type CoreRepositoryGroupUpdate = {
 };
 
 export type CoreRepositoryGroupUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   /** Type of data to load, can be either `object` or `menu` */
   content?: InputMaybe<TextAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -14567,12 +14567,12 @@ export type CoreRepositoryGroupUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes associated with a given repository. */
@@ -14585,7 +14585,7 @@ export type CoreRepositoryGroupUpsert = {
 };
 
 export type CoreRepositoryGroupUpsertInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   /** Type of data to load, can be either `object` or `menu` */
   content?: InputMaybe<TextAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -14594,12 +14594,12 @@ export type CoreRepositoryGroupUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Git Repository integrated with Infrahub */
@@ -14612,16 +14612,16 @@ export type CoreRepositoryUpdate = {
 };
 
 export type CoreRepositoryUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Current commit hash being tracked */
   commit?: InputMaybe<TextAttributeUpdate>;
-  credential?: InputMaybe<RelatedNodeInput>;
+  credential?: InputMaybe<RelationshipOneInput>;
   /** Remote branch that Infrahub maps onto its own default branch. Need not be the remote default branch. */
   default_branch?: InputMaybe<TextAttributeUpdate>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeUpdate>;
-  generators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  groups_objects?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  generators?: InputMaybe<RelationshipManyInput>;
+  groups_objects?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
@@ -14634,20 +14634,20 @@ export type CoreRepositoryUpdateInput = {
   last_rewrite_previous_commit?: InputMaybe<TextAttributeUpdate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifier for the repository */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeUpdate>;
-  queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  queries?: InputMaybe<RelationshipManyInput>;
   /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
   rewrite_count?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeUpdate>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  transformations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Git Repository integrated with Infrahub */
@@ -14660,16 +14660,16 @@ export type CoreRepositoryUpsert = {
 };
 
 export type CoreRepositoryUpsertInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Current commit hash being tracked */
   commit?: InputMaybe<TextAttributeUpdate>;
-  credential?: InputMaybe<RelatedNodeInput>;
+  credential?: InputMaybe<RelationshipOneInput>;
   /** Remote branch that Infrahub maps onto its own default branch. Need not be the remote default branch. */
   default_branch?: InputMaybe<TextAttributeUpdate>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeUpdate>;
-  generators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  groups_objects?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  generators?: InputMaybe<RelationshipManyInput>;
+  groups_objects?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
@@ -14682,20 +14682,20 @@ export type CoreRepositoryUpsertInput = {
   last_rewrite_previous_commit?: InputMaybe<TextAttributeUpdate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifier for the repository */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeUpdate>;
-  queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  queries?: InputMaybe<RelationshipManyInput>;
   /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
   rewrite_count?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeUpdate>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  transformations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Validator related to a specific repository */
@@ -14852,22 +14852,22 @@ export type CoreRepositoryValidatorCreate = {
 };
 
 export type CoreRepositoryValidatorCreateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeCreate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeCreate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Validator related to a specific repository */
@@ -14887,7 +14887,7 @@ export type CoreRepositoryValidatorUpdate = {
 };
 
 export type CoreRepositoryValidatorUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -14895,15 +14895,15 @@ export type CoreRepositoryValidatorUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Validator related to a specific repository */
@@ -14916,7 +14916,7 @@ export type CoreRepositoryValidatorUpsert = {
 };
 
 export type CoreRepositoryValidatorUpsertInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -14924,15 +14924,15 @@ export type CoreRepositoryValidatorUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** The resource manager contains pools of resources to allow for automatic assignments. */
@@ -15027,10 +15027,10 @@ export type CoreResourcePoolUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
@@ -15152,7 +15152,7 @@ export type CoreSchemaCheckCreateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeCreate>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeCreate>;
   name?: InputMaybe<TextAttributeCreate>;
@@ -15161,8 +15161,8 @@ export type CoreSchemaCheckCreateInput = {
   origin?: InputMaybe<TextAttributeCreate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
@@ -15195,7 +15195,7 @@ export type CoreSchemaCheckUpdateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
@@ -15204,8 +15204,8 @@ export type CoreSchemaCheckUpdateInput = {
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
@@ -15231,7 +15231,7 @@ export type CoreSchemaCheckUpsertInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
@@ -15240,8 +15240,8 @@ export type CoreSchemaCheckUpsertInput = {
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
@@ -15397,21 +15397,21 @@ export type CoreSchemaValidatorCreate = {
 };
 
 export type CoreSchemaValidatorCreateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeCreate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeCreate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
@@ -15431,7 +15431,7 @@ export type CoreSchemaValidatorUpdate = {
 };
 
 export type CoreSchemaValidatorUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -15439,14 +15439,14 @@ export type CoreSchemaValidatorUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
@@ -15459,7 +15459,7 @@ export type CoreSchemaValidatorUpsert = {
 };
 
 export type CoreSchemaValidatorUpsertInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -15467,14 +15467,14 @@ export type CoreSchemaValidatorUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A standard check */
@@ -15592,7 +15592,7 @@ export type CoreStandardCheckCreateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeCreate>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeCreate>;
   name?: InputMaybe<TextAttributeCreate>;
@@ -15601,8 +15601,8 @@ export type CoreStandardCheckCreateInput = {
   origin?: InputMaybe<TextAttributeCreate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A standard check */
@@ -15633,7 +15633,7 @@ export type CoreStandardCheckUpdateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
@@ -15642,8 +15642,8 @@ export type CoreStandardCheckUpdateInput = {
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A standard check */
@@ -15667,7 +15667,7 @@ export type CoreStandardCheckUpsertInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
@@ -15676,8 +15676,8 @@ export type CoreStandardCheckUpsertInput = {
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** Group of nodes of any kind. */
@@ -15832,17 +15832,17 @@ export type CoreStandardGroupCreate = {
 };
 
 export type CoreStandardGroupCreateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes of any kind. */
@@ -15862,18 +15862,18 @@ export type CoreStandardGroupUpdate = {
 };
 
 export type CoreStandardGroupUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes of any kind. */
@@ -15886,18 +15886,18 @@ export type CoreStandardGroupUpsert = {
 };
 
 export type CoreStandardGroupUpsertInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A webhook that connects to an external integration */
@@ -16046,16 +16046,16 @@ export type CoreStandardWebhookCreateInput = {
   /** The event type that triggers the webhook */
   event_type?: InputMaybe<TextAttributeCreate>;
   /** Custom HTTP headers sent with webhook requests */
-  headers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  headers?: InputMaybe<RelationshipManyInput>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   /** Only send node mutation events for nodes of this kind */
   node_kind?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Shared secret key for webhook authentication */
   shared_key?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Target URL to send webhook requests to */
   url?: InputMaybe<TextAttributeCreate>;
   /** Whether to validate SSL/TLS certificates */
@@ -16087,17 +16087,17 @@ export type CoreStandardWebhookUpdateInput = {
   /** The event type that triggers the webhook */
   event_type?: InputMaybe<TextAttributeUpdate>;
   /** Custom HTTP headers sent with webhook requests */
-  headers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  headers?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Only send node mutation events for nodes of this kind */
   node_kind?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Shared secret key for webhook authentication */
   shared_key?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Target URL to send webhook requests to */
   url?: InputMaybe<TextAttributeUpdate>;
   /** Whether to validate SSL/TLS certificates */
@@ -16122,17 +16122,17 @@ export type CoreStandardWebhookUpsertInput = {
   /** The event type that triggers the webhook */
   event_type?: InputMaybe<TextAttributeUpdate>;
   /** Custom HTTP headers sent with webhook requests */
-  headers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  headers?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Only send node mutation events for nodes of this kind */
   node_kind?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Shared secret key for webhook authentication */
   shared_key?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Target URL to send webhook requests to */
   url?: InputMaybe<TextAttributeUpdate>;
   /** Whether to validate SSL/TLS certificates */
@@ -16240,11 +16240,11 @@ export type CoreStaticKeyValueCreateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** The key portion of the key-value pair */
   key?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifying this key-value pair */
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The value portion of the key-value pair */
   value?: InputMaybe<TextAttributeCreate>;
 };
@@ -16272,11 +16272,11 @@ export type CoreStaticKeyValueUpdateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** The key portion of the key-value pair */
   key?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifying this key-value pair */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The value portion of the key-value pair */
   value?: InputMaybe<TextAttributeUpdate>;
 };
@@ -16297,11 +16297,11 @@ export type CoreStaticKeyValueUpsertInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** The key portion of the key-value pair */
   key?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifying this key-value pair */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The value portion of the key-value pair */
   value?: InputMaybe<TextAttributeUpdate>;
 };
@@ -16395,9 +16395,9 @@ export type CoreTaskTargetUpdate = {
 export type CoreTaskTargetUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread on a Proposed Change */
@@ -16592,12 +16592,12 @@ export type CoreThreadCommentCreate = {
 
 export type CoreThreadCommentCreateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Content of the comment */
   text?: InputMaybe<TextAttributeCreate>;
-  thread?: InputMaybe<RelatedNodeInput>;
+  thread?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A comment on thread within a Proposed Change */
@@ -16619,12 +16619,12 @@ export type CoreThreadCommentUpdate = {
 export type CoreThreadCommentUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Content of the comment */
   text?: InputMaybe<TextAttributeUpdate>;
-  thread?: InputMaybe<RelatedNodeInput>;
+  thread?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A comment on thread within a Proposed Change */
@@ -16639,12 +16639,12 @@ export type CoreThreadCommentUpsert = {
 export type CoreThreadCommentUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Content of the comment */
   text?: InputMaybe<TextAttributeUpdate>;
-  thread?: InputMaybe<RelatedNodeInput>;
+  thread?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A thread on a Proposed Change */
@@ -16657,16 +16657,16 @@ export type CoreThreadUpdate = {
 };
 
 export type CoreThreadUpdateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A file rendered from a Jinja2 template */
@@ -16840,7 +16840,7 @@ export type CoreTransformJinja2Create = {
 };
 
 export type CoreTransformJinja2CreateInput = {
-  artifact_definitions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifact_definitions?: InputMaybe<RelationshipManyInput>;
   /** Canonical repo-relative paths feeding this transform's output. Null falls back to legacy file gate. */
   dependencies?: InputMaybe<ListAttributeCreate>;
   /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
@@ -16850,13 +16850,13 @@ export type CoreTransformJinja2CreateInput = {
   fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
   /** Path to the Jinja2 template file in the repository */
   template_path?: InputMaybe<TextAttributeCreate>;
   /** Maximum execution time in seconds */
@@ -16880,7 +16880,7 @@ export type CoreTransformJinja2Update = {
 };
 
 export type CoreTransformJinja2UpdateInput = {
-  artifact_definitions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifact_definitions?: InputMaybe<RelationshipManyInput>;
   /** Canonical repo-relative paths feeding this transform's output. Null falls back to legacy file gate. */
   dependencies?: InputMaybe<ListAttributeUpdate>;
   /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
@@ -16891,13 +16891,13 @@ export type CoreTransformJinja2UpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
   /** Path to the Jinja2 template file in the repository */
   template_path?: InputMaybe<TextAttributeUpdate>;
   /** Maximum execution time in seconds */
@@ -16914,7 +16914,7 @@ export type CoreTransformJinja2Upsert = {
 };
 
 export type CoreTransformJinja2UpsertInput = {
-  artifact_definitions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifact_definitions?: InputMaybe<RelationshipManyInput>;
   /** Canonical repo-relative paths feeding this transform's output. Null falls back to legacy file gate. */
   dependencies?: InputMaybe<ListAttributeUpdate>;
   /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
@@ -16925,13 +16925,13 @@ export type CoreTransformJinja2UpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
   /** Path to the Jinja2 template file in the repository */
   template_path?: InputMaybe<TextAttributeUpdate>;
   /** Maximum execution time in seconds */
@@ -17113,7 +17113,7 @@ export type CoreTransformPythonCreate = {
 };
 
 export type CoreTransformPythonCreateInput = {
-  artifact_definitions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifact_definitions?: InputMaybe<RelationshipManyInput>;
   /** Name of the Python class implementing the transformation */
   class_name?: InputMaybe<TextAttributeCreate>;
   /** Whether to convert the GraphQL response to SDK objects */
@@ -17129,13 +17129,13 @@ export type CoreTransformPythonCreateInput = {
   fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
   /** Maximum execution time in seconds */
   timeout?: InputMaybe<NumberAttributeCreate>;
 };
@@ -17157,7 +17157,7 @@ export type CoreTransformPythonUpdate = {
 };
 
 export type CoreTransformPythonUpdateInput = {
-  artifact_definitions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifact_definitions?: InputMaybe<RelationshipManyInput>;
   /** Name of the Python class implementing the transformation */
   class_name?: InputMaybe<TextAttributeUpdate>;
   /** Whether to convert the GraphQL response to SDK objects */
@@ -17174,13 +17174,13 @@ export type CoreTransformPythonUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
   /** Maximum execution time in seconds */
   timeout?: InputMaybe<NumberAttributeUpdate>;
 };
@@ -17195,7 +17195,7 @@ export type CoreTransformPythonUpsert = {
 };
 
 export type CoreTransformPythonUpsertInput = {
-  artifact_definitions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifact_definitions?: InputMaybe<RelationshipManyInput>;
   /** Name of the Python class implementing the transformation */
   class_name?: InputMaybe<TextAttributeUpdate>;
   /** Whether to convert the GraphQL response to SDK objects */
@@ -17212,13 +17212,13 @@ export type CoreTransformPythonUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
   /** Maximum execution time in seconds */
   timeout?: InputMaybe<NumberAttributeUpdate>;
 };
@@ -17391,7 +17391,7 @@ export type CoreTransformationUpdate = {
 };
 
 export type CoreTransformationUpdateInput = {
-  artifact_definitions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifact_definitions?: InputMaybe<RelationshipManyInput>;
   /** Canonical repo-relative paths feeding this transform's output. Null falls back to legacy file gate. */
   dependencies?: InputMaybe<ListAttributeUpdate>;
   /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
@@ -17402,13 +17402,13 @@ export type CoreTransformationUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
   /** Maximum execution time in seconds */
   timeout?: InputMaybe<NumberAttributeUpdate>;
 };
@@ -17510,7 +17510,7 @@ export type CoreTriggerRuleUpdate = {
 
 export type CoreTriggerRuleUpdateInput = {
   /** The action to execute once the trigger conditions has been met */
-  action?: InputMaybe<RelatedNodeInput>;
+  action?: InputMaybe<RelationshipOneInput>;
   /** Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger */
   active?: InputMaybe<CheckboxAttributeUpdate>;
   /** Limits the scope with regards to what kind of branches to match against */
@@ -17519,11 +17519,11 @@ export type CoreTriggerRuleUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The name of the trigger rule */
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Validator related to a user defined checks in a repository */
@@ -17681,23 +17681,23 @@ export type CoreUserValidatorCreate = {
 };
 
 export type CoreUserValidatorCreateInput = {
-  check_definition?: InputMaybe<RelatedNodeInput>;
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  check_definition?: InputMaybe<RelationshipOneInput>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeCreate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeCreate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Validator related to a user defined checks in a repository */
@@ -17717,8 +17717,8 @@ export type CoreUserValidatorUpdate = {
 };
 
 export type CoreUserValidatorUpdateInput = {
-  check_definition?: InputMaybe<RelatedNodeInput>;
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  check_definition?: InputMaybe<RelationshipOneInput>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -17726,15 +17726,15 @@ export type CoreUserValidatorUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Validator related to a user defined checks in a repository */
@@ -17747,8 +17747,8 @@ export type CoreUserValidatorUpsert = {
 };
 
 export type CoreUserValidatorUpsertInput = {
-  check_definition?: InputMaybe<RelatedNodeInput>;
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  check_definition?: InputMaybe<RelationshipOneInput>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -17756,15 +17756,15 @@ export type CoreUserValidatorUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A validator that runs checks against a proposed change */
@@ -17919,7 +17919,7 @@ export type CoreValidatorUpdate = {
 };
 
 export type CoreValidatorUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -17927,14 +17927,14 @@ export type CoreValidatorUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A webhook that connects to an external integration */
@@ -18080,15 +18080,15 @@ export type CoreWebhookUpdateInput = {
   /** The event type that triggers the webhook */
   event_type?: InputMaybe<TextAttributeUpdate>;
   /** Custom HTTP headers sent with webhook requests */
-  headers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  headers?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Only send node mutation events for nodes of this kind */
   node_kind?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Target URL to send webhook requests to */
   url?: InputMaybe<TextAttributeUpdate>;
   /** Whether to validate SSL/TLS certificates */
@@ -18188,9 +18188,9 @@ export type CoreWeightedPoolResourceUpdateInput = {
   allocation_weight?: InputMaybe<NumberAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Semantic date-format keys. The stored date_format is one of these keys (not a rendering pattern); each client maps the key to its own formatter. Single source of truth for the value on Preference.date_format. */
@@ -19434,6 +19434,16 @@ export type IpAddressPoolInput = {
   prefixlen?: InputMaybe<Scalars['Int']['input']>;
 };
 
+/** A relationship of cardinality many to IP addresses: its peers, its owners and its sources. */
+export type IpAddressRelationshipManyInput = {
+  /** The owners of the relationship, also without peers. Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** Left out: no change. []: removes all peers. null is refused */
+  peers?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
+  /** The sources of the relationship, also without peers. Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
+};
+
 /** Attribute of type IPHost */
 export type IpHost = AttributeInterface & {
   __typename: 'IPHost';
@@ -19548,6 +19558,16 @@ export type IpPrefixPoolInput = {
   member_type?: InputMaybe<Scalars['String']['input']>;
   prefix_type?: InputMaybe<Scalars['String']['input']>;
   size?: InputMaybe<Scalars['Int']['input']>;
+};
+
+/** A relationship of cardinality many to IP prefixes: its peers, its owners and its sources. */
+export type IpPrefixRelationshipManyInput = {
+  /** The owners of the relationship, also without peers. Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** Left out: no change. []: removes all peers. null is refused */
+  peers?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
+  /** The sources of the relationship, also without peers. Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
 };
 
 export type IpPrefixUtilizationEdge = {
@@ -21259,13 +21279,13 @@ export type IpamNamespaceCreate = {
 export type IpamNamespaceCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_addresses?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  ip_prefixes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_addresses?: InputMaybe<IpAddressRelationshipManyInput>;
+  ip_prefixes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A namespace that segments IPAM */
@@ -21288,13 +21308,13 @@ export type IpamNamespaceUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_addresses?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  ip_prefixes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_addresses?: InputMaybe<IpAddressRelationshipManyInput>;
+  ip_prefixes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A namespace that segments IPAM */
@@ -21310,13 +21330,13 @@ export type IpamNamespaceUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_addresses?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  ip_prefixes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_addresses?: InputMaybe<IpAddressRelationshipManyInput>;
+  ip_prefixes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Attribute of type JSON */
@@ -26476,11 +26496,6 @@ export type NodeEdges = {
 };
 
 export type NodeMetadataInput = {
-  /**
-   * The owners of attributes and relationships, by name
-   * @deprecated Use `owners` next to the value of an attribute. Relationships get `owners` on their input in a later release, which removes `field_owners`.
-   */
-  field_owners?: InputMaybe<Array<FieldOwnersInput>>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
   /** Left out: no change. null or []: no sources */
@@ -26703,6 +26718,16 @@ export type NumberPoolRangeUtilization = {
   start: Scalars['BigInt']['output'];
   /** The range's allocation weight. 0 when the range declares none. */
   weight: Scalars['BigInt']['output'];
+};
+
+/** The ranges of a number pool, with the owners and the sources of the relationship. */
+export type NumberPoolRangesInput = {
+  /** The owners of the relationship, also without peers. Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** Left out: no change. []: removes all peers. null is refused */
+  peers?: InputMaybe<Array<NumberPoolRangeInput>>;
+  /** The sources of the relationship, also without peers. Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
 };
 
 /** One attribute or relationship of a pool's allocation scope. */
@@ -27883,15 +27908,15 @@ export type ProfileBuiltinIpAddressCreateInput = {
   address?: InputMaybe<TextAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeCreate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeCreate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<IpAddressRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for BuiltinIPAddress */
@@ -27916,15 +27941,15 @@ export type ProfileBuiltinIpAddressUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<IpAddressRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for BuiltinIPAddress */
@@ -27942,15 +27967,15 @@ export type ProfileBuiltinIpAddressUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<IpAddressRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for BuiltinIPPrefix */
@@ -28120,10 +28145,10 @@ export type ProfileBuiltinIpPrefixCreate = {
 export type ProfileBuiltinIpPrefixCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
   /** All IP addresses within this prefix are considered usable */
   is_pool?: InputMaybe<CheckboxAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Whether this prefix contains other prefixes or IP addresses */
   member_type?: InputMaybe<TextAttributeCreate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
@@ -28133,8 +28158,8 @@ export type ProfileBuiltinIpPrefixCreateInput = {
   profile_name?: InputMaybe<TextAttributeCreate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeCreate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for BuiltinIPPrefix */
@@ -28157,10 +28182,10 @@ export type ProfileBuiltinIpPrefixUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
   /** All IP addresses within this prefix are considered usable */
   is_pool?: InputMaybe<CheckboxAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Whether this prefix contains other prefixes or IP addresses */
   member_type?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
@@ -28170,8 +28195,8 @@ export type ProfileBuiltinIpPrefixUpdateInput = {
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for BuiltinIPPrefix */
@@ -28187,10 +28212,10 @@ export type ProfileBuiltinIpPrefixUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
   /** All IP addresses within this prefix are considered usable */
   is_pool?: InputMaybe<CheckboxAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Whether this prefix contains other prefixes or IP addresses */
   member_type?: InputMaybe<TextAttributeUpdate>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
@@ -28200,8 +28225,8 @@ export type ProfileBuiltinIpPrefixUpsertInput = {
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for BuiltinTag */
@@ -28324,14 +28349,14 @@ export type ProfileBuiltinTagCreate = {
 export type ProfileBuiltinTagCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeCreate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeCreate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for BuiltinTag */
@@ -28354,14 +28379,14 @@ export type ProfileBuiltinTagUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for BuiltinTag */
@@ -28377,14 +28402,14 @@ export type ProfileBuiltinTagUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for IpamNamespace */
@@ -28600,16 +28625,16 @@ export type ProfileIpamNamespaceCreate = {
 export type ProfileIpamNamespaceCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_addresses?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  ip_prefixes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_addresses?: InputMaybe<IpAddressRelationshipManyInput>;
+  ip_prefixes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeCreate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeCreate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for IpamNamespace */
@@ -28632,16 +28657,16 @@ export type ProfileIpamNamespaceUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_addresses?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  ip_prefixes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_addresses?: InputMaybe<IpAddressRelationshipManyInput>;
+  ip_prefixes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for IpamNamespace */
@@ -28657,16 +28682,16 @@ export type ProfileIpamNamespaceUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_addresses?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  ip_prefixes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_addresses?: InputMaybe<IpAddressRelationshipManyInput>;
+  ip_prefixes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 export type ProfilesRefreshInput = {
@@ -43034,9 +43059,9 @@ export type RecomputeComputedAttribute = {
 };
 
 export type RelatedIpAddressNodeInput = {
-  /** @deprecated Owners replace `is_protected`. Set the owners of the relationship. */
+  /** @deprecated Owners replace `is_protected`. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
-  /** @deprecated Links have no owners, so this value is not stored. Set the owners of the relationship. */
+  /** @deprecated Links have no owners, so a value is not stored. A create, an update or an upsert of a node refuses it. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__owner?: InputMaybe<Scalars['String']['input']>;
   _relation__source?: InputMaybe<Scalars['String']['input']>;
   from_pool?: InputMaybe<IpAddressPoolInput>;
@@ -43045,9 +43070,9 @@ export type RelatedIpAddressNodeInput = {
 };
 
 export type RelatedIpPrefixNodeInput = {
-  /** @deprecated Owners replace `is_protected`. Set the owners of the relationship. */
+  /** @deprecated Owners replace `is_protected`. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
-  /** @deprecated Links have no owners, so this value is not stored. Set the owners of the relationship. */
+  /** @deprecated Links have no owners, so a value is not stored. A create, an update or an upsert of a node refuses it. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__owner?: InputMaybe<Scalars['String']['input']>;
   _relation__source?: InputMaybe<Scalars['String']['input']>;
   from_pool?: InputMaybe<IpPrefixPoolInput>;
@@ -43064,9 +43089,9 @@ export type RelatedNode = {
 };
 
 export type RelatedNodeInput = {
-  /** @deprecated Owners replace `is_protected`. Set the owners of the relationship. */
+  /** @deprecated Owners replace `is_protected`. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
-  /** @deprecated Links have no owners, so this value is not stored. Set the owners of the relationship. */
+  /** @deprecated Links have no owners, so a value is not stored. A create, an update or an upsert of a node refuses it. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__owner?: InputMaybe<Scalars['String']['input']>;
   _relation__source?: InputMaybe<Scalars['String']['input']>;
   from_pool?: InputMaybe<GenericPoolInput>;
@@ -43100,6 +43125,16 @@ export const RelationshipCardinality = {
 } as const;
 
 export type RelationshipCardinality = typeof RelationshipCardinality[keyof typeof RelationshipCardinality];
+/** A relationship of cardinality many: its peers, its owners and its sources. A null input is refused. */
+export type RelationshipManyInput = {
+  /** The owners of the relationship, also without peers. Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** Left out: no change. []: removes all peers. null is refused */
+  peers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** The sources of the relationship, also without peers. Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
+};
+
 export type RelationshipNode = {
   __typename: 'RelationshipNode';
   node: Relationship;
@@ -43112,6 +43147,16 @@ export type RelationshipNodesInput = {
   name?: InputMaybe<Scalars['String']['input']>;
   /** List of nodes to add or remove to the relationships */
   nodes?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+};
+
+/** A relationship of cardinality one: its peer, its owners and its sources. A null input is refused. */
+export type RelationshipOneInput = {
+  /** The owners of the relationship, also without peers. Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** Left out: no change. null: removes the peer */
+  peer?: InputMaybe<RelatedNodeInput>;
+  /** The sources of the relationship, also without peers. Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
 };
 
 export type RelationshipPeer = {

@@ -89,7 +89,10 @@ function EditDefaultBranchPermissionLoadedMarker() {
 }
 
 function CheckInstancePermissionsLoadedMarker() {
-  const { isSuccess } = useGetObjectPermissions(CHECK_INSTANCE_KIND, { enabled: false });
+  const { isSuccess } = useGetObjectPermissions({
+    objectKind: CHECK_INSTANCE_KIND,
+    enabled: false,
+  });
   return isSuccess && <span>{CHECK_INSTANCE_PERMISSIONS_LOADED}</span>;
 }
 

@@ -37,7 +37,7 @@ mutation($name: String!, $description: String) {
 
 CREATE_WIDGET = """
 mutation($name: String!, $profile: String!) {
-    TestWidgetCreate(data: {name: {value: $name}, profiles: [{id: $profile}]}) { object { id } }
+    TestWidgetCreate(data: {name: {value: $name}, profiles: {peers: [{id: $profile}]}}) { object { id } }
 }
 """
 

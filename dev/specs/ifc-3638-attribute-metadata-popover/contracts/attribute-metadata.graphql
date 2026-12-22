@@ -1,0 +1,64 @@
+# The selection of one attribute when a request uses withMetadata, shown on InfraDevice.name.
+# The kind and the attribute change with the schema; the selection does not.
+# updated_by, ownership and sources are new. The other fields are kept for the lock icon and the edit panel.
+query GetObjectInfraDevice($ids: [ID]) {
+  InfraDevice(ids: $ids) {
+    edges {
+      node {
+        id
+        display_label
+        __typename
+        name {
+          id
+          value
+          updated_at
+          updated_by {
+            id
+            display_label
+            hfid
+            __typename
+          }
+          is_default
+          is_from_profile
+          is_protected
+          source {
+            id
+            hfid
+            display_label
+            __typename
+          }
+          owner {
+            id
+            hfid
+            display_label
+            __typename
+          }
+          ownership {
+            origin
+            origin_node {
+              id
+              kind
+              display_label
+              hfid
+              is_deleted
+            }
+            owners {
+              id
+              kind
+              display_label
+              hfid
+              is_deleted
+            }
+          }
+          sources {
+            id
+            kind
+            display_label
+            hfid
+            is_deleted
+          }
+        }
+      }
+    }
+  }
+}

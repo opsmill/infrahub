@@ -236,7 +236,7 @@ PERSON_MUTATION_TEST_CASES: list[QueryCountTestCase] = [
         name="update_of_a_peer_that_declares_the_relationship_back",
         mutation="""
         mutation Update($id: String!, $driver: String!) {
-            TestCarUpdate(data: {id: $id, driver: {id: $driver}}) { SELECTION }
+            TestCarUpdate(data: {id: $id, driver: {peer: {id: $driver}}}) { SELECTION }
         }
         """,
         prepare=prepare_driver_change,

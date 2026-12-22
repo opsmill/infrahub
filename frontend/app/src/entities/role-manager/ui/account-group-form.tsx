@@ -9,7 +9,10 @@ import type { NodeFormProps } from "@/shared/components/form/node-form";
 import type { FormFieldValue } from "@/shared/components/form/type";
 import { getAttributeDefaultValue } from "@/shared/components/form/utils/getAttributeDefaultValue";
 import { getRelationshipDefaultValue } from "@/shared/components/form/utils/getRelationshipDefaultValue";
-import { getCreateMutationFromFormDataOnly } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
+import {
+  getCreateObjectPayload,
+  getUpdateObjectPayload,
+} from "@/shared/components/form/utils/mutations/object-payload";
 import { isRequired } from "@/shared/components/form/utils/validation";
 import type { DropdownOption } from "@/shared/components/inputs/dropdown";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
@@ -63,7 +66,14 @@ export const AccountGroupForm = ({ currentObject, onSuccess, onCancel }: Account
   const form = useForm({ defaultValues });
 
   async function handleSubmit(data: Record<string, FormFieldValue>) {
-    const newObject = getCreateMutationFromFormDataOnly(data, currentObject);
+    const payloadParams = {
+      objectSchema: schema,
+      initialValues: defaultValues,
+      submittedValues: data,
+    };
+    const newObject = currentObject
+      ? getUpdateObjectPayload(payloadParams)
+      : getCreateObjectPayload(payloadParams);
 
     if (!Object.keys(newObject).length) {
       return;

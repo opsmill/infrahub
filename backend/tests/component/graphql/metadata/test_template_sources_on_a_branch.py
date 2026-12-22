@@ -59,7 +59,7 @@ mutation($id: String!, $metadata: NodeMetadataInput) {
 
 CREATE_SHARED_BOX = """
 mutation($name: String!, $template: String!) {
-    TestSharedBoxCreate(data: {name: {value: $name}, object_template: {id: $template}}) { object { id } }
+    TestSharedBoxCreate(data: {name: {value: $name}, object_template: {peer: {id: $template}}}) { object { id } }
 }
 """
 

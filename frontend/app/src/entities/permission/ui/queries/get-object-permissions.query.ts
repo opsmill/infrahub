@@ -1,50 +1,88 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 
-import type { ContextParams, QueryConfig } from "@/shared/api/types";
+import type { ContextParams } from "@/shared/api/types";
 import { datetimeAtom } from "@/shared/stores/time.atom";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
+import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
 import type { GetPermissionOptions } from "@/entities/permission/domain/rules/get-permission";
 import { getObjectPermissions } from "@/entities/permission/domain/use-cases/get-object-permissions";
+import { useObjectWriteRestriction } from "@/entities/permission/ui/use-object-write-restriction";
 
-export interface GetObjectPermissionsParams extends ContextParams, GetPermissionOptions {
+export interface GetObjectPermissionsParams
+  extends ContextParams,
+    Pick<GetPermissionOptions, "branch"> {
   kind: string;
+  objectId?: string;
   userId?: string;
 }
 
-export const getObjectPermissionsQueryOptions = ({
+function getObjectPermissionsQueryKey({
   userId,
   branchName,
   atDate,
   branch,
   kind,
-}: GetObjectPermissionsParams) => {
+  objectId,
+}: GetObjectPermissionsParams) {
+  if (!objectId) return [branchName, atDate, "permissions", kind, userId, branch?.status];
+
+  return [
+    ...objectQueryKeys.permissions({ objectKind: kind, objectId, branchName, atDate }),
+    userId,
+    branch?.status,
+  ];
+}
+
+export const getObjectPermissionsQueryOptions = (params: GetObjectPermissionsParams) => {
+  const { branchName, atDate, branch, kind, objectId } = params;
+
   return queryOptions({
-    queryKey: [branchName, atDate, "permissions", kind, userId, branch?.status],
+    queryKey: getObjectPermissionsQueryKey(params),
     queryFn: () => {
-      return getObjectPermissions({ branchName, atDate, branch, kind });
+      return getObjectPermissions({ branchName, atDate, branch, kind, objectId });
     },
   });
 };
 
-export const useGetObjectPermissions = (
-  kind: string,
-  config?: QueryConfig<typeof getObjectPermissionsQueryOptions>
-) => {
+interface UseGetObjectPermissionsParams {
+  objectKind: string;
+  enabled?: boolean;
+  objectId?: string;
+}
+
+export const useGetObjectPermissions = ({
+  objectKind,
+  objectId,
+  enabled = true,
+}: UseGetObjectPermissionsParams) => {
   const auth = useAuth();
   const { currentBranch } = useCurrentBranch();
   const timeMachineDate = useAtomValue(datetimeAtom);
 
-  return useQuery({
+  const { reason: restriction, isPending } = useObjectWriteRestriction(enabled);
+  const query = useQuery({
+    enabled,
+    select: (permission) => {
+      if (!restriction) return permission;
+      const denied = { isAllowed: false, message: restriction } as const;
+      return {
+        view: permission.view,
+        create: permission.create.isAllowed ? denied : permission.create,
+        update: permission.update.isAllowed ? denied : permission.update,
+        delete: permission.delete.isAllowed ? denied : permission.delete,
+      };
+    },
     ...getObjectPermissionsQueryOptions({
       userId: auth.user?.id,
       branchName: currentBranch.name,
       atDate: timeMachineDate,
       branch: currentBranch,
-      kind,
+      kind: objectKind,
+      objectId,
     }),
-    ...config,
   });
+  return isPending ? { ...query, isPending: true as const } : query;
 };

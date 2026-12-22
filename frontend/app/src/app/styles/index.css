@@ -42,6 +42,17 @@
   }
 }
 
+/* A react-aria disclosure panel exposes its open height as a variable, so animating height to it opens and closes the panel smoothly. */
+@utility disclosure-panel-motion {
+  height: var(--disclosure-panel-height);
+  overflow: clip;
+  transition: height 200ms ease-out;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
 /* The form's button bar reads whether it is pinned from the marker after it, because a sticky element's own view timeline follows its pinned position. */
 @utility timeline-scope-form-end {
   timeline-scope: --form-end;

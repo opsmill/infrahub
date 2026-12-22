@@ -2,6 +2,10 @@ import { useEffect, useState } from "react";
 
 import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import { LabelFormField, ResetAction } from "@/shared/components/form/fields/common";
+import {
+  FormFieldLabelEndProvider,
+  useFormFieldLabelEnd,
+} from "@/shared/components/form/form-field-label-end";
 import { PoolBackedField } from "@/shared/components/form/pool-backed-field";
 import type {
   DynamicRelationshipFieldProps,
@@ -9,8 +13,8 @@ import type {
   PoolValue,
 } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
+import { formFieldValueFactory } from "@/shared/components/form/utils/form-field-value-factory";
 import { getParentRelationship } from "@/shared/components/form/utils/getParentRelationship";
-import { updateRelationshipFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
 import { RelationshipInput } from "@/shared/components/inputs/relationship-one";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 
@@ -56,6 +60,7 @@ export const NodeRelationshipField = ({
   // When common_parent drives the filter from a sibling field, the manual "Parent" picker
   // is redundant — hide it and source the peer filter from the sibling value instead.
   const showManualParent = !commonParent.isActive && !!parentRelationship;
+  const labelEnd = useFormFieldLabelEnd();
 
   const { data: defaultParent } = useDefaultParent({
     defaultValue,
@@ -86,101 +91,103 @@ export const NodeRelationshipField = ({
           description={description}
         />
       )}
-      {showManualParent && (
+      <FormFieldLabelEndProvider end={showManualParent ? null : labelEnd}>
+        {showManualParent && (
+          <FormField
+            key={`${name}_parent`}
+            name={name}
+            rules={rules}
+            defaultValue={defaultValue}
+            shouldUnregister={shouldUnregister}
+            render={({ field }) => {
+              return (
+                <div className="relative flex flex-col">
+                  <LabelFormField
+                    label={parentRelationship?.label ?? "Parent"}
+                    description="Parent to filter the available nodes"
+                    unique={unique}
+                    required={!!rules?.required}
+                    variant="small"
+                  />
+                  <FormInput>
+                    <RelationshipInput
+                      {...field}
+                      {...props}
+                      value={selectedParent}
+                      peer={parentRelationship?.peer}
+                      placeholder="Select a parent"
+                      disabled={props.parentDisabled || props.disabled}
+                      onChange={(value: Node | PoolValue | null) =>
+                        setSelectedParent(value as Node | null)
+                      }
+                      className="mt-1"
+                    />
+                  </FormInput>
+                  <FormMessage />
+                </div>
+              );
+            }}
+          />
+        )}
         <FormField
-          key={`${name}_parent`}
+          key={name}
           name={name}
           rules={rules}
           defaultValue={defaultValue}
           shouldUnregister={shouldUnregister}
           render={({ field }) => {
+            const fieldData: FormRelationshipValue = field.value ?? DEFAULT_FORM_FIELD_VALUE;
+
+            const { peer } = relationship;
+
+            const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
+            const onChange = (node: Node | null) => field.onChange(fieldValue.fromUser(node));
+            const onPoolChange = (pool: PoolValue) => field.onChange(fieldValue.fromPool(pool));
+
             return (
-              <div className="relative flex flex-col">
-                <LabelFormField
-                  label={parentRelationship?.label ?? "Parent"}
-                  description="Parent to filter the available nodes"
-                  unique={unique}
-                  required={!!rules?.required}
-                  variant="small"
-                />
+              <PoolBackedField
+                name={name}
+                label={label}
+                description={description}
+                unique={unique}
+                required={!!rules?.required}
+                labelVariant={showManualParent ? "small" : undefined}
+                fieldData={fieldData}
+                defaultValue={defaultValue}
+                // A concrete peer pins the kind the pool allocates, so there is nothing to override.
+                pool={pool}
+                valueTabLabel="Object"
+                disabled={props.disabled}
+                untabbedClassName="relative"
+                onPoolChange={onPoolChange}
+                onTabSwitch={() => setSelectedParent(null)}
+              >
                 <FormInput>
                   <RelationshipInput
                     {...field}
                     {...props}
-                    value={selectedParent}
-                    peer={parentRelationship?.peer}
-                    placeholder="Select a parent"
-                    disabled={props.parentDisabled || props.disabled}
-                    onChange={(value: Node | PoolValue | null) =>
-                      setSelectedParent(value as Node | null)
+                    value={toPickedNode(fieldData)}
+                    onChange={onChange}
+                    peer={peer}
+                    parent={
+                      commonParent.isActive
+                        ? commonParent.parent
+                        : { name: parentRelationship?.name, value: selectedParent?.id }
                     }
-                    className="mt-1"
+                    addNewInitialObject={commonParent.addNewInitialObject}
                   />
                 </FormInput>
+
+                {canDisplayResetActions(relationship, isBulkUpdate) && (
+                  <ResetAction field={field} defaultValue={defaultValue} />
+                )}
+
                 <FormMessage />
-              </div>
+              </PoolBackedField>
             );
           }}
         />
-      )}
-      <FormField
-        key={name}
-        name={name}
-        rules={rules}
-        defaultValue={defaultValue}
-        shouldUnregister={shouldUnregister}
-        render={({ field }) => {
-          const fieldData: FormRelationshipValue = field.value ?? DEFAULT_FORM_FIELD_VALUE;
-
-          const { peer } = relationship;
-
-          const onChange = (newValue: Node | PoolValue | null) => {
-            field.onChange(updateRelationshipFieldValue(newValue, defaultValue));
-          };
-
-          return (
-            <PoolBackedField
-              name={name}
-              label={label}
-              description={description}
-              unique={unique}
-              required={!!rules?.required}
-              labelVariant={showManualParent ? "small" : undefined}
-              fieldData={fieldData}
-              defaultValue={defaultValue}
-              // A concrete peer pins the kind the pool allocates, so there is nothing to override.
-              pool={pool}
-              valueTabLabel="Object"
-              disabled={props.disabled}
-              untabbedClassName="relative"
-              onPoolChange={onChange}
-              onTabSwitch={() => setSelectedParent(null)}
-            >
-              <FormInput>
-                <RelationshipInput
-                  {...field}
-                  {...props}
-                  value={toPickedNode(fieldData)}
-                  onChange={onChange}
-                  peer={peer}
-                  parent={
-                    commonParent.isActive
-                      ? commonParent.parent
-                      : { name: parentRelationship?.name, value: selectedParent?.id }
-                  }
-                  addNewInitialObject={commonParent.addNewInitialObject}
-                />
-              </FormInput>
-
-              {canDisplayResetActions(relationship, isBulkUpdate) && (
-                <ResetAction field={field} defaultValue={defaultValue} />
-              )}
-
-              <FormMessage />
-            </PoolBackedField>
-          );
-        }}
-      />
+      </FormFieldLabelEndProvider>
     </div>
   );
 };

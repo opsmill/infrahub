@@ -17,6 +17,9 @@ GraphQL mutations for creating, updating, upserting, and deleting nodes. All mut
 | `Upsert` | `mutate_upsert()` | Find-or-create, then create or update path |
 | `Delete` | `mutate_delete()` | Load -> delete |
 
+Before the dispatch, `read_relationship_inputs` replaces each relationship object of the input with its peers. See
+[Owners and Sources in GraphQL](ownership-graphql.md#inputs).
+
 ## Create Flow
 
 ```

@@ -514,6 +514,7 @@ class NodeProfilesApplier:
                     given_ids = given.of(profile_id=profile_data.uuid, field_name=rel_name)
                     if given_ids and takes_peers:
                         plan.lists[holder] = (*given_ids, profile_data.uuid)
+                        self._given_lists[node.get_id()][holder] = plan.lists[holder]
                     elif check_sources or not takes_peers:
                         # Peers that the user set take the relationship over, so the list of the profile goes away.
                         plan.cleared.add(holder)
@@ -537,7 +538,7 @@ class NodeProfilesApplier:
         return updated_field_names
 
     async def check_sent_sources(self, node: Node, owner_states: Mapping[HolderKey, StoredOwnerState]) -> None:
-        """Refuse sources that a user sends for the node or an attribute when they hold a profile that does not give them.
+        """Refuse sources that a user sends for the node or a field when they hold a profile that does not give them.
 
         A stored list that holds a profile belongs to this profile, so the list must be the one that the profile which
         sets the value, or which gives sources to the node, gives in this write. A list without a profile stays.
@@ -550,7 +551,7 @@ class NodeProfilesApplier:
             holder: set(state.owner_ids)
             for holder, state in owner_states.items()
             if holder.holds == HolderList.SOURCES
-            and holder.vertex in {HolderVertex.NODE, HolderVertex.ATTRIBUTE}
+            and holder.vertex in {HolderVertex.NODE, HolderVertex.ATTRIBUTE, HolderVertex.FIELD_SET}
             and state.owner_ids
         }
         if not sent:
@@ -568,6 +569,16 @@ class NodeProfilesApplier:
                         f"{holder.attribute}.sources": (
                             f"The sources of {holder.attribute} hold a profile, so they must be the sources that the "
                             "profile which sets its value gives. Leave the profile out to set other sources"
+                        )
+                    }
+                )
+            if holder.vertex == HolderVertex.FIELD_SET:
+                relationship = holder.field_name(schema=node.get_schema())
+                raise ValidationError(
+                    {
+                        f"{relationship}.sources": (
+                            f"The sources of {relationship} hold a profile, so they must be the sources that the "
+                            "profile which sets its peers gives. Leave the profile out to set other sources"
                         )
                     }
                 )

@@ -113,16 +113,56 @@ Each hook throws if used outside its parent route's `<Outlet>`, so misuse fails 
 
 The `tab` argument on each helper is a string-literal union (e.g. `BranchDetailsTab = "data" | "files" | …`) so callers can't pass an unknown tab.
 
+### Diff rows
+
+Use `DiffFieldRow` in `entities/diff/ui/node-diff/` for attributes and single-peer relationships.
+Use `DiffLineageMetadataRows` in the same folder for owner and source changes on fields and peers.
+Use `DiffLineageMetadataGroupRow` for the object's own changes and for a field whose only change
+is its owners or sources: it shows them under a titled row.
+Each change shows the columns that exist for the object, its conflict and, in a proposed change,
+its discussions.
+
 ### Object field metadata
 
-`FieldMetadataPopover` in `entities/nodes/object/ui/metadata/` shows the source, owner, update
-time and protected status of an attribute or relationship. Pass the metadata object, and a `title`
-and an `action` such as `EditMetadataButton` for field-specific editing controls. With
-`revealOnHover`, the button is inside a `HoverReveal`, so it appears while the pointer is over an
-enclosing element with the `HOVER_REVEAL_AREA` class, or while the keyboard focus is inside that
-element: field rows set the class on the row, and relationship list items set it on each item so
-hovering one item reveals only its button. An open popover also reveals the button. On devices
-without hover, the button stays visible.
+Render `FieldEditLock` and `FieldMetadata` from `entities/nodes/object/ui/metadata/` beside the value
+of an attribute or a relationship of either cardinality. `FieldEditLock` shows the lock and explains
+the restriction. `FieldMetadata` renders the info button and the metadata popover. For fields that
+are not read-only, the popover includes an edit button that opens the form in place. The button
+is disabled when the user cannot edit the field's metadata.
+
+Use `FieldMetadataPopover` directly for a relationship tab or a profile or group in the Profiles
+and Groups card. It renders its `children` below a header with an optional field label and action.
+With `revealOnHover`, mark the enclosing row with `HOVER_REVEAL_AREA` to reveal the button on hover
+or keyboard focus. The button stays visible while the popover is open and on devices without hover.
+
+The content of these popovers, in the same folder:
+
+| Content | Rows | Used by |
+| --- | --- | --- |
+| `AttributeMetadataList` | Updated, then the owners and the sources of an attribute | Attribute rows |
+| `RelationshipMetadataList` | The owners and the sources of a relationship | Relationship rows, both cardinalities |
+| `RelationshipPropertiesList` | The `properties` of one link to a peer: source, update time, owner | Profiles and Groups card |
+
+### Owners and sources that a profile or an object template gives
+
+On the details page of a profile or an object template, `TargetLineageMetadataCard`
+(`entities/nodes/object/ui/object-details/`) loads the target lineage metadata with
+`useGetTargetLineageMetadata` and fills two slots of `ObjectDetailsCard`:
+
+| Slot | Content | Shown |
+| --- | --- | --- |
+| `summary`, between the card title and the fields | `TargetObjectLineageMetadata`: what each target node gets | Always, also when nothing is given; hidden only where owners do not apply |
+| `renderFieldDetails`, under the value of a field | `TargetFieldLineageMetadata`: what that field of each target node gets | Under each field that the profile or the template sets on its target nodes (`isFieldSetOnObjects`, the rule of the form's target group), also when nothing is given |
+
+Both render `TargetLineageMetadataDisclosure` (`entities/nodes/object/ui/metadata/`): the counts in
+the trigger, and when open the owners and the sources in one column, or in two columns from the `sm`
+breakpoint; a long list scrolls. Given owners have three states
+(inherited, none, set). Given sources have two (none, set), because the API has no inherited state for
+a list of given sources.
+
+The two slots are generic: `ObjectDetailsCard` and `ObjectDataDisplay` pass `renderFieldDetails` down
+to each field row, and `ObjectDataRow` renders the result in its `details` slot. Use them for any
+content that belongs to one field of a details card, instead of a new row.
 
 ### Running a definition on its target group
 
@@ -167,6 +207,7 @@ Each entity sends its own request for its definitions and their target groups, f
 | Page header row (title, actions) | `HeaderContainer` | `shared/components/layout/header-container.tsx` |
 | Refresh button with "Last data refresh" tooltip | `RefreshButton` — pass the `queryKeys` it invalidates | `shared/components/buttons/refresh-button.tsx` |
 | Control shown only on hover or focus of its row or card | `HoverReveal` — put `HOVER_REVEAL_AREA` on the row or card; the content also shows while its menu or popover is open. `showOnTouch` shows it on screens without hover, or else hides it and ignores taps; `isShown` shows it without a hover | `shared/components/display/hover-reveal.tsx` |
+| Disclosure in a row of text, whose trigger is as wide as its text | `TrayDisclosure` — the `trigger` text is always visible, and its pill background shows on hover; open, the pill widens into a tray that holds `children` in a card. It adds the chevron, and its negative side margin puts the trigger text in line with the text above it | `shared/components/display/tray-disclosure.tsx` |
 | Value on a schema colour, with an optional tooltip | `ColorDisplay` — `className` adjusts its size | `shared/components/display/color-display.tsx` |
 | Keyboard shortcut display | `Kbd` | `shared/components/ui/kbd.tsx` |
 | Card surface | `Card`, `CardHeader`, `CardContent` | `@infrahub/ui` (see `design-system.md`) |
@@ -191,6 +232,7 @@ More primitives (`Sheet`, `Tree`, `Menu`, `Select`, `ListBox`, `Autocomplete`, `
 | Copy to clipboard | `useCopyToClipboard` | `shared/hooks/useCopyToClipboard.ts` |
 | Copy to clipboard outside a component, or once for many rows | `copyTextToClipboard` (resolves to whether the copy worked) | `shared/utils/clipboard.ts` |
 | Announce a copy to screen readers | `CopiedAnnouncement` | `shared/components/a11y/copied-announcement.tsx` |
+| Label of an attribute or relationship | `useFieldLabel` | `entities/schema/ui/hooks/use-field-label.ts` |
 | Page title | `useTitle` (registers the page title; a single `DocumentTitle` owner in `entities/preferences/ui/document-title.tsx` writes `document.title` as `<instance label> · <page title>` when a label is set, otherwise `<page title>`; with no page title registered, `Infrahub` stands in for the page title) | `shared/hooks/useTitle.ts` |
 | Branch context | `useCurrentBranch` | (entity hook) |
 | Date context | `useAtomValue(datetimeAtom)` | `shared/stores/` |
@@ -227,6 +269,6 @@ Before adding a component or changing repeated UI behavior:
 | `<div className="flex items-center gap-2">` | `<Row>` from `shared/components/container` |
 | Hardcoding system namespace lists on the client | Backend is authoritative; surface via schema if needed |
 | Duplicating `useState` between page and selector | Single source of truth — see `dev/guidelines/frontend/page-architecture.md` |
-| Repeating metadata mapping and reveal styles in each field renderer | `FieldMetadataPopover` with a caller-specific `title` and `action`, inside a `HOVER_REVEAL_AREA` element |
+| Repeating the lock and metadata controls in attribute or relationship rows | `FieldEditLock` and `FieldMetadata` inside a `HOVER_REVEAL_AREA` element |
 | Hand-rolled tab bar with manual active-state CSS | `LinkTab` + `<nav aria-label="Tabs">` — see `dev/guidelines/frontend/route-architecture.md` |
 | `useParams() as { foo: string }` for guaranteed params | `useRequiredParams("foo")` — runtime-checked, no type lie |

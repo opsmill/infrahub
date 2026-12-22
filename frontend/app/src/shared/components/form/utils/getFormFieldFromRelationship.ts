@@ -1,4 +1,4 @@
-import { FROM_RESOURCE_POOL_SUFFIX } from "@/shared/components/form/constants";
+import type { BranchStatus } from "@/shared/api/graphql/generated/types";
 import type { ProfileData } from "@/shared/components/form/object-form";
 import type {
   DynamicRelationshipFieldProps,
@@ -7,15 +7,16 @@ import type {
 } from "@/shared/components/form/type";
 import { getRelationshipDefaultValue } from "@/shared/components/form/utils/getRelationshipDefaultValue";
 import { getRelationshipParent } from "@/shared/components/form/utils/getRelationshipParent";
-import { isFieldDisabled } from "@/shared/components/form/utils/isFieldDisabled";
 import { isRequired } from "@/shared/components/form/utils/validation";
 
-import type { AuthContextType } from "@/entities/authentication/ui/auth-provider";
 import type {
   NodeFieldsWithMetadata,
   NodeObject,
   NodeRelationship,
+  NodeRelationshipWithMetadata,
 } from "@/entities/nodes/object/domain/model/node";
+import { getTemplatePoolRelationshipName } from "@/entities/nodes/object/domain/rules/get-template-pool-relationship-name";
+import { canEditField } from "@/entities/permission/domain/rules/can-edit-field";
 import { getPoolKindFromSchema } from "@/entities/resource-manager/domain/rules/get-pool-kind-from-schema";
 import type { ModelSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
 import { getRelationshipLabel } from "@/entities/schema/domain/rules/get-relationship-label";
@@ -45,7 +46,8 @@ const getFormFieldLabel = ({ type, relationshipSchema, peerSchema }: GetFieldLab
 interface GetFormFieldFromRelationshipParams {
   type?: RelationshipFieldType;
   name?: string;
-  auth?: AuthContextType;
+  isDefaultBranch: boolean;
+  branchStatus?: BranchStatus;
   isFilterForm: boolean;
   isBulkUpdate?: boolean;
   relationshipSchema: RelationshipSchema;
@@ -69,7 +71,8 @@ export const getFormFieldFromRelationship = ({
   schema,
   parentSchema,
   parentData,
-  auth,
+  isDefaultBranch,
+  branchStatus,
 }: GetFormFieldFromRelationshipParams): DynamicRelationshipFieldProps => {
   const { schema: peerSchema } = getSchema(relationshipSchema.peer);
 
@@ -83,8 +86,10 @@ export const getFormFieldFromRelationship = ({
 
   const poolKind = peerSchema ? getPoolKindFromSchema(peerSchema) : null;
 
-  const fromPoolName = `${relationshipSchema.name}${FROM_RESOURCE_POOL_SUFFIX}`;
-  const hasFromPoolRelationship = schema.relationships?.some((r) => r.name === fromPoolName);
+  const fromPoolRelationshipName = getTemplatePoolRelationshipName({
+    schema,
+    fieldName: relationshipSchema.name,
+  });
 
   return {
     type: type ?? "relationship",
@@ -95,7 +100,7 @@ export const getFormFieldFromRelationship = ({
         ? {
             kind: poolKind,
             defaultAllocatedObjectKind: peerSchema.kind as string,
-            fromPoolRelationshipName: hasFromPoolRelationship ? fromPoolName : undefined,
+            fromPoolRelationshipName,
           }
         : undefined,
     defaultValue: getRelationshipDefaultValue({
@@ -111,12 +116,11 @@ export const getFormFieldFromRelationship = ({
     description: relationshipSchema.description ?? undefined,
     isBulkUpdate,
     relationship: relationshipSchema,
-    disabled: isFieldDisabled({
-      auth,
-      owner: undefined,
-      isProtected: undefined,
-      permissions: undefined, // Permissions are not supported for relationships yet
-      isReadOnly: relationshipSchema.read_only,
+    disabled: !canEditField({
+      fieldSchema: relationshipSchema,
+      fieldData: objectData?.[relationshipSchema.name] as NodeRelationshipWithMetadata | undefined,
+      isDefaultBranch,
+      branchStatus,
     }),
     parent: getRelationshipParent(relationshipData ?? relationshipTemplate),
     rules: {

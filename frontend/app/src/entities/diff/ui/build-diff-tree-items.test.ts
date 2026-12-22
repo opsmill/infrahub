@@ -2,8 +2,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { store } from "@/shared/stores";
 
+import type { DiffNode } from "@/entities/diff/domain/model/diff-node";
 import { buildDiffTreeItems, type DiffTreeItem } from "@/entities/diff/ui/build-diff-tree-items";
-import type { DiffNode } from "@/entities/diff/ui/node-diff/types";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { generateNodeSchema } from "../../../../tests/fake/schema";

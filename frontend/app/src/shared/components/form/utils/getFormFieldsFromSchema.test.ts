@@ -1,21 +1,29 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  FROM_RESOURCE_POOL_SUFFIX,
   RELATIONSHIP_BULK_ADD_PREFIX,
   RELATIONSHIP_BULK_REMOVE_PREFIX,
 } from "@/shared/components/form/constants";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
 
-import type { AuthContextType } from "@/entities/authentication/ui/auth-provider";
 import type { NodeCore, NodeFieldsWithMetadata } from "@/entities/nodes/object/domain/model/node";
+import type { TargetLineageMetadata } from "@/entities/nodes/object/domain/model/node-metadata";
+import {
+  INHERITED_LINEAGE_METADATA_CHOICES,
+  PROFILE_FIELD_LINEAGE_METADATA_CHOICES,
+  TARGET_LINEAGE_METADATA_CHOICES,
+} from "@/entities/nodes/object/ui/metadata/lineage-metadata-choices";
+import { FROM_RESOURCE_POOL_SUFFIX } from "@/entities/resource-manager/domain/model/pool";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 import { generateNodeAttributeWithMetadata } from "../../../../../tests/fake/node";
 import {
   generateAttributeSchema,
+  generateNodeSchema,
+  generateProfileSchema,
   generateRelationshipSchema,
+  generateTemplateSchema,
 } from "../../../../../tests/fake/schema";
 
 function buildOwner(id: string, displayLabel: string): NodeCore {
@@ -28,7 +36,7 @@ describe("getFormFieldsFromSchema", () => {
     const schema = {} as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(0);
@@ -42,7 +50,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(0);
@@ -59,7 +67,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(3);
@@ -77,7 +85,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -111,7 +119,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -141,7 +149,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -175,7 +183,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -228,7 +236,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -278,7 +286,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -301,100 +309,6 @@ describe("getFormFieldsFromSchema", () => {
     });
   });
 
-  it("should disable a protected field if the owner is not the current user", () => {
-    // GIVEN
-    const attribute = generateAttributeSchema();
-
-    const schema = {
-      attributes: [attribute],
-    } as ModelSchema;
-
-    const initialObject: NodeFieldsWithMetadata = {
-      name: generateNodeAttributeWithMetadata({
-        is_protected: true,
-        owner: buildOwner("17dd42a7-d547-60af-3111-c51b4b2fc72e", "Architecture Team"),
-        value: "test-value",
-      }),
-    };
-
-    const auth: AuthContextType = {
-      accessToken: "abc",
-      isAuthenticated: true,
-      setToken: () => {},
-      user: {
-        id: "1",
-      },
-    };
-
-    // WHEN
-    const fields = getFormFieldsFromSchema({ schema, initialObject, auth });
-
-    // THEN
-    expect(fields.length).to.equal(1);
-    expect(fields[0]).toEqual({
-      defaultValue: { source: { type: "user" }, value: "test-value" },
-      isBulkUpdate: false,
-      attribute,
-      description: "description",
-      disabled: true,
-      name: "name",
-      label: "Name",
-      type: "Text",
-      unique: false,
-      rules: {
-        required: false,
-        validate: expect.any(Function),
-      },
-    });
-  });
-
-  it("should enable a protected field if the owner is the current user", () => {
-    // GIVEN
-    const attribute = generateAttributeSchema();
-
-    const schema = {
-      attributes: [attribute],
-    } as ModelSchema;
-
-    const initialObject: NodeFieldsWithMetadata = {
-      name: generateNodeAttributeWithMetadata({
-        is_protected: true,
-        owner: buildOwner("1", "Architecture Team"),
-        value: "test-value",
-      }),
-    };
-
-    const auth: AuthContextType = {
-      accessToken: "abc",
-      isAuthenticated: true,
-      setToken: () => {},
-      user: {
-        id: "1",
-      },
-    };
-
-    // WHEN
-    const fields = getFormFieldsFromSchema({ schema, initialObject, auth });
-
-    // THEN
-    expect(fields.length).to.equal(1);
-    expect(fields[0]).toEqual({
-      defaultValue: { source: { type: "user" }, value: "test-value" },
-      isBulkUpdate: false,
-      attribute,
-      description: "description",
-      disabled: false,
-      name: "name",
-      label: "Name",
-      type: "Text",
-      unique: false,
-      rules: {
-        required: false,
-        validate: expect.any(Function),
-      },
-    });
-  });
-
   it("should disable a field if permission is DENY", () => {
     // GIVEN
     const attribute = generateAttributeSchema();
@@ -403,17 +317,16 @@ describe("getFormFieldsFromSchema", () => {
       attributes: [attribute],
     } as ModelSchema;
 
-    const initialObject: NodeFieldsWithMetadata = {
+    const currentObject: NodeFieldsWithMetadata = {
       name: generateNodeAttributeWithMetadata({
-        is_protected: true,
         owner: buildOwner("17dd42a7-d547-60af-3111-c51b4b2fc72e", "Architecture Team"),
-        permissions: { __typename: "PermissionType", update_value: "DENY" },
+        permissions: { edit: "DENY" },
         value: "test-value",
       }),
     };
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema, initialObject });
+    const fields = getFormFieldsFromSchema({ schema, currentObject, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -442,17 +355,16 @@ describe("getFormFieldsFromSchema", () => {
       attributes: [attribute],
     } as ModelSchema;
 
-    const initialObject: NodeFieldsWithMetadata = {
+    const currentObject: NodeFieldsWithMetadata = {
       name: generateNodeAttributeWithMetadata({
-        is_protected: true,
         owner: buildOwner("17dd42a7-d547-60af-3111-c51b4b2fc72e", "Architecture Team"),
-        permissions: { __typename: "PermissionType", update_value: "ALLOW" },
+        permissions: { edit: "ALLOW" },
         value: "test-value",
       }),
     };
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema, initialObject });
+    const fields = getFormFieldsFromSchema({ schema, currentObject, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -481,17 +393,16 @@ describe("getFormFieldsFromSchema", () => {
       attributes: [attribute],
     } as ModelSchema;
 
-    const initialObject: NodeFieldsWithMetadata = {
+    const currentObject: NodeFieldsWithMetadata = {
       name: generateNodeAttributeWithMetadata({
-        is_protected: true,
         owner: buildOwner("17dd42a7-d547-60af-3111-c51b4b2fc72e", "Architecture Team"),
-        permissions: { __typename: "PermissionType", update_value: "ALLOW_DEFAULT" },
+        permissions: { edit: "ALLOW_DEFAULT" },
         value: "test-value",
       }),
     };
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema, initialObject, isDefaultBranch: true });
+    const fields = getFormFieldsFromSchema({ schema, currentObject, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -520,17 +431,16 @@ describe("getFormFieldsFromSchema", () => {
       attributes: [attribute],
     } as ModelSchema;
 
-    const initialObject: NodeFieldsWithMetadata = {
+    const currentObject: NodeFieldsWithMetadata = {
       name: generateNodeAttributeWithMetadata({
-        is_protected: true,
         owner: buildOwner("17dd42a7-d547-60af-3111-c51b4b2fc72e", "Architecture Team"),
-        permissions: { __typename: "PermissionType", update_value: "ALLOW_DEFAULT" },
+        permissions: { edit: "ALLOW_DEFAULT" },
         value: "test-value",
       }),
     };
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema, initialObject, isDefaultBranch: false });
+    const fields = getFormFieldsFromSchema({ schema, currentObject, isDefaultBranch: false });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -559,17 +469,16 @@ describe("getFormFieldsFromSchema", () => {
       attributes: [attribute],
     } as ModelSchema;
 
-    const initialObject: NodeFieldsWithMetadata = {
+    const currentObject: NodeFieldsWithMetadata = {
       name: generateNodeAttributeWithMetadata({
-        is_protected: true,
         owner: buildOwner("17dd42a7-d547-60af-3111-c51b4b2fc72e", "Architecture Team"),
-        permissions: { __typename: "PermissionType", update_value: "ALLOW_OTHER" },
+        permissions: { edit: "ALLOW_OTHER" },
         value: "test-value",
       }),
     };
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema, initialObject, isDefaultBranch: true });
+    const fields = getFormFieldsFromSchema({ schema, currentObject, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -598,17 +507,16 @@ describe("getFormFieldsFromSchema", () => {
       attributes: [attribute],
     } as ModelSchema;
 
-    const initialObject: NodeFieldsWithMetadata = {
+    const currentObject: NodeFieldsWithMetadata = {
       name: generateNodeAttributeWithMetadata({
-        is_protected: true,
         owner: buildOwner("17dd42a7-d547-60af-3111-c51b4b2fc72e", "Architecture Team"),
-        permissions: { __typename: "PermissionType", update_value: "ALLOW_OTHER" },
+        permissions: { edit: "ALLOW_OTHER" },
         value: "test-value",
       }),
     };
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema, initialObject, isDefaultBranch: false });
+    const fields = getFormFieldsFromSchema({ schema, currentObject, isDefaultBranch: false });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -639,7 +547,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema, isBulkUpdate: true });
+    const fields = getFormFieldsFromSchema({ schema, isBulkUpdate: true, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -657,7 +565,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema, isBulkUpdate: true });
+    const fields = getFormFieldsFromSchema({ schema, isBulkUpdate: true, isDefaultBranch: true });
 
     // THEN
     expect(fields[0]?.rules?.required).to.equal(false);
@@ -681,7 +589,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema, isBulkUpdate: true });
+    const fields = getFormFieldsFromSchema({ schema, isBulkUpdate: true, isDefaultBranch: true });
 
     // THEN
     expect(fields[0]?.name).to.equal(`${RELATIONSHIP_BULK_ADD_PREFIX}cardinality_many`);
@@ -707,7 +615,7 @@ describe("getFormFieldsFromSchema", () => {
     } as ModelSchema;
 
     // WHEN
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     // THEN
     expect(fields.length).to.equal(1);
@@ -732,8 +640,381 @@ describe("getFormFieldsFromSchema", () => {
       relationships: [poolRelationship],
     } as ModelSchema;
 
-    const fields = getFormFieldsFromSchema({ schema });
+    const fields = getFormFieldsFromSchema({ schema, isDefaultBranch: true });
 
     expect(fields[0]?.pool?.options).to.equal(undefined);
+  });
+});
+
+describe("getFormFieldsFromSchema - metadata", () => {
+  const schema = {
+    attributes: [generateAttributeSchema({ name: "description" })],
+    relationships: [],
+  } as unknown as ModelSchema;
+  const networkTeam = buildOwner("network-team", "Network team");
+
+  it("adds no owners or sources unless the form asks for them", () => {
+    // GIVEN
+    const currentObject = {
+      description: generateNodeAttributeWithMetadata({
+        ownership: {
+          status: "has-owners",
+          origin: { from: "self" },
+          owners: { nodes: [networkTeam], deletedIds: [] },
+        },
+      }),
+    } as NodeFieldsWithMetadata;
+
+    // WHEN
+    const [field] = getFormFieldsFromSchema({ schema, currentObject, isDefaultBranch: true });
+
+    // THEN
+    expect(field?.defaultValue).not.toHaveProperty("metadata");
+  });
+
+  it("starts a new object's field with inherited owners and no source", () => {
+    // GIVEN
+    const currentObject = undefined;
+
+    // WHEN
+    const [field] = getFormFieldsFromSchema({
+      schema,
+      currentObject,
+      isDefaultBranch: true,
+      withLineageMetadata: true,
+    });
+
+    // THEN
+    expect(field?.defaultValue?.metadata).toStrictEqual({
+      own: { owners: { status: "not-set" }, sources: { nodes: [], deletedIds: [] } },
+    });
+  });
+
+  it("starts an edited field from the owners it holds itself", () => {
+    // GIVEN
+    const currentObject = {
+      description: generateNodeAttributeWithMetadata({
+        ownership: {
+          status: "has-owners",
+          origin: { from: "self" },
+          owners: { nodes: [networkTeam], deletedIds: [] },
+        },
+        sources: { nodes: [], deletedIds: ["repo-old"] },
+      }),
+    } as NodeFieldsWithMetadata;
+
+    // WHEN
+    const [field] = getFormFieldsFromSchema({
+      schema,
+      currentObject,
+      isDefaultBranch: true,
+      withLineageMetadata: true,
+    });
+
+    // THEN
+    expect(field?.defaultValue?.metadata).toStrictEqual({
+      own: {
+        owners: { status: "has-owners", owners: { nodes: [networkTeam], deletedIds: [] } },
+        sources: { nodes: [], deletedIds: ["repo-old"] },
+      },
+    });
+  });
+
+  it("starts an edited field with inherited owners when its owners come from elsewhere", () => {
+    // GIVEN
+    const currentObject = {
+      description: generateNodeAttributeWithMetadata({
+        ownership: {
+          status: "has-owners",
+          origin: { from: "object" },
+          owners: { nodes: [networkTeam], deletedIds: [] },
+        },
+      }),
+    } as NodeFieldsWithMetadata;
+
+    // WHEN
+    const [field] = getFormFieldsFromSchema({
+      schema,
+      currentObject,
+      isDefaultBranch: true,
+      withLineageMetadata: true,
+    });
+
+    // THEN
+    expect(field?.defaultValue?.metadata?.own?.owners).toStrictEqual({ status: "not-set" });
+  });
+
+  it("gives the field its current owners, to show where inherited owners come from", () => {
+    // GIVEN
+    const ownership = {
+      status: "has-owners" as const,
+      origin: { from: "object" as const },
+      owners: { nodes: [networkTeam], deletedIds: [] },
+    };
+    const currentObject = {
+      description: generateNodeAttributeWithMetadata({ ownership }),
+    } as NodeFieldsWithMetadata;
+
+    // WHEN
+    const [field] = getFormFieldsFromSchema({
+      schema,
+      currentObject,
+      isDefaultBranch: true,
+      withLineageMetadata: true,
+    });
+
+    // THEN
+    expect(field?.lineageMetadataSettings).toStrictEqual({
+      own: { ownership, lineageMetadataChoices: INHERITED_LINEAGE_METADATA_CHOICES },
+    });
+  });
+
+  it("keeps the field's value next to its owners", () => {
+    // GIVEN
+    const currentObject = {
+      description: generateNodeAttributeWithMetadata({ value: "Edge router" }),
+    } as NodeFieldsWithMetadata;
+
+    // WHEN
+    const [field] = getFormFieldsFromSchema({
+      schema,
+      currentObject,
+      isDefaultBranch: true,
+      withLineageMetadata: true,
+    });
+
+    // THEN
+    expect(field?.defaultValue).toMatchObject({ value: "Edge router" });
+  });
+
+  it("gives a profile's field its own metadata and what the profile gives to that field, and none to the profile's own name", () => {
+    // GIVEN
+    const profileSchema = generateProfileSchema({
+      attributes: [
+        generateAttributeSchema({ name: "profile_name", order_weight: 1000 }),
+        generateAttributeSchema({ name: "description", order_weight: 2000 }),
+      ],
+      relationships: [],
+    });
+    const targetLineageMetadata = {
+      object: { ownership: null, sources: { nodes: [], deletedIds: [] } },
+      fields: {
+        description: {
+          ownership: { status: "no-owner", origin: { from: "self" } },
+          sources: { nodes: [], deletedIds: [] },
+        },
+      },
+    } satisfies TargetLineageMetadata;
+    const ownership = {
+      status: "has-owners" as const,
+      origin: { from: "self" as const },
+      owners: { nodes: [networkTeam], deletedIds: [] },
+    };
+    const currentObject = {
+      profile_name: generateNodeAttributeWithMetadata({ value: "edge", ownership }),
+      description: generateNodeAttributeWithMetadata({
+        ownership,
+        sources: { nodes: [], deletedIds: ["repo-old"] },
+      }),
+    } as NodeFieldsWithMetadata;
+
+    // WHEN
+    const [nameField, descriptionField] = getFormFieldsFromSchema({
+      schema: profileSchema,
+      currentObject,
+      isDefaultBranch: true,
+      withLineageMetadata: true,
+      target: {
+        schema: generateNodeSchema({
+          attributes: [generateAttributeSchema({ name: "description" })],
+          relationships: [],
+        }),
+        lineage: targetLineageMetadata,
+      },
+    });
+
+    // THEN
+    expect(nameField?.defaultValue).not.toHaveProperty("metadata");
+    expect(nameField).not.toHaveProperty("lineageMetadataSettings");
+    expect(descriptionField?.defaultValue?.metadata).toStrictEqual({
+      own: {
+        owners: { status: "has-owners", owners: { nodes: [networkTeam], deletedIds: [] } },
+        sources: { nodes: [], deletedIds: ["repo-old"] },
+      },
+      target: { owners: { status: "no-owner" }, sources: { nodes: [], deletedIds: [] } },
+    });
+    expect(descriptionField?.lineageMetadataSettings).toStrictEqual({
+      own: {
+        labelPrefix: "Profile",
+        ownership,
+        lineageMetadataChoices: PROFILE_FIELD_LINEAGE_METADATA_CHOICES,
+      },
+      target: {
+        labelPrefix: "Target",
+        ownership: { status: "no-owner", origin: { from: "self" } },
+        lineageMetadataChoices: TARGET_LINEAGE_METADATA_CHOICES,
+      },
+    });
+  });
+
+  it("gives both scopes to a template's field that can take its value from a pool", () => {
+    // GIVEN
+    const weightAttribute = generateAttributeSchema({
+      name: "weight",
+      kind: ATTRIBUTE_KIND.NUMBER,
+    });
+    const templateSchema = generateTemplateSchema({
+      attributes: [weightAttribute],
+      relationships: [
+        generateRelationshipSchema({
+          name: `weight${FROM_RESOURCE_POOL_SUFFIX}`,
+          peer: "CoreNumberPool",
+          cardinality: "one",
+          optional: true,
+        }),
+      ],
+    });
+
+    // WHEN
+    const [field] = getFormFieldsFromSchema({
+      schema: templateSchema,
+      isDefaultBranch: true,
+      withLineageMetadata: true,
+      target: {
+        schema: generateNodeSchema({ attributes: [weightAttribute], relationships: [] }),
+        lineage: undefined,
+      },
+    });
+
+    // THEN
+    expect(field?.pool).toBeDefined();
+    expect(Object.keys(field?.lineageMetadataSettings ?? {})).toEqual(["own", "target"]);
+    expect(Object.keys(field?.defaultValue?.metadata ?? {})).toEqual(["own", "target"]);
+  });
+
+  it("keeps the value a profile gives to a template's field next to both scopes", () => {
+    // GIVEN
+    const descriptionAttribute = generateAttributeSchema({ name: "description" });
+    const templateSchema = generateTemplateSchema({
+      attributes: [descriptionAttribute],
+      relationships: [],
+    });
+    const profile = {
+      id: "profile-1",
+      display_label: "Edge",
+      __typename: "ProfileTestDevice",
+      profile_priority: { value: 1 },
+      description: { value: "Edge router" },
+    };
+
+    // WHEN
+    const [field] = getFormFieldsFromSchema({
+      schema: templateSchema,
+      profiles: [profile],
+      isDefaultBranch: true,
+      withLineageMetadata: true,
+      target: {
+        schema: generateNodeSchema({ attributes: [descriptionAttribute], relationships: [] }),
+        lineage: undefined,
+      },
+    });
+
+    // THEN
+    expect(field?.defaultValue).toMatchObject({
+      source: { type: "profile", id: "profile-1" },
+      value: "Edge router",
+      metadata: {
+        own: { owners: { status: "not-set" } },
+        target: { owners: { status: "not-set" } },
+      },
+    });
+  });
+});
+
+describe("getFormFieldsFromSchema - metadata of a bulk edit", () => {
+  it("offers each field's metadata without an initial value, since the selected objects can differ", () => {
+    // GIVEN
+    const schema = generateNodeSchema({
+      attributes: [generateAttributeSchema({ name: "description", optional: true })],
+      relationships: [],
+    });
+
+    // WHEN
+    const [field] = getFormFieldsFromSchema({
+      schema,
+      isDefaultBranch: true,
+      isBulkUpdate: true,
+      withLineageMetadata: true,
+    });
+
+    // THEN
+    expect(field?.defaultValue).not.toHaveProperty("metadata");
+    expect(field?.lineageMetadataSettings).toStrictEqual({
+      own: { ownership: null, lineageMetadataChoices: INHERITED_LINEAGE_METADATA_CHOICES },
+    });
+  });
+
+  it("gives the metadata of a relationship of many peers, under its own name and label, to the field that adds peers only", () => {
+    // GIVEN
+    const schema = generateNodeSchema({
+      attributes: [],
+      relationships: [
+        generateRelationshipSchema({
+          name: "tags",
+          label: "Tags",
+          cardinality: "many",
+          optional: true,
+        }),
+      ],
+    });
+
+    // WHEN
+    const [addField, removeField] = getFormFieldsFromSchema({
+      schema,
+      isDefaultBranch: true,
+      isBulkUpdate: true,
+      withLineageMetadata: true,
+    });
+
+    // THEN
+    expect(addField?.name).toBe(`${RELATIONSHIP_BULK_ADD_PREFIX}tags`);
+    expect(addField?.lineageMetadataSettings).toStrictEqual({
+      own: { ownership: null, lineageMetadataChoices: INHERITED_LINEAGE_METADATA_CHOICES },
+    });
+    expect(addField?.metadataField).toStrictEqual({ name: "tags", label: "Tags" });
+    expect(removeField?.name).toBe(`${RELATIONSHIP_BULK_REMOVE_PREFIX}tags`);
+    expect(removeField).not.toHaveProperty("lineageMetadataSettings");
+  });
+
+  it("offers what a profile gives only for the fields its objects have", () => {
+    // GIVEN
+    const descriptionAttribute = generateAttributeSchema({
+      name: "description",
+      order_weight: 1000,
+    });
+    const profileSchema = generateProfileSchema({
+      attributes: [
+        descriptionAttribute,
+        generateAttributeSchema({ name: "notes", order_weight: 2000 }),
+      ],
+      relationships: [],
+    });
+
+    // WHEN
+    const [descriptionField, notesField] = getFormFieldsFromSchema({
+      schema: profileSchema,
+      isDefaultBranch: true,
+      isBulkUpdate: true,
+      withLineageMetadata: true,
+      target: {
+        schema: generateNodeSchema({ attributes: [descriptionAttribute], relationships: [] }),
+        lineage: undefined,
+      },
+    });
+
+    // THEN
+    expect(Object.keys(descriptionField?.lineageMetadataSettings ?? {})).toEqual(["own", "target"]);
+    expect(Object.keys(notesField?.lineageMetadataSettings ?? {})).toEqual(["own"]);
+    expect(descriptionField?.defaultValue).not.toHaveProperty("metadata");
   });
 });

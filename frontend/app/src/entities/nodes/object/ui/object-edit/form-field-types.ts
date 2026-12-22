@@ -48,7 +48,6 @@ export interface DynamicFieldData {
   options?: SelectOption[];
   config?: RegisterOptions;
   error?: FormFieldError;
-  isProtected?: boolean;
   isOptional?: boolean;
   isReadOnly?: boolean;
   isUnique?: boolean;

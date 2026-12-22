@@ -107,4 +107,37 @@ describe("getFilterPickerCount", () => {
     // THEN
     expect(result).toBe(0);
   });
+
+  it("counts the value, owner and source filters of one attribute as three filters", () => {
+    // GIVEN
+    const schema = generateNodeSchema({
+      attributes: [generateAttributeSchema({ name: "name" })],
+    });
+    const filters: Filter[] = [
+      { name: "name__value", value: "atl" },
+      { name: "name__owner__id", value: { id: "group-1", display_label: "Network team" } },
+      { name: "name__source__id", value: { id: "repo-1", display_label: "netbox-sync" } },
+    ];
+
+    // WHEN
+    const result = getFilterPickerCount(getFilterDefinitions(schema), filters);
+
+    // THEN
+    expect(result).toBe(3);
+  });
+
+  it("counts the filters on the owners and on the sources of the nodes", () => {
+    // GIVEN
+    const schema = generateNodeSchema();
+    const filters: Filter[] = [
+      { name: "node_metadata__owners__ids", value: [{ id: "group-1", display_label: "Network" }] },
+      { name: "node_metadata__sources__ids", value: [{ id: "repo-1", display_label: "netbox" }] },
+    ];
+
+    // WHEN
+    const result = getFilterPickerCount(getFilterDefinitions(schema), filters);
+
+    // THEN
+    expect(result).toBe(2);
+  });
 });

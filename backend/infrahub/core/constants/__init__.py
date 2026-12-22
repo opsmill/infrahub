@@ -41,6 +41,12 @@ RESERVED_BRANCH_NAMES = [GLOBAL_BRANCH_NAME]
 
 NODE_METADATA_PREFIX = "node_metadata"
 
+LINK_PROPERTY_PREFIX = "_relation__"
+"""The prefix of the name of a link property in the input and the output of a relationship peer."""
+
+LINK_OWNER_KEY = f"{LINK_PROPERTY_PREFIX}{NodeProperty.OWNER.value}"
+LINK_SOURCE_KEY = f"{LINK_PROPERTY_PREFIX}{NodeProperty.SOURCE.value}"
+
 RESERVED_ATTR_REL_NAMES = [
     "any",
     "attribute",

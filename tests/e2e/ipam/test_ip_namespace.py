@@ -131,7 +131,7 @@ class TestIpNamespace:
         # create a prefix at top level
         await admin_page.get_by_test_id("create-object-button").click()
         await admin_page.get_by_label("Prefix *").fill("11.0.0.0/8")
-        await admin_page.get_by_text("IP Namespace Kind").get_by_label("IPAM Namespace").click()
+        await admin_page.get_by_role("dialog").get_by_label("IPAM Namespace").click()
         await admin_page.get_by_role("option", name="test-namespace").click()
         await admin_page.get_by_role("button", name="Save").click()
         await expect(admin_page.get_by_text("IP Prefix 11.0.0.0/8 created")).to_be_visible()
@@ -143,7 +143,7 @@ class TestIpNamespace:
         # create a children prefix
         await admin_page.get_by_test_id("create-object-button").click()
         await admin_page.get_by_label("Prefix *").fill("11.0.0.0/16")
-        await admin_page.get_by_text("IP Namespace Kind").get_by_label("IPAM Namespace").click()
+        await admin_page.get_by_role("dialog").get_by_label("IPAM Namespace").click()
         await admin_page.get_by_role("option", name="test-namespace").click()
         await admin_page.get_by_role("button", name="Save").click()
         await expect(admin_page.get_by_text("IP Prefix 11.0.0.0/16 created")).to_be_visible()
@@ -167,7 +167,7 @@ class TestIpNamespace:
         await expect(admin_page.get_by_role("link", name="11.0.0.0/16")).to_be_visible()
         await admin_page.get_by_test_id("create-object-button").click()
         await admin_page.get_by_label("Prefix *").fill("11.0.0.0/10")
-        await admin_page.get_by_text("IP Namespace Kind").get_by_label("IPAM Namespace").click()
+        await admin_page.get_by_role("dialog").get_by_label("IPAM Namespace").click()
         await admin_page.get_by_role("option", name="test-namespace").click()
         await admin_page.get_by_role("button", name="Save").click()
         await expect(admin_page.get_by_text("IP Prefix 11.0.0.0/10 created")).to_be_visible()

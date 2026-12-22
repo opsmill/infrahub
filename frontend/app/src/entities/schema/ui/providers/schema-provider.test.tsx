@@ -6,6 +6,8 @@ import { store } from "@/shared/stores";
 
 import { BranchContext } from "@/entities/branches/ui/branches-provider";
 import { ConfigContext } from "@/entities/config/ui/config-provider";
+import { getObjectForEditing } from "@/entities/nodes/object/domain/use-cases/get-object-for-editing";
+import { useGetObjectForEditing } from "@/entities/nodes/object/ui/queries/get-object-for-editing.query";
 import { getSchemaHash } from "@/entities/schema/domain/use-cases/get-schema-hash";
 import { loadSchema } from "@/entities/schema/domain/use-cases/load-schema";
 import {
@@ -32,6 +34,7 @@ import {
   generateTemplateSchema,
 } from "../../../../../tests/fake/schema";
 
+vi.mock("@/entities/nodes/object/domain/use-cases/get-object-for-editing");
 vi.mock("@/entities/schema/domain/use-cases/get-schema-hash");
 vi.mock("@/entities/schema/domain/use-cases/load-schema");
 
@@ -263,6 +266,45 @@ describe("SchemaProvider", () => {
       .poll(() => loadSchema)
       .toHaveBeenCalledWith(expect.objectContaining({ branchName: "branch-b" }));
     await expect.element(component.getByLabelText("Draft")).toHaveValue("Half-written name");
+  });
+
+  test("an edit query waits for the new branch's template target", async () => {
+    const template = generateTemplateSchema({ name: "InfraDevice", kind: "TemplateInfraDevice" });
+    function Editor() {
+      useGetObjectForEditing({
+        objectKind: "TemplateInfraDevice",
+        objectId: "test",
+        schema: template,
+      });
+      return null;
+    }
+    vi.mocked(getObjectForEditing).mockReturnValue(new Promise(() => {}));
+    const component = await render(
+      <App>
+        <Editor />
+      </App>
+    );
+    await expect
+      .poll(() => getObjectForEditing)
+      .toHaveBeenCalledWith(expect.objectContaining({ branchName: "branch-a" }));
+    vi.mocked(getObjectForEditing).mockClear();
+    vi.mocked(getSchemaHash).mockResolvedValue("hash-b");
+    const target = generateNodeSchema({
+      kind: "InfraDevice",
+      relationships: [generateRelationshipSchema({ name: "profiles" })],
+    });
+    vi.mocked(loadSchema).mockResolvedValue({ main: "hash-b", nodes: [target] });
+    await component.rerender(
+      <App branchName="branch-b">
+        <Editor />
+      </App>
+    );
+    await expect
+      .poll(() => vi.mocked(getObjectForEditing).mock.calls[0]?.[0])
+      .toMatchObject({
+        branchName: "branch-b",
+        templateTarget: { kind: "InfraDevice", relationships: [{ name: "profiles" }] },
+      });
   });
 
   test("switching to a branch with another schema hides the page until that schema loads", async () => {

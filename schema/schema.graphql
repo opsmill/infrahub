@@ -482,11 +482,11 @@ input BuiltinIPAddressUpdateInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  ip_namespace: RelatedNodeInput
-  member_of_groups: [RelatedNodeInput]
+  ip_namespace: RelationshipOneInput
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  profiles: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  profiles: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A generic container for IP prefixes and IP addresses"""
@@ -517,13 +517,13 @@ input BuiltinIPNamespaceUpdateInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  ip_addresses: [RelatedIPAddressNodeInput]
-  ip_prefixes: [RelatedIPPrefixNodeInput]
-  member_of_groups: [RelatedNodeInput]
+  ip_addresses: IPAddressRelationshipManyInput
+  ip_prefixes: IPPrefixRelationshipManyInput
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  profiles: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  profiles: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """IPv4 or IPv6 prefix also referred as network"""
@@ -576,17 +576,17 @@ input BuiltinIPPrefixUpdateInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  ip_namespace: RelatedNodeInput
+  ip_namespace: RelationshipOneInput
   """All IP addresses within this prefix are considered usable"""
   is_pool: CheckboxAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Whether this prefix contains other prefixes or IP addresses"""
   member_type: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """The IP prefix in CIDR notation"""
   prefix: TextAttributeUpdate
-  profiles: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  profiles: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -620,11 +620,11 @@ type BuiltinTagCreate {
 input BuiltinTagCreateInput {
   description: TextAttributeCreate
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  profiles: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  profiles: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -649,11 +649,11 @@ input BuiltinTagUpdateInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  profiles: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  profiles: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -670,11 +670,11 @@ input BuiltinTagUpsertInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  profiles: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  profiles: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 type CheckDefinitionRequestRun {
@@ -827,12 +827,12 @@ input CoreAccountCreateInput {
   description: TextAttributeCreate
   id: String
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
   password: TextAttributeCreate
   status: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """User Account for Infrahub"""
@@ -875,18 +875,18 @@ type CoreAccountGroupCreate {
 }
 
 input CoreAccountGroupCreateInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   description: TextAttributeCreate
   """Type of group (default or internal)"""
   group_type: TextAttributeCreate
   id: String
   label: TextAttributeCreate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  parent: RelatedNodeInput
-  roles: [RelatedNodeInput]
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  roles: RelationshipManyInput
+  subscribers: RelationshipManyInput
 }
 
 """A group of users to manage common permissions"""
@@ -904,19 +904,19 @@ type CoreAccountGroupUpdate {
 }
 
 input CoreAccountGroupUpdateInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   description: TextAttributeUpdate
   """Type of group (default or internal)"""
   group_type: TextAttributeUpdate
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  parent: RelatedNodeInput
-  roles: [RelatedNodeInput]
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  roles: RelationshipManyInput
+  subscribers: RelationshipManyInput
 }
 
 """A group of users to manage common permissions"""
@@ -928,19 +928,19 @@ type CoreAccountGroupUpsert {
 }
 
 input CoreAccountGroupUpsertInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   description: TextAttributeUpdate
   """Type of group (default or internal)"""
   group_type: TextAttributeUpdate
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  parent: RelatedNodeInput
-  roles: [RelatedNodeInput]
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  roles: RelationshipManyInput
+  subscribers: RelationshipManyInput
 }
 
 """A role defines a set of permissions to grant to a group of accounts"""
@@ -967,13 +967,13 @@ type CoreAccountRoleCreate {
 }
 
 input CoreAccountRoleCreateInput {
-  groups: [RelatedNodeInput]
+  groups: RelationshipManyInput
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  permissions: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  permissions: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A role defines a set of permissions to grant to a group of accounts"""
@@ -991,14 +991,14 @@ type CoreAccountRoleUpdate {
 }
 
 input CoreAccountRoleUpdateInput {
-  groups: [RelatedNodeInput]
+  groups: RelationshipManyInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  permissions: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  permissions: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A role defines a set of permissions to grant to a group of accounts"""
@@ -1010,14 +1010,14 @@ type CoreAccountRoleUpsert {
 }
 
 input CoreAccountRoleUpsertInput {
-  groups: [RelatedNodeInput]
+  groups: RelationshipManyInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  permissions: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  permissions: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """User Account for Infrahub"""
@@ -1035,12 +1035,12 @@ input CoreAccountUpdateInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   password: TextAttributeUpdate
   status: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """User Account for Infrahub"""
@@ -1058,12 +1058,12 @@ input CoreAccountUpsertInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   password: TextAttributeUpdate
   status: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """An action that can be executed by a trigger"""
@@ -1095,15 +1095,15 @@ input CoreActionUpdateInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Short descriptive name"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """
   The triggers that would execute this action once the triggering condition is met
   """
-  triggers: [RelatedNodeInput]
+  triggers: RelationshipManyInput
 }
 
 """
@@ -1198,7 +1198,7 @@ input CoreArtifactCheckCreateInput {
   label: TextAttributeCreate
   """Line number reference for artifact issues"""
   line_number: NumberAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeCreate
   name: TextAttributeCreate
@@ -1209,8 +1209,8 @@ input CoreArtifactCheckCreateInput {
   severity: TextAttributeCreate
   """ID of the artifact in the object store"""
   storage_id: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """A check related to an artifact"""
@@ -1245,7 +1245,7 @@ input CoreArtifactCheckUpdateInput {
   label: TextAttributeUpdate
   """Line number reference for artifact issues"""
   line_number: NumberAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeUpdate
   name: TextAttributeUpdate
@@ -1256,8 +1256,8 @@ input CoreArtifactCheckUpdateInput {
   severity: TextAttributeUpdate
   """ID of the artifact in the object store"""
   storage_id: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """A check related to an artifact"""
@@ -1286,7 +1286,7 @@ input CoreArtifactCheckUpsertInput {
   label: TextAttributeUpdate
   """Line number reference for artifact issues"""
   line_number: NumberAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeUpdate
   name: TextAttributeUpdate
@@ -1297,8 +1297,8 @@ input CoreArtifactCheckUpsertInput {
   severity: TextAttributeUpdate
   """ID of the artifact in the object store"""
   storage_id: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """
@@ -1316,18 +1316,18 @@ input CoreArtifactCreateInput {
   checksum: TextAttributeCreate
   """MIME type of the artifact content"""
   content_type: TextAttributeCreate
-  definition: RelatedNodeInput
+  definition: RelationshipOneInput
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  object: RelatedNodeInput
+  object: RelationshipOneInput
   """Input parameters used to generate this artifact"""
   parameters: JSONAttributeCreate
   status: TextAttributeCreate
   """ID of the file in the object store"""
   storage_id: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -1372,22 +1372,22 @@ type CoreArtifactDefinitionCreate {
 input CoreArtifactDefinitionCreateInput {
   """Name template for generated artifacts"""
   artifact_name: TextAttributeCreate
-  artifacts: [RelatedNodeInput]
+  artifacts: RelationshipManyInput
   """MIME type of the generated artifacts"""
   content_type: TextAttributeCreate
   description: TextAttributeCreate
   """Content hash of the definition's inputs, recomputed on each import"""
   fingerprint: TextAttributeCreate
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
   """GraphQL query parameters for the transformation"""
   parameters: JSONAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
-  targets: RelatedNodeInput
-  transformation: RelatedNodeInput
-  validators: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
+  targets: RelationshipOneInput
+  transformation: RelationshipOneInput
+  validators: RelationshipManyInput
 }
 
 """
@@ -1411,7 +1411,7 @@ type CoreArtifactDefinitionUpdate {
 input CoreArtifactDefinitionUpdateInput {
   """Name template for generated artifacts"""
   artifact_name: TextAttributeUpdate
-  artifacts: [RelatedNodeInput]
+  artifacts: RelationshipManyInput
   """MIME type of the generated artifacts"""
   content_type: TextAttributeUpdate
   description: TextAttributeUpdate
@@ -1419,15 +1419,15 @@ input CoreArtifactDefinitionUpdateInput {
   fingerprint: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """GraphQL query parameters for the transformation"""
   parameters: JSONAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  targets: RelatedNodeInput
-  transformation: RelatedNodeInput
-  validators: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
+  targets: RelationshipOneInput
+  transformation: RelationshipOneInput
+  validators: RelationshipManyInput
 }
 
 """
@@ -1443,7 +1443,7 @@ type CoreArtifactDefinitionUpsert {
 input CoreArtifactDefinitionUpsertInput {
   """Name template for generated artifacts"""
   artifact_name: TextAttributeUpdate
-  artifacts: [RelatedNodeInput]
+  artifacts: RelationshipManyInput
   """MIME type of the generated artifacts"""
   content_type: TextAttributeUpdate
   description: TextAttributeUpdate
@@ -1451,15 +1451,15 @@ input CoreArtifactDefinitionUpsertInput {
   fingerprint: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """GraphQL query parameters for the transformation"""
   parameters: JSONAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  targets: RelatedNodeInput
-  transformation: RelatedNodeInput
-  validators: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
+  targets: RelationshipOneInput
+  transformation: RelationshipOneInput
+  validators: RelationshipManyInput
 }
 
 """
@@ -1491,12 +1491,12 @@ type CoreArtifactTargetUpdate {
 }
 
 input CoreArtifactTargetUpdateInput {
-  artifacts: [RelatedNodeInput]
+  artifacts: RelationshipManyInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A thread related to an artifact on a proposed change"""
@@ -1532,19 +1532,19 @@ type CoreArtifactThreadCreate {
 input CoreArtifactThreadCreateInput {
   """Unique identifier of the artifact being discussed"""
   artifact_id: TextAttributeCreate
-  change: RelatedNodeInput
-  comments: [RelatedNodeInput]
+  change: RelationshipOneInput
+  comments: RelationshipManyInput
   id: String
   label: TextAttributeCreate
   """Line number in the artifact being discussed"""
   line_number: NumberAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Whether the thread has been marked as resolved"""
   resolved: CheckboxAttributeCreate
   """ID of the artifact in the object store"""
   storage_id: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A thread related to an artifact on a proposed change"""
@@ -1564,20 +1564,20 @@ type CoreArtifactThreadUpdate {
 input CoreArtifactThreadUpdateInput {
   """Unique identifier of the artifact being discussed"""
   artifact_id: TextAttributeUpdate
-  change: RelatedNodeInput
-  comments: [RelatedNodeInput]
+  change: RelationshipOneInput
+  comments: RelationshipManyInput
   hfid: [String]
   id: String
   label: TextAttributeUpdate
   """Line number in the artifact being discussed"""
   line_number: NumberAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Whether the thread has been marked as resolved"""
   resolved: CheckboxAttributeUpdate
   """ID of the artifact in the object store"""
   storage_id: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A thread related to an artifact on a proposed change"""
@@ -1591,20 +1591,20 @@ type CoreArtifactThreadUpsert {
 input CoreArtifactThreadUpsertInput {
   """Unique identifier of the artifact being discussed"""
   artifact_id: TextAttributeUpdate
-  change: RelatedNodeInput
-  comments: [RelatedNodeInput]
+  change: RelationshipOneInput
+  comments: RelationshipManyInput
   hfid: [String]
   id: String
   label: TextAttributeUpdate
   """Line number in the artifact being discussed"""
   line_number: NumberAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Whether the thread has been marked as resolved"""
   resolved: CheckboxAttributeUpdate
   """ID of the artifact in the object store"""
   storage_id: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -1622,19 +1622,19 @@ input CoreArtifactUpdateInput {
   checksum: TextAttributeUpdate
   """MIME type of the artifact content"""
   content_type: TextAttributeUpdate
-  definition: RelatedNodeInput
+  definition: RelationshipOneInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  object: RelatedNodeInput
+  object: RelationshipOneInput
   """Input parameters used to generate this artifact"""
   parameters: JSONAttributeUpdate
   status: TextAttributeUpdate
   """ID of the file in the object store"""
   storage_id: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -1652,19 +1652,19 @@ input CoreArtifactUpsertInput {
   checksum: TextAttributeUpdate
   """MIME type of the artifact content"""
   content_type: TextAttributeUpdate
-  definition: RelatedNodeInput
+  definition: RelationshipOneInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  object: RelatedNodeInput
+  object: RelationshipOneInput
   """Input parameters used to generate this artifact"""
   parameters: JSONAttributeUpdate
   status: TextAttributeUpdate
   """ID of the file in the object store"""
   storage_id: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A validator related to the artifacts"""
@@ -1752,22 +1752,22 @@ type CoreArtifactValidatorCreate {
 }
 
 input CoreArtifactValidatorCreateInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeCreate
   """Final outcome of the validation"""
   conclusion: TextAttributeCreate
-  definition: RelatedNodeInput
+  definition: RelationshipOneInput
   id: String
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
+  proposed_change: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeCreate
   """Current execution state of the validator"""
   state: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A validator related to the artifacts"""
@@ -1785,23 +1785,23 @@ type CoreArtifactValidatorUpdate {
 }
 
 input CoreArtifactValidatorUpdateInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeUpdate
   """Final outcome of the validation"""
   conclusion: TextAttributeUpdate
-  definition: RelatedNodeInput
+  definition: RelationshipOneInput
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
+  proposed_change: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeUpdate
   """Current execution state of the validator"""
   state: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A validator related to the artifacts"""
@@ -1813,23 +1813,23 @@ type CoreArtifactValidatorUpsert {
 }
 
 input CoreArtifactValidatorUpsertInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeUpdate
   """Final outcome of the validation"""
   conclusion: TextAttributeUpdate
-  definition: RelatedNodeInput
+  definition: RelationshipOneInput
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
+  proposed_change: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeUpdate
   """Current execution state of the validator"""
   state: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A permission grants right to an account"""
@@ -1859,10 +1859,10 @@ input CoreBasePermissionUpdateInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  roles: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  roles: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A comment on proposed change"""
@@ -1888,11 +1888,11 @@ type CoreChangeCommentCreate {
 }
 
 input CoreChangeCommentCreateInput {
-  change: RelatedNodeInput
+  change: RelationshipOneInput
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Content of the comment"""
   text: TextAttributeCreate
 }
@@ -1912,12 +1912,12 @@ type CoreChangeCommentUpdate {
 }
 
 input CoreChangeCommentUpdateInput {
-  change: RelatedNodeInput
+  change: RelationshipOneInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Content of the comment"""
   text: TextAttributeUpdate
 }
@@ -1931,12 +1931,12 @@ type CoreChangeCommentUpsert {
 }
 
 input CoreChangeCommentUpsertInput {
-  change: RelatedNodeInput
+  change: RelationshipOneInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Content of the comment"""
   text: TextAttributeUpdate
 }
@@ -1966,15 +1966,15 @@ type CoreChangeThreadCreate {
 }
 
 input CoreChangeThreadCreateInput {
-  change: RelatedNodeInput
-  comments: [RelatedNodeInput]
+  change: RelationshipOneInput
+  comments: RelationshipManyInput
   id: String
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Whether the thread has been marked as resolved"""
   resolved: CheckboxAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A thread on proposed change"""
@@ -1992,16 +1992,16 @@ type CoreChangeThreadUpdate {
 }
 
 input CoreChangeThreadUpdateInput {
-  change: RelatedNodeInput
-  comments: [RelatedNodeInput]
+  change: RelationshipOneInput
+  comments: RelationshipManyInput
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Whether the thread has been marked as resolved"""
   resolved: CheckboxAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A thread on proposed change"""
@@ -2013,16 +2013,16 @@ type CoreChangeThreadUpsert {
 }
 
 input CoreChangeThreadUpsertInput {
-  change: RelatedNodeInput
-  comments: [RelatedNodeInput]
+  change: RelationshipOneInput
+  comments: RelationshipManyInput
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Whether the thread has been marked as resolved"""
   resolved: CheckboxAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -2117,20 +2117,20 @@ input CoreCheckDefinitionCreateInput {
   """Content hash of the definition's inputs, recomputed on each import"""
   fingerprint: TextAttributeCreate
   id: String
-  instances: [RelatedNodeInput]
-  member_of_groups: [RelatedNodeInput]
+  instances: RelationshipManyInput
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
   """Additional parameters to pass to the check"""
   parameters: JSONAttributeCreate
-  query: RelatedNodeInput
-  repository: RelatedNodeInput
-  subscriber_of_groups: [RelatedNodeInput]
-  tags: [RelatedNodeInput]
-  targets: RelatedNodeInput
+  query: RelationshipOneInput
+  repository: RelationshipOneInput
+  subscriber_of_groups: RelationshipManyInput
+  tags: RelationshipManyInput
+  targets: RelationshipOneInput
   """Maximum execution time in seconds before the check times out"""
   timeout: NumberAttributeCreate
-  validators: [RelatedNodeInput]
+  validators: RelationshipManyInput
 }
 
 """Defines a user-defined check that validates data in a proposed change"""
@@ -2165,20 +2165,20 @@ input CoreCheckDefinitionUpdateInput {
   fingerprint: TextAttributeUpdate
   hfid: [String]
   id: String
-  instances: [RelatedNodeInput]
-  member_of_groups: [RelatedNodeInput]
+  instances: RelationshipManyInput
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """Additional parameters to pass to the check"""
   parameters: JSONAttributeUpdate
-  query: RelatedNodeInput
-  repository: RelatedNodeInput
-  subscriber_of_groups: [RelatedNodeInput]
-  tags: [RelatedNodeInput]
-  targets: RelatedNodeInput
+  query: RelationshipOneInput
+  repository: RelationshipOneInput
+  subscriber_of_groups: RelationshipManyInput
+  tags: RelationshipManyInput
+  targets: RelationshipOneInput
   """Maximum execution time in seconds before the check times out"""
   timeout: NumberAttributeUpdate
-  validators: [RelatedNodeInput]
+  validators: RelationshipManyInput
 }
 
 """Defines a user-defined check that validates data in a proposed change"""
@@ -2207,20 +2207,20 @@ input CoreCheckDefinitionUpsertInput {
   fingerprint: TextAttributeUpdate
   hfid: [String]
   id: String
-  instances: [RelatedNodeInput]
-  member_of_groups: [RelatedNodeInput]
+  instances: RelationshipManyInput
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """Additional parameters to pass to the check"""
   parameters: JSONAttributeUpdate
-  query: RelatedNodeInput
-  repository: RelatedNodeInput
-  subscriber_of_groups: [RelatedNodeInput]
-  tags: [RelatedNodeInput]
-  targets: RelatedNodeInput
+  query: RelationshipOneInput
+  repository: RelationshipOneInput
+  subscriber_of_groups: RelationshipManyInput
+  tags: RelationshipManyInput
+  targets: RelationshipOneInput
   """Maximum execution time in seconds before the check times out"""
   timeout: NumberAttributeUpdate
-  validators: [RelatedNodeInput]
+  validators: RelationshipManyInput
 }
 
 """
@@ -2261,19 +2261,19 @@ type CoreCheckInstanceCreate {
 input CoreCheckInstanceCreateInput {
   """Outcome of the last run"""
   conclusion: TextAttributeCreate
-  definition: RelatedNodeInput
+  definition: RelationshipOneInput
   id: String
   """Time the last run finished"""
   last_run_at: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Message of the last run"""
   message: TextAttributeCreate
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  object: RelatedNodeInput
+  object: RelationshipOneInput
   """Severity of the last run"""
   severity: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -2297,20 +2297,20 @@ type CoreCheckInstanceUpdate {
 input CoreCheckInstanceUpdateInput {
   """Outcome of the last run"""
   conclusion: TextAttributeUpdate
-  definition: RelatedNodeInput
+  definition: RelationshipOneInput
   hfid: [String]
   id: String
   """Time the last run finished"""
   last_run_at: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Message of the last run"""
   message: TextAttributeUpdate
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  object: RelatedNodeInput
+  object: RelationshipOneInput
   """Severity of the last run"""
   severity: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -2326,20 +2326,20 @@ type CoreCheckInstanceUpsert {
 input CoreCheckInstanceUpsertInput {
   """Outcome of the last run"""
   conclusion: TextAttributeUpdate
-  definition: RelatedNodeInput
+  definition: RelationshipOneInput
   hfid: [String]
   id: String
   """Time the last run finished"""
   last_run_at: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Message of the last run"""
   message: TextAttributeUpdate
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  object: RelatedNodeInput
+  object: RelationshipOneInput
   """Severity of the last run"""
   severity: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -2362,7 +2362,7 @@ input CoreCheckUpdateInput {
   """Type of check being performed"""
   kind: TextAttributeUpdate
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeUpdate
   name: TextAttributeUpdate
@@ -2371,8 +2371,8 @@ input CoreCheckUpdateInput {
   origin: TextAttributeUpdate
   """Severity level of any issues found"""
   severity: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """A comment on a Proposed Change"""
@@ -2399,9 +2399,9 @@ type CoreCommentUpdate {
 input CoreCommentUpdateInput {
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Content of the comment"""
   text: TextAttributeUpdate
 }
@@ -2433,10 +2433,10 @@ input CoreCredentialUpdateInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A webhook that connects to an external integration"""
@@ -2485,17 +2485,17 @@ input CoreCustomWebhookCreateInput {
   """The event type that triggers the webhook"""
   event_type: TextAttributeCreate
   """Custom HTTP headers sent with webhook requests"""
-  headers: [RelatedNodeInput]
+  headers: RelationshipManyInput
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   """Only send node mutation events for nodes of this kind"""
   node_kind: TextAttributeCreate
   node_metadata: NodeMetadataInput
   """Shared secret key for webhook authentication"""
   shared_key: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
-  transformation: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  transformation: RelationshipOneInput
   """Target URL to send webhook requests to"""
   url: TextAttributeCreate
   """Whether to validate SSL/TLS certificates"""
@@ -2525,18 +2525,18 @@ input CoreCustomWebhookUpdateInput {
   """The event type that triggers the webhook"""
   event_type: TextAttributeUpdate
   """Custom HTTP headers sent with webhook requests"""
-  headers: [RelatedNodeInput]
+  headers: RelationshipManyInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   """Only send node mutation events for nodes of this kind"""
   node_kind: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """Shared secret key for webhook authentication"""
   shared_key: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  transformation: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  transformation: RelationshipOneInput
   """Target URL to send webhook requests to"""
   url: TextAttributeUpdate
   """Whether to validate SSL/TLS certificates"""
@@ -2560,18 +2560,18 @@ input CoreCustomWebhookUpsertInput {
   """The event type that triggers the webhook"""
   event_type: TextAttributeUpdate
   """Custom HTTP headers sent with webhook requests"""
-  headers: [RelatedNodeInput]
+  headers: RelationshipManyInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   """Only send node mutation events for nodes of this kind"""
   node_kind: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """Shared secret key for webhook authentication"""
   shared_key: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  transformation: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  transformation: RelationshipOneInput
   """Target URL to send webhook requests to"""
   url: TextAttributeUpdate
   """Whether to validate SSL/TLS certificates"""
@@ -2633,7 +2633,7 @@ input CoreDataCheckCreateInput {
   """Type of check being performed"""
   kind: TextAttributeCreate
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeCreate
   name: TextAttributeCreate
@@ -2642,8 +2642,8 @@ input CoreDataCheckCreateInput {
   origin: TextAttributeCreate
   """Severity level of any issues found"""
   severity: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """A check related to some Data"""
@@ -2676,7 +2676,7 @@ input CoreDataCheckUpdateInput {
   """Type of check being performed"""
   kind: TextAttributeUpdate
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeUpdate
   name: TextAttributeUpdate
@@ -2685,8 +2685,8 @@ input CoreDataCheckUpdateInput {
   origin: TextAttributeUpdate
   """Severity level of any issues found"""
   severity: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """A check related to some Data"""
@@ -2713,7 +2713,7 @@ input CoreDataCheckUpsertInput {
   """Type of check being performed"""
   kind: TextAttributeUpdate
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeUpdate
   name: TextAttributeUpdate
@@ -2722,8 +2722,8 @@ input CoreDataCheckUpsertInput {
   origin: TextAttributeUpdate
   """Severity level of any issues found"""
   severity: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """A check to validate the data integrity between two branches"""
@@ -2810,21 +2810,21 @@ type CoreDataValidatorCreate {
 }
 
 input CoreDataValidatorCreateInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeCreate
   """Final outcome of the validation"""
   conclusion: TextAttributeCreate
   id: String
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
+  proposed_change: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeCreate
   """Current execution state of the validator"""
   state: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A check to validate the data integrity between two branches"""
@@ -2842,7 +2842,7 @@ type CoreDataValidatorUpdate {
 }
 
 input CoreDataValidatorUpdateInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeUpdate
   """Final outcome of the validation"""
@@ -2850,14 +2850,14 @@ input CoreDataValidatorUpdateInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
+  proposed_change: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeUpdate
   """Current execution state of the validator"""
   state: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A check to validate the data integrity between two branches"""
@@ -2869,7 +2869,7 @@ type CoreDataValidatorUpsert {
 }
 
 input CoreDataValidatorUpsertInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeUpdate
   """Final outcome of the validation"""
@@ -2877,14 +2877,14 @@ input CoreDataValidatorUpsertInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
+  proposed_change: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeUpdate
   """Current execution state of the validator"""
   state: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -2924,11 +2924,11 @@ input CoreEnvKeyValueCreateInput {
   id: String
   """The key portion of the key-value pair"""
   key: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Unique name identifying this key-value pair"""
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """The value portion of the key-value pair"""
   value: TextAttributeCreate
 }
@@ -2958,11 +2958,11 @@ input CoreEnvKeyValueUpdateInput {
   id: String
   """The key portion of the key-value pair"""
   key: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Unique name identifying this key-value pair"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """The value portion of the key-value pair"""
   value: TextAttributeUpdate
 }
@@ -2984,11 +2984,11 @@ input CoreEnvKeyValueUpsertInput {
   id: String
   """The key portion of the key-value pair"""
   key: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Unique name identifying this key-value pair"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """The value portion of the key-value pair"""
   value: TextAttributeUpdate
 }
@@ -3044,7 +3044,7 @@ input CoreFileCheckCreateInput {
   """Type of check being performed"""
   kind: TextAttributeCreate
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeCreate
   name: TextAttributeCreate
@@ -3053,8 +3053,8 @@ input CoreFileCheckCreateInput {
   origin: TextAttributeCreate
   """Severity level of any issues found"""
   severity: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """A check related to a file in a Git Repository"""
@@ -3085,7 +3085,7 @@ input CoreFileCheckUpdateInput {
   """Type of check being performed"""
   kind: TextAttributeUpdate
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeUpdate
   name: TextAttributeUpdate
@@ -3094,8 +3094,8 @@ input CoreFileCheckUpdateInput {
   origin: TextAttributeUpdate
   """Severity level of any issues found"""
   severity: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """A check related to a file in a Git Repository"""
@@ -3120,7 +3120,7 @@ input CoreFileCheckUpsertInput {
   """Type of check being performed"""
   kind: TextAttributeUpdate
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeUpdate
   name: TextAttributeUpdate
@@ -3129,8 +3129,8 @@ input CoreFileCheckUpsertInput {
   origin: TextAttributeUpdate
   """Severity level of any issues found"""
   severity: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """A file object for storing and managing file attachments"""
@@ -3165,9 +3165,9 @@ type CoreFileObjectUpdate {
 input CoreFileObjectUpdateInput {
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A thread related to a file on a proposed change"""
@@ -3202,8 +3202,8 @@ type CoreFileThreadCreate {
 }
 
 input CoreFileThreadCreateInput {
-  change: RelatedNodeInput
-  comments: [RelatedNodeInput]
+  change: RelationshipOneInput
+  comments: RelationshipManyInput
   """Git commit hash the thread refers to"""
   commit: TextAttributeCreate
   """Path to the file being discussed"""
@@ -3212,12 +3212,12 @@ input CoreFileThreadCreateInput {
   label: TextAttributeCreate
   """Line number in the file being discussed"""
   line_number: NumberAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  repository: RelatedNodeInput
+  repository: RelationshipOneInput
   """Whether the thread has been marked as resolved"""
   resolved: CheckboxAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A thread related to a file on a proposed change"""
@@ -3235,8 +3235,8 @@ type CoreFileThreadUpdate {
 }
 
 input CoreFileThreadUpdateInput {
-  change: RelatedNodeInput
-  comments: [RelatedNodeInput]
+  change: RelationshipOneInput
+  comments: RelationshipManyInput
   """Git commit hash the thread refers to"""
   commit: TextAttributeUpdate
   """Path to the file being discussed"""
@@ -3246,12 +3246,12 @@ input CoreFileThreadUpdateInput {
   label: TextAttributeUpdate
   """Line number in the file being discussed"""
   line_number: NumberAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  repository: RelatedNodeInput
+  repository: RelationshipOneInput
   """Whether the thread has been marked as resolved"""
   resolved: CheckboxAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A thread related to a file on a proposed change"""
@@ -3263,8 +3263,8 @@ type CoreFileThreadUpsert {
 }
 
 input CoreFileThreadUpsertInput {
-  change: RelatedNodeInput
-  comments: [RelatedNodeInput]
+  change: RelationshipOneInput
+  comments: RelationshipManyInput
   """Git commit hash the thread refers to"""
   commit: TextAttributeUpdate
   """Path to the file being discussed"""
@@ -3274,12 +3274,12 @@ input CoreFileThreadUpsertInput {
   label: TextAttributeUpdate
   """Line number in the file being discussed"""
   line_number: NumberAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  repository: RelatedNodeInput
+  repository: RelationshipOneInput
   """Whether the thread has been marked as resolved"""
   resolved: CheckboxAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """An action that runs a generator definition once triggered"""
@@ -3311,17 +3311,17 @@ input CoreGeneratorActionCreateInput {
   """A detailed description of the action"""
   description: TextAttributeCreate
   """The generator definition to execute once this action gets triggered"""
-  generator: RelatedNodeInput
+  generator: RelationshipOneInput
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Short descriptive name"""
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """
   The triggers that would execute this action once the triggering condition is met
   """
-  triggers: [RelatedNodeInput]
+  triggers: RelationshipManyInput
 }
 
 """An action that runs a generator definition once triggered"""
@@ -3342,18 +3342,18 @@ input CoreGeneratorActionUpdateInput {
   """A detailed description of the action"""
   description: TextAttributeUpdate
   """The generator definition to execute once this action gets triggered"""
-  generator: RelatedNodeInput
+  generator: RelationshipOneInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Short descriptive name"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """
   The triggers that would execute this action once the triggering condition is met
   """
-  triggers: [RelatedNodeInput]
+  triggers: RelationshipManyInput
 }
 
 """An action that runs a generator definition once triggered"""
@@ -3368,18 +3368,18 @@ input CoreGeneratorActionUpsertInput {
   """A detailed description of the action"""
   description: TextAttributeUpdate
   """The generator definition to execute once this action gets triggered"""
-  generator: RelatedNodeInput
+  generator: RelationshipOneInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Short descriptive name"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """
   The triggers that would execute this action once the triggering condition is met
   """
-  triggers: [RelatedNodeInput]
+  triggers: RelationshipManyInput
 }
 
 """Group of nodes that are created by a generator. (Aware)"""
@@ -3411,17 +3411,17 @@ type CoreGeneratorAwareGroupCreate {
 }
 
 input CoreGeneratorAwareGroupCreateInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   description: TextAttributeCreate
   """Type of group (default or internal)"""
   group_type: TextAttributeCreate
   id: String
   label: TextAttributeCreate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  parent: RelatedNodeInput
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  subscribers: RelationshipManyInput
 }
 
 """Group of nodes that are created by a generator. (Aware)"""
@@ -3439,18 +3439,18 @@ type CoreGeneratorAwareGroupUpdate {
 }
 
 input CoreGeneratorAwareGroupUpdateInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   description: TextAttributeUpdate
   """Type of group (default or internal)"""
   group_type: TextAttributeUpdate
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  parent: RelatedNodeInput
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  subscribers: RelationshipManyInput
 }
 
 """Group of nodes that are created by a generator. (Aware)"""
@@ -3462,18 +3462,18 @@ type CoreGeneratorAwareGroupUpsert {
 }
 
 input CoreGeneratorAwareGroupUpsertInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   description: TextAttributeUpdate
   """Type of group (default or internal)"""
   group_type: TextAttributeUpdate
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  parent: RelatedNodeInput
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  subscribers: RelationshipManyInput
 }
 
 """A check related to a Generator instance"""
@@ -3523,7 +3523,7 @@ input CoreGeneratorCheckCreateInput {
   """Type of check being performed"""
   kind: TextAttributeCreate
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeCreate
   name: TextAttributeCreate
@@ -3532,8 +3532,8 @@ input CoreGeneratorCheckCreateInput {
   origin: TextAttributeCreate
   """Severity level of any issues found"""
   severity: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """A check related to a Generator instance"""
@@ -3562,7 +3562,7 @@ input CoreGeneratorCheckUpdateInput {
   """Type of check being performed"""
   kind: TextAttributeUpdate
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeUpdate
   name: TextAttributeUpdate
@@ -3571,8 +3571,8 @@ input CoreGeneratorCheckUpdateInput {
   origin: TextAttributeUpdate
   """Severity level of any issues found"""
   severity: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """A check related to a Generator instance"""
@@ -3595,7 +3595,7 @@ input CoreGeneratorCheckUpsertInput {
   """Type of check being performed"""
   kind: TextAttributeUpdate
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeUpdate
   name: TextAttributeUpdate
@@ -3604,8 +3604,8 @@ input CoreGeneratorCheckUpsertInput {
   origin: TextAttributeUpdate
   """Severity level of any issues found"""
   severity: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """
@@ -3685,17 +3685,17 @@ input CoreGeneratorDefinitionCreateInput {
   """Content hash of the definition's inputs, recomputed on each import"""
   fingerprint: TextAttributeCreate
   id: String
-  instances: [RelatedNodeInput]
-  member_of_groups: [RelatedNodeInput]
+  instances: RelationshipManyInput
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
   """GraphQL query parameters for the generator"""
   parameters: JSONAttributeCreate
-  query: RelatedNodeInput
-  repository: RelatedNodeInput
-  subscriber_of_groups: [RelatedNodeInput]
-  targets: RelatedNodeInput
-  validators: [RelatedNodeInput]
+  query: RelationshipOneInput
+  repository: RelationshipOneInput
+  subscriber_of_groups: RelationshipManyInput
+  targets: RelationshipOneInput
+  validators: RelationshipManyInput
 }
 
 """
@@ -3740,17 +3740,17 @@ input CoreGeneratorDefinitionUpdateInput {
   fingerprint: TextAttributeUpdate
   hfid: [String]
   id: String
-  instances: [RelatedNodeInput]
-  member_of_groups: [RelatedNodeInput]
+  instances: RelationshipManyInput
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """GraphQL query parameters for the generator"""
   parameters: JSONAttributeUpdate
-  query: RelatedNodeInput
-  repository: RelatedNodeInput
-  subscriber_of_groups: [RelatedNodeInput]
-  targets: RelatedNodeInput
-  validators: [RelatedNodeInput]
+  query: RelationshipOneInput
+  repository: RelationshipOneInput
+  subscriber_of_groups: RelationshipManyInput
+  targets: RelationshipOneInput
+  validators: RelationshipManyInput
 }
 
 """
@@ -3787,17 +3787,17 @@ input CoreGeneratorDefinitionUpsertInput {
   fingerprint: TextAttributeUpdate
   hfid: [String]
   id: String
-  instances: [RelatedNodeInput]
-  member_of_groups: [RelatedNodeInput]
+  instances: RelationshipManyInput
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """GraphQL query parameters for the generator"""
   parameters: JSONAttributeUpdate
-  query: RelatedNodeInput
-  repository: RelatedNodeInput
-  subscriber_of_groups: [RelatedNodeInput]
-  targets: RelatedNodeInput
-  validators: [RelatedNodeInput]
+  query: RelationshipOneInput
+  repository: RelationshipOneInput
+  subscriber_of_groups: RelationshipManyInput
+  targets: RelationshipOneInput
+  validators: RelationshipManyInput
 }
 
 """Group of nodes that are created by a generator. (local)"""
@@ -3829,17 +3829,17 @@ type CoreGeneratorGroupCreate {
 }
 
 input CoreGeneratorGroupCreateInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   description: TextAttributeCreate
   """Type of group (default or internal)"""
   group_type: TextAttributeCreate
   id: String
   label: TextAttributeCreate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  parent: RelatedNodeInput
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  subscribers: RelationshipManyInput
 }
 
 """Group of nodes that are created by a generator. (local)"""
@@ -3857,18 +3857,18 @@ type CoreGeneratorGroupUpdate {
 }
 
 input CoreGeneratorGroupUpdateInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   description: TextAttributeUpdate
   """Type of group (default or internal)"""
   group_type: TextAttributeUpdate
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  parent: RelatedNodeInput
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  subscribers: RelationshipManyInput
 }
 
 """Group of nodes that are created by a generator. (local)"""
@@ -3880,18 +3880,18 @@ type CoreGeneratorGroupUpsert {
 }
 
 input CoreGeneratorGroupUpsertInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   description: TextAttributeUpdate
   """Type of group (default or internal)"""
   group_type: TextAttributeUpdate
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  parent: RelatedNodeInput
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  subscribers: RelationshipManyInput
 }
 
 """An instance of a generator execution for a specific object"""
@@ -3920,14 +3920,14 @@ type CoreGeneratorInstanceCreate {
 }
 
 input CoreGeneratorInstanceCreateInput {
-  definition: RelatedNodeInput
+  definition: RelationshipOneInput
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  object: RelatedNodeInput
+  object: RelationshipOneInput
   status: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """An instance of a generator execution for a specific object"""
@@ -3945,15 +3945,15 @@ type CoreGeneratorInstanceUpdate {
 }
 
 input CoreGeneratorInstanceUpdateInput {
-  definition: RelatedNodeInput
+  definition: RelationshipOneInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  object: RelatedNodeInput
+  object: RelationshipOneInput
   status: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """An instance of a generator execution for a specific object"""
@@ -3965,15 +3965,15 @@ type CoreGeneratorInstanceUpsert {
 }
 
 input CoreGeneratorInstanceUpsertInput {
-  definition: RelatedNodeInput
+  definition: RelationshipOneInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  object: RelatedNodeInput
+  object: RelationshipOneInput
   status: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A validator related to generators"""
@@ -4061,22 +4061,22 @@ type CoreGeneratorValidatorCreate {
 }
 
 input CoreGeneratorValidatorCreateInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeCreate
   """Final outcome of the validation"""
   conclusion: TextAttributeCreate
-  definition: RelatedNodeInput
+  definition: RelationshipOneInput
   id: String
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
+  proposed_change: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeCreate
   """Current execution state of the validator"""
   state: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A validator related to generators"""
@@ -4094,23 +4094,23 @@ type CoreGeneratorValidatorUpdate {
 }
 
 input CoreGeneratorValidatorUpdateInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeUpdate
   """Final outcome of the validation"""
   conclusion: TextAttributeUpdate
-  definition: RelatedNodeInput
+  definition: RelationshipOneInput
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
+  proposed_change: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeUpdate
   """Current execution state of the validator"""
   state: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A validator related to generators"""
@@ -4122,23 +4122,23 @@ type CoreGeneratorValidatorUpsert {
 }
 
 input CoreGeneratorValidatorUpsertInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeUpdate
   """Final outcome of the validation"""
   conclusion: TextAttributeUpdate
-  definition: RelatedNodeInput
+  definition: RelationshipOneInput
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
+  proposed_change: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeUpdate
   """Current execution state of the validator"""
   state: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """User Account for Infrahub"""
@@ -4178,12 +4178,12 @@ input CoreGenericAccountUpdateInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   password: TextAttributeUpdate
   status: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A Git Repository integrated with Infrahub"""
@@ -4239,14 +4239,14 @@ type CoreGenericRepositoryUpdate {
 }
 
 input CoreGenericRepositoryUpdateInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Current commit hash being tracked"""
   commit: TextAttributeUpdate
-  credential: RelatedNodeInput
+  credential: RelationshipOneInput
   """Description of the repository"""
   description: TextAttributeUpdate
-  generators: [RelatedNodeInput]
-  groups_objects: [RelatedNodeInput]
+  generators: RelationshipManyInput
+  groups_objects: RelationshipManyInput
   hfid: [String]
   id: String
   """Internal status of the repository on this branch"""
@@ -4261,22 +4261,22 @@ input CoreGenericRepositoryUpdateInput {
   last_rewrite_previous_commit: TextAttributeUpdate
   """URL or path to the Git repository"""
   location: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Unique name identifier for the repository"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """Connectivity status of the repository"""
   operational_status: TextAttributeUpdate
-  queries: [RelatedNodeInput]
+  queries: RelationshipManyInput
   """
   How many rewrites this branch has seen, including those on the default branch before this branch was created
   """
   rewrite_count: NumberAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Current synchronization status of the repository"""
   sync_status: TextAttributeUpdate
-  tags: [RelatedNodeInput]
-  transformations: [RelatedNodeInput]
+  tags: RelationshipManyInput
+  transformations: RelationshipManyInput
 }
 
 """A permission that grants global rights to perform actions in Infrahub"""
@@ -4313,10 +4313,10 @@ input CoreGlobalPermissionCreateInput {
   decision: NumberAttributeCreate
   description: TextAttributeCreate
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  roles: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  roles: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A permission that grants global rights to perform actions in Infrahub"""
@@ -4341,10 +4341,10 @@ input CoreGlobalPermissionUpdateInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  roles: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  roles: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A permission that grants global rights to perform actions in Infrahub"""
@@ -4363,10 +4363,10 @@ input CoreGlobalPermissionUpsertInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  roles: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  roles: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A pre-defined GraphQL Query"""
@@ -4416,15 +4416,15 @@ input CoreGraphQLQueryCreateInput {
   """Content hash of the definition's inputs, recomputed on each import"""
   fingerprint: TextAttributeCreate
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
   """The GraphQL query string"""
   query: TextAttributeCreate
-  query_groups: [RelatedNodeInput]
-  repository: RelatedNodeInput
-  subscriber_of_groups: [RelatedNodeInput]
-  tags: [RelatedNodeInput]
+  query_groups: RelationshipManyInput
+  repository: RelationshipOneInput
+  subscriber_of_groups: RelationshipManyInput
+  tags: RelationshipManyInput
 }
 
 """A pre-defined GraphQL Query"""
@@ -4465,20 +4465,20 @@ type CoreGraphQLQueryGroupCreate {
 }
 
 input CoreGraphQLQueryGroupCreateInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   description: TextAttributeCreate
   """Type of group (default or internal)"""
   group_type: TextAttributeCreate
   id: String
   label: TextAttributeCreate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
   """GraphQL query parameters for the group"""
   parameters: JSONAttributeCreate
-  parent: RelatedNodeInput
-  query: RelatedNodeInput
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  query: RelationshipOneInput
+  subscribers: RelationshipManyInput
 }
 
 """Group of nodes associated with a given GraphQLQuery."""
@@ -4496,21 +4496,21 @@ type CoreGraphQLQueryGroupUpdate {
 }
 
 input CoreGraphQLQueryGroupUpdateInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   description: TextAttributeUpdate
   """Type of group (default or internal)"""
   group_type: TextAttributeUpdate
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """GraphQL query parameters for the group"""
   parameters: JSONAttributeUpdate
-  parent: RelatedNodeInput
-  query: RelatedNodeInput
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  query: RelationshipOneInput
+  subscribers: RelationshipManyInput
 }
 
 """Group of nodes associated with a given GraphQLQuery."""
@@ -4522,21 +4522,21 @@ type CoreGraphQLQueryGroupUpsert {
 }
 
 input CoreGraphQLQueryGroupUpsertInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   description: TextAttributeUpdate
   """Type of group (default or internal)"""
   group_type: TextAttributeUpdate
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """GraphQL query parameters for the group"""
   parameters: JSONAttributeUpdate
-  parent: RelatedNodeInput
-  query: RelatedNodeInput
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  query: RelationshipOneInput
+  subscribers: RelationshipManyInput
 }
 
 """A pre-defined GraphQL Query"""
@@ -4553,15 +4553,15 @@ input CoreGraphQLQueryUpdateInput {
   fingerprint: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """The GraphQL query string"""
   query: TextAttributeUpdate
-  query_groups: [RelatedNodeInput]
-  repository: RelatedNodeInput
-  subscriber_of_groups: [RelatedNodeInput]
-  tags: [RelatedNodeInput]
+  query_groups: RelationshipManyInput
+  repository: RelationshipOneInput
+  subscriber_of_groups: RelationshipManyInput
+  tags: RelationshipManyInput
 }
 
 """A pre-defined GraphQL Query"""
@@ -4578,15 +4578,15 @@ input CoreGraphQLQueryUpsertInput {
   fingerprint: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """The GraphQL query string"""
   query: TextAttributeUpdate
-  query_groups: [RelatedNodeInput]
-  repository: RelatedNodeInput
-  subscriber_of_groups: [RelatedNodeInput]
-  tags: [RelatedNodeInput]
+  query_groups: RelationshipManyInput
+  repository: RelationshipOneInput
+  subscriber_of_groups: RelationshipManyInput
+  tags: RelationshipManyInput
 }
 
 """Generic Group Object."""
@@ -4646,21 +4646,21 @@ input CoreGroupActionCreateInput {
   """A detailed description of the action"""
   description: TextAttributeCreate
   """The target group of this action"""
-  group: RelatedNodeInput
+  group: RelationshipOneInput
   id: String
   """
   Defines if the action should add or remove members from a group when triggered
   """
   member_action: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Short descriptive name"""
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """
   The triggers that would execute this action once the triggering condition is met
   """
-  triggers: [RelatedNodeInput]
+  triggers: RelationshipManyInput
 }
 
 """
@@ -4685,22 +4685,22 @@ input CoreGroupActionUpdateInput {
   """A detailed description of the action"""
   description: TextAttributeUpdate
   """The target group of this action"""
-  group: RelatedNodeInput
+  group: RelationshipOneInput
   hfid: [String]
   id: String
   """
   Defines if the action should add or remove members from a group when triggered
   """
   member_action: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Short descriptive name"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """
   The triggers that would execute this action once the triggering condition is met
   """
-  triggers: [RelatedNodeInput]
+  triggers: RelationshipManyInput
 }
 
 """
@@ -4717,22 +4717,22 @@ input CoreGroupActionUpsertInput {
   """A detailed description of the action"""
   description: TextAttributeUpdate
   """The target group of this action"""
-  group: RelatedNodeInput
+  group: RelationshipOneInput
   hfid: [String]
   id: String
   """
   Defines if the action should add or remove members from a group when triggered
   """
   member_action: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Short descriptive name"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """
   The triggers that would execute this action once the triggering condition is met
   """
-  triggers: [RelatedNodeInput]
+  triggers: RelationshipManyInput
 }
 
 """
@@ -4776,7 +4776,7 @@ type CoreGroupTriggerRuleCreate {
 
 input CoreGroupTriggerRuleCreateInput {
   """The action to execute once the trigger conditions has been met"""
-  action: RelatedNodeInput
+  action: RelationshipOneInput
   """
   Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger
   """
@@ -4788,15 +4788,15 @@ input CoreGroupTriggerRuleCreateInput {
   """A longer description to define the purpose of this trigger"""
   description: TextAttributeCreate
   """The group to match against"""
-  group: RelatedNodeInput
+  group: RelationshipOneInput
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Indicate if the match should be for when members are added or removed"""
   member_update: TextAttributeCreate
   """The name of the trigger rule"""
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -4819,7 +4819,7 @@ type CoreGroupTriggerRuleUpdate {
 
 input CoreGroupTriggerRuleUpdateInput {
   """The action to execute once the trigger conditions has been met"""
-  action: RelatedNodeInput
+  action: RelationshipOneInput
   """
   Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger
   """
@@ -4831,16 +4831,16 @@ input CoreGroupTriggerRuleUpdateInput {
   """A longer description to define the purpose of this trigger"""
   description: TextAttributeUpdate
   """The group to match against"""
-  group: RelatedNodeInput
+  group: RelationshipOneInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Indicate if the match should be for when members are added or removed"""
   member_update: TextAttributeUpdate
   """The name of the trigger rule"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -4855,7 +4855,7 @@ type CoreGroupTriggerRuleUpsert {
 
 input CoreGroupTriggerRuleUpsertInput {
   """The action to execute once the trigger conditions has been met"""
-  action: RelatedNodeInput
+  action: RelationshipOneInput
   """
   Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger
   """
@@ -4867,16 +4867,16 @@ input CoreGroupTriggerRuleUpsertInput {
   """A longer description to define the purpose of this trigger"""
   description: TextAttributeUpdate
   """The group to match against"""
-  group: RelatedNodeInput
+  group: RelationshipOneInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Indicate if the match should be for when members are added or removed"""
   member_update: TextAttributeUpdate
   """The name of the trigger rule"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Generic Group Object."""
@@ -4888,18 +4888,18 @@ type CoreGroupUpdate {
 }
 
 input CoreGroupUpdateInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   description: TextAttributeUpdate
   """Type of group (default or internal)"""
   group_type: TextAttributeUpdate
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  parent: RelatedNodeInput
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  subscribers: RelationshipManyInput
 }
 
 """A pool of IP address resources"""
@@ -4942,12 +4942,12 @@ input CoreIPAddressPoolCreateInput {
   default_prefix_length: NumberAttributeCreate
   description: TextAttributeCreate
   id: String
-  ip_namespace: RelatedNodeInput
-  member_of_groups: [RelatedNodeInput]
+  ip_namespace: RelationshipOneInput
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  resources: [RelatedIPPrefixNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  resources: IPPrefixRelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A pool of IP address resources"""
@@ -4974,12 +4974,12 @@ input CoreIPAddressPoolUpdateInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  ip_namespace: RelatedNodeInput
-  member_of_groups: [RelatedNodeInput]
+  ip_namespace: RelationshipOneInput
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  resources: [RelatedIPPrefixNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  resources: IPPrefixRelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A pool of IP address resources"""
@@ -5000,12 +5000,12 @@ input CoreIPAddressPoolUpsertInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  ip_namespace: RelatedNodeInput
-  member_of_groups: [RelatedNodeInput]
+  ip_namespace: RelationshipOneInput
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  resources: [RelatedIPPrefixNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  resources: IPPrefixRelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A pool of IP resources (prefixes or addresses)."""
@@ -5030,9 +5030,9 @@ type CoreIPPoolUpdate {
 input CoreIPPoolUpdateInput {
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A pool of IP prefix resources"""
@@ -5077,12 +5077,12 @@ input CoreIPPrefixPoolCreateInput {
   default_prefix_type: TextAttributeCreate
   description: TextAttributeCreate
   id: String
-  ip_namespace: RelatedNodeInput
-  member_of_groups: [RelatedNodeInput]
+  ip_namespace: RelationshipOneInput
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  resources: [RelatedIPPrefixNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  resources: IPPrefixRelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A pool of IP prefix resources"""
@@ -5111,12 +5111,12 @@ input CoreIPPrefixPoolUpdateInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  ip_namespace: RelatedNodeInput
-  member_of_groups: [RelatedNodeInput]
+  ip_namespace: RelationshipOneInput
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  resources: [RelatedIPPrefixNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  resources: IPPrefixRelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A pool of IP prefix resources"""
@@ -5139,12 +5139,12 @@ input CoreIPPrefixPoolUpsertInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  ip_namespace: RelatedNodeInput
-  member_of_groups: [RelatedNodeInput]
+  ip_namespace: RelationshipOneInput
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  resources: [RelatedIPPrefixNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  resources: IPPrefixRelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -5185,11 +5185,11 @@ input CoreKeyValueUpdateInput {
   id: String
   """The key portion of the key-value pair"""
   key: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Unique name identifying this key-value pair"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """The value portion of the key-value pair"""
   value: TextAttributeUpdate
 }
@@ -5279,7 +5279,7 @@ type CoreMenuItemCreate {
 }
 
 input CoreMenuItemCreateInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   """
   Whether the menu item starts collapsed when it is a nested group in the object menu
   """
@@ -5291,21 +5291,21 @@ input CoreMenuItemCreateInput {
   """Kind of object this menu item links to"""
   kind: TextAttributeCreate
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   """Namespace for the menu item"""
   namespace: TextAttributeCreate
   node_metadata: NodeMetadataInput
   """Ordering weight for menu item placement"""
   order_weight: NumberAttributeCreate
-  parent: RelatedNodeInput
+  parent: RelationshipOneInput
   """URL path for the menu item"""
   path: TextAttributeCreate
   """List of permissions required to view this menu item"""
   required_permissions: ListAttributeCreate
   """Section where the menu item appears"""
   section: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Menu Item"""
@@ -5323,7 +5323,7 @@ type CoreMenuItemUpdate {
 }
 
 input CoreMenuItemUpdateInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   """
   Whether the menu item starts collapsed when it is a nested group in the object menu
   """
@@ -5336,21 +5336,21 @@ input CoreMenuItemUpdateInput {
   """Kind of object this menu item links to"""
   kind: TextAttributeUpdate
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   """Namespace for the menu item"""
   namespace: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """Ordering weight for menu item placement"""
   order_weight: NumberAttributeUpdate
-  parent: RelatedNodeInput
+  parent: RelationshipOneInput
   """URL path for the menu item"""
   path: TextAttributeUpdate
   """List of permissions required to view this menu item"""
   required_permissions: ListAttributeUpdate
   """Section where the menu item appears"""
   section: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Menu Item"""
@@ -5362,7 +5362,7 @@ type CoreMenuItemUpsert {
 }
 
 input CoreMenuItemUpsertInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   """
   Whether the menu item starts collapsed when it is a nested group in the object menu
   """
@@ -5375,21 +5375,21 @@ input CoreMenuItemUpsertInput {
   """Kind of object this menu item links to"""
   kind: TextAttributeUpdate
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   """Namespace for the menu item"""
   namespace: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """Ordering weight for menu item placement"""
   order_weight: NumberAttributeUpdate
-  parent: RelatedNodeInput
+  parent: RelationshipOneInput
   """URL path for the menu item"""
   path: TextAttributeUpdate
   """List of permissions required to view this menu item"""
   required_permissions: ListAttributeUpdate
   """Section where the menu item appears"""
   section: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Element of the Menu"""
@@ -5401,7 +5401,7 @@ type CoreMenuUpdate {
 }
 
 input CoreMenuUpdateInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   """
   Whether the menu item starts collapsed when it is a nested group in the object menu
   """
@@ -5414,21 +5414,21 @@ input CoreMenuUpdateInput {
   """Kind of object this menu item links to"""
   kind: TextAttributeUpdate
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   """Namespace for the menu item"""
   namespace: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """Ordering weight for menu item placement"""
   order_weight: NumberAttributeUpdate
-  parent: RelatedNodeInput
+  parent: RelationshipOneInput
   """URL path for the menu item"""
   path: TextAttributeUpdate
   """List of permissions required to view this menu item"""
   required_permissions: ListAttributeUpdate
   """Section where the menu item appears"""
   section: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Base Node in Infrahub."""
@@ -5476,11 +5476,11 @@ input CoreNodeTriggerAttributeMatchCreateInput {
   """The attribue to match against"""
   attribute_name: TextAttributeCreate
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """The node trigger that this match is connected to"""
-  trigger: RelatedNodeInput
+  trigger: RelationshipOneInput
   """The value the attribute is updated to"""
   value: TextAttributeCreate
   """
@@ -5510,11 +5510,11 @@ input CoreNodeTriggerAttributeMatchUpdateInput {
   attribute_name: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """The node trigger that this match is connected to"""
-  trigger: RelatedNodeInput
+  trigger: RelationshipOneInput
   """The value the attribute is updated to"""
   value: TextAttributeUpdate
   """
@@ -5538,11 +5538,11 @@ input CoreNodeTriggerAttributeMatchUpsertInput {
   attribute_name: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """The node trigger that this match is connected to"""
-  trigger: RelatedNodeInput
+  trigger: RelationshipOneInput
   """The value the attribute is updated to"""
   value: TextAttributeUpdate
   """
@@ -5580,11 +5580,11 @@ type CoreNodeTriggerMatchUpdate {
 input CoreNodeTriggerMatchUpdateInput {
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """The node trigger that this match is connected to"""
-  trigger: RelatedNodeInput
+  trigger: RelationshipOneInput
 }
 
 """A trigger match that matches against relationship changes on a node"""
@@ -5617,7 +5617,7 @@ type CoreNodeTriggerRelationshipMatchCreate {
 
 input CoreNodeTriggerRelationshipMatchCreateInput {
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """
   Indicates if the relationship was added or removed or just updated in any way
   """
@@ -5627,9 +5627,9 @@ input CoreNodeTriggerRelationshipMatchCreateInput {
   peer: TextAttributeCreate
   """The name of the relationship to match against"""
   relationship_name: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """The node trigger that this match is connected to"""
-  trigger: RelatedNodeInput
+  trigger: RelationshipOneInput
 }
 
 """A trigger match that matches against relationship changes on a node"""
@@ -5649,7 +5649,7 @@ type CoreNodeTriggerRelationshipMatchUpdate {
 input CoreNodeTriggerRelationshipMatchUpdateInput {
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """
   Indicates if the relationship was added or removed or just updated in any way
   """
@@ -5659,9 +5659,9 @@ input CoreNodeTriggerRelationshipMatchUpdateInput {
   peer: TextAttributeUpdate
   """The name of the relationship to match against"""
   relationship_name: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """The node trigger that this match is connected to"""
-  trigger: RelatedNodeInput
+  trigger: RelationshipOneInput
 }
 
 """A trigger match that matches against relationship changes on a node"""
@@ -5675,7 +5675,7 @@ type CoreNodeTriggerRelationshipMatchUpsert {
 input CoreNodeTriggerRelationshipMatchUpsertInput {
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """
   Indicates if the relationship was added or removed or just updated in any way
   """
@@ -5685,9 +5685,9 @@ input CoreNodeTriggerRelationshipMatchUpsertInput {
   peer: TextAttributeUpdate
   """The name of the relationship to match against"""
   relationship_name: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """The node trigger that this match is connected to"""
-  trigger: RelatedNodeInput
+  trigger: RelationshipOneInput
 }
 
 """
@@ -5733,7 +5733,7 @@ type CoreNodeTriggerRuleCreate {
 
 input CoreNodeTriggerRuleCreateInput {
   """The action to execute once the trigger conditions has been met"""
-  action: RelatedNodeInput
+  action: RelationshipOneInput
   """
   Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger
   """
@@ -5748,8 +5748,8 @@ input CoreNodeTriggerRuleCreateInput {
   """
   Use matches to configure the match condition for the selected node kind
   """
-  matches: [RelatedNodeInput]
-  member_of_groups: [RelatedNodeInput]
+  matches: RelationshipManyInput
+  member_of_groups: RelationshipManyInput
   """The type of modification to match against"""
   mutation_action: TextAttributeCreate
   """The name of the trigger rule"""
@@ -5757,7 +5757,7 @@ input CoreNodeTriggerRuleCreateInput {
   """The kind of node to match against"""
   node_kind: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -5780,7 +5780,7 @@ type CoreNodeTriggerRuleUpdate {
 
 input CoreNodeTriggerRuleUpdateInput {
   """The action to execute once the trigger conditions has been met"""
-  action: RelatedNodeInput
+  action: RelationshipOneInput
   """
   Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger
   """
@@ -5796,8 +5796,8 @@ input CoreNodeTriggerRuleUpdateInput {
   """
   Use matches to configure the match condition for the selected node kind
   """
-  matches: [RelatedNodeInput]
-  member_of_groups: [RelatedNodeInput]
+  matches: RelationshipManyInput
+  member_of_groups: RelationshipManyInput
   """The type of modification to match against"""
   mutation_action: TextAttributeUpdate
   """The name of the trigger rule"""
@@ -5805,7 +5805,7 @@ input CoreNodeTriggerRuleUpdateInput {
   """The kind of node to match against"""
   node_kind: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -5820,7 +5820,7 @@ type CoreNodeTriggerRuleUpsert {
 
 input CoreNodeTriggerRuleUpsertInput {
   """The action to execute once the trigger conditions has been met"""
-  action: RelatedNodeInput
+  action: RelationshipOneInput
   """
   Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger
   """
@@ -5836,8 +5836,8 @@ input CoreNodeTriggerRuleUpsertInput {
   """
   Use matches to configure the match condition for the selected node kind
   """
-  matches: [RelatedNodeInput]
-  member_of_groups: [RelatedNodeInput]
+  matches: RelationshipManyInput
+  member_of_groups: RelationshipManyInput
   """The type of modification to match against"""
   mutation_action: TextAttributeUpdate
   """The name of the trigger rule"""
@@ -5845,7 +5845,7 @@ input CoreNodeTriggerRuleUpsertInput {
   """The kind of node to match against"""
   node_kind: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Base Node in Infrahub."""
@@ -5859,9 +5859,9 @@ type CoreNodeUpdate {
 input CoreNodeUpdateInput {
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A pool of number resources"""
@@ -5917,19 +5917,19 @@ input CoreNumberPoolCreateInput {
   """
   end_range: NumberAttributeCreate @deprecated(reason: "end_range is deprecated, use ranges instead")
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   """The model of the object that requires integers to be allocated"""
   node: TextAttributeCreate
   """The attribute of the selected model"""
   node_attribute: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  ranges: [NumberPoolRangeInput!]
+  ranges: NumberPoolRangesInput
   """
   The start of the pool's single range. Null unless the pool holds exactly one range.
   """
   start_range: NumberAttributeCreate @deprecated(reason: "start_range is deprecated, use ranges instead")
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A pool of number resources"""
@@ -5974,12 +5974,12 @@ input CoreNumberPoolRangeCreateInput {
   """The last number of the range, included"""
   end: NumberAttributeCreate
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  pool: RelatedNodeInput
+  pool: RelationshipOneInput
   """The first number of the range, included"""
   start: NumberAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A range of numbers a number pool allocates from"""
@@ -6005,12 +6005,12 @@ input CoreNumberPoolRangeUpdateInput {
   end: NumberAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  pool: RelatedNodeInput
+  pool: RelationshipOneInput
   """The first number of the range, included"""
   start: NumberAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A range of numbers a number pool allocates from"""
@@ -6030,12 +6030,12 @@ input CoreNumberPoolRangeUpsertInput {
   end: NumberAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  pool: RelatedNodeInput
+  pool: RelationshipOneInput
   """The first number of the range, included"""
   start: NumberAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A pool of number resources"""
@@ -6058,19 +6058,19 @@ input CoreNumberPoolUpdateInput {
   end_range: NumberAttributeUpdate @deprecated(reason: "end_range is deprecated, use ranges instead")
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   """The model of the object that requires integers to be allocated"""
   node: TextAttributeUpdate
   """The attribute of the selected model"""
   node_attribute: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  ranges: [NumberPoolRangeInput!]
+  ranges: NumberPoolRangesInput
   """
   The start of the pool's single range. Null unless the pool holds exactly one range.
   """
   start_range: NumberAttributeUpdate @deprecated(reason: "start_range is deprecated, use ranges instead")
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A pool of number resources"""
@@ -6093,19 +6093,19 @@ input CoreNumberPoolUpsertInput {
   end_range: NumberAttributeUpdate @deprecated(reason: "end_range is deprecated, use ranges instead")
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   """The model of the object that requires integers to be allocated"""
   node: TextAttributeUpdate
   """The attribute of the selected model"""
   node_attribute: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  ranges: [NumberPoolRangeInput!]
+  ranges: NumberPoolRangesInput
   """
   The start of the pool's single range. Null unless the pool holds exactly one range.
   """
   start_range: NumberAttributeUpdate @deprecated(reason: "start_range is deprecated, use ranges instead")
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Component template to create pre-shaped objects."""
@@ -6132,9 +6132,9 @@ type CoreObjectComponentTemplateUpdate {
 input CoreObjectComponentTemplateUpdateInput {
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Name identifier for the component template"""
   template_name: TextAttributeUpdate
 }
@@ -6189,13 +6189,13 @@ input CoreObjectPermissionCreateInput {
   decision: NumberAttributeCreate
   description: TextAttributeCreate
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   """Namespace of the object type this permission applies to"""
   namespace: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  roles: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  roles: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A permission that grants rights to perform actions on objects"""
@@ -6226,13 +6226,13 @@ input CoreObjectPermissionUpdateInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   """Namespace of the object type this permission applies to"""
   namespace: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  roles: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  roles: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A permission that grants rights to perform actions on objects"""
@@ -6257,13 +6257,13 @@ input CoreObjectPermissionUpsertInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   """Namespace of the object type this permission applies to"""
   namespace: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  roles: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  roles: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Template to create pre-shaped objects."""
@@ -6290,9 +6290,9 @@ type CoreObjectTemplateUpdate {
 input CoreObjectTemplateUpdateInput {
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Unique name identifier for the template"""
   template_name: TextAttributeUpdate
 }
@@ -6324,17 +6324,17 @@ type CoreObjectThreadCreate {
 }
 
 input CoreObjectThreadCreateInput {
-  change: RelatedNodeInput
-  comments: [RelatedNodeInput]
+  change: RelationshipOneInput
+  comments: RelationshipManyInput
   id: String
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Path to the object being discussed"""
   object_path: TextAttributeCreate
   """Whether the thread has been marked as resolved"""
   resolved: CheckboxAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A thread related to an object on a proposed change"""
@@ -6352,18 +6352,18 @@ type CoreObjectThreadUpdate {
 }
 
 input CoreObjectThreadUpdateInput {
-  change: RelatedNodeInput
-  comments: [RelatedNodeInput]
+  change: RelationshipOneInput
+  comments: RelationshipManyInput
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Path to the object being discussed"""
   object_path: TextAttributeUpdate
   """Whether the thread has been marked as resolved"""
   resolved: CheckboxAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A thread related to an object on a proposed change"""
@@ -6375,18 +6375,18 @@ type CoreObjectThreadUpsert {
 }
 
 input CoreObjectThreadUpsertInput {
-  change: RelatedNodeInput
-  comments: [RelatedNodeInput]
+  change: RelationshipOneInput
+  comments: RelationshipManyInput
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Path to the object being discussed"""
   object_path: TextAttributeUpdate
   """Whether the thread has been marked as resolved"""
   resolved: CheckboxAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Username/Password based credential"""
@@ -6419,11 +6419,11 @@ input CorePasswordCredentialCreateInput {
   description: TextAttributeCreate
   id: String
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
   password: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   username: TextAttributeCreate
 }
 
@@ -6446,11 +6446,11 @@ input CorePasswordCredentialUpdateInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   password: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   username: TextAttributeUpdate
 }
 
@@ -6467,11 +6467,11 @@ input CorePasswordCredentialUpsertInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   password: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   username: TextAttributeUpdate
 }
 
@@ -6503,7 +6503,7 @@ type CoreProfileUpdate {
 input CoreProfileUpdateInput {
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Unique name identifier for the profile"""
   profile_name: TextAttributeUpdate
@@ -6511,7 +6511,7 @@ input CoreProfileUpdateInput {
   Priority level for profile application (lower numbers have higher priority)
   """
   profile_priority: NumberAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Metadata related to a proposed change"""
@@ -6554,24 +6554,24 @@ type CoreProposedChangeCreate {
 }
 
 input CoreProposedChangeCreateInput {
-  comments: [RelatedNodeInput]
+  comments: RelationshipManyInput
   description: TextAttributeCreate
   """Name of the branch to merge changes into"""
   destination_branch: TextAttributeCreate
   id: String
   """Whether the proposed change is still a draft"""
   is_draft: CheckboxAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  reviewers: [RelatedNodeInput]
+  reviewers: RelationshipManyInput
   """Name of the branch containing the changes"""
   source_branch: TextAttributeCreate
   """Current state of the proposed change"""
   state: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
-  threads: [RelatedNodeInput]
-  validations: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
+  threads: RelationshipManyInput
+  validations: RelationshipManyInput
 }
 
 """Metadata related to a proposed change"""
@@ -6589,7 +6589,7 @@ type CoreProposedChangeUpdate {
 }
 
 input CoreProposedChangeUpdateInput {
-  comments: [RelatedNodeInput]
+  comments: RelationshipManyInput
   description: TextAttributeUpdate
   """Name of the branch to merge changes into"""
   destination_branch: TextAttributeUpdate
@@ -6597,17 +6597,17 @@ input CoreProposedChangeUpdateInput {
   id: String
   """Whether the proposed change is still a draft"""
   is_draft: CheckboxAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  reviewers: [RelatedNodeInput]
+  reviewers: RelationshipManyInput
   """Name of the branch containing the changes"""
   source_branch: TextAttributeUpdate
   """Current state of the proposed change"""
   state: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  threads: [RelatedNodeInput]
-  validations: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
+  threads: RelationshipManyInput
+  validations: RelationshipManyInput
 }
 
 """Metadata related to a proposed change"""
@@ -6619,7 +6619,7 @@ type CoreProposedChangeUpsert {
 }
 
 input CoreProposedChangeUpsertInput {
-  comments: [RelatedNodeInput]
+  comments: RelationshipManyInput
   description: TextAttributeUpdate
   """Name of the branch to merge changes into"""
   destination_branch: TextAttributeUpdate
@@ -6627,17 +6627,17 @@ input CoreProposedChangeUpsertInput {
   id: String
   """Whether the proposed change is still a draft"""
   is_draft: CheckboxAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  reviewers: [RelatedNodeInput]
+  reviewers: RelationshipManyInput
   """Name of the branch containing the changes"""
   source_branch: TextAttributeUpdate
   """Current state of the proposed change"""
   state: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  threads: [RelatedNodeInput]
-  validations: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
+  threads: RelationshipManyInput
+  validations: RelationshipManyInput
 }
 
 """
@@ -6699,14 +6699,14 @@ type CoreReadOnlyRepositoryCreate {
 }
 
 input CoreReadOnlyRepositoryCreateInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Current commit hash being tracked"""
   commit: TextAttributeCreate
-  credential: RelatedNodeInput
+  credential: RelationshipOneInput
   """Description of the repository"""
   description: TextAttributeCreate
-  generators: [RelatedNodeInput]
-  groups_objects: [RelatedNodeInput]
+  generators: RelationshipManyInput
+  groups_objects: RelationshipManyInput
   id: String
   """Internal status of the repository on this branch"""
   internal_status: TextAttributeCreate
@@ -6720,24 +6720,24 @@ input CoreReadOnlyRepositoryCreateInput {
   last_rewrite_previous_commit: TextAttributeCreate
   """URL or path to the Git repository"""
   location: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Unique name identifier for the repository"""
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
   """Connectivity status of the repository"""
   operational_status: TextAttributeCreate
-  queries: [RelatedNodeInput]
+  queries: RelationshipManyInput
   """Git reference (branch or tag) to track"""
   ref: TextAttributeCreate
   """
   How many rewrites this branch has seen, including those on the default branch before this branch was created
   """
   rewrite_count: NumberAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Current synchronization status of the repository"""
   sync_status: TextAttributeCreate
-  tags: [RelatedNodeInput]
-  transformations: [RelatedNodeInput]
+  tags: RelationshipManyInput
+  transformations: RelationshipManyInput
 }
 
 """
@@ -6759,14 +6759,14 @@ type CoreReadOnlyRepositoryUpdate {
 }
 
 input CoreReadOnlyRepositoryUpdateInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Current commit hash being tracked"""
   commit: TextAttributeUpdate
-  credential: RelatedNodeInput
+  credential: RelationshipOneInput
   """Description of the repository"""
   description: TextAttributeUpdate
-  generators: [RelatedNodeInput]
-  groups_objects: [RelatedNodeInput]
+  generators: RelationshipManyInput
+  groups_objects: RelationshipManyInput
   hfid: [String]
   id: String
   """Internal status of the repository on this branch"""
@@ -6781,24 +6781,24 @@ input CoreReadOnlyRepositoryUpdateInput {
   last_rewrite_previous_commit: TextAttributeUpdate
   """URL or path to the Git repository"""
   location: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Unique name identifier for the repository"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """Connectivity status of the repository"""
   operational_status: TextAttributeUpdate
-  queries: [RelatedNodeInput]
+  queries: RelationshipManyInput
   """Git reference (branch or tag) to track"""
   ref: TextAttributeUpdate
   """
   How many rewrites this branch has seen, including those on the default branch before this branch was created
   """
   rewrite_count: NumberAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Current synchronization status of the repository"""
   sync_status: TextAttributeUpdate
-  tags: [RelatedNodeInput]
-  transformations: [RelatedNodeInput]
+  tags: RelationshipManyInput
+  transformations: RelationshipManyInput
 }
 
 """
@@ -6812,14 +6812,14 @@ type CoreReadOnlyRepositoryUpsert {
 }
 
 input CoreReadOnlyRepositoryUpsertInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Current commit hash being tracked"""
   commit: TextAttributeUpdate
-  credential: RelatedNodeInput
+  credential: RelationshipOneInput
   """Description of the repository"""
   description: TextAttributeUpdate
-  generators: [RelatedNodeInput]
-  groups_objects: [RelatedNodeInput]
+  generators: RelationshipManyInput
+  groups_objects: RelationshipManyInput
   hfid: [String]
   id: String
   """Internal status of the repository on this branch"""
@@ -6834,24 +6834,24 @@ input CoreReadOnlyRepositoryUpsertInput {
   last_rewrite_previous_commit: TextAttributeUpdate
   """URL or path to the Git repository"""
   location: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Unique name identifier for the repository"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """Connectivity status of the repository"""
   operational_status: TextAttributeUpdate
-  queries: [RelatedNodeInput]
+  queries: RelationshipManyInput
   """Git reference (branch or tag) to track"""
   ref: TextAttributeUpdate
   """
   How many rewrites this branch has seen, including those on the default branch before this branch was created
   """
   rewrite_count: NumberAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Current synchronization status of the repository"""
   sync_status: TextAttributeUpdate
-  tags: [RelatedNodeInput]
-  transformations: [RelatedNodeInput]
+  tags: RelationshipManyInput
+  transformations: RelationshipManyInput
 }
 
 """A Git Repository integrated with Infrahub"""
@@ -6941,18 +6941,18 @@ type CoreRepositoryCreate {
 }
 
 input CoreRepositoryCreateInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Current commit hash being tracked"""
   commit: TextAttributeCreate
-  credential: RelatedNodeInput
+  credential: RelationshipOneInput
   """
   Remote branch that Infrahub maps onto its own default branch. Need not be the remote default branch.
   """
   default_branch: TextAttributeCreate
   """Description of the repository"""
   description: TextAttributeCreate
-  generators: [RelatedNodeInput]
-  groups_objects: [RelatedNodeInput]
+  generators: RelationshipManyInput
+  groups_objects: RelationshipManyInput
   id: String
   """Internal status of the repository on this branch"""
   internal_status: TextAttributeCreate
@@ -6966,22 +6966,22 @@ input CoreRepositoryCreateInput {
   last_rewrite_previous_commit: TextAttributeCreate
   """URL or path to the Git repository"""
   location: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Unique name identifier for the repository"""
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
   """Connectivity status of the repository"""
   operational_status: TextAttributeCreate
-  queries: [RelatedNodeInput]
+  queries: RelationshipManyInput
   """
   How many rewrites this branch has seen, including those on the default branch before this branch was created
   """
   rewrite_count: NumberAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Current synchronization status of the repository"""
   sync_status: TextAttributeCreate
-  tags: [RelatedNodeInput]
-  transformations: [RelatedNodeInput]
+  tags: RelationshipManyInput
+  transformations: RelationshipManyInput
 }
 
 """A Git Repository integrated with Infrahub"""
@@ -7022,7 +7022,7 @@ type CoreRepositoryGroupCreate {
 }
 
 input CoreRepositoryGroupCreateInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   """Type of data to load, can be either `object` or `menu`"""
   content: TextAttributeCreate
   description: TextAttributeCreate
@@ -7030,12 +7030,12 @@ input CoreRepositoryGroupCreateInput {
   group_type: TextAttributeCreate
   id: String
   label: TextAttributeCreate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  parent: RelatedNodeInput
-  repository: RelatedNodeInput
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  repository: RelationshipOneInput
+  subscribers: RelationshipManyInput
 }
 
 """Group of nodes associated with a given repository."""
@@ -7053,7 +7053,7 @@ type CoreRepositoryGroupUpdate {
 }
 
 input CoreRepositoryGroupUpdateInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   """Type of data to load, can be either `object` or `menu`"""
   content: TextAttributeUpdate
   description: TextAttributeUpdate
@@ -7062,12 +7062,12 @@ input CoreRepositoryGroupUpdateInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  parent: RelatedNodeInput
-  repository: RelatedNodeInput
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  repository: RelationshipOneInput
+  subscribers: RelationshipManyInput
 }
 
 """Group of nodes associated with a given repository."""
@@ -7079,7 +7079,7 @@ type CoreRepositoryGroupUpsert {
 }
 
 input CoreRepositoryGroupUpsertInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   """Type of data to load, can be either `object` or `menu`"""
   content: TextAttributeUpdate
   description: TextAttributeUpdate
@@ -7088,12 +7088,12 @@ input CoreRepositoryGroupUpsertInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  parent: RelatedNodeInput
-  repository: RelatedNodeInput
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  repository: RelationshipOneInput
+  subscribers: RelationshipManyInput
 }
 
 """A Git Repository integrated with Infrahub"""
@@ -7105,18 +7105,18 @@ type CoreRepositoryUpdate {
 }
 
 input CoreRepositoryUpdateInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Current commit hash being tracked"""
   commit: TextAttributeUpdate
-  credential: RelatedNodeInput
+  credential: RelationshipOneInput
   """
   Remote branch that Infrahub maps onto its own default branch. Need not be the remote default branch.
   """
   default_branch: TextAttributeUpdate
   """Description of the repository"""
   description: TextAttributeUpdate
-  generators: [RelatedNodeInput]
-  groups_objects: [RelatedNodeInput]
+  generators: RelationshipManyInput
+  groups_objects: RelationshipManyInput
   hfid: [String]
   id: String
   """Internal status of the repository on this branch"""
@@ -7131,22 +7131,22 @@ input CoreRepositoryUpdateInput {
   last_rewrite_previous_commit: TextAttributeUpdate
   """URL or path to the Git repository"""
   location: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Unique name identifier for the repository"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """Connectivity status of the repository"""
   operational_status: TextAttributeUpdate
-  queries: [RelatedNodeInput]
+  queries: RelationshipManyInput
   """
   How many rewrites this branch has seen, including those on the default branch before this branch was created
   """
   rewrite_count: NumberAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Current synchronization status of the repository"""
   sync_status: TextAttributeUpdate
-  tags: [RelatedNodeInput]
-  transformations: [RelatedNodeInput]
+  tags: RelationshipManyInput
+  transformations: RelationshipManyInput
 }
 
 """A Git Repository integrated with Infrahub"""
@@ -7158,18 +7158,18 @@ type CoreRepositoryUpsert {
 }
 
 input CoreRepositoryUpsertInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Current commit hash being tracked"""
   commit: TextAttributeUpdate
-  credential: RelatedNodeInput
+  credential: RelationshipOneInput
   """
   Remote branch that Infrahub maps onto its own default branch. Need not be the remote default branch.
   """
   default_branch: TextAttributeUpdate
   """Description of the repository"""
   description: TextAttributeUpdate
-  generators: [RelatedNodeInput]
-  groups_objects: [RelatedNodeInput]
+  generators: RelationshipManyInput
+  groups_objects: RelationshipManyInput
   hfid: [String]
   id: String
   """Internal status of the repository on this branch"""
@@ -7184,22 +7184,22 @@ input CoreRepositoryUpsertInput {
   last_rewrite_previous_commit: TextAttributeUpdate
   """URL or path to the Git repository"""
   location: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Unique name identifier for the repository"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """Connectivity status of the repository"""
   operational_status: TextAttributeUpdate
-  queries: [RelatedNodeInput]
+  queries: RelationshipManyInput
   """
   How many rewrites this branch has seen, including those on the default branch before this branch was created
   """
   rewrite_count: NumberAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Current synchronization status of the repository"""
   sync_status: TextAttributeUpdate
-  tags: [RelatedNodeInput]
-  transformations: [RelatedNodeInput]
+  tags: RelationshipManyInput
+  transformations: RelationshipManyInput
 }
 
 """A Validator related to a specific repository"""
@@ -7287,22 +7287,22 @@ type CoreRepositoryValidatorCreate {
 }
 
 input CoreRepositoryValidatorCreateInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeCreate
   """Final outcome of the validation"""
   conclusion: TextAttributeCreate
   id: String
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
-  repository: RelatedNodeInput
+  proposed_change: RelationshipOneInput
+  repository: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeCreate
   """Current execution state of the validator"""
   state: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A Validator related to a specific repository"""
@@ -7320,7 +7320,7 @@ type CoreRepositoryValidatorUpdate {
 }
 
 input CoreRepositoryValidatorUpdateInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeUpdate
   """Final outcome of the validation"""
@@ -7328,15 +7328,15 @@ input CoreRepositoryValidatorUpdateInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
-  repository: RelatedNodeInput
+  proposed_change: RelationshipOneInput
+  repository: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeUpdate
   """Current execution state of the validator"""
   state: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A Validator related to a specific repository"""
@@ -7348,7 +7348,7 @@ type CoreRepositoryValidatorUpsert {
 }
 
 input CoreRepositoryValidatorUpsertInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeUpdate
   """Final outcome of the validation"""
@@ -7356,15 +7356,15 @@ input CoreRepositoryValidatorUpsertInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
-  repository: RelatedNodeInput
+  proposed_change: RelationshipOneInput
+  repository: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeUpdate
   """Current execution state of the validator"""
   state: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -7396,10 +7396,10 @@ input CoreResourcePoolUpdateInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -7457,7 +7457,7 @@ input CoreSchemaCheckCreateInput {
   """Type of check being performed"""
   kind: TextAttributeCreate
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeCreate
   name: TextAttributeCreate
@@ -7466,8 +7466,8 @@ input CoreSchemaCheckCreateInput {
   origin: TextAttributeCreate
   """Severity level of any issues found"""
   severity: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """
@@ -7502,7 +7502,7 @@ input CoreSchemaCheckUpdateInput {
   """Type of check being performed"""
   kind: TextAttributeUpdate
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeUpdate
   name: TextAttributeUpdate
@@ -7511,8 +7511,8 @@ input CoreSchemaCheckUpdateInput {
   origin: TextAttributeUpdate
   """Severity level of any issues found"""
   severity: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """
@@ -7539,7 +7539,7 @@ input CoreSchemaCheckUpsertInput {
   """Type of check being performed"""
   kind: TextAttributeUpdate
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeUpdate
   name: TextAttributeUpdate
@@ -7548,8 +7548,8 @@ input CoreSchemaCheckUpsertInput {
   origin: TextAttributeUpdate
   """Severity level of any issues found"""
   severity: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """
@@ -7640,21 +7640,21 @@ type CoreSchemaValidatorCreate {
 }
 
 input CoreSchemaValidatorCreateInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeCreate
   """Final outcome of the validation"""
   conclusion: TextAttributeCreate
   id: String
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
+  proposed_change: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeCreate
   """Current execution state of the validator"""
   state: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -7676,7 +7676,7 @@ type CoreSchemaValidatorUpdate {
 }
 
 input CoreSchemaValidatorUpdateInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeUpdate
   """Final outcome of the validation"""
@@ -7684,14 +7684,14 @@ input CoreSchemaValidatorUpdateInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
+  proposed_change: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeUpdate
   """Current execution state of the validator"""
   state: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -7705,7 +7705,7 @@ type CoreSchemaValidatorUpsert {
 }
 
 input CoreSchemaValidatorUpsertInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeUpdate
   """Final outcome of the validation"""
@@ -7713,14 +7713,14 @@ input CoreSchemaValidatorUpsertInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
+  proposed_change: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeUpdate
   """Current execution state of the validator"""
   state: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A standard check"""
@@ -7770,7 +7770,7 @@ input CoreStandardCheckCreateInput {
   """Type of check being performed"""
   kind: TextAttributeCreate
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeCreate
   name: TextAttributeCreate
@@ -7779,8 +7779,8 @@ input CoreStandardCheckCreateInput {
   origin: TextAttributeCreate
   """Severity level of any issues found"""
   severity: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """A standard check"""
@@ -7809,7 +7809,7 @@ input CoreStandardCheckUpdateInput {
   """Type of check being performed"""
   kind: TextAttributeUpdate
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeUpdate
   name: TextAttributeUpdate
@@ -7818,8 +7818,8 @@ input CoreStandardCheckUpdateInput {
   origin: TextAttributeUpdate
   """Severity level of any issues found"""
   severity: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """A standard check"""
@@ -7842,7 +7842,7 @@ input CoreStandardCheckUpsertInput {
   """Type of check being performed"""
   kind: TextAttributeUpdate
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Detailed message about the check result"""
   message: TextAttributeUpdate
   name: TextAttributeUpdate
@@ -7851,8 +7851,8 @@ input CoreStandardCheckUpsertInput {
   origin: TextAttributeUpdate
   """Severity level of any issues found"""
   severity: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
-  validator: RelatedNodeInput
+  subscriber_of_groups: RelationshipManyInput
+  validator: RelationshipOneInput
 }
 
 """Group of nodes of any kind."""
@@ -7884,17 +7884,17 @@ type CoreStandardGroupCreate {
 }
 
 input CoreStandardGroupCreateInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   description: TextAttributeCreate
   """Type of group (default or internal)"""
   group_type: TextAttributeCreate
   id: String
   label: TextAttributeCreate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  parent: RelatedNodeInput
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  subscribers: RelationshipManyInput
 }
 
 """Group of nodes of any kind."""
@@ -7912,18 +7912,18 @@ type CoreStandardGroupUpdate {
 }
 
 input CoreStandardGroupUpdateInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   description: TextAttributeUpdate
   """Type of group (default or internal)"""
   group_type: TextAttributeUpdate
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  parent: RelatedNodeInput
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  subscribers: RelationshipManyInput
 }
 
 """Group of nodes of any kind."""
@@ -7935,18 +7935,18 @@ type CoreStandardGroupUpsert {
 }
 
 input CoreStandardGroupUpsertInput {
-  children: [RelatedNodeInput]
+  children: RelationshipManyInput
   description: TextAttributeUpdate
   """Type of group (default or internal)"""
   group_type: TextAttributeUpdate
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  members: [RelatedNodeInput]
+  members: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  parent: RelatedNodeInput
-  subscribers: [RelatedNodeInput]
+  parent: RelationshipOneInput
+  subscribers: RelationshipManyInput
 }
 
 """A webhook that connects to an external integration"""
@@ -7994,16 +7994,16 @@ input CoreStandardWebhookCreateInput {
   """The event type that triggers the webhook"""
   event_type: TextAttributeCreate
   """Custom HTTP headers sent with webhook requests"""
-  headers: [RelatedNodeInput]
+  headers: RelationshipManyInput
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   """Only send node mutation events for nodes of this kind"""
   node_kind: TextAttributeCreate
   node_metadata: NodeMetadataInput
   """Shared secret key for webhook authentication"""
   shared_key: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Target URL to send webhook requests to"""
   url: TextAttributeCreate
   """Whether to validate SSL/TLS certificates"""
@@ -8033,17 +8033,17 @@ input CoreStandardWebhookUpdateInput {
   """The event type that triggers the webhook"""
   event_type: TextAttributeUpdate
   """Custom HTTP headers sent with webhook requests"""
-  headers: [RelatedNodeInput]
+  headers: RelationshipManyInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   """Only send node mutation events for nodes of this kind"""
   node_kind: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """Shared secret key for webhook authentication"""
   shared_key: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Target URL to send webhook requests to"""
   url: TextAttributeUpdate
   """Whether to validate SSL/TLS certificates"""
@@ -8067,17 +8067,17 @@ input CoreStandardWebhookUpsertInput {
   """The event type that triggers the webhook"""
   event_type: TextAttributeUpdate
   """Custom HTTP headers sent with webhook requests"""
-  headers: [RelatedNodeInput]
+  headers: RelationshipManyInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   """Only send node mutation events for nodes of this kind"""
   node_kind: TextAttributeUpdate
   node_metadata: NodeMetadataInput
   """Shared secret key for webhook authentication"""
   shared_key: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Target URL to send webhook requests to"""
   url: TextAttributeUpdate
   """Whether to validate SSL/TLS certificates"""
@@ -8117,11 +8117,11 @@ input CoreStaticKeyValueCreateInput {
   id: String
   """The key portion of the key-value pair"""
   key: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Unique name identifying this key-value pair"""
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """The value portion of the key-value pair"""
   value: TextAttributeCreate
 }
@@ -8147,11 +8147,11 @@ input CoreStaticKeyValueUpdateInput {
   id: String
   """The key portion of the key-value pair"""
   key: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Unique name identifying this key-value pair"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """The value portion of the key-value pair"""
   value: TextAttributeUpdate
 }
@@ -8171,11 +8171,11 @@ input CoreStaticKeyValueUpsertInput {
   id: String
   """The key portion of the key-value pair"""
   key: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Unique name identifying this key-value pair"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """The value portion of the key-value pair"""
   value: TextAttributeUpdate
 }
@@ -8202,9 +8202,9 @@ type CoreTaskTargetUpdate {
 input CoreTaskTargetUpdateInput {
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A thread on a Proposed Change"""
@@ -8247,12 +8247,12 @@ type CoreThreadCommentCreate {
 
 input CoreThreadCommentCreateInput {
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Content of the comment"""
   text: TextAttributeCreate
-  thread: RelatedNodeInput
+  thread: RelationshipOneInput
 }
 
 """A comment on thread within a Proposed Change"""
@@ -8272,12 +8272,12 @@ type CoreThreadCommentUpdate {
 input CoreThreadCommentUpdateInput {
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Content of the comment"""
   text: TextAttributeUpdate
-  thread: RelatedNodeInput
+  thread: RelationshipOneInput
 }
 
 """A comment on thread within a Proposed Change"""
@@ -8291,12 +8291,12 @@ type CoreThreadCommentUpsert {
 input CoreThreadCommentUpsertInput {
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Content of the comment"""
   text: TextAttributeUpdate
-  thread: RelatedNodeInput
+  thread: RelationshipOneInput
 }
 
 """A thread on a Proposed Change"""
@@ -8308,16 +8308,16 @@ type CoreThreadUpdate {
 }
 
 input CoreThreadUpdateInput {
-  change: RelatedNodeInput
-  comments: [RelatedNodeInput]
+  change: RelationshipOneInput
+  comments: RelationshipManyInput
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Whether the thread has been marked as resolved"""
   resolved: CheckboxAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A file rendered from a Jinja2 template"""
@@ -8361,7 +8361,7 @@ type CoreTransformJinja2Create {
 }
 
 input CoreTransformJinja2CreateInput {
-  artifact_definitions: [RelatedNodeInput]
+  artifact_definitions: RelationshipManyInput
   """
   Canonical repo-relative paths feeding this transform's output. Null falls back to legacy file gate.
   """
@@ -8375,13 +8375,13 @@ input CoreTransformJinja2CreateInput {
   fingerprint: TextAttributeCreate
   id: String
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  query: RelatedNodeInput
-  repository: RelatedNodeInput
-  subscriber_of_groups: [RelatedNodeInput]
-  tags: [RelatedNodeInput]
+  query: RelationshipOneInput
+  repository: RelationshipOneInput
+  subscriber_of_groups: RelationshipManyInput
+  tags: RelationshipManyInput
   """Path to the Jinja2 template file in the repository"""
   template_path: TextAttributeCreate
   """Maximum execution time in seconds"""
@@ -8403,7 +8403,7 @@ type CoreTransformJinja2Update {
 }
 
 input CoreTransformJinja2UpdateInput {
-  artifact_definitions: [RelatedNodeInput]
+  artifact_definitions: RelationshipManyInput
   """
   Canonical repo-relative paths feeding this transform's output. Null falls back to legacy file gate.
   """
@@ -8418,13 +8418,13 @@ input CoreTransformJinja2UpdateInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  query: RelatedNodeInput
-  repository: RelatedNodeInput
-  subscriber_of_groups: [RelatedNodeInput]
-  tags: [RelatedNodeInput]
+  query: RelationshipOneInput
+  repository: RelationshipOneInput
+  subscriber_of_groups: RelationshipManyInput
+  tags: RelationshipManyInput
   """Path to the Jinja2 template file in the repository"""
   template_path: TextAttributeUpdate
   """Maximum execution time in seconds"""
@@ -8440,7 +8440,7 @@ type CoreTransformJinja2Upsert {
 }
 
 input CoreTransformJinja2UpsertInput {
-  artifact_definitions: [RelatedNodeInput]
+  artifact_definitions: RelationshipManyInput
   """
   Canonical repo-relative paths feeding this transform's output. Null falls back to legacy file gate.
   """
@@ -8455,13 +8455,13 @@ input CoreTransformJinja2UpsertInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  query: RelatedNodeInput
-  repository: RelatedNodeInput
-  subscriber_of_groups: [RelatedNodeInput]
-  tags: [RelatedNodeInput]
+  query: RelationshipOneInput
+  repository: RelationshipOneInput
+  subscriber_of_groups: RelationshipManyInput
+  tags: RelationshipManyInput
   """Path to the Jinja2 template file in the repository"""
   template_path: TextAttributeUpdate
   """Maximum execution time in seconds"""
@@ -8513,7 +8513,7 @@ type CoreTransformPythonCreate {
 }
 
 input CoreTransformPythonCreateInput {
-  artifact_definitions: [RelatedNodeInput]
+  artifact_definitions: RelationshipManyInput
   """Name of the Python class implementing the transformation"""
   class_name: TextAttributeCreate
   """Whether to convert the GraphQL response to SDK objects"""
@@ -8533,13 +8533,13 @@ input CoreTransformPythonCreateInput {
   fingerprint: TextAttributeCreate
   id: String
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  query: RelatedNodeInput
-  repository: RelatedNodeInput
-  subscriber_of_groups: [RelatedNodeInput]
-  tags: [RelatedNodeInput]
+  query: RelationshipOneInput
+  repository: RelationshipOneInput
+  subscriber_of_groups: RelationshipManyInput
+  tags: RelationshipManyInput
   """Maximum execution time in seconds"""
   timeout: NumberAttributeCreate
 }
@@ -8559,7 +8559,7 @@ type CoreTransformPythonUpdate {
 }
 
 input CoreTransformPythonUpdateInput {
-  artifact_definitions: [RelatedNodeInput]
+  artifact_definitions: RelationshipManyInput
   """Name of the Python class implementing the transformation"""
   class_name: TextAttributeUpdate
   """Whether to convert the GraphQL response to SDK objects"""
@@ -8580,13 +8580,13 @@ input CoreTransformPythonUpdateInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  query: RelatedNodeInput
-  repository: RelatedNodeInput
-  subscriber_of_groups: [RelatedNodeInput]
-  tags: [RelatedNodeInput]
+  query: RelationshipOneInput
+  repository: RelationshipOneInput
+  subscriber_of_groups: RelationshipManyInput
+  tags: RelationshipManyInput
   """Maximum execution time in seconds"""
   timeout: NumberAttributeUpdate
 }
@@ -8600,7 +8600,7 @@ type CoreTransformPythonUpsert {
 }
 
 input CoreTransformPythonUpsertInput {
-  artifact_definitions: [RelatedNodeInput]
+  artifact_definitions: RelationshipManyInput
   """Name of the Python class implementing the transformation"""
   class_name: TextAttributeUpdate
   """Whether to convert the GraphQL response to SDK objects"""
@@ -8621,13 +8621,13 @@ input CoreTransformPythonUpsertInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  query: RelatedNodeInput
-  repository: RelatedNodeInput
-  subscriber_of_groups: [RelatedNodeInput]
-  tags: [RelatedNodeInput]
+  query: RelationshipOneInput
+  repository: RelationshipOneInput
+  subscriber_of_groups: RelationshipManyInput
+  tags: RelationshipManyInput
   """Maximum execution time in seconds"""
   timeout: NumberAttributeUpdate
 }
@@ -8671,7 +8671,7 @@ type CoreTransformationUpdate {
 }
 
 input CoreTransformationUpdateInput {
-  artifact_definitions: [RelatedNodeInput]
+  artifact_definitions: RelationshipManyInput
   """
   Canonical repo-relative paths feeding this transform's output. Null falls back to legacy file gate.
   """
@@ -8686,13 +8686,13 @@ input CoreTransformationUpdateInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  query: RelatedNodeInput
-  repository: RelatedNodeInput
-  subscriber_of_groups: [RelatedNodeInput]
-  tags: [RelatedNodeInput]
+  query: RelationshipOneInput
+  repository: RelationshipOneInput
+  subscriber_of_groups: RelationshipManyInput
+  tags: RelationshipManyInput
   """Maximum execution time in seconds"""
   timeout: NumberAttributeUpdate
 }
@@ -8735,7 +8735,7 @@ type CoreTriggerRuleUpdate {
 
 input CoreTriggerRuleUpdateInput {
   """The action to execute once the trigger conditions has been met"""
-  action: RelatedNodeInput
+  action: RelationshipOneInput
   """
   Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger
   """
@@ -8748,11 +8748,11 @@ input CoreTriggerRuleUpdateInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """The name of the trigger rule"""
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A Validator related to a user defined checks in a repository"""
@@ -8841,23 +8841,23 @@ type CoreUserValidatorCreate {
 }
 
 input CoreUserValidatorCreateInput {
-  check_definition: RelatedNodeInput
-  checks: [RelatedNodeInput]
+  check_definition: RelationshipOneInput
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeCreate
   """Final outcome of the validation"""
   conclusion: TextAttributeCreate
   id: String
   label: TextAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
-  repository: RelatedNodeInput
+  proposed_change: RelationshipOneInput
+  repository: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeCreate
   """Current execution state of the validator"""
   state: TextAttributeCreate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A Validator related to a user defined checks in a repository"""
@@ -8875,8 +8875,8 @@ type CoreUserValidatorUpdate {
 }
 
 input CoreUserValidatorUpdateInput {
-  check_definition: RelatedNodeInput
-  checks: [RelatedNodeInput]
+  check_definition: RelationshipOneInput
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeUpdate
   """Final outcome of the validation"""
@@ -8884,15 +8884,15 @@ input CoreUserValidatorUpdateInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
-  repository: RelatedNodeInput
+  proposed_change: RelationshipOneInput
+  repository: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeUpdate
   """Current execution state of the validator"""
   state: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A Validator related to a user defined checks in a repository"""
@@ -8904,8 +8904,8 @@ type CoreUserValidatorUpsert {
 }
 
 input CoreUserValidatorUpsertInput {
-  check_definition: RelatedNodeInput
-  checks: [RelatedNodeInput]
+  check_definition: RelationshipOneInput
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeUpdate
   """Final outcome of the validation"""
@@ -8913,15 +8913,15 @@ input CoreUserValidatorUpsertInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
-  repository: RelatedNodeInput
+  proposed_change: RelationshipOneInput
+  repository: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeUpdate
   """Current execution state of the validator"""
   state: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A validator that runs checks against a proposed change"""
@@ -9008,7 +9008,7 @@ type CoreValidatorUpdate {
 }
 
 input CoreValidatorUpdateInput {
-  checks: [RelatedNodeInput]
+  checks: RelationshipManyInput
   """Timestamp when the validator finished"""
   completed_at: TextAttributeUpdate
   """Final outcome of the validation"""
@@ -9016,14 +9016,14 @@ input CoreValidatorUpdateInput {
   hfid: [String]
   id: String
   label: TextAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  proposed_change: RelatedNodeInput
+  proposed_change: RelationshipOneInput
   """Timestamp when the validator started"""
   started_at: TextAttributeUpdate
   """Current execution state of the validator"""
   state: TextAttributeUpdate
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A webhook that connects to an external integration"""
@@ -9069,15 +9069,15 @@ input CoreWebhookUpdateInput {
   """The event type that triggers the webhook"""
   event_type: TextAttributeUpdate
   """Custom HTTP headers sent with webhook requests"""
-  headers: [RelatedNodeInput]
+  headers: RelationshipManyInput
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   """Only send node mutation events for nodes of this kind"""
   node_kind: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
   """Target URL to send webhook requests to"""
   url: TextAttributeUpdate
   """Whether to validate SSL/TLS certificates"""
@@ -9118,9 +9118,9 @@ input CoreWeightedPoolResourceUpdateInput {
   allocation_weight: NumberAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
-  subscriber_of_groups: [RelatedNodeInput]
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """
@@ -10318,6 +10318,22 @@ input IPAddressPoolInput {
   prefixlen: Int
 }
 
+"""
+A relationship of cardinality many to IP addresses: its peers, its owners and its sources.
+"""
+input IPAddressRelationshipManyInput {
+  """
+  The owners of the relationship, also without peers. Left out: no change. null: inherit. []: no owner. List: own owners
+  """
+  owners: [MetadataNodeInput!]
+  """Left out: no change. []: removes all peers. null is refused"""
+  peers: [RelatedIPAddressNodeInput]
+  """
+  The sources of the relationship, also without peers. Left out: no change. []: no source. List: own sources. null is refused
+  """
+  sources: [MetadataNodeInput!]
+}
+
 """Attribute of type IPHost"""
 type IPHost implements AttributeInterface {
   hostmask: String
@@ -10431,6 +10447,22 @@ input IPPrefixPoolInput {
   member_type: String
   prefix_type: String
   size: Int
+}
+
+"""
+A relationship of cardinality many to IP prefixes: its peers, its owners and its sources.
+"""
+input IPPrefixRelationshipManyInput {
+  """
+  The owners of the relationship, also without peers. Left out: no change. null: inherit. []: no owner. List: own owners
+  """
+  owners: [MetadataNodeInput!]
+  """Left out: no change. []: removes all peers. null is refused"""
+  peers: [RelatedIPPrefixNodeInput]
+  """
+  The sources of the relationship, also without peers. Left out: no change. []: no source. List: own sources. null is refused
+  """
+  sources: [MetadataNodeInput!]
 }
 
 type IPPrefixUtilizationEdge {
@@ -11420,13 +11452,13 @@ type IpamNamespaceCreate {
 input IpamNamespaceCreateInput {
   description: TextAttributeCreate
   id: String
-  ip_addresses: [RelatedIPAddressNodeInput]
-  ip_prefixes: [RelatedIPPrefixNodeInput]
-  member_of_groups: [RelatedNodeInput]
+  ip_addresses: IPAddressRelationshipManyInput
+  ip_prefixes: IPPrefixRelationshipManyInput
+  member_of_groups: RelationshipManyInput
   name: TextAttributeCreate
   node_metadata: NodeMetadataInput
-  profiles: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  profiles: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A namespace that segments IPAM"""
@@ -11447,13 +11479,13 @@ input IpamNamespaceUpdateInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  ip_addresses: [RelatedIPAddressNodeInput]
-  ip_prefixes: [RelatedIPPrefixNodeInput]
-  member_of_groups: [RelatedNodeInput]
+  ip_addresses: IPAddressRelationshipManyInput
+  ip_prefixes: IPPrefixRelationshipManyInput
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  profiles: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  profiles: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """A namespace that segments IPAM"""
@@ -11468,13 +11500,13 @@ input IpamNamespaceUpsertInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  ip_addresses: [RelatedIPAddressNodeInput]
-  ip_prefixes: [RelatedIPPrefixNodeInput]
-  member_of_groups: [RelatedNodeInput]
+  ip_addresses: IPAddressRelationshipManyInput
+  ip_prefixes: IPPrefixRelationshipManyInput
+  member_of_groups: RelationshipManyInput
   name: TextAttributeUpdate
   node_metadata: NodeMetadataInput
-  profiles: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  profiles: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Attribute of type JSON"""
@@ -15527,8 +15559,6 @@ type NodeEdges {
 }
 
 input NodeMetadataInput {
-  """The owners of attributes and relationships, by name"""
-  field_owners: [FieldOwnersInput!] @deprecated(reason: "Use `owners` next to the value of an attribute. Relationships get `owners` on their input in a later release, which removes `field_owners`.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
   """Left out: no change. null or []: no sources"""
@@ -15775,6 +15805,22 @@ type NumberPoolRangeUtilization {
   start: BigInt!
   """The range's allocation weight. 0 when the range declares none."""
   weight: BigInt!
+}
+
+"""
+The ranges of a number pool, with the owners and the sources of the relationship.
+"""
+input NumberPoolRangesInput {
+  """
+  The owners of the relationship, also without peers. Left out: no change. null: inherit. []: no owner. List: own owners
+  """
+  owners: [MetadataNodeInput!]
+  """Left out: no change. []: removes all peers. null is refused"""
+  peers: [NumberPoolRangeInput!]
+  """
+  The sources of the relationship, also without peers. Left out: no change. []: no source. List: own sources. null is refused
+  """
+  sources: [MetadataNodeInput!]
 }
 
 """One attribute or relationship of a pool's allocation scope."""
@@ -16830,8 +16876,8 @@ input ProfileBuiltinIPAddressCreateInput {
   address: TextAttributeCreate
   description: TextAttributeCreate
   id: String
-  ip_namespace: RelatedNodeInput
-  member_of_groups: [RelatedNodeInput]
+  ip_namespace: RelationshipOneInput
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Unique name identifier for the profile"""
   profile_name: TextAttributeCreate
@@ -16839,8 +16885,8 @@ input ProfileBuiltinIPAddressCreateInput {
   Priority level for profile application (lower numbers have higher priority)
   """
   profile_priority: NumberAttributeCreate
-  related_nodes: [RelatedIPAddressNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  related_nodes: IPAddressRelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Profile for BuiltinIPAddress"""
@@ -16863,8 +16909,8 @@ input ProfileBuiltinIPAddressUpdateInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  ip_namespace: RelatedNodeInput
-  member_of_groups: [RelatedNodeInput]
+  ip_namespace: RelationshipOneInput
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Unique name identifier for the profile"""
   profile_name: TextAttributeUpdate
@@ -16872,8 +16918,8 @@ input ProfileBuiltinIPAddressUpdateInput {
   Priority level for profile application (lower numbers have higher priority)
   """
   profile_priority: NumberAttributeUpdate
-  related_nodes: [RelatedIPAddressNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  related_nodes: IPAddressRelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Profile for BuiltinIPAddress"""
@@ -16890,8 +16936,8 @@ input ProfileBuiltinIPAddressUpsertInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  ip_namespace: RelatedNodeInput
-  member_of_groups: [RelatedNodeInput]
+  ip_namespace: RelationshipOneInput
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Unique name identifier for the profile"""
   profile_name: TextAttributeUpdate
@@ -16899,8 +16945,8 @@ input ProfileBuiltinIPAddressUpsertInput {
   Priority level for profile application (lower numbers have higher priority)
   """
   profile_priority: NumberAttributeUpdate
-  related_nodes: [RelatedIPAddressNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  related_nodes: IPAddressRelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Profile for BuiltinIPPrefix"""
@@ -16941,10 +16987,10 @@ type ProfileBuiltinIPPrefixCreate {
 input ProfileBuiltinIPPrefixCreateInput {
   description: TextAttributeCreate
   id: String
-  ip_namespace: RelatedNodeInput
+  ip_namespace: RelationshipOneInput
   """All IP addresses within this prefix are considered usable"""
   is_pool: CheckboxAttributeCreate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Whether this prefix contains other prefixes or IP addresses"""
   member_type: TextAttributeCreate
   node_metadata: NodeMetadataInput
@@ -16956,8 +17002,8 @@ input ProfileBuiltinIPPrefixCreateInput {
   Priority level for profile application (lower numbers have higher priority)
   """
   profile_priority: NumberAttributeCreate
-  related_nodes: [RelatedIPPrefixNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  related_nodes: IPPrefixRelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Profile for BuiltinIPPrefix"""
@@ -16978,10 +17024,10 @@ input ProfileBuiltinIPPrefixUpdateInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  ip_namespace: RelatedNodeInput
+  ip_namespace: RelationshipOneInput
   """All IP addresses within this prefix are considered usable"""
   is_pool: CheckboxAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Whether this prefix contains other prefixes or IP addresses"""
   member_type: TextAttributeUpdate
   node_metadata: NodeMetadataInput
@@ -16993,8 +17039,8 @@ input ProfileBuiltinIPPrefixUpdateInput {
   Priority level for profile application (lower numbers have higher priority)
   """
   profile_priority: NumberAttributeUpdate
-  related_nodes: [RelatedIPPrefixNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  related_nodes: IPPrefixRelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Profile for BuiltinIPPrefix"""
@@ -17009,10 +17055,10 @@ input ProfileBuiltinIPPrefixUpsertInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  ip_namespace: RelatedNodeInput
+  ip_namespace: RelationshipOneInput
   """All IP addresses within this prefix are considered usable"""
   is_pool: CheckboxAttributeUpdate
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   """Whether this prefix contains other prefixes or IP addresses"""
   member_type: TextAttributeUpdate
   node_metadata: NodeMetadataInput
@@ -17024,8 +17070,8 @@ input ProfileBuiltinIPPrefixUpsertInput {
   Priority level for profile application (lower numbers have higher priority)
   """
   profile_priority: NumberAttributeUpdate
-  related_nodes: [RelatedIPPrefixNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  related_nodes: IPPrefixRelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Profile for BuiltinTag"""
@@ -17059,7 +17105,7 @@ type ProfileBuiltinTagCreate {
 input ProfileBuiltinTagCreateInput {
   description: TextAttributeCreate
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Unique name identifier for the profile"""
   profile_name: TextAttributeCreate
@@ -17067,8 +17113,8 @@ input ProfileBuiltinTagCreateInput {
   Priority level for profile application (lower numbers have higher priority)
   """
   profile_priority: NumberAttributeCreate
-  related_nodes: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  related_nodes: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Profile for BuiltinTag"""
@@ -17089,7 +17135,7 @@ input ProfileBuiltinTagUpdateInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Unique name identifier for the profile"""
   profile_name: TextAttributeUpdate
@@ -17097,8 +17143,8 @@ input ProfileBuiltinTagUpdateInput {
   Priority level for profile application (lower numbers have higher priority)
   """
   profile_priority: NumberAttributeUpdate
-  related_nodes: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  related_nodes: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Profile for BuiltinTag"""
@@ -17113,7 +17159,7 @@ input ProfileBuiltinTagUpsertInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  member_of_groups: [RelatedNodeInput]
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Unique name identifier for the profile"""
   profile_name: TextAttributeUpdate
@@ -17121,8 +17167,8 @@ input ProfileBuiltinTagUpsertInput {
   Priority level for profile application (lower numbers have higher priority)
   """
   profile_priority: NumberAttributeUpdate
-  related_nodes: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  related_nodes: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Profile for IpamNamespace"""
@@ -17158,9 +17204,9 @@ type ProfileIpamNamespaceCreate {
 input ProfileIpamNamespaceCreateInput {
   description: TextAttributeCreate
   id: String
-  ip_addresses: [RelatedIPAddressNodeInput]
-  ip_prefixes: [RelatedIPPrefixNodeInput]
-  member_of_groups: [RelatedNodeInput]
+  ip_addresses: IPAddressRelationshipManyInput
+  ip_prefixes: IPPrefixRelationshipManyInput
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Unique name identifier for the profile"""
   profile_name: TextAttributeCreate
@@ -17168,8 +17214,8 @@ input ProfileIpamNamespaceCreateInput {
   Priority level for profile application (lower numbers have higher priority)
   """
   profile_priority: NumberAttributeCreate
-  related_nodes: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  related_nodes: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Profile for IpamNamespace"""
@@ -17190,9 +17236,9 @@ input ProfileIpamNamespaceUpdateInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  ip_addresses: [RelatedIPAddressNodeInput]
-  ip_prefixes: [RelatedIPPrefixNodeInput]
-  member_of_groups: [RelatedNodeInput]
+  ip_addresses: IPAddressRelationshipManyInput
+  ip_prefixes: IPPrefixRelationshipManyInput
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Unique name identifier for the profile"""
   profile_name: TextAttributeUpdate
@@ -17200,8 +17246,8 @@ input ProfileIpamNamespaceUpdateInput {
   Priority level for profile application (lower numbers have higher priority)
   """
   profile_priority: NumberAttributeUpdate
-  related_nodes: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  related_nodes: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 """Profile for IpamNamespace"""
@@ -17216,9 +17262,9 @@ input ProfileIpamNamespaceUpsertInput {
   description: TextAttributeUpdate
   hfid: [String]
   id: String
-  ip_addresses: [RelatedIPAddressNodeInput]
-  ip_prefixes: [RelatedIPPrefixNodeInput]
-  member_of_groups: [RelatedNodeInput]
+  ip_addresses: IPAddressRelationshipManyInput
+  ip_prefixes: IPPrefixRelationshipManyInput
+  member_of_groups: RelationshipManyInput
   node_metadata: NodeMetadataInput
   """Unique name identifier for the profile"""
   profile_name: TextAttributeUpdate
@@ -17226,8 +17272,8 @@ input ProfileIpamNamespaceUpsertInput {
   Priority level for profile application (lower numbers have higher priority)
   """
   profile_priority: NumberAttributeUpdate
-  related_nodes: [RelatedNodeInput]
-  subscriber_of_groups: [RelatedNodeInput]
+  related_nodes: RelationshipManyInput
+  subscriber_of_groups: RelationshipManyInput
 }
 
 input ProfilesRefreshInput {
@@ -32841,8 +32887,8 @@ type RecomputeComputedAttribute {
 }
 
 input RelatedIPAddressNodeInput {
-  _relation__is_protected: Boolean @deprecated(reason: "Owners replace `is_protected`. Set the owners of the relationship.")
-  _relation__owner: String @deprecated(reason: "Links have no owners, so this value is not stored. Set the owners of the relationship.")
+  _relation__is_protected: Boolean @deprecated(reason: "Owners replace `is_protected`. Use `owners` on the relationship input to set the owners of the relationship.")
+  _relation__owner: String @deprecated(reason: "Links have no owners, so a value is not stored. A create, an update or an upsert of a node refuses it. Use `owners` on the relationship input to set the owners of the relationship.")
   _relation__source: String
   from_pool: IPAddressPoolInput = null
   hfid: [String] = null
@@ -32850,8 +32896,8 @@ input RelatedIPAddressNodeInput {
 }
 
 input RelatedIPPrefixNodeInput {
-  _relation__is_protected: Boolean @deprecated(reason: "Owners replace `is_protected`. Set the owners of the relationship.")
-  _relation__owner: String @deprecated(reason: "Links have no owners, so this value is not stored. Set the owners of the relationship.")
+  _relation__is_protected: Boolean @deprecated(reason: "Owners replace `is_protected`. Use `owners` on the relationship input to set the owners of the relationship.")
+  _relation__owner: String @deprecated(reason: "Links have no owners, so a value is not stored. A create, an update or an upsert of a node refuses it. Use `owners` on the relationship input to set the owners of the relationship.")
   _relation__source: String
   from_pool: IPPrefixPoolInput = null
   hfid: [String] = null
@@ -32866,8 +32912,8 @@ type RelatedNode {
 }
 
 input RelatedNodeInput {
-  _relation__is_protected: Boolean @deprecated(reason: "Owners replace `is_protected`. Set the owners of the relationship.")
-  _relation__owner: String @deprecated(reason: "Links have no owners, so this value is not stored. Set the owners of the relationship.")
+  _relation__is_protected: Boolean @deprecated(reason: "Owners replace `is_protected`. Use `owners` on the relationship input to set the owners of the relationship.")
+  _relation__owner: String @deprecated(reason: "Links have no owners, so a value is not stored. A create, an update or an upsert of a node refuses it. Use `owners` on the relationship input to set the owners of the relationship.")
   _relation__source: String
   from_pool: GenericPoolInput = null
   hfid: [String] = null
@@ -32899,6 +32945,22 @@ enum RelationshipCardinality {
   ONE
 }
 
+"""
+A relationship of cardinality many: its peers, its owners and its sources. A null input is refused.
+"""
+input RelationshipManyInput {
+  """
+  The owners of the relationship, also without peers. Left out: no change. null: inherit. []: no owner. List: own owners
+  """
+  owners: [MetadataNodeInput!]
+  """Left out: no change. []: removes all peers. null is refused"""
+  peers: [RelatedNodeInput]
+  """
+  The sources of the relationship, also without peers. Left out: no change. []: no source. List: own sources. null is refused
+  """
+  sources: [MetadataNodeInput!]
+}
+
 type RelationshipNode {
   node: Relationship!
 }
@@ -32910,6 +32972,22 @@ input RelationshipNodesInput {
   name: String
   """List of nodes to add or remove to the relationships"""
   nodes: [RelatedNodeInput]
+}
+
+"""
+A relationship of cardinality one: its peer, its owners and its sources. A null input is refused.
+"""
+input RelationshipOneInput {
+  """
+  The owners of the relationship, also without peers. Left out: no change. null: inherit. []: no owner. List: own owners
+  """
+  owners: [MetadataNodeInput!]
+  """Left out: no change. null: removes the peer"""
+  peer: RelatedNodeInput
+  """
+  The sources of the relationship, also without peers. Left out: no change. []: no source. List: own sources. null is refused
+  """
+  sources: [MetadataNodeInput!]
 }
 
 type RelationshipPeer {

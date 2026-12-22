@@ -10,6 +10,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.database import InfrahubDatabase
 from infrahub.graphql.initialization import prepare_graphql_params
+from infrahub.graphql.mutations.resource_manager.number_pools.pool import SHORTHAND_WITH_RANGES
 from infrahub.pools.number_pool_repository import NumberPoolRepository
 from tests.helpers.graphql import graphql
 
@@ -112,7 +113,7 @@ mutation CreateRange($pool_id: String!, $start: BigInt, $end: BigInt, $weight: B
         start: { value: $start }
         end: { value: $end }
         allocation_weight: { value: $weight }
-        pool: { id: $pool_id }
+        pool: { peer: { id: $pool_id } }
     }) {
         ok
         object {
@@ -141,7 +142,7 @@ mutation UpsertRange($range_id: String!, $pool_id: String!, $start: BigInt!, $en
         id: $range_id
         start: { value: $start }
         end: { value: $end }
-        pool: { id: $pool_id }
+        pool: { peer: { id: $pool_id } }
     }) {
         ok
     }
@@ -151,7 +152,9 @@ mutation UpsertRange($range_id: String!, $pool_id: String!, $start: BigInt!, $en
 
 UPSERT_NEW_RANGE = """
 mutation UpsertNewRange($pool_id: String!, $start: BigInt!, $end: BigInt!) {
-    CoreNumberPoolRangeUpsert(data: { start: { value: $start }, end: { value: $end }, pool: { id: $pool_id } }) {
+    CoreNumberPoolRangeUpsert(
+        data: { start: { value: $start }, end: { value: $end }, pool: { peer: { id: $pool_id } } }
+    ) {
         ok
     }
 }
@@ -178,7 +181,7 @@ mutation UpdatePoolShorthand($pool_id: String!, $start: BigInt, $end: BigInt) {
 
 UPDATE_POOL_RANGES = """
 mutation UpdatePoolRanges($pool_id: String!, $ranges: [NumberPoolRangeInput!]) {
-    CoreNumberPoolUpdate(data: { id: $pool_id, ranges: $ranges }) {
+    CoreNumberPoolUpdate(data: { id: $pool_id, ranges: { peers: $ranges } }) {
         ok
     }
 }
@@ -191,33 +194,36 @@ class BoundsCase:
     bounds: dict[str, Any]
 
 
+NULL_RANGES_REFUSAL = "A relationship input cannot be null. To remove peers, use `peer: null` or `peers: []` at ranges"
+
+
 @dataclass
 class InvalidRangesCase:
     name: str
-    ranges: list[dict[str, Any] | None]
+    ranges: dict[str, list[dict[str, Any] | None]]
     expected_error: str
 
 
 INVALID_RANGES_CASES: list[InvalidRangesCase] = [
     InvalidRangesCase(
         name="overlapping",
-        ranges=[{"start": 5, "end": 15}, {"start": 1, "end": 10}],
+        ranges={"peers": [{"start": 5, "end": 15}, {"start": 1, "end": 10}]},
         expected_error="Range 1 - 10 overlaps 5 - 15 (ranges[0])",
     ),
     InvalidRangesCase(
         name="null_entry",
-        ranges=[{"start": 1, "end": 10}, None],
-        expected_error="Variable '$data' got invalid value None at 'data.ranges[1]';"
+        ranges={"peers": [{"start": 1, "end": 10}, None]},
+        expected_error="Variable '$data' got invalid value None at 'data.ranges.peers[1]';"
         " Expected non-nullable type 'NumberPoolRangeInput!' not to be None.",
     ),
     InvalidRangesCase(
         name="backwards",
-        ranges=[{"start": 30, "end": 20}],
+        ranges={"peers": [{"start": 30, "end": 20}]},
         expected_error="Range end (20) cannot be lower than start (30)",
     ),
     InvalidRangesCase(
         name="outside_the_supported_numbers",
-        ranges=[{"start": 700, "end": 9223372036854775808, "allocation_weight": 9223372036854775808}],
+        ranges={"peers": [{"start": 700, "end": 9223372036854775808, "allocation_weight": 9223372036854775808}]},
         expected_error=(
             "Range 700 - 9223372036854775808 has end 9223372036854775808 "
             "outside the supported numbers (-9223372036854775807 to 9223372036854775807); "
@@ -231,14 +237,17 @@ INVALID_RANGES_CASES: list[InvalidRangesCase] = [
 @dataclass
 class RangesWithBoundsCase:
     name: str
-    ranges: list[dict[str, Any]] | None
+    ranges: dict[str, list[dict[str, Any]]] | None
+    expected_error: str = SHORTHAND_WITH_RANGES
 
 
 RANGES_WITH_BOUNDS_CASES: list[RangesWithBoundsCase] = [
-    RangesWithBoundsCase(name="valid_ranges", ranges=[{"start": 10, "end": 20}]),
-    RangesWithBoundsCase(name="empty_ranges", ranges=[]),
-    RangesWithBoundsCase(name="overlapping_ranges", ranges=[{"start": 5, "end": 15}, {"start": 1, "end": 10}]),
-    RangesWithBoundsCase(name="null_ranges", ranges=None),
+    RangesWithBoundsCase(name="valid_ranges", ranges={"peers": [{"start": 10, "end": 20}]}),
+    RangesWithBoundsCase(name="empty_ranges", ranges={"peers": []}),
+    RangesWithBoundsCase(
+        name="overlapping_ranges", ranges={"peers": [{"start": 5, "end": 15}, {"start": 1, "end": 10}]}
+    ),
+    RangesWithBoundsCase(name="null_ranges", ranges=None, expected_error=NULL_RANGES_REFUSAL),
 ]
 
 

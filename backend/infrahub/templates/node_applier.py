@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub.core.attribute import gives_only_owners_or_sources
 from infrahub.core.constants import (
+    LINK_SOURCE_KEY,
     OBJECT_TEMPLATE_NAME_ATTR,
     OBJECT_TEMPLATE_RELATIONSHIP_NAME,
     TEMPLATE_COPIED_RELATIONSHIP_KINDS,
@@ -228,6 +229,6 @@ class NodeTemplateApplier:
         )
         if allocated:
             pool_node = await pool_relationship.get_peer(db=self.db, raise_on_error=True)
-            fields[original_name] = {"peer": allocated, "_relation__source": pool_node.id}
+            fields[original_name] = {"peer": allocated, LINK_SOURCE_KEY: pool_node.id}
         elif await pool_relationship.get_peer(db=self.db):
             self._pool_pending_fields.add(original_name)

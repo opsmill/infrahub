@@ -35,7 +35,7 @@ async def test_create_with_jinja2_computed_attributes_on_related_node(
         TestingThingCreate(data: {
             name: { value: "Ball" },
             color: { value: "red" },
-            owner: { id: "Fred" }
+            owner: { peer: { id: "Fred" } }
         }
         ) {
             ok
@@ -85,7 +85,7 @@ async def test_create_with_jinja2_computed_attributes_on_hierarchial_node(
         TestingSiteCreate(data: {
             name: { value: "Stockholm" },
             shortname: { value: "sth" },
-            parent: { id: $parent },
+            parent: { peer: { id: $parent } },
         }
         ) {
             ok
@@ -159,7 +159,7 @@ async def test_create_with_jinja2_with_generics(
         TestingCountryCreate(data: {
             name: { value: "Sweden" },
             shortname: { value: "se" },
-            parent: { id: $parent },
+            parent: { peer: { id: $parent } },
         }
         ) {
             ok
@@ -195,7 +195,7 @@ async def test_create_with_jinja2_with_generics(
         TestingSiteCreate(data: {
             name: { value: "Stockholm" },
             shortname: { value: "sth" },
-            parent: { id: $parent },
+            parent: { peer: { id: $parent } },
         }
         ) {
             ok

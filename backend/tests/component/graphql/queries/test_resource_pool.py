@@ -89,9 +89,11 @@ mutation CreateAddress($name: String!, $pool: String!, $identifier: String){
     TestMandatoryAddressCreate(data: {
         name: { value: $name }
         address: {
-            from_pool: {
-                id: $pool
-                identifier: $identifier
+            peer: {
+                from_pool: {
+                    id: $pool
+                    identifier: $identifier
+                }
             }
         }
     }) {
@@ -122,9 +124,11 @@ mutation CreatePrefix($name: String!, $pool: String!, $identifier: String){
     TestMandatoryPrefixCreate(data: {
         name: { value: $name }
         prefix: {
-            from_pool: {
-                id: $pool
-                identifier: $identifier
+            peer: {
+                from_pool: {
+                    id: $pool
+                    identifier: $identifier
+                }
             }
         }
     }) {
@@ -728,7 +732,7 @@ async def test_read_resources_in_pool_with_branch_with_mutations(
         schema=gql_params.schema,
         source="""
         mutation {
-            IpamIPPrefixCreate(data: {prefix: {value: "192.0.2.0/24"}, ip_namespace: {id: "%s"}}) {
+            IpamIPPrefixCreate(data: {prefix: {value: "192.0.2.0/24"}, ip_namespace: {peer: {id: "%s"}}}) {
                 ok
                 object {
                     id
@@ -748,7 +752,7 @@ async def test_read_resources_in_pool_with_branch_with_mutations(
         source="""
         mutation {
             CoreIPAddressPoolUpdate(data: {
-                id: "%s", resources: [{id: "%s"}, {id: "%s"}]
+                id: "%s", resources: {peers: [{id: "%s"}, {id: "%s"}]}
             }) {
                 ok
             }

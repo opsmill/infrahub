@@ -21,6 +21,7 @@ import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-labe
 import { isNodeRelationshipOne } from "@/entities/nodes/object/domain/rules/is-node-relationship-one";
 import { ObjectEditSheet } from "@/entities/nodes/object/ui/object-edit/object-edit-sheet";
 import type { Permission } from "@/entities/permission/domain/model/permission";
+import { getNodeDecision } from "@/entities/permission/domain/rules/get-node-decision";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 
@@ -40,7 +41,10 @@ export function DetailsButtons({
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
   const nodeLabel = getNodeLabel(objectDetailsData);
-  const { isAllowed: isEditAllowed, message: editTooltipMessage } = permission.update;
+  const { isAllowed: isEditAllowed, message: editTooltipMessage } = getNodeDecision({
+    permission,
+    action: "update",
+  });
 
   return (
     <>
