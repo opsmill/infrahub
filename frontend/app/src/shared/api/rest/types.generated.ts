@@ -2475,7 +2475,7 @@ export interface components {
             delete_branch_after_merge: boolean;
             /**
              * Selective Execution After Merge
-             * @description When enabled, only the generators and artifact definitions affected by a merge are re-executed; when disabled, every generator and artifact definition is re-executed.
+             * @description When enabled, only the generators, artifact definitions and check definitions affected by a merge are re-executed; when disabled, every generator and artifact definition is re-executed, and so is every check definition that has a query.
              * @default true
              */
             selective_execution_after_merge: boolean;

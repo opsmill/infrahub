@@ -43,7 +43,7 @@ uv run pytest -c tests/e2e/pytest.ini tests/e2e/checks -s --pdb
 2. Expected in the Checks tab: one User validator for `check_device` with one result.
    No validator for `check_global` unless its query reads `InfraDevice`.
 3. Expected in the task log:
-   - the `run_user_check` task of the device: "impacted by the change";
+   - the `run_user_check` task of the device: "runs because of: impacted";
    - the definition task: "1 member ran: impacted by the change. 399 did not run: not impacted";
    - the pipeline task: one line for each check definition that did not run, with the reason.
 
@@ -87,7 +87,7 @@ Available once the frontend tasks land.
    [check-definition-run.graphql](./contracts/check-definition-run.graphql), or, once the frontend
    tasks land, select **Run** on its check definition page.
 2. Expected: the run starts at once, with no choice of members; one check instance on `feat-x` holds
-   the result, and the task log gives the definition-level reason.
+   the result, and the definition task logs "check_global on feat-x: 1 ran: 1 every member".
 3. Change `check_global` in the repository so that it has `targets`, and import it on the default
    branch. Expected: every member runs, and the former global check instance is deleted.
 
@@ -110,19 +110,10 @@ Available once the frontend tasks land.
    results.
 2. Upgrade, let the first import on the default branch finish, rebase the branch of the proposed
    change, and retry the User checks.
-3. Expected: the database loads without errors, and the retry updates the existing results (found by
-   display label) instead of creating duplicates; each updated result now has `check_instance_id`.
+3. Expected: the database loads without errors, the retry runs every member, deletes the results
+   stored before the upgrade, and stores one new result with `check_instance_id` for each member.
 
-## Scenario 9: a branch that is not rebased after the upgrade (research R19)
-
-1. Upgrade with an open branch, do not rebase it, and retry the User checks of its proposed change.
-2. Expected: every check definition runs every member as before the upgrade, no check instance is
-   written, and the pipeline task log says that the branch must be rebased for selective checks.
-3. Push a commit to that branch: the import succeeds and does not write the new check definition
-   attributes.
-4. Run `CoreCheckDefinitionRun` on that branch: the mutation returns an error that asks for a rebase.
-
-## Scenario 10: a merge does not copy check instances (research R1)
+## Scenario 9: a merge does not copy check instances (research R1)
 
 1. Run `check_device` on `feat-x` and on the default branch for the same member, so both branches
    update its check instance.

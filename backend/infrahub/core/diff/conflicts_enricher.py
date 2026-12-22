@@ -29,6 +29,7 @@ _IMPORT_COMPUTED_ATTRIBUTES = {
     (InfrahubKind.TRANSFORMPYTHON, "fingerprint"),
     (InfrahubKind.ARTIFACTDEFINITION, "fingerprint"),
     (InfrahubKind.GENERATORDEFINITION, "fingerprint"),
+    (InfrahubKind.CHECKDEFINITION, "fingerprint"),
 }
 
 
