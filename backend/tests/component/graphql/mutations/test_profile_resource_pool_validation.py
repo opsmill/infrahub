@@ -95,8 +95,10 @@ async def test_create_profile_with_from_pool_fails(
         ProfileTestSiteWithProfileCreate(data: {
             profile_name: { value: "test-profile" }
             prefix: {
-                from_pool: {
-                    id: $pool_id
+                peer: {
+                    from_pool: {
+                        id: $pool_id
+                    }
                 }
             }
         }) {
@@ -139,8 +141,10 @@ async def test_update_profile_with_from_pool_fails(
         ProfileTestSiteWithProfileUpdate(data: {
             id: $id
             prefix: {
-                from_pool: {
-                    id: $pool_id
+                peer: {
+                    from_pool: {
+                        id: $pool_id
+                    }
                 }
             }
         }) {
@@ -182,7 +186,9 @@ async def test_create_profile_with_direct_peer_succeeds(
         ProfileTestSiteWithProfileCreate(data: {
             profile_name: { value: "test-profile-direct" }
             prefix: {
-                id: $prefix_id
+                peer: {
+                    id: $prefix_id
+                }
             }
         }) {
             ok

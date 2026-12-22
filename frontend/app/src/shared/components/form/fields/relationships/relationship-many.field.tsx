@@ -5,7 +5,7 @@ import type {
   FormRelationshipValue,
 } from "@/shared/components/form/type";
 import { canDisplayResetActions } from "@/shared/components/form/utils/canDisplayResetActions";
-import { updateRelationshipFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { formFieldValueFactory } from "@/shared/components/form/utils/form-field-value-factory";
 import { RelationshipManyInput } from "@/shared/components/inputs/relationship-many";
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 import { classNames } from "@/shared/utils/common";
@@ -40,6 +40,7 @@ export default function RelationshipManyField({
       defaultValue={defaultValue}
       shouldUnregister={shouldUnregister}
       render={({ field, fieldState }) => {
+        const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
         const fieldData: FormRelationshipValue = field.value;
         const { error } = fieldState;
 
@@ -71,19 +72,16 @@ export default function RelationshipManyField({
                 addNewInitialObject={commonParent.addNewInitialObject}
                 value={fieldData.value as NodeCore[] | null}
                 onChange={(newValue) => {
-                  field.onChange(
-                    updateRelationshipFieldValue(
-                      newValue.length > 0 ? newValue : null,
-                      defaultValue
-                    )
-                  );
+                  field.onChange(fieldValue.fromUser(newValue.length > 0 ? newValue : null));
                 }}
               />
             </FormInput>
 
-            {canDisplayResetActions(relationship, isBulkUpdate) && type !== "relationship-add" && (
-              <ResetAction field={field} defaultValue={defaultValue} />
-            )}
+            {!props.disabled &&
+              canDisplayResetActions(relationship, isBulkUpdate) &&
+              type !== "relationship-add" && (
+                <ResetAction field={field} defaultValue={defaultValue} />
+              )}
 
             <FormMessage />
           </div>

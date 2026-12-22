@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.diff.model.path import EnrichedDiffRoot
+    from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
 
     from .diff import MigrationTracker
@@ -39,6 +40,7 @@ def build_diff_changelog_collector(
     branch: Branch,
     migration_tracker: MigrationTracker | None = None,
     excluded_kinds: Sequence[str] = (),
+    merge_at: Timestamp | None = None,
 ) -> DiffChangelogCollector:
     """Build a changelog collector that reads the schema and the HFIDs on ``branch``, where the events are emitted.
 
@@ -54,6 +56,7 @@ def build_diff_changelog_collector(
         hfid_resolver=ChangelogHfidResolver(label_loader=label_loader),
         migration_tracker=migration_tracker,
         excluded_kinds=excluded_kinds,
+        merge_at=merge_at,
     )
 
 

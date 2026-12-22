@@ -9,7 +9,10 @@ import type { NodeFormProps } from "@/shared/components/form/node-form";
 import type { FormFieldValue } from "@/shared/components/form/type";
 import { getAttributeDefaultValue } from "@/shared/components/form/utils/getAttributeDefaultValue";
 import { getRelationshipDefaultValue } from "@/shared/components/form/utils/getRelationshipDefaultValue";
-import { getCreateMutationFromFormDataOnly } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
+import {
+  getCreateObjectPayload,
+  getUpdateObjectPayload,
+} from "@/shared/components/form/utils/mutations/object-payload";
 import { isRequired } from "@/shared/components/form/utils/validation";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Form, FormActions, FormSubmit } from "@/shared/components/ui/form";
@@ -17,7 +20,10 @@ import { Form, FormActions, FormSubmit } from "@/shared/components/ui/form";
 import type { NodeFieldsWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
-import { GLOBAL_PERMISSION_OBJECT } from "@/entities/permission/domain/model/permission";
+import {
+  ACTION_ATTRIBUTE,
+  GLOBAL_PERMISSION_OBJECT,
+} from "@/entities/permission/domain/model/permission";
 import { ACCOUNT_ROLE_OBJECT } from "@/entities/role-manager/domain/model/account";
 import { globalPermissionDecisions } from "@/entities/role-manager/domain/model/decision";
 import { getAttributeSchema } from "@/entities/schema/domain/rules/get-attribute-schema";
@@ -38,7 +44,7 @@ export const GlobalPermissionForm = ({
   const createObject = useCreateObjectMutation();
   const updateObject = useUpdateObjectMutation();
 
-  const actionSchema = getAttributeSchema({ schema, attributeName: "action" })!;
+  const actionSchema = getAttributeSchema({ schema, attributeName: ACTION_ATTRIBUTE })!;
   const decisionSchema = getAttributeSchema({ schema, attributeName: "decision" })!;
 
   const defaultValues = {
@@ -61,7 +67,14 @@ export const GlobalPermissionForm = ({
     }) ?? [];
 
   async function handleSubmit(data: Record<string, FormFieldValue>) {
-    const newObject = getCreateMutationFromFormDataOnly(data, currentObject);
+    const payloadParams = {
+      objectSchema: schema,
+      initialValues: defaultValues,
+      submittedValues: data,
+    };
+    const newObject = currentObject
+      ? getUpdateObjectPayload(payloadParams)
+      : getCreateObjectPayload(payloadParams);
 
     if (!Object.keys(newObject).length) {
       return;
@@ -113,7 +126,7 @@ export const GlobalPermissionForm = ({
   return (
     <Form form={form} onSubmit={handleSubmit}>
       <DropdownField
-        name="action"
+        name={ACTION_ATTRIBUTE}
         label="Action"
         defaultValue={defaultValues.action}
         items={actionOptions}

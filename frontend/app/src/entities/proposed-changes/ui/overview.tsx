@@ -2,6 +2,11 @@ import { Card, CardContent } from "@infrahub/ui";
 import { type HTMLAttributes, useRef } from "react";
 import { useParams } from "react-router";
 
+import type {
+  CoreChangeThreadCreateInput,
+  CoreThreadCommentCreateInput,
+} from "@/shared/api/graphql/generated/types";
+import { getRelationshipOnePayload } from "@/shared/api/graphql/relationship-payload";
 import { queryClient } from "@/shared/api/rest/client";
 import type { FormRef } from "@/shared/components/ui/form";
 import { classNames } from "@/shared/utils/common";
@@ -27,16 +32,14 @@ export const Overview = ({ className, ...props }: HTMLAttributes<HTMLDivElement>
     if (!comment) return;
 
     const newThread = {
-      change: {
-        id: proposedChangeId,
-      },
+      change: getRelationshipOnePayload({ id: proposedChangeId }),
       label: {
         value: "Conversation",
       },
       resolved: {
         value: false,
       },
-    };
+    } satisfies CoreChangeThreadCreateInput;
 
     await createObject.mutateAsync(
       {
@@ -51,10 +54,8 @@ export const Overview = ({ className, ...props }: HTMLAttributes<HTMLDivElement>
             text: {
               value: comment,
             },
-            thread: {
-              id: threadId,
-            },
-          };
+            thread: getRelationshipOnePayload({ id: threadId }),
+          } satisfies CoreThreadCommentCreateInput;
 
           await createObject.mutateAsync(
             {

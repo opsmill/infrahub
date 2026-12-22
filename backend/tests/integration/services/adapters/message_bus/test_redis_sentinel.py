@@ -123,7 +123,8 @@ def sentinel_topology() -> Generator[SentinelTopology]:
         containers.append(master)
         replica = _start_redis(
             f"exec redis-server --port {replica_port} --replicaof {LOOPBACK} {master_port} --save '' --appendonly no",
-            ready_log="MASTER <-> REPLICA sync: Finished with success",
+            # Redis starts this line with MASTER and Valkey with PRIMARY.
+            ready_log="<-> REPLICA sync: Finished with success",
         )
         containers.append(replica)
         # Sentinel rewrites its configuration file, so it needs a writable one rather than command-line options.

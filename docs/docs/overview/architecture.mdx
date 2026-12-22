@@ -83,8 +83,8 @@ graph TB
         end
 
         subgraph "Caching & Messaging"
-            Redis[(Redis Cache<br/>+ Distributed Locks)]
-            MessageBus[Message Bus<br/>Redis or RabbitMQ]
+            Redis[(Cache, Valkey or Redis<br/>+ Distributed Locks)]
+            MessageBus[Message Bus<br/>Valkey, Redis or RabbitMQ]
         end
 
         subgraph "Object Storage"
@@ -261,7 +261,7 @@ Task workers can be scaled horizontally by adding more instances, allowing for i
 
 The message bus is the communication backbone between components in Infrahub. It enables asynchronous messaging and event-driven architecture patterns, decoupling services to allow them to evolve independently and scale individually.
 
-Infrahub runs the message bus on **Redis** by default, with the Redis message bus driver (`INFRAHUB_BROKER_DRIVER=redis`), and the Docker Compose files and the Helm charts put it on the same Redis server as the cache. The driver stores events and work items in Redis streams and requires Redis 7.2 or later. Infrahub also supports **RabbitMQ** as the message bus (`INFRAHUB_BROKER_DRIVER=rabbitmq`). To move a deployment from RabbitMQ to Redis, see [Move the message bus from RabbitMQ to Redis](../deploy-manage/maintain-upgrade/upgrade/message-bus-redis.mdx).
+Infrahub runs the message bus on the cache server by default, with the Redis message bus driver (`INFRAHUB_BROKER_DRIVER=redis`). The Docker Compose files and the Helm charts run **Valkey** as the cache server. The driver stores events and work items in streams, and requires Valkey, or Redis 7.2 or later. Infrahub also supports **RabbitMQ** as the message bus (`INFRAHUB_BROKER_DRIVER=rabbitmq`). To move a deployment from RabbitMQ to Redis, see [Move the message bus from RabbitMQ to Redis](../deploy-manage/maintain-upgrade/upgrade/message-bus-redis.mdx).
 
 **Key Design Decisions:**
 
@@ -274,7 +274,7 @@ Infrahub runs the message bus on **Redis** by default, with the Redis message bu
 
 ### Cache
 
-The cache system is built on **Redis** and serves multiple critical functions:
+The cache runs on **Valkey**, an open source fork of Redis 7.2.4, in the Docker Compose files and the Helm charts. Infrahub connects to it with the Redis protocol, so it also works with Redis 7.2 or later. The cache serves multiple critical functions:
 
 - **Distributed locking**: Coordinates access to shared resources across distributed components
 - **Temporary data storage**: Holds frequently accessed data to reduce database load
@@ -286,6 +286,7 @@ The cache system is built on **Redis** and serves multiple critical functions:
 - **Versatile data structures**: Supports complex operations beyond basic key-value storage
 - **Pub/sub capabilities**: Enables lightweight messaging for specific use cases
 
+<ReferenceLink title="Valkey Project" url="https://github.com/valkey-io/valkey" />
 <ReferenceLink title="Redis Project" url="https://github.com/redis/redis" />
 
 ### Frontend
@@ -318,7 +319,7 @@ Infrahub's architecture allows key components to scale horizontally to handle in
 A highly available deployment eliminates single points of failure through redundancy:
 
 - **Neo4j Cluster**: 3+ nodes for graph database redundancy with automatic failover
-- **Redis Sentinel**: Automatic detection of master failures and promotion of replicas
+- **Valkey or Redis with Sentinel**: Automatic detection of master failures and promotion of replicas
 - **PostgreSQL Replication**: Task manager database with primary-replica setup
 - **Multiple API/Worker Instances**: Distributed across multiple availability zones
 - **Load Balancers**: Redundant load balancers for API layer access

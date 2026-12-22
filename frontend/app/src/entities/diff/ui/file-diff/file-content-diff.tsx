@@ -1,5 +1,6 @@
 import { useParams } from "react-router";
 
+import { getRelationshipOnePayload } from "@/shared/api/graphql/relationship-payload";
 import { Row } from "@/shared/components/container";
 import Accordion from "@/shared/components/display/accordion";
 import { DiffBadge } from "@/shared/components/display/diff";
@@ -109,9 +110,7 @@ export function FileContentDiff({
             file: {
               value: file.location,
             },
-            repository: {
-              id: repositoryId,
-            },
+            repository: getRelationshipOnePayload({ id: repositoryId }),
           })}
         />
       </Accordion>

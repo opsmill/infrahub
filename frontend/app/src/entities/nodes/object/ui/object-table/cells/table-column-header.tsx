@@ -21,9 +21,9 @@ import { useColumnVisibility } from "@/entities/nodes/columns/ui/hooks/use-colum
 import { isFieldFiltered } from "@/entities/nodes/filters/domain/rules/is-field-filtered";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import { isFilterableField } from "@/entities/nodes/object/domain/rules/is-filterable-field";
-import { AttributeFilterForm } from "@/entities/nodes/object/ui/filters/attribute-filter-form";
-import type { FilterConditionSelectProps } from "@/entities/nodes/object/ui/filters/filter-condition-select";
-import { RelationshipFilterForm } from "@/entities/nodes/object/ui/filters/relationship-filter-form";
+import { FieldFilterForm } from "@/entities/nodes/object/ui/filters/field-filter-form";
+import type { SupportedFilterConditions } from "@/entities/nodes/object/ui/filters/filter-condition-select";
+import { mapFieldToDefinition } from "@/entities/nodes/object/ui/filters/get-filter-definitions";
 import { TableColumnHeaderSimple } from "@/entities/nodes/object/ui/object-table/cells/table-column-header-simple";
 import {
   useColumnSurface,
@@ -52,6 +52,7 @@ import type {
 import { getRelationshipLabel } from "@/entities/schema/domain/rules/get-relationship-label";
 import { isRelationshipSchema } from "@/entities/schema/domain/rules/is-relationship-schema";
 import { FieldSchemaIcon } from "@/entities/schema/ui/field-schema-icon";
+import { useFieldLabel } from "@/entities/schema/ui/hooks/use-field-label";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 export interface TableColumnHeaderProps {
@@ -60,7 +61,7 @@ export interface TableColumnHeaderProps {
   isDisabled?: boolean;
   className?: string;
   role?: React.AriaRole;
-  filterConditions?: FilterConditionSelectProps["filterConditions"];
+  filterConditions?: SupportedFilterConditions;
   /** The request matches the whole value of an attribute, so its filter condition reads "is". */
   isExactMatch?: boolean;
   /** For a table whose columns do not come from `schema`, which then cannot hide them itself. */
@@ -134,7 +135,7 @@ interface SortableAttributeColumnHeaderProps {
   attributeSchema: AttributeSchema;
   className?: string;
   role?: React.AriaRole;
-  filterConditions?: FilterConditionSelectProps["filterConditions"];
+  filterConditions?: SupportedFilterConditions;
   isExactMatch?: boolean;
 }
 
@@ -193,7 +194,7 @@ interface SortableRelationshipColumnHeaderProps {
   relationshipSchema: RelationshipSchema;
   className?: string;
   role?: React.AriaRole;
-  filterConditions?: FilterConditionSelectProps["filterConditions"];
+  filterConditions?: SupportedFilterConditions;
 }
 
 function SortableRelationshipColumnHeader({
@@ -282,7 +283,7 @@ interface ColumnHeaderMenuProps {
   className?: string;
   role?: React.AriaRole;
   /** Narrows the conditions the filter entry offers, for a caller whose request cannot honour them all. */
-  filterConditions?: FilterConditionSelectProps["filterConditions"];
+  filterConditions?: SupportedFilterConditions;
   isExactMatch?: boolean;
   onHideColumn?: () => void;
   activeSort?: Sort | null;
@@ -304,11 +305,7 @@ function ColumnHeaderMenu({
   const [showFilterForm, setShowFilterForm] = React.useState(false);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const currentColumnFilters = filters.find((f) => isFieldFiltered(f, columnSchema.name));
-  const isRelationship = isRelationshipSchema(columnSchema);
-  const { schema: peerSchema } = useSchema(isRelationship ? columnSchema.peer : undefined);
-  const label = isRelationship
-    ? getRelationshipLabel(columnSchema, peerSchema)
-    : (columnSchema.label ?? columnSchema.name);
+  const label = useFieldLabel(columnSchema);
 
   const canFilter = isFilterableField(columnSchema);
 
@@ -389,20 +386,11 @@ function ColumnHeaderMenu({
         onOpenChange={setShowFilterForm}
         placement="bottom start"
       >
-        {isRelationshipSchema(columnSchema) ? (
-          <RelationshipFilterForm
-            relationshipSchema={columnSchema}
-            filterConditions={filterConditions}
-            onSuccess={closeFilterForm}
-          />
-        ) : (
-          <AttributeFilterForm
-            attributeSchema={columnSchema}
-            filterConditions={filterConditions}
-            isExactMatch={isExactMatch}
-            onSuccess={closeFilterForm}
-          />
-        )}
+        <FieldFilterForm
+          definition={mapFieldToDefinition(schema?.kind, columnSchema, isExactMatch)}
+          filterConditions={filterConditions}
+          onSuccess={closeFilterForm}
+        />
       </Popover>
     </>
   );

@@ -265,7 +265,7 @@ describe("CommentableContentDiff", () => {
       {
         objectKind: PROPOSED_CHANGES_FILE_THREAD_OBJECT,
         data: {
-          change: { id: "proposed-change-1" },
+          change: { peer: { id: "proposed-change-1" } },
           resolved: { value: false },
           line_number: { value: 2 },
           commit: { value: "new-commit" },
@@ -274,7 +274,7 @@ describe("CommentableContentDiff", () => {
       },
       {
         objectKind: PROPOSED_CHANGES_THREAD_COMMENT_OBJECT,
-        data: { text: { value: "Why this change?" }, thread: { id: "thread-1" } },
+        data: { text: { value: "Why this change?" }, thread: { peer: { id: "thread-1" } } },
       },
     ]);
     expect(onThreadsChange).toHaveBeenCalledOnce();

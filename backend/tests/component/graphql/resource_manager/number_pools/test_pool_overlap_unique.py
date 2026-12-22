@@ -39,7 +39,10 @@ class TestNumberPoolOverlapOnUniqueAttribute:
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, loaded_ticket_schema_scope_class: None
     ) -> str:
         return await create_pool(
-            db=db, branch=default_branch_scope_class, name="existing", bounds={"ranges": [{"start": 10, "end": 20}]}
+            db=db,
+            branch=default_branch_scope_class,
+            name="existing",
+            bounds={"ranges": {"peers": [{"start": 10, "end": 20}]}},
         )
 
     @pytest.fixture(scope="class")
@@ -50,7 +53,7 @@ class TestNumberPoolOverlapOnUniqueAttribute:
             db=db,
             branch=default_branch_scope_class,
             name="refused-writes",
-            bounds={"ranges": [{"start": 30, "end": 40}]},
+            bounds={"ranges": {"peers": [{"start": 30, "end": 40}]}},
         )
 
     async def test_a_pool_overlapping_another_is_refused_on_a_branch_where_the_attribute_is_not_unique(
@@ -68,7 +71,9 @@ class TestNumberPoolOverlapOnUniqueAttribute:
             branch=branch,
             source=CREATE_NUMBER_POOL_WITH_BOUNDS,
             variables={
-                "data": ticket_pool_input(name="branch-overlapping", bounds={"ranges": [{"start": 12, "end": 14}]})
+                "data": ticket_pool_input(
+                    name="branch-overlapping", bounds={"ranges": {"peers": [{"start": 12, "end": 14}]}}
+                )
             },
         )
 
@@ -91,7 +96,8 @@ class TestNumberPoolOverlapOnUniqueAttribute:
             source=CREATE_NUMBER_POOL_WITH_BOUNDS,
             variables={
                 "data": ticket_pool_input(
-                    name="overlapping", bounds={"ranges": [{"start": 50, "end": 60}, {"start": 15, "end": 25}]}
+                    name="overlapping",
+                    bounds={"ranges": {"peers": [{"start": 50, "end": 60}, {"start": 15, "end": 25}]}},
                 )
             },
         )
@@ -154,7 +160,10 @@ class TestNumberPoolOverlapOnUniqueAttribute:
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, refused_writes_pool: str
     ) -> None:
         pool_id = await create_pool(
-            db=db, branch=default_branch_scope_class, name="adjacent", bounds={"ranges": [{"start": 41, "end": 49}]}
+            db=db,
+            branch=default_branch_scope_class,
+            name="adjacent",
+            bounds={"ranges": {"peers": [{"start": 41, "end": 49}]}},
         )
 
         assert await range_bounds(db=db, pool_id=pool_id) == [(41, 49)]

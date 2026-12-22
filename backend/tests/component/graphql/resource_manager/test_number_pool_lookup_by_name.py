@@ -19,7 +19,7 @@ CREATE_TEMPLATE_TICKET_WITH_POOL = """
 mutation CreateTemplateTicketWithPool($template_name: String!, $pool_id: String!) {
     TemplateTestingTicketCreate(data: {
         template_name: { value: $template_name }
-        ticket_id_from_resource_pool: { id: $pool_id }
+        ticket_id_from_resource_pool: { peer: { id: $pool_id } }
     }) {
         ok
         object {
@@ -46,7 +46,7 @@ UPDATE_TEMPLATE_TICKET_WITH_POOL = """
 mutation UpdateTemplateTicketWithPool($template_id: String!, $pool_id: String!) {
     TemplateTestingTicketUpdate(data: {
         id: $template_id
-        ticket_id_from_resource_pool: { id: $pool_id }
+        ticket_id_from_resource_pool: { peer: { id: $pool_id } }
     }) {
         ok
     }

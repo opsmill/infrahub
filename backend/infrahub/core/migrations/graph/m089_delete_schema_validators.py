@@ -1,0 +1,114 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from infrahub import config
+from infrahub.core.branch.data_deleter import MAX_AGNOSTIC_PEER_BATCH_SIZE
+from infrahub.core.constants import RelationshipStatus
+from infrahub.core.migrations.shared import ArbitraryMigration, MigrationResult
+from infrahub.core.query import Query, QueryType
+
+if TYPE_CHECKING:
+    from infrahub.core.migrations.shared import MigrationInput
+    from infrahub.database import InfrahubDatabase
+
+
+# The label alone selects a node, so that nodes outside the root and the history of every edge are deleted too.
+SCHEMA_VALIDATORS_AND_CHECKS = "MATCH (node:CoreSchemaValidator|CoreSchemaCheck|SchemaValidatorCheckPendingDeletion)"
+
+
+class MarkSchemaValidatorChecksQuery(Query):
+    """Keep checks identifiable after a batch removes their validator links."""
+
+    name = "mark-schema-validator-checks"
+    type = QueryType.WRITE
+    insert_return = False
+
+    def __init__(self, batch_size: int) -> None:
+        super().__init__()
+        self.params.update(active=RelationshipStatus.ACTIVE.value, batch_size=batch_size)
+        self.add_to_query("""
+        MATCH (validator:CoreSchemaValidator)-[v:IS_RELATED]-(:Relationship {name: "validator__check"})
+              -[c:IS_RELATED]-(check:CoreCheck)
+        WHERE NOT check:CoreSchemaCheck
+          AND all(edge IN [v, c] WHERE edge.status = $active AND edge.to IS NULL)
+          AND NOT EXISTS {
+              MATCH (check)-[a:IS_RELATED]-(:Relationship {name: "validator__check"})-[b:IS_RELATED]-(other:CoreValidator)
+              WHERE NOT other:CoreSchemaValidator
+                AND all(edge IN [a, b] WHERE edge.status = $active AND edge.to IS NULL)
+          }
+        WITH DISTINCT check
+        CALL (check) {
+            SET check:SchemaValidatorCheckPendingDeletion
+        } IN TRANSACTIONS OF $batch_size ROWS
+        """)
+
+
+class DeleteSchemaValidatorFieldsQuery(Query):
+    name = "delete-schema-validator-fields"
+    type = QueryType.WRITE
+    insert_return = False
+
+    def __init__(self, batch_size: int) -> None:
+        super().__init__()
+        self.params.update(batch_size=batch_size)
+        self.add_to_query(SCHEMA_VALIDATORS_AND_CHECKS)
+        self.add_to_query("""
+        MATCH (node)-[:HAS_ATTRIBUTE|IS_RELATED]-(field:Attribute|Relationship)
+        WITH DISTINCT field
+        CALL (field) {
+            DETACH DELETE field
+        } IN TRANSACTIONS OF $batch_size ROWS
+        """)
+
+
+class DeleteSchemaValidatorsQuery(Query):
+    name = "delete-schema-validators"
+    type = QueryType.WRITE
+    insert_return = False
+
+    def __init__(self, batch_size: int) -> None:
+        super().__init__()
+        self.params.update(batch_size=batch_size)
+        self.add_to_query(SCHEMA_VALIDATORS_AND_CHECKS)
+        self.add_to_query("""
+        CALL (node) {
+            DETACH DELETE node
+        } IN TRANSACTIONS OF $batch_size ROWS
+        """)
+
+
+class SchemaValidatorsQuery(Query):
+    name = "schema-validators"
+    type = QueryType.READ
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.add_to_query(SCHEMA_VALIDATORS_AND_CHECKS)
+        self.return_labels = ["node.uuid AS uuid"]
+
+
+class Migration089(ArbitraryMigration):
+    """Remove schema validators and their checks from every proposed change, including their history."""
+
+    name: str = "089_delete_schema_validators"
+    description: str = "Delete schema validators and checks from all proposed changes"
+    minimum_version: int = 88
+
+    async def execute(self, migration_input: MigrationInput) -> MigrationResult:
+        batch_size = min(config.SETTINGS.database.query_size_limit, MAX_AGNOSTIC_PEER_BATCH_SIZE)
+        # A validator can own many checks, so fields are deleted in batches and nodes stay reachable until then.
+        try:
+            await MarkSchemaValidatorChecksQuery(batch_size=batch_size).execute(db=migration_input.db)
+            await DeleteSchemaValidatorFieldsQuery(batch_size=batch_size).execute(db=migration_input.db)
+            await DeleteSchemaValidatorsQuery(batch_size=batch_size).execute(db=migration_input.db)
+        # The upgrade must stop before updating the graph version if any pass fails.
+        except Exception as exc:  # noqa: BLE001
+            return MigrationResult(errors=[f"Unable to delete schema validators and checks: {exc}"])
+        return MigrationResult()
+
+    async def validate_migration(self, db: InfrahubDatabase) -> MigrationResult:
+        remaining = await SchemaValidatorsQuery().count(db=db)
+        if remaining:
+            return MigrationResult(errors=[f"{remaining} schema validator or check nodes remain."])
+        return MigrationResult()

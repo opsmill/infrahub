@@ -47,7 +47,7 @@ export const RelationshipHierarchicalContent = ({
     return (
       <ComboboxContent>
         <RelationshipComboboxList {...props} />
-        <AddRelationshipAction {...props} initialObject={addNewInitialObject} />
+        <AddRelationshipAction {...props} currentObject={addNewInitialObject} />
       </ComboboxContent>
     );
   }
@@ -62,7 +62,7 @@ export const RelationshipHierarchicalContent = ({
 
         <PopoverTabsContent value="list">
           <RelationshipComboboxList {...props} />
-          <AddRelationshipAction {...props} initialObject={addNewInitialObject} />
+          <AddRelationshipAction {...props} currentObject={addNewInitialObject} />
         </PopoverTabsContent>
 
         <PopoverTabsContent value="tree">
@@ -147,6 +147,14 @@ export const RelationshipHierarchicalManyInput = ({
   ...props
 }: RelationshipHierarchicalManyInputProps) => {
   const [open, setOpen] = React.useState(false);
+
+  if (props.disabled) {
+    return (
+      <button {...props} type="button" ref={ref} className={classNames(inputStyle, className)}>
+        {value?.map(getNodeLabel).join(", ")}
+      </button>
+    );
+  }
 
   const handleSelect = (relationship: Node) => {
     onChange(value ? [...value, relationship] : [relationship]);

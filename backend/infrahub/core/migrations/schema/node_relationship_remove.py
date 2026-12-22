@@ -14,6 +14,7 @@ from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.database import retry_db_transaction
 
 from ..query import MigrationBaseQuery
+from ..query.lineage_set_attribute import LineageSetKeyMigrationQuery
 from ..shared import MigrationResult, RelationshipSchemaMigration
 
 if TYPE_CHECKING:
@@ -47,7 +48,7 @@ class NodeRelationshipRemoveMigrationQuery(RelationshipMigrationQuery):
 
     For every node of the given kinds, every ``Relationship`` vertex carrying one of the given
     identifiers is torn down: both ``IS_RELATED`` edges and the vertex's ``IS_PROTECTED`` /
-    ``HAS_SOURCE`` / ``HAS_OWNER`` sub-edges. A vertex is skipped when either of its endpoint nodes is
+    ``HAS_SOURCE`` sub-edges. A vertex is skipped when either of its endpoint nodes is
     one of ``kinds_to_skip`` (a kind that still declares the identifier, e.g. a surviving inverse side
     or an inheriting kind that overrides the relationship). Because the data is only closed once no
     schema references the identifier, edge direction does not need to be considered.
@@ -225,6 +226,10 @@ class NodeRelationshipRemoveMigrationQuery(RelationshipMigrationQuery):
         self.add_to_query(query)
 
 
+class NodeRelationshipRemoveLineageSetsQuery(RelationshipMigrationQuery, LineageSetKeyMigrationQuery):
+    """Close the sets of owners and sources of the removed relationship."""
+
+
 class NodeRelationshipRemoveMigration(RelationshipSchemaMigration):
     phase: ClassVar[MigrationPhase] = MigrationPhase.FIELD_REMOVE
     name: str = SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE
@@ -285,22 +290,43 @@ class NodeRelationshipRemoveMigration(RelationshipSchemaMigration):
         if node_kind in kinds_to_skip or previous_relationship.peer in kinds_to_skip:
             return None
 
-        # Expand the population to the profile and object-template copies of the kind, and for a generic
-        # to the profile/template copies of the kinds that inherit it.
-        node_kinds: list[str] = [node_kind, f"Profile{node_kind}", f"Template{node_kind}"]
-        if isinstance(self.new_schema, GenericSchema):
-            for inheriting_kind in self.new_schema.used_by:
-                node_kinds.extend([f"Profile{inheriting_kind}", f"Template{inheriting_kind}"])
-
         # Profiles and object templates replicate the relationship under "profile_"/"template_"-prefixed
         # identifiers, and the schema diff never emits a migration for those kinds, so all three close.
         rel_identifiers = [identifier, f"profile_{identifier}", f"template_{identifier}"]
 
         return RelationshipRemoveQueryParams(
-            node_kinds=node_kinds,
+            node_kinds=self._get_node_kinds(),
             kinds_to_skip=sorted(kinds_to_skip),
             rel_identifiers=rel_identifiers,
         )
+
+    def _get_node_kinds(self) -> list[str]:
+        """Return the kind of the relationship, with the profile and object-template copies of the kind.
+
+        For a generic, the copies of the kinds that inherit it are added.
+        """
+        node_kind = self.new_schema.kind
+        node_kinds: list[str] = [node_kind, f"Profile{node_kind}", f"Template{node_kind}"]
+        if isinstance(self.new_schema, GenericSchema):
+            for inheriting_kind in self.new_schema.used_by:
+                node_kinds.extend([f"Profile{inheriting_kind}", f"Template{inheriting_kind}"])
+        return node_kinds
+
+    def _get_lineage_set_kinds_to_skip(self, new_schema_branch: SchemaBranch) -> list[str]:
+        """Return the kinds that still declare the relationship with the same direction, with their copies.
+
+        The key of a set of owners holds the direction, so the other side of the relationship keeps no set.
+        """
+        previous_relationship = self.previous_relationship_schema
+        kinds_to_skip: list[str] = []
+        for other_schema in new_schema_branch.get_all(duplicate=False).values():
+            if isinstance(other_schema, (NodeSchema, GenericSchema)) and any(
+                rel.identifier == previous_relationship.get_identifier()
+                and rel.direction == previous_relationship.direction
+                for rel in other_schema.relationships
+            ):
+                kinds_to_skip.extend([other_schema.kind, f"Profile{other_schema.kind}", f"Template{other_schema.kind}"])
+        return kinds_to_skip
 
     async def _build_query(
         self, migration_input: MigrationInput, branch: Branch, db: InfrahubDatabase
@@ -320,10 +346,39 @@ class NodeRelationshipRemoveMigration(RelationshipSchemaMigration):
             node_ids=migration_input.node_ids,
         )
 
+    async def _build_lineage_sets_query(
+        self, migration_input: MigrationInput, branch: Branch, db: InfrahubDatabase
+    ) -> NodeRelationshipRemoveLineageSetsQuery:
+        """Return the query that closes the sets of owners and sources of the relationship, built on `db`."""
+        previous_relationship = self.previous_relationship_schema
+        return await NodeRelationshipRemoveLineageSetsQuery.init(
+            db=db,
+            branch=branch,
+            migration=self,
+            at=migration_input.at,
+            user_id=migration_input.user_id,
+            operation_ats=migration_input.operation_ats,
+            node_ids=migration_input.node_ids,
+            node_kinds=self._get_node_kinds(),
+            set_key={
+                "identifier": previous_relationship.get_identifier(),
+                "direction": previous_relationship.direction.value,
+            },
+            kinds_to_skip=self._get_lineage_set_kinds_to_skip(
+                new_schema_branch=migration_input.get_new_schema_branch()
+            ),
+        )
+
     async def build_queries(self, migration_input: MigrationInput, branch: Branch) -> list[MigrationBaseQuery]:
-        """Build the query that closes the relationship, or none when a kind that still declares it keeps its data."""
+        """Build the queries that close the relationship and its sets of owners and sources.
+
+        The relationship query is left out when a kind that still declares the relationship keeps its data.
+        """
         query = await self._build_query(migration_input=migration_input, branch=branch, db=migration_input.db)
-        return [] if query is None else [query]
+        lineage_sets_query = await self._build_lineage_sets_query(
+            migration_input=migration_input, branch=branch, db=migration_input.db
+        )
+        return [lineage_sets_query] if query is None else [query, lineage_sets_query]
 
     @retry_db_transaction(name="relationship_remove_schema_migration")
     async def execute(
@@ -336,9 +391,13 @@ class NodeRelationshipRemoveMigration(RelationshipSchemaMigration):
 
         async with migration_input.db.start_transaction() as ts:
             query = await self._build_query(migration_input=migration_input, branch=branch, db=ts)
-            if query is None:
-                return result
-            await query.execute(db=ts)
-            result.nbr_migrations_executed += query.get_nbr_migrations_executed()
+            if query is not None:
+                await query.execute(db=ts)
+                result.nbr_migrations_executed += query.get_nbr_migrations_executed()
+            # The owners of the field go with it, also when the other side keeps the data of the relationship.
+            lineage_sets_query = await self._build_lineage_sets_query(
+                migration_input=migration_input, branch=branch, db=ts
+            )
+            await lineage_sets_query.execute(db=ts)
 
         return result

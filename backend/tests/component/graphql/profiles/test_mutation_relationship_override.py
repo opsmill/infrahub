@@ -203,8 +203,8 @@ class TestProfileRelationshipOverride:
         mutation UpdateChild($child_id: String!, $thing_id: String!) {
             TestingChildUpdate(data: {
                 id: $child_id,
-                profiles: [],
-                things: [{ id: $thing_id }],
+                profiles: { peers: [] },
+                things: { peers: [{ id: $thing_id }] },
             }) {
                 ok
         """
@@ -246,7 +246,7 @@ class TestProfileRelationshipOverride:
         mutation UpdateChild($child_id: String!, $profile_peer: String!, $non_profile_peer: String!) {
             TestingChildUpdate(data: {
                 id: $child_id,
-                things: [{ id: $profile_peer }, { id: $non_profile_peer }],
+                things: { peers: [{ id: $profile_peer }, { id: $non_profile_peer }] },
             }) {
                 ok
         """

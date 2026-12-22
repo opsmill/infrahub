@@ -194,13 +194,13 @@ describe("FileContentDiff", () => {
         {
           objectKind: PROPOSED_CHANGES_FILE_THREAD_OBJECT,
           data: {
-            change: { id: "proposed-change-1" },
+            change: { peer: { id: "proposed-change-1" } },
             resolved: { value: false },
             line_number: { value: 1 },
             label: { value: "infra-repo - configs/router.cfg:1" },
             commit: { value: commit },
             file: { value: "configs/router.cfg" },
-            repository: { id: "repository-1" },
+            repository: { peer: { id: "repository-1" } },
           },
         },
         expect.anything()

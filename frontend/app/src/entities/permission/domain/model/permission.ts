@@ -8,6 +8,10 @@ export const EDIT_DEFAULT_BRANCH = "edit_default_branch";
 export const MANAGE_SCHEMA = "manage_schema";
 export const REBASE_BRANCH = "rebase_branch";
 
+export const ACTION_ATTRIBUTE = "action";
+export const HAND_OVER_ACTION = "hand_over";
+export const MANAGE_OWNERSHIP_ACTION = "manage_ownership";
+
 /** Super-admin grant bypasses every other global permission check. */
 export const SUPER_ADMIN = "super_admin";
 
@@ -37,7 +41,31 @@ export type PermissionDecision =
   | { isAllowed: true; message?: string }
   | { isAllowed: false; message: string };
 
-export type Permission = Record<PermissionAction, PermissionDecision>;
+export interface ObjectMetadataPermissions {
+  owners: PermissionDecision;
+  sources: PermissionDecision;
+}
+
+export type NodePermissionAction = Extract<PermissionAction, "update" | "delete">;
+
+export interface FieldPermissionData {
+  field: string;
+  update: PermissionDecisionData;
+}
+
+export interface NodePermissionData extends Record<NodePermissionAction, PermissionDecisionData> {
+  hand_over: PermissionDecisionData;
+  fields: Array<FieldPermissionData>;
+}
+
+export interface NodePermission extends Record<NodePermissionAction, PermissionDecision> {
+  handOver: PermissionDecision;
+  fields: Record<string, PermissionDecision>;
+}
+
+export type Permission = Record<PermissionAction, PermissionDecision> & {
+  node?: NodePermission;
+};
 
 export const PERMISSION_ALLOW_ALL: Permission = {
   create: { isAllowed: true },

@@ -5,8 +5,8 @@ import { useLocation } from "react-router";
 import { DiffBadge } from "@/shared/components/display/diff";
 import { Icon } from "@/shared/components/display/icon";
 
+import type { DiffNode } from "@/entities/diff/domain/model/diff-node";
 import { buildDiffTreeItems, type DiffTreeItem } from "@/entities/diff/ui/build-diff-tree-items";
-import type { DiffNode } from "@/entities/diff/ui/node-diff/types";
 
 interface DiffTreeProps extends Omit<TreeProps<DiffTreeItem>, "items" | "children"> {
   nodes: Array<DiffNode>;

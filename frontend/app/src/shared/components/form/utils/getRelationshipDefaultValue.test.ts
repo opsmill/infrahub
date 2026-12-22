@@ -7,6 +7,7 @@ import {
   getRelationshipDefaultValueFromProfiles,
 } from "@/shared/components/form/utils/getRelationshipDefaultValue";
 import { store } from "@/shared/stores";
+import type { DeepPartial } from "@/shared/utils/types";
 
 import type {
   NodeObject,
@@ -17,13 +18,8 @@ import { RESOURCE_GENERIC_KIND } from "@/entities/resource-manager/domain/model/
 import type { NodeSchema, ProfileSchema } from "@/entities/schema/domain/model/schema";
 import { nodeSchemasAtom, profileSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
+import { generateFieldMetadata } from "../../../../../tests/fake/node";
 import { generateNodeSchema, generateRelationshipSchema } from "../../../../../tests/fake/schema";
-
-type DeepPartial<T> = T extends object
-  ? {
-      [P in keyof T]?: DeepPartial<T[P]>;
-    }
-  : T;
 
 const buildRelationshipOneData = (
   override?: DeepPartial<NodeRelationshipOneWithMetadata>
@@ -36,10 +32,10 @@ const buildRelationshipOneData = (
     },
     properties: {
       updated_at: "2024-07-17T17:59:05.309135+00:00",
-      is_protected: false,
       source: null,
       owner: null,
     },
+    ...generateFieldMetadata(),
   };
 
   if (!override) return base;
@@ -161,7 +157,6 @@ describe("getRelationshipDefaultValue", () => {
               __typename: "RelationshipOne",
             },
             properties: {
-              is_protected: null,
               owner: null,
               source: null,
               updated_at: null,
@@ -388,11 +383,11 @@ describe("getRelationshipDefaultValue", () => {
         ip_address: {
           node: null,
           properties: {
-            is_protected: null,
             owner: null,
             source: null,
             updated_at: null,
           },
+          ...generateFieldMetadata(),
         } as NodeRelationshipOneWithMetadata,
         ip_address_from_resource_pool: {
           node: {
@@ -402,11 +397,11 @@ describe("getRelationshipDefaultValue", () => {
             name: { value: "My IP Pool" },
           },
           properties: {
-            is_protected: null,
             owner: null,
             source: null,
             updated_at: null,
           },
+          ...generateFieldMetadata(),
         } as NodeRelationshipOneWithMetadata,
       };
 
@@ -441,20 +436,20 @@ describe("getRelationshipDefaultValue", () => {
         ip_address: {
           node: null,
           properties: {
-            is_protected: null,
             owner: null,
             source: null,
             updated_at: null,
           },
+          ...generateFieldMetadata(),
         } as NodeRelationshipOneWithMetadata,
         ip_address_from_resource_pool: {
           node: null,
           properties: {
-            is_protected: null,
             owner: null,
             source: null,
             updated_at: null,
           },
+          ...generateFieldMetadata(),
         } as NodeRelationshipOneWithMetadata,
       };
 
@@ -481,11 +476,11 @@ describe("getRelationshipDefaultValue", () => {
             __typename: "CoreIPAddressPool",
           },
           properties: {
-            is_protected: null,
             owner: null,
             source: null,
             updated_at: null,
           },
+          ...generateFieldMetadata(),
         } as NodeRelationshipOneWithMetadata,
       };
 
@@ -513,11 +508,11 @@ describe("getRelationshipDefaultValue", () => {
       const relationshipData: NodeRelationshipOneWithMetadata = {
         node: null,
         properties: {
-          is_protected: null,
           owner: null,
           source: null,
           updated_at: null,
         },
+        ...generateFieldMetadata(),
       };
       const objectTemplate = null;
       const profiles: Array<ProfileData> = [
@@ -565,7 +560,10 @@ describe("getRelationshipDefaultValue", () => {
     it("returns default value if relationships are empty (allowing profile fallback)", () => {
       // GIVEN
       const relationshipName = "testRelationship";
-      const relationshipData: NodeRelationshipManyWithMetadata = { edges: [] };
+      const relationshipData: NodeRelationshipManyWithMetadata = {
+        edges: [],
+        ...generateFieldMetadata(),
+      };
       const objectTemplate = null;
 
       // WHEN - no profiles provided, so falls back to default
@@ -582,7 +580,10 @@ describe("getRelationshipDefaultValue", () => {
     it("returns profile value when relationships are empty and profile is provided", () => {
       // GIVEN
       const relationshipName = "my_relationship";
-      const relationshipData: NodeRelationshipManyWithMetadata = { edges: [] };
+      const relationshipData: NodeRelationshipManyWithMetadata = {
+        edges: [],
+        ...generateFieldMetadata(),
+      };
       const objectTemplate = null;
       const profiles: Array<ProfileData> = [
         {
@@ -635,6 +636,7 @@ describe("getRelationshipDefaultValue", () => {
       const relationshipName = "testRelationship";
       const relationshipData: NodeRelationshipManyWithMetadata = {
         edges: [buildRelationshipOneData({ properties: { source: null } })],
+        ...generateFieldMetadata(),
       };
       const objectTemplate = null;
 
@@ -692,6 +694,7 @@ describe("getRelationshipDefaultValue", () => {
             },
           }),
         ],
+        ...generateFieldMetadata(),
       };
       const objectTemplate = null;
       const profiles: Array<ProfileData> = [
@@ -786,6 +789,7 @@ describe("getRelationshipDefaultValue", () => {
             },
           }),
         ],
+        ...generateFieldMetadata(),
       };
       const objectTemplate = null;
       const profiles: ProfileData[] = []; // Profile was removed

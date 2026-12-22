@@ -1,9 +1,7 @@
-import { warnUnexpectedType } from "@/shared/utils/common";
-
 import type { DiffTreeFilters } from "@/entities/diff/api/get-diff-tree-from-api";
-import { DIFF_STATUS, type DiffProperty } from "@/entities/diff/ui/node-diff/types";
+import { DIFF_STATUS, type DiffProperty } from "@/entities/diff/domain/model/diff-node";
 
-export const formatValue = (value: string) => {
+export const formatValue = (value: string | null) => {
   if (value === "NULL") return "-";
 
   return value;
@@ -22,7 +20,6 @@ export const formatPropertyName = (name: DiffProperty["property_type"]) => {
     case "IS_RELATED":
       return "ID";
     default: {
-      warnUnexpectedType(name);
       return name;
     }
   }

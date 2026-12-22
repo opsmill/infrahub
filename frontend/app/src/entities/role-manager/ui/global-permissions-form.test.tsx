@@ -100,7 +100,7 @@ describe("GlobalPermissionForm", () => {
         data: {
           action: { value: "merge_branch" },
           decision: { value: 1 },
-          roles: [{ id: "role-administrator" }],
+          roles: { peers: [{ id: "role-administrator" }] },
         },
       })
     );
@@ -177,7 +177,7 @@ describe("GlobalPermissionForm", () => {
     expect(updateObject).toHaveBeenCalledWith(
       expect.objectContaining({
         objectKind: "CoreGlobalPermission",
-        data: { id: "global-permission-id", roles: null },
+        data: { id: "global-permission-id", roles: { peers: [] } },
       })
     );
   });

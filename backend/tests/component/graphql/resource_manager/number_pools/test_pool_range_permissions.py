@@ -144,7 +144,7 @@ async def test_pool_update_needs_the_range_permission_for_each_range_write(
         branch=default_branch,
         session=session_first_account,
         source=UPDATE_NUMBER_POOL,
-        variables={"data": {"id": pool.get_id(), "ranges": case.declared_ranges}},
+        variables={"data": {"id": pool.get_id(), "ranges": {"peers": case.declared_ranges}}},
     )
 
     assert errors == [_range_denied_message(action=case.denied_action)]
@@ -169,7 +169,7 @@ async def test_pool_update_needs_the_range_permission_for_each_range_write(
         branch=default_branch,
         session=session_first_account,
         source=UPDATE_NUMBER_POOL,
-        variables={"data": {"id": pool.get_id(), "ranges": case.declared_ranges}},
+        variables={"data": {"id": pool.get_id(), "ranges": {"peers": case.declared_ranges}}},
     )
 
     assert errors == []
@@ -194,7 +194,9 @@ async def test_pool_update_with_every_range_permission_writes_the_ranges(
         branch=default_branch,
         session=session_first_account,
         source=UPDATE_NUMBER_POOL,
-        variables={"data": {"id": pool.get_id(), "ranges": [{"start": 1, "end": 15}, {"start": 40, "end": 50}]}},
+        variables={
+            "data": {"id": pool.get_id(), "ranges": {"peers": [{"start": 1, "end": 15}, {"start": 40, "end": 50}]}}
+        },
     )
 
     assert errors == []
@@ -219,7 +221,9 @@ async def test_pool_creation_with_ranges_needs_the_range_create_permission(
         branch=default_branch,
         session=session_first_account,
         source=CREATE_NUMBER_POOL_WITH_BOUNDS,
-        variables={"data": ticket_pool_input(name="denied-ranges-pool", bounds={"ranges": [{"start": 1, "end": 9}]})},
+        variables={
+            "data": ticket_pool_input(name="denied-ranges-pool", bounds={"ranges": {"peers": [{"start": 1, "end": 9}]}})
+        },
     )
 
     assert errors == [_range_denied_message(action=PermissionAction.CREATE)]
@@ -376,7 +380,7 @@ async def test_pool_creation_with_empty_ranges_needs_no_range_permission(
         db=db,
         branch=default_branch,
         source=CREATE_NUMBER_POOL_WITH_BOUNDS,
-        variables={"data": ticket_pool_input(name="range-less-pool", bounds={"ranges": []})},
+        variables={"data": ticket_pool_input(name="range-less-pool", bounds={"ranges": {"peers": []}})},
         account_session=session_first_account,
     )
 
