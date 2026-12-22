@@ -102,12 +102,10 @@ Authentication is the first step - it creates users and assigns them to groups. 
 
 ## Anonymous access
 
-With anonymous access, unauthenticated users can read data in Infrahub. Anonymous access is off by default, so every user and API client has to authenticate. To turn it on, set one of these to `true` on the Infrahub server and on every task worker:
+With anonymous access, unauthenticated users can read data in Infrahub. Anonymous access is off by default, so every user and API client has to authenticate. To turn it on, set one of these to `true` on the Infrahub server:
 
 - The configuration parameter: `main.allow_anonymous_access`
 - The environment variable: `INFRAHUB_ALLOW_ANONYMOUS_ACCESS`
-
-Set the same value on the task workers as on the server, because a task worker can be the process that initializes the database, and the value at that time decides whether Infrahub creates the anonymous role.
 
 Unauthenticated users get the permissions of the anonymous role, named by the `main.anonymous_access_role` parameter or the `INFRAHUB_ANONYMOUS_ACCESS_ROLE` environment variable. The default name is `Anonymous User`. The role's permissions apply to GraphQL queries and to the REST endpoints that check permissions. Unauthenticated users can never change data, whatever permissions the role holds.
 
@@ -127,7 +125,7 @@ If anonymous access was off at that first start, the role does not exist, and `i
 1. Log in to Infrahub with an account that can manage roles.
 2. Create a role with the name set in `main.anonymous_access_role`, `Anonymous User` by default, as described in [Creating and assigning roles](./permissions-roles/manage-accounts-and-permissions.mdx#creating-and-assigning-roles).
 3. Assign the role the permissions unauthenticated users should have. For read access to every object, assign the existing `object:*:*:view:allow_all` permission.
-4. Set `INFRAHUB_ALLOW_ANONYMOUS_ACCESS=true` on the Infrahub server and the task workers, and restart them.
+4. Set `INFRAHUB_ALLOW_ANONYMOUS_ACCESS=true` on the Infrahub server, and restart it.
 
 Infrahub reads the role's permissions on every request, so a change to the role applies without a restart.
 

@@ -118,6 +118,9 @@ of the role named by `main.anonymous_access_role` (default `Anonymous User`).
 - The role exists only if the setting was on when the database was first initialized: `first_time_initialization`
   creates it, and `infrahub upgrade` (`upgrade_permissions`) does not, because it skips once any
   `CoreObjectPermission` exists. A deployment that turns anonymous access on later has to create the role itself.
+- Only the API server reads the setting at first start. A task worker reaches the server's API before it runs
+  `initialization()` (`workers/infrahub_async.py`), so the database already exists by then, and the worker's value
+  does not matter.
 
 ## Key Locations
 
