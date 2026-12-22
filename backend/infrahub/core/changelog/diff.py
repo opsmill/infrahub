@@ -20,6 +20,7 @@ from infrahub.core.ownership.fields import (
     stored_owner_ids,
 )
 from infrahub.core.ownership.models import INHERIT
+from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.registry import registry
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import SchemaNotFoundError
@@ -218,7 +219,8 @@ class DiffChangelogCollector:
 
         A branch that changes a list and then sets the first value back leaves such a list in the diff. A list that
         lost its mark is without change also when the branch now stores another list, because a merge or a rebase
-        keeps the owners that the other branch set.
+        keeps the owners that the other branch set, and when the template is deleted, because no write then set the
+        owners of the node.
         """
         owner_lists = {
             key: owner_list
@@ -232,13 +234,16 @@ class DiffChangelogCollector:
             at=self._start_time(),
             owner_lists=owner_lists,
         )
-        stored_states = await self._read_owner_states(
-            branch=self._branch, at=self._merge_at or Timestamp(), owner_lists=owner_lists
+        template_ids = {key: start_states.get(key, INHERIT).template_id for key in owner_lists}
+        at = self._merge_at or Timestamp()
+        stored_states = await self._read_owner_states(branch=self._branch, at=at, owner_lists=owner_lists)
+        active_templates = await OwnershipRepository(db=self._db, branch=self._branch, at=at).read(
+            node_ids=sorted({template_id for template_id in template_ids.values() if template_id})
         )
         return {
             key
             for key, owner_list in owner_lists.items()
-            if start_states.get(key, INHERIT).template_id is None
+            if template_ids[key] not in active_templates
             or (state := stored_states.get(key, INHERIT)).template_id is not None
             or not _holds_new_owners(state=state, owner_list=owner_list)
         }

@@ -432,8 +432,14 @@ the row of that branch, and a peer that another branch added shows in it too.
   list without the deleted source (`test_source_of_an_attribute_added_on_a_branch_and_then_deleted_is_not_merged`).
 - The diff shows a holder that lost only its `HAS_OWNER_SOURCE` mark as an update with the same list at both ends.
   It cannot show that the origin of the owners changed from `TEMPLATE` to `SELF`. The changelog of a merge and of a
-  rebase keeps this update for the list of a node or of a relationship (`DiffChangelogCollector`), as the write does.
-  `DiffCombiner` compares only the owner IDs when it combines two diffs of one branch. So when the mark alone
+  rebase keeps this update (`DiffChangelogCollector`), as the write does, when the three conditions are true:
+  - The holder had the mark at the start of the diff. A list that the branch changed and then set back has the same
+    value at both ends too.
+  - The branch stores the same owners, without the mark, after the merge or the rebase. The other branch can have set
+    other owners, which gives no conflict.
+  - The template still exists. Its delete closes the mark on each of its nodes, and no write then set their owners.
+    So a branch that sets the copied owners and also deletes the template gives no entry.
+- `DiffCombiner` compares only the owner IDs when it combines two diffs of one branch. So when the mark alone
   changes between the start of the first diff and the end of the second diff, and the owner IDs end the same, the
   combined diff shows no change, while a full diff of the same time range shows an update. The merge copies the
   edges of the branch, not the values of the diff, so the merge result does not change.

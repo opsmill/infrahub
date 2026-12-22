@@ -177,10 +177,12 @@ async def assert_filter_agrees_with_resolver(
         assert listed == expected, f"walk limit {walk_limit}"
 
 
-async def site_template(db: InfrahubDatabase, default_branch: Branch, dataset: OwnerDataset) -> Node:
+async def site_template(
+    db: InfrahubDatabase, default_branch: Branch, dataset: OwnerDataset, name: str = "emea-site"
+) -> Node:
     """Create a site template that gives one owner to its sites, to their names and to their children."""
     schema = registry.schema.get_node_schema(name="TestSite", branch=default_branch)
-    template = await add_node(db=db, kind="TemplateTestSite", template_name="emea-site")
+    template = await add_node(db=db, kind="TemplateTestSite", template_name=name)
     for holder in (
         NODE_TARGET_HOLDER,
         HolderKey.for_field(schema=schema, field_name="name", given=True),

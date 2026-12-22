@@ -136,6 +136,30 @@ async def test_rebase_changelog_leaves_out_a_closed_template_mark_when_the_defau
     } == {other_site_id: (dataset.owner_list(("dc-emea",)), dataset.owner_list(("dc-emea",)))}
 
 
+async def test_rebase_changelog_leaves_out_the_owners_of_a_template_that_the_branch_deleted(
+    db: InfrahubDatabase, default_branch: Branch, diff_repository: DiffRepository, dataset: OwnerDataset
+) -> None:
+    """The branch deletes the template of one site, and sets the owners that another template copied to its site."""
+    deleted_template = await site_template(db=db, default_branch=default_branch, dataset=dataset)
+    kept_template = await site_template(db=db, default_branch=default_branch, dataset=dataset, name="apac-site")
+    site_id = await site_from(db=db, branch=default_branch, template=deleted_template, name="site-deleted")
+    kept_site_id = await site_from(db=db, branch=default_branch, template=kept_template, name="site-kept")
+    branch = await create_branch(db=db, branch_name="template-deleted")
+    template = await NodeManager.get_one(db=db, branch=branch, id=deleted_template.id, raise_on_error=True)
+    await template.delete(db=db)
+    await set_owners(db=db, branch=branch, node_id=kept_site_id, owner_ids=dataset.owners(("dc-emea",)))
+    diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    await branch.rebase(db=db)
+
+    changelogs = await build_diff_changelog_collector(diff=diff, db=db, branch=branch).collect_changelogs()
+
+    assert {
+        changelog.node_id: (set(changelog.attributes), set(changelog.relationships))
+        for _, changelog in changelogs
+        if changelog.node_kind == "TestSite"
+    } == {site_id: (set(), {"object_template"}), kept_site_id: ({OWNERS_FIELD}, set())}
+
+
 async def test_rebase_keeps_the_new_global_owners_of_a_branch_agnostic_node(
     db: InfrahubDatabase, default_branch: Branch, dataset: OwnerDataset
 ) -> None:
