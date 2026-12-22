@@ -1,0 +1,1 @@
+Changed the cache of the stacks that the `infrahub-testcontainers` package starts from Redis 8.4.0 to Valkey 9.2.2 (`valkey/valkey:9.2.2`). Set `CACHE_DOCKER_IMAGE` to run the stacks on another image.

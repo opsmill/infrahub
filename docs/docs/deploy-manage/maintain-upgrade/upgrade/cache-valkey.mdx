@@ -1,0 +1,84 @@
+---
+title: Move the cache from Redis to Valkey
+---
+
+# Move the cache from Redis to Valkey
+
+Infrahub keeps its cache, its distributed locks and, with the Redis message bus driver, the default from this release, its message bus in a server that uses the Redis protocol. Up to Infrahub 1.12, the Docker Compose files and the Helm charts ran Redis for this server. From this release, they run [Valkey](https://valkey.io/), an open source fork of Redis 7.2.4:
+
+- The Docker Compose files run the `cache` service from the `valkey/valkey:9.2.2` image instead of `redis:8.4.0`. The service keeps its name, its port, 6379, and its health check, and it stores its data in a new named volume, `cache_data`.
+- The `infrahub` and `infrahub-enterprise` Helm charts 5.0.0 install Valkey 9.2.2 from the [official Valkey Helm chart](https://valkey.io/valkey-helm/) instead of Redis 8.2.1 from the Bitnami Redis chart. Its values are under the `valkey` key instead of `redis`, and the Service of the cache is named `<release>-cache` instead of `<release>-cache-master`.
+- The [high-availability guide](../../install-configure/production-deployment/high-availability.mdx) installs Valkey with Sentinel from the official Valkey Helm chart.
+
+Infrahub connects to Valkey with the same settings as to Redis: the `INFRAHUB_CACHE_*` and `INFRAHUB_BROKER_*` settings, the `redis` cache and message bus drivers, and URLs that start with `redis://`, `rediss://`, `redis+sentinel://` or `rediss+sentinel://`. Redis 7.2 or later stays supported.
+
+:::warning
+Stop Infrahub completely for the upgrade, as the steps below do. Valkey starts with an empty cache, which Infrahub fills again when it starts. Valkey does not load the data files of Redis 7.4 and later: when it finds one in its data directory, it stops at startup and restarts in a loop, so do not start Valkey on a volume that Redis used.
+:::
+
+## Move a Docker Compose deployment to Valkey
+
+When you upgrade from Infrahub 1.12, the steps of [Move the message bus from RabbitMQ to Redis](./message-bus-redis.mdx#move-a-docker-compose-deployment-to-the-redis-message-bus) also move the cache to Valkey, because they download the Docker Compose file of this release: add step 2 below to them.
+
+Otherwise, run these steps in the directory that holds your `docker-compose.yml` file and your `.env` file:
+
+1. Stop Infrahub, and delete the `cache` container with the anonymous volume where the `redis` image kept its data:
+
+   ```bash
+   docker compose stop
+   docker compose rm --force --volumes cache
+   docker compose down
+   ```
+
+2. Remove `CACHE_DOCKER_IMAGE` from your `.env` file, unless you keep Redis as described in [Keep Redis with Docker Compose](#keep-redis-with-docker-compose). If you mounted a volume on `/data` of the `cache` service in a `docker-compose.override.yml` file, remove it from that file.
+
+3. Download the Docker Compose file of this release, run the upgrade command, and start Infrahub. For Infrahub Enterprise, download `https://infrahub.opsmill.io/enterprise` instead:
+
+   ```bash
+   curl https://infrahub.opsmill.io > docker-compose.yml
+   docker compose run infrahub-server infrahub upgrade
+   docker compose up -d
+   ```
+
+### Keep Redis with Docker Compose
+
+To keep Redis, set its image in your `.env` file before step 3:
+
+```shell title=".env"
+CACHE_DOCKER_IMAGE=redis:8.4.0
+```
+
+Valkey and Redis do not read each other's data files. To switch the `cache_data` volume between them later, stop Infrahub with `docker compose down` and delete the volume, named after your project, for example `infrahub_cache_data`, before you start Infrahub again.
+
+## Move a Helm deployment to Valkey
+
+The charts 5.0.0 refuse to install while your values have a `redis` key, or `infrahub.redis` with the `infrahub-enterprise` chart. Before you upgrade, move these values to the `valkey` key, with the keys of the Valkey chart:
+
+- `redis.enabled` becomes `valkey.enabled`.
+- `redis.master.persistence.enabled` and `redis.master.persistence.size` become `valkey.persistence.enabled` and `valkey.persistence.size`.
+- For a password, set `valkey.auth.enabled: true`, the `default` user and its permissions in `valkey.auth.aclUsers`, and its password under the key `default` of the Secret that `valkey.auth.usersExistingSecret` names.
+- Do not move the other Bitnami values: the Valkey chart ignores some of them, such as `architecture` and `master`, and reads others, such as `image`, `auth` and `metrics`, with another meaning.
+
+Replace `<release>-cache-master` with `<release>-cache` wherever your values name the cache, for example in the Prefect messaging host or in the Docket URL of the task manager. Then upgrade the release as the [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) show.
+
+If the Bitnami chart stored Redis on a persistent volume, delete the volume claim that the upgrade leaves:
+
+```bash
+kubectl delete pvc -n <namespace> redis-data-<release>-cache-master-0
+```
+
+### Keep Redis with Helm
+
+Set `valkey.enabled: false`, and point Infrahub and the task manager at your Redis 7.2 or later:
+
+- In `infrahubServer.infrahubServer.env` and `infrahubTaskWorker.infrahubTaskWorker.env`, set `INFRAHUB_CACHE_ADDRESS` and `INFRAHUB_BROKER_ADDRESS`, or `INFRAHUB_CACHE_URL` and `INFRAHUB_BROKER_URL`.
+- Set the Prefect messaging host, `prefect-server.backgroundServices.messaging.redis.host`, and the Docket URL, `prefect-server.backgroundServices.messaging.docket.url`, when your values or your sizing preset set them.
+
+## Move a high-availability deployment to Valkey
+
+The high-availability guide of Infrahub 1.12 and earlier installs Redis with Sentinel from the Bitnami Redis chart, as the `cache` release. It runs Redis 8.2.1, which meets the Redis 7.2 requirement, so you can keep it. To move it to Valkey, stop Infrahub, then:
+
+1. Uninstall the Redis release, `helm uninstall cache --namespace infrahub`, and delete its volume claims, which `kubectl get pvc --namespace infrahub` lists.
+2. Install Valkey with the `valkey-values.yaml` file of the [high-availability guide](../../install-configure/production-deployment/high-availability.mdx).
+3. In the Infrahub and Prefect URLs of your values and Secrets, replace `cache-redis:26379` with `cache-valkey-sentinel:26379`, and set `sentinel_username=sentinel` and `sentinel_password=<sentinel-password>`. Replace any `sentinel_password` parameter that a URL already has: Infrahub and Prefect read only the first one.
+4. In your values, replace `infrahub.redis` with `infrahub.valkey` and remove `infrahub.rabbitmq`, as the `infrahub-values.yaml` file of the guide does, then upgrade the Infrahub release to chart 5.0.0 with these values.

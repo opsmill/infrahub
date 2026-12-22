@@ -62,6 +62,8 @@ When a user creates an object with `object_template={id: ...}`, `Node.handle_obj
 4. Merges only previously-absent keys back into `fields`, preserving user input.
 5. Returns the set of `pool_pending_fields` — fields whose pool allocation was deferred (e.g., because the chosen allocator is the no-op variant).
 
+After the save, the node takes the owners and the sources that the template gives. The rules for the sources are in [Sources that Profiles and Object Templates Give](ownership-given-sources.md#object-templates).
+
 After save, `create_components()` (`core/node/create.py`) materializes the subtemplates that the template holds on the kind's `COMPONENT` relationships, except the relationships the payload sets, as their own real objects, then their components in turn. `create_node()` reads the subtemplates before it takes the mutation's locks, because the lock names include the locks of the pools the components draw from (see [Pool locks of a create from a template](mutations.md#pool-locks-of-a-create-from-a-template)); the objects are created depth first — see [What applying a template reads](#what-applying-a-template-reads) for why those are two different walks.
 
 ### What applying a template reads

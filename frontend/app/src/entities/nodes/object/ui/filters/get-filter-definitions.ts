@@ -14,6 +14,7 @@ import {
   ACCOUNT_OBJECT,
   ACCOUNT_ROLE_OBJECT,
 } from "@/entities/role-manager/domain/model/account";
+import { APPLIES_TO_ATTRIBUTE } from "@/entities/role-manager/domain/model/applies-to";
 import {
   ACCOUNT_TABLE_ATTRIBUTES,
   ACCOUNT_TABLE_RELATIONSHIPS,
@@ -35,19 +36,24 @@ import type {
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 import { isRelationshipSchema } from "@/entities/schema/domain/rules/is-relationship-schema";
 
-function mapFieldToDefinition(
-  schemaKind: ModelSchema["kind"],
-  field: AttributeSchema | RelationshipSchema
+export function mapFieldToDefinition(
+  schemaKind: ModelSchema["kind"] | undefined,
+  field: AttributeSchema | RelationshipSchema,
+  isExactMatch?: boolean
 ): FilterDefinition {
   if (isRelationshipSchema(field)) {
     return { type: "relationship", schema: field };
+  }
+
+  if (field.name === APPLIES_TO_ATTRIBUTE && schemaKind === OBJECT_PERMISSION_OBJECT) {
+    return { type: "permission-applies-to", schema: field };
   }
 
   const decisionOptions = getDecisionOptions(schemaKind, field.name);
 
   return decisionOptions
     ? { type: "permission-decision", schema: field, options: decisionOptions }
-    : { type: "attribute", schema: field };
+    : { type: "attribute", schema: field, isExactMatch };
 }
 
 function getOrderedFieldDefinitions(

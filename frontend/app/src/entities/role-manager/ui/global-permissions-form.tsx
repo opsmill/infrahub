@@ -17,7 +17,10 @@ import { Form, FormActions, FormSubmit } from "@/shared/components/ui/form";
 import type { NodeFieldsWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
-import { GLOBAL_PERMISSION_OBJECT } from "@/entities/permission/domain/model/permission";
+import {
+  ACTION_ATTRIBUTE,
+  GLOBAL_PERMISSION_OBJECT,
+} from "@/entities/permission/domain/model/permission";
 import { ACCOUNT_ROLE_OBJECT } from "@/entities/role-manager/domain/model/account";
 import { globalPermissionDecisions } from "@/entities/role-manager/domain/model/decision";
 import { getAttributeSchema } from "@/entities/schema/domain/rules/get-attribute-schema";
@@ -38,7 +41,7 @@ export const GlobalPermissionForm = ({
   const createObject = useCreateObjectMutation();
   const updateObject = useUpdateObjectMutation();
 
-  const actionSchema = getAttributeSchema({ schema, attributeName: "action" })!;
+  const actionSchema = getAttributeSchema({ schema, attributeName: ACTION_ATTRIBUTE })!;
   const decisionSchema = getAttributeSchema({ schema, attributeName: "decision" })!;
 
   const defaultValues = {
@@ -113,7 +116,7 @@ export const GlobalPermissionForm = ({
   return (
     <Form form={form} onSubmit={handleSubmit}>
       <DropdownField
-        name="action"
+        name={ACTION_ATTRIBUTE}
         label="Action"
         defaultValue={defaultValues.action}
         items={actionOptions}

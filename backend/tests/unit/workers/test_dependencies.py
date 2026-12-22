@@ -12,7 +12,15 @@ from infrahub.exceptions import InitializationError
 from infrahub.execution_priority import bind_execution_priority
 from infrahub.license.models import LicenseStatus, LicenseValidity
 from infrahub.license.service import LicenseStatusReader, license_allows_start
-from infrahub.workers.dependencies import build_client, build_license_service, clear_singletons, get_license_service
+from infrahub.permissions.change_check.community import ChangeCheckCommunity
+from infrahub.workers.dependencies import (
+    build_change_check,
+    build_client,
+    build_license_service,
+    clear_singletons,
+    get_change_check,
+    get_license_service,
+)
 from infrahub.workflows.constants import WorkflowPriority
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.log import infrahub_log_payloads
@@ -84,6 +92,41 @@ def test_client_requires_the_internal_address(internal_address: str | None, monk
 
     with pytest.raises(InitializationError):
         build_client()
+
+
+def test_process_has_one_community_change_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("infrahub.workers.dependencies._singletons", {})
+
+    change_check = build_change_check()
+
+    assert type(change_check) is ChangeCheckCommunity
+    assert build_change_check() is change_check
+
+
+def test_change_check_lookup_gives_the_one_check_that_the_default_builder_builds(
+    monkeypatch: pytest.MonkeyPatch, dependency_provider: Provider
+) -> None:
+    monkeypatch.setattr("infrahub.workers.dependencies._singletons", {})
+
+    # A process that replaces the change check overrides its builder, so the lookup is pointed back at the default one.
+    with override_dependency(build_change_check, build_change_check, dependency_provider=dependency_provider):
+        change_check = get_change_check()
+
+        assert type(change_check) is ChangeCheckCommunity
+        assert get_change_check() is change_check
+
+
+def test_change_check_comes_from_the_override_of_its_builder(
+    monkeypatch: pytest.MonkeyPatch, dependency_provider: Provider
+) -> None:
+    monkeypatch.setattr("infrahub.workers.dependencies._singletons", {})
+    replacement = ChangeCheckCommunity()
+
+    with override_dependency(build_change_check, lambda: replacement, dependency_provider=dependency_provider):
+        overridden = get_change_check()
+
+    assert overridden is replacement
+    assert get_change_check() is not replacement
 
 
 @pytest.fixture

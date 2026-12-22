@@ -175,12 +175,12 @@ x-infrahub-config: &infrahub_config
   INFRAHUB_PUBLIC_URL:
   INFRAHUB_SCHEMA_STRICT_MODE: ${INFRAHUB_SCHEMA_STRICT_MODE:-true}
   INFRAHUB_SECURITY_ACCESS_TOKEN_LIFETIME: ${INFRAHUB_SECURITY_ACCESS_TOKEN_LIFETIME:-3600}
+  INFRAHUB_SECURITY_ACCOUNT_GROUP_TREE: ${INFRAHUB_SECURITY_ACCOUNT_GROUP_TREE:-false}
   INFRAHUB_SECURITY_AUTO_CREATE_GROUPS_FILTER:
   INFRAHUB_SECURITY_AUTO_CREATE_GROUPS_MAX_PER_LOGIN: ${INFRAHUB_SECURITY_AUTO_CREATE_GROUPS_MAX_PER_LOGIN:-50}
   INFRAHUB_SECURITY_REFRESH_TOKEN_LIFETIME: ${INFRAHUB_SECURITY_REFRESH_TOKEN_LIFETIME:-2592000}
   INFRAHUB_SECURITY_RESTRICT_UNTRUSTED_JINJA2_FILTERS: ${INFRAHUB_SECURITY_RESTRICT_UNTRUSTED_JINJA2_FILTERS:-true}
   INFRAHUB_SECURITY_SECRET_KEY:
-  INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK: ${INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK:-false}
   INFRAHUB_SELECTIVE_EXECUTION_AFTER_MERGE: ${INFRAHUB_SELECTIVE_EXECUTION_AFTER_MERGE:-true}
   INFRAHUB_STORAGE_BUCKET_NAME:
   INFRAHUB_STORAGE_CUSTOM_DOMAIN:
@@ -255,8 +255,10 @@ x-task-manager-config:
 
 services:
   cache:
-    image: ${CACHE_DOCKER_IMAGE:-redis:8.4.0}
+    image: ${CACHE_DOCKER_IMAGE:-valkey/valkey:9.2.2}
     restart: unless-stopped
+    volumes:
+      - "cache_data:/data"
     healthcheck:
       test: ["CMD-SHELL", "redis-cli ping | grep PONG"]
       interval: 5s
@@ -286,7 +288,7 @@ services:
       - 6362:6362
 
   task-manager:
-    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.12.6}"
+    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.12.7}"
     command: uvicorn --host 0.0.0.0 --port 4200 --factory infrahub.prefect_server.app:create_infrahub_prefect
     restart: unless-stopped
     depends_on:
@@ -323,7 +325,7 @@ services:
       retries: 5
 
   infrahub-server:
-    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.12.6}"
+    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.12.7}"
     restart: unless-stopped
     command: >
       gunicorn --config backend/infrahub/serve/gunicorn_config.py
@@ -367,7 +369,7 @@ services:
     deploy:
       mode: replicated
       replicas: 2
-    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.12.6}"
+    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.12.7}"
     command: prefect worker start --type infrahubasync --pool infrahub-worker --with-healthcheck
     restart: unless-stopped
     depends_on:
@@ -391,6 +393,7 @@ services:
     tty: true
 
 volumes:
+  cache_data:
   database_data:
   database_logs:
   storage_data:
