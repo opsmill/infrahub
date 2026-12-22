@@ -1025,16 +1025,33 @@ class SchemaBranch:
             if not node_schema.uniqueness_constraints:
                 continue
 
+            try:
+                hfid_constraint = node_schema.convert_hfid_to_uniqueness_constraint(schema_branch=self)
+            except AttributePathParsingError:
+                hfid_constraint = None
+            hfid_constraint_set = set(hfid_constraint) if hfid_constraint else None
+
             for constraint_paths in node_schema.uniqueness_constraints:
+                is_hfid_constraint = hfid_constraint_set is not None and set(constraint_paths) == hfid_constraint_set
                 for constraint_path in constraint_paths:
                     element_name = "uniqueness_constraints"
-                    self.validate_schema_path(
+                    schema_attribute_path = self.validate_schema_path(
                         node_schema=node_schema,
                         path=constraint_path,
                         allowed_path_types=SchemaElementPathType.ATTR_WITH_PROP
                         | SchemaElementPathType.REL_ONE_MANDATORY_NO_ATTR,
                         element_name=element_name,
                     )
+                    if (
+                        not is_hfid_constraint
+                        and schema_attribute_path.is_type_attribute
+                        and schema_attribute_path.attribute_property_name != "value"
+                    ):
+                        raise ValueError(
+                            f"{node_schema.kind}.{element_name}: invalid attribute property"
+                            f" '{schema_attribute_path.attribute_property_name}', only 'value' is"
+                            f" supported in uniqueness constraints. (`{constraint_path}`)"
+                        )
 
     def validate_order_by(self) -> None:
         allowed_types = SchemaElementPathType.ATTR_WITH_PROP | SchemaElementPathType.REL_ONE_ATTR_WITH_PROP

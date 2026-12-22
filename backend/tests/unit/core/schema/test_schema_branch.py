@@ -436,3 +436,66 @@ def test_malformed_hfid_is_not_propagated_to_constraints(car_person_schema_root:
         match=r"^TestCar\.human_friendly_id: name__value__color__value has too many segments on schema TestCar$",
     ):
         schema_branch.validate_human_friendly_id()
+
+
+@pytest.mark.parametrize("constraint_path", ["address__ip", "address__version"])
+def test_uniqueness_constraints_rejects_non_value_attribute_property(constraint_path: str) -> None:
+    schema_root = SchemaRoot(
+        nodes=[
+            NodeSchema(
+                name="IPAddress",
+                namespace="Testing",
+                attributes=[AttributeSchema(name="address", kind="IPHost")],
+                uniqueness_constraints=[[constraint_path]],
+            )
+        ]
+    )
+    schema_branch = SchemaBranch(cache={}, name="test")
+    schema_branch.load_schema(schema=schema_root)
+
+    with pytest.raises(
+        ValueError,
+        match=rf"^TestingIPAddress\.uniqueness_constraints: .*only 'value' is supported.*\(`{constraint_path}`\)$",
+    ):
+        schema_branch.process()
+
+
+def test_uniqueness_constraints_accepts_value_attribute_property() -> None:
+    schema_root = SchemaRoot(
+        nodes=[
+            NodeSchema(
+                name="IPAddress",
+                namespace="Testing",
+                attributes=[AttributeSchema(name="address", kind="IPHost")],
+                uniqueness_constraints=[["address__value"]],
+            )
+        ]
+    )
+    schema_branch = SchemaBranch(cache={}, name="test")
+    schema_branch.load_schema(schema=schema_root)
+    schema_branch.process()
+
+    assert schema_branch.get(name="TestingIPAddress", duplicate=False).uniqueness_constraints == [["address__value"]]
+
+
+def test_uniqueness_constraints_allows_hfid_derived_non_value_property() -> None:
+    schema_root = SchemaRoot(
+        nodes=[
+            NodeSchema(
+                name="IPAddress",
+                namespace="Testing",
+                human_friendly_id=["name__value", "address__ip"],
+                attributes=[
+                    AttributeSchema(name="name", kind="Text"),
+                    AttributeSchema(name="address", kind="IPHost"),
+                ],
+            )
+        ]
+    )
+    schema_branch = SchemaBranch(cache={}, name="test")
+    schema_branch.load_schema(schema=schema_root)
+    schema_branch.process()
+
+    assert schema_branch.get(name="TestingIPAddress", duplicate=False).uniqueness_constraints == [
+        ["name__value", "address__ip"]
+    ]
