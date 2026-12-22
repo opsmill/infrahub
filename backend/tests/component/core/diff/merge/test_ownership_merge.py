@@ -503,6 +503,83 @@ async def test_merge_changelog_records_the_owner_change_of_the_changed_node_only
     }
 
 
+async def _rename(db: InfrahubDatabase, branch: Branch, node_id: str, name: str) -> None:
+    node = await NodeManager.get_one(db=db, branch=branch, id=node_id, raise_on_error=True)
+    node.get_attribute(name="name").value = name
+    await node.save(db=db)
+
+
+@pytest.mark.parametrize(
+    "default_branch_changes_owners",
+    [pytest.param(False, id="default_branch_unchanged"), pytest.param(True, id="default_branch_changed")],
+)
+async def test_merge_changelog_leaves_out_owners_that_the_branch_changed_and_set_back(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    diff_repository: DiffRepository,
+    dataset: OwnerDataset,
+    default_branch_changes_owners: bool,
+) -> None:
+    """The renamed tenant gets its first owners back on the branch, and the rack keeps the new owners of the branch."""
+    tenant_id = dataset.ids["tenant-a"]
+    rack_id = dataset.ids["rack-a"]
+    first_owner_ids = dataset.owners(("dc-emea",))
+    for node_id in (tenant_id, rack_id):
+        await set_owners(db=db, branch=default_branch, node_id=node_id, owner_ids=first_owner_ids)
+    branch = await create_branch(db=db, branch_name="owners-set-back")
+    for node_id in (tenant_id, rack_id):
+        await set_owners(db=db, branch=branch, node_id=node_id, owner_ids=dataset.owners(("security",)))
+    await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    await set_owners(db=db, branch=branch, node_id=tenant_id, owner_ids=first_owner_ids)
+    await _rename(db=db, branch=branch, node_id=tenant_id, name="tenant-renamed")
+    if default_branch_changes_owners:
+        await set_owners(db=db, branch=default_branch, node_id=tenant_id, owner_ids=dataset.owners(("network-emea",)))
+    diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    assert owner_property(diff=diff, node_id=tenant_id).action is DiffAction.UNCHANGED
+    at = Timestamp()
+    await merge(db=db, branch=branch, at=at)
+
+    changelogs = await build_diff_changelog_collector(
+        diff=diff, db=db, branch=default_branch, merge_at=at
+    ).collect_changelogs()
+
+    assert await read_owners(db=db, branch=default_branch, node_id=tenant_id) == dataset.owners(
+        ("network-emea",) if default_branch_changes_owners else ("dc-emea",)
+    )
+    assert {
+        changelog.node_id: (changelog.attributes[OWNERS_FIELD].value_previous, changelog.attributes[OWNERS_FIELD].value)
+        for _, changelog in changelogs
+        if OWNERS_FIELD in changelog.attributes
+    } == {rack_id: (dataset.owner_list(("dc-emea",)), dataset.owner_list(("security",)))}
+
+
+async def test_merge_changelog_records_the_owners_of_a_template_that_the_branch_changed_and_set_back(
+    db: InfrahubDatabase, default_branch: Branch, diff_repository: DiffRepository, dataset: OwnerDataset
+) -> None:
+    """The branch sets back the owners that the template copied, so the site keeps them without the template mark."""
+    template = await site_template(db=db, default_branch=default_branch, dataset=dataset)
+    site_id = await site_from(db=db, branch=default_branch, template=template, name="site-a")
+    branch = await create_branch(db=db, branch_name="mark-closed")
+    await set_owners(db=db, branch=branch, node_id=site_id, owner_ids=dataset.owners(("security",)))
+    await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    await set_owners(db=db, branch=branch, node_id=site_id, owner_ids=dataset.owners(("dc-emea",)))
+    await _rename(db=db, branch=branch, node_id=site_id, name="site-renamed")
+    diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    assert owner_property(diff=diff, node_id=site_id).action is DiffAction.UNCHANGED
+    at = Timestamp()
+    await merge(db=db, branch=branch, at=at)
+
+    changelogs = await build_diff_changelog_collector(
+        diff=diff, db=db, branch=default_branch, merge_at=at
+    ).collect_changelogs()
+
+    assert {
+        changelog.node_id: (changelog.attributes[OWNERS_FIELD].value_previous, changelog.attributes[OWNERS_FIELD].value)
+        for _, changelog in changelogs
+        if OWNERS_FIELD in changelog.attributes
+    } == {site_id: (dataset.owner_list(("dc-emea",)), dataset.owner_list(("dc-emea",)))}
+
+
 def _rack_sources_holder(branch: Branch) -> HolderKey:
     holder = HolderKey.for_field(
         schema=registry.schema.get(name="TestDevice", branch=branch, duplicate=False), field_name="rack"
