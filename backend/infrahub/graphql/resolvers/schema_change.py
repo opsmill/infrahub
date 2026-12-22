@@ -30,6 +30,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeStepStatus,
 )
 from infrahub.core.schema_change.factory import (
+    build_before_merge_data_change_reader,
     build_before_merge_out_of_date_reader,
     build_merge_application_repository,
     build_schema_change_version_resolver,
@@ -709,27 +710,27 @@ async def schema_change_impact_data_changed_resolver(
     parent: SchemaChangeImpactNodeValue,
     info: GraphQLResolveInfo,
 ) -> bool | None:
-    """Resolve whether the branch of an impact changed a node of a kind that a record of the impact names after the calculation.
+    """Resolve whether data that a completed calculation read changed after the calculation.
 
-    An impact whose calculation runs or failed, and a before-merge result, which a data change does not mark, return
-    `None`.
+    A staged impact reads the nodes of the kinds that its records name, on its branch. A before-merge result reads the
+    branch-aware data of its branch and of the default branch. An impact whose calculation waits, runs or failed
+    returns `None`.
     """
-    if (
-        parent.impact.impact_type == SchemaChangeImpactType.BEFORE_MERGE
-        or parent.impact.status != SchemaChangeImpactStatus.DONE
-    ):
+    if parent.impact.status != SchemaChangeImpactStatus.DONE:
         return None
+    since = Timestamp(parent.impact.calculated_at)
     graphql_context: GraphqlContext = info.context
     async with graphql_context.db.start_session(read_only=True) as db:
+        if parent.impact.impact_type == SchemaChangeImpactType.BEFORE_MERGE:
+            reader = build_before_merge_data_change_reader(db=db, default_branch_name=parent.default_branch)
+            return await reader.read(branch=parent.branch, since=since)
         data_change_reader = build_staged_impact_data_change_reader(
             db=db,
             schema_manager=registry.schema,
             lock_registry=lock.registry,
             registry_reloader=WorkerBranchRegistryReloader(db=db),
         )
-        return await data_change_reader.read(
-            impact_id=parent.id, branch=parent.branch, since=Timestamp(parent.impact.calculated_at)
-        )
+        return await data_change_reader.read(impact_id=parent.id, branch=parent.branch, since=since)
 
 
 async def _load_required[K, T](*, loader: DataLoader[K, T | None], key: K) -> T:

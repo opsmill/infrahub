@@ -66,6 +66,7 @@ query PreMergeChecks {
     error
     calculated_at
     out_of_date
+    data_changed
     refusals
     steps {
       count
@@ -110,7 +111,13 @@ To see an object in `failing_nodes`, you need permission to view its kind on bot
 
 A passing result does not cover [data conflicts](#conflict-management). Check **Data Integrity** separately.
 
-Run the checks again when `out_of_date` is true or after editing objects. Changes to data alone leave this flag unchanged. Send the following mutation to the source branch's GraphQL endpoint, for example `/graphql/add-locations`, to request the checks without running the rest of the pipeline.
+`data_changed` is `true` when an object was created, changed, or deleted on the source branch or on the default branch after `calculated_at`. For example, a result lists no failing object for the uniqueness of device names. A device whose name the default branch already uses is then created on the source branch. `data_changed` becomes `true`, and the result still lists no failing object until the checks run again. A change to data alone leaves `out_of_date` unchanged.
+
+`data_changed` does not read a change to [branch-agnostic or branch-local data](../schema/branch-awareness.mdx), which a merge does not copy. A schema change sets `data_changed` together with `out_of_date`, because Infrahub stores the schema as objects.
+
+Infrahub reads at most 200,000 of the changes stored after `calculated_at`, on all branches. When more than 200,000 changes were stored and none that Infrahub read is such a change, `data_changed` is `null`: Infrahub cannot tell whether the data changed.
+
+Run the checks again when `out_of_date` is `true`, or when `data_changed` is `true` or `null`. Send the following mutation to the source branch's GraphQL endpoint, for example `/graphql/add-locations`, to request the checks without running the rest of the pipeline.
 
 ```graphql
 mutation RecheckBranch {

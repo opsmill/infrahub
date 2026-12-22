@@ -38,13 +38,14 @@ global branch changed a node of one of these kinds after `calculated_at`.
 
 ## The query and its plan
 
-- `DataChangedQuery` starts from the range indexes on `from` of each edge type, and on `to` of the
+- `ChangedEdgeQuery`, the base of `DataChangedQuery`, starts from the range indexes on `from` of each edge type, and on `to` of the
   three types above, with one `MATCH` and one `USING INDEX SEEK` for each, because the planner
   otherwise seeks the edges that started before the time. The reads have no order, and the result
   needs none: an edge read that changed such a node is a real change, and a false result needs every
   changed edge to be read, which the second read below checks, so which edges are read decides only
-  between true and null. It keeps the edges of the branch and of `-global-`, in a filter of its own
-  so that the planner does not expand the edges of other branches, maps each edge to its node
+  between true and null. It keeps the edges of the branches named, in a filter of its own
+  so that the planner does not expand the edges of other branches. `DataChangedQuery` names the
+  branch and `-global-`, maps each edge to its node
   (either end of an edge of the node vertex, or the node of the attribute or relationship that a
   property edge starts from), keeps a node that has one of the kinds as a label predicate in the
   pattern, and stops at the first match.
@@ -64,3 +65,24 @@ null: when no edge matched, the query reads the edges again, up to one more than
 that read does not map the edges, and took about half the time of the first one in the benchmark.
 The limit bounds each read: one check reads at most twice the limit plus one edges from the
 indexes, and each edge of the first read leads to at most two nodes.
+
+## Data changes after a pre-merge result
+
+`data_changed` of a `BEFORE_MERGE` result is true when the source branch or the default branch
+changed branch-aware data of any kind after `calculated_at`
+(`before_merge/data_change_reader.py::BeforeMergeDataChangeReader`). The merge reads the data of
+both branches, and its validations are not limited to the kinds that a schema change names, so
+no kind is left out.
+
+- `BranchAwareDataChangedQuery` reuses the edge reads and the edge limit of `ChangedEdgeQuery`,
+  names the source branch and the default branch, and keeps an edge when one of its ends has
+  `branch_support` set to `aware`, the condition that the count of changes of a diff update uses.
+- Branch-agnostic data is written on `-global-` and branch-local data is not branch-aware, so
+  neither sets it. The proposed change pipeline writes its validators and checks, which are
+  branch-agnostic, and its artifacts, which are branch-local, after it requests the calculation.
+  Reading either would set `data_changed` on every result that the pipeline requested.
+- A schema load writes branch-aware schema nodes, so it sets `data_changed` together with
+  `out_of_date`.
+- The calculation updates the diff before it takes `calculated_at`. A change written between the
+  two is not in the diff and is before `calculated_at`, so the result does not cover it and
+  `data_changed` stays false.

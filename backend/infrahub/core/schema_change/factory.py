@@ -19,6 +19,7 @@ from infrahub.core.schema.cleared_fields import SchemaFieldClearer
 from infrahub.core.schema_change.application_migration_recorder import ApplicationMigrationRecorder
 from infrahub.core.schema_change.application_runner import SchemaChangeApplicationRunner
 from infrahub.core.schema_change.applier import SchemaChangeApplier
+from infrahub.core.schema_change.before_merge.data_change_reader import BeforeMergeDataChangeReader
 from infrahub.core.schema_change.before_merge.merge_task_finder import PrefectBranchMergeTaskFinder
 from infrahub.core.schema_change.before_merge.migration_counter import BeforeMergeMigrationCounter
 from infrahub.core.schema_change.before_merge.node_id_reader import BeforeMergeNodeIdReader
@@ -343,6 +344,14 @@ def build_before_merge_out_of_date_reader(
         schema_source=registry.schema,
         selection_reader=SchemaConflictSelectionReader(db=db),
         default_branch_name=default_branch_name,
+    )
+
+
+def build_before_merge_data_change_reader(
+    *, db: InfrahubDatabase, default_branch_name: str
+) -> BeforeMergeDataChangeReader:
+    return BeforeMergeDataChangeReader(
+        db=db, default_branch_name=default_branch_name, edge_limit=SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT
     )
 
 

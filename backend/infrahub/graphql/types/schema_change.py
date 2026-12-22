@@ -854,13 +854,15 @@ class InfrahubSchemaChangeImpact(ObjectType):
     data_changed = Boolean(
         required=False,
         description=(
-            "True when an object of a kind that a migration or validation of this impact names, or of a kind that "
-            "inherits from it, was created, changed or deleted after the calculation on this branch or on the global "
-            "branch. A change to a peer of another kind is not read, although a constraint can involve it. Null "
-            "while the calculation runs or when it failed. The changes made on every branch after the calculation "
-            "are read up to a limit, so null also when none of the changes read changes an object of these kinds "
-            "and more changes were made after the calculation. Null for BEFORE_MERGE, "
-            "which a data change does not mark."
+            "Whether data changed after the calculation. For a staged impact, true when an object of a kind that a "
+            "migration or validation of this impact names, or of a kind that inherits from it, was created, changed "
+            "or deleted on this branch or on the global branch. A change to a peer of another kind is not read, "
+            "although a constraint can involve it. For BEFORE_MERGE, true when branch-aware data of any kind was "
+            "created, changed or deleted on this branch or on the default branch. Branch-agnostic and branch-local "
+            "data is not read, and a schema change counts, because it also changes objects. Null while the "
+            "calculation waits or runs, or when it failed. The changes made on every branch after the calculation "
+            "are read up to a limit, so null also when none of the changes read is such a change and more changes "
+            "were made after the calculation."
         ),
         resolver=schema_change_impact_data_changed_resolver,
     )

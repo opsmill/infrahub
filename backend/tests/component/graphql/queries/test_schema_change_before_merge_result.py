@@ -720,6 +720,20 @@ class TestBeforeMergeResult:
         (edge,) = result.data["InfrahubSchemaChange"]["edges"]
         assert edge["node"]["impact"] == {"merge_application": None, "data_validations": {"count": 0, "edges": []}}
 
+    async def test_data_change_on_the_default_branch_marks_the_result_data_changed_and_not_out_of_date(
+        self, db: InfrahubDatabase, stored: StoredResult, default_branch_scope_class: Branch
+    ) -> None:
+        viewer = stored.sessions[PermissionDecision.ALLOW_ALL]
+        query = "{ InfrahubSchemaChangeBeforeMergeResult { data_changed out_of_date } }"
+        before = await graphql_query(db=db, branch=stored.branch, account_session=viewer, query=query)
+        assert before.errors is None
+        assert before.data == {RESULT: {"data_changed": False, "out_of_date": False}}
+
+        await create_named_node(db=db, branch=default_branch_scope_class, kind=DEVICE, name="later-router")
+        after = await graphql_query(db=db, branch=stored.branch, account_session=viewer, query=query)
+        assert after.errors is None
+        assert after.data == {RESULT: {"data_changed": True, "out_of_date": False}}
+
     async def test_schema_change_on_the_branch_marks_the_result_out_of_date(
         self, db: InfrahubDatabase, stored: StoredResult
     ) -> None:
