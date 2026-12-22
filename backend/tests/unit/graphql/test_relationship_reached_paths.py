@@ -11,8 +11,9 @@ from infrahub.core.regeneration.models import PeerFilters, ReachedPath, Relation
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.graphql.analyzer import InfrahubGraphQLQueryAnalyzer
-from infrahub.graphql.manager import GraphQLSchemaManager
+from infrahub.graphql.manager import STATIC_EDGES_WITH_NODE_METADATA, GraphQLSchemaManager
 from infrahub.graphql.registry import registry as graphql_registry
+from infrahub.types import ATTRIBUTE_TYPES
 from tests.constants import TestKind
 from tests.helpers.schema import CAR_SCHEMA, DEVICE_SCHEMA
 
@@ -232,15 +233,27 @@ class QueriedSchema:
 
 
 @pytest.fixture(scope="module")
-def car_schema() -> Generator[QueriedSchema]:
-    yield QueriedSchema.build(schema=CAR_SCHEMA)
+def restored_graphql_types() -> Generator[None]:
+    """Undo what a build of the GraphQL schema adds to the statically defined types, which the whole process shares."""
+    shared_fields = [data_type.get_graphql_type()._meta.fields for data_type in ATTRIBUTE_TYPES.values()]
+    shared_fields.extend(edge._meta.fields for edge in STATIC_EDGES_WITH_NODE_METADATA)
+    copies = [dict(fields) for fields in shared_fields]
+    yield
+    # Graphene freezes the options that hold the fields, so the same dictionaries are filled again.
+    for fields, copy in zip(shared_fields, copies, strict=True):
+        fields.clear()
+        fields.update(copy)
     graphql_registry.clear_cache()
 
 
 @pytest.fixture(scope="module")
-def device_schema() -> Generator[QueriedSchema]:
-    yield QueriedSchema.build(schema=DEVICE_SCHEMA)
-    graphql_registry.clear_cache()
+def car_schema(restored_graphql_types: None) -> QueriedSchema:
+    return QueriedSchema.build(schema=CAR_SCHEMA)
+
+
+@pytest.fixture(scope="module")
+def device_schema(restored_graphql_types: None) -> QueriedSchema:
+    return QueriedSchema.build(schema=DEVICE_SCHEMA)
 
 
 class TestReachedPathsFromQueryCarSchema:
