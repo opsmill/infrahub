@@ -15,7 +15,7 @@ from infrahub.core.node import Node
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
-from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader
+from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaReader
 from infrahub.core.schema_change.staging.candidate_reader import StoredBranchStagingCandidateReader
 from infrahub.core.schema_change.staging.data_change_checker import StagedDataChangeChecker
 from infrahub.core.timestamp import Timestamp

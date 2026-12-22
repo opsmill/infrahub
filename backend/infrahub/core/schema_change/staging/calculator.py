@@ -16,12 +16,12 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_STAGED_IMPACT_VALIDATION_ERROR,
 )
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeStepDirection
-from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
-from infrahub.core.schema_change.replay.planner import StoredSchemaChange
-from infrahub.core.schema_change.staging.impact_builder import (
+from infrahub.core.schema_change.impact.impact_builder import (
     ImpactCalculationFacts,
     ImpactValidationError,
 )
+from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
+from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.timestamp import Timestamp
 from infrahub.log import get_run_logger
 
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.impact.impact_builder import BuiltImpact, SchemaChangeImpactBuilder
     from infrahub.core.schema_change.models import StagedOperationProblem
     from infrahub.core.schema_change.protocols import (
         BranchSchemaStateReader,
@@ -41,7 +42,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.planner import PlannedStep
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.schema_change.repository import StagedSchemaChangeState
-    from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, SchemaChangeImpactBuilder
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
     from infrahub.lock import InfrahubLock, InfrahubLockRegistry
 

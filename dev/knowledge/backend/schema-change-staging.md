@@ -157,7 +157,7 @@ change", without the branch, and its `branch_name` parameter names the branch.
 - How each planned migration is counted, and which migrations are not, is in [The counts of a
   planned migration](schema-change-recording.md#the-counts-of-a-planned-migration).
 - Each migration is counted on a session of its own,
-  `SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY` at a time, so `MigrationImpactCounter` refuses a
+  `SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY` at a time, so `MigrationImpactCounter` refuses a
   database that is a transaction, whose writes those sessions would not read.
 
 When a stage raises an `Exception`, the calculator logs it with the `infrahub.tasks` logger, so the

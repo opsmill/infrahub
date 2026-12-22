@@ -21,6 +21,9 @@ from infrahub.core.schema_change.constants import (
 )
 from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.history_reader import SchemaChangeHistoryReader
+from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaReader
+from infrahub.core.schema_change.impact.impact_builder import SchemaChangeImpactBuilder
+from infrahub.core.schema_change.impact.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.impact_repository import SchemaChangeImpactRepository
 from infrahub.core.schema_change.kind_node_change_repository import KindNodeChangeRepository
 from infrahub.core.schema_change.merge_application_repository import MergeApplicationRepository
@@ -58,16 +61,13 @@ from infrahub.core.schema_change.staging.apply_planner import StagedApplyPlanner
 from infrahub.core.schema_change.staging.apply_recoverer import StagedApplyRecoverer
 from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
 from infrahub.core.schema_change.staging.branch_reader import StoredBranchReader
-from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader
 from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
 from infrahub.core.schema_change.staging.candidate_reader import StoredBranchStagingCandidateReader
 from infrahub.core.schema_change.staging.data_change_checker import StagedDataChangeChecker
 from infrahub.core.schema_change.staging.discarder import StagedSchemaChangeDiscarder
 from infrahub.core.schema_change.staging.guard import StagedSchemaChangeGuard
-from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
 from infrahub.core.schema_change.staging.impact_data_change_reader import StagedImpactDataChangeReader
-from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.schema_change.staging.recalculator import StagedImpactRecalculator
 from infrahub.core.schema_change.staging.staged_schema import StagedSchemaProvider
@@ -81,6 +81,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.migration_runner import SchemaUpdateMigrationRunner
     from infrahub.core.schema_change.application_runner import SchemaUpdateExecutor
+    from infrahub.core.schema_change.impact.branch_schema_reader import BranchRegistryReloader
     from infrahub.core.schema_change.protocols import (
         BranchDiffReader,
         BranchRegistrySchemaReader,
@@ -91,7 +92,6 @@ if TYPE_CHECKING:
         StoredSchemaReader,
     )
     from infrahub.core.schema_change.replay.step_runner import StepSchemaUpdateExecutor
-    from infrahub.core.schema_change.staging.branch_schema_reader import BranchRegistryReloader
     from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchemaCache
     from infrahub.database import InfrahubDatabase
     from infrahub.lock import InfrahubLockRegistry

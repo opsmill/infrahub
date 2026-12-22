@@ -15,10 +15,10 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.migrations.query.selection import MigrationKindCount
     from infrahub.core.models import SchemaUpdateMigrationInfo
+    from infrahub.core.schema_change.impact.migration_dependency import MigrationCountDependencyDetector
     from infrahub.core.schema_change.protocols import MigrationCounter, StepValidator
     from infrahub.core.schema_change.replay.planner import PlannedStep
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
     from infrahub.core.timestamp import Timestamp
 
 

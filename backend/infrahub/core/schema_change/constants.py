@@ -40,8 +40,8 @@ SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE = "schema-change-staged-impact"
 SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS = 30 * 60
 """How long the lock of an impact calculation is held when its worker stops before it releases the lock."""
 
-SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY = 4
-"""How many migrations of a staged schema change have their nodes counted at the same time."""
+SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY = 4
+"""How many migrations a staged or pre-merge calculation can count at the same time."""
 
 SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT = 200_000
 """How many edges that changed after the calculation of an impact, of every branch, the check for data changes reads at most."""

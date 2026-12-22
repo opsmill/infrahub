@@ -7,7 +7,7 @@ import pytest
 from infrahub.core.branch import Branch
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.factory import build_schema_change_impact_repository
-from infrahub.core.schema_change.staging.impact_builder import ImpactCalculationFacts
+from infrahub.core.schema_change.impact.impact_builder import ImpactCalculationFacts
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from tests.component.core.schema_change.helpers import build_built_impact

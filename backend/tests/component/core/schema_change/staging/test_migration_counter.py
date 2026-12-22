@@ -13,8 +13,8 @@ from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
+from infrahub.core.schema_change.impact.migration_counter import MigrationImpactCounter
 from infrahub.core.schema_change.operations import SchemaOperation
-from infrahub.core.schema_change.staging.migration_counter import MigrationImpactCounter
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import DatabaseError
 from tests.component.core.migrations.schema.selection_dataset import (

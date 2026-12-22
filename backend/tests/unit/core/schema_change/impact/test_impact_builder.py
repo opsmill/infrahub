@@ -19,14 +19,14 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationSection,
 )
 from infrahub.core.schema_change.factory import build_schema_replay_planner
-from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
-from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-from infrahub.core.schema_change.staging.impact_builder import (
+from infrahub.core.schema_change.impact.impact_builder import (
     ImpactValidationError,
     PlannedMigration,
     SchemaChangeImpactBuilder,
 )
-from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
+from infrahub.core.schema_change.impact.migration_dependency import MigrationCountDependencyDetector
+from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
+from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.timestamp import Timestamp
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import stated
