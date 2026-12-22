@@ -83,6 +83,13 @@ function LicenseDetails() {
           <p className="text-foreground-muted text-sm">{tag.note}</p>
         </>
       )}
+      {isError && (
+        <RetryNotice
+          message="Could not refresh license details."
+          isRetrying={isFetching}
+          onRetry={() => refetch()}
+        />
+      )}
     </LicenseEditionCard>
   );
 }

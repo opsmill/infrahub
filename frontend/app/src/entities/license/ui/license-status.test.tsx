@@ -1,3 +1,4 @@
+import { focusManager } from "@tanstack/react-query";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -54,6 +55,7 @@ function setViewerClock(iso: string) {
 }
 
 afterEach(() => {
+  focusManager.setFocused(undefined);
   vi.useRealTimers();
   vi.clearAllMocks();
 });
@@ -84,6 +86,25 @@ describe("LicenseStatus", () => {
 
     await expect.element(page.getByText(DEPLOYMENT_ID)).toBeVisible();
     expect(page.getByRole("alert").query()).toBeNull();
+  });
+
+  test("keeps the last license on refresh failure and updates it on retry", async () => {
+    const page = await renderStatus(generateEvaluation());
+    vi.mocked(getAppInfo)
+      .mockRejectedValueOnce(new Error("Service unavailable"))
+      .mockResolvedValue(appInfo(generateLicensed()));
+
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+
+    const alert = page.getByRole("alert");
+    await expect.element(alert.getByText("Could not refresh license details.")).toBeVisible();
+    await expect.element(page.getByText("Evaluation", { exact: true })).toBeVisible();
+    await expect.element(page.getByText(DEPLOYMENT_ID)).toBeVisible();
+    await alert.getByRole("button", { name: "Retry" }).click();
+
+    await expect.element(page.getByText("Licensed", { exact: true })).toBeVisible();
+    expect(alert.query()).toBeNull();
   });
 
   test("explains when a successful response has no usable license", async () => {
