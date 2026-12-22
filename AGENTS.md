@@ -148,6 +148,7 @@ checkout.
 - Frontend: `frontend/app/AGENTS.md`
 - Docstrings and comments: `dev/guidelines/code-doc-style.md` — load before writing or reviewing a docstring or comment
 - Git workflow: `dev/guidelines/git-workflow.md`
+- Code review: `REVIEW.md` — what a reviewer reports and how it rates each finding; Cubic applies it through the custom agent in `cubic.yaml`, and the `reviewing-pull-requests` skill reads it. Add a review rule there, not in this file
 - Pull request title and description: `dev/guidelines/pull-requests.md` — load before writing or updating a PR description, by hand or with the `pr` skill; it takes precedence over a skill's own PR body template
 - Markdown formatting: `dev/guidelines/markdown.md`
 - Internal docs (`dev/`, the `AGENTS.md` files, `.agents/`): `dev/guidelines/documentation.md` — load *Writing Style → For Internal Docs* and the *Don't* list before writing, editing or reviewing one
@@ -194,17 +195,12 @@ CI validates that all generated files are committed — the `validate-generated-
 
 ### Ask First
 
-- Database schema or migration changes
-- GraphQL schema modifications
-- New dependencies
-- CI/CD workflow changes
-- Authentication/authorization changes
-- Edits to files installed from another repository (`.agents/skills/speckit-*`, the skills in `skills-lock.json`, `.specify/extensions/`) — the next upgrade or install overwrites them. Make the change upstream; when this repository needs it sooner, open the upstream issue and list the local patch in the upgrade PR
+- Ask before making a change listed under *Name in the summary* in `REVIEW.md`; that section holds the complete list
+- A file installed from another repository (`.agents/skills/speckit-*`, the skills in `skills-lock.json`, `.specify/extensions/`) is overwritten by the next upgrade or install. Make the change upstream; when this repository needs it sooner, open the upstream issue and list the local patch in the upgrade PR
 
 ### Never Do
 
-- Skip, quarantine, mark as expected failure, or deselect a test to address flakiness. Keep its assertions active; when the cause is unknown, collect diagnostics and report the unresolved failure.
-- Commit secrets, API keys, or credentials
+- Make a change listed under *Never accept* in `REVIEW.md`, such as a test skipped to hide flakiness or a committed secret. For a flaky test, keep its assertions active; when the cause is unknown, collect diagnostics and report the unresolved failure.
 - Edit generated files manually
 - Skip linting in CI
 - Force push to `stable` or `develop`
@@ -220,6 +216,7 @@ CI validates that all generated files are committed — the `validate-generated-
 | How should I write code? | `dev/guidelines/` |
 | What commands are available? | `.agents/commands/` |
 | What skills are available (`/pre-ci`, `creating-changelog-entries`, ...)? | `.agents/skills/` |
+| What does a reviewer check? | `REVIEW.md` |
 
 ## Component Maps
 

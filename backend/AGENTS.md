@@ -93,17 +93,16 @@ already exists.
 
 ### Ask First
 
-- New database indexes
-- Core schema definition changes
-- New GraphQL mutations/queries
-- New REST endpoints — serve SDK/client needs through existing GraphQL queries first; every REST
+- Ask before making a backend change listed under *Name in the summary* in `REVIEW.md`: new database
+  indexes, core schema definitions, new GraphQL queries or mutations, new REST endpoints
+- Serve SDK/client needs through existing GraphQL queries before adding a REST endpoint: every REST
   endpoint is a second public contract that ripples into `schema/openapi.json` and the generated
   frontend REST types
 
 ### Never Do
 
-- Unparameterized Cypher queries
-- Block event loop with sync I/O (file or `/proc` reads, `psutil` calls) — offload with `asyncio.to_thread`
+- Make a change listed under *Never accept* in `REVIEW.md`, such as a Cypher query with user input in
+  its text or synchronous I/O on the event loop
 - Edit files in `infrahub/core/schema/generated/`
 
 ## See Also
