@@ -194,7 +194,7 @@ class StagedSchemaChangeWriter(Protocol):
     async def stage_schema_change(
         self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
     ) -> StagedSchemaChange | None:
-        """Store a staged schema change with its operations and a running impact, and return their IDs.
+        """Store a staged schema change with its operations and a waiting impact, and return their IDs.
 
         Returns none, and stores nothing, when the staged schema change that the branch holds has a running
         application of an apply.
@@ -244,7 +244,7 @@ class StagedImpactStore(Protocol):
     async def replace_staged_impact_for_recalculation(
         self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
     ) -> str | None:
-        """Delete the staged impact of the branch and create a running one linked to the staged schema change.
+        """Delete the staged impact of the branch and create a waiting one linked to the staged schema change.
 
         Returns:
             The ID of the new impact; none when the branch does not hold that staged schema change, or when an apply
@@ -256,7 +256,7 @@ class StagedImpactStore(Protocol):
     async def replace_staged_impact_for_apply(
         self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
     ) -> str | None:
-        """Delete the staged impact of the branch and create a running one, also while an apply of the change runs.
+        """Delete the staged impact of the branch and create a waiting one, also while an apply of the change runs.
 
         Returns:
             The ID of the new impact; none when the branch does not hold that staged schema change.

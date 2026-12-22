@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 
 class SchemaChangeImpactReplaceQuery(Query):
-    """Replace the staged impact of a branch by a running one, linked to the staged schema change of the branch.
+    """Replace the staged impact of a branch by a waiting one, linked to the staged schema change of the branch.
 
     The staged impact that the branch holds is deleted first, with its steps and their migration and validation
     records. A schema change that is not stored, that belongs to another branch or that is not staged gives no row,

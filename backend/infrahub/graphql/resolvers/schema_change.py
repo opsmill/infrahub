@@ -712,9 +712,9 @@ async def schema_change_impact_data_changed_resolver(
 ) -> bool | None:
     """Resolve whether data that a completed calculation read changed after the calculation.
 
-    A staged impact reads the nodes of the kinds that its records name, on its branch. A before-merge result reads the
-    branch-aware data of its branch and of the default branch. An impact whose calculation waits, runs or failed
-    returns `None`.
+    A staged impact reads the nodes of the kinds that its records name, on its branch and on the global branch. A
+    before-merge result reads the branch-aware data of its branch and of the default branch. An impact whose
+    calculation waits, runs or failed returns `None`.
     """
     if parent.impact.status != SchemaChangeImpactStatus.DONE:
         return None

@@ -85,7 +85,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
     async def replace_staged_impact_for_recalculation(
         self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
     ) -> str | None:
-        """Delete the staged impact of a branch with its step and records, and create a running one at `at`.
+        """Delete the staged impact of a branch with its step and records, and create a waiting one at `at`.
 
         The new impact is linked to the staged schema change, and is calculated by `user_id`.
 
@@ -101,7 +101,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
     async def replace_staged_impact_for_apply(
         self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
     ) -> str | None:
-        """Delete the staged impact of a branch with its step and records, and create a running one at `at`.
+        """Delete the staged impact of a branch with its step and records, and create a waiting one at `at`.
 
         The new impact is linked to the staged schema change, and is calculated by `user_id`. The impact is also
         replaced while an apply of the schema change is running, because an apply replaces the impact of the schema

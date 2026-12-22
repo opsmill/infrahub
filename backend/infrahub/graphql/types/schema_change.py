@@ -809,8 +809,9 @@ class InfrahubSchemaChangeImpact(ObjectType):
         required=True,
         description=(
             "WAITING, RUNNING, DONE or FAILED. A calculation is WAITING until a worker starts it, however long that "
-            "takes. For BEFORE_MERGE, a calculation that stopped returns FAILED, and a request made after the time "
-            "of the setting main.merge_failure_grace_period_seconds replaces a calculation that is still WAITING. "
+            "takes. For BEFORE_MERGE, a calculation that stopped returns FAILED. A request returns a calculation "
+            "that is still WAITING when it is made at most main.merge_failure_grace_period_seconds seconds after the "
+            "request of that calculation, and replaces it when it is made later. "
             "A staged impact RUNNING for longer than "
             f"{_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes can still be running. A staged impact stays RUNNING when "
             "its worker stopped before it could store its result, and stays WAITING when its calculation could "

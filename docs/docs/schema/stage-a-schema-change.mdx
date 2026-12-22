@@ -78,7 +78,7 @@ Infrahub compares the files with the schema of the branch, stores the difference
 | Field | Content |
 | --- | --- |
 | `schema_change_id` | ID of the staged schema change. `null` when the files change nothing on the branch |
-| `task_id` | ID of the task that calculates the impact. `null` when the files change nothing on the branch, or when Infrahub could not start the calculation and set the impact to `FAILED`: see `FAILED` in [Wait for the calculation](#wait-for-the-calculation). When Infrahub could not set the impact to `FAILED` either, the request returns an error instead of HTTP 202, and the staged schema change stays, with an impact that is `RUNNING`: see [Wait for the calculation](#wait-for-the-calculation) |
+| `task_id` | ID of the task that calculates the impact. `null` when the files change nothing on the branch, or when Infrahub could not start the calculation and set the impact to `FAILED`: see `FAILED` in [Wait for the calculation](#wait-for-the-calculation). When Infrahub could not set the impact to `FAILED` either, the request returns an error instead of HTTP 202, and the staged schema change stays, with an impact that is `WAITING`: see [Wait for the calculation](#wait-for-the-calculation) |
 | `diff` | Kinds, attributes, and relationships that the files add, change, or remove |
 | `warnings` | Warnings about the files, the same ones a schema load returns |
 

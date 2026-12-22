@@ -281,7 +281,7 @@ class SchemaChangeRepository:
     async def stage_schema_change(
         self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
     ) -> StagedSchemaChange | None:
-        """Store a staged schema change with its operations and a running impact, in place of the one the branch holds.
+        """Store a staged schema change with its operations and a waiting impact, in place of the one the branch holds.
 
         The staged schema change that the branch holds is deleted in the same statement, with its operations and its
         impact. The new records are created at `at`; the schema change has no version, no step and no application.
