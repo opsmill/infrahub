@@ -421,10 +421,26 @@ def neo4j_pagecache_size() -> str:
 
 
 @pytest.fixture(scope="session")
+def neo4j_query_planning_settings() -> dict[str, str]:
+    """Settings that make Neo4j plan a query once per session and run the plan without generating code for it.
+
+    Tests empty and fill the graph many times a minute, so with its defaults Neo4j spends more time on planning
+    the same queries again than on running them.
+    """
+    return {
+        "NEO4J_dbms_cypher_min__replan__interval": "24h",
+        "NEO4J_internal_cypher_expression__recompilation__limit": "0",
+        "NEO4J_internal_cypher_pipelined_operator__engine": "interpreted",
+        "NEO4J_internal_cypher_expression__engine": "interpreted",
+    }
+
+
+@pytest.fixture(scope="session")
 def neo4j(
     load_settings_before_session: None,
     neo4j_heap_size: str,
     neo4j_pagecache_size: str,
+    neo4j_query_planning_settings: dict[str, str],
 ) -> Generator[dict[int, int] | None]:
     if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.database.db_type == "memgraph":
         yield None
@@ -438,6 +454,7 @@ def neo4j(
             "NEO4J_server_memory_heap_initial__size": neo4j_heap_size,
             "NEO4J_server_memory_heap_max__size": neo4j_heap_size,
             "NEO4J_server_memory_pagecache_size": neo4j_pagecache_size,
+            **neo4j_query_planning_settings,
         },
     )
 
