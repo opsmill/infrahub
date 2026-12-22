@@ -184,6 +184,12 @@ async def load_reference_data_set(db: InfrahubDatabase, nb_devices: int = NB_DEV
 
 
 @pytest.fixture(scope="session")
+def neo4j_query_planning_settings() -> dict[str, str]:
+    """Neo4j's defaults, so that the numbers measure the queries as a deployment runs them."""
+    return {}
+
+
+@pytest.fixture(scope="session")
 def neo4j_heap_size() -> str:
     """Larger than the test default, so the numbers measure the queries and not the memory limit."""
     return "4.00GiB"
