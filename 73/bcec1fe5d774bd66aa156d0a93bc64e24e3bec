@@ -1,0 +1,47 @@
+backend/infrahub/core/merge/constraints.py
+  s_64fa10795cde2f::t_69032b0913c135 120,208
+backend/infrahub/core/merge/schema_gate.py
+  s_64fa10795cde2f::t_8c46840aa299b1 188
+backend/infrahub/exceptions.py
+  s_64fa10795cde2f::t_acb5f405f740e9 1118
+backend/tests/component/core/merge/helpers.py
+  s_64fa10795cde2f::t_a4daa63a373ec9 419-459
+backend/tests/component/core/merge/test_before_merge_result.py
+  s_64fa10795cde2f::t_977a071e2a9e23 54,103,106-111,113-116,122-123,235,251,366-367,369-372
+backend/tests/component/core/merge/test_merge_of_a_kind_that_inherits_a_human_friendly_id.py
+  s_64fa10795cde2f::t_565052144a5bac 16,52,62-68
+backend/tests/component/core/merge/test_merge_of_a_unique_value_on_a_kind_that_the_default_branch_renamed.py
+  s_64fa10795cde2f::t_8bb29d394057ee 17,73,83-89
+backend/tests/component/core/merge/test_orchestrator.py
+  s_64fa10795cde2f::t_c872cd24bdf5d8 717,788
+backend/tests/unit/core/merge/test_constraint_validator.py
+  s_64fa10795cde2f::t_b5fb20dba4b491 147-158
+backend/tests/unit/core/merge/test_constraints.py
+  s_64fa10795cde2f::t_206ae6e5a28335 33,47-51,77,103,110-111
+backend/tests/unit/core/merge/test_graph_merger.py
+  s_64fa10795cde2f::t_249640936c071f 157
+backend/tests/unit/core/merge/test_orchestrator.py
+  s_64fa10795cde2f::t_38b1cdc0624c29 113
+backend/tests/unit/core/merge/test_schema_gate.py
+  s_64fa10795cde2f::t_6e6e9a785b8c0c 926,944,959,972,974
+backend/tests/unit/core/schema_change/before_merge/test_step_validator.py
+  s_64fa10795cde2f::t_9a7ee828d45e93 215
+backend/tests/unit/test_exceptions.py
+  s_64fa10795cde2f::t_32cbeef3ca7ba1 472
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "73bcec1fe5d774bd66aa156d0a93bc64e24e3bec",
+  "prompts": {},
+  "sessions": {
+    "s_64fa10795cde2f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28c59-c07c-7672-9b84-ab1798c0c1bc",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
