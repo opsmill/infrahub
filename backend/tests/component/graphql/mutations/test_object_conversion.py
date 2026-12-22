@@ -302,7 +302,7 @@ async def test_convert_object_type_of_a_node_whose_sources_hold_a_profile(
     person = await run_mutation(
         """
         mutation($profile: String!) {
-            TestconvPerson1Create(data: {name: {value: "Jane"}, profiles: [{id: $profile}]}) { object { id } }
+            TestconvPerson1Create(data: {name: {value: "Jane"}, profiles: {peers: [{id: $profile}]}}) { object { id } }
         }
         """,
         {"profile": profile_id},
