@@ -113,7 +113,7 @@ async def test_generate_graphql_mutation_create(
     input_type = gqlm.generate_graphql_mutation_create_input(schema=criticality_schema)
     result = gqlm.generate_graphql_mutation_create(schema=criticality_schema, input_type=input_type)
     assert result._meta.name == "TestCriticalityCreate"
-    assert sorted(result._meta.fields.keys()) == ["object", "ok"]
+    assert sorted(result._meta.fields.keys()) == ["action", "affected_nodes", "object", "ok"]
 
 
 async def test_generate_graphql_mutation_update(
@@ -127,7 +127,7 @@ async def test_generate_graphql_mutation_update(
     input_type = gqlm.generate_graphql_mutation_update_input(schema=criticality_schema)
     result = gqlm.generate_graphql_mutation_update(schema=criticality_schema, input_type=input_type)
     assert result._meta.name == "TestCriticalityUpdate"
-    assert sorted(result._meta.fields.keys()) == ["object", "ok"]
+    assert sorted(result._meta.fields.keys()) == ["action", "affected_nodes", "object", "ok"]
 
 
 async def test_generate_object_types(
