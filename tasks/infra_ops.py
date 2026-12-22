@@ -26,7 +26,11 @@ def load_infrastructure_data(context: Context, database: str, namespace: Namespa
         compose_files_cmd = build_compose_files_cmd(database=database, namespace=namespace)
         compose_cmd = get_compose_cmd(namespace=namespace)
         base_cmd = f"{get_env_vars(context, namespace=namespace)} {compose_cmd} {compose_files_cmd} -p {BUILD_NAME}"
-        command = f"{base_cmd} run {SERVICE_WORKER_NAME} infrahubctl run models/infrastructure_edge.py"
+        command = f"{base_cmd} run {SERVICE_WORKER_NAME} infrahubctl run"
+        if namespace == Namespace.DEFAULT:
+            # Concurrent writes to interfaces on the same device can abort a Neo4j transaction.
+            command += " --concurrent 1"
+        command += " models/infrastructure_edge.py"
         execute_command(context=context, command=command)
 
 

@@ -121,6 +121,7 @@ Infrahub's
 infrahubasync
 infrahubctl
 infrahubops
+init
 inlines
 inlined
 inlining
@@ -207,6 +208,8 @@ precomputed
 prefilled
 prek
 pseudocode
+PVC
+PVCs
 pydantic
 Pydantic
 pytest
@@ -254,6 +257,7 @@ Sigstore
 Slurp'it
 snapshotting
 SPDX
+StatefulSet
 Streamlit
 Syft
 string_type
