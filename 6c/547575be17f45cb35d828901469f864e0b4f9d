@@ -1,0 +1,21 @@
+backend/infrahub/core/schema_change/staging/data_change_checker.py
+  s_f9dec4370d3d02::t_4b32ef3290b86e 44,47
+  s_f9dec4370d3d02::t_8371a9934f8b9f 50-51,57-59,67,71-72,112,125,130,147-175
+  s_f9dec4370d3d02::t_42dd1ab14c6a0d 176-177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6c547575be17f45cb35d828901469f864e0b4f9d",
+  "prompts": {},
+  "sessions": {
+    "s_f9dec4370d3d02": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e7d6c9a-6819-474d-8dc3-fb60fa8f368f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
